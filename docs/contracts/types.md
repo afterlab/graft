@@ -138,7 +138,8 @@ in outputs must be bound by a `TypeParam.bind` rule: `from_input(port)` (a const
 `from_input_or_model_file(input, file)` (the constant input names the arch unless it is `auto`, then the file's: `LoadVAE.family`, since SD 1.x and SDXL autoencoders look alike.
 On a text encoder, whose picker follows the input (`arch_from`), `auto` is the one family the file serves, else the one of the model or the encode node it is wired with; a run
 writes it into the plan, and refuses with the choices when neither tells).
-A missing file keeps the `arch` cached in its `ModelRef`, so a graph still types offline.
+A missing file keeps the `arch` cached in its `ModelRef`, so a graph still types offline. A file can be of more than one
+architecture (§6): the one saved in the `ModelRef` wins when the file has it.
 
 Example (FLUX + LoRA): `LoadLoRA(model: Model<flux1.dev>, clip: Clip<flux1>)` binds `A = flux1.dev`
 (both on one chain), so its outputs are `Model<flux1.dev>` and `Clip<flux1.dev>`; the clip still feeds
@@ -246,9 +247,20 @@ file at any depth) are indexed twice: each weights file as before, and the folde
 | CLIP vision | `vision_model.encoder.layers.0.self_attn.q_proj.weight` + `visual_projection.weight`; subtype by hidden width `vit_h` 1280, `vit_l` 1024, `vit_g` 1664, `vit_b` 768 (checked before the text-encoder rules: a full CLIP file has both towers) |
 | annotator | Depth Anything V2: `backbone.embeddings.patch_embeddings.projection.weight` + `neck.`/`head.` (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.`; `.onnx` and pickles under `annotators/`: kind from the folder, subtype from the name (`dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a `*pose*` folder; `hed`, `lineart_coarse`, `lineart` by stem; else unset) |
 | detector (ultralytics, pickle) | kind `detector` from the folder hint, `subtype` `bbox` or `segm` from the folder (`ultralytics/bbox`, `ultralytics/segm`); one type `ModelFile<detector>`, the subtype is a registry attribute shown as a badge |
-| plugin rule | `PluginManifest.model_rules` ([plugin-manifest.md §2](plugin-manifest.md)): tried for files no built-in rule supports (unrecognised, or recognised and listed unsupported); the first rule whose tensors (and shapes) are all present gives kind, arch, subtype and capabilities, unless another matching rule of that kind names a child of its arch (`wan22.relayvsr` over `wan22`) (a `lora` rule only for a file with adapter tensors), with the rule `plugin <name>: <description>`. A file a built-in rule supports keeps that answer |
+| plugin rule | `PluginManifest.model_rules` ([plugin-manifest.md §2](plugin-manifest.md)): a rule whose tensors (and shapes) are all present gives kind, arch, subtype and capabilities (a `lora` rule only for a file with adapter tensors), with the rule `plugin <name>: <description>`. Every matching rule counts, see "More than one answer" below |
 | Wan transformers | rules of the core pack (`families/wan/rules.py`), first match wins: the networks with branches of their own (Animate, S2V, InfiniteTalk, HuMo, SCAIL-2, VACE, Fun) before the plain ones. `subtype` is the variant: `t2v1_3b` and `t2v14b` by width, `i2v14b` by its CLIP projection, `flf2v14b` by its position table, `a14b_i2v` (36 input channels without a CLIP projection), `ti2v5b`. By file name only: `a14b_t2v` and `vace_a14b` (`wan2.2`, `a14b`, `high_noise`, `low_noise`), `magref14b`, `fun14b`. The `arch` stays `wan21` or `wan22`, so wires between variants fit |
 | anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"`: tensor count, dominant dtype and the two most common tensor-name patterns (digits collapsed), never a file name |
+
+**More than one answer.** The index keeps each kind and architecture the rules (and a declared download) give a file: one
+entry, the others in `detected.also`. First is Graft's own rule, then the plugins' in name order and the order of their rules;
+among plugins, a rule that names a child architecture goes before its family (`wan22.relayvsr` before `wan22`).
+
+- **A workflow keeps what it saved.** A `ModelRef` means the saved `arch` when the file has it, whatever comes first, so a rule
+  of a later Graft or plugin never changes a workflow that works.
+- **Without a saved `arch`** (written by hand or by an agent), the loader decides: what fits its input and its type variable, of those
+  what its own plugin calls the file, then the order above. An open slot fills the same way and saves what it took.
+- **Pickers** and `graft models list --kind` list the file under each. Left out are a family beside its own child, and what a later
+  rule of the same source says, because the first rule of a source is the right one; a workflow that saved one of those keeps it.
 
 Two cases that community model folders present and the rules must handle:
 

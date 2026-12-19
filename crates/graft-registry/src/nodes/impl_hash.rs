@@ -1,9 +1,9 @@
-//! The host-computed hashes behind `impl_hash` (`docs/contracts/core-api.md` §6):
-//! `blake3(plugin version ‖ source-tree hash ‖ environment lock hash)`. The host never trusts the
-//! manifest's own `code_hash`; it hashes the files it will actually run.
+//! The host-computed hashes behind `impl_hash` (`docs/contracts/core-api.md` §6): a plugin's own files, version
+//! and environment lock, then (for Python plugins) the SDK and the plugins it requires, whose code it calls. The
+//! host never trusts the manifest's own `code_hash`; it hashes the files it will actually run.
 
 use crate::RegistryError;
-use graft_types::PluginManifest;
+use graft_types::{PluginManifest, PluginName};
 use std::{
     fs,
     io::Read,
@@ -11,6 +11,7 @@ use std::{
 };
 
 const DOMAIN: &str = "graft.impl.1";
+const RUNNING: &str = "graft.impl.2";
 
 /// Directories that never carry plugin code (caches, virtual environments, VCS data).
 const SKIP_DIRS: &[&str] = &["__pycache__", "node_modules", "target", ".venv", ".git"];
@@ -100,6 +101,28 @@ pub fn impl_hash(manifest: &PluginManifest, source: &str, lock: Option<&str>) ->
     h.update(manifest.version.to_string().as_bytes());
     h.update(source.as_bytes());
     h.update(lock.unwrap_or("no-lock").as_bytes());
+    h.finalize().to_hex().to_string()
+}
+
+/// What a Python plugin's results depend on: its own hash, the SDK's code and the own hash of every plugin it
+/// requires, directly or through another.
+pub(crate) fn running_hash<'a>(
+    own: &str,
+    sdk: Option<&str>,
+    required: impl IntoIterator<Item = (&'a PluginName, &'a String)>,
+) -> String {
+    let mut h = blake3::Hasher::new();
+    let mut add = |s: &str| {
+        h.update(&(s.len() as u64).to_le_bytes());
+        h.update(s.as_bytes());
+    };
+    add(RUNNING);
+    add(own);
+    add(sdk.unwrap_or("no-sdk"));
+    for (name, hash) in required {
+        add(name.as_str());
+        add(hash);
+    }
     h.finalize().to_hex().to_string()
 }
 

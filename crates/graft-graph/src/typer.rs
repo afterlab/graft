@@ -4,7 +4,7 @@
 use crate::flow::{flow_ports, port};
 use crate::sockets::call_spec;
 use crate::topology::{adjacency, path};
-use crate::{EditError, GraphDoc, Input, ModelTypes, Node, Scope, SpecSource};
+use crate::{EditError, GraphDoc, Input, Loader, ModelTypes, Node, Scope, SpecSource};
 use graft_types::*;
 use serde_json::json;
 use std::{
@@ -337,14 +337,18 @@ impl<'a> Typer<'a> {
                 .find(|p| &p.name == port)
                 .and_then(|p| p.default.clone()),
         };
+        let of_file = |tp: &TypeParam, port: &PortName| {
+            let model = serde_json::from_value::<ModelRef>(constant(port)?).ok()?;
+            let text = |p: &PortName| constant(p)?.as_str().map(str::to_owned);
+            let loader = Loader::new(&node.ty, spec, tp, port, text);
+            self.models.arch_for(&model, &loader)
+        };
         let mut bound = BTreeMap::new();
         for tp in &spec.type_params {
             let arch = match &tp.bind {
                 Some(BindRule::FromInput(port)) => constant(port)
                     .and_then(|v| v.as_str().filter(|s| ArchId::is_valid(s)).map(ArchId::new)),
-                Some(BindRule::FromModelFile(port)) => constant(port)
-                    .and_then(|v| serde_json::from_value::<ModelRef>(v).ok())
-                    .and_then(|m| self.models.arch_of(&m).or(m.arch)),
+                Some(BindRule::FromModelFile(port)) => of_file(tp, port),
                 Some(BindRule::FromInputOrModelFile { .. }) if self.is_auto_family(spec, node) => {
                     self.encoder_family(scope, id, node, spec)
                 }
@@ -354,11 +358,7 @@ impl<'a> Typer<'a> {
                             .filter(|s| *s != BindRule::AUTO && ArchId::is_valid(s))
                             .map(ArchId::new)
                     })
-                    .or_else(|| {
-                        constant(file)
-                            .and_then(|v| serde_json::from_value::<ModelRef>(v).ok())
-                            .and_then(|m| self.models.arch_of(&m).or(m.arch))
-                    }),
+                    .or_else(|| of_file(tp, file)),
                 None => None,
             };
             if let Some(a) = arch {

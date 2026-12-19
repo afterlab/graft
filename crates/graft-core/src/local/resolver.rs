@@ -1,6 +1,7 @@
 //! The registry as the compiler's `ModelResolver`.
 
 use graft_compile::{ModelResolver, ResolvedModel};
+use graft_graph::{Loader, ModelTypes};
 use graft_registry::ModelRegistry;
 use graft_types::{ArchId, ModelRef};
 use std::sync::Arc;
@@ -27,6 +28,10 @@ impl ModelResolver for RegistryModels {
 
     fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
         graft_graph::ModelTypes::fits(&*self.0, model, arch)
+    }
+
+    fn arch_for(&self, model: &ModelRef, loader: &Loader) -> Option<ArchId> {
+        ModelTypes::arch_for(&*self.0, model, loader)
     }
 
     fn download_hint(&self, model: &ModelRef) -> Option<String> {

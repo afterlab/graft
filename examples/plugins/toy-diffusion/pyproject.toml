@@ -23,9 +23,8 @@ archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, down
 unprefixed = ["toydiff", "toy_denoiser"]
 category_labels = { "examples/toy" = "Toy denoiser" }
 
-# How the model registry recognises this plugin's files without loading them (header only). Rules run
-# after the built-in ones and only for files those do not support (unrecognised, or listed unsupported:
-# the generic LoRA rule sees this LoRA but knows no toydiff keys). A shape entry of -1 is any size.
+# How the model registry recognises this plugin's files without loading them (header only). A shape entry
+# of -1 is any size.
 [[tool.graft.model_rules]]
 kind = "toy_denoiser"
 arch = "toydiff"

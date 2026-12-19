@@ -47,7 +47,7 @@
       "minimum": 0
     },
     "model_rules": {
-      "description": "Header rules this plugin adds to the model registry, for model files no built-in rule supports\n(a new architecture the plugin loads: unrecognised files, or files a built-in rule names but\nlists unsupported). A file a built-in rule supports keeps that answer, so a plugin can add kinds\nand architectures but never relabel a file the built-in nodes load.",
+      "description": "Header rules this plugin adds to the model registry, for the files of an architecture it loads. They\nstand beside what Graft and other plugins call the same file, so a plugin can add kinds and\narchitectures but never relabel a file the built-in nodes load.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/ModelRuleSpec"

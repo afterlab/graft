@@ -242,8 +242,8 @@ key = blake3( "graft.ck.1"
             ‖ for each input port in name order:
                   port name ‖ ( 0x00 ‖ canonical(constant) | 0x01 ‖ upstream key ‖ upstream port )
             ‖ for each ModelFile constant: its sha256 )
-impl_hash(plugin) = blake3( plugin version ‖ host-computed hash of the plugin's source tree
-                           ‖ environment lock hash )
+impl_hash(plugin) = the plugin's version, source tree and environment lock; for a Python plugin also the
+                    SDK's code and the same of every plugin it requires ([plugin-manifest.md §6](plugin-manifest.md))
 ```
 
 `canonical()` = msgpack with sorted map keys, minimal-width integers, floats as f64, NFC strings
@@ -267,7 +267,7 @@ hash is still computed, so region digests cover them). A region node (flow node 
 has no key when its body, or a region nested in it, holds a side-effect node, or when an output it hands
 back has no key: a cache hit on the region would skip the effect or replay a non-deterministic value. The idempotency key is
 `blake3(graph id ‖ node path ‖ node hash)`; the hash covers the input keys. Keys never include layout, titles or node ids (moving or renaming keeps the cache warm).
-Editing a node's Python code, bumping a dependency, replacing a model file (new hash) or a random seed
+Editing a node's Python code or that of a plugin it requires, bumping a dependency, replacing a model file (new hash) or a random seed
 all change keys. Disk-cached tensors are stored bit-exact (safetensors in the original dtype), so a
 hit equals a miss.
 

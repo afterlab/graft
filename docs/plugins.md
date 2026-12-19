@@ -263,7 +263,7 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.device`, `ctx.memory_mode`, `ctx.oom_retry` | the worker's device, memory mode, and whether this is the retry after running out of memory |
 | `ctx.resolve_model(ref)` | model file paths. Read a pickle (`.pt`, `.pth`, `.ckpt`, `.bin`) weights-only: `torch.load(path, weights_only=True)` |
 | `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
-| `ctx.cache_dir` | a folder the worker keeps between runs, for small files of your own |
+| `ctx.cache_dir` | a folder of your plugin's own that stays between runs, for small files it can make again |
 | `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
 
 ## Errors
@@ -477,8 +477,10 @@ tensors = [{ name = "smooth.weight", shape = [3, 1, -1, -1] }, { name = "mix.out
 ```
 
 Every tensor must be present (under one of the prefixes), with the shape when one is given (`-1` is any size;
-GGUF shapes are in torch order). Rules apply to files no built-in rule supports: unrecognised files and files a
-built-in rule names but lists as unsupported. A file the built-in nodes load keeps its built-in answer. After
+GGUF shapes are in torch order). Put the more specific of two rules first: your first match
+names the file. When Graft or another plugin knows the same file as something else, it is listed as both. A workflow keeps the
+architecture it was saved with, and your loader gets what your rule says
+([the order](contracts/types.md#6-model-detection-registry-header-only)). After
 installing a plugin or changing its rules, the registry detects the files again by itself (the app at once, a
 command when it starts); `graft models list --kind <kind>` then shows them, and `--json` adds the rule that matched.
 

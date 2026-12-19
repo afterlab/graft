@@ -7,7 +7,8 @@
 # Every run also checks a real first start on Windows and Linux (first-run): the staged program, a fresh
 # data folder, `graft env plan`, `graft env sync` (uv, Python and the CPU build of PyTorch downloaded) and a
 # graph with a Python node that must write a PNG, then removing a linked plugin; on Windows also a plan with a
-# stand-in nvidia-smi, which must choose the CUDA build, and an update of the published alpha.7 to this build.
+# stand-in nvidia-smi, which must choose the CUDA build, an update of the published alpha.7 to this build, and
+# updates, Setup.exe and the uninstaller with a user's files in the program's folder.
 # The tests job runs the downloader tests (first download, resume, a server that ignores the range), the
 # nvidia-smi lookup, the Windows file-handling tests, the graph and built-in node tests and the app's window
 # tests (drawn without a display or a GPU) on both systems. A release is published only when both pass.
@@ -266,6 +267,35 @@ jobs:
           package=$(ls "$GITHUB_WORKSPACE"/Releases/*"-$version-full.nupkg" | head -1)
           "$GITHUB_WORKSPACE/packaging/update-smoke.sh" alpha7.zip "$package" "$version" "$RUNNER_TEMP/update"
 
+      # What a user keeps in the program's folder, which every update replaces, with the real Update.exe and Setup.exe of
+      # every version that updates to this one (packaging/update-files-smoke.sh).
+      - name: No update loses a file (from alpha.5, alpha.5.1, alpha.6 and alpha.7)
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$GITHUB_WORKSPACE/Cargo.toml" | head -1)
+          package=$(ls "$GITHUB_WORKSPACE"/Releases/*"-$version-full.nupkg" | head -1)
+          setup="$GITHUB_WORKSPACE/Releases/graft-app-win-Setup.exe"
+          mkdir -p update-files
+          while read -r old sum; do
+            [ -f "$old.zip" ] || curl -fsSL --retry 5 --retry-all-errors -o "$old.zip" \
+              "https://github.com/afterlab/graft/releases/download/v0.1.0-$old/graft-app-win-Portable.zip"
+            echo "$sum  $old.zip" | sha256sum -c
+            echo "::group::$old"
+            "$GITHUB_WORKSPACE/packaging/update-files-smoke.sh" "$old.zip" "$package" "$setup" "$version" \
+              "$RUNNER_TEMP/update-files/$old" 2>&1 </dev/null | tee "update-files/$old.txt"
+            echo "::endgroup::"
+          done <<'OLD'
+          alpha.5 842da350993947cd12d15c1b3dc9872de0cee9a2b85951f2cadc2f72affe5b73
+          alpha.5.1 685e781b7db3fe03ce3e199c54e7ff10368c6513bfebd9daa97ffd9a9c47e487
+          alpha.6 fd6b0b9c3c862b4df4f384491519c8c38c2909746ab58336e8863b0e73ab6dd4
+          alpha.7 f3472798f55dd9435893b8cafdaa275229f45122fc911f4cc425b35d87d181c2
+          OLD
+          # Each of the four ran to its end.
+          [ "$(grep -lx "files OK" update-files/*.txt | wc -l)" = 4 ]
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -277,6 +307,8 @@ jobs:
             ${{ runner.temp }}/first-run/data/*.log
             ${{ runner.temp }}/update/*.txt
             ${{ runner.temp }}/update/*.json
+            ${{ runner.temp }}/update-files/*.txt
+            ${{ runner.temp }}/update-files/*/*.log
           retention-days: 7
           if-no-files-found: ignore
 

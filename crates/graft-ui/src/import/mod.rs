@@ -220,7 +220,8 @@ fn find_model(
     name: &str,
     hash: Option<&str>,
 ) -> Option<ModelEntry> {
-    let list = models?.list(&ModelQuery::default());
+    let files = models?.list(&ModelQuery::default());
+    let list: Vec<ModelEntry> = files.iter().flat_map(ModelEntry::roles).collect();
     let of_kind = |e: &&ModelEntry| kinds.contains(&e.detected.kind.as_str());
     if let Some(h) = hash.filter(|h| h.len() >= 8 && h.chars().all(|c| c.is_ascii_hexdigit()))
         && let Some(e) = list.iter().filter(of_kind).find(|e| {
