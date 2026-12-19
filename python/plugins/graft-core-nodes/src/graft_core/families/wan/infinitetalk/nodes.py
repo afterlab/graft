@@ -193,7 +193,7 @@ def speech(audio: g.AudioValue, audio_2: g.AudioValue | None, order: str) -> lis
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"), Out("clips", "Int"),
              Out("audio", "Audio")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision", "audio_encoder"],
 )
 def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                               clip_vision: g.ModelFileRef, audio_encoder: g.ModelFileRef, audio: g.AudioValue, clip: int, width: int,

@@ -75,7 +75,7 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def depth_map(ctx: g.Context, *, image, model, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)

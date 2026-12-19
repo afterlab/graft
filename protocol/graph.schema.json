@@ -1265,6 +1265,13 @@
                     }
                   ]
                 },
+                "archs": {
+                  "description": "Instead of one `arch`: the input takes files of any of these (FLUX.2 klein's encoder is\n`qwen3_4b` or `qwen3_8b`).",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "kind": {
                   "type": "string"
                 }

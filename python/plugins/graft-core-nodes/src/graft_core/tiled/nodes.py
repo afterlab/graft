@@ -51,7 +51,7 @@ from graft_core.tiled.run import Settings, tiled_upscale
     ],
     outputs=[Out("image", "Image")],
     device="gpu",
-    models=["model", "vae"],
+    models=["model", "vae", "upscale_model"],
     chain=True,
     cache="disk",
 )

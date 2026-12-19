@@ -417,7 +417,7 @@ def ltx_guidance(ctx: g.Context, *, model: g.ModelHandle, stg: float, modality: 
     ],
     outputs=[Out("frames", "Int"), Out("seconds", "Float")],
     device="gpu",
-    models=["model"],
+    models=["model", "duration_head"],
 )
 def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, duration_head: g.ModelFileRef,
                  frame_rate: float = 24.0, min_seconds: float = 1.0, max_seconds: float = 20.0) -> dict:
@@ -471,7 +471,7 @@ def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditioni
     ],
     outputs=[Out("latent", "Latent<A>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "upscaler"],
 )
 def ltx_latent_upscale(ctx: g.Context, *, latent: g.LatentValue, upscaler: g.ModelFileRef, vae: g.ModelHandle, residency: str = "auto") -> dict:
     from graft_core.image.tensors import compute_device
@@ -720,7 +720,7 @@ def ltx_dfr_sample(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditio
     ],
     outputs=[Out("latent", "Latent<ltx2>"), Out("keyframes", DFR_KEYFRAMES, label="DFR keyframes")],
     device="gpu",
-    models=["model", "vae"],
+    models=["model", "vae", "upscaler"],
     chain=True,
 )
 def ltx_dfr_temporal(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, latent: g.LatentValue,
@@ -793,7 +793,7 @@ def _lanczos2(pixels: torch.Tensor) -> torch.Tensor:
     ],
     outputs=[Out("latent", "Latent<ltx2>"), Out("keyframes", DFR_KEYFRAMES, label="DFR keyframes")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "upscaler"],
 )
 def ltx_dfr_upscale(ctx: g.Context, *, latent: g.LatentValue, keyframes: _dfr.DfrKeyframes, upscaler: g.ModelFileRef, vae: g.ModelHandle,
                     keyframes_method: str = "upscale", residency: str = "auto") -> dict:

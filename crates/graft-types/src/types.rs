@@ -223,6 +223,14 @@ impl TypeExpr {
             _ => None,
         }
     }
+    /// The type variable in the expression (`A` in `List<Latent<A>>`), if it has one.
+    pub fn var(&self) -> Option<&VarName> {
+        match self {
+            Self::Concrete(_) => None,
+            Self::ArchVar { var, .. } | Self::Var(var) => Some(var),
+            Self::List(e) => e.var(),
+        }
+    }
     /// True for `List<…>` expressions, concrete or not.
     pub(crate) fn is_list(&self) -> bool {
         matches!(self, Self::List(_) | Self::Concrete(Type::List(_)))

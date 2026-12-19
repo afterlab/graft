@@ -165,8 +165,12 @@ pub struct PluginLoad {
     pub name: String,
     pub version: String,
     pub root: String,
-    /// The worker refuses a plugin whose re-derived declarations hash differently.
+    /// The hash of all declarations. The worker warns when its own differs: the manifest is stale.
     pub manifest_hash: String,
+    /// The hash of what a run depends on (node ids, versions, entries, port names and types). The worker
+    /// refuses a plugin whose declarations give another one. Without it `manifest_hash` decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interface_hash: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -201,6 +205,16 @@ pub struct Ready {
     pub nodes: Vec<String>,
     #[serde(default)]
     pub warnings: Vec<String>,
+    /// Plugins this worker left out, and why. The others are served.
+    #[serde(default)]
+    pub failed: Vec<PluginFailure>,
+}
+
+/// A plugin that did not load, or that needs one that did not.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginFailure {
+    pub plugin: String,
+    pub error: ErrorInfo,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

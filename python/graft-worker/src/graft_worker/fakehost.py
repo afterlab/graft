@@ -30,7 +30,7 @@ def describe(msg: Any) -> str:
         d = ",".join(f"{x.kind}:{x.name}" for x in msg.devices)
         return f"hello pid={msg.pid} protocol={msg.protocol} v{msg.version[0]}.{msg.version[1]} sdk={msg.sdk_version} torch={msg.runtime.torch} devices=[{d}] transfer={msg.transfer}"
     if isinstance(msg, p.Ready):
-        return f"ready nodes={msg.nodes} warnings={msg.warnings}"
+        return f"ready nodes={msg.nodes} warnings={msg.warnings}" + (f" failed={[f.plugin for f in msg.failed]}" if msg.failed else "")
     if isinstance(msg, p.Progress):
         return f"progress task={msg.task} {msg.activity} {msg.step}/{msg.total}" + (f" ({msg.message})" if msg.message else "")
     if isinstance(msg, p.Preview):
@@ -67,7 +67,9 @@ def _desc_text(d: p.ValueDesc) -> str:
 
 
 class FakeHost:
-    def __init__(self, out_dir: Path, say: Callable[[str], None], *, preview_dir: Path | None = None, extra_env: dict[str, str] | None = None) -> None:
+    def __init__(self, out_dir: Path, say: Callable[[str], None], *, preview_dir: Path | None = None, extra_env: dict[str, str] | None = None,
+                 isolated: bool = True) -> None:
+        """`isolated` is how the app starts a worker; without it the worker reads PYTHONPATH (tests of a checkout)."""
         self.out_dir = out_dir
         self.say = say
         self.preview_dir = preview_dir or out_dir
@@ -82,7 +84,8 @@ class FakeHost:
         self._t0 = time.monotonic()
         env = {**os.environ, "PYTHONNOUSERSITE": "1", "PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
                "GRAFT_WORKER": "1", **(extra_env or {})}
-        self.proc = subprocess.Popen([sys.executable, "-I", "-X", "utf8", "-m", "graft_worker"], stdin=subprocess.PIPE,
+        self.ready: p.Ready | None = None
+        self.proc = subprocess.Popen([sys.executable, *(["-I"] if isolated else []), "-X", "utf8", "-m", "graft_worker"], stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
         self._writer = FrameWriter(self.proc.stdin, encode=p.encode_host_msg)
         threading.Thread(target=self._pump_stdout, daemon=True).start()
@@ -178,6 +181,7 @@ class FakeHost:
             raise InitRefused(reply.error)
         if not isinstance(reply, p.Ready):
             raise RuntimeError(f"expected ready, got {reply!r}")
+        self.ready = reply
         return hello
 
     def run_task(self, execute: p.Execute, *, cancel_after: float | None = None, grace: float = 5.0, ping_every: float = 0.0,

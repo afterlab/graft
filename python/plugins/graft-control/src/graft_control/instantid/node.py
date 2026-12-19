@@ -105,7 +105,7 @@ def face_of(det, rec, frame: np.ndarray, what: str) -> analysis.Face:
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("keypoints", "Image")],
     device="gpu",
-    models=["instantid", "control_net"],
+    models=["instantid", "control_net", "face_detector", "face_recognizer"],
 )
 def apply_instantid(ctx: g.Context, *, positive, negative, instantid: g.ModelFileRef, control_net: g.ModelFileRef, image, keypoints,
                     face_detector, face_recognizer, ip_weight, cn_strength, start_percent, end_percent, attn_mask, device,

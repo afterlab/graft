@@ -118,7 +118,7 @@ def _common(extra: list[In]) -> list[In]:
         In("images", "Image", optional=True, description="Pictures shown to the model before the prompt (a VL model file)."),
     ]),
     outputs=[Out("text", "String")],
-    device="gpu",
+    device="gpu", models=["llm"],
 )
 def llm_generate(ctx: g.Context, *, llm: g.ModelHandle, system: str = "", prompt: str = "", images: Any = None, preset: str = "none",
                  max_new_tokens: int = 0, temperature: float = -1.0, top_p: float = -1.0, top_k: int = -1, seed: int = 0,
@@ -146,7 +146,7 @@ def llm_generate(ctx: g.Context, *, llm: g.ModelHandle, system: str = "", prompt
         In("system", "String", default="", multiline=True, widget=g.w.prompt(), advanced=True, description="System turn; empty uses the preset's."),
     ]),
     outputs=[Out("texts", "List<String>", label="Descriptions"), Out("text", "String", label="First description")],
-    device="gpu",
+    device="gpu", models=["llm"],
 )
 def describe(ctx: g.Context, *, llm: g.ModelHandle, images: Any, prompt: str = "Describe this image.", system: str = "", preset: str = "generic_caption",
              max_new_tokens: int = 0, temperature: float = -1.0, top_p: float = -1.0, top_k: int = -1, seed: int = 0,

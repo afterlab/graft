@@ -1269,7 +1269,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -2912,7 +2915,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "llm"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -5190,7 +5196,7 @@
     },
     {
       "id": "JoinAVLatent",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Join audio-video latent",
       "category": "latent/av",
       "description": "One joint latent from a video latent and an audio latent of the same model family (their noise masks become the parts' masks). A part whose mask is all 0 is kept as it is while the other is generated.",
@@ -5202,7 +5208,7 @@
         },
         {
           "name": "audio",
-          "ty": "Latent",
+          "ty": "Latent<B>",
           "constraints": {}
         }
       ],
@@ -5215,6 +5221,15 @@
       "type_params": [
         {
           "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        },
+        {
+          "name": "B",
           "kind": {
             "arch": {
               "bound": null
@@ -5658,7 +5673,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "llm"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -12801,7 +12819,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -13766,7 +13785,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -15810,7 +15832,8 @@
         "device": "gpu",
         "models": [
           "model",
-          "vae"
+          "vae",
+          "upscale_model"
         ],
         "chain": true
       },
@@ -15941,7 +15964,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "upscale_model"
+        ]
       },
       "cache": "disk",
       "pure": false,
@@ -17423,7 +17449,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -17864,7 +17891,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -18378,7 +18406,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "audio_encoder"
         ]
       },
       "cache": "memory",
@@ -18607,7 +18636,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -18967,7 +18997,9 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision",
+          "audio_encoder"
         ]
       },
       "cache": "memory",
@@ -19128,7 +19160,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -19383,7 +19416,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "audio_encoder"
         ]
       },
       "cache": "memory",
@@ -23821,6 +23855,6 @@
       }
     }
   ],
-  "manifest_hash": "e198cf0ce803f736a9c3d3bd12420c45a038642adbf551af5b9cabe200f67354",
-  "code_hash": "ae09a63bed5ebf6652f8164a4b2bd44b4d2eb1a66f3ea920586e0e4165a7d696"
+  "manifest_hash": "da2febd8105d2da5f188dfe0dc8502225cc4f609961a43da68897ae6f273bcec",
+  "code_hash": "8b8cf119d16c899350cf0256fd91eb41e0fbd2aa34f8cd91fefc920828f7e7c8"
 }

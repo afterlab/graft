@@ -8,6 +8,10 @@ use std::collections::BTreeMap;
 
 pub const MANIFEST_VERSION: u32 = 1;
 
+/// The version of the Python SDK this build ships (`graft.__version__`, kept equal by a test). A plugin
+/// whose `sdk` range excludes it is disabled.
+pub const SDK_VERSION: &str = "0.1.0";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct PluginManifest {
     pub manifest_version: u32,
@@ -52,13 +56,19 @@ pub struct PluginManifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<crate::DeclaredModel>,
     /// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by
-    /// `id`, computed by the SDK at build time and again by the worker at start; a mismatch means a
-    /// stale manifest and the worker refuses the plugin. Declaration and import order do not matter.
+    /// `id`, computed by the SDK at build time and checked by the registry; a mismatch means a stale
+    /// manifest. The worker only warns about a difference: what it refuses is another interface
+    /// (`interface_hash`). Declaration and import order do not matter.
     pub manifest_hash: String,
     /// sha256 over the plugin's source files at build time. Informational only: cache keys use the
     /// host's own source-tree hash (`impl_hash`, `docs/contracts/core-api.md` §6), never this field.
     #[serde(default)]
     pub code_hash: String,
+    /// What a run needs host and worker to agree on ([`crate::interface_hash`]). Not in the file: the
+    /// registry computes it from the nodes as written, so it works for every manifest. Empty when the
+    /// manifest was not read from a file.
+    #[serde(skip)]
+    pub interface_hash: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -297,6 +307,19 @@ pub struct NodeSpec {
 }
 
 impl NodeSpec {
+    /// The first port typed with a variable that `type_params` does not list, and that variable. An unknown
+    /// type name reads as a variable too (a bare `Latent`, a type of a newer Graft) and would accept anything.
+    pub fn undeclared_var(&self) -> Option<(&PortName, &TypeExpr, &VarName)> {
+        let ports = self.inputs.iter().map(|p| (&p.name, &p.ty));
+        ports
+            .chain(self.outputs.iter().map(|p| (&p.name, &p.ty)))
+            .find_map(|(name, ty)| {
+                let var = ty.var()?;
+                let known = self.type_params.iter().any(|t| &t.name == var);
+                (!known).then_some((name, ty, var))
+            })
+    }
+
     /// The display label of a category path prefix or segment, when the spec gives one: the whole path
     /// (`"loaders/flux"`) first, then the last segment (`"flux"`).
     pub fn category_label(&self, path: &str) -> Option<&str> {

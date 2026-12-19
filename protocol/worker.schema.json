@@ -993,11 +993,34 @@
         "ram"
       ]
     },
+    "PluginFailure": {
+      "description": "A plugin that did not load, or that needs one that did not.",
+      "type": "object",
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/ErrorInfo"
+        },
+        "plugin": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "plugin",
+        "error"
+      ]
+    },
     "PluginLoad": {
       "type": "object",
       "properties": {
+        "interface_hash": {
+          "description": "The hash of what a run depends on (node ids, versions, entries, port names and types). The worker\nrefuses a plugin whose declarations give another one. Without it `manifest_hash` decides.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "manifest_hash": {
-          "description": "The worker refuses a plugin whose re-derived declarations hash differently.",
+          "description": "The hash of all declarations. The worker warns when its own differs: the manifest is stale.",
           "type": "string"
         },
         "name": {
@@ -1130,6 +1153,14 @@
     "Ready": {
       "type": "object",
       "properties": {
+        "failed": {
+          "description": "Plugins this worker left out, and why. The others are served.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PluginFailure"
+          }
+        },
         "nodes": {
           "description": "Full node type ids this worker serves.",
           "type": "array",

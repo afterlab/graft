@@ -38,7 +38,7 @@
       "type": "string"
     },
     "manifest_hash": {
-      "description": "sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by\n`id`, computed by the SDK at build time and again by the worker at start; a mismatch means a\nstale manifest and the worker refuses the plugin. Declaration and import order do not matter.",
+      "description": "sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by\n`id`, computed by the SDK at build time and checked by the registry; a mismatch means a stale\nmanifest. The worker only warns about a difference: what it refuses is another interface\n(`interface_hash`). Declaration and import order do not matter.",
       "type": "string"
     },
     "manifest_version": {
@@ -351,7 +351,7 @@
       "type": "object",
       "properties": {
         "path": {
-          "description": "Relative path with `/` separators (inside the folder, or the file name of a single file).",
+          "description": "Relative path with `/` separators (inside the folder, or inside the repo for a single file).",
           "type": "string"
         },
         "sha256": {
@@ -390,7 +390,7 @@
           "type": "string"
         },
         "files": {
-          "description": "Every file, with its size and sha256 (checked after the download). For a folder the paths are\nrelative to it; a single-file model has exactly one.",
+          "description": "Every file, with its size and sha256 (checked after the download). For a folder the paths are\nrelative to it; a single-file model has exactly one, which may sit in a folder of its repo: it is\nfetched from that path and installed by its file name.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/DeclaredFile"
@@ -1930,6 +1930,13 @@
                       "type": "null"
                     }
                   ]
+                },
+                "archs": {
+                  "description": "Instead of one `arch`: the input takes files of any of these (FLUX.2 klein's encoder is\n`qwen3_4b` or `qwen3_8b`).",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 },
                 "kind": {
                   "type": "string"

@@ -83,7 +83,7 @@ def restore_frame(ctx: g.Context, sess, net: network.FaceNet, device: torch.devi
         g.residency_input(),
     ],
     outputs=[Out("image", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
     cache="disk",
 )
 def restore_faces(ctx: g.Context, *, image, model, face_detector, fidelity, upscale, only_center_face, paste_blend, residency: str = "auto") -> dict:

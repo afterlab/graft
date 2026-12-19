@@ -150,7 +150,7 @@ def _pictures(images: Any, crop: str) -> list[Any]:
         In("crop", "String", default="center", choices=CROPS),
     ],
     outputs=[Out("clip_vision_output", f"Opaque<{OUTPUT_KIND}>", label="CLIP Vision Output")],
-    device="gpu",
+    device="gpu", models=["clip_vision"],
     comfy=g.comfy("CLIPVisionEncode", inputs={"clip_vision": "clip_vision", "image": "image"}, outputs=["clip_vision_output"], widgets=["crop"]),
 )
 def clip_vision_encode(ctx: g.Context, *, clip_vision: ClipVision, image, crop: str) -> dict:
@@ -188,7 +188,7 @@ def _bias_of(strength: float) -> float:
            description="multiply scales the style tokens; attn_bias scales how much the image attends to them (the tokens keep their values)."),
     ],
     outputs=[Out("conditioning", "Conditioning<flux1>")],
-    device="gpu",
+    device="gpu", models=["style_model"],
     comfy=g.comfy("StyleModelApply", inputs={"conditioning": "conditioning", "style_model": "style_model", "clip_vision_output": "clip_vision_output"},
                   outputs=["conditioning"], widgets=["strength", "strength_type"]),
 )

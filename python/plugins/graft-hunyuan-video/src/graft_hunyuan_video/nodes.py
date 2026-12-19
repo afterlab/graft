@@ -256,7 +256,7 @@ def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningVa
     ],
     outputs=[Out("positive", f"Conditioning<{ARCH}>"), Out("negative", f"Conditioning<{ARCH}>"), Out("latent", f"Latent<{ARCH}>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "image_encoder"],
 )
 def hunyuan_video15_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                                    image_encoder: g.ModelFileRef, start_image: g.ImageValue, width: int, height: int, length: int,
@@ -327,7 +327,7 @@ def _video_samples(latent: g.LatentValue) -> torch.Tensor:
         g.residency_input(),
     ],
     outputs=[Out("latent", f"Latent<{ARCH}>")],
-    device="gpu",
+    device="gpu", models=["upsampler"],
 )
 def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, upsampler: g.ModelFileRef, width: int, height: int,
                                     residency: str = "auto") -> dict:

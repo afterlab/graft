@@ -274,7 +274,7 @@ def _clip_descriptor(ctx: g.Context, ref: g.ModelFileRef, device: torch.device) 
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision"],
 )
 def wan_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                        width: int, height: int, length: int, batch: int, start_image: g.ImageValue | None = None,

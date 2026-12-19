@@ -63,6 +63,7 @@ impl WorkerPool {
             lifecycle: Fanout::default(),
             logs: Fanout::default(),
             models: Fanout::default(),
+            failed_plugins: Fanout::default(),
         });
         Self {
             config,
@@ -121,7 +122,7 @@ impl WorkerPool {
             crate::shm::sanitize(&env.0),
             self.seq.fetch_add(1, Ordering::Relaxed) + 1
         );
-        let conn = startup::launch(startup::LaunchArgs {
+        let (conn, failed) = startup::launch(startup::LaunchArgs {
             shared: &self.shared,
             stats: &slot.stats,
             info: &info,
@@ -130,6 +131,9 @@ impl WorkerPool {
         })
         .await?;
         *lock(&slot.current) = Some(conn.clone());
+        if !failed.is_empty() {
+            self.shared.failed_plugins.send((env.clone(), failed));
+        }
         Ok(WorkerHandle {
             env: env.clone(),
             conn,
@@ -198,6 +202,11 @@ impl WorkerPool {
     /// and in answer to model commands).
     pub fn subscribe_models(&self) -> mpsc::UnboundedReceiver<(EnvId, ModelState)> {
         self.shared.models.subscribe()
+    }
+
+    /// The plugins a worker could not load at its start, with the reason. The worker runs without them.
+    pub fn subscribe_failed_plugins(&self) -> mpsc::UnboundedReceiver<(EnvId, Vec<PluginFailure>)> {
+        self.shared.failed_plugins.subscribe()
     }
 
     /// The live worker of an environment, when one is running (never starts one).

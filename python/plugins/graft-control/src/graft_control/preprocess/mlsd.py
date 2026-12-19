@@ -83,7 +83,7 @@ def mlsd_lines(net: torch.nn.Module, frame: np.ndarray, device: torch.device, sc
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def mlsd(ctx: g.Context, *, image, model, score_thr: float = 0.1, dist_thr: float = 20.0, resolution: int = 512,
          device: str = "auto", residency: str = "auto") -> dict:

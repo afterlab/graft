@@ -177,7 +177,7 @@ def decode(ctx: g.Context, vae: g.ModelHandle, latent: torch.Tensor) -> torch.Te
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"),
              Out("clips", "Int")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "audio_encoder"],
 )
 def wan_sound_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                        audio_encoder: g.ModelFileRef, audio: g.AudioValue, ref_image: g.ImageValue, clip: int, width: int, height: int,

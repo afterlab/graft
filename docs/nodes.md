@@ -376,7 +376,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Join audio-video latent | `graft.core@1.0/JoinAVLatent` | One joint latent from a video latent and an audio latent of the same model family (their noise masks become the parts' masks). A part whose mask is all 0 is kept as it is while the other is generated. |
+| Join audio-video latent | `graft.core@1.1/JoinAVLatent` | One joint latent from a video latent and an audio latent of the same model family (their noise masks become the parts' masks). A part whose mask is all 0 is kept as it is while the other is generated. |
 | Split audio-video latent | `graft.core@1.0/SplitAVLatent` | The video part and the audio part of a joint audio-video latent, each with its noise mask (for the VAE decoders, or to edit one part and join them again). |
 
 ### Video
@@ -684,8 +684,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Audio latent mask | `graft.media@1.0/AudioLatentMask` | Mark a time range of an audio latent to be regenerated (1) and keep the rest (0): sets the latent's noise mask from start and end seconds (end 0 = to the end). Needs the latent's frame rate: the sample rate of its family, or the custom rate. |
-| Empty audio latent | `graft.media@1.0/EmptyAudioLatent` | A zero audio latent of a model family for this many seconds (the sampler adds the noise). Frames per second and the latent layout come from the family. |
+| Audio latent mask | `graft.media@1.1/AudioLatentMask` | Mark a time range of an audio latent to be regenerated (1) and keep the rest (0): sets the latent's noise mask from start and end seconds (end 0 = to the end). Needs the latent's frame rate: the sample rate of its family, or the custom rate. |
+| Empty audio latent | `graft.media@1.1/EmptyAudioLatent` | A zero audio latent of a model family for this many seconds (the sampler adds the noise). Frames per second and the latent layout come from the family. |
 | Latent frames to seconds | `graft.media@1.0/LatentFramesToSeconds` | The seconds of audio that a number of latent frames of a model family cover. |
 | Seconds to latent frames | `graft.media@1.0/SecondsToLatentFrames` | How many latent frames a model family uses for this many seconds of audio (a family's latent rate is fixed by its autoencoder). |
 | VAE decode audio | `graft.media@1.0/VAEDecodeAudio` | Decode an audio latent into audio with an audio VAE (the family's decoder and vocoder, picked by the VAE). |

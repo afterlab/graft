@@ -47,6 +47,8 @@ def load_image_encoder(descriptor: dict[str, Any]) -> torch.nn.Module:
         return api.load_image_encoder(descriptor["path"], device="cpu", dtype=DTYPES[descriptor["dtype"]])
     except LoadError as err:
         raise g.ModelLoadError(f"{descriptor.get('name', 'image encoder')}: {err}") from err
+    except g.Unsupported as err:  # a quantised file in a format core does not read
+        raise g.Unsupported(f"{descriptor.get('name', 'image encoder')}: {err}") from err
 
 
 def encode(encoder: Any, pictures: list[Any]) -> dict[str, torch.Tensor]:

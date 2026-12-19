@@ -124,7 +124,7 @@ def _encode(ctx: g.Context, codec: Any, entry: Any, clip: torch.Tensor) -> torch
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "audio_encoder"],
 )
 def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle, width: int,
                       height: int, length: int, audio_scale: float, image_scale: float, step_change: float, batch: int,

@@ -54,6 +54,9 @@ pub struct EnvPlugin {
     /// The plugin's lockfile (`environment.lock`, default `uv.lock`).
     pub lock: PathBuf,
     pub manifest_hash: String,
+    /// `None` when the manifest was not read from a file (tests and demos).
+    #[serde(default)]
+    pub interface_hash: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

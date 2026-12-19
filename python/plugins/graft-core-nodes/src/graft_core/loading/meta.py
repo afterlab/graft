@@ -14,13 +14,14 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TypeVar
 
+import graft as g
 import torch
 from torch import nn
 
 M = TypeVar("M", bound=nn.Module)
 
 
-class LoadError(RuntimeError):
+class LoadError(g.ModelLoadError, RuntimeError):
     """A state dict did not fit the module it was assigned to."""
 
 

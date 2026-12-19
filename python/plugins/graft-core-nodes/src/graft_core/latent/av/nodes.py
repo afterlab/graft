@@ -72,14 +72,14 @@ def split_av_latent(ctx: g.Context, *, latent: g.LatentValue) -> dict:
 
 @g.node(
     id="JoinAVLatent",
-    version="1.0",
+    version="1.1",
     title="Join audio-video latent",
     category="latent/av",
     keywords=["concat av latent", "LTXVConcatAVLatent", "combine video and audio latent", "join latent"],
     description="One joint latent from a video latent and an audio latent of the same model family (their noise masks "
                 "become the parts' masks). A part whose mask is all 0 is kept as it is while the other is generated.",
-    type_params={"A": g.arch()},
-    inputs=[In("video", "Latent<A>"), In("audio", "Latent")],
+    type_params={"A": g.arch(), "B": g.arch()},
+    inputs=[In("video", "Latent<A>"), In("audio", "Latent<B>")],
     outputs=[Out("latent", "Latent<A>")],
     device="cpu",
 )

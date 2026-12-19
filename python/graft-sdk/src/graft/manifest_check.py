@@ -22,6 +22,9 @@ DETECTED_SUBTYPES = frozenset({
     "clip_l", "clip_g", "clip", "t5xxl", "t5", "sdxl_union", "flux_xlabs", "flux_diffusers",
     "vit_h", "vit_l", "vit_g", "vit_b", "depth_anything_v2",
 })
+VALUE_TYPES = frozenset({"Int", "Float", "String", "Bool", "Seed", "Image", "Mask", "Audio", "Video"})
+ARCH_TYPES = frozenset({"Model", "Clip", "Vae", "Conditioning", "Latent"})
+MODEL_TY = re.compile(r"(?:List<)?(?:Model|Clip|Vae|ModelFile|ModelDir)<")
 BUILTIN_PACKS = ("graft_core", "graft_control", "graft_detect", "graft_media", "graft_utils")
 STALE = "graft-plugin.json is stale: run `python -m graft build-manifest <plugin dir>`"
 
@@ -33,6 +36,26 @@ class Report(NamedTuple):
 
 def _duplicates(names: list[str]) -> list[str]:
     return sorted({n for n in names if names.count(n) > 1})
+
+
+def type_var(ty: str) -> str | None:
+    """The type variable in a type (`A` in `List<Latent<A>>`), read as the app does: a name in capitals it does not know."""
+    head, _, inner = ty.strip().partition("<")
+    inner = inner.removesuffix(">").strip()
+    if head == "List":
+        return type_var(inner)
+    name = inner.partition(":")[0].strip() if head in ARCH_TYPES and inner else ty.strip()
+    return name if re.fullmatch(r"[A-Z]\w*", name) and name not in VALUE_TYPES else None
+
+
+def _unlisted_models(node: dict[str, Any]) -> list[str]:
+    """Model inputs of a GPU node that `models=` does not name: the app then plans the run without their size."""
+    resources = node.get("resources", {})
+    if resources.get("device") != "gpu":
+        return []
+    return [f"{node['id']}.{p['name']} ({p['ty']}) is a model but models= does not name it, so its memory is not planned for; "
+            "leave it out only when the node keeps it on the CPU"
+            for p in node["inputs"] if MODEL_TY.match(p["ty"]) and p["name"] not in resources.get("models", [])]
 
 
 def _check_node(node: dict[str, Any]) -> list[str]:
@@ -50,10 +73,13 @@ def _check_node(node: dict[str, Any]) -> list[str]:
         src = p.get("caps_from")
         if src and src not in names:
             out.append(f"{nid}: output {p['name']!r} takes capabilities from {src!r}, which is not an input")
+    listed = {t["name"] for t in node["type_params"]}
     for p in ins + outs:
         ty = p["ty"]
         if ty.count("<") != ty.count(">"):
             out.append(f"{nid}: port {p['name']!r} has an unbalanced type {ty!r}")
+        elif (var := type_var(ty)) and var not in listed:
+            out.append(f"{nid}.{p['name']} ({ty}): {var} is neither a known type nor in type_params, so the app disables the node")
     return out
 
 
@@ -155,4 +181,5 @@ def check(plugin_dir: Path) -> Report:
             problems.append(STALE)
         elif {k: v for k, v in written.items() if k != "code_hash"} != {k: v for k, v in current.items() if k != "code_hash"}:
             problems.append(STALE + " (metadata changed)")
-    return Report(problems, opaque.warnings + archs.warnings)
+    unlisted = [line for node in current["nodes"] for line in _unlisted_models(node)]
+    return Report(problems, opaque.warnings + archs.warnings + unlisted)

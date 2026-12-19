@@ -117,7 +117,7 @@ def scribble_frames(frames: np.ndarray, resolution: int, edge_fn, threshold: flo
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def scribble(ctx: g.Context, *, image, mode: str = "hed", model=None, threshold: float = 0.5, thin: bool = False,
              resolution: int = 1024, device: str = "auto", residency: str = "auto") -> dict:
