@@ -6,6 +6,7 @@ use crate::{
     cli::TokenCmd,
     engine::{self, Mode},
     exit::{self, CliError, CliResult},
+    json_out,
 };
 use graft_core::{
     ApprovalGrant, ApprovalKindTag, CredentialStore, DeclaredModelInfo, EngineEvent,
@@ -21,10 +22,7 @@ pub async fn declared(json: bool) -> CliResult {
     session.close().await;
     let models = models?;
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&models).unwrap_or_default()
-        );
+        json_out::models_declared(&models);
         return Ok(exit::OK);
     }
     if models.is_empty() {
@@ -263,7 +261,7 @@ impl Printer {
 
     fn show(&mut self, p: &DownloadProgress) {
         if self.json {
-            println!("{}", serde_json::to_string(p).unwrap_or_default());
+            json_out::models_download(p);
             return;
         }
         if let Some(m) = &p.message {

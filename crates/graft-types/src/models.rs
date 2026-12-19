@@ -157,9 +157,9 @@ impl DeclaredModel {
                 self.id
             ));
         }
-        if !crate::ArchId::is_valid(self.kind.as_str()) || self.kind.as_str().contains('.') {
+        if !crate::ArchId::is_valid(self.kind.as_str()) {
             out.push(format!(
-                "model {}: kind {:?} must be a lower-case identifier",
+                "model {}: kind {:?} must be lower-case parts joined by dots",
                 self.id, self.kind
             ));
         }
@@ -311,6 +311,20 @@ mod tests {
             m.install_name("graft.core"),
             "text_encoder/graft.core/te.safetensors"
         );
+    }
+
+    /// A plugin's own kind starts with its name, as `graft check` asks (`acme_thing.lora`).
+    #[test]
+    fn a_kind_may_have_parts() {
+        let mut m = one_file("te.safetensors");
+        for (kind, fine) in [
+            ("acme_thing.lora", true),
+            ("acme.", false),
+            ("Acme.lora", false),
+        ] {
+            m.kind = kind.into();
+            assert_eq!(m.problems().is_empty(), fine, "{kind}");
+        }
     }
 
     #[test]

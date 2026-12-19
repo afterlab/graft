@@ -82,7 +82,14 @@ again, also with a card limited to 12 and 8 GB.
   Graft's outputs folder for any node, a latent's small preview picture, the free RAM, and a shared base class of all errors.
 - **`python -m graft check`** finds more before a user does: an import outside `graft` and the toolkit, a former name that is still in use, an
   architecture, model kind, loader or opaque type without the plugin's own name in front, a plugin that cannot be imported (file, line and
-  reason), a model input the node does not list, a category outside Graft's tree, and a dependency with one exact version or no range. Graft loads installed plugins as before.
+  reason), a model input the node does not list, a category outside Graft's tree, and a dependency with one exact version or no range. It also
+  refuses what a later 0.1.x could not tell apart: a type Graft does not know, a type variable that is a word, a module of the SDK, a default
+  its own input refuses, and a key of `[tool.graft]` that does nothing. Graft loads installed plugins as before.
+- **A plugin says which Graft it needs.** `build-manifest` writes the SDK it ran with, so an older Graft turns the plugin off and says why.
+- **For scripts and agents:** `graft env status` and `env plan` take `--json`, `graft graph` takes `--output`, and the agent tools `run` and
+  `validate_graph` take the path of a workflow. The fields of every JSON answer and the exit codes are part of the promise.
+- `graft plugin new --toolkit` writes a plugin that builds on `graft_core.toolkit`, and the porting guide shows a model family in code.
+- A node that gives an Image with a channel count other than 3 gets a warning that names the output. The picture is passed on as before.
 - Both sample plugins have tests that need no window and no graphics card.
 - **Prompt schedules** (`[fox:cat:0.5]`, `[fox|cat]`) work with Wan, HunyuanVideo 1.5, FLUX 3 and MiniMax H3-Image. MiniMax H3 and LTX-2.5 cannot
   change the prompt on the way and say so in the log. Time codes such as `[00:05]` are plain text

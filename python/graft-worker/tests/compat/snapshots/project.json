@@ -1,0 +1,31 @@
+{
+  "tables": {
+    "tool.graft": {
+      "keys": ["archs", "category_labels", "environment", "license", "model_rules", "models", "modules", "name", "opaque_types", "requires", "sdk", "subgraph_nodes", "title", "unprefixed"]
+    },
+    "environment": {"keys": ["group", "python", "torch_indexes"]},
+    "latent": {"keys": ["audio_rate", "channels", "downscale", "frames_rule", "kind", "max_pixels", "parts", "sample_rate", "size_step", "temporal"]},
+    "archs": {"keys": ["id", "latent", "parent", "title"], "required": ["id", "title"]},
+    "opaque_types": {"keys": ["description", "handle", "kind", "title"], "required": ["kind", "title"]},
+    "subgraph_nodes": {"keys": ["aliases", "file", "id", "migrations", "version", "was"], "required": ["file", "id", "version"]}
+  },
+  "commands": {
+    "python -m graft build-manifest": {
+      "args": {
+        "<PLUGIN_DIR>": {"value": true, "place": 1, "required": true},
+        "--out": {"value": true}
+      }
+    },
+    "python -m graft check": {
+      "args": {
+        "<PLUGIN_DIR>": {"value": true, "place": 1, "required": true}
+      }
+    },
+    "python -m graft resolve-models": {
+      "args": {
+        "<PLUGIN_DIR>": {"value": true, "place": 1, "required": true}
+      }
+    }
+  },
+  "exit_codes": {"ok": 0, "problems": 1, "failed": 2}
+}

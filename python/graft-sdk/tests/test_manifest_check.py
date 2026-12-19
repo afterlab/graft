@@ -5,6 +5,7 @@ Run in a worker environment: `python -m unittest discover -s python/graft-sdk/te
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 import tempfile
@@ -161,6 +162,7 @@ class Imports(unittest.TestCase):
         folder.mkdir()
         (folder / "__init__.py").write_text("", encoding="utf-8")
         (folder / "nodes.py").write_text(source, encoding="utf-8")
+        importlib.invalidate_caches()  # a folder made within the same tick of the clock is not seen otherwise
         node = {"implementations": [{"entry": f"{name}.nodes:run"}]}
         return manifest_check._check_imports({"nodes": [node]})
 
@@ -177,6 +179,14 @@ class Imports(unittest.TestCase):
                          ["graft_worker.context", "graft_core.loading.state_dict", "graft_core", "graft_core.audio.ops", "graft_core.text.api"])
         self.assertTrue(found[0].startswith("importrule"), found[0])
         self.assertIn("nodes.py:1 imports", found[0])
+
+    def test_the_sdk_is_the_names_it_exports(self):
+        self.assertEqual(self.problems("import graft as g\nfrom graft import In, hold_cache\ng.hold_cache\ng.In\ng.w.slider\n"), [])
+        found = self.problems("import graft as g\nimport graft.memory\nfrom graft.loaders import lookup\nfrom graft import memory\ng.memory.hold_cache\ng.values.ImageValue\n")
+        self.assertEqual([line.split(" uses ")[1].split(":")[0] for line in found],
+                         ["graft.memory", "graft.loaders.lookup", "graft.memory", "graft.memory.hold_cache", "graft.values.ImageValue"])
+        self.assertIn("use graft.lookup_loader", found[1])
+        self.assertIn("use graft.hold_cache", found[3])
 
     def test_the_core_pack_may_import_its_own_modules(self):
         node = {"implementations": [{"entry": "graft_core.toolkit.weights:read_header"}]}

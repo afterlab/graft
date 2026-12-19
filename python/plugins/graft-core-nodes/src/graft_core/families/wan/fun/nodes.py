@@ -110,7 +110,7 @@ def load_wan_fun(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dt
                  info.base.storage, f" ({info.base.quant})" if info.base.quant else "", SHIFT, STEPS, CFG, FPS[arch])
     if role == "low":
         ctx.log.info("this is the low-noise expert: wire it to the Sampler's model_2 and the high-noise expert to model")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
                    residency=residency)
     return {"model": handle(desc)}
 

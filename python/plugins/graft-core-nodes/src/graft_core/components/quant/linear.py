@@ -13,7 +13,7 @@ from typing import Any
 
 import torch
 import torch.nn.functional as F
-from graft.memory import is_out_of_memory
+from graft import is_out_of_memory
 from torch import nn
 
 from graft_core.components.quant import native, policy

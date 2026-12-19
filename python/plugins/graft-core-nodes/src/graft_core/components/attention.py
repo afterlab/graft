@@ -44,7 +44,7 @@ from typing import Any, Literal
 
 import torch
 import torch.nn.functional as F
-from graft.memory import is_out_of_memory
+from graft import is_out_of_memory
 
 log = logging.getLogger("graft.attention")
 _compiling = torch.compiler.is_compiling  # True while torch.compile traces a call (see "Compiled models" in the module docstring)

@@ -122,6 +122,40 @@ fn ty_keys(v: &Value, at: &str, out: &mut Vec<String>) {
     }
 }
 
+/// Where `answer` is not what its tool declares: a field without a place in the schema, or a promised one left out. `defs` are
+/// the types the schema names.
+fn undeclared(answer: &Value, schema: &Value, defs: &Value, at: &str, out: &mut Vec<String>) {
+    let schema = match schema["$ref"].as_str() {
+        Some(name) => &defs[name.trim_start_matches("#/$defs/")],
+        None => schema,
+    };
+    match answer {
+        Value::Array(items) => {
+            for item in items {
+                undeclared(item, &schema["items"], defs, at, out);
+            }
+        }
+        // A form of several, and a map or a value of any kind, has no list of fields to compare with.
+        Value::Object(o) if schema["properties"].is_object() && schema.get("oneOf").is_none() => {
+            let open = schema.get("additionalProperties").is_some();
+            for (k, v) in o {
+                let field = &schema["properties"][k];
+                match field {
+                    Value::Null if open => {}
+                    Value::Null => out.push(format!("{at}/{k} is not declared")),
+                    _ => undeclared(v, field, defs, &format!("{at}/{k}"), out),
+                }
+            }
+            for k in schema["required"].as_array().into_iter().flatten() {
+                if o.get(k.as_str().unwrap()).is_none() {
+                    out.push(format!("{at} has no {k}"));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 fn examples(description: &str) -> Vec<Value> {
     let lines = description.lines().filter(|l| l.starts_with('{'));
     lines.map(|l| serde_json::from_str(l).unwrap()).collect()
@@ -297,6 +331,12 @@ async fn the_node_type_is_called_type_everywhere() {
         ("set_selection", json!({"op": "all", "items": "root"})),
         ("validate_graph", json!({})),
         ("save_graph", json!({"path": saved})),
+        ("validate_graph", json!({"path": saved})),
+        (
+            "validate_graph",
+            json!({"path": agent.dir.join("no/such.graft")}),
+        ),
+        ("run", json!({"path": saved})),
         ("run", json!({"inputs": {"text": "a fox"}, "wait": true})),
         ("export_workflow", json!({"path": out})),
         ("list_plugins", json!({})),
@@ -316,6 +356,19 @@ async fn the_node_type_is_called_type_everywhere() {
         ("download_models", json!({"plugin": "no.such"})),
         ("set_active_document", json!({})),
     ];
+    let schemas = graft_mcp::results::schemas();
+    let mut wrong = Vec::new();
+    let mut declared = |tool: &str, error: bool, blocks: &[Value]| {
+        // A refusal is a sentence, then the error as JSON.
+        let (name, answer) = match (error, blocks) {
+            (true, [_, details, ..]) => ("error", details),
+            (false, [answer, ..]) => (tool, answer),
+            _ => return,
+        };
+        let schema = &schemas[name];
+        assert_eq!(answer.is_array(), schema["type"] == "array", "{tool}");
+        undeclared(answer, schema, &schema["$defs"], tool, &mut wrong);
+    };
     let mut called: Vec<String> = Vec::new();
     let mut job = None;
     for (tool, args) in calls {
@@ -328,6 +381,7 @@ async fn the_node_type_is_called_type_everywhere() {
         for b in &blocks {
             ty_keys(b, tool, &mut found);
         }
+        declared(tool, error, &blocks);
         match tool {
             "search_nodes" => {
                 let hits = blocks[0].as_array().unwrap();
@@ -345,7 +399,8 @@ async fn the_node_type_is_called_type_everywhere() {
     }
     let job = job.unwrap();
     for tool in ["job_status", "get_outputs", "cancel_job"] {
-        let (_, blocks) = agent.call(tool, json!({"job_id": job})).await;
+        let (error, blocks) = agent.call(tool, json!({"job_id": job})).await;
+        declared(tool, error, &blocks);
         for b in &blocks {
             ty_keys(b, tool, &mut found);
         }
@@ -361,6 +416,10 @@ async fn the_node_type_is_called_type_everywhere() {
         .collect();
     assert!(missed.is_empty(), "not called: {missed:?}");
     assert!(found.is_empty(), "{found:#?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let of_tools = schemas.keys().filter(|k| **k != "error");
+    assert!(of_tools.clone().all(|k| called.iter().any(|c| c == k)));
+    assert_eq!(of_tools.count(), tools.len());
 }
 
 /// A size input takes any size the node takes, through `run` and through the recipe's own tool: what is

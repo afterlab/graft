@@ -193,7 +193,7 @@ def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, de
     ctx.log.info("LLM %s: %s %s, %d layers, lm_head %s, held as %s, about %.2f GB, device %s", file.name or path.name,
                  FAMILIES[info.family].title, info.subtype, info.layers, "in the file" if info.lm_head else "tied to the embeddings",
                  weight_dtype, nbytes / 1e9, device)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LLM_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LLM_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
                    residency=residency)
     return {"llm": handle(desc)}
 

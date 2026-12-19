@@ -40,7 +40,7 @@ def load_checkpoint(ctx: g.Context, *, ref: g.ModelFileRef, path, shapes: dict[s
     handles = {}
     for name, desc in (("unet", unet), ("clip", clip), ("vae", vae)):
         desc = g.with_residency(desc, residency)
-        loader = g.loaders.lookup(desc["loader"])
+        loader = g.lookup_loader(desc["loader"])
         ctx.models.get(desc["key"], load=lambda ds=desc, ld=loader: ld(ds), bytes_hint=desc["bytes"], label=desc["name"], arch="sd15",
                        residency=residency)
         handles[name] = d.handle(desc)

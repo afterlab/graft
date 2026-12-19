@@ -331,7 +331,7 @@
     "outputs": {
       "text_encoder": {"type": "Clip<minimax_music3>"},
       "dit": {"type": "Model<minimax_music3>"},
-      "vae": {"type": "Vae<minimax_music3>"}
+      "vae": {"type": "Vae<minimax_music3>", "caps_from": "vae"}
     }
   },
   "LoadStableAudio3Model@1": {
@@ -384,7 +384,7 @@
     },
     "outputs": {
       "model": {"type": "Model<yue2>"},
-      "vae": {"type": "Vae<yue2>"}
+      "vae": {"type": "Vae<yue2>", "caps_from": "vae"}
     }
   },
   "MiniMaxMusic3Decode@1": {

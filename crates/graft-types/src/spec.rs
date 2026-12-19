@@ -337,6 +337,22 @@ impl NodeSpec {
             })
     }
 
+    /// A type variable whose name is a word. Those belong to Graft: one letter with digits (`A`, `T2`) is a variable,
+    /// and any longer name may become a type in a later 0.1.x.
+    pub fn wordy_var(&self) -> Option<&VarName> {
+        let word = |v: &&VarName| !v.as_str().bytes().skip(1).all(|b| b.is_ascii_digit());
+        self.type_params.iter().map(|t| &t.name).find(word)
+    }
+
+    /// The first port of the Secret type, which only Graft's own nodes may take.
+    pub fn secret_port(&self) -> Option<&PortName> {
+        let inputs = self.inputs.iter().map(|p| (&p.name, &p.ty));
+        inputs
+            .chain(self.outputs.iter().map(|p| (&p.name, &p.ty)))
+            .find(|(_, ty)| ty.concrete().is_some_and(crate::Type::is_secret))
+            .map(|(name, _)| name)
+    }
+
     /// The current name of the input (or part of a list input) that `name` used to be; `None` when the name
     /// is current or was never one of this node's.
     pub fn renamed_input(&self, name: &PortName) -> Option<PortName> {

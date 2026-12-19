@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import graft as g
+
 from graft_core.text.spec import EncoderSpec, Recipe
 
 
@@ -57,7 +59,7 @@ SIZES = {
 H3_META = "minimax_h3_te"  # safetensors metadata of the MiniMax H3 encoder export (truncated, unnormalised output)
 
 
-class NotAnEncoder(ValueError):
+class NotAnEncoder(g.ModelLoadError, ValueError):
     """The header is not a decoder-LLM text encoder the runtime knows."""
 
 

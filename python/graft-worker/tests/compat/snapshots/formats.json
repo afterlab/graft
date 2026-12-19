@@ -12,7 +12,9 @@
         "id": {"type": "string", "required": true},
         "latent": {"type": "LatentSpec | null"},
         "parent": {"type": "string | null"},
-        "title": {"type": "string", "required": true}
+        "text_encoder": {"type": "string | null"},
+        "title": {"type": "string", "required": true},
+        "vae": {"type": "boolean"}
       }
     },
     "Bank": {
@@ -52,6 +54,7 @@
     "CompareMedia": {"values": ["image", "video", "audio"]},
     "Constraints": {
       "fields": {
+        "arch_choices": {"type": "string | null"},
         "choice_aliases": {"type": "map<string>"},
         "choices": {"type": "list<string>"},
         "extensions": {"type": "list<string>"},
@@ -288,6 +291,12 @@
         "torch": {"type": "TorchSpec | null"}
       }
     },
+    "FileRef": {
+      "fields": {
+        "path": {"type": "string", "required": true},
+        "sha256": {"type": "string | null"}
+      }
+    },
     "Frame": {
       "fields": {
         "color": {"type": "string", "required": true},
@@ -440,6 +449,17 @@
           "revision": {"type": "string", "required": true}
         },
         "url": {}
+      }
+    },
+    "ModelRef": {
+      "fields": {
+        "sha256": {"type": "string | null"},
+        "name": {"type": "string", "required": true},
+        "kind": {"type": "string", "required": true},
+        "arch": {"type": "string | null"},
+        "size": {"type": "integer | null", "min": 0},
+        "folder": {"type": "boolean"},
+        "sources": {"type": "list<ModelSource>"}
       }
     },
     "ModelRuleSpec": {
@@ -666,6 +686,13 @@
         "routes": {"type": "map<list<string>>"},
         "run_count": {"type": "integer | null", "min": 0},
         "viewport": {"type": "Viewport | null"}
+      }
+    },
+    "SeedMode": {"values": ["fixed", "random", "increment"]},
+    "SeedSpec": {
+      "fields": {
+        "mode": {"type": "SeedMode", "required": true},
+        "value": {"type": "integer", "required": true, "min": 0}
       }
     },
     "Subgraph": {

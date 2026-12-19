@@ -8,6 +8,12 @@ dependencies = [
     "graft-sdk",
     "graft-core-nodes",
     "torch>=2.9",
+    "transformers>=5",
+    "tokenizers>=0.22",
+    "diffusers>=0.43",
+    "safetensors>=0.6",
+    "pyyaml>=6",
+    "regex>=2025.1",
     "numpy>=2.2",
 ]
 
@@ -31,7 +37,7 @@ sdk = ">=0.1, <0.2"
 # here, plus the caption and lyrics nodes shared by the music models.
 modules = ["graft_music.*.nodes", "graft_music.caption"]
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 opaque_types = [
     { kind = "graft.music.yue2_plan", title = "YuE2 plan", description = "A YuE2 song request and its ABC score (exact token ids)." },
     { kind = "graft.music.yue2_tokens", title = "YuE2 tokens", description = "YuE2 semantic codec tokens (25 per second) and their plan." },

@@ -82,7 +82,7 @@ def load_flux_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, 
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: FLUX.1 %s, file storage %s, held as %s%s, about %.2f GB, memory mode %s", file.name or path.name,
                  info.lineage or info.variant, info.storage, weight_dtype, " + NF4 blocks" if quantize == "nf4" else "", nbytes / 1e9, memory_mode)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(TRANSFORMER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(TRANSFORMER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -136,7 +136,7 @@ def load_flux_text_encoders(ctx: g.Context, *, clip_l: g.ModelFileRef, t5: g.Mod
     desc = g.with_residency(desc, residency)
     ctx.log.info("text encoders: CLIP-L %s + T5-XXL %s, T5 held as %s, about %.2f GB, device %s", clip_l.name or clip_path.name,
                  t5.name or t5_path.name, t5_dtype, nbytes / 1e9, device)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(ENCODER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="flux1",
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(ENCODER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="flux1",
                    residency=residency)
     return {"clip": handle(desc)}
 

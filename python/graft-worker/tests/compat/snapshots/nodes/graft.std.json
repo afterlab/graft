@@ -109,7 +109,8 @@
       "status": {"type": "Int"},
       "text": {"type": "String"},
       "file": {"type": "File<*/*>"}
-    }
+    },
+    "effect": {"kind": "network", "requires_approval": true}
   },
   "Int@1": {
     "version": "1.0",
@@ -397,7 +398,7 @@
     "version": "1.0",
     "inputs": {
       "index": {"type": "Int", "default": 0, "min": 0.0},
-      "values": {"type": "T", "variadic": [1, null]}
+      "values": {"type": "T", "variadic": [1, null], "lazy": true}
     },
     "outputs": {
       "value": {"type": "T"}
@@ -446,7 +447,8 @@
     "outputs": {
       "address": {"type": "String"},
       "key": {"type": "String"}
-    }
+    },
+    "effect": {"kind": "network", "requires_approval": true}
   },
   "Variable@1": {
     "version": "1.0",

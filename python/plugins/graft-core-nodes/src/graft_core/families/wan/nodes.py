@@ -120,7 +120,7 @@ def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype:
                  f"; VRAM budget {budget_gb:g} GB (the rest streams)" if extra else "")
     if role == "low":
         ctx.log.info("this is the low-noise expert: wire it to the Sampler's model_2 and the high-noise expert to model")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
                    residency=residency)
     return {"model": handle(desc)}
 

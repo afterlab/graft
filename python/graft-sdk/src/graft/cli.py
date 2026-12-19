@@ -10,7 +10,10 @@ from pathlib import Path
 from graft import manifest, manifest_check
 
 
-def main(argv: list[str] | None = None) -> int:
+EXIT_CODES = {"ok": 0, "problems": 1, "failed": 2}
+
+
+def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="graft")
     sub = p.add_subparsers(dest="cmd", required=True)
     build = sub.add_parser("build-manifest", help="write graft-plugin.json")
@@ -20,7 +23,11 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("plugin_dir", type=Path)
     resolve = sub.add_parser("resolve-models", help="print the files (size, sha256) of each declared Hugging Face model, as TOML")
     resolve.add_argument("plugin_dir", type=Path)
-    args = p.parse_args(argv)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
     if args.cmd == "resolve-models":
         from graft import model_decl
 
@@ -34,11 +41,11 @@ def main(argv: list[str] | None = None) -> int:
         report = manifest_check.check(args.plugin_dir)
     except manifest.ManifestError as e:
         print(f"error: {e}", file=sys.stderr)
-        return 2
+        return EXIT_CODES["failed"]
     except Exception as e:
         if line := manifest.import_failure(e, args.plugin_dir):
             print(f"error: {line}", file=sys.stderr)
-            return 2
+            return EXIT_CODES["failed"]
         raise
     for line in report.warnings:
         print(f"warning: {line}", file=sys.stderr)
@@ -46,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"problem: {line}", file=sys.stderr)
     if not report.problems:
         print("ok")
-    return 1 if report.problems else 0
+    return EXIT_CODES["problems" if report.problems else "ok"]
 
 
 if __name__ == "__main__":

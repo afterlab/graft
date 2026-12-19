@@ -1,4 +1,7 @@
-"""Graft plugin SDK. Contract: docs/contracts/python-sdk.md."""
+"""Graft plugin SDK. Contract: docs/contracts/python-sdk.md.
+
+What a plugin may use is `__all__`: the names `import graft` gives. The modules they come from (`graft.memory`, `graft.values`, ...)
+are private and may change in any release."""
 
 from graft.context import Context, EffectInfo, ModelEntry, ModelManager, Sink
 from graft.decl import (
@@ -21,7 +24,7 @@ from graft.deprecation import deprecated
 from graft.loaders import lookup as lookup_loader
 from graft.loaders import model_loader
 from graft.machine import RamInfo, ram_info
-from graft.memory import RESIDENCY, hold_cache, is_streamed, module_device, residency_input, residency_of, with_residency
+from graft.memory import RESIDENCY, hold_cache, is_out_of_memory, is_streamed, module_device, residency_input, residency_of, with_residency
 from graft.opaque_registry import Bundle, opaque, opaque_classes
 from graft.errors import Cancelled, Dependency, GraftError, ModelLoadError, Unsupported, UserError
 from graft.preview import latent_rgb
@@ -45,6 +48,7 @@ from graft.values import (
 __version__ = "0.1.0"
 
 # `Bundle`, `declarations` and `opaque_classes` can still be imported, but they are plumbing and not promised.
+# `__version__` is promised as a name: the SDK's version, `major.minor.patch`.
 __all__ = [
     "REGIONAL",
     "REGIONAL_MASK",
@@ -75,6 +79,7 @@ __all__ = [
     "UserError",
     "VideoSource",
     "VideoValue",
+    "__version__",
     "arch",
     "arch_spec",
     "category_label",
@@ -82,6 +87,7 @@ __all__ = [
     "declare_model",
     "deprecated",
     "hold_cache",
+    "is_out_of_memory",
     "is_streamed",
     "latent_rgb",
     "lookup_loader",

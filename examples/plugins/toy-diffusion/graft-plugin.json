@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "title": "Example toy denoiser",
   "license": "Apache-2.0",
-  "sdk": ">=0.1, <0.2",
+  "sdk": ">=0.1.0, <0.2",
   "requires": {
-    "graft.core": "^0.1"
+    "graft.core": "^0.1.0"
   },
   "environment": {
     "kind": "python",

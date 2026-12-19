@@ -45,8 +45,7 @@ from typing import Any
 
 import graft as g
 import torch
-from graft.memory import is_out_of_memory
-from graft.values import REGIONAL, REGIONAL_MASK
+from graft import REGIONAL, REGIONAL_MASK, is_out_of_memory
 
 from graft_core.components import attention as call_site
 from graft_core.family.registry import find_family

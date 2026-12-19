@@ -126,7 +126,7 @@ pub enum Type {
     String,
     Bool,
     Seed,
-    /// Batch tensor `[B,H,W,C]` float 0..1, C = 3 or 4.
+    /// Batch tensor `[B,H,W,3]` float 0..1, RGB, sRGB-encoded.
     Image,
     /// Batch tensor `[B,H,W]` float 0..1.
     Mask,

@@ -5,7 +5,7 @@ use crate::{
     cli::RunArgs,
     engine::{self, Mode, Session},
     exit::{self, CliError, CliResult},
-    graph_io,
+    graph_io, json_out,
 };
 use graft_core::{
     ApprovalDecision, EngineApi, EngineEvent, GraphSource, JobId, JobSnapshot, JobStatus,
@@ -567,8 +567,8 @@ impl Printer {
             EngineEvent::Memory { .. } => self.logs,
             _ => false,
         };
-        if ours && let Ok(line) = serde_json::to_string(event) {
-            println!("{line}");
+        if ours {
+            json_out::run(event);
         }
     }
 
@@ -583,9 +583,7 @@ impl Printer {
             outputs: snap.outputs.clone(),
             error: snap.error.clone(),
         };
-        if let Ok(line) = serde_json::to_string(&EngineEvent::Run { run }) {
-            println!("{line}");
-        }
+        json_out::run(&EngineEvent::Run { run });
     }
 }
 
