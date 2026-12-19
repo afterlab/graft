@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
 
@@ -62,10 +62,31 @@ pub(crate) fn update(change: impl FnOnce(&mut RunOptions)) {
     let options = guard.get_or_insert_with(load);
     change(options);
     let Some(path) = FILE.get() else { return };
-    let written = serde_json::to_string_pretty(options)
-        .map_err(|e| e.to_string())
-        .and_then(|t| std::fs::write(path, t).map_err(|e| e.to_string()));
-    if let Err(e) = written {
+    if let Err(e) = store(path, options) {
         tracing::warn!("could not save the run options: {e}");
+    }
+}
+
+/// Replaces the file as a whole: a disk that is full leaves the old options, not half a file.
+fn store(path: &Path, options: &RunOptions) -> std::io::Result<()> {
+    graft_types::fs_util::write_atomic(path, &serde_json::to_vec_pretty(options)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Writing over the file itself would empty it first: with no space left the options are then lost.
+    #[test]
+    fn the_run_options_are_replaced_as_a_whole() {
+        let dir = std::env::temp_dir().join(format!("graft-run-options-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (path, old) = (dir.join("run-options.json"), dir.join("old"));
+        std::fs::write(&path, "old").unwrap();
+        std::fs::hard_link(&path, &old).unwrap();
+        store(&path, &RunOptions::default()).unwrap();
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), "old");
+        assert!(std::fs::read_to_string(&path).unwrap().contains("sound"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
