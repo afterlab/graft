@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 import torch
+from graft.memory import is_out_of_memory
 from torch import nn
 
 from graft_core.components import attention
@@ -203,9 +204,9 @@ def _wrap(block: nn.Module, spec: Spec, run: _Run, first: bool) -> Callable[...,
         started = time.perf_counter()
         try:
             out = _compiled_forward(cls, spec)(block, *args, **kwargs)
-        except torch.OutOfMemoryError:
-            raise
         except Exception as err:  # noqa: BLE001 - any compile-stage failure; a real error is raised again by the eager call
+            if is_out_of_memory(err):
+                raise
             _failed.add(cls)
             run.fallbacks += 1
             _once(("fail", cls), "compile: %s failed (%s: %s): running it eager", cls.__name__, type(err).__name__, str(err).splitlines()[0][:200] if str(err) else "")

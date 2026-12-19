@@ -134,10 +134,10 @@
           "value": 1024
         },
         "tile_padding": {
-          "value": 32
+          "value": 128
         },
         "mask_blur": {
-          "value": 8
+          "value": 64
         },
         "seam_fix": {
           "value": "none"

@@ -12,6 +12,7 @@ import traceback
 from typing import Any
 
 import graft as g
+from graft.memory import is_out_of_memory
 
 from graft_worker import _protocol as p
 
@@ -28,10 +29,6 @@ OTHERS_SHARE = 4  # other programs are named in an out-of-memory message when th
 
 class ValueMissing(Exception):
     """An input refers to a resident value this worker no longer holds (it restarted or released it)."""
-
-
-def is_out_of_memory(exc: BaseException) -> bool:
-    return isinstance(exc, MemoryError) or type(exc).__name__ == "OutOfMemoryError"
 
 
 def free_memory_after_oom() -> None:

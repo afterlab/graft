@@ -51,6 +51,19 @@ class Errors(unittest.TestCase):
         self.assertEqual((e.kind, e.message, e.hint), ("internal", "RuntimeError: the first line", None))
         self.assertIn("the last", e.detail)
 
+    def test_out_of_memory_in_every_dress(self):
+        """torch's class, the host's, the CUDA runtime's plain error, and what torch.compile wraps around a compiled block's."""
+        wrapped = RuntimeError("backend='inductor' raised:")
+        wrapped.__cause__ = torch.OutOfMemoryError("CUDA out of memory.")
+        for exc in (MemoryError(), torch.OutOfMemoryError("CUDA out of memory."), RuntimeError("CUDA error: out of memory"),
+                    RuntimeError("cuFFT error: CUFFT_ALLOC_FAILED"), wrapped):
+            with self.subTest(str(exc)):
+                self.assertEqual(error_info(exc).kind, "out_of_memory")
+        told = g.UserError("the picture is too large for this model")
+        told.__cause__ = torch.OutOfMemoryError("CUDA out of memory.")  # the node says what to do: that stays the message
+        for exc, kind in ((RuntimeError("shape mismatch"), "internal"), (told, "invalid_input")):
+            self.assertEqual(error_info(exc).kind, kind)
+
     def test_one_line_needs_no_detail_and_a_long_one_is_kept_there(self):
         self.assertIsNone(info(g.UserError, "wrong size").detail)
         long = "x" * (MESSAGE_LIMIT + 50)
