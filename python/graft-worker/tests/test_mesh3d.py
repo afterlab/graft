@@ -1,0 +1,268 @@
+"""The 3D pack on small hand-made meshes: clean-up, simplification, the UV atlas, and the noise of the sampling stages.
+
+Run in a worker environment: `python -m unittest discover -s python/graft-worker/tests`."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+PLUGINS = Path(__file__).parents[2] / "plugins"
+sys.path[:0] = [str(PLUGINS / "graft-core-nodes" / "src"), str(PLUGINS / "graft-3d" / "src")]
+
+import torch
+from PIL import Image
+
+from graft_3d.bake import UVMaps, back_project, box_unwrap, fill_surface, orbit_cameras, render_views, uv_maps, uv_unwrap
+from graft_3d.hunyuan3d.config import Conventions
+from graft_3d.hunyuan3d.dit import Attention
+from graft_3d.hunyuan3d.paint.bake import bake
+from graft_3d.hunyuan3d.paint.config import Conventions as PaintConventions
+from graft_3d.hunyuan3d.paint.pipeline import gltf_metallic_roughness
+from graft_3d.hunyuan3d.paint.unet import rope_3d, rope_dims
+from graft_3d.hunyuan3d.paint.views import DEFAULT_VIEWS, parse_views, render, voxel_indices
+from graft_3d.mesh import clean
+from graft_3d.mesh.glb import unit_normals
+from graft_3d.mesh.mesh import Mesh
+from graft_3d.mesh.obj import write_obj
+from graft_3d.mesh.simplify import simplify
+from graft_3d.mesh.voxels import Voxels, voxel_mesh
+from graft_3d.trellis2.nodes import _pool
+from graft_3d.trellis2.values import Trellis2Latent, draw
+
+
+def plate(n: int, *missing: tuple[int, int]) -> tuple[torch.Tensor, torch.Tensor]:
+    """A flat plate of n x n cells (two triangles each) without the `missing` cells."""
+    xy = torch.stack(torch.meshgrid(torch.arange(n + 1), torch.arange(n + 1), indexing="ij"), dim=-1).reshape(-1, 2)
+    vertices = torch.cat([xy, torch.zeros(len(xy), 1)], dim=1).float()
+    faces = []
+    for i in range(n):
+        for j in range(n):
+            if (i, j) not in missing:
+                a, b, c, d = i * (n + 1) + j, (i + 1) * (n + 1) + j, (i + 1) * (n + 1) + j + 1, i * (n + 1) + j + 1
+                faces += [(a, b, c), (a, c, d)]
+    return vertices, torch.tensor(faces)
+
+
+def blocks(n: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """The stepped surface of a ball of voxels, one vertex per grid point: closed, all faces along the axes."""
+    c = torch.stack(torch.meshgrid(*[torch.arange(n)] * 3, indexing="ij"), dim=-1).reshape(-1, 3)
+    mesh = voxel_mesh(Voxels(c[((c - (n - 1) / 2).norm(dim=1) < n / 2)], n))
+    points, index = torch.unique((mesh.vertices + 0.5).mul(n).round(), dim=0, return_inverse=True)
+    return points, index[mesh.faces]
+
+
+def volume(v: torch.Tensor, f: torch.Tensor) -> float:
+    p = v[f].double()
+    return float((p[:, 0] * torch.linalg.cross(p[:, 1], p[:, 2])).sum() / 6)
+
+
+class FillHoles(unittest.TestCase):
+    def test_small_holes_close_beside_loops_that_stay_open(self):
+        # Two cells that touch at a corner give a boundary that is no simple loop: it stays open. The last cell is a plain hole.
+        pairs = [(i + k, j + k) for i in range(1, 14, 3) for j in range(1, 17, 3) for k in (0, 1)]
+        vertices, faces = plate(20, *pairs, (18, 18))
+        before = clean.boundary_edge_count(faces, len(vertices))
+        v, f, _ = clean.fill_holes(vertices, faces, 4.5)
+        self.assertEqual(len(v), len(vertices) + 1)
+        self.assertEqual(clean.boundary_edge_count(f, len(v)), before - 4)
+
+    def test_a_loose_sheet_gets_no_back(self):
+        vertices, faces = plate(2)
+        self.assertEqual(len(clean.fill_holes(vertices, faces, 100.0)[1]), len(faces))
+
+
+class SplitSheets(unittest.TestCase):
+    def test_three_sheets_on_one_edge_stay_whole(self):
+        # Vertices 0 and 1 are the shared edge; two triangles of every sheet hang on it.
+        vertices = torch.tensor([[0, 0, 0], [0, 0, 1], [1, 0, 0], [1, 0, 1], [0, 1, 0], [0, 1, 1], [-1, -1, 0], [-1, -1, 1]]).float()
+        faces = torch.tensor([[0, 2, 1], [2, 3, 1], [0, 4, 1], [4, 5, 1], [0, 6, 1], [6, 7, 1]])
+        v, f = clean.clean(vertices, faces)
+        self.assertEqual(len(f), 6)
+        self.assertTrue(torch.equal(v[f], vertices[faces]))
+        self.assertLessEqual(int(clean.unique_edges(f, len(v))[2].max()), 2)
+        self.assertEqual(len(torch.unique(clean.face_components(f, len(v)))), 3)
+
+
+class Normals(unittest.TestCase):
+    def test_a_sheet_with_two_sides_has_unit_normals(self):
+        mesh = Mesh(torch.tensor([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]]), torch.tensor([[0, 1, 2], [0, 2, 1]]), normals=torch.zeros(3, 3))
+        n = unit_normals(mesh)
+        self.assertTrue(torch.allclose(n.norm(dim=1), torch.ones(3)))
+        self.assertTrue(torch.allclose(n[:, 2].abs(), torch.ones(3)))
+
+
+class Obj(unittest.TestCase):
+    def test_metal_and_roughness_are_pictures_of_their_own(self):
+        packed = torch.tensor([0.0, 0.2, 0.8]).expand(4, 4, 3)
+        mesh = Mesh(torch.eye(3), torch.tensor([[0, 1, 2]]), uvs=torch.rand(3, 2), textures={"base_color": packed, "metallic_roughness": packed})
+        with tempfile.TemporaryDirectory() as folder:
+            written = [p.name for p in write_obj(mesh, Path(folder) / "m.obj")]
+            self.assertEqual(written, ["m.obj", "m.mtl", "m_base_color.png", "m_metallic.png", "m_roughness.png"])
+            lines = (Path(folder) / "m.mtl").read_text(encoding="utf-8").splitlines()
+            for key, level in (("metallic", 204), ("roughness", 51)):
+                self.assertIn(f"{'map_Pm' if key == 'metallic' else 'map_Pr'} m_{key}.png", lines)
+                with Image.open(Path(folder) / f"m_{key}.png") as picture:
+                    self.assertEqual(picture.convert("RGB").getpixel((1, 1)), (level,) * 3)
+
+
+class Simplify(unittest.TestCase):
+    def test_a_stepped_surface_reaches_the_target(self):
+        vertices, faces = blocks(24)
+        v, f, _ = simplify(vertices, faces, len(faces) // 3)
+        self.assertLessEqual(len(f), len(faces) // 3)
+        self.assertEqual(clean.boundary_edge_count(f, len(v)), clean.boundary_edge_count(faces, len(vertices)))
+        self.assertAlmostEqual(volume(v, f) / volume(vertices, faces), 1.0, delta=0.02)
+
+    @unittest.skipUnless(torch.cuda.is_available(), "needs a card: a CPU always adds in order")
+    def test_a_card_gives_the_same_mesh_every_time(self):
+        vertices, faces = (t.cuda() for t in blocks(32))
+        first, again = (simplify(vertices, faces, len(faces) // 5) for _ in range(2))
+        self.assertTrue(torch.equal(first[0], again[0]) and torch.equal(first[1], again[1]))
+
+    def test_an_open_sheet_keeps_its_outline(self):
+        vertices, faces = plate(16)
+        v, f, _ = simplify(vertices, faces, 20)
+        self.assertLessEqual(len(f), 20)
+        self.assertAlmostEqual(float(clean.face_areas(v, f).sum()), 256.0, delta=0.01)
+
+
+class Unwrap(unittest.TestCase):
+    def check(self, atlas, vertices: torch.Tensor, faces: torch.Tensor):
+        self.assertTrue(torch.equal(atlas.vmap[atlas.uv_faces], faces))
+        self.assertTrue(bool(((atlas.uvs >= 0) & (atlas.uvs <= 1)).all()))
+        maps = uv_maps(vertices[atlas.vmap], atlas.uv_faces, atlas.uvs, None, 256)
+        self.assertEqual(len(torch.unique(maps.tri_id[maps.mask])), len(faces))  # every face has texels of its own
+
+    def test_box_projection_gives_every_face_its_place(self):
+        vertices, faces = blocks(8)
+        atlas = box_unwrap(vertices, faces, resolution=256)
+        self.check(atlas, vertices, faces)
+        self.assertGreater(atlas.charts, 5)
+
+    def test_xatlas_runs_in_its_own_process(self):
+        vertices, faces = blocks(8)
+        calls = []
+        self.check(uv_unwrap(vertices, faces, resolution=256, padding=2, check=lambda: calls.append(1)), vertices, faces)
+        with self.assertRaises(KeyboardInterrupt):
+            uv_unwrap(*blocks(40), resolution=256, check=self.stop)
+
+    def test_a_face_smaller_than_a_texel_still_gets_one(self):
+        uvs = torch.tensor([[0.0, 0.5], [0.4, 0.5], [0.0, 0.9], [0.8, 0.2], [0.801, 0.2], [0.8, 0.201]])
+        maps = uv_maps(torch.rand(6, 3), torch.tensor([[0, 1, 2], [3, 4, 5]]), uvs, None, 32)
+        self.assertEqual(int((maps.tri_id == 1).sum()), 1)
+        self.assertEqual(int(maps.tri_id[int((1 - 0.2003) * 32), int(0.8003 * 32)]), 1)
+
+    @staticmethod
+    def stop():
+        raise KeyboardInterrupt
+
+
+class Hunyuan3D(unittest.TestCase):
+    def test_the_three_projections_are_one_split_per_head(self):
+        torch.manual_seed(0)
+        heads, size, dim = 4, 8, 32
+        attn = Attention(dim, heads, Conventions())
+        x = torch.randn(1, 5, dim)
+        fused = torch.cat([attn.to_q.weight, attn.to_k.weight, attn.to_v.weight])  # one projection of 3 x dim rows
+        out = []
+        for h in range(heads):
+            q, k, v = (x[0] @ fused[(3 * h + part) * size : (3 * h + part + 1) * size].T for part in range(3))
+            out.append((attn.q_norm(q) @ attn.k_norm(k).T / size**0.5).softmax(-1) @ v)
+        self.assertTrue(torch.allclose(attn(x)[0], attn.out_proj(torch.cat(out, dim=-1)), atol=1e-5))
+
+    def test_rotary_positions_follow_the_distance_between_tokens(self):
+        self.assertEqual(rope_dims(64), (24, 24, 16))
+        x = torch.randn(1, 1, 1, 64).expand(1, 1, 3, 64)
+        at = torch.tensor([[[1, 2, 3], [5, 2, 3], [9, 2, 3]]])
+        near, far = rope_3d(x, at), rope_3d(x, at + 40)
+        self.assertTrue(torch.allclose(near @ near.transpose(-1, -2), far @ far.transpose(-1, -2), atol=1e-3))
+        self.assertTrue(torch.allclose(near[..., 24:], near[..., :1, 24:]))  # y and z did not move
+        self.assertTrue(torch.allclose(near[..., 0::2] ** 2 + near[..., 1::2] ** 2, x[..., 0::2] ** 2 + x[..., 1::2] ** 2, atol=1e-4))
+
+    def test_the_paint_model_reads_z_up_maps_and_token_positions(self):
+        vertices, faces = blocks(6)
+        views = render(vertices + torch.tensor([0.0, 3.0, 0.0]), faces, parse_views(DEFAULT_VIEWS), "+z", 64, PaintConventions())
+        front, top = views.normal[0][32, 32], views.normal[4][32, 32]
+        self.assertTrue(torch.allclose(front, torch.tensor([0.5, 0.0, 0.5]), atol=0.02))  # the front faces -y
+        self.assertTrue(torch.allclose(top, torch.tensor([0.5, 0.5, 1.0]), atol=0.02))
+        self.assertTrue(bool((views.normal[~views.mask] == 0.5).all()))
+        points, mask = torch.full((1, 4, 4, 3), 0.5), torch.zeros(1, 4, 4, dtype=torch.bool)
+        mask[0, 0, 0] = True  # one pixel of the first token: its position, not a mean with the empty ones
+        self.assertEqual(voxel_indices(points, mask, 2, 8)[0].tolist(), [[11] * 3, [0] * 3, [0] * 3, [0] * 3])
+
+    def test_unseen_texels_take_the_colour_of_the_surface_around_them(self):
+        # Texels lie in the atlas in a random order, so only their places in space tell which colour fits. A black plate that
+        # faces the other way lies right behind.
+        torch.manual_seed(0)
+        position = torch.rand(64 * 64, 3)
+        position[:, 2] = 0
+        behind = torch.rand(64 * 64) > 0.5
+        position[behind, 2] = -0.001
+        color = (0.2 + 0.8 * (position[:, :1] > 0.5).float() * ~behind[:, None]).expand(-1, 3)
+        seen = torch.rand(64 * 64) > 0.4
+        normal = torch.tensor([0.0, 0.0, 1.0]) * (1.0 - 2.0 * behind[:, None])
+        maps = UVMaps(torch.ones(64, 64, dtype=torch.bool), torch.zeros(64, 64, dtype=torch.long), position.view(64, 64, 3), normal.view(64, 64, 3))
+        filled = fill_surface((color * seen[:, None]).view(64, 64, 3), seen.view(64, 64), maps, cells=32).view(-1, 3)
+        self.assertTrue(torch.equal(filled[seen], color[seen]))
+        inner = ~seen & ((position[:, 0] - 0.5).abs() > 0.1)
+        self.assertLess(float((filled[inner] - color[inner]).abs().max()), 0.01)
+
+    def test_an_occluder_leaves_no_outline_on_what_is_behind_it(self):
+        # A small red plate in front of a large grey one; the picture is soft along the red plate's edge, as a painted one is.
+        big, small = torch.tensor([[-1.0, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]]), torch.tensor([[-0.3, -0.3, 0.5], [0.3, -0.3, 0.5], [0.3, 0.3, 0.5], [-0.3, 0.3, 0.5]])
+        vertices, faces = torch.cat([big, small]), torch.tensor([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]])
+        uvs = torch.cat([big[:, :2] * 0.24 + 0.25, small[:, :2] * 0.24 + 0.75])
+        maps = uv_maps(vertices, faces, uvs, None, 256)
+        camera = orbit_cameras([(0.0, 0.0)], radius=3.0, ortho_half_height=1.0)
+        red = render_views(vertices, faces, camera, 128).tri_id[0] >= 2
+        soft = torch.nn.functional.avg_pool2d(red.float()[None, None], 3, stride=1, padding=1)[0, 0, :, :, None]
+        picture = (soft * torch.tensor([1.0, 0, 0]) + (1 - soft) * 0.5)[None]
+        texture, weight = back_project(picture, camera, vertices, faces, maps, edge=2)
+        plate = (weight > 0) & (maps.tri_id < 2)
+        self.assertGreater(int(plate.sum()), 10000)
+        self.assertTrue(torch.allclose(texture[plate], torch.full((3,), 0.5), atol=1e-3))
+
+    def test_a_bake_keeps_the_colours_of_the_views(self):
+        vertices, faces = blocks(8)
+        views = render(vertices, faces, parse_views(DEFAULT_VIEWS), "+z", 128, PaintConventions())
+        painted = torch.where(views.mask[..., None], torch.tensor([0.2, 0.6, 0.9]), torch.full((3,), 0.5))
+        model_mr = torch.where(views.mask[..., None], torch.tensor([0.75, 0.25, 0.0]), torch.full((3,), 0.5))
+        mesh, summary = bake(Mesh(vertices, faces), views, painted, gltf_metallic_roughness(model_mr), size=256)
+        self.assertLess(summary["charts"], len(faces) // 4)
+        for slot, want in (("base_color", [0.2, 0.6, 0.9]), ("metallic_roughness", [0.0, 0.25, 0.75])):  # glTF: G rough, B metal
+            off = (mesh.textures[slot] - torch.tensor(want)).abs().amax(-1)
+            self.assertGreater(float((off < 0.05).float().mean()), 0.97, slot)  # silhouettes may mix in some background
+
+
+class Frames(unittest.TestCase):
+    def test_each_family_keeps_its_own_lattice(self):
+        fine = torch.tensor([[0, 255, 511], [4, 8, 500]])
+        self.assertEqual(_pool(fine, 512, 64, "z").tolist(), [[0, 1, 62], [0, 31, 63]])  # floor((c + 0.5) / 512 * 64)
+        self.assertEqual(_pool(fine, 512, 64, "y").tolist(), [[0, 31, 63], [1, 1, 62]])  # round((c + 0.5) / 512 * 63)
+
+    def test_the_up_axis_travels_with_the_latent(self):
+        latent = Trellis2Latent(torch.zeros(1, 32), torch.zeros(1, 3), 4, "shape", 64, up="y")
+        self.assertEqual(Trellis2Latent.from_bundle(*latent.to_bundle()).up, "y")
+
+
+class Noise(unittest.TestCase):
+    def test_stages_with_one_seed_share_no_noise(self):
+        class Context:
+            def noise(self, seed, shape):
+                return torch.randn(shape, generator=torch.Generator().manual_seed(seed))
+
+        gen = torch.Generator().manual_seed(42)
+        release = [torch.randn(1, 8, 4, 4, 4, generator=gen), torch.randn(9, 32, generator=gen), torch.randn(9, 32, generator=gen)]
+        voxels = Voxels.from_bundle(*Voxels(torch.zeros(9, 3), 4, drawn=8 * 64).to_bundle())
+        shape, drawn = draw(Context(), 42, voxels.drawn, 9, 32)
+        latent = Trellis2Latent.from_bundle(*Trellis2Latent(shape, voxels.coords, 4, "shape", 64, drawn).to_bundle())
+        texture, _ = draw(Context(), 42, latent.drawn, 9, 32)
+        self.assertTrue(torch.equal(shape, release[1]))
+        self.assertTrue(torch.equal(texture, release[2]))
+
+
+if __name__ == "__main__":
+    unittest.main()

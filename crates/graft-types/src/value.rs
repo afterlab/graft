@@ -81,7 +81,7 @@ pub fn needs_family(kind: &ModelKind) -> bool {
 }
 
 /// The release a family's autoencoder or text encoder slot needs, by its published file name.
-fn release_of(kind: &str, arch: &str) -> Option<&'static str> {
+pub fn release_of(kind: &str, arch: &str) -> Option<&'static str> {
     Some(match (kind, arch) {
         ("vae", "qwen_image") => "the Qwen-Image VAE (qwen_image_vae.safetensors)",
         ("vae", "qwen_image.layered") => {
@@ -136,6 +136,10 @@ fn release_of(kind: &str, arch: &str) -> Option<&'static str> {
         ("text_encoder", "qwen3_8b") => "the Qwen3 8B text encoder",
         ("text_encoder", "qwen35_9b") => "the Qwen3.5 9B text encoder",
         ("text_encoder", "mistral3_24b") => "the Mistral-Small-3 24B text encoder",
+        ("text_encoder", "t5gemma_b") => "the T5Gemma text encoder of Stable Audio 3",
+        ("text_encoder", "minimax_music3") => "the text encoder of MiniMax Music 3",
+        ("text_encoder", "ace_step") => "the Qwen3-Embedding 0.6B folder of ACE-Step 1.5",
+        ("text_encoder", "qwen35_9b_mmproj") => "the vision file (mmproj) of Qwen3.5 9B",
         _ => return None,
     })
 }
@@ -144,25 +148,31 @@ impl ModelRef {
     /// What to tell the user when nothing resolves: the name is a pattern (it holds a `*`: "any
     /// installed file of this kind that matches") for examples and templates, else a file name.
     pub fn not_installed(&self) -> String {
-        if self.name.contains('*') {
-            let kind = self.kind.as_str();
-            let arch = self.arch.as_ref().map(|a| a.as_str());
-            let named = match self.name.as_str() {
-                "*" => String::new(),
-                pattern => format!(" whose name matches {pattern}"),
-            };
-            match (arch, arch.and_then(|a| release_of(kind, a))) {
-                (_, Some(release)) => {
-                    format!("no installed {kind} file fits: this slot needs {release}{named}")
-                }
-                (Some(arch), None) => format!("no installed {kind} file fits {arch}{named}"),
-                (None, None) if self.name == "*" && needs_family(&self.kind) => format!(
-                    "choose a {kind} file: this slot does not say which model family it is for"
-                ),
-                (None, None) => format!("no installed {kind} file matches {}", self.name),
+        self.not_installed_but(None)
+    }
+
+    /// The same, where `offer` names what the slot needs better than its architecture does: the title of a
+    /// model Graft can download for it, or the releases its input takes.
+    pub fn not_installed_but(&self, offer: Option<&str>) -> String {
+        if !self.name.contains('*') {
+            return format!("{} is not installed", self.name);
+        }
+        let kind = self.kind.as_str();
+        let arch = self.arch.as_ref().map(|a| a.as_str());
+        let named = match self.name.as_str() {
+            "*" => String::new(),
+            pattern => format!(" whose name matches {pattern}"),
+        };
+        let release = offer.or_else(|| release_of(kind, arch?));
+        match (release, arch) {
+            (Some(release), _) => {
+                format!("needs {release}: no installed {kind} file fits{named}")
             }
-        } else {
-            format!("{} is not installed", self.name)
+            (None, Some(arch)) => format!("no installed {kind} file fits {arch}{named}"),
+            (None, None) if self.name == "*" && needs_family(&self.kind) => {
+                format!("choose a {kind} file: this slot does not say which model family it is for")
+            }
+            (None, None) => format!("no installed {kind} file matches {}", self.name),
         }
     }
 }

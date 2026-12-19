@@ -24,6 +24,7 @@ use super::{
 use crate::canvas::viewport::Lod;
 use graft_tokens as tk;
 use crate::media::still::StillLayout;
+use crate::media::mesh::MeshLayout;
 
 /// Which size the host lays out at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +52,13 @@ impl HostSize {
         match self {
             HostSize::Node => AudioLayout::node_body(),
             HostSize::Dock => AudioLayout::dock(),
+        }
+    }
+
+    pub(crate) fn mesh(self) -> MeshLayout {
+        match self {
+            HostSize::Node => MeshLayout::node_body(),
+            HostSize::Dock => MeshLayout::dock(),
         }
     }
 
@@ -110,7 +118,7 @@ impl MediaHost {
         }
     }
 
-    /// Put `extra` at the end of the control row whenever this host shows a single clip or sound.
+    /// Put `extra` at the end of the control row whenever this host shows a single clip, sound or mesh.
     pub fn set_row_extra(&mut self, extra: Option<RowExtra>, cx: &mut Context<Self>) {
         self.row_extra = extra;
         let extra = self.row_extra.clone();
@@ -118,6 +126,7 @@ impl MediaHost {
             Body::Video(p) => p.update(cx, |p, cx| p.set_row_extra(extra, cx)),
             Body::Audio(p) => p.update(cx, |p, cx| p.set_row_extra(extra, cx)),
             Body::Compare(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
+            Body::Mesh(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
             _ => {}
         }
     }
@@ -126,7 +135,7 @@ impl MediaHost {
     /// before the stage was measured, and for bodies that keep their own height.
     fn dock_stage(&self) -> Option<f32> {
         let (_, height) = self.dock_fit?;
-        matches!(self.body, Body::Video(_) | Body::Audio(_)).then(|| (height - self.strip_height()).max(1.0))
+        matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Mesh(_)).then(|| (height - self.strip_height()).max(1.0))
     }
 
     /// Draw `overlay` over the picture whenever this host shows a single video (None removes it).
@@ -145,7 +154,7 @@ impl MediaHost {
             return;
         }
         // Players and pictures reach the panel's edges as stills do; text keeps a margin.
-        let edge = matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Compare(_));
+        let edge = matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Compare(_) | Body::Mesh(_));
         let inset = if edge { 0.0 } else { tk::space(tk::Space::M) * 2.0 };
         let w = (width - inset).max(1.0);
         self.frame.0 = w;
@@ -168,6 +177,7 @@ impl MediaHost {
                 AudioLayout { width: w, wave_height: wave, stage: Some(stage), ..dock }
             }, cx)),
             Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
+            Body::Mesh(v) => v.update(cx, |v, cx| v.set_layout(MeshLayout { width: w, max_height: stage, dock: true, fill: None }, cx)),
             Body::Empty => return,
         }
         self.dock_fit = Some((width, height));
@@ -207,6 +217,7 @@ impl MediaHost {
             Body::Video(_) => super::video::transport_height(),
             Body::Audio(p) => p.read(cx).overhead(),
             Body::Compare(v) => v.read(cx).overhead(),
+            Body::Mesh(v) => v.read(cx).overhead(),
             Body::Empty => 0.0,
         };
         self.chrome_height() + self.strip_height() + body
@@ -229,6 +240,7 @@ impl MediaHost {
             Body::Video(p) => p.update(cx, |p, cx| p.set_frame(width, fill, cx)),
             Body::Audio(p) => p.update(cx, |p, cx| p.set_frame(width, fill, cx)),
             Body::Compare(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
+            Body::Mesh(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Empty => {}
         }
     }
@@ -398,7 +410,7 @@ impl MediaHost {
             // The strip of a still list has a selection of its own, which a press on it moves.
             Body::Still(v) => v.update(cx, |v, cx| v.select(index, cx)),
             _ if same => return,
-            Body::Video(_) | Body::Audio(_) => self.rebuild(cx),
+            Body::Video(_) | Body::Audio(_) | Body::Mesh(_) => self.rebuild(cx),
             _ => {}
         }
         cx.notify();
@@ -466,6 +478,7 @@ impl MediaHost {
                 full + poster
             }
             Body::Compare(v) => v.read(cx).held_textures(),
+            Body::Mesh(v) => v.read(cx).held_textures(),
             _ => 0,
         }
     }
@@ -500,6 +513,10 @@ impl MediaHost {
             }),
             Body::Video(v) => v.update(cx, |v, cx| v.set_visible(live, cx)),
             Body::Audio(v) => v.update(cx, |v, cx| v.set_visible(live, cx)),
+            Body::Mesh(v) => v.update(cx, |v, cx| {
+                v.set_lod(lod, cx);
+                v.set_visible(visible, cx);
+            }),
             Body::Empty => {}
         }
     }
@@ -517,8 +534,8 @@ mod tests {
         (f32::from(a) - f32::from(b)).abs() < 1.5
     }
 
-    /// In the Outputs viewer a sound's waveform is centred and a clip's picture too, with the control
-    /// rows on the viewer's bottom edge, the same place for both, at every height and width.
+    /// In the Outputs viewer a sound's waveform is centred and a clip's and a mesh's picture too, with the
+    /// control rows on the viewer's bottom edge, the same place for all, at every height and width.
     #[gpui_kit::test]
     fn the_controls_sit_on_the_bottom_edge(cx: &mut TestAppContext) {
         cx.update(|cx| {
@@ -527,7 +544,7 @@ mod tests {
         });
         let cx = cx.add_empty_window();
         let mut bottoms = Vec::new();
-        for (file, controls, content, inner) in [("sound.wav", "audio-controls", "audio-sound", "audio-wave"), ("clip.mp4", "video-controls", "video-picture", "video-frame")] {
+        for (file, controls, content, inner) in [("sound.wav", "audio-controls", "audio-sound", "audio-wave"), ("clip.mp4", "video-controls", "video-picture", "video-frame"), ("model.glb", "mesh-controls", "mesh-picture", "mesh-picture")] {
             for (w, h) in [(300.0, 240.0), (300.0, 480.0), (300.0, 900.0), (900.0, 480.0), (900.0, 1000.0)] {
                 let host = cx.update(|_, cx| cx.new(|_| MediaHost::dock()));
                 cx.update(|_, cx| {
@@ -550,7 +567,7 @@ mod tests {
                 bottoms.push((w, h, f32::from(rows.bottom() - frame.bottom())));
             }
         }
-        let (sounds, clips) = bottoms.split_at(bottoms.len() / 2);
-        assert_eq!(sounds, clips, "the controls sit in the same place for a sound and a clip");
+        let kinds: Vec<_> = bottoms.chunks(bottoms.len() / 3).collect();
+        assert!(kinds.iter().all(|k| *k == kinds[0]), "the controls sit in the same place for a sound, a clip and a mesh: {kinds:?}");
     }
 }

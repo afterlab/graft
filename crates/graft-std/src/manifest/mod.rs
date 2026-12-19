@@ -10,7 +10,6 @@ mod taxonomy;
 
 use graft_types::*;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 
 static STD: LazyLock<PluginManifest> = LazyLock::new(|| {
@@ -62,7 +61,7 @@ fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
                 .unwrap_or_else(|e| panic!("{name}: invalid built-in node spec: {e}"))
         })
         .collect();
-    let manifest_hash = nodes_hash(&nodes);
+    let manifest_hash = nodes_hash(&serde_json::to_value(&nodes).expect("specs serialise"));
     PluginManifest {
         manifest_version: MANIFEST_VERSION,
         name: PluginName::new(name),
@@ -82,33 +81,6 @@ fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
         manifest_hash,
         code_hash: String::new(),
     }
-}
-
-/// sha256 of the canonical JSON of `nodes` (ordered by id, sorted keys, no whitespace), as the SDK
-/// computes it.
-fn nodes_hash(nodes: &[NodeSpec]) -> String {
-    fn canonical(v: &Value) -> String {
-        match v {
-            Value::Object(m) => {
-                let mut keys: Vec<&String> = m.keys().collect();
-                keys.sort();
-                let items: Vec<String> = keys
-                    .into_iter()
-                    .map(|k| format!("{}:{}", json!(k), canonical(&m[k])))
-                    .collect();
-                format!("{{{}}}", items.join(","))
-            }
-            Value::Array(a) => format!(
-                "[{}]",
-                a.iter().map(canonical).collect::<Vec<_>>().join(",")
-            ),
-            v => v.to_string(),
-        }
-    }
-    let mut ordered: Vec<&NodeSpec> = nodes.iter().collect();
-    ordered.sort_by(|a, b| a.id.cmp(&b.id));
-    let value = serde_json::to_value(ordered).expect("specs serialise");
-    format!("{:x}", Sha256::digest(canonical(&value).as_bytes()))
 }
 
 /// A Rust node spec: pure, CPU, one Rust implementation.

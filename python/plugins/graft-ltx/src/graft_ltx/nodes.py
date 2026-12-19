@@ -140,7 +140,7 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
                 "device stream runs it block by block from the memory-mapped file (no RAM copy of the 26 GB file), gpu casts it to the "
                 "storage asked.",
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "gemma4u_12b")),
         In("storage", "String", default="auto", choices=list(encoders.STORAGES), advanced=True,
            description="Storage of the linear weights (auto: as the file; fp8_e4m3fn halves a bf16 file). Compute is bf16."),
         In("device", "String", default="auto", choices=TE_MODES, advanced=True,

@@ -33,6 +33,19 @@ pub(crate) fn prepare(
             );
             continue;
         };
+        // A size input also takes any `WxH` the bound node supports (`graft_graph::size`).
+        if let Some(sets) = graft_graph::size::size_overrides(doc, specs, &input, value) {
+            match sets {
+                Ok(sets) => sets.iter().for_each(|(to, v)| set(doc, to, v, diags)),
+                Err(e) => diags.root(
+                    Severity::Error,
+                    "type.mismatch",
+                    format!("interface input {name}: {e}"),
+                    Some(name),
+                ),
+            }
+            continue;
+        }
         let port: PortSpec = serde_json::from_value(
             json!({"name": name, "ty": input.port.ty, "constraints": input.port.constraints,
             "widget": input.port.widget}),

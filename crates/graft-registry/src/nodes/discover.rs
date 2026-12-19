@@ -1,7 +1,7 @@
 //! Finding and reading plugin folders.
 
 use crate::RegistryError;
-use graft_types::PluginManifest;
+use graft_types::{PluginManifest, nodes_hash};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -108,41 +108,6 @@ fn read_checked(file: &Path) -> Result<(PluginManifest, bool), RegistryError> {
         .get("nodes")
         .is_some_and(|n| nodes_hash(n) == manifest.manifest_hash);
     Ok((manifest, fresh))
-}
-
-fn nodes_hash(nodes: &serde_json::Value) -> String {
-    use sha2::{Digest, Sha256};
-    // The SDK hashes the JSON with sorted keys and no whitespace, the nodes ordered by id (so the order
-    // in which a plugin's modules declared them does not matter). serde_json keeps insertion order
-    // when any crate in the build enables `preserve_order` (the GUI toolkit does), so sort here.
-    let mut canon = sorted(nodes);
-    if let serde_json::Value::Array(items) = &mut canon {
-        items.sort_by(|a, b| node_id(a).cmp(node_id(b)));
-    }
-    format!("{:x}", Sha256::digest(canon.to_string().as_bytes()))
-}
-
-fn node_id(node: &serde_json::Value) -> &str {
-    node.get("id")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-}
-
-fn sorted(value: &serde_json::Value) -> serde_json::Value {
-    use serde_json::Value;
-    match value {
-        Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            Value::Object(
-                keys.into_iter()
-                    .map(|k| (k.clone(), sorted(&map[k])))
-                    .collect(),
-            )
-        }
-        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
-        other => other.clone(),
-    }
 }
 
 /// Every plugin manifest committed in this repository describes its code as checked out (its nodes hash

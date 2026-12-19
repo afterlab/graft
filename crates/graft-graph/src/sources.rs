@@ -11,6 +11,11 @@ pub trait SpecSource: Send + Sync {
     /// The spec of exactly this version.
     fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>>;
     fn arch_parent(&self, arch: &ArchId) -> Option<ArchId>;
+    /// The latent an architecture samples: its own, or its nearest parent's.
+    fn latent(&self, arch: &ArchId) -> Option<LatentSpec> {
+        let _ = arch;
+        None
+    }
     /// Every installed version of one node type. A document written against an older minor resolves
     /// to the newest installed spec of the same major; an older major runs the declared migrations
     /// ([`crate::migrate`]).
@@ -47,6 +52,9 @@ pub enum ModelStatus {
 pub struct DeclaredModelRef {
     pub plugin: String,
     pub model: String,
+    /// Its title (`Qwen3-VL-8B text encoder`), for "needs …" when a pattern reference finds no file.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
 }
 
 /// Read-only view of the model registry: the detected architecture of a referenced file.

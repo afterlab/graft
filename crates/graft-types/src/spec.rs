@@ -156,6 +156,13 @@ pub struct TensorRuleSpec {
 pub struct LatentSpec {
     pub channels: u32,
     pub downscale: u32,
+    /// What a picture's sides must be a multiple of, in pixels, when that is more than `downscale`
+    /// (16 for FLUX.1, which packs its latent 2x2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_step: Option<u32>,
+    /// The largest picture the family is made for, in pixels: a larger size preset is not offered for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_pixels: Option<u64>,
     #[serde(default, skip_serializing_if = "LatentKind::is_image")]
     pub kind: LatentKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,6 +183,8 @@ impl LatentSpec {
         Self {
             channels,
             downscale,
+            size_step: None,
+            max_pixels: None,
             kind: LatentKind::Image,
             temporal: None,
             frames_rule: None,
@@ -183,6 +192,11 @@ impl LatentSpec {
             sample_rate: None,
             parts: BTreeMap::new(),
         }
+    }
+
+    /// What a picture's sides must be a multiple of, in pixels.
+    pub fn step(&self) -> u32 {
+        self.size_step.unwrap_or(self.downscale).max(1)
     }
 }
 
@@ -485,6 +499,14 @@ pub enum WidgetHint {
         kind: ModelKind,
         #[serde(default)]
         arch: Option<ArchId>,
+        /// The architecture the picker filters by follows another input of the node (a text encoder's
+        /// `family`): that input's value is looked up in `archs`; a value not listed leaves `arch`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arch_from: Option<ArchFrom>,
+        /// Instead of one `arch`: the input takes files of any of these (FLUX.2 klein's encoder is
+        /// `qwen3_4b` or `qwen3_8b`).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        archs: Vec<ArchId>,
     },
     /// On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling
     /// `start_frame` / `frame_count` / `every_nth` inputs when present.
@@ -582,7 +604,38 @@ fn row_cell_on() -> bool {
     true
 }
 
+/// A model picker's architecture taken from another input's value (`WidgetHint::Model::arch_from`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ArchFrom {
+    /// The node input whose constant value chooses the architecture (`family`).
+    pub input: PortName,
+    /// That input's values and the architecture (or detected sub-type, `qwen3vl_8b`) each one asks for.
+    pub archs: BTreeMap<String, ArchId>,
+}
+
 impl WidgetHint {
+    /// The architectures (or detected sub-types) a model picker lists, empty for every file of its kind.
+    /// `value` gives the text another input of the node holds.
+    pub fn model_archs(&self, value: impl Fn(&PortName) -> Option<String>) -> Vec<ArchId> {
+        let Self::Model {
+            arch,
+            arch_from,
+            archs,
+            ..
+        } = self
+        else {
+            return Vec::new();
+        };
+        let followed = arch_from
+            .as_ref()
+            .and_then(|from| from.archs.get(&value(&from.input)?).cloned());
+        match followed {
+            Some(a) => vec![a],
+            None if archs.is_empty() => arch.iter().cloned().collect(),
+            None => archs.clone(),
+        }
+    }
+
     /// The widget a port without one gets, by its type: `select` when it has choices, `number` for
     /// Int/Float, `text` for String, `toggle`, `seed`, the model picker, and for files `image`,
     /// `video`, `audio` or `text_file` by the mime's top-level type (else `file`). `None` for types
@@ -597,6 +650,8 @@ impl WidgetHint {
             Type::ModelFile(kind) | Type::ModelDir(kind) => Self::Model {
                 kind: kind.clone(),
                 arch: None,
+                arch_from: None,
+                archs: Vec::new(),
             },
             Type::File(mime) => match mime.as_str().split('/').next().unwrap_or_default() {
                 "image" => Self::Image {},

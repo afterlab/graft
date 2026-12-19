@@ -1,0 +1,512 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e433-78d5-72e0-9721-7139e62b3b0e",
+  "meta": {
+    "title": "Hunyuan3D 2.1 photo to textured 3D model",
+    "description": "Turns a photo of one object into a textured 3D model in two steps: the shape (DINOv2 image prompt, 50-step flow, marching cubes, cleaned up to 100 000 faces), then the paint (six rendered views painted as albedo and metallic-roughness, upscaled 4x with Real-ESRGAN and baked into 2048 px textures). BiRefNet cuts the object out of the photo first. The model is under the Tencent Hunyuan 3D 2.1 Community License: not licensed in the EU, the UK and South Korea, and its output may not be used to improve other AI models.",
+    "tags": [
+      "3d",
+      "hunyuan3d",
+      "image to 3d"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Photo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/boot.jpg"
+          }
+        }
+      }
+    },
+    "n_cut": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Remove background",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.mesh3d@1.0/LoadHunyuan3D",
+      "title": "Hunyuan3D 2.1 shape model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*hunyuan*3d*",
+            "kind": "mesh_model",
+            "arch": "hunyuan3d"
+          }
+        }
+      }
+    },
+    "n_cond": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DEncodeImage",
+      "title": "Image prompt",
+      "inputs": {
+        "encoder": {
+          "from": "n_model:encoder"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        },
+        "mask_is": {
+          "value": "object"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DShapeLatent",
+      "title": "Shape latent",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "conditioning": {
+          "from": "n_cond:conditioning"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 50
+        },
+        "guidance": {
+          "value": 5
+        }
+      }
+    },
+    "n_mesh": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DDecodeShape",
+      "title": "Decode shape",
+      "inputs": {
+        "vae": {
+          "from": "n_model:vae"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "resolution": {
+          "value": 256
+        }
+      }
+    },
+    "n_clean": {
+      "type": "graft.mesh3d@1.0/CleanMesh",
+      "title": "Clean up mesh",
+      "inputs": {
+        "mesh": {
+          "from": "n_mesh:mesh"
+        },
+        "target_faces": {
+          "value": 100000
+        }
+      }
+    },
+    "n_paint_model": {
+      "type": "graft.mesh3d@1.0/LoadHunyuan3DPaint",
+      "title": "Hunyuan3D 2.1 paint model",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*paintpbr*",
+            "kind": "mesh_model",
+            "arch": "hunyuan3d_paint",
+            "folder": true
+          }
+        },
+        "dino": {
+          "value": {
+            "name": "*dinov2*giant*",
+            "kind": "image_encoder",
+            "arch": "dinov2",
+            "folder": true
+          }
+        }
+      }
+    },
+    "n_views": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DPaintViews",
+      "title": "Render views",
+      "inputs": {
+        "mesh": {
+          "from": "n_clean:mesh"
+        },
+        "views": {
+          "value": "0:0, 90:0, 180:0, 270:0, 0:90, 180:-90"
+        },
+        "front": {
+          "value": "+z"
+        },
+        "resolution": {
+          "value": 512
+        }
+      }
+    },
+    "n_paint": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DPaint",
+      "title": "Paint views",
+      "inputs": {
+        "paint": {
+          "from": "n_paint_model:paint"
+        },
+        "vae": {
+          "from": "n_paint_model:vae"
+        },
+        "encoder": {
+          "from": "n_paint_model:encoder"
+        },
+        "views": {
+          "from": "n_views:views"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        },
+        "mask_is": {
+          "value": "object"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 30
+        },
+        "guidance": {
+          "value": 3
+        }
+      }
+    },
+    "n_upscaler": {
+      "type": "graft.core@1.0/LoadUpscaleModel",
+      "title": "Real-ESRGAN x4",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*RealESRGAN*x4*",
+            "kind": "upscale"
+          }
+        }
+      }
+    },
+    "n_up_albedo": {
+      "type": "graft.core@1.0/UpscaleWithModel",
+      "title": "Upscale colour",
+      "inputs": {
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "image": {
+          "from": "n_paint:albedo"
+        }
+      }
+    },
+    "n_up_mr": {
+      "type": "graft.core@1.0/UpscaleWithModel",
+      "title": "Upscale metal and rough",
+      "inputs": {
+        "upscale_model": {
+          "from": "n_upscaler:upscale_model"
+        },
+        "image": {
+          "from": "n_paint:metallic_roughness"
+        }
+      }
+    },
+    "n_bake": {
+      "type": "graft.mesh3d@1.0/Hunyuan3DBakeTexture",
+      "title": "Bake texture",
+      "inputs": {
+        "mesh": {
+          "from": "n_clean:mesh"
+        },
+        "views": {
+          "from": "n_views:views"
+        },
+        "albedo": {
+          "from": "n_up_albedo:image"
+        },
+        "metallic_roughness": {
+          "from": "n_up_mr:image"
+        },
+        "texture_size": {
+          "value": 2048
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "title": "Save 3D model",
+      "inputs": {
+        "mesh": {
+          "from": "n_bake:mesh"
+        },
+        "filename_prefix": {
+          "value": "hunyuan3d/model"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Photo",
+        "group": "Input",
+        "bind": [
+          "n_image:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Settings",
+        "bind": [
+          "n_latent:seed",
+          "n_paint:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "shape_steps",
+        "type": "Int",
+        "label": "Shape steps",
+        "group": "Settings",
+        "bind": [
+          "n_latent:steps"
+        ],
+        "default": 50,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 2,
+          "max": 200
+        }
+      },
+      {
+        "name": "detail",
+        "type": "Int",
+        "label": "Shape detail",
+        "group": "Settings",
+        "bind": [
+          "n_mesh:resolution"
+        ],
+        "default": 256,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 16,
+          "max": 512,
+          "step": 16
+        }
+      },
+      {
+        "name": "texture",
+        "type": "Int",
+        "label": "Texture size",
+        "group": "Settings",
+        "bind": [
+          "n_bake:texture_size"
+        ],
+        "default": 2048,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 512,
+          "max": 4096,
+          "step": 512
+        }
+      },
+      {
+        "name": "shape_model",
+        "type": "ModelFile<mesh_model>",
+        "label": "Shape model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "mesh_model",
+            "arch": "hunyuan3d"
+          }
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_cut": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_model": {
+          "pos": [
+            375,
+            450
+          ],
+          "width": 300
+        },
+        "n_cond": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_latent": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_mesh": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_clean": {
+          "pos": [
+            1875,
+            0
+          ],
+          "width": 300
+        },
+        "n_paint_model": {
+          "pos": [
+            1875,
+            450
+          ],
+          "width": 300
+        },
+        "n_views": {
+          "pos": [
+            2250,
+            0
+          ],
+          "width": 300
+        },
+        "n_paint": {
+          "pos": [
+            2625,
+            0
+          ],
+          "width": 300
+        },
+        "n_upscaler": {
+          "pos": [
+            2625,
+            650
+          ],
+          "width": 300
+        },
+        "n_up_albedo": {
+          "pos": [
+            3000,
+            0
+          ],
+          "width": 300
+        },
+        "n_up_mr": {
+          "pos": [
+            3000,
+            300
+          ],
+          "width": 300
+        },
+        "n_bake": {
+          "pos": [
+            3375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            3750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

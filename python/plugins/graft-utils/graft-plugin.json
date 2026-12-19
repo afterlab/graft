@@ -26,6 +26,202 @@
   "opaque_types": [],
   "nodes": [
     {
+      "id": "BakeLoRA",
+      "version": "1.0",
+      "title": "Bake LoRAs into checkpoint",
+      "category": "models/merge",
+      "description": "Add up to three LoRAs permanently to a checkpoint and save the result in `merges` inside the output folder, a model folder of Graft's own (or in the folder set on the node) (LoRA, LoCon, LoHa, LoKr, full diff and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 and the result is stored as chosen.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelFile<checkpoint>",
+          "label": "Checkpoint",
+          "widget": {
+            "model": {
+              "kind": "checkpoint",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "lora_1",
+          "ty": "ModelFile<lora>",
+          "label": "LoRA 1",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength_1",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "lora_2",
+          "ty": "ModelFile<lora>",
+          "label": "LoRA 2",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength_2",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "lora_3",
+          "ty": "ModelFile<lora>",
+          "label": "LoRA 3",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength_3",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "filename",
+          "ty": "String",
+          "description": "Name of the saved file (`_NNNNN` is added); may name a sub-folder.",
+          "constraints": {},
+          "default": "baked"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: `merges` in the outputs folder (the project's, else the one in Preferences). A relative folder is inside the outputs folder, and a missing one is made.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "store",
+          "ty": "String",
+          "description": "How floats are stored: keep = as in checkpoint A, fp16 / bf16 / fp32, or fp8 (large linear weights as scaled fp8 with seeded stochastic rounding, the rest in 16 bit).",
+          "constraints": {
+            "choices": [
+              "keep",
+              "fp16",
+              "bf16",
+              "fp32",
+              "fp8"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "keep"
+        },
+        {
+          "name": "skip_unmapped",
+          "ty": "Bool",
+          "description": "Bake the adapters that map and skip the rest (reported).",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Seeds fp8 stochastic rounding.",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<application/octet-stream>"
+        },
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.merge.nodes:bake_lora",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bake",
+        "checkpoint save",
+        "lora into checkpoint",
+        "LoraSave",
+        "merge lora"
+      ]
+    },
+    {
       "id": "Blend",
       "version": "1.0",
       "title": "Blend images",
@@ -1714,6 +1910,169 @@
         "image": "Image",
         "image/io": "Load and Save"
       }
+    },
+    {
+      "id": "MergeCheckpoints",
+      "version": "1.0",
+      "title": "Merge checkpoints",
+      "category": "models/merge",
+      "description": "Merge two checkpoints of the same family into a new safetensors file in `merges` inside the output folder (or the folder set on the node); `merges` is a model folder of Graft's own, so the file is in the loaders' pickers when the run ends. weighted: A * (1 - ratio) + B * ratio. add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large checkpoints need little memory. Checkpoints of other families (different keys or shapes) are refused; quantised and pickled files are not merged.",
+      "inputs": [
+        {
+          "name": "model_a",
+          "ty": "ModelFile<checkpoint>",
+          "label": "Checkpoint A",
+          "widget": {
+            "model": {
+              "kind": "checkpoint",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "model_b",
+          "ty": "ModelFile<checkpoint>",
+          "label": "Checkpoint B",
+          "widget": {
+            "model": {
+              "kind": "checkpoint",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "model_c",
+          "ty": "ModelFile<checkpoint>",
+          "label": "Base C",
+          "description": "add_difference only: the base model B was fine-tuned from.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "checkpoint",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "weighted",
+              "add_difference"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "weighted"
+        },
+        {
+          "name": "ratio",
+          "ty": "Float",
+          "description": "weighted: share of B (0 to 1). add_difference: multiplier of B - C (0 to 2).",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "filename",
+          "ty": "String",
+          "description": "Name of the saved file (`_NNNNN` is added); may name a sub-folder.",
+          "constraints": {},
+          "default": "merge"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: `merges` in the outputs folder (the project's, else the one in Preferences). A relative folder is inside the outputs folder, and a missing one is made.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "store",
+          "ty": "String",
+          "description": "How floats are stored: keep = as in checkpoint A, fp16 / bf16 / fp32, or fp8 (large linear weights as scaled fp8 with seeded stochastic rounding, the rest in 16 bit).",
+          "constraints": {
+            "choices": [
+              "keep",
+              "fp16",
+              "bf16",
+              "fp32",
+              "fp8"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "keep"
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Seeds fp8 stochastic rounding.",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<application/octet-stream>"
+        },
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.merge.nodes:merge_checkpoints",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "add difference",
+        "checkpoint save",
+        "CheckpointSave",
+        "merge",
+        "model merge",
+        "ModelMergeAdd",
+        "ModelMergeSimple"
+      ]
     },
     {
       "id": "Parallax",
@@ -4341,6 +4700,6 @@
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "7c51a99fc00380e233acbfcc74bb9cfa2a93266f48c99a968b94608d881fe82e",
-  "code_hash": "f0a67f20bca03b60c2245ed8a30558b57d012ca6ae371e69a682cac150b95a46"
+  "manifest_hash": "645ae36e636d0bd11c6a234ab07cc4756ecc99f331ad1805f5333a3e502746d0",
+  "code_hash": "c30d89affb729bf9d51f55bf909fb8ba0d730e6ca43e006e2294e5236a558784"
 }

@@ -918,6 +918,31 @@
       "description": "BiRefNet background removal and matting (Swin encoder, deformable decoder)"
     }
   ],
+  "models": [
+    {
+      "id": "birefnet",
+      "title": "BiRefNet (background removal, general)",
+      "kind": "matting",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ZhengPeng7/BiRefNet",
+        "revision": "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4"
+      },
+      "files": [
+        {
+          "path": "BiRefNet.safetensors",
+          "size": 444473596,
+          "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+          "url": "https://huggingface.co/ZhengPeng7/BiRefNet/resolve/e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4/model.safetensors"
+        }
+      ],
+      "arch": "birefnet",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/ZhengPeng7/BiRefNet"
+      }
+    }
+  ],
   "manifest_hash": "59d4ad6604a3e72c3db728bcbdefc3fc2c31576efe227dcb6dbe050a1cbf83ac",
-  "code_hash": "cb41aee9a8880f5b596ab0e64e3d9057dcd8a3e8fb93f18c27cdb226b60f42b9"
+  "code_hash": "d51bc017797229e17ae100ab75aa3276d4cb75575907fb7757f1f2a9cc15ab4a"
 }

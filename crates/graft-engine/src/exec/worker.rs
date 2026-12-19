@@ -198,6 +198,13 @@ fn sink(
         graph_json: job.graph_json.clone(),
         output_dir: dir.to_string_lossy().into_owned(),
         filename_prefix: format!("{safe}-{short}"),
+        model_roots: job
+            .rt
+            .models
+            .roots()
+            .iter()
+            .map(|r| r.path.to_string_lossy().into_owned())
+            .collect(),
     }))
 }
 

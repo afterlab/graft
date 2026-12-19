@@ -54,11 +54,11 @@ pub(super) fn refresh(cx: &mut App) {
     }
 }
 
-/// Whether the list offers downloads: a slot with no file chosen names none.
+/// Whether the list offers downloads: a slot with no file chosen does when a plugin declares a model for it.
 pub(super) fn offers(cx: &App) -> bool {
     view().is_some_and(|v| {
         let mut rows = v.read(cx).rows.iter();
-        rows.any(|r| !origins::is_open(&r.need.model))
+        rows.any(|r| r.offers())
     })
 }
 
@@ -85,6 +85,13 @@ struct Row {
     local: Local,
     lookup: Lookup,
     started: bool,
+}
+
+impl Row {
+    /// A file to download or look up, rather than a slot any file of its kind fits.
+    fn offers(&self) -> bool {
+        !origins::is_open(&self.need.model) || self.need.offer.is_some()
+    }
 }
 
 #[derive(Default)]
@@ -307,7 +314,7 @@ impl Needs {
                 .child(s)
         };
         let m = &row.need.model;
-        if origins::is_open(m) {
+        if !row.offers() {
             // A template's slot: any file of the kind will do.
             let kind = crate::display::words(m.kind.as_str());
             let what = match &m.arch {
@@ -316,16 +323,31 @@ impl Needs {
             };
             return div().truncate().child(what);
         }
-        let size = m.size.map(size_label).unwrap_or_default();
+        // A template's slot a declared model fits reads as that model.
+        let offer = row.need.offer.as_ref();
+        let name = match offer {
+            Some(d) => d.model.title.clone(),
+            None => m.name.rsplit('/').next().unwrap_or(&m.name).to_owned(),
+        };
+        let bytes = offer.map(|d| d.model.total_bytes()).or(m.size);
+        let size = bytes.map(size_label).unwrap_or_default();
         let state = match (&row.local, row.need.state) {
             (Local::Searching, _) => "Looking for a renamed copy…",
             (_, NeedState::Different) => "A different file has this name",
             _ => "Not installed",
         };
-        let models = get::engine(cx).map(|e| e.models());
-        let plugin = models.as_ref().and_then(|m| row.need.plugin(m));
+        let plugin = match offer {
+            Some(d) => Some((d.plugin.to_string(), d.model.id.clone())),
+            None => get::engine(cx).and_then(|e| row.need.plugin(&e.models())),
+        };
         let lookup = row.need.lookup();
-        let sources = if row.need.sources.is_empty() {
+        let sources = if let Some(d) = offer {
+            let licence = d.model.license.as_ref().map(|l| l.name.clone());
+            std::iter::once(d.model.source_label())
+                .chain(licence)
+                .collect::<Vec<_>>()
+                .join(" · ")
+        } else if row.need.sources.is_empty() {
             "No download source recorded".to_owned()
         } else {
             row.need
@@ -469,7 +491,7 @@ impl Needs {
                             .text_ellipsis()
                             .whitespace_nowrap()
                             .type_role(tk::TypeRole::Ui)
-                            .child(m.name.rsplit('/').next().unwrap_or(&m.name).to_owned()),
+                            .child(name),
                     )
                     .child(
                         div()
@@ -492,8 +514,8 @@ impl Needs {
 impl Render for Needs {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let offline = NetworkSettings::load().offline;
-        let offers = self.rows.iter().any(|r| !origins::is_open(&r.need.model));
-        let open = self.rows.iter().any(|r| origins::is_open(&r.need.model));
+        let offers = self.rows.iter().any(Row::offers);
+        let open = self.rows.iter().any(|r| !r.offers());
         let rows: Vec<Div> = (0..self.rows.len())
             .map(|ix| self.render_row(ix, &self.rows[ix], offline, cx))
             .collect();
@@ -532,6 +554,7 @@ pub(crate) fn preset(names: &[&str], cx: &mut App) {
             .expect("a model reference"),
         state: NeedState::Missing,
         sources: Vec::new(),
+        offer: None,
     });
     let needs = needs.collect();
     if let Some(view) = view() {
@@ -543,6 +566,34 @@ pub(crate) fn preset(names: &[&str], cx: &mut App) {
 mod tests {
     use super::*;
     use core::prelude::v1::test;
+
+    #[gpui_kit::test]
+    fn an_open_slot_offers_the_declared_model_that_fits_it(cx: &mut TestAppContext) {
+        let declared: graft_types::DeclaredModel = serde_json::from_value(serde_json::json!({
+            "id": "encoder", "title": "An encoder", "kind": "text_encoder", "arch": "qwen3vl_8b",
+            "source": {"type": "hugging_face", "repo": "o/n", "revision": "c0"},
+            "files": [{"path": "te/encoder.safetensors", "size": 3, "sha256": "a".repeat(64)}]
+        }))
+        .expect("a declaration");
+        let offer =
+            graft_registry::DeclaredEntry::new(graft_types::PluginName::new("test.pack"), declared);
+        cx.update(|cx| {
+            install(cx);
+            let view = view().expect("installed");
+            for (offer, offered) in [(None, false), (Some(offer), true)] {
+                let model =
+                    serde_json::json!({"name": "*", "kind": "text_encoder", "arch": "qwen3vl_8b"});
+                let need = Need {
+                    model: serde_json::from_value(model).expect("a model reference"),
+                    state: NeedState::Missing,
+                    sources: Vec::new(),
+                    offer,
+                };
+                view.update(cx, |n, cx| n.set(vec![need], cx));
+                assert_eq!(offers(cx), offered);
+            }
+        });
+    }
 
     #[gpui_kit::test]
     fn a_model_that_is_still_missing_keeps_its_lookup(cx: &mut TestAppContext) {

@@ -846,6 +846,8 @@ class SinkCtx:
     filename_prefix: str
     graph_json: str
     manifest_json: str
+    # The folders searched for models when the task was sent (a merge node tells where its file can be picked).
+    model_roots: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
     output_dir: str
 
     @classmethod
@@ -855,6 +857,7 @@ class SinkCtx:
             filename_prefix=_field(d, "filename_prefix", _str, "SinkCtx"),
             graph_json=_field(d, "graph_json", _str, "SinkCtx"),
             manifest_json=_field(d, "manifest_json", _str, "SinkCtx"),
+            model_roots=_field_or(d, "model_roots", _list(_str), "SinkCtx", lambda: _list(_str)(_json.loads("[]"))),
             output_dir=_field(d, "output_dir", _str, "SinkCtx"),
         )
 
@@ -863,6 +866,7 @@ class SinkCtx:
             "filename_prefix": self.filename_prefix,
             "graph_json": self.graph_json,
             "manifest_json": self.manifest_json,
+            "model_roots": self.model_roots,
             "output_dir": self.output_dir,
         }
 

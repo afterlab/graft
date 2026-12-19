@@ -29,7 +29,7 @@ AUDIO = LatentLayout(kind="audio", channels=64, audio_rate=40.0, sample_rate=aud
 LAYOUT = LatentLayout(kind="av", channels=24, spatial=16, temporal=4, frames_rule=FRAMES_RULE, pixel_multiple=32, audio_rate=40.0,
                       sample_rate=audio_vae.SAMPLE_RATE, parts={"video": VIDEO, "audio": AUDIO})
 
-g.arch_spec("h3", "MiniMax H3", latent={"channels": 24, "downscale": 16, "kind": "av", "temporal": 4, "frames_rule": FRAMES_RULE,
+g.arch_spec("h3", "MiniMax H3", latent={"channels": 24, "downscale": 16, "size_step": 32, "kind": "av", "temporal": 4, "frames_rule": FRAMES_RULE,
                                         "audio_rate": 40.0, "sample_rate": audio_vae.SAMPLE_RATE,
                                         "parts": {"video": {"channels": 24, "downscale": 16, "kind": "video", "temporal": 4,
                                                             "frames_rule": FRAMES_RULE},

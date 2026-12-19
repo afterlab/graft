@@ -1,0 +1,4285 @@
+{
+  "manifest_version": 1,
+  "name": "graft.mesh3d",
+  "version": "0.1.0",
+  "title": "Graft 3D",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "trellis2",
+      "title": "TRELLIS.2",
+      "latent": {
+        "channels": 32,
+        "downscale": 16
+      }
+    },
+    {
+      "id": "dinov3",
+      "title": "DINOv3",
+      "latent": {
+        "channels": 1024,
+        "downscale": 16
+      }
+    },
+    {
+      "id": "hunyuan3d",
+      "title": "Hunyuan3D 2.1",
+      "latent": {
+        "channels": 64,
+        "downscale": 1
+      }
+    },
+    {
+      "id": "hunyuan3d_vae",
+      "title": "Hunyuan3D 2.1 ShapeVAE",
+      "latent": {
+        "channels": 64,
+        "downscale": 1
+      }
+    },
+    {
+      "id": "dinov2",
+      "title": "DINOv2",
+      "latent": {
+        "channels": 1024,
+        "downscale": 14
+      }
+    },
+    {
+      "id": "hunyuan3d_paint",
+      "title": "Hunyuan3D 2.1 paint",
+      "latent": {
+        "channels": 4,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "hunyuan3d_paint_vae",
+      "title": "Hunyuan3D 2.1 paint VAE",
+      "latent": {
+        "channels": 4,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "pixal3d",
+      "title": "Pixal3D",
+      "latent": {
+        "channels": 32,
+        "downscale": 16
+      }
+    },
+    {
+      "id": "pixal3d_encoder",
+      "title": "Pixal3D image encoder",
+      "latent": {
+        "channels": 1024,
+        "downscale": 16
+      }
+    }
+  ],
+  "opaque_types": [
+    {
+      "kind": "graft.mesh3d.mesh",
+      "title": "Mesh",
+      "description": "Triangle mesh: vertices, faces, optional normals, UVs, vertex colours, PBR textures and named vertex attributes."
+    },
+    {
+      "kind": "graft.mesh3d.voxels",
+      "title": "Voxels",
+      "description": "Occupied cells of a cubic grid (coordinates and resolution)."
+    },
+    {
+      "kind": "graft.mesh3d.trellis2_cond",
+      "title": "TRELLIS.2 conditioning",
+      "description": "DINOv3 patch tokens of one image prompt."
+    },
+    {
+      "kind": "graft.mesh3d.trellis2_latent",
+      "title": "TRELLIS.2 latent",
+      "description": "A structured latent: features on occupied voxels (shape or texture)."
+    },
+    {
+      "kind": "graft.mesh3d.hunyuan3d_cond",
+      "title": "Hunyuan3D conditioning",
+      "description": "DINOv2 tokens of one image prompt."
+    },
+    {
+      "kind": "graft.mesh3d.hunyuan3d_latent",
+      "title": "Hunyuan3D latent",
+      "description": "The shape latent: 4096 tokens of 64 channels."
+    },
+    {
+      "kind": "graft.mesh3d.hunyuan3d_paint_views",
+      "title": "Hunyuan3D paint views",
+      "description": "Cameras, normal and position maps of a mesh for Hunyuan3D paint, and how the mesh was normalised."
+    },
+    {
+      "kind": "graft.mesh3d.ovoxel",
+      "title": "O-Voxel",
+      "description": "Decoded TRELLIS.2 voxels: dual-grid surface cells and, once textured, PBR attributes per cell."
+    },
+    {
+      "kind": "graft.mesh3d.pixal3d_prompt",
+      "title": "Pixal3D prompt",
+      "description": "Prepared object views and the cameras Pixal3D projects through."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "CleanMesh",
+      "version": "1.0",
+      "title": "Clean up mesh",
+      "category": "3d/mesh",
+      "description": "Repair and lighten a generated mesh: drop degenerate and duplicate faces, take sheets that share an edge with more than two faces apart, wind every face the same way and outwards, close small holes, remove small floating parts, and simplify to a face budget (quadric error edge collapses). Vertex colours and attributes follow the surface; normals are recomputed. Clean a mesh before it is UV-mapped and textured: one with UVs or textures is refused.",
+      "inputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>",
+          "constraints": {}
+        },
+        {
+          "name": "target_faces",
+          "ty": "Int",
+          "label": "Target faces",
+          "description": "Simplify to at most this many triangles; 0 = no simplification.",
+          "constraints": {
+            "min": 0,
+            "max": 10000000,
+            "step": 1000
+          },
+          "default": 200000
+        },
+        {
+          "name": "fill_holes",
+          "ty": "Float",
+          "label": "Fill holes up to",
+          "description": "Largest hole perimeter that is closed, as a share of the bounding-box diagonal; 0 = off.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.005
+          },
+          "default": 0.02
+        },
+        {
+          "name": "min_part_area",
+          "ty": "Float",
+          "label": "Smallest part",
+          "description": "Floating parts with a smaller area are removed, as a share of the squared bounding-box diagonal; 0 = keep all.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 0.5,
+            "step": 1e-05
+          },
+          "default": 1e-05
+        },
+        {
+          "name": "fix_winding",
+          "ty": "Bool",
+          "description": "Wind every face consistently and outwards (hole filling needs it).",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "vertices",
+          "ty": "Int"
+        },
+        {
+          "name": "faces",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.mesh.nodes:clean_mesh",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decimate",
+        "fill holes",
+        "fix normals",
+        "reduce polygons",
+        "remove floaters",
+        "repair mesh",
+        "simplify mesh"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/mesh": "Mesh"
+      }
+    },
+    {
+      "id": "Hunyuan3DBakeTexture",
+      "version": "1.0",
+      "title": "Hunyuan3D bake texture",
+      "category": "3d/hunyuan3d",
+      "description": "Bake painted views into UV textures on the mesh they were rendered from: xatlas unwrap, depth-tested back-projection of every view (views facing the surface weigh more), unseen texels filled from the surface around them, seams padded. Put Clean up mesh before the views and this node: a generated mesh of 100 000 faces unwraps in seconds and into far fewer charts than the raw one. The views may be upscaled first. The result carries a base-colour texture and, when given, a metallic-roughness texture (glTF PBR).",
+      "inputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>",
+          "constraints": {}
+        },
+        {
+          "name": "views",
+          "ty": "Opaque<graft.mesh3d.hunyuan3d_paint_views>",
+          "constraints": {}
+        },
+        {
+          "name": "albedo",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "metallic_roughness",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "texture_size",
+          "ty": "Int",
+          "constraints": {
+            "min": 256,
+            "max": 8192,
+            "step": 256
+          },
+          "default": 2048
+        },
+        {
+          "name": "front_weight",
+          "ty": "Float",
+          "description": "Extra weight of the first (front) view, which follows the image prompt most closely.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "coverage",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.hunyuan3d.paint.nodes:hunyuan3d_bake_texture",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "back projection",
+        "hunyuan3d paint",
+        "pbr glb",
+        "texture bake",
+        "uv unwrap"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/hunyuan3d": "Hunyuan3D"
+      }
+    },
+    {
+      "id": "Hunyuan3DDecodeShape",
+      "version": "1.0",
+      "title": "Hunyuan3D decode shape",
+      "category": "3d/hunyuan3d",
+      "description": "Decode a Hunyuan3D shape latent to a triangle mesh: the ShapeVAE evaluates the shape's field on a cubic grid over [-1.01, 1.01]^3 and marching cubes extracts the surface at the iso level. 256 cells per side is the default; 384 or 512 give finer detail for more time and memory.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Model<hunyuan3d_vae>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.hunyuan3d_latent>",
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Grid cells per side.",
+          "constraints": {
+            "min": 16,
+            "max": 512,
+            "step": 16
+          },
+          "default": 256
+        },
+        {
+          "name": "level",
+          "ty": "Float",
+          "description": "Iso level of the field (0 = the surface).",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "chunk",
+          "ty": "Int",
+          "description": "Grid points decoded per pass (larger is faster and uses more memory).",
+          "advanced": true,
+          "constraints": {
+            "min": 1024,
+            "max": 1048576,
+            "step": 1024
+          },
+          "default": 65536
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "vertices",
+          "ty": "Int"
+        },
+        {
+          "name": "faces",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.hunyuan3d.nodes:hunyuan3d_decode_shape",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "hunyuan3d",
+        "marching cubes",
+        "mesh extraction",
+        "sdf",
+        "shapevae"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/hunyuan3d": "Hunyuan3D"
+      }
+    },
+    {
+      "id": "Hunyuan3DEncodeImage",
+      "version": "1.0",
+      "title": "Hunyuan3D encode image",
+      "category": "3d/hunyuan3d",
+      "description": "The image prompt of Hunyuan3D 2.1: DINOv2 tokens of the object. With a mask the object is cropped, centred on white with a border and resized, as the release prepares it; without one the whole image is the object, so remove the background first (a background-removal node gives the mask).",
+      "inputs": [
+        {
+          "name": "encoder",
+          "ty": "Model<dinov2>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha, or its inverse (see mask_is).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask_is",
+          "ty": "String",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
+          "constraints": {
+            "choices": [
+              "object",
+              "background"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "object"
+        },
+        {
+          "name": "border_ratio",
+          "ty": "Float",
+          "description": "Empty margin around the object, as a fraction of the square input.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 0.5,
+            "step": 0.01
+          },
+          "default": 0.15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Opaque<graft.mesh3d.hunyuan3d_cond>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.hunyuan3d.nodes:hunyuan3d_encode_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "encoder"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dinov2 features",
+        "hunyuan3d",
+        "image conditioning",
+        "image prompt"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/hunyuan3d": "Hunyuan3D"
+      }
+    },
+    {
+      "id": "Hunyuan3DPaint",
+      "version": "1.0",
+      "title": "Hunyuan3D paint",
+      "category": "3d/hunyuan3d",
+      "description": "Paint the views of a mesh from an image prompt with the Hunyuan3D 2.1 multi-view PBR model: albedo and metallic-roughness (glTF packing: G roughness, B metallic) per view, in the views' order. With a mask the object is cropped and centred on white, as for the shape model; without one the whole image is the object.",
+      "inputs": [
+        {
+          "name": "paint",
+          "ty": "Model<hunyuan3d_paint>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Model<hunyuan3d_paint_vae>",
+          "constraints": {}
+        },
+        {
+          "name": "encoder",
+          "ty": "Model<dinov2>",
+          "constraints": {}
+        },
+        {
+          "name": "views",
+          "ty": "Opaque<graft.mesh3d.hunyuan3d_paint_views>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha, or its inverse (see mask_is).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask_is",
+          "ty": "String",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
+          "constraints": {
+            "choices": [
+              "object",
+              "background"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "object"
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 2,
+            "max": 100
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 30
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance on the image prompt (1 = one pass per step).",
+          "constraints": {
+            "min": 1.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "albedo",
+          "ty": "Image"
+        },
+        {
+          "name": "metallic_roughness",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.hunyuan3d.paint.nodes:hunyuan3d_paint",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "paint",
+          "vae",
+          "encoder"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "albedo",
+        "hunyuan3d paint",
+        "metallic roughness",
+        "multiview diffusion",
+        "pbr",
+        "texture generation"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/hunyuan3d": "Hunyuan3D"
+      }
+    },
+    {
+      "id": "Hunyuan3DPaintViews",
+      "version": "1.0",
+      "title": "Hunyuan3D paint views",
+      "category": "3d/hunyuan3d",
+      "description": "Render the views the paint model textures: orthographic cameras around the mesh (fitted to [-1, 1]^3), with its normal and position maps. Views are azimuth:elevation pairs in degrees; azimuth 0 looks at the side named by front (the side the image prompt shows). The default is front, right, back, left, top and bottom.",
+      "inputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>",
+          "constraints": {}
+        },
+        {
+          "name": "views",
+          "ty": "String",
+          "description": "azimuth:elevation pairs in degrees, comma separated.",
+          "constraints": {},
+          "default": "0:0, 90:0, 180:0, 270:0, 0:90, 180:-90"
+        },
+        {
+          "name": "front",
+          "ty": "String",
+          "description": "The mesh axis the object faces (y is up).",
+          "constraints": {
+            "choices": [
+              "+z",
+              "+x",
+              "-z",
+              "-x"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "+z"
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Pixels per view (512 is the model's size).",
+          "constraints": {
+            "min": 64,
+            "max": 1024,
+            "step": 64
+          },
+          "default": 512
+        }
+      ],
+      "outputs": [
+        {
+          "name": "views",
+          "ty": "Opaque<graft.mesh3d.hunyuan3d_paint_views>"
+        },
+        {
+          "name": "normals",
+          "ty": "Image"
+        },
+        {
+          "name": "positions",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.hunyuan3d.paint.nodes:hunyuan3d_paint_views",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "hunyuan3d paint",
+        "multiview render",
+        "normal map",
+        "position map",
+        "texture views"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/hunyuan3d": "Hunyuan3D"
+      }
+    },
+    {
+      "id": "Hunyuan3DShapeLatent",
+      "version": "1.0",
+      "title": "Hunyuan3D shape latent",
+      "category": "3d/hunyuan3d",
+      "description": "Sample the shape latent (4096 tokens) from the image conditioning with the Hunyuan3D 2.1 DiT: flow-matching Euler steps with classifier-free guidance against an all-zero negative.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<hunyuan3d>",
+          "constraints": {}
+        },
+        {
+          "name": "conditioning",
+          "ty": "Opaque<graft.mesh3d.hunyuan3d_cond>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 2,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 50
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance strength (1 = no negative pass).",
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 5.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.hunyuan3d_latent>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.hunyuan3d.nodes:hunyuan3d_shape_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dit",
+        "flow matching",
+        "hunyuan3d",
+        "shape latent",
+        "vecset"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/hunyuan3d": "Hunyuan3D"
+      }
+    },
+    {
+      "id": "LoadDINOv3",
+      "version": "1.0",
+      "title": "Load DINOv3 encoder",
+      "category": "loaders/3d",
+      "description": "Read a DINOv3 ViT image encoder folder (Hugging Face layout: config.json and one safetensors file), the image conditioner of TRELLIS.2 (ViT-L/16).",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "ModelDir<image_encoder>",
+          "widget": {
+            "model": {
+              "kind": "image_encoder",
+              "arch": "dinov3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fp32"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "encoder",
+          "ty": "Model<dinov3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:load_dinov3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dino",
+        "dinov3",
+        "image encoder",
+        "trellis conditioning",
+        "vision encoder"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadHunyuan3D",
+      "version": "1.0",
+      "title": "Load Hunyuan3D 2.1",
+      "category": "loaders/3d",
+      "description": "Read a Hunyuan3D 2.1 shape model file: the flow-matching DiT, the ShapeVAE and the DINOv2 image encoder are all in it (single-file safetensors, or the release's .ckpt read weights-only). auto computes in fp16 on a GPU and fp32 on a CPU-only machine. The weights carry the Tencent Hunyuan community licence.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<mesh_model>",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "hunyuan3d"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "fp16",
+              "bf16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<hunyuan3d>"
+        },
+        {
+          "name": "vae",
+          "ty": "Model<hunyuan3d_vae>"
+        },
+        {
+          "name": "encoder",
+          "ty": "Model<dinov2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.hunyuan3d.nodes:load_hunyuan3d",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dit",
+        "hunyuan 3d",
+        "hunyuan3d",
+        "image to 3d",
+        "mesh generation",
+        "shape",
+        "shapevae"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadHunyuan3DPaint",
+      "version": "1.0",
+      "title": "Load Hunyuan3D 2.1 paint",
+      "category": "loaders/3d",
+      "description": "Read the Hunyuan3D 2.1 paint folder (hunyuan3d-paintpbr-v2-1: the multi-view PBR UNet with its reference UNet, and the VAE; its text and image encoder folders are not used) and the DINOv2 ViT-g/14 folder the paint model reads the image prompt with. auto computes in fp16 on a GPU and fp32 on a CPU-only machine. The paint weights carry the Tencent Hunyuan community licence.",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "ModelDir<mesh_model>",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "hunyuan3d_paint"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dino",
+          "ty": "ModelDir<image_encoder>",
+          "description": "facebook/dinov2-giant.",
+          "widget": {
+            "model": {
+              "kind": "image_encoder",
+              "arch": "dinov2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "fp16",
+              "bf16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "paint",
+          "ty": "Model<hunyuan3d_paint>"
+        },
+        {
+          "name": "vae",
+          "ty": "Model<hunyuan3d_paint_vae>"
+        },
+        {
+          "name": "encoder",
+          "ty": "Model<dinov2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.hunyuan3d.paint.nodes:load_hunyuan3d_paint",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dinov2",
+        "hunyuan 3d paint",
+        "hunyuan3d",
+        "multiview",
+        "paintpbr",
+        "pbr texture",
+        "texture generation"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadPixal3DEncoder",
+      "version": "1.0",
+      "title": "Load Pixal3D encoder",
+      "category": "loaders/3d",
+      "description": "Read the Pixal3D image encoder: DINOv3 ViT-L/16 with the NAF feature upsampler in one safetensors file (dino_v3_L_naf). A DINOv3 file without NAF only serves the sparse-structure stage.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<image_encoder>",
+          "widget": {
+            "model": {
+              "kind": "image_encoder",
+              "arch": "dinov3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "DINOv3's precision (the release runs it in fp32); NAF always runs in fp32.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fp32"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "encoder",
+          "ty": "Model<pixal3d_encoder>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.pixal3d.nodes:load_pixal3d_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dinov3",
+        "feature upsampler",
+        "image encoder",
+        "naf",
+        "pixal3d"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadPixal3DModel",
+      "version": "1.0",
+      "title": "Load Pixal3D model",
+      "category": "loaders/3d",
+      "description": "Read one Pixal3D stage: the sparse-structure flow, the shape flow (512 or 1024) or the texture flow (1024). A repackaged file holds all four stages; choose one. Multi-view checkpoints load the same way. `auto` computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<mesh_model>",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "pixal3d"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "stage",
+          "ty": "String",
+          "description": "auto for a one-stage file; for the all-stages file the stage to read.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "ss_flow",
+              "shape_512",
+              "shape_1024",
+              "tex_1024"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<pixal3d>"
+        },
+        {
+          "name": "stage",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.pixal3d.nodes:load_pixal3d_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "image to 3d",
+        "multiview",
+        "pixal3d",
+        "pixel aligned",
+        "sparse structure",
+        "structured latent"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadTrellis2Model",
+      "version": "1.0",
+      "title": "Load TRELLIS.2 model",
+      "category": "loaders/3d",
+      "description": "Read one TRELLIS.2 checkpoint: the sparse-structure flow or its decoder, a shape or texture flow (512 or 1024), or the shape or texture decoder (SC-VAE). The stage and network size come from the file. `auto` keeps the release's compute precision (bf16 flows, fp16 decoders) on a GPU and uses fp32 on a CPU-only machine.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<mesh_model>",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "trellis2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<trellis2>"
+        },
+        {
+          "name": "stage",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:load_trellis2_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "image to 3d",
+        "sparse structure",
+        "structured latent",
+        "trellis",
+        "trellis2"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "Pixal3DImagePrompt",
+      "version": "1.0",
+      "title": "Pixal3D image prompt",
+      "category": "3d/pixal3d",
+      "description": "One object image as the Pixal3D prompt: cropped square around the object (1.1 x its box), composited on black, with the camera Pixal3D projects through. The field of view is the photo's horizontal one; the release's default 49.13 degrees suits most product shots, a narrow one (about 11 degrees) removes perspective distortion of telephoto shots. Remove the background first (a background-removal node gives the mask).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha, or its inverse (see mask_is).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask_is",
+          "ty": "String",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
+          "constraints": {
+            "choices": [
+              "object",
+              "background"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "object"
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "Field of view",
+          "description": "Horizontal field of view of the photo in degrees.",
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 0.1
+          },
+          "default": 49.13
+        },
+        {
+          "name": "mesh_scale",
+          "ty": "Float",
+          "description": "Object scale in the unit cube (the release uses 1).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.25,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "ty": "Opaque<graft.mesh3d.pixal3d_prompt>"
+        },
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.pixal3d.nodes:pixal3d_image_prompt",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera",
+        "field of view",
+        "image prompt",
+        "pixal3d",
+        "single view"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/pixal3d": "Pixal3D"
+      }
+    },
+    {
+      "id": "Pixal3DMultiViewPrompt",
+      "version": "1.0",
+      "title": "Pixal3D multi-view prompt",
+      "category": "3d/pixal3d",
+      "description": "Several posed views of one object as the Pixal3D prompt, for the multi-view checkpoints. The first view is the main (front) one; each view sits on an orbit around the object at its azimuth (degrees about the up axis; 90 = seen from the object's right) and elevation, all with the same field of view and distance. The views are used as framed (square images, the object centred), premultiplied by their mask.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "Image",
+          "description": "The views, main view first (each input one image or a batch).",
+          "variadic": {
+            "min": 1,
+            "max": 16
+          },
+          "constraints": {}
+        },
+        {
+          "name": "masks",
+          "ty": "Mask",
+          "description": "The objects' alphas, one per view in the same order, or their inverses (see mask_is); none = the views are used whole.",
+          "variadic": {
+            "min": 0,
+            "max": 16
+          },
+          "constraints": {}
+        },
+        {
+          "name": "mask_is",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "object",
+              "background"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "object"
+        },
+        {
+          "name": "azimuths",
+          "ty": "String",
+          "description": "One azimuth per view in degrees, comma-separated.",
+          "constraints": {},
+          "default": "0, 90, 180, 270"
+        },
+        {
+          "name": "elevations",
+          "ty": "String",
+          "description": "One elevation per view in degrees (empty = all 0).",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "Field of view",
+          "description": "Horizontal field of view in degrees.",
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 0.1
+          },
+          "default": 20.0
+        },
+        {
+          "name": "distance",
+          "ty": "Float",
+          "description": "Camera distance from the object's centre (unit cube); 0 = the distance at which the object fills the frame.",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "mesh_scale",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.25,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "ty": "Opaque<graft.mesh3d.pixal3d_prompt>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.pixal3d.nodes:pixal3d_multiview_prompt",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera",
+        "multi view",
+        "multiview",
+        "pixal3d",
+        "posed views",
+        "turnaround"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/pixal3d": "Pixal3D"
+      }
+    },
+    {
+      "id": "Pixal3DShapeLatent",
+      "version": "1.0",
+      "title": "Pixal3D shape latent",
+      "category": "3d/pixal3d",
+      "description": "Sample the TRELLIS.2 shape latent on the occupied cells with a Pixal3D shape flow: 512 on the 32^3 sparse structure, 1024 on the upsampled cells of a 512 shape (64^3 to 96^3). The result is denormalised, ready for the TRELLIS.2 shape decoder.",
+      "inputs": [
+        {
+          "name": "flow",
+          "ty": "Model<pixal3d>",
+          "description": "A Pixal3D shape flow (512 or 1024).",
+          "constraints": {}
+        },
+        {
+          "name": "encoder",
+          "ty": "Model<pixal3d_encoder>",
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "Opaque<graft.mesh3d.pixal3d_prompt>",
+          "constraints": {}
+        },
+        {
+          "name": "voxels",
+          "ty": "Opaque<graft.mesh3d.voxels>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 12
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance strength inside the guidance interval (1 = no negative pass).",
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 7.5
+        },
+        {
+          "name": "guidance_rescale",
+          "ty": "Float",
+          "description": "Pulls the guided prediction's spread back towards the conditional one (0 = off).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.5
+        },
+        {
+          "name": "guidance_start",
+          "ty": "Float",
+          "description": "Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "guidance_end",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "rescale_t",
+          "ty": "Float",
+          "label": "Time warp",
+          "description": "Spends more steps near the noise end (1 = uniform).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "image_size",
+          "ty": "Int",
+          "description": "Encoder input size in px (0 = the release's for this stage: 512, or 1024 for the 1024 stages).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "upsample",
+          "ty": "Int",
+          "description": "NAF feature map size in px (0 = the release's for this stage); a multiple of image_size / 16.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.pixal3d.nodes:pixal3d_shape_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "flow",
+          "encoder"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "geometry latent",
+        "pixal3d",
+        "shape flow",
+        "structured latent"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/pixal3d": "Pixal3D"
+      }
+    },
+    {
+      "id": "Pixal3DSparseStructure",
+      "version": "1.0",
+      "title": "Pixal3D sparse structure",
+      "category": "3d/pixal3d",
+      "description": "Sample the coarse occupancy of the object, aligned with the prompt's pixels: the sparse-structure flow denoises a 16^3 latent conditioned on the back-projected features, TRELLIS's decoder turns it into 64^3 occupancy, max-pooled to `resolution` (32, as the release).",
+      "inputs": [
+        {
+          "name": "flow",
+          "ty": "Model<pixal3d>",
+          "description": "The Pixal3D sparse-structure flow.",
+          "constraints": {}
+        },
+        {
+          "name": "decoder",
+          "ty": "Model<trellis2>",
+          "description": "The TRELLIS sparse-structure decoder (Load TRELLIS.2 model).",
+          "constraints": {}
+        },
+        {
+          "name": "encoder",
+          "ty": "Model<pixal3d_encoder>",
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "Opaque<graft.mesh3d.pixal3d_prompt>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 12
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance strength inside the guidance interval (1 = no negative pass).",
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 7.5
+        },
+        {
+          "name": "guidance_rescale",
+          "ty": "Float",
+          "description": "Pulls the guided prediction's spread back towards the conditional one (0 = off).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.7
+        },
+        {
+          "name": "guidance_start",
+          "ty": "Float",
+          "description": "Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "guidance_end",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "rescale_t",
+          "ty": "Float",
+          "label": "Time warp",
+          "description": "Spends more steps near the noise end (1 = uniform).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 5.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Grid of the occupied cells (32 in the release).",
+          "constraints": {
+            "min": 4,
+            "max": 64,
+            "step": 4
+          },
+          "default": 32
+        },
+        {
+          "name": "image_size",
+          "ty": "Int",
+          "description": "Encoder input size in px (0 = the release's for this stage: 512, or 1024 for the 1024 stages).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "upsample",
+          "ty": "Int",
+          "description": "NAF feature map size in px (0 = the release's for this stage); a multiple of image_size / 16.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "voxels",
+          "ty": "Opaque<graft.mesh3d.voxels>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.pixal3d.nodes:pixal3d_sparse_structure",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "flow",
+          "decoder",
+          "encoder"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "occupancy",
+        "pixal3d",
+        "sparse structure flow",
+        "voxels"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/pixal3d": "Pixal3D"
+      }
+    },
+    {
+      "id": "Pixal3DTextureLatent",
+      "version": "1.0",
+      "title": "Pixal3D texture latent",
+      "category": "3d/pixal3d",
+      "description": "Sample the TRELLIS.2 texture (PBR) latent from a shape latent with the Pixal3D texture flow (trained for the 1024 cascade's cells). The result is denormalised, ready for the TRELLIS.2 texture decoder.",
+      "inputs": [
+        {
+          "name": "flow",
+          "ty": "Model<pixal3d>",
+          "description": "The Pixal3D texture flow (1024).",
+          "constraints": {}
+        },
+        {
+          "name": "encoder",
+          "ty": "Model<pixal3d_encoder>",
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "Opaque<graft.mesh3d.pixal3d_prompt>",
+          "constraints": {}
+        },
+        {
+          "name": "shape",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>",
+          "description": "The shape latent.",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 12
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance strength inside the guidance interval (1 = no negative pass).",
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "guidance_rescale",
+          "ty": "Float",
+          "description": "Pulls the guided prediction's spread back towards the conditional one (0 = off).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "guidance_start",
+          "ty": "Float",
+          "description": "Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "guidance_end",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.9
+        },
+        {
+          "name": "rescale_t",
+          "ty": "Float",
+          "label": "Time warp",
+          "description": "Spends more steps near the noise end (1 = uniform).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "image_size",
+          "ty": "Int",
+          "description": "Encoder input size in px (0 = the release's for this stage: 512, or 1024 for the 1024 stages).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "upsample",
+          "ty": "Int",
+          "description": "NAF feature map size in px (0 = the release's for this stage); a multiple of image_size / 16.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.pixal3d.nodes:pixal3d_texture_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "flow",
+          "encoder"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "material latent",
+        "pbr latent",
+        "pixal3d",
+        "structured latent",
+        "texture flow"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/pixal3d": "Pixal3D"
+      }
+    },
+    {
+      "id": "RenderMesh",
+      "version": "1.0",
+      "title": "Render mesh preview",
+      "category": "3d/mesh",
+      "description": "Render a quick preview of a mesh: one poster (`frames` 1) or a turntable of `frames` views around the up axis, as an image batch plus the coverage mask. Two-sided Lambert shading over the base colour texture, vertex colours or material colour; a preview, not a physically based render.",
+      "inputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "1 = a single poster; more = evenly spaced turntable views.",
+          "constraints": {
+            "min": 1,
+            "max": 120
+          },
+          "default": 1
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 2048,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 2048,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "yaw",
+          "ty": "Float",
+          "description": "Start angle around the up axis, degrees.",
+          "constraints": {
+            "min": -360.0,
+            "max": 360.0,
+            "step": 1.0
+          },
+          "default": 30.0
+        },
+        {
+          "name": "pitch",
+          "ty": "Float",
+          "description": "Camera elevation, degrees.",
+          "constraints": {
+            "min": -89.0,
+            "max": 89.0,
+            "step": 1.0
+          },
+          "default": 20.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "FOV",
+          "advanced": true,
+          "constraints": {
+            "min": 5.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 35.0
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "widget": {
+            "color": {
+              "alpha": false
+            }
+          },
+          "constraints": {},
+          "default": "#212124"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.mesh.nodes:render_mesh",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "mesh preview",
+        "orbit",
+        "poster",
+        "render 3d",
+        "turntable"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/mesh": "Mesh"
+      }
+    },
+    {
+      "id": "SaveMesh",
+      "version": "1.0",
+      "title": "Save mesh",
+      "category": "3d/mesh",
+      "description": "Write a mesh to `<prefix>_NNNNN.glb` (glTF binary with embedded PNG textures and a PBR material) or `.obj` (with a .mtl and one PNG per texture) in the output folder. With `poster`, a PNG preview of the mesh is written beside it. A z-up mesh (TRELLIS) is turned to y-up, as glTF expects.",
+      "inputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "glb",
+              "obj"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "glb"
+        },
+        {
+          "name": "poster",
+          "ty": "Bool",
+          "description": "Also write `<file>.png`, a 512 px preview from the front-right.",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<model/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.mesh.nodes:save_mesh",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3d model",
+        "export mesh",
+        "glb",
+        "gltf",
+        "obj",
+        "save 3d"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/mesh": "Mesh"
+      }
+    },
+    {
+      "id": "Trellis2DecodeShape",
+      "version": "1.0",
+      "title": "TRELLIS.2 decode shape",
+      "category": "3d/trellis2",
+      "description": "Decode a shape latent with the shape decoder (SC-VAE) into an O-Voxel on a grid 16 times finer (512 or 1024): which cells the surface passes through, a dual vertex per cell and the quads joining them. The mesh output is that surface, untextured and not yet cleaned (no hole filling or simplification). The O-Voxel feeds the texture decoder.",
+      "inputs": [
+        {
+          "name": "decoder",
+          "ty": "Model<trellis2>",
+          "description": "The shape decoder checkpoint (shape_dec_next_dc_f16c32).",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>",
+          "description": "A shape latent.",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ovoxel",
+          "ty": "Opaque<graft.mesh3d.ovoxel>"
+        },
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "vertices",
+          "ty": "Int"
+        },
+        {
+          "name": "faces",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:trellis2_decode_shape",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "decoder"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "flexible dual grid",
+        "latent to mesh",
+        "o-voxel",
+        "sc-vae",
+        "shape decoder",
+        "trellis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/trellis2": "TRELLIS.2"
+      }
+    },
+    {
+      "id": "Trellis2DecodeTexture",
+      "version": "1.0",
+      "title": "TRELLIS.2 decode texture",
+      "category": "3d/trellis2",
+      "description": "Decode a texture latent with the texture decoder (SC-VAE) into PBR attributes (base colour, metallic, roughness, alpha) on the cells of the shape's O-Voxel; the decoder follows the shape decoder's subdivisions, so the texture latent must come from this shape latent. The mesh output is the shape's surface with the base colour and alpha as vertex colours and metallic / roughness as vertex attributes.",
+      "inputs": [
+        {
+          "name": "decoder",
+          "ty": "Model<trellis2>",
+          "description": "The texture decoder checkpoint (tex_dec_next_dc_f16c32).",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>",
+          "description": "A texture latent.",
+          "constraints": {}
+        },
+        {
+          "name": "shape",
+          "ty": "Opaque<graft.mesh3d.ovoxel>",
+          "description": "The O-Voxel of TRELLIS.2 decode shape for the same object.",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ovoxel",
+          "ty": "Opaque<graft.mesh3d.ovoxel>"
+        },
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:trellis2_decode_texture",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "decoder"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "base colour",
+        "metallic roughness",
+        "pbr voxels",
+        "sc-vae",
+        "texture decoder",
+        "trellis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/trellis2": "TRELLIS.2"
+      }
+    },
+    {
+      "id": "Trellis2EncodeImage",
+      "version": "1.0",
+      "title": "TRELLIS.2 encode image",
+      "category": "3d/trellis2",
+      "description": "The image prompt of TRELLIS.2: DINOv3 tokens of the object. With a mask (alpha, 1 = object) the image is cropped to the object, square, and premultiplied, as the release does; without one it is used whole, so remove the background first (a background-removal node gives the mask). 512 px feeds the 512 stages, 1024 the 1024 ones.",
+      "inputs": [
+        {
+          "name": "encoder",
+          "ty": "Model<dinov3>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha, or its inverse (see mask_is).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask_is",
+          "ty": "String",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
+          "constraints": {
+            "choices": [
+              "object",
+              "background"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "object"
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "512 for the 512 stages, 1024 for the 1024 ones.",
+          "constraints": {
+            "min": 512,
+            "max": 1024,
+            "step": 512
+          },
+          "default": 512
+        },
+        {
+          "name": "crop",
+          "ty": "Bool",
+          "description": "Crop to the mask's bounding box (alpha > 0.8).",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Opaque<graft.mesh3d.trellis2_cond>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:trellis2_encode_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "encoder"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dinov3 features",
+        "image conditioning",
+        "image prompt",
+        "trellis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/trellis2": "TRELLIS.2"
+      }
+    },
+    {
+      "id": "Trellis2ShapeLatent",
+      "version": "1.0",
+      "title": "TRELLIS.2 shape latent",
+      "category": "3d/trellis2",
+      "description": "Sample the shape latent on the occupied cells with the shape flow (512 for a 32^3 structure, 1024 for 64^3). The result is denormalised, ready for the shape decoder.",
+      "inputs": [
+        {
+          "name": "flow",
+          "ty": "Model<trellis2>",
+          "description": "A shape flow checkpoint (512 or 1024).",
+          "constraints": {}
+        },
+        {
+          "name": "conditioning",
+          "ty": "Opaque<graft.mesh3d.trellis2_cond>",
+          "constraints": {}
+        },
+        {
+          "name": "voxels",
+          "ty": "Opaque<graft.mesh3d.voxels>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 12
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance strength inside the guidance interval (1 = no negative pass).",
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 7.5
+        },
+        {
+          "name": "guidance_rescale",
+          "ty": "Float",
+          "description": "Pulls the guided prediction's spread back towards the conditional one (0 = off).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.5
+        },
+        {
+          "name": "guidance_start",
+          "ty": "Float",
+          "description": "Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "guidance_end",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "rescale_t",
+          "ty": "Float",
+          "label": "Time warp",
+          "description": "Spends more steps near the noise end (1 = uniform).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:trellis2_shape_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "flow"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "geometry latent",
+        "shape flow",
+        "structured latent",
+        "trellis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/trellis2": "TRELLIS.2"
+      }
+    },
+    {
+      "id": "Trellis2SparseStructure",
+      "version": "1.0",
+      "title": "TRELLIS.2 sparse structure",
+      "category": "3d/trellis2",
+      "description": "Sample the coarse occupancy of the object: the sparse-structure flow denoises a 16^3 latent, the decoder turns it into 64^3 occupancy, max-pooled to `resolution` (32 for the 512 stages, 64 for 1024).",
+      "inputs": [
+        {
+          "name": "flow",
+          "ty": "Model<trellis2>",
+          "description": "The sparse-structure flow checkpoint.",
+          "constraints": {}
+        },
+        {
+          "name": "decoder",
+          "ty": "Model<trellis2>",
+          "description": "The sparse-structure decoder checkpoint.",
+          "constraints": {}
+        },
+        {
+          "name": "conditioning",
+          "ty": "Opaque<graft.mesh3d.trellis2_cond>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 12
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance strength inside the guidance interval (1 = no negative pass).",
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 7.5
+        },
+        {
+          "name": "guidance_rescale",
+          "ty": "Float",
+          "description": "Pulls the guided prediction's spread back towards the conditional one (0 = off).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.7
+        },
+        {
+          "name": "guidance_start",
+          "ty": "Float",
+          "description": "Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "guidance_end",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "rescale_t",
+          "ty": "Float",
+          "label": "Time warp",
+          "description": "Spends more steps near the noise end (1 = uniform).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 5.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Grid of the occupied cells: 32 (512 output) or 64 (1024).",
+          "constraints": {
+            "min": 4,
+            "max": 64,
+            "step": 4
+          },
+          "default": 32
+        }
+      ],
+      "outputs": [
+        {
+          "name": "voxels",
+          "ty": "Opaque<graft.mesh3d.voxels>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:trellis2_sparse_structure",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "flow",
+          "decoder"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "occupancy",
+        "sparse structure flow",
+        "trellis",
+        "voxels"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/trellis2": "TRELLIS.2"
+      }
+    },
+    {
+      "id": "Trellis2TextureLatent",
+      "version": "1.0",
+      "title": "TRELLIS.2 texture latent",
+      "category": "3d/trellis2",
+      "description": "Sample the texture (PBR) latent from the shape latent with the texture flow of the same resolution. The result is denormalised, ready for the texture decoder.",
+      "inputs": [
+        {
+          "name": "flow",
+          "ty": "Model<trellis2>",
+          "description": "A texture flow checkpoint (512 or 1024).",
+          "constraints": {}
+        },
+        {
+          "name": "conditioning",
+          "ty": "Opaque<graft.mesh3d.trellis2_cond>",
+          "constraints": {}
+        },
+        {
+          "name": "shape",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>",
+          "description": "The shape latent.",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 12
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance strength inside the guidance interval (1 = no negative pass).",
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "guidance_rescale",
+          "ty": "Float",
+          "description": "Pulls the guided prediction's spread back towards the conditional one (0 = off).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "guidance_start",
+          "ty": "Float",
+          "description": "Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.6
+        },
+        {
+          "name": "guidance_end",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.9
+        },
+        {
+          "name": "rescale_t",
+          "ty": "Float",
+          "label": "Time warp",
+          "description": "Spends more steps near the noise end (1 = uniform).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:trellis2_texture_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "flow"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "material latent",
+        "pbr latent",
+        "structured latent",
+        "texture flow",
+        "trellis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/trellis2": "TRELLIS.2"
+      }
+    },
+    {
+      "id": "Trellis2TexturedMesh",
+      "version": "1.0",
+      "title": "TRELLIS.2 textured mesh",
+      "category": "3d/trellis2",
+      "description": "The release's GLB export of an O-Voxel: the dual-grid surface is cleaned (degenerate and duplicate faces, floating parts), taken apart where more than two faces share an edge, wound consistently and outwards, small holes are filled, and it is simplified to the target face count; then it is UV-unwrapped into one atlas (xatlas; surfaces of many loose sheets, such as fur, by box projection) and the O-Voxel's PBR attributes are baked into a base colour + alpha texture and a metallic-roughness texture. Save it with Save mesh (GLB). Without PBR attributes (the O-Voxel of decode shape) the cleaned, simplified surface comes out untextured.",
+      "inputs": [
+        {
+          "name": "ovoxel",
+          "ty": "Opaque<graft.mesh3d.ovoxel>",
+          "description": "The O-Voxel of TRELLIS.2 decode texture (or decode shape, for geometry only).",
+          "constraints": {}
+        },
+        {
+          "name": "target_faces",
+          "ty": "Int",
+          "label": "Target faces",
+          "description": "Simplify to at most this many triangles (the release's app default is 500,000). UV unwrapping runs on the CPU and takes longer the more faces are kept.",
+          "constraints": {
+            "min": 100,
+            "max": 4000000,
+            "step": 1000
+          },
+          "default": 500000
+        },
+        {
+          "name": "texture_size",
+          "ty": "Int",
+          "description": "Width and height of both textures, in texels.",
+          "constraints": {
+            "min": 256,
+            "max": 8192,
+            "step": 256
+          },
+          "default": 2048
+        },
+        {
+          "name": "fill_holes",
+          "ty": "Float",
+          "label": "Fill holes up to",
+          "description": "Largest hole perimeter that is closed, in object units (the object spans a unit cube); 0 = off.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.005
+          },
+          "default": 0.03
+        },
+        {
+          "name": "min_part_area",
+          "ty": "Float",
+          "label": "Smallest part",
+          "description": "Floating parts with a smaller surface area are removed (object units squared); 0 = keep all.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 0.1,
+            "step": 1e-05
+          },
+          "default": 1e-05
+        },
+        {
+          "name": "double_sided",
+          "ty": "Bool",
+          "description": "Mark the material double-sided, as the release does.",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "vertices",
+          "ty": "Int"
+        },
+        {
+          "name": "faces",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:trellis2_textured_mesh",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decimate",
+        "fill holes",
+        "glb export",
+        "pbr textures",
+        "simplify",
+        "texture bake",
+        "trellis",
+        "uv unwrap"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/trellis2": "TRELLIS.2"
+      }
+    },
+    {
+      "id": "Trellis2UpsampleStructure",
+      "version": "1.0",
+      "title": "TRELLIS.2 upsample structure",
+      "category": "3d/trellis2",
+      "description": "The first step of the release's 1024 / 1536 cascade: the shape decoder grows the cells of a 512 shape latent and they are pooled to the grid of the target resolution (64 for 1024, 96 for 1536). Sample the shape latent again on them with the 1024 shape flow and 1024 conditioning. For 1536, the resolution steps down by 128 while the cells exceed max_tokens (never below 1024).",
+      "inputs": [
+        {
+          "name": "decoder",
+          "ty": "Model<trellis2>",
+          "description": "The shape decoder checkpoint.",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Opaque<graft.mesh3d.trellis2_latent>",
+          "description": "The 512 shape latent.",
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "1024 or 1536.",
+          "constraints": {
+            "min": 1024,
+            "max": 1536,
+            "step": 512
+          },
+          "default": 1024
+        },
+        {
+          "name": "max_tokens",
+          "ty": "Int",
+          "description": "Largest cell count to sample at the target resolution (the release's default).",
+          "advanced": true,
+          "constraints": {
+            "min": 1024,
+            "max": 262144
+          },
+          "default": 49152
+        }
+      ],
+      "outputs": [
+        {
+          "name": "voxels",
+          "ty": "Opaque<graft.mesh3d.voxels>"
+        },
+        {
+          "name": "resolution",
+          "ty": "Int"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.trellis2.nodes:trellis2_upsample_structure",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "decoder"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "1024",
+        "1536",
+        "cascade",
+        "high resolution",
+        "shape decoder upsample",
+        "trellis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/trellis2": "TRELLIS.2"
+      }
+    },
+    {
+      "id": "VoxelsToMesh",
+      "version": "1.0",
+      "title": "Voxels to mesh",
+      "category": "3d/mesh",
+      "description": "The blocky surface of a voxel set: one quad per exposed cell face, flat normals, cell colours when the voxels carry them. Useful to look at a sparse structure before decoding a full mesh.",
+      "inputs": [
+        {
+          "name": "voxels",
+          "ty": "Opaque<graft.mesh3d.voxels>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "faces",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.mesh.nodes:voxels_to_mesh",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "blocky mesh",
+        "occupancy",
+        "sparse structure",
+        "voxel mesh"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/mesh": "Mesh"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "3d": "3D",
+    "3d/hunyuan3d": "Hunyuan3D",
+    "3d/mesh": "Mesh",
+    "3d/pixal3d": "Pixal3D",
+    "3d/trellis2": "TRELLIS.2",
+    "loaders/3d": "3D models"
+  },
+  "model_rules": [
+    {
+      "kind": "mesh_model",
+      "arch": "trellis2",
+      "subtype": "ss_flow",
+      "description": "TRELLIS.2 sparse-structure flow transformer",
+      "tensors": [
+        {
+          "name": "t_embedder.mlp.0.weight",
+          "shape": [
+            null,
+            256
+          ]
+        },
+        {
+          "name": "blocks.0.self_attn.to_qkv.weight"
+        },
+        {
+          "name": "blocks.0.cross_attn.to_kv.weight"
+        },
+        {
+          "name": "input_layer.weight",
+          "shape": [
+            null,
+            8
+          ]
+        },
+        {
+          "name": "out_layer.weight",
+          "shape": [
+            8,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "trellis2",
+      "subtype": "shape_flow",
+      "description": "TRELLIS.2 shape structured-latent flow transformer",
+      "tensors": [
+        {
+          "name": "t_embedder.mlp.0.weight",
+          "shape": [
+            null,
+            256
+          ]
+        },
+        {
+          "name": "blocks.0.self_attn.to_qkv.weight"
+        },
+        {
+          "name": "blocks.0.cross_attn.to_kv.weight"
+        },
+        {
+          "name": "input_layer.weight",
+          "shape": [
+            null,
+            32
+          ]
+        },
+        {
+          "name": "out_layer.weight",
+          "shape": [
+            32,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "trellis2",
+      "subtype": "tex_flow",
+      "description": "TRELLIS.2 texture structured-latent flow transformer",
+      "tensors": [
+        {
+          "name": "t_embedder.mlp.0.weight",
+          "shape": [
+            null,
+            256
+          ]
+        },
+        {
+          "name": "blocks.0.self_attn.to_qkv.weight"
+        },
+        {
+          "name": "blocks.0.cross_attn.to_kv.weight"
+        },
+        {
+          "name": "input_layer.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "out_layer.weight",
+          "shape": [
+            32,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "trellis2",
+      "subtype": "ss_decoder",
+      "description": "TRELLIS sparse-structure decoder (3D convolutions, 8-channel latent to occupancy)",
+      "tensors": [
+        {
+          "name": "input_layer.weight",
+          "shape": [
+            null,
+            8,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "middle_block.0.conv1.weight"
+        },
+        {
+          "name": "out_layer.2.weight",
+          "shape": [
+            1,
+            null,
+            3,
+            3,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "trellis2",
+      "subtype": "shape_decoder",
+      "description": "TRELLIS.2 shape decoder (SC-VAE, latent to O-Voxel shape)",
+      "tensors": [
+        {
+          "name": "from_latent.weight",
+          "shape": [
+            null,
+            32
+          ]
+        },
+        {
+          "name": "blocks.0.0.conv.weight",
+          "shape": [
+            null,
+            3,
+            3,
+            3,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.0.mlp.0.weight"
+        },
+        {
+          "name": "output_layer.weight",
+          "shape": [
+            7,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "trellis2",
+      "subtype": "tex_decoder",
+      "description": "TRELLIS.2 texture decoder (SC-VAE, latent to PBR voxels)",
+      "tensors": [
+        {
+          "name": "from_latent.weight",
+          "shape": [
+            null,
+            32
+          ]
+        },
+        {
+          "name": "blocks.0.0.conv.weight",
+          "shape": [
+            null,
+            3,
+            3,
+            3,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.0.mlp.0.weight"
+        },
+        {
+          "name": "output_layer.weight",
+          "shape": [
+            6,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "image_encoder",
+      "arch": "dinov3",
+      "folder": true,
+      "description": "DINOv3 ViT image encoder (Hugging Face folder)",
+      "config": {
+        "model_type": "dinov3_vit"
+      },
+      "files": [
+        "config.json",
+        "*.safetensors"
+      ]
+    },
+    {
+      "kind": "image_encoder",
+      "arch": "dinov3",
+      "description": "DINOv3 ViT image encoder weights",
+      "tensors": [
+        {
+          "name": "embeddings.register_tokens"
+        },
+        {
+          "name": "embeddings.patch_embeddings.weight",
+          "shape": [
+            null,
+            3,
+            16,
+            16
+          ]
+        },
+        {
+          "name": "layer.0.attention.q_proj.weight"
+        }
+      ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "hunyuan3d",
+      "description": "Hunyuan3D 2.1 shape model (DiT, ShapeVAE and DINOv2 conditioner)",
+      "tensors": [
+        {
+          "name": "model.x_embedder.weight"
+        },
+        {
+          "name": "model.blocks.0.attn2.to_k.weight"
+        },
+        {
+          "name": "vae.post_kl.weight"
+        },
+        {
+          "name": "vae.geo_decoder.query_proj.weight"
+        },
+        {
+          "name": "conditioner.main_image_encoder.model.embeddings.patch_embeddings.projection.weight"
+        }
+      ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "hunyuan3d_paint",
+      "description": "Hunyuan3D 2.1 paint folder (multi-view PBR UNet, reference UNet, VAE)",
+      "folder": true,
+      "config": {
+        "_class_name": "HunyuanPaintPipeline"
+      },
+      "files": [
+        "unet/diffusion_pytorch_model.*",
+        "vae/diffusion_pytorch_model.*"
+      ]
+    },
+    {
+      "kind": "image_encoder",
+      "arch": "dinov2",
+      "description": "DINOv2 ViT image encoder (Hugging Face folder)",
+      "folder": true,
+      "config": {
+        "model_type": "dinov2"
+      },
+      "files": [
+        "config.json",
+        "*.safetensors"
+      ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "pixal3d",
+      "subtype": "ss_flow",
+      "tensors": [
+        {
+          "name": "t_embedder.mlp.0.weight",
+          "shape": [
+            null,
+            256
+          ]
+        },
+        {
+          "name": "blocks.0.cross_attn.proj_linear.weight"
+        },
+        {
+          "name": "blocks.0.cross_attn.cross_attn_block.to_kv.weight"
+        },
+        {
+          "name": "input_layer.weight",
+          "shape": [
+            null,
+            8
+          ]
+        }
+      ],
+      "description": "Pixal3D ss flow transformer (one stage)"
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "pixal3d",
+      "subtype": "shape_flow",
+      "tensors": [
+        {
+          "name": "t_embedder.mlp.0.weight",
+          "shape": [
+            null,
+            256
+          ]
+        },
+        {
+          "name": "blocks.0.cross_attn.proj_linear.weight"
+        },
+        {
+          "name": "blocks.0.cross_attn.cross_attn_block.to_kv.weight"
+        },
+        {
+          "name": "input_layer.weight",
+          "shape": [
+            null,
+            32
+          ]
+        }
+      ],
+      "description": "Pixal3D shape flow transformer (one stage)"
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "pixal3d",
+      "subtype": "tex_flow",
+      "tensors": [
+        {
+          "name": "t_embedder.mlp.0.weight",
+          "shape": [
+            null,
+            256
+          ]
+        },
+        {
+          "name": "blocks.0.cross_attn.proj_linear.weight"
+        },
+        {
+          "name": "blocks.0.cross_attn.cross_attn_block.to_kv.weight"
+        },
+        {
+          "name": "input_layer.weight",
+          "shape": [
+            null,
+            64
+          ]
+        }
+      ],
+      "description": "Pixal3D tex flow transformer (one stage)"
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "pixal3d",
+      "subtype": "all_stages",
+      "tensors": [
+        {
+          "name": "model.structure_model.blocks.0.cross_attn.proj_linear.weight"
+        },
+        {
+          "name": "model.shape2txt.input_layer.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "model.img2shape_512.input_layer.weight"
+        }
+      ],
+      "description": "Pixal3D, every stage in one file (repackaged)"
+    }
+  ],
+  "models": [
+    {
+      "id": "trellis2-ss-flow",
+      "title": "TRELLIS.2 sparse-structure flow (1.3B)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "microsoft/TRELLIS.2-4B",
+        "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+        "patterns": [
+          "ckpts/ss_flow_img_dit_1_3B_64_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ckpts/ss_flow_img_dit_1_3B_64_bf16.safetensors",
+          "size": 2584426920,
+          "sha256": "ca01377c485bec418076d38ee80166d32dc776d744f2553b835cba1e97a7abf6"
+        }
+      ],
+      "arch": "trellis2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+      }
+    },
+    {
+      "id": "trellis2-shape-flow-512",
+      "title": "TRELLIS.2 shape flow, 512 (1.3B)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "microsoft/TRELLIS.2-4B",
+        "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+        "patterns": [
+          "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors",
+          "size": 2584574424,
+          "sha256": "ec5e0917ef9b7e25ad51dffc7d19687a42019871f94239f2fa7f86264c55b70f"
+        }
+      ],
+      "arch": "trellis2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+      }
+    },
+    {
+      "id": "trellis2-shape-flow-1024",
+      "title": "TRELLIS.2 shape flow, 1024 (1.3B)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "microsoft/TRELLIS.2-4B",
+        "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+        "patterns": [
+          "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors",
+          "size": 2584574424,
+          "sha256": "07cd0596f634c5adc1890023d16023afc5eed02fb84b22bb23aff5bf0030fbbd"
+        }
+      ],
+      "arch": "trellis2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+      }
+    },
+    {
+      "id": "trellis2-tex-flow-512",
+      "title": "TRELLIS.2 texture flow, 512 (1.3B)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "microsoft/TRELLIS.2-4B",
+        "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+        "patterns": [
+          "ckpts/slat_flow_imgshape2tex_dit_1_3B_512_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ckpts/slat_flow_imgshape2tex_dit_1_3B_512_bf16.safetensors",
+          "size": 2584672728,
+          "sha256": "8371aa1c5d13be79dcd5ddfd2cf3835e902e204dc34427169a1c702828e1a94d"
+        }
+      ],
+      "arch": "trellis2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+      }
+    },
+    {
+      "id": "trellis2-tex-flow-1024",
+      "title": "TRELLIS.2 texture flow, 1024 (1.3B)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "microsoft/TRELLIS.2-4B",
+        "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+        "patterns": [
+          "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors",
+          "size": 2584672728,
+          "sha256": "580401269059a339b8318ab9ced459a13ba63391721c83a6c383198c29e77686"
+        }
+      ],
+      "arch": "trellis2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+      }
+    },
+    {
+      "id": "trellis2-shape-decoder",
+      "title": "TRELLIS.2 shape decoder (SC-VAE)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "microsoft/TRELLIS.2-4B",
+        "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+        "patterns": [
+          "ckpts/shape_dec_next_dc_f16c32_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ckpts/shape_dec_next_dc_f16c32_fp16.safetensors",
+          "size": 948490494,
+          "sha256": "e3b718d3e43e4f8780e9a24ac6fff231811a67e3b058e336e10fe654c911d581"
+        }
+      ],
+      "arch": "trellis2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+      }
+    },
+    {
+      "id": "trellis2-tex-decoder",
+      "title": "TRELLIS.2 texture decoder (SC-VAE)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "microsoft/TRELLIS.2-4B",
+        "revision": "af44b45f2e35a493886929c6d786e563ec68364d",
+        "patterns": [
+          "ckpts/tex_dec_next_dc_f16c32_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ckpts/tex_dec_next_dc_f16c32_fp16.safetensors",
+          "size": 948458812,
+          "sha256": "97ea69addea2ecd9312910f5f548234665eef51c088386180b7cd5b258645e3c"
+        }
+      ],
+      "arch": "trellis2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/TRELLIS.2-4B"
+      }
+    },
+    {
+      "id": "trellis-ss-decoder",
+      "title": "TRELLIS sparse-structure decoder",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "microsoft/TRELLIS-image-large",
+        "revision": "25e0d31ffbebe4b5a97464dd851910efc3002d96",
+        "patterns": [
+          "ckpts/ss_dec_conv3d_16l8_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ckpts/ss_dec_conv3d_16l8_fp16.safetensors",
+          "size": 147591972,
+          "sha256": "1c76d4a40519aa2d711cc263a8404105231ac26db31d946bed48b84fee79009a"
+        }
+      ],
+      "arch": "trellis2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/microsoft/TRELLIS-image-large"
+      }
+    },
+    {
+      "id": "dinov3-vitl16",
+      "title": "DINOv3 ViT-L/16 image encoder",
+      "kind": "image_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "camenduru/dinov3-vitl16-pretrain-lvd1689m",
+        "revision": "3c276edd87d6f6e569ff0c4400e086807d0f3881",
+        "patterns": [
+          "config.json",
+          "preprocessor_config.json",
+          "model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 745,
+          "sha256": "135ecd23e34a70b6fbed8b083fdecb319b7e3a54e3d849258bbe4ddcf1783bb5"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "size": 585,
+          "sha256": "960c41d1f3a7778b936365769a2d90550b318a6c0a53a0296957adacfe5e0dd7"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 1212559808,
+          "sha256": "dcb2e45127cccbf1601e5f42fef165eea275c8e5213197e8dcf3f48822718179"
+        }
+      ],
+      "arch": "dinov3",
+      "folder": true,
+      "license": {
+        "name": "DINOv3 License",
+        "url": "https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md"
+      }
+    },
+    {
+      "id": "hunyuan3d-2.1-shape",
+      "title": "Hunyuan3D 2.1 shape (DiT, ShapeVAE, DINOv2)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Hunyuan-3D-2.1",
+        "revision": "d28dcff0eb85a3740955e24cb1d53def66591278",
+        "patterns": [
+          "hunyuan_3d_v2.1.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "hunyuan_3d_v2.1.safetensors",
+          "size": 7365943290,
+          "sha256": "5f21e98a6cb99b13b5e224abaee33929570fff7af2b6a0060001559a04ba9d72"
+        }
+      ],
+      "arch": "hunyuan3d",
+      "license": {
+        "name": "Tencent Hunyuan 3D 2.1 Community License",
+        "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE",
+        "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model."
+      }
+    },
+    {
+      "id": "dinov2-giant",
+      "title": "DINOv2 ViT-g/14 image encoder (Hunyuan3D paint)",
+      "kind": "image_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "facebook/dinov2-giant",
+        "revision": "611a9d42f2335e0f921f1e313ad3c1b7178d206d",
+        "patterns": [
+          "config.json",
+          "preprocessor_config.json",
+          "model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 548,
+          "sha256": "15d2e68b709674c0eb9bb5cc8b73e57ebe9a169a425bef224f46ae10053806a2"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "size": 436,
+          "sha256": "14e780d86fa1861f8751f868d7f45425b5feb55c38ca26f152ca5097ab30f828"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 4546005432,
+          "sha256": "917d3c470db999d32a312f8542149be91c7cbac61ee8fb4b67ae3d82b79ce21f"
+        }
+      ],
+      "arch": "dinov2",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/facebook/dinov2-giant"
+      }
+    },
+    {
+      "id": "hunyuan3d-paintpbr-v2-1",
+      "title": "Hunyuan3D 2.1 paint (multi-view PBR UNet, VAE)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "tencent/Hunyuan3D-2.1",
+        "revision": "0b94677654c57bb9a6b6845cd7b704ccf551d327"
+      },
+      "files": [
+        {
+          "path": "model_index.json",
+          "size": 617,
+          "sha256": "5b4d5d7cf32171ae93cbed10e2b775419cc2a7cd23c2c2442657c357f454801c",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/model_index.json"
+        },
+        {
+          "path": "scheduler/scheduler_config.json",
+          "size": 387,
+          "sha256": "9a6a7268e4d7c1bc5000450927070e338dc57a51f4530078627c88f5828e792d",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/scheduler/scheduler_config.json"
+        },
+        {
+          "path": "unet/config.json",
+          "size": 911,
+          "sha256": "ce0c6d379e3b1d3e1f79338de70c80a1e36f17a6372439a8249b6fb0dfa1b608",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/unet/config.json"
+        },
+        {
+          "path": "unet/diffusion_pytorch_model.bin",
+          "size": 3925293863,
+          "sha256": "675a1b5cd0098b2002637c443946529c03c5cd54427f40245263350feb3dd5b8",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/unet/diffusion_pytorch_model.bin"
+        },
+        {
+          "path": "vae/config.json",
+          "size": 553,
+          "sha256": "424117cb534ce03497c41305ed868980123917b2b6abba4bbaa615e968772903",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/vae/config.json"
+        },
+        {
+          "path": "vae/diffusion_pytorch_model.bin",
+          "size": 334707217,
+          "sha256": "1b4889b6b1d4ce7ae320a02dedaeff1780ad77d415ea0d744b476155c6377ddc",
+          "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/resolve/0b94677654c57bb9a6b6845cd7b704ccf551d327/hunyuan3d-paintpbr-v2-1/vae/diffusion_pytorch_model.bin"
+        }
+      ],
+      "arch": "hunyuan3d_paint",
+      "folder": true,
+      "license": {
+        "name": "Tencent Hunyuan 3D 2.1 Community License",
+        "url": "https://huggingface.co/tencent/Hunyuan3D-2.1/blob/main/LICENSE",
+        "note": "Not licensed in the European Union, the United Kingdom and South Korea. A licence from Tencent is needed once your products pass 1 million monthly active users. You may not use the model or its output to improve any other AI model."
+      }
+    },
+    {
+      "id": "realesrgan-x4plus",
+      "title": "Real-ESRGAN x4plus (upscaler for the painted views)",
+      "kind": "upscale",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "RealESRGAN_x4plus.pth",
+          "size": 67040989,
+          "sha256": "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+          "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
+        }
+      ],
+      "license": {
+        "name": "bsd-3-clause",
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE"
+      }
+    },
+    {
+      "id": "pixal3d-bf16",
+      "title": "Pixal3D, every stage (bf16)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Pixal3D",
+        "revision": "18e1dedea2294d98e81a74897e6e760fb268ac07",
+        "patterns": [
+          "diffusion_models/pixal3d_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/pixal3d_bf16.safetensors",
+          "size": 10999317704,
+          "sha256": "5f3cd67b7ff9104d810754bcd89e47a6c2393e41f8c0a808d0dead37802d85fe"
+        }
+      ],
+      "arch": "pixal3d",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/TencentARC/Pixal3D"
+      }
+    },
+    {
+      "id": "pixal3d-multiview-bf16",
+      "title": "Pixal3D multi-view, every stage (bf16)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Pixal3D",
+        "revision": "18e1dedea2294d98e81a74897e6e760fb268ac07",
+        "patterns": [
+          "diffusion_models/pixal3d_multiview_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/pixal3d_multiview_bf16.safetensors",
+          "size": 10999317704,
+          "sha256": "302d00adb453f089c87ea083ebde2c9087bc259170d17910136ad1d8231f49a3"
+        }
+      ],
+      "arch": "pixal3d",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/TencentARC/Pixal3D"
+      }
+    },
+    {
+      "id": "pixal3d-dinov3-naf",
+      "title": "DINOv3 ViT-L/16 with the NAF upsampler (Pixal3D encoder)",
+      "kind": "image_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Pixal3D",
+        "revision": "18e1dedea2294d98e81a74897e6e760fb268ac07",
+        "patterns": [
+          "clip_vision/dino_v3_L_naf_fp32.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "clip_vision/dino_v3_L_naf_fp32.safetensors",
+          "size": 1215214176,
+          "sha256": "4ad2ec4e0879a5b5b04cd97325cc37da954a7b6edca5170b86510f17f2b2290f"
+        }
+      ],
+      "arch": "dinov3",
+      "license": {
+        "name": "DINOv3 License (NAF: Apache-2.0)",
+        "url": "https://huggingface.co/Comfy-Org/Pixal3D"
+      }
+    }
+  ],
+  "manifest_hash": "f20a6336e2cb38c6bf7b7ba1eb9747c0d75353f57f9ffc60e87a9def03771af6",
+  "code_hash": "0c5b4554e270c4e83395caef22c5acfabfdb15eb0d8f06ed0992426f482ae874"
+}

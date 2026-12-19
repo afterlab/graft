@@ -26,6 +26,7 @@ fn plugin_rules() -> Vec<PluginModelRule> {
         "graft-hunyuan-video",
         "graft-ltx",
         "graft-media",
+        "graft-restore",
     ] {
         let file = repo().join(format!("python/plugins/{plugin}/graft-plugin.json"));
         let text = std::fs::read_to_string(file).expect("a manifest");
@@ -811,10 +812,12 @@ fn graphs() -> Vec<(String, GraphDoc)> {
     for dir in [
         "examples",
         "assets/templates",
+        "python/plugins/graft-3d/examples",
         "python/plugins/graft-control/examples",
         "python/plugins/graft-hunyuan-video/examples",
         "python/plugins/graft-ltx/examples",
         "python/plugins/graft-media/examples",
+        "python/plugins/graft-restore/examples",
     ] {
         for file in std::fs::read_dir(repo().join(dir)).expect("a folder") {
             let path = file.expect("an entry").path();
@@ -843,7 +846,7 @@ fn audio_files() -> Vec<ModelEntry> {
         "vae minimax_music3 - z/vae/minimax-music3-vae.safetensors",
         "diffusion_model stable_audio - z/diffusion_models/stable-audio-3-small-music.safetensors",
         "vae stable_audio - z/vae/stable-audio-3-small-music-vae.safetensors",
-        "text_encoder - - z/text_encoders/t5gemma-b-b-ul2.safetensors",
+        "text_encoder - t5gemma_b z/text_encoders/t5gemma-b-b-ul2.safetensors",
         "vae yue2 - z/vae/yue2-xcodec.safetensors",
         "mmaudio mmaudio_16k - z/mmaudio/mmaudio-small-16k.safetensors",
         "mmaudio mmaudio_44k - z/mmaudio/mmaudio-large-44k-v2.safetensors",
@@ -871,12 +874,107 @@ fn audio_files() -> Vec<ModelEntry> {
     all
 }
 
+/// RelayVSR (alpha.7), from the headers of the released int8 files: a Wan 2.2 5B layout with a low-quality
+/// projection, whose width tells the x4 model from the x2 one, and the streaming decoder.
+fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
+    let model = |name: &str, low: u64| {
+        let keys: Keys = &[
+            ("blocks.0.cross_attn.k.weight", &[3072, 3072]),
+            ("blocks.0.cross_attn.k.weight_scale", &[3072, 1]),
+            ("blocks.0.cross_attn.norm_k.weight", &[3072]),
+            ("blocks.0.ffn.0.weight", &[14336, 3072]),
+            ("blocks.0.modulation", &[1, 6, 3072]),
+            ("blocks.0.self_attn.q.weight", &[3072, 3072]),
+            ("blocks.29.self_attn.q.weight", &[3072, 3072]),
+            ("head.head.weight", &[192, 3072]),
+            ("head.modulation", &[1, 2, 3072]),
+            ("lq_proj_in.conv1.weight", &[768, low, 1, 1]),
+            ("lq_proj_in.linear.weight", &[3072, 3072]),
+            ("patch_embedding.weight", &[3072, 48, 1, 2, 2]),
+            ("positive_conditioning", &[512, 4096]),
+            ("text_embedding.0.weight", &[3072, 4096]),
+            ("time_embedding.0.weight", &[3072, 256]),
+            ("time_projection.1.weight", &[18432, 3072]),
+        ];
+        scanned(rules, name, keys)
+    };
+    let decoder: Keys = &[
+        (
+            "backbone.blocks.0.attention.condition_key.weight",
+            &[128, 512],
+        ),
+        ("condition_encoder.projection.weight", &[512, 48, 1, 1]),
+        ("lr_encoder.layers.0.weight", &[64, 3, 3, 3]),
+        ("residual_projection.weight", &[768, 1024]),
+    ];
+    vec![
+        model(
+            "z/diffusion_models/relayvsr_x4_int8_convrot.safetensors",
+            768,
+        ),
+        model(
+            "a/diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+            192,
+        ),
+        scanned(
+            rules,
+            "z/vae/relayvsr_flash_vae_x4_fp32.safetensors",
+            decoder,
+        ),
+        scanned(
+            rules,
+            "a/vae/relayvsr_flash_vae_x2_fp32.safetensors",
+            decoder,
+        ),
+    ]
+}
+
+/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1) and the face restoration pickles, as the registry names them
+/// once downloaded or placed by hand: the kinds and architectures the open slots of the templates ask for.
+fn mesh_and_face_files() -> Vec<ModelEntry> {
+    let files = [
+        "mesh_model trellis2 - z/mesh_models/ss_flow_img_dit_1_3B_64_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/ss_dec_conv3d_16l8_fp16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/slat_flow_imgshape2tex_dit_1_3B_512_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/shape_dec_next_dc_f16c32_fp16.safetensors",
+        "mesh_model trellis2 - z/mesh_models/tex_dec_next_dc_f16c32_fp16.safetensors",
+        "mesh_model pixal3d - z/mesh_models/pixal3d_bf16.safetensors",
+        "mesh_model pixal3d - z/mesh_models/pixal3d_multiview_bf16.safetensors",
+        "image_encoder dinov3 - z/image_encoders/dino_v3_L_naf_fp32.safetensors",
+        "mesh_model hunyuan3d - z/mesh_models/hunyuan_3d_v2.1.safetensors",
+        "diffusion_model seedvr2 3b z/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
+        "vae seedvr2 - z/vae/ema_vae_fp16.safetensors",
+        "face_restore - - z/facerestore_models/GFPGANv1.4.pth",
+        "face_restore - - z/facerestore_models/RestoreFormer++.ckpt",
+        "annotator - - z/annotators/face_detection_yunet_2023mar.onnx",
+        "upscale - - z/upscale_models/RealESRGAN_x4plus.pth",
+        "matting birefnet - z/matting/BiRefNet.safetensors",
+    ];
+    let folders = [
+        "image_encoder dinov3 - z/image_encoders/dinov3-vitl16",
+        "image_encoder dinov2 - z/image_encoders/dinov2-giant",
+        "mesh_model hunyuan3d_paint - z/mesh_models/hunyuan3d-paintpbr-v2-1",
+    ];
+    let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();
+    for line in folders {
+        let mut e = given(line);
+        e.format = FileFormat::Folder;
+        all.push(e);
+    }
+    all
+}
+
 /// Every file there is at once.
 fn everything(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     let mut models = vaes_and_encoders(rules);
     models.extend(others(rules));
     models.extend(video_files(rules));
     models.extend(audio_files());
+    models.extend(restoration_files(rules));
+    models.extend(mesh_and_face_files());
     models
 }
 
@@ -999,7 +1097,7 @@ fn a_vae_slot_takes_the_standard_vae_of_its_family() {
     assert_eq!(open.name, "*");
     assert_eq!(
         open.not_installed(),
-        "no installed vae file fits: this slot needs the Qwen-Image VAE (qwen_image_vae.safetensors)"
+        "needs the Qwen-Image VAE (qwen_image_vae.safetensors): no installed vae file fits"
     );
     let open = vae("qwen_image.layered", &without(&["layered"]));
     assert_eq!(open.name, "*");

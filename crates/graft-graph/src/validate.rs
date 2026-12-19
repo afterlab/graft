@@ -285,7 +285,9 @@ fn check_node(
                         .find(|(n, _)| n.as_str() == port.base())
                         .and_then(|(_, t)| t.clone())
                 });
-                check_constant(out, scope, id, port, ps, ty.as_ref(), value, typer.models());
+                let archs = model_archs(&spec, node, ps);
+                let models = typer.models();
+                check_constant(out, scope, id, port, ps, ty.as_ref(), value, &archs, models);
             }
         }
     }
@@ -330,6 +332,56 @@ fn check_links(
     }
 }
 
+/// The architectures (or detected sub-types) the model input `port` of `node` takes, empty for every file of
+/// its kind: what its picker lists, with the values the node's other inputs hold now.
+pub fn model_archs(spec: &NodeSpec, node: &Node, port: &PortSpec) -> Vec<ArchId> {
+    let text = |name: &PortName| {
+        let set = match node.inputs.get(name) {
+            Some(Input::Const { value }) if !value.is_null() => Some(value),
+            _ => None,
+        };
+        let value = set.or_else(|| spec.input_port(name)?.default.as_ref())?;
+        value.as_str().map(str::to_owned)
+    };
+    port.widget
+        .as_ref()
+        .map(|w| w.model_archs(text))
+        .unwrap_or_default()
+}
+
+/// An open slot (a `*` name) with the architecture its input takes: the one another input chose (a text
+/// encoder's `family`, which may have changed since the slot was written), else the only one there is when the
+/// reference names none. Any other reference stays as it is.
+fn open_slot(mut m: ModelRef, port: &PortSpec, archs: &[ArchId]) -> ModelRef {
+    let follows = matches!(
+        &port.widget,
+        Some(WidgetHint::Model {
+            arch_from: Some(_),
+            ..
+        })
+    );
+    if m.name.contains('*')
+        && let [only] = archs
+        && (follows || m.arch.is_none())
+    {
+        m.arch = Some(only.clone());
+    }
+    m
+}
+
+/// "the Qwen3 4B text encoder or the Qwen3 8B text encoder", for a slot that names no architecture while its
+/// input takes a few.
+fn releases(m: &ModelRef, archs: &[ArchId]) -> Option<String> {
+    if m.arch.is_some() || archs.is_empty() || archs.len() > 3 {
+        return None;
+    }
+    let names: Option<Vec<&str>> = archs
+        .iter()
+        .map(|a| release_of(m.kind.as_str(), a.as_str()))
+        .collect();
+    Some(names?.join(" or "))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn check_constant(
     out: &mut Out,
@@ -339,6 +391,7 @@ fn check_constant(
     ps: &PortSpec,
     ty: Option<&Type>,
     value: &Value,
+    archs: &[ArchId],
     models: &dyn ModelTypes,
 ) {
     if ps.link_only && !value.is_null() {
@@ -422,6 +475,7 @@ fn check_constant(
         match models.status(&m) {
             ModelStatus::Present => {}
             ModelStatus::Missing => {
+                let m = open_slot(m, ps, archs);
                 let declared = models.declared(&m);
                 let hint = match &declared {
                     Some(d) => format!(
@@ -430,10 +484,16 @@ fn check_constant(
                     ),
                     None => "Locate the file or download it".to_owned(),
                 };
+                // An open slot (a template's `*`) names what it needs: the declared model of its kind and
+                // architecture, else the releases its input takes.
+                let message = match &declared {
+                    Some(d) if !d.title.is_empty() => m.not_installed_but(Some(&d.title)),
+                    _ => m.not_installed_but(releases(&m, archs).as_deref()),
+                };
                 let d = out.push(
                     Severity::Warning,
                     "model.missing",
-                    m.not_installed(),
+                    message,
                     scope,
                     Some(id),
                     Some(port),

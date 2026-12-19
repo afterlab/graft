@@ -27,7 +27,7 @@ from torch import nn
 from graft_core.components.quant import policy
 from graft_core.components.quant.spec import is_quant_weight
 from graft_core.loading.gguf import dequantize, is_quantized, quant_name
-from graft_core.loading.meta import LoadError, assign_weights
+from graft_core.loading.meta import LoadError, assign_weights, empty_parameters
 
 _FP8 = (torch.float8_e4m3fn, torch.float8_e5m2)
 
@@ -107,7 +107,6 @@ def _decodes_at_load(module: nn.Module, state: Mapping[str, torch.Tensor], devic
 def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_dtype: torch.dtype, report: QuantReport,
                   *, compute: str | None = None, device: str | torch.device = "cpu"):
     """Replace linears in place; returns the weight keys that must keep their storage format."""
-    from accelerate import init_empty_weights
     from graft_core.components.quant.gguf_linear import GGUFLinear
 
     from graft_core.components.quant import QuantEmbedding, QuantLinear
@@ -143,7 +142,7 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
             new = QuantLinear(child.in_features, child.out_features, has_bias, weight, compute_dtype, compute=compute)
             kind = "quant"
         elif is_quantized(weight):
-            with init_empty_weights():
+            with empty_parameters():
                 new = GGUFLinear(child.in_features, child.out_features, has_bias, compute_dtype=compute_dtype)
             kind = "gguf"
         elif weight.dtype != compute_dtype:

@@ -302,6 +302,17 @@ class NothingFits(unittest.TestCase):
             self.assertIn("plan for 0 MB", e.hooks.describe())
             self.assertTrue(torch.equal(e.module(self.x), want))
 
+    def test_the_retry_of_a_task_without_models_finds_the_card_empty(self):
+        m = ModelManager(torch, backend=SimulatedBackend(1 << 34))
+        e = m.get("flow", load=Net, bytes_hint=1 << 20, label="flow.safetensors")
+        with m.use(e):
+            pass
+        self.assertEqual(e.tier, "gpu")
+        m.begin_task("auto")
+        self.assertEqual(e.tier, "gpu")
+        m.begin_task("auto", escalate=True)
+        self.assertEqual(e.tier, "cpu")
+
     def test_the_message_names_other_programs_on_the_card(self):
         raw, ours = torch.OutOfMemoryError(FullCard.TEXT), ModelOutOfMemory("encoder.safetensors does not fit")
         with mock.patch.object(errors, "card_use", lambda _device: (22_000_000_000, 24_000_000_000)):

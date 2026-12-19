@@ -90,7 +90,17 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     let ty = lookup(&resolved.inputs, &name).or_else(|| lookup(&resolved.inputs, &p.name)).or_else(|| p.ty.concrete().cloned());
                     let json = constant(node, &name).or(p.default.as_ref());
                     let adds = matches!(edit, RowEdit::Add(_));
-                    let widget = values::widget_for(p, ty.as_ref()).filter(|_| !adds);
+                    let mut widget = values::widget_for(p, ty.as_ref()).filter(|_| !adds);
+                    // What a model picker lists, which may follow another input (a text encoder's family).
+                    if let Some(WidgetKind::Model { archs, .. }) = widget.as_mut() {
+                        *archs = graft_graph::model_archs(spec, node, p).iter().map(|a| SharedString::from(a.to_string())).collect();
+                    }
+                    // A size preset offers the sizes the node's family is made for.
+                    if matches!(widget, Some(WidgetKind::Select { .. }))
+                        && let Some(sizes) = graft_graph::size::offered_sizes(spec, p, &**editor.catalog(), |q| constant(node, &q.name).or(q.default.as_ref()))
+                    {
+                        widget = Some(values::choices(&sizes));
+                    }
                     let empty = matches!(edit, RowEdit::Part { .. }) && json.is_none();
                     let value = match &widget {
                         // A blank field, not a 0 the node does not have.
@@ -257,6 +267,13 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
     by_node
 }
 
+/// What the field of an open model slot says: "needs Qwen3-VL-8B text encoder" of the message
+/// "needs Qwen3-VL-8B text encoder: no installed text_encoder file fits".
+fn needs(message: &str) -> Option<SharedString> {
+    let (what, _) = message.split_once(": no installed ")?;
+    what.starts_with("needs ").then(|| what.to_owned().into())
+}
+
 /// Every port of a node type with its manifest label (the display helpers turn ids into labels with it).
 pub fn port_ids(spec: &NodeSpec) -> Vec<(String, Option<String>)> {
     spec.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(spec.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()
@@ -386,7 +403,9 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
             for row in &mut view.inputs {
                 row.missing = !row.linked && view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
-                row.unavailable = view.issues.iter().any(|i| i.kind == IssueKind::Unavailable && i.port.as_ref() == Some(&row.port.name));
+                let absent = view.issues.iter().find(|i| i.kind == IssueKind::Unavailable && i.port.as_ref() == Some(&row.port.name));
+                row.unavailable = absent.is_some();
+                row.needs = absent.and_then(|i| needs(&i.message));
             }
             view.dimmed |= view.unavailable();
             view.fold_open = folds.contains(id.as_str());
@@ -448,4 +467,19 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
     let mut graph = CanvasGraph::new(nodes, wires, reroutes, frames);
     graph.named = super::wires::named_pairs(&graph, doc_nodes);
     graph
+}
+
+#[cfg(test)]
+mod tests {
+    /// Issue #150: the encoder node of a template names the encoder it waits for, in its field.
+    #[test]
+    fn an_open_slot_says_what_it_needs() {
+        let slot = |json| serde_json::from_value::<graft_types::ModelRef>(json).expect("a model reference");
+        let open = slot(serde_json::json!({"name": "*", "kind": "text_encoder", "arch": "qwen3vl_8b"}));
+        let says = |message: &str| super::needs(&crate::display::message(message, &[], &|_| None)).map(|s| s.to_string());
+        assert_eq!(says(&open.not_installed_but(Some("Qwen3-VL-8B text encoder (int8)"))).as_deref(), Some("needs Qwen3-VL-8B text encoder (int8)"));
+        assert_eq!(says(&open.not_installed()).as_deref(), Some("needs the Qwen3-VL 8B text encoder"));
+        let named = slot(serde_json::json!({"name": "a.safetensors", "kind": "text_encoder"}));
+        assert_eq!(says(&named.not_installed()), None);
+    }
 }

@@ -531,16 +531,22 @@ def load_handle(ctx: Any, file: Any, *, arch: str, slot: str = "text", layers: i
 
     from graft_core.family.descriptor import component, file_identity, handle
     from graft_core.loading.state_dict import WeightsFormatError
+    from graft_core.text.kinds import Kind, family_title, refuse
 
     if storage not in STORAGES or device not in ("auto", "gpu", "stream", "cpu"):
         raise g.UserError(f"storage must be one of {list(STORAGES)} and device auto, gpu, stream or cpu; got {storage!r}, {device!r}")
     path = ctx.resolve_model(file)
+    name = getattr(file, "name", None) or path.name
+    titles = " or ".join(_kind(k).TITLES[k] for k in expect) or "supported"
+    needs = f"{family_title(arch)} needs a {titles} text encoder here"
     try:
         info = inspect(path)
-    except (NotAnEncoder, WeightsFormatError, ValueError, KeyError) as err:
-        raise g.Unsupported(f"{getattr(file, 'name', None) or path.name}: {err}") from err
+    except NotAnEncoder as err:
+        raise refuse(name, path, needs) from err
+    except (WeightsFormatError, ValueError, KeyError) as err:
+        raise g.Unsupported(f"{name}: {err}") from err
     if expect and info.kind not in expect:
-        raise g.UserError(f"this is a {info.title} text encoder ({info.subtype}); {arch} takes {', '.join(expect)}")
+        raise refuse(name, path, needs, Kind(info.subtype, info.title))
     n = info.layers if layers is None else max(1, min(int(layers), info.layers))
     size = nbytes(path, info, n, storage)
     desc = component(LOADER, "text encoder", ref=file, path=path, identity=file_identity(file, path), dtype=f"{storage}:L{n}",

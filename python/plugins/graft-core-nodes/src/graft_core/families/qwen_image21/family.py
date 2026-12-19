@@ -15,7 +15,7 @@ from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefault
 ARCH = "qwen_image21"
 TITLE = "Qwen-Image 2.1"
 
-g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL})
+g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.PIXEL_MULTIPLE, "max_pixels": 2752 * 1536})
 
 # Transformer files: the text-norm marker only 2.1 has, the shared modulation and the input projection; the
 # single-file release (bare names or a model.diffusion_model. prefix, safetensors or GGUF) and diffusers' layout.

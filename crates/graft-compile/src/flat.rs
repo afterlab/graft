@@ -48,6 +48,17 @@ pub(crate) struct Facts {
     pub sizes: BTreeMap<Sha256, u64>,
     /// The outer node it comes from, for messages.
     pub from: String,
+    /// The exact size behind a latent, when it is sampled larger (`sizes`).
+    pub asked: Option<Asked>,
+}
+
+/// The size a picture was asked for, where its family samples the next valid one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Asked {
+    pub width: u32,
+    pub height: u32,
+    /// The node that was asked (`None` when it is outside the body being compiled).
+    pub by: Option<Idx>,
 }
 
 #[derive(Clone)]

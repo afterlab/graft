@@ -262,6 +262,22 @@ fn port_schema(p: &InterfacePort, models: &BTreeMap<String, Vec<String>>) -> Opt
     };
     let mut s = type_schema(t, &p.constraints, models)?;
     let o = s.as_object_mut()?;
+    if graft_core::graph::size::is_size_input(p) {
+        // Any WxH within the node's limits, not only the presets.
+        o.remove("enum");
+        o.insert("pattern".into(), json!("^[0-9]+x[0-9]+$"));
+        let presets: Vec<&String> = p
+            .constraints
+            .choices
+            .iter()
+            .filter(|c| *c != "custom")
+            .collect();
+        o.insert("examples".into(), json!(presets));
+        o.insert(
+            "description".into(),
+            json!("Width x height, e.g. 1920x1080: a preset or any size the node takes."),
+        );
+    }
     if let Some(d) = p.default.as_ref().and_then(|d| argument(t, d)) {
         o.insert("default".into(), d);
     }

@@ -1,0 +1,236 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e2b1-5d3c-7e21-8f55-7b2c3d4e5f60",
+  "meta": {
+    "title": "SeedVR2 restore and upscale a picture 2x",
+    "description": "Loads a picture, brings it to about 0.26 megapixels (512 px for a square) and upscales it 2x with SeedVR2 3B in one step, saved next to a plain bicubic 2x for comparison. The input path is a placeholder: pick a file on the Load image node.",
+    "tags": [
+      "restore",
+      "upscale",
+      "seedvr2",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_dit": {
+      "type": "graft.restore@1.0/LoadSeedVR2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*seedvr2_3b*",
+            "kind": "diffusion_model",
+            "arch": "seedvr2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.restore@1.0/LoadSeedVR2VAE",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*vae*",
+            "kind": "vae",
+            "arch": "seedvr2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_small": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "To 512 px",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 0.262144
+        },
+        "method": {
+          "value": "area"
+        },
+        "divisible_by": {
+          "value": 16
+        },
+        "round": {
+          "value": "nearest"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/SeedVR2Upscale",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_small:image"
+        },
+        "scale": {
+          "value": 2
+        },
+        "resolution": {
+          "value": 0
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "color_fix": {
+          "value": "wavelet"
+        },
+        "tile_size": {
+          "value": 1024
+        },
+        "tile_overlap": {
+          "value": 128
+        },
+        "input_noise": {
+          "value": 0
+        },
+        "guidance": {
+          "value": 1
+        }
+      }
+    },
+    "n_bic": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Bicubic 2x",
+      "inputs": {
+        "image": {
+          "from": "n_small:image"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 2
+        },
+        "method": {
+          "value": "bicubic"
+        }
+      }
+    },
+    "n_s0": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "seedvr2-image"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_s1": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_bic:image"
+        },
+        "filename_prefix": {
+          "value": "seedvr2-image-bicubic"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_dit": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            200
+          ],
+          "width": 300
+        },
+        "n_load": {
+          "pos": [
+            0,
+            400
+          ],
+          "width": 300
+        },
+        "n_small": {
+          "pos": [
+            375,
+            400
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_bic": {
+          "pos": [
+            750,
+            500
+          ],
+          "width": 300
+        },
+        "n_s0": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_s1": {
+          "pos": [
+            1125,
+            500
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

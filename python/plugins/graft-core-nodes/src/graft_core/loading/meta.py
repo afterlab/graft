@@ -8,7 +8,9 @@ caller allowed it by prefix, so a wrong conversion fails loudly instead of leavi
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+import threading
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TypeVar
 
@@ -29,11 +31,44 @@ class LoadReport:
     ignored: list[str] = field(default_factory=list)
 
 
+def _install() -> threading.local:
+    """Teach `nn.Module` once to register parameters on the meta device on the threads that ask for it.
+
+    accelerate's `init_empty_weights` swaps the method for the whole process while it is open. The worker reads the next
+    model on a second thread while a node runs: two such blocks that overlap would leave the swap in place for good, and
+    every module built afterwards would have no weights."""
+    register = nn.Module.register_parameter
+    if hasattr(register, "graft_empty"):
+        return register.graft_empty
+    state = threading.local()
+
+    def register_parameter(module: nn.Module, name: str, param: nn.Parameter | None) -> None:
+        register(module, name, param)
+        if param is not None and getattr(state, "depth", 0):
+            kept = module._parameters[name]
+            module._parameters[name] = type(kept)(kept.to("meta"), **{**kept.__dict__, "requires_grad": param.requires_grad})
+
+    register_parameter.graft_empty = state
+    nn.Module.register_parameter = register_parameter
+    return state
+
+
+_EMPTY = _install()
+
+
+@contextmanager
+def empty_parameters() -> Iterator[None]:
+    """Modules built in this block, on this thread, get their parameters on the meta device (buffers stay real)."""
+    _EMPTY.depth = getattr(_EMPTY, "depth", 0) + 1
+    try:
+        yield
+    finally:
+        _EMPTY.depth -= 1
+
+
 def empty_module(factory: Callable[[], M]) -> M:
     """Run `factory` with parameters created on the meta device (buffers stay real)."""
-    from accelerate import init_empty_weights
-
-    with init_empty_weights(include_buffers=False):
+    with empty_parameters():
         return factory()
 
 

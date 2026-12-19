@@ -5,7 +5,7 @@ use super::model::{RowEdit, Side};
 use super::palette::PendingLink;
 use super::stage::Stage;
 use crate::editor::{Catalog, Editor};
-use gpui_kit::{TestAppContext, point};
+use gpui_kit::{TestAppContext, point, px};
 use graft_graph::{EditOp, GraphDoc, Input, Item, Parts, Scope, SelectOp, Transaction};
 use graft_types::{InPortRef, NodeId, NodeSpec, NodeTypeRef, OutPortRef, PortName, PortSpec, Type, TypeExpr};
 use std::collections::{HashMap, HashSet};
@@ -88,7 +88,9 @@ fn every_save_node_has_a_folder_that_shows_where_it_saves() {
         super::commit::show_save_folder(&mut graph, None, &editor);
         let row = graph.nodes[0].inputs.iter().find(|r| r.port.name.as_ref() == "folder");
         let row = row.unwrap_or_else(|| panic!("{ty} has no folder input"));
-        assert!(matches!(&row.widget, Some(WidgetKind::Folder { usual }) if usual.as_ref() == "Outputs folder"), "{ty}");
+        // The merge nodes save to `merges` inside the outputs folder when it is empty.
+        let want = if ty.to_string().ends_with("/MergeCheckpoints") || ty.to_string().ends_with("/BakeLoRA") { std::path::Path::new("Outputs folder").join("merges").display().to_string() } else { "Outputs folder".into() };
+        assert!(matches!(&row.widget, Some(WidgetKind::Folder { usual }) if usual.as_ref() == want), "{ty}");
     }
 }
 
@@ -204,13 +206,14 @@ fn the_plus_row_adds_up_to_the_maximum(cx: &mut TestAppContext) {
     }
 }
 
-/// Alt+A and Alt+Shift+A do the same for the selected node.
+/// Alt+A and Alt+Shift+A do the same for the selected node: its first list, or on a node with several the one
+/// under the pointer (Pixal3D's views and their masks).
 #[gpui_kit::test]
 fn the_keyboard_adds_and_removes_parts(cx: &mut TestAppContext) {
     let catalog = catalog();
     let all = variadics(&catalog);
     let mut stage = Stage::open(GraphDoc::new("Empty"), Some(catalog.clone()), cx);
-    for (ty, _, port) in all {
+    for (ty, spec, port) in all {
         stage.act(|view, window, cx| {
             view.open_workflow(one(&ty, serde_json::json!({})), None, cx);
             view.select(SelectOp::Set(vec![Item::Node(Scope::Root, NodeId::new("n_node"))]), cx);
@@ -219,12 +222,20 @@ fn the_keyboard_adds_and_removes_parts(cx: &mut TestAppContext) {
         stage.look([150.0, 250.0], 1.0);
         let least = port.variadic.unwrap().min.max(1);
         let before = parts_shown(&stage, &port);
+        let first = spec.inputs.iter().find(|p| p.variadic.is_some()).is_some_and(|p| p.name == port.name);
+        if !first {
+            let row = stage.row("n_node", Side::Input, &format!("{}.0", port.name));
+            let line = stage.line(row);
+            stage.hover(line);
+        }
         stage.cx.simulate_keystrokes("alt-a");
         stage.settle();
         assert!(inputs(&stage).get(format!("{}.{least}", port.name)).is_some(), "{ty}: Alt+A adds part {least}");
         stage.cx.simulate_keystrokes("alt-shift-a");
         stage.settle();
         assert_eq!(parts_shown(&stage, &port), before, "{ty}: Alt+Shift+A takes it away");
+        // The pointer is back on the empty canvas, off every list.
+        stage.hover(point(px(2.0), px(2.0)));
     }
 }
 

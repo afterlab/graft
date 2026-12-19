@@ -318,6 +318,7 @@ fn host_messages() -> Vec<HostMsg> {
             graph_json: "{\"nodes\":{}}".into(),
             output_dir: "<outputs>".into(),
             filename_prefix: "graft".into(),
+            model_roots: vec!["<models>".into()],
         }),
         effect: Some(EffectCtx {
             idempotency_key: "idem-1".into(),

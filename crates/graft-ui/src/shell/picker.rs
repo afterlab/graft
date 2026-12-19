@@ -20,7 +20,7 @@ impl Shell {
     pub fn show_model_picker(
         &mut self,
         kind: &str,
-        arch: Option<String>,
+        archs: Vec<String>,
         folder: bool,
         current: Option<String>,
         at: Point<Pixels>,
@@ -40,7 +40,7 @@ impl Shell {
         );
         let bridge = self.bridge.clone();
         let kind = kind.to_owned();
-        let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, arch, current, folder, cx));
+        let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, archs, current, folder, cx));
         self._picker_subscription = Some(cx.subscribe_in(
             &panel,
             window,
@@ -89,13 +89,13 @@ impl Shell {
             CanvasEvent::PickModel {
                 target,
                 kind,
-                arch,
+                archs,
                 folder,
                 current,
                 at,
             } => self.show_model_picker(
                 kind,
-                arch.clone(),
+                archs.clone(),
                 *folder,
                 current.clone(),
                 *at,

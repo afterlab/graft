@@ -112,6 +112,12 @@ pub struct SetupProgress {
 const UNPACK_FACTOR: u64 = 2;
 const DISK_MARGIN: u64 = 2 << 30;
 
+/// Packages only a CUDA build of PyTorch installs (its CUDA libraries and compiler): a CPU environment
+/// gets none of them, whatever a CUDA lock lists.
+fn cuda_only(name: &str) -> bool {
+    name.starts_with("nvidia-") || name.starts_with("cuda-") || name == "triton"
+}
+
 /// Human label of a PyTorch wheel set (`cu130` → `CUDA 13.0`).
 pub fn torch_set_label(set: &str) -> String {
     match set.strip_prefix("cu") {
@@ -354,17 +360,17 @@ impl EnvManager {
                     {
                         continue;
                     }
+                    // The CPU build needs none of the CUDA wheels a CUDA lock lists (on Linux they come
+                    // from PyPI as torch's dependencies, not from the PyTorch index): not downloaded.
+                    if set.as_deref() == Some("cpu") && cuda_only(&p.name) {
+                        continue;
+                    }
                     // A pin from another wheel set is re-resolved: its size is only an estimate.
                     if p.torch_index
                         && set
                             .as_deref()
                             .is_some_and(|s| !p.version.ends_with(&format!("+{s}")))
                     {
-                        if set.as_deref() == Some("cpu")
-                            && (p.name.starts_with("nvidia-") || p.name == "triton")
-                        {
-                            continue;
-                        }
                         p.bytes = None;
                         p.url = None;
                     }

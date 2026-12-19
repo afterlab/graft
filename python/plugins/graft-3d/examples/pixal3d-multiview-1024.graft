@@ -1,0 +1,519 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-9e41-7c25-b8d2-5a1f7e3c4d62",
+  "meta": {
+    "title": "Pixal3D four views to textured mesh (1024 cascade)",
+    "description": "Four views of one object at azimuths 0, 90, 180 and 270 degrees (20 degree field of view, camera distance 3.12, the framing of the Pixal3D release example) as the multi-view prompt, through the multi-view all-stages Pixal3D file and the release 1024 cascade (TRELLIS.2 upsampling and decoders); saved as a GLB with a poster. The example views are from the Pixal3D release (MIT), reduced to 512 px.",
+    "tags": [
+      "3d",
+      "pixal3d",
+      "multiview",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_view0": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/mv/view00_azim000.png"
+          }
+        }
+      }
+    },
+    "n_view1": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/mv/view01_azim090.png"
+          }
+        }
+      }
+    },
+    "n_view2": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/mv/view02_azim180.png"
+          }
+        }
+      }
+    },
+    "n_view3": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/mv/view03_azim270.png"
+          }
+        }
+      }
+    },
+    "n_prompt": {
+      "type": "graft.mesh3d@1.0/Pixal3DMultiViewPrompt",
+      "inputs": {
+        "mask_is": {
+          "value": "object"
+        },
+        "azimuths": {
+          "value": "0, 90, 180, 270"
+        },
+        "elevations": {
+          "value": ""
+        },
+        "fov": {
+          "value": 20
+        },
+        "distance": {
+          "value": 3.1192
+        },
+        "images.0": {
+          "from": "n_view0:image"
+        },
+        "masks.0": {
+          "from": "n_view0:mask"
+        },
+        "images.1": {
+          "from": "n_view1:image"
+        },
+        "masks.1": {
+          "from": "n_view1:mask"
+        },
+        "images.2": {
+          "from": "n_view2:image"
+        },
+        "masks.2": {
+          "from": "n_view2:mask"
+        },
+        "images.3": {
+          "from": "n_view3:image"
+        },
+        "masks.3": {
+          "from": "n_view3:mask"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DEncoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*dino_v3_L_naf*",
+            "kind": "image_encoder",
+            "arch": "dinov3"
+          }
+        }
+      }
+    },
+    "n_ss_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_multiview_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "ss_flow"
+        }
+      }
+    },
+    "n_shape_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_multiview_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "shape_512"
+        }
+      }
+    },
+    "n_shape_hr_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_multiview_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "shape_1024"
+        }
+      }
+    },
+    "n_tex_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_multiview_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "tex_1024"
+        }
+      }
+    },
+    "n_ss_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ss_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_shape_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*shape_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_tex_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*tex_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_ss": {
+      "type": "graft.mesh3d@1.0/Pixal3DSparseStructure",
+      "inputs": {
+        "flow": {
+          "from": "n_ss_flow:model"
+        },
+        "decoder": {
+          "from": "n_ss_dec:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "resolution": {
+          "value": 32
+        }
+      }
+    },
+    "n_shape": {
+      "type": "graft.mesh3d@1.0/Pixal3DShapeLatent",
+      "inputs": {
+        "flow": {
+          "from": "n_shape_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "voxels": {
+          "from": "n_ss:voxels"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_grow": {
+      "type": "graft.mesh3d@1.0/Trellis2UpsampleStructure",
+      "inputs": {
+        "decoder": {
+          "from": "n_shape_dec:model"
+        },
+        "latent": {
+          "from": "n_shape:latent"
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_shape_hr": {
+      "type": "graft.mesh3d@1.0/Pixal3DShapeLatent",
+      "inputs": {
+        "flow": {
+          "from": "n_shape_hr_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "voxels": {
+          "from": "n_grow:voxels"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_tex": {
+      "type": "graft.mesh3d@1.0/Pixal3DTextureLatent",
+      "inputs": {
+        "flow": {
+          "from": "n_tex_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "shape": {
+          "from": "n_shape_hr:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_dec_shape": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeShape",
+      "inputs": {
+        "decoder": {
+          "from": "n_shape_dec:model"
+        },
+        "latent": {
+          "from": "n_shape_hr:latent"
+        }
+      }
+    },
+    "n_dec_tex": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeTexture",
+      "inputs": {
+        "decoder": {
+          "from": "n_tex_dec:model"
+        },
+        "latent": {
+          "from": "n_tex:latent"
+        },
+        "shape": {
+          "from": "n_dec_shape:ovoxel"
+        }
+      }
+    },
+    "n_glb": {
+      "type": "graft.mesh3d@1.0/Trellis2TexturedMesh",
+      "title": "Textured mesh",
+      "inputs": {
+        "ovoxel": {
+          "from": "n_dec_tex:ovoxel"
+        },
+        "target_faces": {
+          "value": 500000
+        },
+        "texture_size": {
+          "value": 2048
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "inputs": {
+        "mesh": {
+          "from": "n_glb:mesh"
+        },
+        "filename_prefix": {
+          "value": "pixal3d/multiview-mesh"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_view0": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_view1": {
+          "pos": [
+            0,
+            275
+          ]
+        },
+        "n_view2": {
+          "pos": [
+            0,
+            550
+          ]
+        },
+        "n_view3": {
+          "pos": [
+            0,
+            825
+          ]
+        },
+        "n_prompt": {
+          "pos": [
+            350,
+            225
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            350,
+            25
+          ]
+        },
+        "n_ss_flow": {
+          "pos": [
+            350,
+            875
+          ]
+        },
+        "n_shape_flow": {
+          "pos": [
+            700,
+            325
+          ]
+        },
+        "n_shape_hr_flow": {
+          "pos": [
+            1400,
+            400
+          ]
+        },
+        "n_tex_flow": {
+          "pos": [
+            1750,
+            200
+          ]
+        },
+        "n_ss_dec": {
+          "pos": [
+            350,
+            1150
+          ]
+        },
+        "n_shape_dec": {
+          "pos": [
+            1050,
+            850
+          ]
+        },
+        "n_tex_dec": {
+          "pos": [
+            2100,
+            0
+          ]
+        },
+        "n_ss": {
+          "pos": [
+            700,
+            600
+          ]
+        },
+        "n_shape": {
+          "pos": [
+            1050,
+            450
+          ]
+        },
+        "n_grow": {
+          "pos": [
+            1400,
+            675
+          ]
+        },
+        "n_shape_hr": {
+          "pos": [
+            1750,
+            475
+          ]
+        },
+        "n_tex": {
+          "pos": [
+            2100,
+            225
+          ]
+        },
+        "n_dec_shape": {
+          "pos": [
+            2100,
+            625
+          ]
+        },
+        "n_dec_tex": {
+          "pos": [
+            2450,
+            300
+          ]
+        },
+        "n_glb": {
+          "pos": [
+            2800,
+            250
+          ]
+        },
+        "n_save": {
+          "pos": [
+            3150,
+            250
+          ]
+        }
+      }
+    }
+  }
+}

@@ -16,7 +16,7 @@ from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefault
 ARCH = "krea2"
 TITLE = "Krea 2"
 
-g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL})
+g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.PIXEL_MULTIPLE, "max_pixels": 2048 * 1024})
 
 # Transformer files: the text-fusion projector (12 tapped states to 1), the gated attention and the 64-wide input.
 g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "model.diffusion_model.", "diffusion_model."],

@@ -167,8 +167,16 @@ class w:
         return {"file": {"extensions": list(extensions)}}
 
     @staticmethod
-    def model(kind: str, arch: str | None = None) -> dict[str, Any]:
-        return {"model": {"kind": kind, "arch": arch}}
+    def model(kind: str, arch: str | tuple[str, ...] | None = None, *, arch_from: tuple[str, dict[str, str]] | None = None) -> dict[str, Any]:
+        """The model picker for `kind`, filtered by `arch` (an architecture or a detected sub-type, or a tuple of the
+        ones the input takes). `arch_from` = (input, {value: arch}): the filter follows that input's value (a text
+        encoder's `family`)."""
+        spec: dict[str, Any] = {"kind": kind, "arch": None if isinstance(arch, tuple) else arch}
+        if isinstance(arch, tuple):
+            spec["archs"] = list(arch)
+        if arch_from:
+            spec["arch_from"] = {"input": arch_from[0], "archs": dict(arch_from[1])}
+        return {"model": spec}
 
     @staticmethod
     def video() -> dict[str, Any]:
@@ -383,7 +391,8 @@ def _record(table: str, value: Any) -> Any:
 
 
 def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale` and,
+    """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale`,
+    `size_step` (the sides are a multiple of it, when that is more than `downscale`), `max_pixels` (the largest size it is made for) and,
     for video and audio latents, `kind` (image | video | audio | av), `temporal`, `frames_rule`, `audio_rate`,
     `sample_rate`, `parts` ({name: LatentSpec})."""
     spec: dict[str, Any] = {"id": id, "title": title}

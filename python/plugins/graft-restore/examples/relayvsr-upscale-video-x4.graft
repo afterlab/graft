@@ -1,0 +1,173 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e2b1-7a4e-7c31-9d62-4f1a2b3c4d71",
+  "meta": {
+    "title": "RelayVSR video upscale 4x, 16 frames",
+    "description": "Loads 16 frames of a clip at 320x240 and upscales them 4x (1280x960) with RelayVSR in one streaming pass: one reference frame from the Wan-based model at the first and the last frame, every frame from the small decoder. Frame rate and sound are kept. The clip path is a placeholder: pick a file on the Load video clip node.",
+    "tags": [
+      "restore",
+      "upscale",
+      "video",
+      "relayvsr",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.restore@1.0/LoadRelayVSRModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*relayvsr_x4*",
+            "kind": "diffusion_model",
+            "arch": "wan22.relayvsr"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_decoder": {
+      "type": "graft.restore@1.0/LoadRelayVSRDecoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*relayvsr_flash_vae_x4*",
+            "kind": "vae",
+            "arch": "relayvsr_decoder"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 16
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 320
+        },
+        "height": {
+          "value": 240
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/RelayVSRUpscaleVideo",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "decoder": {
+          "from": "n_decoder:decoder"
+        },
+        "video": {
+          "from": "n_video:video"
+        },
+        "window": {
+          "value": 16
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "scale": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_up:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "relayvsr-x4"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_decoder": {
+          "pos": [
+            0,
+            200
+          ],
+          "width": 300
+        },
+        "n_video": {
+          "pos": [
+            0,
+            400
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

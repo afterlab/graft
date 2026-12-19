@@ -110,7 +110,7 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
     id="LoadStableAudio3TextEncoder", version="1.0", title="Load Stable Audio 3 text encoder", category=CAT,
     keywords=["t5gemma", "stable audio text encoder"],
     description="Load the T5Gemma b-b-ul2 encoder (one safetensors file with the tokenizer inside) that Stable Audio 3 reads prompts with.",
-    inputs=[In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder")),
+    inputs=[In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "t5gemma_b")),
             In("device", "String", default="auto", choices=["auto", "gpu", "stream", "cpu"], advanced=True), g.residency_input()],
     outputs=[Out("clip", f"Clip<{ARCH}>", label="Text encoder")],
     device="cpu",

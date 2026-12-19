@@ -16,6 +16,7 @@ import torch.nn.functional as F
 from graft import In, Out
 
 from graft_core.components.vae import wan
+from graft_core.latent.size import crop_input, crop_to as crop_back
 
 _FULL = ["encoder"]
 for _arch, _title, _z, _img, _kt in (("qwen_image", "Wan 2.1 / Qwen-Image VAE", 16, 3, 3),
@@ -83,16 +84,17 @@ def vae_encode_alpha(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue,
     description="Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha "
                 "(a mask with 1 = opaque).",
     type_params={"A": g.arch()},
-    inputs=[In("vae", "Vae<A>", label="VAE"), In("latent", "Latent<A>")],
+    inputs=[In("vae", "Vae<A>", label="VAE"), In("latent", "Latent<A>"), crop_input()],
     outputs=[Out("image", "Image"), Out("alpha", "Mask")],
     device="gpu",
     models=["vae"],
 )
-def vae_decode_alpha(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue) -> dict:
+def vae_decode_alpha(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, crop_to: str = "") -> dict:
     _rgba_vae(vae)
     if latent.samples.dim() != 4:
         raise g.UserError("VAE decode with alpha takes image latents [B, C, h, w]")
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):
         rgba = wan.decode_all(entry.module, latent.samples, check=ctx.check_cancelled, memory_mode=ctx.memory_mode)
+    rgba = crop_back(ctx, rgba, crop_to, vae.arch)
     return {"image": g.ImageValue(tensor=rgba[:, :3].permute(0, 2, 3, 1).contiguous()), "alpha": g.MaskValue(rgba[:, 3].contiguous())}

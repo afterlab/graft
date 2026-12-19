@@ -11,6 +11,14 @@ from graft import In, Out
 from graft_core.image.tensors import compute_device, rgb_of
 from graft_detect import birefnet_model as bm
 
+# The general BiRefNet (MIT) for Remove background, at the commit its hash was taken from. The release's file is called
+# model.safetensors in every BiRefNet repo, so it is installed under a name that says what it is.
+g.declare_model(id="birefnet", title="BiRefNet (background removal, general)", kind="matting", arch="birefnet",
+                license={"name": "mit", "url": "https://huggingface.co/ZhengPeng7/BiRefNet"},
+                huggingface={"repo": "ZhengPeng7/BiRefNet", "revision": "e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4"},
+                files=[{"path": "BiRefNet.safetensors", "size": 444473596, "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+                        "url": "https://huggingface.co/ZhengPeng7/BiRefNet/resolve/e2bf8e4460fc8fa32bba5ea4d94b3233d367b0e4/model.safetensors"}])
+
 
 def _load(ctx: g.Context, model: g.ModelFileRef, residency: str):
     """The cached network (fp16 on a GPU, fp32 on the CPU)."""

@@ -52,19 +52,19 @@ not protocol errors.
 
 | Tool | Input | Result |
 |---|---|---|
-| `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries (plugin subgraph nodes such as `FaceDetailer` included): full type id, title, category, port signature |
-| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs; `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
+| `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries (plugin subgraph nodes such as `FaceDetailer` included): `type` (the full type id), title, category, description, port signature |
+| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs (port types as `type`), its full id as `type`, `add_node`: a ready `edit_graph` op with the default inputs, and `needs`: the inputs to add to it, each in the form the op takes (absent when there are none); `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
 | `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
 | `open_graph` | `{path?, new_title?, png?}` | `{doc}`; a `path` to a Graft PNG restores its graph like `png`, a `.zip` opens a bundle |
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked, and then `graph.frame_modes` lists each bypassed or muted frame: `{scope, frame, title, mode, nodes}`) |
-| `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
+| `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust; an op without `scope` acts on `"root"`) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
 | `validate_graph` | `{doc?, graph?}` | `{ok, diagnostics}` |
 | `save_graph` | `{doc?, path?}` | `{path}` |
-| `run` | `{doc?, graph?, inputs?, targets?, count?, wait?: bool}` | `{job_ids}`, or the final status when `wait` |
+| `run` | `{doc?, graph?, inputs?, targets?, count?, wait?: bool}` (a size input takes `"WxH"`, below) | `{job_ids}`, or the final status when `wait` |
 | `job_status` | `{job_id, wait?: bool, timeout_s?}` | per-node states, progress, errors, outputs |
 | `cancel_job` | `{job_id}` | `{}` |
-| `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | PNG image content blocks (≤ `max_side`, default 512) + JSON with paths, mime, size, manifest paths (large media by path only) |
+| `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | one JSON block `{job_id, max_side, outputs}` (path, mime, size, manifest per output), then PNG image blocks (≤ `max_side`, default 512); the full-size file is at `path` (large media by path only) |
 | `close_document` | `{doc?}` | `{closed}`; not saved (call `save_graph` first); the newest remaining document becomes active |
 | `set_active_document` | `{doc?}` | `{active}`: the document the user is looking at and the default target of every tool |
 | `export_workflow` | `{doc?, path, vendor_plugins?: bool}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes, plugins?}` (`files`: `workflow.graft` first, then every input file; `bytes` their total); `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing. The document records its plugins (`requires.plugins`); `vendor_plugins` also carries the source of every git plugin it pins (`plugins/<host>/<path>@<commit>/`), listed in `plugins` |
@@ -90,12 +90,22 @@ not protocol errors.
   Without a token nothing is sent. Client cancellation of the request cancels the job.
 - **Recipe tools.** Every graph in the recipes folder (and every open document) with
   `meta.recipe.publish = true` and a non-empty `interface` becomes tool `recipe_<slug>`. Input schema from
-  the interface: `Int`/`Float` → number with min/max, `String` with choices → enum, `Bool`, `Seed` →
+  the interface: `Int`/`Float` → number with min/max, `String` with choices → enum (a size input: a `WxH` string with its presets as examples), `Bool`, `Seed` →
   integer or `"random"`, `File<mime>` → path string, `ModelFile` → enum of matching registry names,
   `List<…>` → array of those. Interface inputs only use constant-capable types
   ([types.md §5](types.md)); an image enters a recipe as `File<image/*>` bound to a `LoadImage.file`.
   Calling it runs the recipe's interface outputs (`targets: interface`, below), waits, and returns like `get_outputs`. Folder changes send
   `notifications/tools/list_changed`.
+- **Size inputs.** An interface input bound to a size preset (a `String` input with a `custom` choice beside `width` and `height`, as
+  `EmptyLatent` has) also takes any `"WxH"` within the node's width and height limits: a preset when the node offers it, else
+  `custom` with that width and height. The same in `run`, a recipe tool and `graft run --input size=1920x1080`. The compiler makes
+  the size exact for every way to ask (core-api.md §5, exact sizes): 1080 for FLUX, which samples multiples of 16, is sampled
+  as 1088 and cropped back.
+- **Type fields.** The node type is `type` in every input and result (also in error JSON); `ty` is still read as `type` in
+  `describe_node` and in `add_node` / `insert_on_link` ops. `crates/graft-mcp/tests/agent.rs` calls every tool and checks it.
+- **The tool list is what an agent has.** The examples in the description of `edit_graph` build a text-to-image graph from an
+  empty document as they stand (tested). Its schema leaves out the ops only the app sends (`paste`, `restore`, `set_requires`,
+  `set_run_count`, `set_viewport`) and the `widget` of an interface input; both are still read.
 - **Approvals.** Downloads, plugin installs from git, environment builds and an agent's runs with side-effect
   nodes raise an `ApprovalRequest` (side-effect nodes in runs from the app or the command line just run; removing
   unused plugin versions asks nothing). Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`: detectors, upscalers, SAM,

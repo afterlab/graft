@@ -513,18 +513,26 @@ fn mask(row: &RowCtx) -> AnyElement {
 
 /// The model trigger: the chosen model's name (no folder or extension; cut from the start like a file name, so
 /// its end stays visible), its architecture as a
-/// small chip ("missing" instead when the file is not installed: the compact level paints the same), a caret.
+/// small chip ("missing" instead when the file is not installed: the compact level paints the same), a caret. An open
+/// slot that nothing fits says what it needs.
 fn model_trigger(row: &RowCtx) -> AnyElement {
     let name = text_of(row.value);
     let (key, act) = (row.key, row.actions.act.clone());
     let label = if name.is_empty() {
         div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Faint)).child("Choose a model")
+    } else if let Some(needs) = &row.row.needs {
+        div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Muted)).child(needs.clone())
     } else {
         // A model that is not installed keeps its name, muted (the hover card has Download and Locate).
         let ink = if row.row.unavailable { ColorRole::Faint } else { ColorRole::Foreground };
         file_name(model_name(&name)).flex_1().text_color(theme::color(ink))
     };
-    let note = if row.row.unavailable { Some("missing".into()) } else { row.row.badge.clone() };
+    // "needs ..." says that the file is missing: the field's whole width names what it is.
+    let note = match (&row.row.needs, row.row.unavailable) {
+        (Some(_), _) => None,
+        (None, true) => Some("missing".into()),
+        (None, false) => row.row.badge.clone(),
+    };
     field(false)
         .id(id("model", key))
         .px(rem_space(Space::Xs))

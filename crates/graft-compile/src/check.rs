@@ -3,7 +3,7 @@
 //! capabilities (`PortSpec.requires`) checked against what model files carry (`OutPortSpec.caps_from`).
 
 use crate::diags::Diags;
-use crate::flat::{FIn, Facts, Flat, Idx};
+use crate::flat::{Asked, FIn, Facts, Flat, Idx};
 use crate::{Ctx, State, modes};
 use graft_graph::{ConstProblem, NodeMode, Parts, check_const};
 use graft_types::*;
@@ -24,6 +24,8 @@ pub(crate) struct Typed {
     pub sizes: BTreeMap<Sha256, u64>,
     /// Alive nodes in topological order.
     pub order: Vec<Idx>,
+    /// The exact size behind each node's latents, where it is sampled larger (`sizes`).
+    pub asked: Vec<Option<Asked>>,
 }
 
 impl Typed {
@@ -47,6 +49,14 @@ impl Typed {
         match v {
             FIn::Link(j, p) => self.models[*j].get(p),
             FIn::Param(n) => flat.param_facts.get(n).map(|f| &f.models),
+            FIn::Const(_) => None,
+        }
+    }
+    /// The exact size behind the latent an input reads (links and parameters).
+    pub(crate) fn asked_in(&self, flat: &Flat, v: &FIn) -> Option<Asked> {
+        match v {
+            FIn::Link(j, _) => *self.asked.get(*j)?,
+            FIn::Param(n) => flat.param_facts.get(n)?.asked,
             FIn::Const(_) => None,
         }
     }
@@ -77,6 +87,7 @@ impl Typed {
             models,
             sizes,
             from,
+            asked: self.asked_in(flat, v).map(|a| Asked { by: None, ..a }),
         })
     }
     /// The bound type of an input port (variadic instances by their base port).

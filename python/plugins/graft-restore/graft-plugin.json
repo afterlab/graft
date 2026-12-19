@@ -1,0 +1,2276 @@
+{
+  "manifest_version": 1,
+  "name": "graft.restore",
+  "version": "0.1.0",
+  "title": "Graft restoration",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "relayvsr",
+      "title": "RelayVSR"
+    },
+    {
+      "id": "wan22.relayvsr",
+      "title": "RelayVSR reference model (Wan 2.2 TI2V-5B)",
+      "parent": "wan22"
+    },
+    {
+      "id": "relayvsr_decoder",
+      "title": "RelayVSR decoder"
+    },
+    {
+      "id": "seedvr2",
+      "title": "SeedVR2",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "seedvr2_vae",
+      "title": "SeedVR2 VAE",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "Deflicker",
+      "version": "1.0",
+      "title": "Deflicker",
+      "category": "restore/prepass",
+      "description": "Even out frame-to-frame brightness flicker. Each frame's mean brightness is pulled to the average over the `window` frames around it (the frame itself in the middle; fewer at the ends, and a batch shorter than the window uses all of it) by multiplying the frame. Random flicker shrinks with the square root of the window; a window longer than the brightness changes the footage really has (a fade, a light going on) smooths those too.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "window",
+          "ty": "Int",
+          "description": "Frames averaged (2-129).",
+          "constraints": {
+            "min": 2,
+            "max": 129,
+            "step": 1
+          },
+          "default": 15
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "Averaging used for the target: am arithmetic, gm geometric, hm harmonic, qm quadratic, cm cubic, pm power mean (exponent 5, leans to the brighter frames), median.",
+          "constraints": {
+            "choices": [
+              "am",
+              "gm",
+              "hm",
+              "qm",
+              "cm",
+              "pm",
+              "median"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "am"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.prepass.nodes:deflicker",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "brightness pumping",
+        "deflicker",
+        "flicker",
+        "old film",
+        "timelapse"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/prepass": "Video pre-pass"
+      }
+    },
+    {
+      "id": "Deinterlace",
+      "version": "1.0",
+      "title": "Deinterlace",
+      "category": "restore/prepass",
+      "description": "Remove interlacing combs from frames (ffmpeg yadif or bwdif). `double_rate` outputs one frame per field (twice the frames and twice the fps, smoother motion); otherwise one frame per input frame. `parity` is the field order; auto reads it from the frame, which on decoded images means top field first.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "label": "FPS",
+          "description": "The frame rate of the footage; passed through (doubled with double_rate).",
+          "constraints": {
+            "min": 0.01,
+            "max": 1000.0
+          },
+          "default": 25.0
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "description": "bwdif is sharper, yadif a little faster.",
+          "constraints": {
+            "choices": [
+              "bwdif",
+              "yadif"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bwdif"
+        },
+        {
+          "name": "double_rate",
+          "ty": "Bool",
+          "description": "One output frame per field.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "parity",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "tff",
+              "bff"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "only_interlaced",
+          "ty": "Bool",
+          "description": "Leave frames that are not flagged interlaced alone (decoded images carry no flag, so this usually changes nothing).",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Image"
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "label": "FPS"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.prepass.nodes:deinterlace",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "bwdif",
+        "combing",
+        "deinterlace",
+        "interlaced",
+        "telecine",
+        "yadif"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/prepass": "Video pre-pass"
+      }
+    },
+    {
+      "id": "DetectCropBars",
+      "version": "1.0",
+      "title": "Detect crop bars",
+      "category": "restore/prepass",
+      "description": "Find black bars (letterbox or pillarbox) around the footage (ffmpeg cropdetect) and crop them off. The box is the union of what every frame needs, so bars that vary never cut picture. Also outputs the box, so it can be reused. With crop off, frames pass through unchanged.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "limit",
+          "ty": "Float",
+          "description": "Brightness (0..1) at or below which a pixel counts as black.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.1
+        },
+        {
+          "name": "round",
+          "ty": "Int",
+          "description": "Round the box to a multiple of this (2 keeps video encoders happy).",
+          "constraints": {
+            "min": 1,
+            "max": 64,
+            "step": 1
+          },
+          "default": 2
+        },
+        {
+          "name": "crop",
+          "ty": "Bool",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Image"
+        },
+        {
+          "name": "x",
+          "ty": "Int"
+        },
+        {
+          "name": "y",
+          "ty": "Int"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.prepass.nodes:detect_crop_bars",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "auto crop",
+        "black bars",
+        "cropdetect",
+        "letterbox",
+        "pillarbox",
+        "remove borders"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/prepass": "Video pre-pass"
+      }
+    },
+    {
+      "id": "Keystone",
+      "version": "1.0",
+      "title": "Keystone",
+      "category": "restore/perspective",
+      "description": "Straighten converging lines in a photo. `vertical` above 0 stretches the top (a building shot looking up, whose top leans in); below 0 stretches the bottom. `horizontal` above 0 stretches the right edge likewise; below 0 the left edge. The size is kept; the picture is cropped in by the amount corrected.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "vertical",
+          "ty": "Float",
+          "description": "Fraction of the width the top (or bottom) edge is stretched by, per side x 2.",
+          "constraints": {
+            "min": -0.8,
+            "max": 0.8,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "horizontal",
+          "ty": "Float",
+          "description": "The same for left and right.",
+          "constraints": {
+            "min": -0.8,
+            "max": 0.8,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bicubic",
+              "bilinear"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bicubic"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.perspective.nodes:keystone",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "architecture",
+        "converging verticals",
+        "keystone",
+        "tilt shift correction",
+        "vertical perspective"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/perspective": "Perspective"
+      }
+    },
+    {
+      "id": "LoadRelayVSRDecoder",
+      "version": "1.0",
+      "title": "Load RelayVSR decoder",
+      "category": "loaders/restore",
+      "description": "Read the RelayVSR decoder (the small streaming network, x4 or x2 as its file says). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<vae>",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "relayvsr_decoder"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "decoder",
+          "ty": "Model<relayvsr_decoder>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.relayvsr.nodes:load_relayvsr_decoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decoder",
+        "flash",
+        "relayvsr",
+        "video upscale"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
+      "id": "LoadRelayVSRModel",
+      "version": "1.0",
+      "title": "Load RelayVSR model",
+      "category": "loaders/restore",
+      "description": "Read the RelayVSR reference model (Wan 2.2 TI2V-5B adapted for super-resolution, x4 or x2) from a single file that carries its prompt embedding. int8 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only machine.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "wan22.relayvsr"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<relayvsr>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.relayvsr.nodes:load_relayvsr_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2x",
+        "4x",
+        "relayvsr",
+        "streaming",
+        "video super resolution",
+        "video upscale",
+        "wan"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
+      "id": "LoadSeedVR2Model",
+      "version": "1.0",
+      "title": "Load SeedVR2 model",
+      "category": "loaders/restore",
+      "description": "Read a SeedVR2 transformer (3B, 7B or 7B sharp) from a single-file checkpoint that carries the release's text embeddings. fp8, int8 and fp4 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only machine.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "seedvr2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<seedvr2>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.seedvr2.nodes:load_seedvr2_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "one step",
+        "restoration",
+        "seedvr",
+        "seedvr2",
+        "super resolution",
+        "upscale",
+        "video upscale"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
+      "id": "LoadSeedVR2VAE",
+      "version": "1.0",
+      "title": "Load SeedVR2 VAE",
+      "category": "loaders/restore",
+      "description": "Read the SeedVR2 causal video VAE (8x spatial, 4x temporal, 16 channels). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<vae>",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "seedvr2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Model<seedvr2_vae>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.seedvr2.nodes:load_seedvr2_vae",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "causal vae",
+        "seedvr2",
+        "video vae"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
+      "id": "PerspectiveCorrect",
+      "version": "1.0",
+      "title": "Perspective correct",
+      "category": "restore/perspective",
+      "description": "Flatten a tilted rectangle (a document, a screen, a building face) to a straight-on view. Give its four corners as fractions of the image (0,0 is the top-left of the picture, 1,1 the bottom-right), clockwise from the top-left corner. The result is the rectangle only. With `auto` size the width is the longer of the top and bottom edges and the height follows from the true shape of the rectangle, which the four corners reveal when the picture was taken by an ordinary camera (a page photographed at an angle comes out with the page's own proportions); where they do not, the longer of the left and right edges. custom takes width and height. The mask is 1 where the source existed (corners outside the picture leave 0).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "tl_x",
+          "ty": "Float",
+          "label": "Top-left X",
+          "constraints": {
+            "min": -1.0,
+            "max": 2.0,
+            "step": 0.001
+          },
+          "default": 0.1
+        },
+        {
+          "name": "tl_y",
+          "ty": "Float",
+          "label": "Top-left Y",
+          "constraints": {
+            "min": -1.0,
+            "max": 2.0,
+            "step": 0.001
+          },
+          "default": 0.1
+        },
+        {
+          "name": "tr_x",
+          "ty": "Float",
+          "label": "Top-right X",
+          "constraints": {
+            "min": -1.0,
+            "max": 2.0,
+            "step": 0.001
+          },
+          "default": 0.9
+        },
+        {
+          "name": "tr_y",
+          "ty": "Float",
+          "label": "Top-right Y",
+          "constraints": {
+            "min": -1.0,
+            "max": 2.0,
+            "step": 0.001
+          },
+          "default": 0.1
+        },
+        {
+          "name": "br_x",
+          "ty": "Float",
+          "label": "Bottom-right X",
+          "constraints": {
+            "min": -1.0,
+            "max": 2.0,
+            "step": 0.001
+          },
+          "default": 0.9
+        },
+        {
+          "name": "br_y",
+          "ty": "Float",
+          "label": "Bottom-right Y",
+          "constraints": {
+            "min": -1.0,
+            "max": 2.0,
+            "step": 0.001
+          },
+          "default": 0.9
+        },
+        {
+          "name": "bl_x",
+          "ty": "Float",
+          "label": "Bottom-left X",
+          "constraints": {
+            "min": -1.0,
+            "max": 2.0,
+            "step": 0.001
+          },
+          "default": 0.1
+        },
+        {
+          "name": "bl_y",
+          "ty": "Float",
+          "label": "Bottom-left Y",
+          "constraints": {
+            "min": -1.0,
+            "max": 2.0,
+            "step": 0.001
+          },
+          "default": 0.9
+        },
+        {
+          "name": "size",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Used when size is custom.",
+          "constraints": {
+            "min": 1,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Used when size is custom.",
+          "constraints": {
+            "min": 1,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 1024
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bicubic",
+              "bilinear"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bicubic"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.perspective.nodes:perspective_correct",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "deskew",
+        "document",
+        "flatten",
+        "four point",
+        "homography",
+        "perspective",
+        "rectify",
+        "warp"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/perspective": "Perspective"
+      }
+    },
+    {
+      "id": "RelayVSRUpscaleVideo",
+      "version": "1.0",
+      "title": "RelayVSR upscale video",
+      "category": "restore/relayvsr",
+      "description": "Upscale a video clip 4x or 2x (as the model files are) with RelayVSR in one streaming pass: the reference model makes one reference frame every window - 1 frames and at the last frame, the decoder reconstructs every frame between two references from the frame and its predecessor. scale resizes the result below the native factor. Frame rate and audio are kept.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<relayvsr>",
+          "constraints": {}
+        },
+        {
+          "name": "decoder",
+          "ty": "Model<relayvsr_decoder>",
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "window",
+          "ty": "Int",
+          "description": "Frames from one reference to the next, both included (the release's 16 = a reference every 15 frames); larger leaves more frames to the decoder alone.",
+          "constraints": {
+            "min": 2,
+            "max": 128
+          },
+          "default": 16
+        },
+        {
+          "name": "blend",
+          "ty": "Int",
+          "label": "Window blend",
+          "description": "Frames after each reference over which the old detail fades into the new one, so that texture does not jump there (0 = off, as the release).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 32
+          },
+          "default": 4
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "description": "Output size as a multiple of the input, at most the model's native factor (0 = native: 4 or 2).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.relayvsr.nodes:relayvsr_upscale_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "decoder"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2x",
+        "4x",
+        "flicker",
+        "relayvsr",
+        "streaming",
+        "temporal",
+        "video super resolution",
+        "video upscale"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/relayvsr": "RelayVSR"
+      }
+    },
+    {
+      "id": "RestoreFaces",
+      "version": "1.0",
+      "title": "Restore faces",
+      "category": "restore/faces",
+      "description": "Find the faces in an image and restore each one with GFPGAN v1.4 or RestoreFormer++ (a single forward pass, no sampling), then paste it back with a feathered edge. Faces are found with the YuNet detector, aligned to the FFHQ 512 template and put back through the inverse of the same transform. Fidelity keeps that much of the original face (0 = the network's result, 1 = the original). Upscale resizes the whole image and pastes the faces at the new size. Paste blend is the strength of the pasted face (1 = full). Images without a face pass through (resized when upscale is not 1).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<face_restore>",
+          "description": "A GFPGAN v1.4 or RestoreFormer++ file.",
+          "widget": {
+            "model": {
+              "kind": "face_restore",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "face_detector",
+          "ty": "ModelFile<annotator>",
+          "label": "Face detector",
+          "description": "The YuNet face detector (ONNX, from the OpenCV Zoo).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "fidelity",
+          "ty": "Float",
+          "description": "How much of the original face to keep.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "upscale",
+          "ty": "Float",
+          "description": "Resize the whole image by this factor.",
+          "constraints": {
+            "min": 0.25,
+            "max": 8.0,
+            "step": 0.25
+          },
+          "default": 1.0
+        },
+        {
+          "name": "only_center_face",
+          "ty": "Bool",
+          "label": "Only center face",
+          "description": "Restore only the face nearest the middle of the image.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "paste_blend",
+          "ty": "Float",
+          "label": "Paste blend",
+          "description": "Strength of the pasted faces.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.faces.nodes:restore_faces",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "face enhance",
+        "face fix",
+        "face restore",
+        "fix faces",
+        "gfpgan",
+        "restoreformer",
+        "restoreformer++"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/faces": "Faces"
+      }
+    },
+    {
+      "id": "SeedVR2Upscale",
+      "version": "1.0",
+      "title": "SeedVR2 upscale image",
+      "category": "restore/seedvr2",
+      "description": "Restore and upscale images with SeedVR2 in one step: each image is resized to the target size (scale, or the short side in px), encoded, cleaned by the transformer and decoded, then its colours are fixed against the resized input. Each image of a batch is a separate one-frame clip.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<seedvr2>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Model<seedvr2_vae>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "description": "Output size as a multiple of the input (when resolution is 0).",
+          "constraints": {
+            "min": 0.25,
+            "max": 8.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side of the output in px, aspect kept (0 = use scale).",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "color_fix",
+          "ty": "String",
+          "label": "Color fix",
+          "description": "wavelet: keep the input's low-frequency colours under the restored detail (the release's); adain: match each channel's mean and spread; none: the model's colours.",
+          "constraints": {
+            "choices": [
+              "wavelet",
+              "adain",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "wavelet"
+        },
+        {
+          "name": "tile_size",
+          "ty": "Int",
+          "description": "VAE tile size in output px for large frames (0 = no tiling). Frames up to this size are processed whole; smaller tiles are taken when the card cannot hold this size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 64
+          },
+          "default": 1024
+        },
+        {
+          "name": "tile_overlap",
+          "ty": "Int",
+          "description": "Overlap of VAE tiles in px.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 16
+          },
+          "default": 128
+        },
+        {
+          "name": "input_noise",
+          "ty": "Float",
+          "description": "Noise mixed into the encoded input before the step (0 = the release; a little can soften heavy artefacts).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance against the release's negative embedding (1 = off, one transformer pass).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.seedvr2.nodes:seedvr2_upscale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "detail",
+        "enhance",
+        "one step",
+        "restore",
+        "seedvr2",
+        "sharpen",
+        "super resolution",
+        "upscale"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/seedvr2": "SeedVR2"
+      }
+    },
+    {
+      "id": "SeedVR2UpscaleVideo",
+      "version": "1.0",
+      "title": "SeedVR2 upscale video",
+      "category": "restore/seedvr2",
+      "description": "Restore and upscale a video clip with SeedVR2 in one step per batch of frames: frames are processed in batches of batch_frames (the transformer's temporal windows span 4 latent frames, about 16 frames), consecutive batches overlap by overlap frames and are cross-faded there. Frame rate and audio are kept.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<seedvr2>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Model<seedvr2_vae>",
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "description": "Output size as a multiple of the input (when resolution is 0).",
+          "constraints": {
+            "min": 0.25,
+            "max": 8.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side of the output in px, aspect kept (0 = use scale).",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "color_fix",
+          "ty": "String",
+          "label": "Color fix",
+          "description": "wavelet: keep the input's low-frequency colours under the restored detail (the release's); adain: match each channel's mean and spread; none: the model's colours.",
+          "constraints": {
+            "choices": [
+              "wavelet",
+              "adain",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "wavelet"
+        },
+        {
+          "name": "tile_size",
+          "ty": "Int",
+          "description": "VAE tile size in output px for large frames (0 = no tiling). Frames up to this size are processed whole; smaller tiles are taken when the card cannot hold this size.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 64
+          },
+          "default": 1024
+        },
+        {
+          "name": "tile_overlap",
+          "ty": "Int",
+          "description": "Overlap of VAE tiles in px.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 16
+          },
+          "default": 128
+        },
+        {
+          "name": "input_noise",
+          "ty": "Float",
+          "description": "Noise mixed into the encoded input before the step (0 = the release; a little can soften heavy artefacts).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "label": "CFG",
+          "description": "Classifier-free guidance against the release's negative embedding (1 = off, one transformer pass).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "batch_frames",
+          "ty": "Int",
+          "description": "Frames per batch, best 1 + a multiple of 4 (others are padded); more frames = more temporal consistency and more memory.",
+          "constraints": {
+            "min": 1,
+            "max": 1025,
+            "step": 4
+          },
+          "default": 33
+        },
+        {
+          "name": "overlap",
+          "ty": "Int",
+          "description": "Frames shared by consecutive batches, cross-faded.",
+          "constraints": {
+            "min": 0,
+            "max": 64
+          },
+          "default": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.seedvr2.nodes:seedvr2_upscale_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "enhance video",
+        "seedvr2",
+        "temporal",
+        "video restore",
+        "video super resolution",
+        "video upscale"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/seedvr2": "SeedVR2"
+      }
+    },
+    {
+      "id": "Stabilize",
+      "version": "1.0",
+      "title": "Stabilize",
+      "category": "restore/prepass",
+      "description": "Remove camera shake from a batch of consecutive frames. Uses ffmpeg's two-pass vidstab when the build has it (best), otherwise the simpler deshake filter. `smoothing` is how many frames each side the camera path is averaged over; `zoom` crops in by that percent to hide the moving borders (negative zooms out and leaves them as black). Needs at least a few frames to do anything.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "smoothing",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100,
+            "step": 1
+          },
+          "default": 10
+        },
+        {
+          "name": "shakiness",
+          "ty": "Int",
+          "description": "How shaky the footage is (vidstab detection).",
+          "constraints": {
+            "min": 1,
+            "max": 10,
+            "step": 1
+          },
+          "default": 5
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Percent.",
+          "constraints": {
+            "min": -20.0,
+            "max": 50.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.prepass.nodes:stabilize",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera shake",
+        "deshake",
+        "shaky",
+        "stabilise",
+        "stabilize",
+        "steadicam",
+        "vidstab"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/prepass": "Video pre-pass"
+      }
+    },
+    {
+      "id": "TemporalDenoise",
+      "version": "1.0",
+      "title": "Denoise (video)",
+      "category": "restore/prepass",
+      "description": "Reduce grain and sensor noise before restoration (ffmpeg). hqdn3d is fast spatio-temporal, atadenoise averages neighbouring frames and keeps still areas clean, nlmeans is the slow, best-preserving choice. `strength` 0..1 scales each filter's own parameters; 0 returns the frames unchanged. Temporal methods work on a batch of consecutive frames.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "hqdn3d",
+              "atadenoise",
+              "nlmeans"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "hqdn3d"
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.prepass.nodes:temporal_denoise",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "atadenoise",
+        "denoise",
+        "grain",
+        "hqdn3d",
+        "nlmeans",
+        "noise reduction"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/prepass": "Video pre-pass"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "loaders/restore": "Restoration models",
+    "restore": "Restoration",
+    "restore/faces": "Faces",
+    "restore/perspective": "Perspective",
+    "restore/prepass": "Video pre-pass",
+    "restore/relayvsr": "RelayVSR",
+    "restore/seedvr2": "SeedVR2"
+  },
+  "model_rules": [
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22.relayvsr",
+      "subtype": "x4",
+      "tensors": [
+        {
+          "name": "lq_proj_in.conv1.weight",
+          "shape": [
+            null,
+            768,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            48,
+            1,
+            2,
+            2
+          ]
+        }
+      ],
+      "description": "RelayVSR x4 reference model (Wan 2.2 TI2V-5B)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22.relayvsr",
+      "subtype": "x4",
+      "tensors": [
+        {
+          "name": "lq_proj.conv1.weight",
+          "shape": [
+            null,
+            768,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "condition_embedder.time_proj.weight"
+        }
+      ],
+      "description": "RelayVSR x4 reference model (release, diffusers names)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22.relayvsr",
+      "subtype": "x2",
+      "tensors": [
+        {
+          "name": "lq_proj_in.conv1.weight",
+          "shape": [
+            null,
+            192,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            48,
+            1,
+            2,
+            2
+          ]
+        }
+      ],
+      "description": "RelayVSR x2 reference model (Wan 2.2 TI2V-5B)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "wan22.relayvsr",
+      "subtype": "x2",
+      "tensors": [
+        {
+          "name": "lq_proj.conv1.weight",
+          "shape": [
+            null,
+            192,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "condition_embedder.time_proj.weight"
+        }
+      ],
+      "description": "RelayVSR x2 reference model (release, diffusers names)"
+    },
+    {
+      "kind": "vae",
+      "arch": "relayvsr_decoder",
+      "tensors": [
+        {
+          "name": "backbone.blocks.0.attention.condition_key.weight"
+        },
+        {
+          "name": "lr_encoder.layers.0.weight",
+          "shape": [
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "residual_projection.weight"
+        }
+      ],
+      "description": "RelayVSR decoder (Flash)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "seedvr2",
+      "subtype": "3b",
+      "tensors": [
+        {
+          "name": "vid_in.proj.weight",
+          "shape": [
+            null,
+            132
+          ]
+        },
+        {
+          "name": "emb_in.proj_out.weight"
+        },
+        {
+          "name": "txt_in.weight",
+          "shape": [
+            null,
+            5120
+          ]
+        },
+        {
+          "name": "vid_out_norm.weight"
+        },
+        {
+          "name": "blocks.0.mlp.vid.proj_in_gate.weight"
+        }
+      ],
+      "description": "SeedVR2 3B transformer (one-step restoration)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "seedvr2",
+      "subtype": "7b",
+      "tensors": [
+        {
+          "name": "vid_in.proj.weight",
+          "shape": [
+            null,
+            132
+          ]
+        },
+        {
+          "name": "emb_in.proj_out.weight"
+        },
+        {
+          "name": "txt_in.weight",
+          "shape": [
+            null,
+            5120
+          ]
+        },
+        {
+          "name": "blocks.0.mlp.vid.proj_in.bias"
+        }
+      ],
+      "description": "SeedVR2 7B transformer (one-step restoration)"
+    },
+    {
+      "kind": "vae",
+      "arch": "seedvr2",
+      "tensors": [
+        {
+          "name": "decoder.conv_in.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "encoder.conv_in.weight",
+          "shape": [
+            null,
+            3,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.up_blocks.0.upsamplers.0.upscale_conv.weight"
+        }
+      ],
+      "description": "SeedVR2 causal video VAE"
+    }
+  ],
+  "models": [
+    {
+      "id": "gfpgan-v1-4",
+      "title": "GFPGAN v1.4 (face restoration)",
+      "kind": "face_restore",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "GFPGANv1.4.pth",
+          "size": 348632874,
+          "sha256": "e2cd4703ab14f4d01fd1383a8a8b266f9a5833dacee8e6a79d3bf21a1b6be5ad",
+          "url": "https://github.com/TencentARC/GFPGAN/releases/download/v1.3.4/GFPGANv1.4.pth"
+        }
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://github.com/TencentARC/GFPGAN/blob/master/LICENSE"
+      }
+    },
+    {
+      "id": "restoreformer-plus-plus",
+      "title": "RestoreFormer++ (face restoration)",
+      "kind": "face_restore",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "RestoreFormer++.ckpt",
+          "size": 294028815,
+          "sha256": "613fe52805f86bf8c2bffff08ae9f7a0b99f408be1bf221767af6183038be3a2",
+          "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/releases/download/v1.0.0/RestoreFormer%2B%2B.ckpt"
+        }
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/blob/main/LICENSE"
+      }
+    },
+    {
+      "id": "yunet-2023mar",
+      "title": "YuNet face detector (ONNX, OpenCV Zoo)",
+      "kind": "annotator",
+      "source": {
+        "type": "hugging_face",
+        "repo": "opencv/face_detection_yunet",
+        "revision": "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
+        "patterns": [
+          "face_detection_yunet_2023mar.onnx"
+        ]
+      },
+      "files": [
+        {
+          "path": "face_detection_yunet_2023mar.onnx",
+          "size": 232589,
+          "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+        }
+      ],
+      "required": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/opencv/face_detection_yunet/blob/main/LICENSE"
+      }
+    },
+    {
+      "id": "relayvsr-x4-int8",
+      "title": "RelayVSR x4 reference model (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/RelayVSR",
+        "revision": "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+        "patterns": [
+          "diffusion_models/relayvsr_x4_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/relayvsr_x4_int8_convrot.safetensors",
+          "size": 5164179952,
+          "sha256": "21303b3c5f9ab4e1fd3fe00df5dd2e0b343f0cf2e3d269e03a9872000a313a2e"
+        }
+      ],
+      "arch": "wan22.relayvsr",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/kopper/RelayVSR"
+      }
+    },
+    {
+      "id": "relayvsr-x4-decoder",
+      "title": "RelayVSR x4 decoder",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/RelayVSR",
+        "revision": "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+        "patterns": [
+          "vae/relayvsr_flash_vae_x4_fp32.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/relayvsr_flash_vae_x4_fp32.safetensors",
+          "size": 127759784,
+          "sha256": "7b8b8c99275fd5c4501b0589cc7b4c4506456a5df83160ef4e207e147b30f714"
+        }
+      ],
+      "arch": "relayvsr_decoder",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/kopper/RelayVSR"
+      }
+    },
+    {
+      "id": "relayvsr-x2-int8",
+      "title": "RelayVSR x2 reference model (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/RelayVSR",
+        "revision": "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+        "patterns": [
+          "diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+          "size": 5163295248,
+          "sha256": "240e75e0c17cf2845d559b25254a230ff7458f81449d7a8c5e7e3fb8275c7b3c"
+        }
+      ],
+      "arch": "wan22.relayvsr",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/kopper/RelayVSR"
+      }
+    },
+    {
+      "id": "relayvsr-x2-decoder",
+      "title": "RelayVSR x2 decoder",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/RelayVSR",
+        "revision": "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+        "patterns": [
+          "vae/relayvsr_flash_vae_x2_fp32.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/relayvsr_flash_vae_x2_fp32.safetensors",
+          "size": 127759464,
+          "sha256": "b5bb0339acb5b52545911ea29a51b4c5b805776a779222b5a14591571f42e21c"
+        }
+      ],
+      "arch": "relayvsr_decoder",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/kopper/RelayVSR"
+      }
+    },
+    {
+      "id": "seedvr2-3b-fp8",
+      "title": "SeedVR2 3B (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SeedVR2",
+        "revision": "a31b4bb015e3c4c5e0f518cfbe071c808e3929ce",
+        "patterns": [
+          "diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
+          "size": 3392794232,
+          "sha256": "a0226eaa2c3e6f47ae5ce83225120f16479da890ced1a3bc32b1a14619787914"
+        }
+      ],
+      "arch": "seedvr2",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+      }
+    },
+    {
+      "id": "seedvr2-3b-fp16",
+      "title": "SeedVR2 3B (fp16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SeedVR2",
+        "revision": "a31b4bb015e3c4c5e0f518cfbe071c808e3929ce",
+        "patterns": [
+          "diffusion_models/seedvr2_3b_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/seedvr2_3b_fp16.safetensors",
+          "size": 6784268336,
+          "sha256": "98669fd2c06df5eca88baf68cd5c478775c8e61fc110e598c52b350145ea2660"
+        }
+      ],
+      "arch": "seedvr2",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+      }
+    },
+    {
+      "id": "seedvr2-7b-fp8",
+      "title": "SeedVR2 7B (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SeedVR2",
+        "revision": "a31b4bb015e3c4c5e0f518cfbe071c808e3929ce",
+        "patterns": [
+          "diffusion_models/seedvr2_7b_fp8_e4m3fn.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/seedvr2_7b_fp8_e4m3fn.safetensors",
+          "size": 8240979248,
+          "sha256": "5065e77d647dd553d9090a81e20d6de590d931a61df79d785e008433926ee418"
+        }
+      ],
+      "arch": "seedvr2",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+      }
+    },
+    {
+      "id": "seedvr2-7b-sharp-fp8",
+      "title": "SeedVR2 7B sharp (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SeedVR2",
+        "revision": "a31b4bb015e3c4c5e0f518cfbe071c808e3929ce",
+        "patterns": [
+          "diffusion_models/seedvr2_7b_sharp_fp8_e4m3fn.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/seedvr2_7b_sharp_fp8_e4m3fn.safetensors",
+          "size": 8240979248,
+          "sha256": "7602c5f70868d28e7730035e4e9d745b05d661c8f0a7eb758e63f9c8603596ef"
+        }
+      ],
+      "arch": "seedvr2",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+      }
+    },
+    {
+      "id": "seedvr2-vae",
+      "title": "SeedVR2 video VAE (fp16)",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SeedVR2",
+        "revision": "a31b4bb015e3c4c5e0f518cfbe071c808e3929ce",
+        "patterns": [
+          "vae/ema_vae_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/ema_vae_fp16.safetensors",
+          "size": 501324814,
+          "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1"
+        }
+      ],
+      "arch": "seedvr2",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
+      }
+    }
+  ],
+  "manifest_hash": "7bd99db460db4181d8fdfdaf1967ecb60264dce053846c23862c241242ff85cc",
+  "code_hash": "5a11d33377e04a6b0f5fb7552e9a03a242ed829de303209c5f9f5567a08d4be9"
+}

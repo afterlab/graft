@@ -17,6 +17,8 @@ pub enum MediaKind {
     Image,
     Video,
     Audio,
+    /// A 3-D mesh (GLB, glTF, OBJ): the mesh viewer.
+    Mesh,
     Text,
     Json,
     /// `application/vnd.graft.value+json`: a typed value a node produced.
@@ -29,6 +31,7 @@ impl MediaKind {
     pub fn for_mime(mime: &str) -> Self {
         match mime {
             "application/vnd.graft.value+json" => Self::Value,
+            m if crate::media::mesh::MIMES.contains(&m) => Self::Mesh,
             "application/json" => Self::Json,
             m if m.starts_with("image/") => Self::Image,
             m if m.starts_with("video/") => Self::Video,
@@ -43,6 +46,7 @@ impl MediaKind {
             Self::Image => "image",
             Self::Video => "video",
             Self::Audio => "audio",
+            Self::Mesh => "3D model",
             Self::Text => "text",
             Self::Json => "JSON",
             Self::Value => "value",
@@ -62,17 +66,19 @@ pub enum Group {
     Images,
     Video,
     Audio,
+    Mesh,
     Other,
 }
 
 impl Group {
-    pub const ALL: [Group; 4] = [Group::Images, Group::Video, Group::Audio, Group::Other];
+    pub const ALL: [Group; 5] = [Group::Images, Group::Video, Group::Audio, Group::Mesh, Group::Other];
 
     pub fn of(kind: MediaKind) -> Group {
         match kind {
             MediaKind::Image => Group::Images,
             MediaKind::Video => Group::Video,
             MediaKind::Audio => Group::Audio,
+            MediaKind::Mesh => Group::Mesh,
             _ => Group::Other,
         }
     }
@@ -82,6 +88,7 @@ impl Group {
             Group::Images => "Images",
             Group::Video => "Video",
             Group::Audio => "Audio",
+            Group::Mesh => "3D",
             Group::Other => "Text and Values",
         }
     }

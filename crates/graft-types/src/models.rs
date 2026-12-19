@@ -26,7 +26,8 @@ pub struct DeclaredModel {
     pub required: bool,
     pub source: ModelDownloadSource,
     /// Every file, with its size and sha256 (checked after the download). For a folder the paths are
-    /// relative to it; a single-file model has exactly one.
+    /// relative to it; a single-file model has exactly one, which may sit in a folder of its repo: it is
+    /// fetched from that path and installed by its file name.
     pub files: Vec<DeclaredFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license: Option<LicenseInfo>,
@@ -52,7 +53,7 @@ pub enum ModelDownloadSource {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct DeclaredFile {
-    /// Relative path with `/` separators (inside the folder, or the file name of a single file).
+    /// Relative path with `/` separators (inside the folder, or inside the repo for a single file).
     pub path: String,
     pub size: u64,
     pub sha256: Sha256,
@@ -82,7 +83,10 @@ impl DeclaredModel {
     /// registry name a graph refers to it by.
     pub fn install_name(&self, plugin: &str) -> String {
         match (self.folder, self.files.first()) {
-            (false, Some(f)) => format!("{}/{plugin}/{}", self.kind, f.path),
+            (false, Some(f)) => {
+                let name = f.path.rsplit('/').next().unwrap_or(&f.path);
+                format!("{}/{plugin}/{name}", self.kind)
+            }
             _ => format!("{}/{plugin}/{}", self.kind, self.id),
         }
     }
@@ -171,7 +175,7 @@ impl DeclaredModel {
         }
         let mut seen = std::collections::BTreeSet::new();
         for f in &self.files {
-            if !portable(&f.path) || (!self.folder && f.path.contains('/')) {
+            if !portable(&f.path) {
                 out.push(format!("model {}: file path {:?} must be relative, with '/' separators and no '..' or hidden parts", self.id, f.path));
             }
             if !seen.insert(f.path.to_ascii_lowercase()) {
@@ -278,4 +282,56 @@ fn url_part(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn one_file(path: &str) -> DeclaredModel {
+        serde_json::from_value(serde_json::json!({
+            "id": "encoder", "title": "Encoder", "kind": "text_encoder",
+            "source": {"type": "hugging_face", "repo": "owner/name", "revision": "c0"},
+            "files": [{"path": path, "size": 3, "sha256": "a".repeat(64)}]
+        }))
+        .expect("a declaration")
+    }
+
+    #[test]
+    fn a_single_file_may_sit_in_a_folder_of_its_repo() {
+        let m = one_file("split_files/text_encoders/te.safetensors");
+        assert_eq!(m.problems(), Vec::<String>::new());
+        assert_eq!(
+            m.url_of(&m.files[0]).as_deref(),
+            Some(
+                "https://huggingface.co/owner/name/resolve/c0/split_files/text_encoders/te.safetensors"
+            )
+        );
+        assert_eq!(
+            m.install_name("graft.core"),
+            "text_encoder/graft.core/te.safetensors"
+        );
+    }
+
+    #[test]
+    fn a_path_that_leaves_its_folder_is_refused() {
+        for path in [
+            "../te.safetensors",
+            "a/../../te.safetensors",
+            "/etc/te.safetensors",
+            "C:/te.safetensors",
+            "a\\te.safetensors",
+            "a//te.safetensors",
+            "a/./te.safetensors",
+            ".hidden/te.safetensors",
+            "a/",
+            "",
+        ] {
+            for folder in [false, true] {
+                let mut m = one_file(path);
+                m.folder = folder;
+                assert!(!m.problems().is_empty(), "{path:?}, folder {folder}");
+            }
+        }
+    }
 }

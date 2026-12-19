@@ -23,6 +23,7 @@ from graft_core.flux.descriptors import (
 from graft_core.flux.encode import encode, resolve_length
 from graft_core.flux.transformer import UnsupportedTransformer, inspect_transformer
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf, read_header
+from graft_core.text.kinds import describe, refuse
 from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
@@ -118,10 +119,12 @@ def load_flux_text_encoders(ctx: g.Context, *, clip_l: g.ModelFileRef, t5: g.Mod
         raise g.UserError(f"t5_dtype must be auto, fp16 or fp8_e4m3fn and device auto, gpu or cpu, got {t5_dtype!r} / {device!r}")
     clip_path, t5_path = ctx.resolve_model(clip_l), ctx.resolve_model(t5)
     try:
-        if not _has_key(clip_path, _CLIP_PROBE, suffix=True):
-            raise g.Unsupported(f"{clip_l.name or clip_path.name}: no CLIP-L text model ({_CLIP_PROBE})")
-        if not _has_key(t5_path, *_T5_PROBES, suffix=True):
-            raise g.Unsupported(f"{t5.name or t5_path.name}: no T5-XXL encoder tensors")
+        # CLIP-G and umT5 have the same tensor names with other widths and another vocabulary.
+        clip_kind, t5_kind = describe(clip_path), describe(t5_path)
+        if not _has_key(clip_path, _CLIP_PROBE, suffix=True) or (clip_kind and clip_kind.id == "clip_g"):
+            raise refuse(clip_l.name or clip_path.name, clip_path, "FLUX.1 needs a CLIP-L text encoder here", clip_kind)
+        if not _has_key(t5_path, *_T5_PROBES, suffix=True) or (t5_kind and t5_kind.id.startswith(("umt5", "byt5"))):
+            raise refuse(t5.name or t5_path.name, t5_path, "FLUX.1 needs a T5-XXL text encoder here", t5_kind)
     except (WeightsFormatError, ValueError) as err:
         raise g.Unsupported(f"{err}") from err
     ident = pair_identity(file_identity(clip_l, clip_path), file_identity(t5, t5_path))

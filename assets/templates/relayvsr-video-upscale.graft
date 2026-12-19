@@ -1,0 +1,273 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e2b1-7a4e-7c31-9d62-4f1a2b3c4d72",
+  "meta": {
+    "title": "RelayVSR video upscale",
+    "description": "Upscales a video clip 4x with RelayVSR (or 2x with the x2 model and decoder) in one streaming pass: a Wan 2.2 TI2V-5B based reference model makes a reference frame every 15 frames, a small decoder reconstructs every frame from it, so generated clips keep their motion without added flicker. Frame rate and sound are kept; the whole clip is held in memory, so keep long or large clips short.",
+    "tags": [
+      "restore",
+      "upscale",
+      "video",
+      "relayvsr"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.restore@1.0/LoadRelayVSRModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*relayvsr_x4*",
+            "kind": "diffusion_model",
+            "arch": "wan22.relayvsr"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_decoder": {
+      "type": "graft.restore@1.0/LoadRelayVSRDecoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*relayvsr_flash_vae_x4*",
+            "kind": "vae",
+            "arch": "relayvsr_decoder"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Source clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/fox-walk.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/RelayVSRUpscaleVideo",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "decoder": {
+          "from": "n_decoder:decoder"
+        },
+        "video": {
+          "from": "n_video:video"
+        },
+        "window": {
+          "value": 16
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "scale": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_up:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "relayvsr"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "source",
+        "type": "File<video/*>",
+        "label": "Source clip",
+        "group": "Input",
+        "bind": [
+          "n_video:file"
+        ],
+        "widget": {
+          "video": {}
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames (0 = all)",
+        "group": "Input",
+        "bind": [
+          "n_video:frame_count"
+        ],
+        "default": 0,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2000,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "RelayVSR model (x4 or x2)",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "wan22.relayvsr"
+          }
+        }
+      },
+      {
+        "name": "decoder",
+        "type": "ModelFile<vae>",
+        "label": "RelayVSR decoder (same scale)",
+        "group": "Models",
+        "bind": [
+          "n_decoder:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "vae",
+            "arch": "relayvsr_decoder"
+          }
+        }
+      },
+      {
+        "name": "window",
+        "type": "Int",
+        "label": "Reference window",
+        "group": "Upscale",
+        "bind": [
+          "n_up:window"
+        ],
+        "default": 16,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 2,
+          "max": 128,
+          "step": 1
+        },
+        "advanced": true
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Upscale",
+        "bind": [
+          "n_up:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "advanced": true
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_decoder": {
+          "pos": [
+            0,
+            200
+          ],
+          "width": 300
+        },
+        "n_video": {
+          "pos": [
+            0,
+            400
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

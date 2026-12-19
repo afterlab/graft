@@ -4,6 +4,11 @@
 connected to it can search the node catalog, build and edit workflows, validate them, run them and look at the
 results, with the same engine and the same rules as a person in the app.
 
+The tool descriptions are all an agent needs. In our test an agent that had only these tools, with no documentation, no source code
+and no hints, was asked for a small SDXL text-to-image workflow with its prompt and its picture on the interface. It made an empty
+document, looked up one checkpoint and three node types, and sent one `edit_graph` call; `validate_graph` had nothing to report.
+That was seven calls without an error.
+
 ## Connect a client
 
 In the app, Help > Connect an AI Agent (MCP)… (also Edit > Preferences… > Agents and Approvals) shows a ready-to-paste
@@ -43,7 +48,12 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 
 `edit_graph` takes a list of edit operations (`add_node`, `connect`, `set_input`, `remove_nodes`, ...) as one
 undoable transaction and answers with the new revision, the ids it assigned and any diagnostics; a broken edit
-is refused whole, with the failing operation named. Errors come back as tool results the agent can read and
+is refused whole, with the failing operation named. The tool description explains what a scope, a port and an input are and carries
+worked examples that run as they stand on an empty document, and `describe_node` returns
+a ready `add_node` op for the type with its default inputs and lists the inputs it still needs. A node type is called `type`
+in what every tool takes and returns. A size input on an interface takes any `"WxH"` the node
+supports (`run` with `inputs: {"size": "1920x1080"}`), and the picture has exactly that size: one the model cannot sample is
+sampled at the next larger size it can and cropped ([exact sizes](workflows.md#exact-sizes), with the four models that cannot). Errors come back as tool results the agent can read and
 fix, not protocol errors. The full list of tools, inputs and results is in
 [contracts/mcp-cli.md](contracts/mcp-cli.md#2-mcp-server-graft-mcp-rmcp-313-over-stdio).
 

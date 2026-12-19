@@ -45,10 +45,11 @@ pub enum ModelsEvent {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mode {
     Browser,
-    /// `arch`: the input takes only files of this architecture (a FLUX CLIP-L slot lists `clip_l` files).
+    /// `archs`: the input takes only files of these architectures (a FLUX CLIP-L slot lists `clip_l` files);
+    /// empty: every file of the kind.
     Picker {
         kind: String,
-        arch: Option<String>,
+        archs: Vec<String>,
         current: Option<String>,
         folder: bool,
     },
@@ -217,13 +218,13 @@ impl ModelsPanel {
         panel
     }
 
-    /// The compact picker for one model kind (and architecture, when the input names one); `current`
+    /// The compact picker for one model kind (and architectures, when the input names some); `current`
     /// is the name now set on the loader input. `folder`: the input is a `ModelDir<kind>` and takes
     /// model folders only.
     pub fn picker(
         bridge: Entity<EngineBridge>,
         kind: impl Into<String>,
-        arch: Option<String>,
+        archs: Vec<String>,
         current: Option<String>,
         folder: bool,
         cx: &mut Context<Self>,
@@ -233,7 +234,7 @@ impl ModelsPanel {
         panel.kind = Some(kind.clone());
         panel.mode = Mode::Picker {
             kind,
-            arch,
+            archs,
             current,
             folder,
         };
@@ -325,14 +326,9 @@ impl ModelsPanel {
         }
         self.rows = rows;
         self.declared = declared;
-        // A kind with nothing installed shows everything, except in a picker that can offer a
-        // download of that kind: other kinds would only be refused by the input.
-        let offered = matches!(self.mode, Mode::Picker { .. })
-            && self
-                .declared
-                .iter()
-                .any(|d| Some(d.model.kind.as_str()) == self.kind.as_deref());
-        if !offered
+        // A kind with nothing installed shows everything, except in a picker: its input would only
+        // refuse the other kinds.
+        if !self.is_picker()
             && self
                 .kind
                 .as_ref()
@@ -395,11 +391,10 @@ impl ModelsPanel {
             .filter(|&i| {
                 let row = &self.rows[i];
                 let shape = match &self.mode {
-                    Mode::Picker { folder, arch, .. } => {
+                    Mode::Picker { folder, archs, .. } => {
                         row.entry.is_folder() == *folder
-                            && arch
-                                .as_deref()
-                                .is_none_or(|a| fits_arch(&row.entry.detected, a))
+                            && (archs.is_empty()
+                                || archs.iter().any(|a| fits_arch(&row.entry.detected, a)))
                     }
                     Mode::Browser => true,
                 };
@@ -781,6 +776,45 @@ mod tests {
     }
 
     const END: [&str; 2] = ["v Available to download", "Body(Available)"];
+
+    /// Issue #150: a text encoder input lists the files of its family, and nothing else when there is none.
+    #[gpui_kit::test]
+    fn a_picker_lists_only_what_its_input_takes(cx: &mut TestAppContext) {
+        let (bridge, _) = panel(cx);
+        let encoder = |name: &str, subtype: &str| {
+            let mut row = row("text_encoder", name);
+            row.entry.detected.subtype = Some(subtype.to_owned());
+            row
+        };
+        let files = || {
+            vec![
+                encoder("clip_l.safetensors", "clip_l"),
+                encoder("t5xxl.safetensors", "t5xxl"),
+                encoder("qwen_3_4b.safetensors", "qwen3_4b"),
+                row("lora", "two.safetensors"),
+            ]
+        };
+        let mut shown = |kind: &str, archs: &[&str], rows: Vec<Row>| {
+            let archs = archs.iter().map(|a| a.to_string()).collect();
+            let picker =
+                cx.new(|cx| ModelsPanel::picker(bridge.clone(), kind, archs, None, false, cx));
+            picker.update(cx, |p, cx| {
+                p.apply((rows, Vec::new()), cx);
+                let name = |&ix: &usize| p.rows[ix].leaf.to_string();
+                p.visible.iter().map(name).collect::<Vec<_>>()
+            })
+        };
+        assert!(shown("text_encoder", &["qwen3vl_8b"], files()).is_empty());
+        assert_eq!(
+            shown("text_encoder", &["qwen3_4b", "qwen3_8b"], files()),
+            ["qwen_3_4b.safetensors"]
+        );
+        let lora = vec![row("lora", "two.safetensors")];
+        assert!(
+            shown("text_encoder", &[], lora).is_empty(),
+            "other kinds are never offered"
+        );
+    }
 
     #[gpui_kit::test]
     fn a_fresh_start_says_where_models_go_and_offers_some(cx: &mut TestAppContext) {

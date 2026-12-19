@@ -644,7 +644,16 @@ impl Render for Shell {
                     match this.panels.selected_loader_kind(cx) {
                         Some(kind) => {
                             let at = window.mouse_position();
-                            this.show_model_picker(kind, None, false, None, at, None, window, cx);
+                            this.show_model_picker(
+                                kind,
+                                Vec::new(),
+                                false,
+                                None,
+                                at,
+                                None,
+                                window,
+                                cx,
+                            );
                         }
                         None => this.bridge.update(cx, |b, cx| {
                             b.note(

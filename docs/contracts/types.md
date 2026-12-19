@@ -57,8 +57,9 @@ refused with an `ArchError` (reported as a plugin diagnostic). A child inherits 
 ancestor's `latent` layout.
 
 `LatentSpec`: `channels`, `downscale`, and for other latents `kind` (`image` default, `video`, `audio`, `av`),
-`temporal`, `frames_rule` (`4n+1`), `audio_rate` (latent frames per second), `sample_rate`, `parts` ({name: LatentSpec});
-the extra fields are omitted when unset, so image archs serialise as before.
+`temporal`, `frames_rule` (`4n+1`), `audio_rate` (latent frames per second), `sample_rate`, `parts` ({name: LatentSpec}),
+`size_step` (the sides of a picture are a multiple of it, when that is more than `downscale`: 16 for FLUX) and `max_pixels` (the
+largest size preset the family is offered); the extra fields are omitted when unset, so image archs serialise as before.
 
 Model attributes that do not change compatibility (prediction type, dtype, quantisation, `dev`
 guidance) travel in the model descriptor and `ValueMeta`, not as type parameters. Where a
@@ -197,8 +198,9 @@ and task (a LoRA of another width, or of the other expert, never fits); for two 
 family's standard release before its variants (a decoder-only or small-decoder autoencoder, or a name that says edit,
 inpaint, turbo, lightning, tiny, ...); the family's own autoencoder before one that only shares its layout;
 safetensors before GGUF; then the name order. A variant is asked for by its name (`*edit*`). A slot nothing fits stays
-as written: `model.missing` names what it needs ("no installed vae file fits: this slot needs the Qwen-Image VAE
-(qwen_image_vae.safetensors)"). A bare `*` for a text encoder, VAE or another kind that only works with its own family,
+open: `model.missing` names what it needs ("needs the Qwen-Image VAE (qwen_image_vae.safetensors): no installed vae file
+fits"), by the title of the declared model when Graft can download one, and a text encoder's slot always asks for the
+encoder of its node's family. A bare `*` for a text encoder, VAE or another kind that only works with its own family,
 with nothing that says which family, is never guessed: "choose a vae file: ...". A loader for one kind of network (Load Wan
 VACE model, Load Wan HuMo model, ...) takes only that kind, and its `expert` input (high or low noise) takes only that expert of
 a Wan 2.2 A14B pair, read from the file name.
@@ -237,7 +239,7 @@ file at any depth) are indexed twice: each weights file as before, and the folde
 | CLIP vision | `vision_model.encoder.layers.0.self_attn.q_proj.weight` + `visual_projection.weight`; subtype by hidden width `vit_h` 1280, `vit_l` 1024, `vit_g` 1664, `vit_b` 768 (checked before the text-encoder rules: a full CLIP file has both towers) |
 | annotator | Depth Anything V2: `backbone.embeddings.patch_embeddings.projection.weight` + `neck.`/`head.` (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.`; `.onnx` and pickles under `annotators/`: kind from the folder, subtype from the name (`dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a `*pose*` folder; `hed`, `lineart_coarse`, `lineart` by stem; else unset) |
 | detector (ultralytics, pickle) | kind `detector` from the folder hint, `subtype` `bbox` or `segm` from the folder (`ultralytics/bbox`, `ultralytics/segm`); one type `ModelFile<detector>`, the subtype is a registry attribute shown as a badge |
-| plugin rule | `PluginManifest.model_rules` ([plugin-manifest.md §2](plugin-manifest.md)): tried for files no built-in rule supports (unrecognised, or recognised and listed unsupported); the first rule whose tensors (and shapes) are all present gives kind, arch, subtype and capabilities (a `lora` rule only for a file with adapter tensors), with the rule `plugin <name>: <description>`. A file a built-in rule supports keeps that answer |
+| plugin rule | `PluginManifest.model_rules` ([plugin-manifest.md §2](plugin-manifest.md)): tried for files no built-in rule supports (unrecognised, or recognised and listed unsupported); the first rule whose tensors (and shapes) are all present gives kind, arch, subtype and capabilities, unless another matching rule of that kind names a child of its arch (`wan22.relayvsr` over `wan22`) (a `lora` rule only for a file with adapter tensors), with the rule `plugin <name>: <description>`. A file a built-in rule supports keeps that answer |
 | Wan transformers | rules of the core pack (`families/wan/rules.py`), first match wins: the networks with branches of their own (Animate, S2V, InfiniteTalk, HuMo, SCAIL-2, VACE, Fun) before the plain ones. `subtype` is the variant: `t2v1_3b` and `t2v14b` by width, `i2v14b` by its CLIP projection, `flf2v14b` by its position table, `a14b_i2v` (36 input channels without a CLIP projection), `ti2v5b`. By file name only: `a14b_t2v` and `vace_a14b` (`wan2.2`, `a14b`, `high_noise`, `low_noise`), `magref14b`, `fun14b`. The `arch` stays `wan21` or `wan22`, so wires between variants fit |
 | anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"`: tensor count, dominant dtype and the two most common tensor-name patterns (digits collapsed), never a file name |
 

@@ -1228,6 +1228,14 @@
         "manifest_json": {
           "type": "string"
         },
+        "model_roots": {
+          "description": "The folders searched for models when the task was sent (a merge node tells where its file can be picked).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
         "output_dir": {
           "type": "string"
         }

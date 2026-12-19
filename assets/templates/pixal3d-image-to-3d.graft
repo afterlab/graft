@@ -1,0 +1,567 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e481-4661-7f7a-9972-efbe30e56beb",
+  "meta": {
+    "title": "Pixal3D photo to textured 3D model",
+    "description": "Turns a photo of one object into a textured 3D model with Pixal3D: BiRefNet cuts the object out, the image prompt sets the camera (49 degree field of view), and the 1024 cascade samples a pixel-aligned sparse structure, the 512 shape, its grown cells at 1024 and the texture, decoded by the TRELLIS.2 decoders into a GLB with its colours on the surface.",
+    "tags": [
+      "3d",
+      "pixal3d",
+      "image to 3d"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Photo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/fox.jpg"
+          }
+        }
+      }
+    },
+    "n_cut": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Remove background",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_prompt": {
+      "type": "graft.mesh3d@1.0/Pixal3DImagePrompt",
+      "title": "Image prompt",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        },
+        "mask_is": {
+          "value": "object"
+        },
+        "fov": {
+          "value": 49.13
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DEncoder",
+      "title": "Pixal3D encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*dino_v3_L_naf*",
+            "kind": "image_encoder",
+            "arch": "dinov3"
+          }
+        }
+      }
+    },
+    "n_ss_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "title": "Structure flow",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "ss_flow"
+        }
+      }
+    },
+    "n_shape_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "title": "Shape flow 512",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "shape_512"
+        }
+      }
+    },
+    "n_shape_hr_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "title": "Shape flow 1024",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "shape_1024"
+        }
+      }
+    },
+    "n_tex_flow": {
+      "type": "graft.mesh3d@1.0/LoadPixal3DModel",
+      "title": "Texture flow 1024",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pixal3d_bf16*",
+            "kind": "mesh_model",
+            "arch": "pixal3d"
+          }
+        },
+        "stage": {
+          "value": "tex_1024"
+        }
+      }
+    },
+    "n_ss_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "title": "Structure decoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ss_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_shape_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "title": "Shape decoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*shape_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_tex_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "title": "Texture decoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*tex_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_ss": {
+      "type": "graft.mesh3d@1.0/Pixal3DSparseStructure",
+      "title": "Sparse structure",
+      "inputs": {
+        "flow": {
+          "from": "n_ss_flow:model"
+        },
+        "decoder": {
+          "from": "n_ss_dec:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "resolution": {
+          "value": 32
+        }
+      }
+    },
+    "n_shape": {
+      "type": "graft.mesh3d@1.0/Pixal3DShapeLatent",
+      "title": "Shape latent 512",
+      "inputs": {
+        "flow": {
+          "from": "n_shape_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "voxels": {
+          "from": "n_ss:voxels"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_grow": {
+      "type": "graft.mesh3d@1.0/Trellis2UpsampleStructure",
+      "title": "Grow to 1024",
+      "inputs": {
+        "decoder": {
+          "from": "n_shape_dec:model"
+        },
+        "latent": {
+          "from": "n_shape:latent"
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_shape_hr": {
+      "type": "graft.mesh3d@1.0/Pixal3DShapeLatent",
+      "title": "Shape latent 1024",
+      "inputs": {
+        "flow": {
+          "from": "n_shape_hr_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "voxels": {
+          "from": "n_grow:voxels"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_tex": {
+      "type": "graft.mesh3d@1.0/Pixal3DTextureLatent",
+      "title": "Texture latent",
+      "inputs": {
+        "flow": {
+          "from": "n_tex_flow:model"
+        },
+        "encoder": {
+          "from": "n_enc:encoder"
+        },
+        "prompt": {
+          "from": "n_prompt:prompt"
+        },
+        "shape": {
+          "from": "n_shape_hr:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_dec_shape": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeShape",
+      "title": "Decode shape",
+      "inputs": {
+        "decoder": {
+          "from": "n_shape_dec:model"
+        },
+        "latent": {
+          "from": "n_shape_hr:latent"
+        }
+      }
+    },
+    "n_dec_tex": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeTexture",
+      "title": "Decode texture",
+      "inputs": {
+        "decoder": {
+          "from": "n_tex_dec:model"
+        },
+        "latent": {
+          "from": "n_tex:latent"
+        },
+        "shape": {
+          "from": "n_dec_shape:ovoxel"
+        }
+      }
+    },
+    "n_glb": {
+      "type": "graft.mesh3d@1.0/Trellis2TexturedMesh",
+      "title": "Textured mesh",
+      "inputs": {
+        "ovoxel": {
+          "from": "n_dec_tex:ovoxel"
+        },
+        "target_faces": {
+          "value": 500000
+        },
+        "texture_size": {
+          "value": 2048
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "title": "Save 3D model",
+      "inputs": {
+        "mesh": {
+          "from": "n_glb:mesh"
+        },
+        "filename_prefix": {
+          "value": "pixal3d/model"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Photo",
+        "group": "Input",
+        "bind": [
+          "n_image:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Settings",
+        "bind": [
+          "n_ss:seed",
+          "n_shape:seed",
+          "n_shape_hr:seed",
+          "n_tex:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "fov",
+        "type": "Float",
+        "label": "Camera field of view",
+        "group": "Settings",
+        "bind": [
+          "n_prompt:fov"
+        ],
+        "default": 49.13,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1.0,
+          "max": 120.0,
+          "step": 0.1
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_cut": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_enc": {
+          "pos": [
+            375,
+            450
+          ],
+          "width": 300
+        },
+        "n_prompt": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_ss_flow": {
+          "pos": [
+            750,
+            450
+          ],
+          "width": 300
+        },
+        "n_ss_dec": {
+          "pos": [
+            750,
+            900
+          ],
+          "width": 300
+        },
+        "n_ss": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_shape_flow": {
+          "pos": [
+            1125,
+            700
+          ],
+          "width": 300
+        },
+        "n_shape": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_shape_dec": {
+          "pos": [
+            1500,
+            650
+          ],
+          "width": 300
+        },
+        "n_grow": {
+          "pos": [
+            1875,
+            0
+          ],
+          "width": 300
+        },
+        "n_shape_hr_flow": {
+          "pos": [
+            1875,
+            450
+          ],
+          "width": 300
+        },
+        "n_shape_hr": {
+          "pos": [
+            2250,
+            0
+          ],
+          "width": 300
+        },
+        "n_tex_flow": {
+          "pos": [
+            2250,
+            700
+          ],
+          "width": 300
+        },
+        "n_tex": {
+          "pos": [
+            2625,
+            0
+          ],
+          "width": 300
+        },
+        "n_tex_dec": {
+          "pos": [
+            2625,
+            450
+          ],
+          "width": 300
+        },
+        "n_dec_shape": {
+          "pos": [
+            3000,
+            400
+          ],
+          "width": 300
+        },
+        "n_dec_tex": {
+          "pos": [
+            3375,
+            0
+          ],
+          "width": 300
+        },
+        "n_glb": {
+          "pos": [
+            3750,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            4125,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

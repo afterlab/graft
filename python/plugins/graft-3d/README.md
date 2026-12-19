@@ -1,0 +1,20 @@
+# graft.mesh3d: 3D for Graft
+
+Built-in pack for 3D outputs and image-to-3D models.
+
+- **Mesh value** `Opaque<graft.mesh3d.mesh>`: vertices, faces, optional normals, UVs, vertex colours, PBR textures
+  (base colour, metallic-roughness, normal, occlusion, emissive) and named vertex attributes; z-up or y-up.
+- **Save mesh**: GLB (glTF 2.0 binary, embedded PNG textures, PBR material) or OBJ (with .mtl and PNG textures), plus a
+  PNG poster beside it. The mesh viewer opens both.
+- **Render mesh preview**: a poster or a turntable as an image batch (CPU or GPU, no graphics API).
+- **Voxels to mesh**: the blocky surface of a voxel set (`Opaque<graft.mesh3d.voxels>`).
+- **Clean up mesh**: remove degenerate, duplicate and non-manifold faces and floating parts, wind faces outwards, fill
+  small holes and simplify to a face budget (quadric edge collapses), in plain PyTorch.
+- **TRELLIS.2** (`src/graft_3d/trellis2`, MIT): DINOv3 image conditioning, sparse structure, shape and texture latents,
+  the SC-VAE decoders to an O-Voxel (`Opaque<graft.mesh3d.ovoxel>`) with its dual-grid surface and PBR attributes, and the
+  1024 cascade, and the textured GLB export (clean-up, simplification, xatlas UV atlas, PBR textures baked from the
+  O-Voxel). Sparse convolutions are plain PyTorch. See [docs/trellis2.md](docs/trellis2.md).
+
+Every `nodes` module under `src/graft_3d` is loaded, so a model folder (`hunyuan3d/`, `pixal3d/`) adds its nodes without
+an edit here. Checks: `python -m graft_core_dev.check_family trellis2` (tiny weights) and
+`python -m graft_3d_dev.oracle_trellis2 <TRELLIS.2 checkout>` (differential against the official code on the CPU).

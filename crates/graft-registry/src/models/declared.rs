@@ -55,6 +55,7 @@ impl DeclaredEntry {
         DeclaredModelRef {
             plugin: self.plugin.to_string(),
             model: self.model.id.clone(),
+            title: self.model.title.clone(),
         }
     }
     /// The reference a graph stores for this model.
@@ -72,6 +73,38 @@ impl DeclaredEntry {
             }],
         }
     }
+}
+
+/// The declarations Graft offers, and one line (plugin, model id, reason) for each one it refuses: its own
+/// problems, or a model that would be installed over an earlier one.
+fn checked(models: Vec<(PluginName, DeclaredModel)>) -> (Vec<DeclaredEntry>, Vec<String>) {
+    let (mut list, mut refused) = (Vec::<DeclaredEntry>::new(), Vec::new());
+    for (plugin, model) in models {
+        let problems = model.problems();
+        if !problems.is_empty() {
+            // Each problem starts with the model's id, which the line has already.
+            let own = format!("model {}: ", model.id);
+            let why: Vec<&str> = problems
+                .iter()
+                .map(|p| p.strip_prefix(&own).unwrap_or(p))
+                .collect();
+            refused.push(format!(
+                "plugin {plugin}: {} is not offered for download: {}",
+                model.id,
+                why.join("; ")
+            ));
+            continue;
+        }
+        let entry = DeclaredEntry::new(plugin, model);
+        match list.iter().find(|e| e.name.eq_ignore_ascii_case(&entry.name)) {
+            Some(first) => refused.push(format!(
+                "plugin {}: {} is not offered for download: it would replace {} (both install as {})",
+                entry.plugin, entry.model.id, first.model.id, entry.name
+            )),
+            None => list.push(entry),
+        }
+    }
+    (list, refused)
 }
 
 pub(super) fn fingerprint(declared: &[DeclaredEntry]) -> String {
@@ -92,12 +125,12 @@ pub(super) fn fingerprint(declared: &[DeclaredEntry]) -> String {
 impl ModelRegistry {
     /// Replaces the plugins' declared models; true when they changed (the next scan detects again, so
     /// a downloaded folder gets the kind and architecture its plugin declares).
+    /// A declaration Graft refuses is logged with its plugin, model id and reason.
     pub fn set_declared(&self, models: Vec<(PluginName, DeclaredModel)>) -> bool {
-        let list: Vec<DeclaredEntry> = models
-            .into_iter()
-            .filter(|(_, m)| m.problems().is_empty())
-            .map(|(p, m)| DeclaredEntry::new(p, m))
-            .collect();
+        let (list, refused) = checked(models);
+        for r in &refused {
+            tracing::warn!("{r}");
+        }
         let mut s = self.inner.state.write().expect("registry state");
         if *s.declared == list {
             return false;
@@ -150,7 +183,8 @@ impl ModelRegistry {
     }
 
     /// The declared model a reference can be downloaded as: its `plugin` source, its content hash, or
-    /// its name.
+    /// its name; for an open slot (a pattern name: examples, templates) the first declared model of its
+    /// kind whose architecture is the one the slot asks for (a text encoder's sub-type: `qwen3vl_8b`).
     pub fn declared_for(&self, m: &ModelRef) -> Option<DeclaredEntry> {
         let s = self.inner.state.read().expect("registry state");
         let by_source = m.sources.iter().find_map(|src| match src {
@@ -171,6 +205,19 @@ impl ModelRegistry {
                     .iter()
                     .find(|d| d.name == m.name && d.model.kind == m.kind)
             })
+            .or_else(|| {
+                // A slot with no architecture (a pickle's: GFPGAN, Real-ESRGAN, the YuNet detector) takes a declared
+                // model that has none either.
+                s.declared
+                    .iter()
+                    .filter(|_| super::open_slots::is_pattern(&m.name))
+                    .find(|d| {
+                        d.model.kind == m.kind
+                            && d.model.folder == m.folder
+                            && d.model.arch == m.arch
+                            && super::open_slots::glob(&m.name, &d.name)
+                    })
+            })
             .cloned()
     }
 }
@@ -190,4 +237,164 @@ pub(super) fn from_declaration(
     );
     det.arch = d.model.arch.clone();
     Some(det)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_types::PluginManifest;
+    use std::path::{Path, PathBuf};
+
+    /// The manifests of the packs in this repository.
+    fn committed() -> Vec<PluginManifest> {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files: Vec<PathBuf> = [
+            "python/plugins",
+            "python/graft-worker/plugins",
+            "examples/plugins",
+        ]
+        .iter()
+        .flat_map(|parent| std::fs::read_dir(repo.join(parent)).expect("a plugin folder"))
+        .flatten()
+        .map(|entry| entry.path().join("graft-plugin.json"))
+        .filter(|file| file.is_file())
+        .collect();
+        files.sort();
+        let read = |file: &PathBuf| {
+            let text = std::fs::read_to_string(file).expect("a manifest");
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
+        };
+        files.iter().map(read).collect()
+    }
+
+    fn registry(name: &str) -> (ModelRegistry, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("graft-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch folder");
+        let models = ModelRegistry::open(Vec::new(), dir.join("index.json")).expect("a registry");
+        (models, dir)
+    }
+
+    #[test]
+    fn every_model_a_committed_manifest_declares_is_offered() {
+        let declared: Vec<(PluginName, DeclaredModel)> = committed()
+            .into_iter()
+            .flat_map(|m| {
+                let name = m.name.clone();
+                m.models.into_iter().map(move |model| (name.clone(), model))
+            })
+            .collect();
+        assert!(declared.len() >= 44, "only {} declared", declared.len());
+        let (offered, refused) = checked(declared.clone());
+        assert_eq!(refused, Vec::<String>::new());
+        assert_eq!(offered.len(), declared.len());
+
+        let (models, dir) = registry("declared-all");
+        models.set_declared(declared.clone());
+        let listed = models.declared();
+        for (plugin, model) in &declared {
+            assert!(
+                listed
+                    .iter()
+                    .any(|d| &d.plugin == plugin && d.model.id == model.id),
+                "{plugin}/{} is not listed",
+                model.id
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The open slots of the face restoration and Hunyuan3D templates name no architecture (the files are pickles):
+    /// each is offered the declared file of its kind and name, and a slot of another architecture is not.
+    #[test]
+    fn open_slots_without_an_architecture_are_offered_the_declared_file() {
+        let declared: Vec<(PluginName, DeclaredModel)> = committed()
+            .into_iter()
+            .flat_map(|m| {
+                let name = m.name.clone();
+                m.models.into_iter().map(move |model| (name.clone(), model))
+            })
+            .collect();
+        let (models, dir) = registry("declared-open");
+        models.set_declared(declared);
+        let slot = |name: &str, kind: &str, arch: Option<&str>, folder: bool| -> ModelRef {
+            serde_json::from_value(serde_json::json!({
+                "name": name, "kind": kind, "folder": folder,
+                "arch": arch,
+            }))
+            .expect("a reference")
+        };
+        let offered = |m: ModelRef| models.declared_for(&m).map(|d| d.model.id);
+        assert_eq!(
+            offered(slot("*gfpgan*", "face_restore", None, false)).as_deref(),
+            Some("gfpgan-v1-4")
+        );
+        assert_eq!(
+            offered(slot("*restoreformer*", "face_restore", None, false)).as_deref(),
+            Some("restoreformer-plus-plus")
+        );
+        assert_eq!(
+            offered(slot("*yunet*", "annotator", None, false)).as_deref(),
+            Some("yunet-2023mar")
+        );
+        assert_eq!(
+            offered(slot("*RealESRGAN*x4*", "upscale", None, false)).as_deref(),
+            Some("realesrgan-x4plus")
+        );
+        assert_eq!(
+            offered(slot(
+                "*paintpbr*",
+                "mesh_model",
+                Some("hunyuan3d_paint"),
+                true
+            ))
+            .as_deref(),
+            Some("hunyuan3d-paintpbr-v2-1")
+        );
+        assert_eq!(
+            offered(slot("*birefnet*", "matting", Some("birefnet"), false)).as_deref(),
+            Some("birefnet")
+        );
+        // No pattern, a name that is not declared, or another architecture: no offer.
+        assert_eq!(
+            offered(slot("*gfpgan*", "face_restore", Some("sdxl"), false)),
+            None
+        );
+        assert_eq!(
+            offered(slot("*nothing-of-the-sort*", "upscale", None, false)),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_refused_declaration_says_which_and_why() {
+        let one = |id: &str, path: &str| {
+            let model = serde_json::from_value(serde_json::json!({
+                "id": id, "title": id, "kind": "vae",
+                "source": {"type": "hugging_face", "repo": "o/n", "revision": "c0"},
+                "files": [{"path": path, "size": 1, "sha256": "b".repeat(64)}]
+            }))
+            .expect("a declaration");
+            (PluginName::new("test.pack"), model)
+        };
+        let (offered, refused) = checked(vec![
+            one("good", "vae/a.safetensors"),
+            one("climbs", "../a.safetensors"),
+            one("same-file", "other/A.safetensors"),
+        ]);
+        assert_eq!(offered.len(), 1);
+        assert_eq!(refused.len(), 2, "{refused:?}");
+        assert!(
+            refused[0].starts_with("plugin test.pack: climbs is not offered for download: ")
+                && refused[0].contains("\"../a.safetensors\""),
+            "{}",
+            refused[0]
+        );
+        assert!(
+            refused[1].contains("same-file") && refused[1].contains("would replace good"),
+            "{}",
+            refused[1]
+        );
+    }
 }
