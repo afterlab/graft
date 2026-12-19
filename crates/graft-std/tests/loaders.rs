@@ -121,7 +121,14 @@ fn a_file_of_another_family_names_its_loader_and_the_fix_puts_it_there() {
         Some("Replace with Load Z-Image model")
     );
     let before = session.snapshot();
-    let _: Applied = session.apply(fix, Origin::Ui, None).unwrap();
+    let done: Applied = session.apply(fix, Origin::Ui, None).unwrap();
+    let changed: Vec<&str> = done
+        .changes
+        .types_changed
+        .iter()
+        .map(|(_, n)| n.as_str())
+        .collect();
+    assert!(changed.contains(&"n_load"), "{changed:?}");
     let now = serde_json::to_value(session.snapshot().as_ref()).unwrap();
     let node = &now["nodes"]["n_load"];
     assert!(

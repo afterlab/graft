@@ -355,7 +355,7 @@ pub struct ChangeSet {
     /// Links that existed before the edit and are gone: `(scope, destination, source)`.
     #[serde(default)]
     pub links_removed: Vec<(Scope, InPortRef, OutPortRef)>,
-    /// Socket types re-inferred (an arch variable resolved or changed).
+    /// Nodes of another type or version now, and those whose socket types were inferred anew (an arch variable resolved or changed).
     pub types_changed: Vec<(Scope, NodeId)>,
     pub subgraphs_changed: Vec<SubgraphId>,
     pub interface_changed: bool,
