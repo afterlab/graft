@@ -68,6 +68,7 @@ def remove_background(ctx: g.Context, *, image, model, mode, threshold, refine_f
     masks, colours = [], []
     with ctx.models.use(entry, device=device):
         for i in range(frames.shape[0]):
+            ctx.check_cancelled()
             alpha = bm.predict(entry.module, frames[i], side, device, dtype)
             if mode == "mask":
                 alpha = (alpha > threshold).float()

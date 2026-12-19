@@ -19,7 +19,6 @@ from graft_core.loading.state_dict import WeightsFormatError, is_gguf
 from graft_core.sampling.extensions import with_hook
 from graft_core.text import encoders
 from graft_core.video.guides import KIND as GUIDES_KIND, FrameGuides, map_guides, register_guide_mapper
-from graft_media import ffmpeg as ff
 
 from graft_ltx import dfr as _dfr
 from graft_ltx import duration as _duration
@@ -257,6 +256,8 @@ def _fit(pixels: torch.Tensor, width: int, height: int) -> torch.Tensor:
 def _crf(frame: torch.Tensor, crf: int, ctx: g.Context) -> torch.Tensor:
     """One picture `[3, H, W]` through H.264 at `crf` and back (ltx-pipelines' image preprocessing: the model was trained on
     compressed frames). Without an ffmpeg that has libx264 the graph would give another result, so that is an error."""
+    from graft_media import ffmpeg as ff  # here, not at the top: the worker loads the packs by name, this one before graft.media
+
     way_out = f"picture guides go through H.264 at CRF {crf} first; install an ffmpeg with libx264, or set crf to 0 to use the pictures as they are"
     try:
         exe = ff.find("ffmpeg")

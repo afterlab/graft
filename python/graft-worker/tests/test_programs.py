@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -122,6 +123,14 @@ class SilentProgram(unittest.TestCase):
 
 class PictureGuides(unittest.TestCase):
     """The same graph gives the same guide picture, or says what is missing."""
+
+    def test_the_pack_loads_before_graft_media(self):
+        python = PLUGINS.parent
+        paths = [python / "graft-sdk" / "src", python / "graft-worker" / "src", PLUGINS / "graft-core-nodes" / "src", PLUGINS / "graft-ltx" / "src"]
+        code = f"import sys; sys.path[:0] = {[str(p) for p in paths]!r}; import graft_ltx.nodes; assert 'graft_media' not in sys.modules"
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        done = subprocess.run([sys.executable, "-W", "ignore", "-c", code], env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr[-800:])
 
     def setUp(self):
         from graft_ltx import nodes
