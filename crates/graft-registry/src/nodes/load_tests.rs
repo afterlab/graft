@@ -52,7 +52,7 @@ fn node(id: &str, ty: &str) -> Value {
 fn load(root: &Path) -> NodeRegistry {
     let opts = LoadOptions {
         sdk_version: Some(SDK_VERSION.parse().expect("a version")),
-        manifest_cache: None,
+        ..LoadOptions::default()
     };
     NodeRegistry::load_with(Vec::new(), &[root.to_path_buf()], &opts).expect("load")
 }
@@ -101,10 +101,60 @@ fn a_pre_release_of_the_sdk_counts_as_its_release() {
     dir.plugin("acme.fits", |_| {});
     let opts = LoadOptions {
         sdk_version: Some("0.1.0-alpha.7".parse().expect("a version")),
-        manifest_cache: None,
+        ..LoadOptions::default()
     };
     let reg = NodeRegistry::load_with(Vec::new(), std::slice::from_ref(&dir.0), &opts);
     assert_eq!(active(&reg.expect("load")), ["acme.fits"]);
+}
+
+/// What a cached result depends on: the code of the plugins a plugin requires, and the SDK.
+#[test]
+fn a_changed_plugin_or_sdk_changes_the_hash_of_those_that_use_it() {
+    let dir = Folder::new("uses");
+    let sdk = Folder::new("uses-sdk");
+    let code = |file: PathBuf, text: &str| {
+        std::fs::create_dir_all(file.parent().expect("a folder")).expect("a folder");
+        std::fs::write(file, text).expect("code");
+    };
+    let needs = |dep: &'static str| move |m: &mut Value| m["requires"] = json!({dep: "^0.1"});
+    dir.plugin("acme.base", |_| {})
+        .plugin("acme.user", needs("acme.base"))
+        .plugin("acme.far", needs("acme.user"))
+        .plugin("acme.other", |_| {});
+    let opts = LoadOptions {
+        sdk_root: Some(sdk.0.clone()),
+        ..LoadOptions::default()
+    };
+    let hashes = || -> BTreeMap<String, String> {
+        let roots = [dir.0.clone()];
+        let reg = NodeRegistry::load_with(vec![std()], &roots, &opts).expect("load");
+        let hash = |p: &LoadedPlugin| (p.manifest.name.to_string(), p.impl_hash.clone());
+        reg.plugins().map(hash).collect()
+    };
+    let changed = |a: &BTreeMap<String, String>, b: &BTreeMap<String, String>| -> Vec<String> {
+        a.keys().filter(|k| a[*k] != b[*k]).cloned().collect()
+    };
+    code(sdk.0.join("src/graft/__init__.py"), "one");
+    code(dir.0.join("acme.base/src/base.py"), "one");
+    let first = hashes();
+    assert_eq!(first, hashes(), "nothing changed, nothing is lost");
+    code(dir.0.join("acme.base/src/base.py"), "two");
+    let second = hashes();
+    assert_eq!(
+        changed(&first, &second),
+        ["acme.base", "acme.far", "acme.user"]
+    );
+    code(sdk.0.join("tests/test_it.py"), "not what runs");
+    assert_eq!(second, hashes());
+    code(sdk.0.join("src/graft/__init__.py"), "two");
+    let python = ["acme.base", "acme.far", "acme.other", "acme.user"];
+    assert_eq!(changed(&second, &hashes()), python);
+}
+
+/// A plugin written in Rust, without a folder.
+fn std() -> PluginManifest {
+    let m = json!({"manifest_version": 1, "name": "graft.std", "version": "0.1.0", "title": "Std", "license": "", "sdk": ">=0.1, <0.2", "nodes": [], "manifest_hash": ""});
+    serde_json::from_value(m).expect("a manifest")
 }
 
 #[test]
