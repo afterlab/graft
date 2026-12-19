@@ -295,7 +295,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   network-call wrapper and the attention call site (`components/attention.py` `set_hook`: a per-thread function every
   `attention()` call goes through while a guider of the run needs it; none installed, the backend is called exactly as
   before). A "layer" is the i-th self-attention call of a forward (FLUX.1: one per block, double blocks first; UNets:
-  attn1 of each transformer block). Methods that re-mix use the model's CFG mode (standard or cond_anchored). NAG runs
+  attn1 of each transformer block). Methods that re-mix use the model's CFG scale (1 is one pass). NAG runs
   a twin row per positive row in the same network call, with the negative context and the positive's pooled vector and
   extras, and at every attention call combines the tokens whose queries are still equal in both rows (the latent
   tokens) in both rows, so the twin stays in lock-step; tokens two prompts share exactly at the same position (a common

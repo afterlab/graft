@@ -15,7 +15,7 @@ built-in family is one new folder). A pack registers from its own modules (its n
 |---|---|
 | `arch`, `title`, `variants` | root id, display title, child id -> title |
 | `latent` | `LatentLayout` (or arch -> layout): `kind` image / video / audio / av, `channels`, `spatial` (pixels per cell), `temporal`, `frames_rule` (`4n+1`), `pixel_multiple` (16 for 2x2-packed DiTs), `fps` (what a video family's clips play at: an empty latent and VAE decode video take it), `audio_rate`, `sample_rate`, `parts` |
-| `sampling` | arch -> `SamplingDefaults` (kind, prediction, ztsnr, shift, guidance_embed, steps, cfg, sampler, scheduler, cfg_mode, per_part, experts, output_heads): what a descriptor without a `sampling` block samples with |
+| `sampling` | arch -> `SamplingDefaults` (kind, prediction, ztsnr, shift, guidance_embed, steps, cfg, sampler, scheduler, cfg_mode, distilled, per_part, experts, output_heads): what a descriptor without a `sampling` block samples with |
 | `adapter` | `(module, device, descriptor) -> NetworkAdapter`: one network call on a batch of entries (`sampling/models.py`) |
 | `inspect`, `load_network` | header-only file facts; descriptor -> module (the `@g.model_loader` target) |
 | `text` | `TextSlot`s: LoRA namespace, runtime, registry subtype, options |
@@ -189,8 +189,9 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   `sigmas: List<Float>` input replaces the scheduler's schedule.
 - **CFG modes and experts** (`guidance.GuidanceSpec`, from the descriptor's `sampling` block over `SamplingDefaults`):
   `cfg_mode` standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
-  channels × the adapter's `token_patch`, Qwen-Image), cond_anchored (c + s(c − u), Krea 2 / Z-Image), none (one
-  pass); `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;
+  channels × the adapter's `token_patch`, Qwen-Image), from_cond (the same as standard, computed as c + (s − 1)(c − u): the last bit
+  is that of releases which write it so, Krea 2 / Z-Image), none (one pass, whatever CFG says); s = 1 runs one pass in each. A model that is
+  `distilled` for one pass runs two when CFG and a negative prompt ask for it, with a warning; `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;
   `cfg_truncation` p runs one pass once 1 − t > p; `uncond_skip_layers` gives the unconditional side its own call
   with `extra["skip_layers"]`; `output_heads` (descending sigmas) gives every call `extra["output_head"]`. Adapters
   that opt into these read the extras. `experts` (high noise first, `until_t`) with the Sampler's `model_2`: each

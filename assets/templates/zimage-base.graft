@@ -4,7 +4,7 @@
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c22",
   "meta": {
     "title": "Z-Image Base text to image",
-    "description": "Z-Image Base at 1024x1024: 30 steps with CFG 4 and a negative prompt (sigma shift 6). Slower than Turbo, more varied, and the base for fine-tunes and LoRA training.",
+    "description": "Z-Image Base at 1024x1024: 30 steps at CFG 5 and a negative prompt (sigma shift 6). Slower than Turbo, more varied, and the base for fine-tunes and LoRA training.",
     "tags": [
       "zimage",
       "base",
@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadZImageModel",
+      "type": "graft.core@2.0/LoadZImageModel",
       "title": "Z-Image Base",
       "inputs": {
         "file": {
@@ -153,7 +153,7 @@
           "value": 30
         },
         "cfg": {
-          "value": 4
+          "value": 5
         },
         "sampler": {
           "value": "euler"

@@ -38,7 +38,7 @@ the architecture.
 | ConditioningCombine, ConditioningConcat | Combine conditioning, Concat conditioning | |
 | ControlNetApplyAdvanced | Apply ControlNet | |
 | EmptyLatentImage | Empty latent | |
-| KSampler | Sampler | seed, steps, cfg, sampler, scheduler and denoise are inputs of the node |
+| KSampler | Sampler | seed, steps, cfg, sampler, scheduler and denoise are inputs of the node, with ComfyUI's numbers |
 | KSamplerAdvanced | Sampler (advanced) | start step, end step, leftover noise |
 | VAEDecode, VAEEncode | VAE decode, VAE encode | |
 | SetLatentNoiseMask | Set latent noise mask | |

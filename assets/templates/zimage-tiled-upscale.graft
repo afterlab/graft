@@ -4,7 +4,7 @@
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c41",
   "meta": {
     "title": "Z-Image Turbo tiled upscale",
-    "description": "Upscale a picture two times and re-render it tile by tile with Z-Image Turbo at denoise 0.35 (1024 px tiles, 9 steps, CFG 0); the FLUX.1 autoencoder encodes and decodes each tile.",
+    "description": "Upscale a picture two times and re-render it tile by tile with Z-Image Turbo at denoise 0.35 (1024 px tiles, 9 steps, CFG 1); the FLUX.1 autoencoder encodes and decodes each tile.",
     "tags": [
       "zimage",
       "upscale",
@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadZImageModel",
+      "type": "graft.core@2.0/LoadZImageModel",
       "title": "Z-Image model",
       "inputs": {
         "file": {
@@ -149,7 +149,7 @@
           "value": 9
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"

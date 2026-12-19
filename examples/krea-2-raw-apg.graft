@@ -4,7 +4,7 @@
   "id": "f35bce3e-eb7e-409e-9313-3cfbcc0289f6",
   "meta": {
     "title": "Krea 2 Raw text to image with APG at a high CFG",
-    "description": "Krea 2 Raw, 28 steps at a high CFG of 7 with APG (adaptive projected guidance: eta 0, norm cap 5, momentum -0.5) on the model, which keeps colours and contrast from burning; fixed seed 42. Bypass the APG node to compare.",
+    "description": "Krea 2 Raw, 28 steps at a high CFG of 8 with APG (adaptive projected guidance: eta 0, norm cap 5, momentum -0.5) on the model, which keeps colours and contrast from burning; fixed seed 42. Bypass the APG node to compare.",
     "tags": [
       "krea-2",
       "raw",
@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.1/LoadKrea2Model",
+      "type": "graft.core@2.0/LoadKrea2Model",
       "title": "Krea 2 model",
       "inputs": {
         "file": {
@@ -167,7 +167,7 @@
           "value": 28
         },
         "cfg": {
-          "value": 7
+          "value": 8
         },
         "sampler": {
           "value": "euler"
@@ -312,20 +312,20 @@
       {
         "name": "guidance",
         "type": "Float",
-        "label": "Guidance",
+        "label": "CFG",
         "group": "Sampling",
         "bind": [
           "n_base:cfg"
         ],
-        "default": 4.5,
+        "default": 5.5,
         "widget": {
           "slider": {
             "log": false
           }
         },
         "constraints": {
-          "min": 0,
-          "max": 10,
+          "min": 1,
+          "max": 11,
           "step": 0.1
         }
       },

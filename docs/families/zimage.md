@@ -2,8 +2,8 @@
 
 Z-Image Turbo and Z-Image Base (Tongyi-MAI, Apache-2.0): a 6B single-stream DiT (30 joint blocks, 3840 wide, 30 heads of 128, QK
 norm, SwiGLU 10240, sandwich norms; two modulated refiner blocks over the image tokens and two plain ones over the caption; 3-axis
-RoPE, theta 256), conditioned on Qwen3-4B, decoded by the FLUX.1 autoencoder. Turbo is distilled for about 8 network calls without
-CFG; Base is the undistilled model (CFG, more steps, the usual starting point for fine-tunes and LoRA training).
+RoPE, theta 256), conditioned on Qwen3-4B, decoded by the FLUX.1 autoencoder. Turbo is distilled for about 8 network calls at
+CFG 1 (one pass per step); Base is the undistilled model (CFG, more steps, the usual starting point for fine-tunes and LoRA training).
 
 ## Files
 
@@ -33,9 +33,12 @@ Base, anything else (most community fine-tunes) is Turbo; set the input to overr
 
 - Rectified flow with the release's static sigma shift (sigma = s t / (1 + (s - 1) t)): s = 3 for Turbo, 6 for Base. The model
   descriptor carries it, so no Set flow shift node is needed (one still overrides it).
-- Guidance is condition-anchored, c + s (c - u), as the reference pipeline computes it: **CFG 0** is one pass per step (Turbo); Base
-  runs CFG 3-5 with a negative prompt.
-- Starting values: Turbo 1024x1024, 9 steps, CFG 0, `euler`, `simple`; Base 30 steps (28-50), CFG 4.
+- CFG counts as on every other model, u + s (c - u): **CFG 1** is one pass per step (Turbo); Base runs CFG 4-6 with a negative prompt.
+  The model card and diffusers write guidance g as c + g (c - u), so **CFG is their `guidance_scale` + 1**: their 0 is CFG 1, their 4 is
+  CFG 5. ComfyUI's CFG is the same number as Graft's.
+- Starting values: Turbo 1024x1024, 9 steps, CFG 1, `euler`, `simple`; Base 30 steps (28-50), CFG 5.
+- The alphas of 0.1.0 used the card's number. Their workflows are converted when they open, with the same pictures; where the CFG comes over
+  a wire, the workflow keeps the loader it was saved with, **Load Z-Image model (older CFG scale)**.
 - The network is ours (`families/zimage/network.py`), equal bit for bit to diffusers' `ZImageTransformer2DModel` in fp32 and bf16 on
   tiny weights; attention goes through the shared call site and the block loops through `patches.run_blocks` (hook points
   `zimage.noise_refiner.block.<i>.post`, `zimage.context_refiner.block.<i>.post`, `zimage.pre_layers`, `zimage.layers.block.<i>.post`).
@@ -47,8 +50,7 @@ Base, anything else (most community fine-tunes) is Turbo; set the input to overr
 ## Limits
 
 No inpainting graphs. Z-Image Omni and Z-Image Edit (SigLIP image inputs) are not released as files and are refused with their reason.
-LoRA patches on the Qwen3 text encoder are not mapped. ComfyUI's UNETLoader maps to the FLUX loader: an imported ComfyUI Z-Image
-workflow needs **Load Z-Image model** in its place.
+LoRA patches on the Qwen3 text encoder are not mapped.
 
 ## Measured for 0.1.0
 

@@ -4,7 +4,7 @@
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c21",
   "meta": {
     "title": "Z-Image Turbo text to image",
-    "description": "Z-Image Turbo at 1024x1024 in 9 steps with CFG 0 (distilled: one pass per step). Prompts in English or Chinese; text to render goes in quotes.",
+    "description": "Z-Image Turbo at 1024x1024 in 9 steps at CFG 1 (distilled: one pass per step). Prompts in English or Chinese; text to render goes in quotes.",
     "tags": [
       "zimage",
       "turbo",
@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadZImageModel",
+      "type": "graft.core@2.0/LoadZImageModel",
       "title": "Z-Image model",
       "inputs": {
         "file": {
@@ -138,7 +138,7 @@
           "value": 9
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"

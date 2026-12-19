@@ -4,7 +4,7 @@
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c43",
   "meta": {
     "title": "Krea 2 Turbo tiled upscale",
-    "description": "Upscale a picture two times and re-render it tile by tile with Krea 2 at denoise 0.15 (1024 px tiles, Turbo: 8 steps, no guidance); the Qwen-Image VAE encodes and decodes each tile.",
+    "description": "Upscale a picture two times and re-render it tile by tile with Krea 2 at denoise 0.15 (1024 px tiles, Turbo: 8 steps at CFG 1); the Qwen-Image VAE encodes and decodes each tile.",
     "tags": [
       "krea-2",
       "upscale",
@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.1/LoadKrea2Model",
+      "type": "graft.core@2.0/LoadKrea2Model",
       "title": "Krea 2 model",
       "inputs": {
         "file": {
@@ -138,7 +138,7 @@
           "value": 8
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"
