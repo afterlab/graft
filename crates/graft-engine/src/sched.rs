@@ -118,6 +118,17 @@ fn all_resident(info: &TaskInfo, ms: Option<&ModelState>) -> bool {
     keys.peek().is_some() && keys.all(|k| resident(ms, k))
 }
 
+/// How much of a task's models still has to be loaded. Models a node reads from files itself have no key to look
+/// up: the task before loaded them when it had the `same` set (one node over many images).
+fn missing_bytes(ms: &ModelState, keys: &[String], same: bool, model_bytes: u64) -> u64 {
+    let loaded = if keys.is_empty() {
+        same
+    } else {
+        keys.iter().all(|k| resident(Some(ms), k))
+    };
+    if loaded { 0 } else { model_bytes }
+}
+
 fn set_text(models: &[String]) -> String {
     format!("{{{}}}", models.join(", "))
 }
@@ -409,15 +420,9 @@ impl Scheduler {
         };
         let Some(ms) = h.model_state() else { return };
         let Some(vram) = &ms.vram else { return };
-        // Models a node reads from files itself have no key to look up: the task before loaded them, when it
-        // had the same set (one node over many images).
-        let loaded = if keys.is_empty() {
-            crate::lock(&self.state).same_models
-        } else {
-            keys.iter().all(|k| resident(Some(&ms), k))
-        };
-        let missing = if loaded { 0 } else { model_bytes };
-        let need = missing + u64::from(hint_mb.unwrap_or(0)) * (1 << 20);
+        let same = crate::lock(&self.state).same_models;
+        let need = missing_bytes(&ms, &keys, same, model_bytes)
+            + u64::from(hint_mb.unwrap_or(0)) * (1 << 20);
         if need > vram.free {
             (self.log)(
                 "info",
@@ -458,5 +463,28 @@ impl Drop for Unqueue {
             }
         }
         self.sched.kick();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_batch_over_a_model_file_makes_room_for_it_once() {
+        let mut ms = ModelState::default();
+        // No loader key: only the set of the task before tells that the file's model is loaded.
+        assert_eq!(missing_bytes(&ms, &[], false, 7), 7);
+        assert_eq!(missing_bytes(&ms, &[], true, 7), 0);
+        // A model read through a handle counts by what the worker holds, whatever ran before.
+        let keys = ["sha:fp16".to_owned()];
+        assert_eq!(missing_bytes(&ms, &keys, true, 7), 7);
+        ms.entries.push(
+            serde_json::from_value(serde_json::json!({
+                "key": "sha:fp16", "label": "", "bytes": 7, "tier": "cpu", "pinned": false, "last_used_ms": 0
+            }))
+            .expect("an entry"),
+        );
+        assert_eq!(missing_bytes(&ms, &keys, false, 7), 0);
     }
 }

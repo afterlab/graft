@@ -143,6 +143,48 @@ fn a_port_with_an_undeclared_type_variable_disables_its_node() {
     assert!(said[1].contains("the type List<Latent<B>>, and B is neither"));
 }
 
+/// The built-in packs: no node is disabled, and the latent nodes that used to take and give "anything" pass the
+/// architecture on. `custom` is no registered architecture; it still fits the two nodes that edit such a latent.
+#[test]
+fn every_built_in_node_loads_and_audio_latents_keep_their_architecture() {
+    let reg = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
+    let errors = |d: &&PluginDiagnostic| d.severity == Severity::Error;
+    assert_eq!(reg.diagnostics().iter().find(errors), None);
+    assert!(reg.disabled().is_empty());
+    let out = |ty: &str, links: &[(&str, &str)], bound: &[(&str, &str)]| {
+        let (plugin, id) = ty.split_once('/').expect("plugin/id");
+        let versions = reg.versions(&PluginName::new(plugin), id);
+        let links = links
+            .iter()
+            .map(|(p, t)| (PortName::new(*p), t.parse().expect("a type")));
+        let bound = bound
+            .iter()
+            .map(|(v, a)| (VarName::new(*v), ArchId::new(*a)));
+        let typed = type_node(&versions[0], &links.collect(), &bound.collect());
+        assert!(typed.links.values().all(Result::is_ok), "{:?}", typed.links);
+        typed.outputs[0].1.as_ref().map(ToString::to_string)
+    };
+    for arch in ["ltx2", "stable_audio", "custom"] {
+        let latent = format!("Latent<{arch}>");
+        assert_eq!(
+            out("graft.media/EmptyAudioLatent", &[], &[("A", arch)]),
+            Some(latent.clone())
+        );
+        assert_eq!(
+            out("graft.media/AudioLatentMask", &[("latent", &latent)], &[]),
+            Some(latent.clone())
+        );
+        assert_eq!(
+            out(
+                "graft.core/JoinAVLatent",
+                &[("video", "Latent<ltx2>"), ("audio", &latent)],
+                &[]
+            ),
+            Some("Latent<ltx2>".into())
+        );
+    }
+}
+
 #[test]
 fn a_plugin_a_worker_could_not_load_goes_with_those_that_need_it() {
     let needs = |name: &'static str| move |m: &mut Value| m["requires"] = json!({name: "^0.1"});
