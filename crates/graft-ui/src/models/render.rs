@@ -9,7 +9,7 @@ use gpui_kit::*;
 use graft_tokens as tk;
 use std::sync::Arc;
 
-use super::loader::{DragGhost, LoaderRequest, ModelDrag};
+use super::loader::{DragGhost, ModelDrag};
 use super::panel::{Fold, Group, Line, ModelsPanel, Page};
 use super::view::Row;
 use crate::actions::ctx;
@@ -172,7 +172,7 @@ impl ModelsPanel {
         // Nearly every file is one: the others keep their ending.
         let name = row.leaf.strip_suffix(".safetensors").unwrap_or(&row.leaf);
         let (path, right) = (row.entry.path.clone(), row.entry.path.clone());
-        let request = LoaderRequest::for_entry(&row.entry).map(Arc::new);
+        let request = self.loader_request(&row.entry, cx).map(Arc::new);
         let label = row.leaf.clone();
         rows::row(("model", ix), selected)
             .h(theme::px_size(tk::Size::ModelsRow))
@@ -221,7 +221,7 @@ impl ModelsPanel {
         let Some(row) = self.rows.iter().find(|r| r.entry.path == path) else {
             return Vec::new();
         };
-        let request = LoaderRequest::for_entry(&row.entry).map(Arc::new);
+        let request = self.loader_request(&row.entry, cx).map(Arc::new);
         let (add, trash) = (cx.entity(), cx.entity());
         let (can_add, whole) = (request.is_some(), self.whole_model(&row.entry));
         let (reveal, gone) = (path.to_path_buf(), path.to_path_buf());

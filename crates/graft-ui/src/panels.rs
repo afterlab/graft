@@ -233,9 +233,10 @@ impl PanelSet {
         bridge.update(cx, |b, cx| b.note(severity, "models", text, cx));
     }
 
-    /// The model kind of the selected loader node, for opening its picker.
-    pub fn selected_loader_kind(&self, cx: &App) -> Option<&'static str> {
-        self.graph.read(cx).selected_loader().map(|(_, kind)| kind)
+    /// The model kind and architectures of the selected loader node, for opening its picker.
+    pub fn selected_loader_kind(&self, cx: &App) -> Option<(String, Vec<String>)> {
+        let loader = self.graph.read(cx).selected_loader();
+        loader.map(|(_, kind, archs)| (kind, archs))
     }
 
     /// Files dropped on the window: the outputs panel opens them (and restores an embedded graph).

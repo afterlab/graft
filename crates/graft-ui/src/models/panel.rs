@@ -7,6 +7,7 @@ use gpui_kit::*;
 use graft_core::EngineEvent;
 use graft_registry::{ModelEntry, ModelQuery, ModelRegistry};
 use graft_tokens as tk;
+use graft_types::ArchId;
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -398,9 +399,11 @@ impl ModelsPanel {
                         ..
                     } => {
                         let d = &row.entry.detected;
+                        let fits = |a: &String| row.entry.fits(&ArchId::new(a)) == Some(true);
                         row.entry.is_folder() == *folder
                             && (archs.is_empty()
-                                || archs.iter().any(|a| fits_arch(d, a))
+                                || archs.iter().any(fits)
+                                // Most annotators are never parsed: one whose name and header say nothing is offered.
                                 || (kind == "annotator" && d.arch.is_none() && d.subtype.is_none()))
                     }
                     Mode::Browser => true,
@@ -610,6 +613,12 @@ impl ModelsPanel {
         self.rows.iter().find(|r| &r.entry.path == path)
     }
 
+    /// The node that loads a model, with the model in it; `None` when no installed node does.
+    pub(super) fn loader_request(&self, entry: &ModelEntry, cx: &App) -> Option<LoaderRequest> {
+        let specs = self.bridge.read(cx).engine()?.registry();
+        LoaderRequest::for_entry(entry, &*specs)
+    }
+
     pub(super) fn add_loader(&mut self, request: Arc<LoaderRequest>, cx: &mut Context<Self>) {
         self.notice = Some(format!("Asked the graph to add: {}", request.model.name));
         cx.emit(ModelsEvent::AddLoader(request));
@@ -643,16 +652,6 @@ impl ModelsPanel {
             },
         );
     }
-}
-
-/// Whether a detected file is of the architecture an input asks for (an annotator whose name and header say
-/// nothing is offered to every annotator input all the same: most are never parsed): its arch, or a family inside it
-/// (`flux1.dev` for `flux1`), or for text encoders the variant the detection names (`clip_l`, `t5xxl`).
-fn fits_arch(d: &graft_registry::Detected, arch: &str) -> bool {
-    d.arch
-        .as_ref()
-        .is_some_and(|a| a.is_within(&graft_types::ArchId::new(arch)))
-        || d.subtype.as_deref() == Some(arch)
 }
 
 /// The registry's files as rows (sorted by kind, then name) and the declared models not installed.
