@@ -8,6 +8,11 @@ use std::path::{Path, PathBuf};
 /// sha256 of `[]`: the `manifest_hash` of a manifest without nodes, until the SDK builds the real one.
 const EMPTY_NODES_HASH: &str = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945";
 
+/// The tests that fit any plugin as they are: the same files the sample plugins have.
+const TEST_CHECK: &str = include_str!("../../../examples/plugins/hello-image/tests/test_check.py");
+const TEST_IMPORTS: &str =
+    include_str!("../../../examples/plugins/hello-image/tests/test_imports.py");
+
 /// The PyTorch builds of the built-in packs, the best one for the machine first.
 const TORCH_INDEXES: [&str; 4] = ["cu130", "cu128", "cu126", "cpu"];
 
@@ -18,8 +23,6 @@ pub struct Names {
     pub package: String,
     /// `acme-hello`
     pub dist: String,
-    /// `acme/hello`
-    pub category: String,
     /// `Acme Hello`
     pub title: String,
 }
@@ -36,7 +39,6 @@ impl Names {
             plugin: plugin.into(),
             package: plugin.replace('.', "_"),
             dist: plugin.replace(['.', '_'], "-"),
-            category: plugin.replace('.', "/"),
             title,
         }
     }
@@ -77,8 +79,11 @@ pub fn files(n: &Names, toolkit: bool) -> Vec<(PathBuf, String)> {
         ),
         (
             Path::new("src").join(&n.package).join("nodes.py"),
-            nodes_py(n),
+            NODES.into(),
         ),
+        ("tests/test_nodes.py".into(), test_nodes_py(n)),
+        ("tests/test_check.py".into(), TEST_CHECK.into()),
+        ("tests/test_imports.py".into(), TEST_IMPORTS.into()),
         ("example.graft".into(), example_graph(n)),
         ("README.md".into(), readme(n)),
         (".gitignore".into(), "__pycache__/\n*.pyc\n.venv/\n".into()),
@@ -148,9 +153,7 @@ packages = ["src/{package}"]
     )
 }
 
-fn nodes_py(n: &Names) -> String {
-    format!(
-        r#""""The example node. Declarations only record; the body runs in the plugin's worker process."""
+const NODES: &str = r#""""The example node. Declarations only record; the body runs in the plugin's worker process."""
 
 from __future__ import annotations
 
@@ -162,7 +165,7 @@ from graft import In, Out
     id="Greeting",
     version="1.0",
     title="Greeting",
-    category="{category}",
+    category="text",
     description="Say hello to a name, once or several times; optionally in capitals.",
     inputs=[
         In("name", "String", default="world", description="Who to greet."),
@@ -174,10 +177,35 @@ from graft import In, Out
 )
 def greeting(ctx: g.Context, *, name, repeat, shout):
     ctx.log.info("greeting %r x%d", name, repeat)
-    text = " ".join([f"Hello, {{name}}!"] * repeat)
-    return {{"text": text.upper() if shout else text}}
+    text = " ".join([f"Hello, {name}!"] * repeat)
+    return {"text": text.upper() if shout else text}
+"#;
+
+fn test_nodes_py(n: &Names) -> String {
+    format!(
+        r#""""The nodes, called as plain functions with a stand-in for the context."""
+
+from __future__ import annotations
+
+import logging
+import unittest
+from types import SimpleNamespace
+
+from {package}.nodes import greeting
+
+CTX = SimpleNamespace(log=logging.getLogger("test"))
+
+
+class Nodes(unittest.TestCase):
+    def test_greeting(self):
+        self.assertEqual(greeting(CTX, name="Graft", repeat=2, shout=False)["text"], "Hello, Graft! Hello, Graft!")
+        self.assertEqual(greeting(CTX, name="Graft", repeat=1, shout=True)["text"], "HELLO, GRAFT!")
+
+
+if __name__ == "__main__":
+    unittest.main()
 "#,
-        category = n.category
+        package = n.package
     )
 }
 
@@ -224,6 +252,11 @@ seen at the next reload; a copy needs `graft plugin update {plugin}` first.
 
 `graft-plugin.json` is generated: build it with `python -m graft build-manifest .` (inside the plugin's
 environment) or let `graft plugin reload` do it, and commit it so `graft plugin add <git url>` works.
+
+## Test it
+
+`PYTHONPATH=src python -m unittest discover -s tests`, with the Python of the plugin's environment, runs the nodes and `graft check` without
+the app. `graft env status --json` has that Python's path.
 "#,
         title = n.title,
         plugin = n.plugin,
