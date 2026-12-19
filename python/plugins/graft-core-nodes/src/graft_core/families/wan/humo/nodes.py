@@ -24,6 +24,7 @@ from graft_core.families.wan.nodes import MEMORY_MODES, WEIGHT_DTYPES, _nbytes
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
+from graft_core.latent.value import with_samples
 from graft_core.loading.state_dict import WeightsFormatError
 
 MAX_PICTURES = 4
@@ -206,4 +207,4 @@ def wan_humo_trim_latent(ctx: g.Context, *, latent: g.LatentValue, positive: g.C
     if s.ndim != 5 or s.shape[2] <= n:
         raise g.UserError(f"expected a video latent longer than {n} frames, got {tuple(s.shape)}")
     mask = latent.noise_mask[:, :, :-n] if latent.noise_mask is not None and latent.noise_mask.ndim == 5 else latent.noise_mask
-    return {"latent": g.LatentValue(samples=s[:, :, :-n].contiguous(), arch=latent.arch, noise_mask=mask, fps=latent.fps or HC.FPS)}
+    return {"latent": with_samples(latent, s[:, :, :-n].contiguous(), noise_mask=mask, fps=latent.fps or HC.FPS)}
