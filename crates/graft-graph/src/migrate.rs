@@ -23,6 +23,8 @@ pub struct Migrated {
     pub to: NodeTypeRef,
     /// What became of its names and values: `length is now frames`.
     pub changes: Vec<String>,
+    /// The inputs whose number counts from 1 now and counted from 0 in the file ([`crate::raise_given`]).
+    pub raised: Vec<PortName>,
 }
 
 impl Migrated {
@@ -509,18 +511,36 @@ pub(crate) fn settle_node(doc: &mut GraphDoc, specs: &dyn SpecSource, scope: &Sc
 /// but a newer major, and rewrites old names (node ids, ports, choices, with the links, recipe fields, reroutes
 /// and rows that use them) to the current ones. Returns each node rewritten.
 pub fn migrate_document(doc: &mut GraphDoc, specs: &dyn SpecSource) -> Vec<Migrated> {
+    migrate(doc, specs, false)
+}
+
+/// [`migrate_document`] for the document a plugin's subgraph node runs: the names and the meaning of its recipe fields
+/// are those of the node's inputs, which workflows use.
+pub fn migrate_node_document(doc: &mut GraphDoc, specs: &dyn SpecSource) -> Vec<Migrated> {
+    migrate(doc, specs, true)
+}
+
+fn migrate(doc: &mut GraphDoc, specs: &dyn SpecSource, of_node: bool) -> Vec<Migrated> {
     let mut log = Log::new();
     settle(doc, specs, None, &mut log);
     text_encoder_families(doc, specs, &mut log);
+    let mut raised = BTreeMap::<_, Vec<PortName>>::new();
+    for c in crate::cfg_scale::raise(doc, specs, of_node) {
+        let at = (c.scope, c.node);
+        raised.entry(at.clone()).or_default().extend(c.raised);
+        log.entry(at).or_insert((c.from, Vec::new())).1.push(c.note);
+    }
     log.into_iter()
         .filter_map(|((scope, node), (from, changes))| {
             let to = doc.node(&scope, &node)?.ty.clone();
+            let raised = raised.remove(&(scope.clone(), node.clone()));
             Some(Migrated {
                 scope,
                 node,
                 from,
                 to,
                 changes,
+                raised: raised.unwrap_or_default(),
             })
         })
         .collect()

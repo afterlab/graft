@@ -6,6 +6,7 @@ use crate::diags::Diags;
 use graft_graph::loaders::settle_encoder_families;
 use graft_graph::{
     GraphDoc, Input, Scope, Severity, SpecSource, check_const, current_input, migrate_document,
+    raise_given,
 };
 use graft_types::*;
 use serde_json::{Value, json};
@@ -16,10 +17,17 @@ pub(crate) fn prepare(
     opts: &CompileOptions<'_>,
     diags: &mut Diags,
 ) {
-    for m in migrate_document(doc, specs) {
+    let migrated = migrate_document(doc, specs);
+    for m in &migrated {
         diags.root(Severity::Info, "migration.applied", m.message(), None);
     }
-    for (name, value) in &opts.inputs {
+    let mut inputs = opts.inputs.clone();
+    let mut sets = opts.set.clone();
+    for (to, _) in &mut sets {
+        *to = current_input(doc, specs, to);
+    }
+    raise_given(doc, &migrated, &mut inputs, &mut sets);
+    for (name, value) in &inputs {
         let Some(input) = doc
             .interface
             .inputs
@@ -75,8 +83,8 @@ pub(crate) fn prepare(
             set(doc, b, value, diags);
         }
     }
-    for (to, value) in &opts.set {
-        set(doc, &current_input(doc, specs, to), value, diags);
+    for (to, value) in &sets {
+        set(doc, to, value, diags);
     }
     settle_encoder_families(doc, specs, &crate::Types(opts.models));
 }

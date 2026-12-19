@@ -113,7 +113,7 @@
       "inputs": {"cfg": {"value": 5.0}, "cfg_rescale": {"value": 0.25}, "cfg_start": {"value": 0.25}, "cfg_end": {"value": 0.25}}
     },
     "n_59": {"type": "graft.core@1.1/LoadFluxModel", "inputs": {}},
-    "n_60": {"type": "graft.core@1.1/LoadKrea2Model", "inputs": {}},
+    "n_60": {"type": "graft.core@2.0/LoadKrea2Model", "inputs": {}},
     "n_61": {"type": "graft.core@1.1/LoadMiniMaxH3ImageModel", "inputs": {}},
     "n_62": {"type": "graft.core@1.1/LoadMiniMaxH3Model", "inputs": {}},
     "n_63": {"type": "graft.core@1.1/LoadQwenImage21Model", "inputs": {}},
@@ -265,7 +265,7 @@
           "inputs": {"cfg": {"value": 5.0}, "cfg_rescale": {"value": 0.25}, "cfg_start": {"value": 0.25}, "cfg_end": {"value": 0.25}}
         },
         "n_59": {"type": "graft.core@1.1/LoadFluxModel", "inputs": {}},
-        "n_60": {"type": "graft.core@1.1/LoadKrea2Model", "inputs": {}},
+        "n_60": {"type": "graft.core@2.0/LoadKrea2Model", "inputs": {}},
         "n_61": {"type": "graft.core@1.1/LoadMiniMaxH3ImageModel", "inputs": {}},
         "n_62": {"type": "graft.core@1.1/LoadMiniMaxH3Model", "inputs": {}},
         "n_63": {"type": "graft.core@1.1/LoadQwenImage21Model", "inputs": {}},

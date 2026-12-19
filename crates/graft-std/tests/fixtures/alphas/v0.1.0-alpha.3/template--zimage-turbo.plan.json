@@ -5,7 +5,7 @@
     "residency": {"value":"auto"},
     "vae": {"value":{"arch":"flux1","kind":"vae","name":"*"}}}},
   "n_base": {"type": "graft.core@1/Sampler", "inputs": {
-    "cfg": {"value":0.0},
+    "cfg": {"value":1.0},
     "cfg_2": {"value":-1.0},
     "cfg_rescale": {"value":0.0},
     "denoise": {"value":1.0},
@@ -30,7 +30,7 @@
     "height": {"value":1024},
     "preset": {"value":"1024x1024"},
     "width": {"value":1024}}},
-  "n_model": {"type": "graft.core@1/LoadZImageModel", "inputs": {
+  "n_model": {"type": "graft.core@2/LoadZImageModel", "inputs": {
     "cfg_normalization": {"value":0.0},
     "cfg_truncation": {"value":1.0},
     "file": {"value":{"arch":"zimage","kind":"diffusion_model","name":"*turbo*"}},
