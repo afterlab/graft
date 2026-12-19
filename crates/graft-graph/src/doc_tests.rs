@@ -23,7 +23,29 @@ fn newer() -> Value {
         v[format!("x_{name}")] = json!({"of": name, "n": [1, 2.5, null]});
         v
     };
-    let node = |name| more(json!({"type": "acme.demo@1.0/Blur", "inputs": {}}), name);
+    let node = |name| {
+        let inputs = json!({
+            "radius": more(json!({"value": 3}), "constant"),
+            "image": more(json!({"from": "n_b:image"}), "link"),
+            "model": {"value": more(json!({"name": "a.safetensors", "kind": "lora", "sources": [{"kind": "torrent", "hash": "h"}]}), "model")},
+        });
+        more(
+            json!({"type": "acme.demo@1.0/Blur", "inputs": inputs}),
+            name,
+        )
+    };
+    let port = |port: Value, name| {
+        let control = json!({
+            "widget": {"slider": more(json!({"log": true}), "widget")},
+            "constraints": more(json!({"min": 1.0}), "constraints"),
+        });
+        let mut port = more(port, name);
+        port.as_object_mut()
+            .unwrap()
+            .extend(control.as_object().unwrap().clone());
+        port
+    };
+    let source = |name| more(json!({"kind": "url", "url": "https://example.org/a"}), name);
     let layout = |name| {
         more(
             json!({
@@ -44,12 +66,12 @@ fn newer() -> Value {
             "nodes": {"n_a": node("node")},
             "subgraphs": {"sg_one": more(json!({
                 "title": "One", "nodes": {"n_a": node("inner_node")},
-                "inputs": [more(json!({"name": "in", "type": "Int"}), "port")],
+                "inputs": [port(json!({"name": "in", "type": "Int"}), "port")],
                 "outputs": [more(json!({"name": "out", "type": "Int"}), "output")]}), "subgraph")},
             "interface": more(json!({
-                "inputs": [more(json!({"name": "a", "type": "Int", "bind": []}), "field")],
+                "inputs": [port(json!({"name": "a", "type": "Int", "bind": []}), "field")],
                 "outputs": [more(json!({"name": "b", "from": "n_a:image"}), "field_output")]}), "interface"),
-            "banks": {"one": more(json!({"entries": ["x"]}), "bank"), "two": more(json!({"name": "two.txt"}), "bank_file")},
+            "banks": {"one": more(json!({"entries": ["x"]}), "bank"), "two": more(json!({"name": "two.txt", "sources": [source("source"), {"kind": "torrent", "hash": "h"}]}), "bank_file")},
             "layout": {"root": layout("root_layout"), "sg_one": layout("layout")}
         }),
         "document",
@@ -85,7 +107,7 @@ fn unknown_fields_survive_edits_and_undo() {
         {"op": "update_frame", "scope": "root", "id": "f_one", "frame": {"rect": [5.0, 0.0, 9.0, 9.0], "title": "G", "color": "label2"}},
         {"op": "update_note", "scope": "root", "id": "sn_one", "note": {"rect": [5.0, 0.0, 9.0, 9.0], "text": "M", "color": "label2"}},
         {"op": "set_node_layout", "scope": "root", "id": "n_a", "layout": {"pos": [5.0, 2.0]}},
-        {"op": "set_subgraph_interface", "id": "sg_one", "inputs": [{"name": "first", "type": "Int"}],
+        {"op": "set_subgraph_interface", "id": "sg_one", "inputs": [{"name": "first", "type": "Int", "widget": {"slider": {"log": true}}, "constraints": {"min": 1.0}}],
          "outputs": [{"name": "out", "type": "Float"}], "renamed_inputs": {"in": "first"}}
     ]);
     edit(ops, &mut session);
@@ -119,6 +141,66 @@ fn unknown_fields_survive_edits_and_undo() {
     wanted["layout"]["root"]["viewport"]["center"][0] = json!(1.0);
     wanted["layout"]["root"]["viewport"]["zoom"] = json!(2.0);
     assert_eq!(saved(&session.snapshot()), wanted);
+}
+
+/// A recipe field or a subgraph socket whose control only a newer Graft has gets the default control of its type; the
+/// document opens, and the control is still in it when it is saved here.
+#[test]
+fn an_unknown_widget_costs_only_the_control() {
+    let mut newer = newer();
+    let hologram = json!({"hologram": {"depth": 3}});
+    newer["interface"]["inputs"][0]["widget"] = hologram.clone();
+    newer["subgraphs"]["sg_one"]["inputs"][0]["widget"] = hologram.clone();
+    let mut doc = GraphDoc::load(&newer.to_string()).expect("opens");
+    let field = &doc.interface.inputs[0].port;
+    assert_eq!((field.name.as_str(), &field.widget), ("a", &None));
+    assert_eq!(field.constraints.min, Some(1.0));
+    assert_eq!(saved(&doc), newer);
+    // Another control chosen here replaces it.
+    doc.interface.inputs[0].port.widget = Some(WidgetHint::Number {});
+    assert_eq!(
+        saved(&doc)["interface"]["inputs"][0]["widget"],
+        json!({"number": {}})
+    );
+}
+
+/// A known control that is taken away takes what was unknown in it along.
+#[test]
+fn what_is_unknown_in_a_control_goes_with_it() {
+    let mut doc = GraphDoc::load(&newer().to_string()).expect("opens");
+    doc.interface.inputs[0].port.widget = None;
+    assert_eq!(saved(&doc)["interface"]["inputs"][0].get("widget"), None);
+}
+
+/// The fields beside a link or value stay with the input: through another value, and through another name.
+#[test]
+fn unknown_fields_of_an_input_stay_with_it() {
+    let mut doc = GraphDoc::load(&newer().to_string()).expect("opens");
+    let id = NodeId::new("n_a");
+    let node = doc.node_mut(&Scope::Root, &id).expect("the node");
+    let value = json!(9);
+    node.inputs
+        .insert(PortName::new("radius"), Input::Const { value });
+    migrate::move_inputs(&mut doc, &Scope::Root, &id, &|p| {
+        Some(match p.as_str() {
+            "radius" => PortName::new("size"),
+            _ => p.clone(),
+        })
+    });
+    let inputs = &saved(&doc)["nodes"]["n_a"]["inputs"];
+    assert_eq!(
+        inputs["size"],
+        json!({"value": 9, "x_constant": {"of": "constant", "n": [1, 2.5, null]}})
+    );
+    assert!(inputs.get("radius").is_none() && inputs["image"].get("x_link").is_some());
+}
+
+#[test]
+fn an_input_is_a_link_or_a_value() {
+    let mut doc = newer();
+    doc["nodes"]["n_a"]["inputs"]["radius"] = json!({"amount": 3});
+    let said = GraphDoc::load(&doc.to_string()).unwrap_err().to_string();
+    assert!(said.contains("input radius is neither"), "{said}");
 }
 
 /// The version is read before the rest, so a newer document says that and not which field did not parse.

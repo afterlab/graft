@@ -94,9 +94,21 @@ pub struct ModelRef {
     /// path and `sha256` the content hash over its files.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub folder: bool,
-    /// Download sources (recipes; product scope).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Download sources (recipes; product scope). One of a kind this build does not know is left out.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "known_sources"
+    )]
     pub sources: Vec<ModelSource>,
+}
+
+fn known_sources<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<ModelSource>, D::Error> {
+    let all = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(all
+        .into_iter()
+        .filter_map(|source| serde_json::from_value(source).ok())
+        .collect())
 }
 
 /// Whether a file of this kind only works with its own model family, so "any file" is no answer.

@@ -13,7 +13,7 @@ use super::SourceInput;
 use graft_graph::{GraphDoc, Input, for_each_node_mut};
 use graft_registry::{DeclaredEntry, ModelEntry, ModelQuery, ModelRegistry, sidecar};
 use graft_types::{ModelRef, ModelSource};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
 fn store_path() -> PathBuf {
@@ -166,15 +166,19 @@ pub fn stamp(doc: &mut GraphDoc, models: &ModelRegistry) -> usize {
         else {
             return;
         };
-        let mut sources = m.sources.clone();
+        let mut known = m.sources.clone();
+        let mut new: Vec<Value> = Vec::new();
         for s in sources_of(models, &m, &entry) {
-            if !sources.contains(&s) {
-                sources.push(s);
+            if !known.contains(&s)
+                && let Ok(v) = serde_json::to_value(&s)
+            {
+                new.push(v);
+                known.push(s);
             }
         }
         let sha = entry.sha256.clone().or(m.sha256.clone());
         let size = (!entry.is_folder()).then_some(entry.size).or(m.size);
-        if sources == m.sources && sha == m.sha256 && size == m.size {
+        if new.is_empty() && sha == m.sha256 && size == m.size {
             return;
         }
         let Some(o) = value.as_object_mut() else {
@@ -186,10 +190,11 @@ pub fn stamp(doc: &mut GraphDoc, models: &ModelRegistry) -> usize {
         if let Some(size) = size {
             o.insert("size".into(), Value::from(size));
         }
-        if !sources.is_empty()
-            && let Ok(v) = serde_json::to_value(&sources)
+        // Added to the sources as they are written: the document may hold some of a newer Graft.
+        if !new.is_empty()
+            && let Value::Array(sources) = o.entry("sources").or_insert(json!([]))
         {
-            o.insert("sources".into(), v);
+            sources.extend(new);
         }
         changed += 1;
     });
@@ -371,6 +376,20 @@ mod tests {
         assert_eq!(m.sha256.as_ref(), Some(&sha));
         assert_eq!(m.size, Some(a.size));
         assert_eq!(m.sources, vec![hf.clone()]);
+        // What a newer Graft wrote among the sources stays, and a source it knows better is not added again.
+        let theirs = json!([{"kind": "torrent", "hash": "h"}, {"kind": "hugging_face", "repo": "o/n", "file": "a.safetensors", "revision": "c0", "mirror": "m"}]);
+        let mut newer = doc(
+            json!({"name": a.name, "kind": a.detected.kind.as_str(), "sources": theirs, "note": 1}),
+        );
+        assert_eq!(stamp(&mut newer, &models), 1);
+        let stamped =
+            &serde_json::to_value(&newer).unwrap()["nodes"]["n"]["inputs"]["ckpt"]["value"];
+        assert_eq!(
+            (&stamped["sources"], &stamped["note"]),
+            (&theirs, &json!(1))
+        );
+        let read: ModelRef = serde_json::from_value(stamped.clone()).unwrap();
+        assert_eq!(read.sources, vec![hf.clone()]);
         // Only the LoRA row with no file chosen is left: no LoRA is installed.
         let n = needs(&d, &models);
         assert!(n.len() == 1 && is_open(&n[0].model), "{n:?}");

@@ -86,8 +86,10 @@ pub enum Bank {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sha256: Option<Sha256>,
         name: String,
+        /// [`ModelSource`]s as written, so one of a kind this build does not know stays.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        sources: Vec<ModelSource>,
+        #[schemars(with = "Vec<ModelSource>")]
+        sources: Vec<serde_json::Value>,
         #[serde(flatten)]
         extra: Extra,
     },
@@ -163,7 +165,8 @@ impl From<&str> for PluginRequirement {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+/// Read and written in `unknown.rs`, which keeps what this build does not know of an input in `extra` under `inputs`.
+#[derive(Clone, Debug, PartialEq, schemars::JsonSchema)]
 pub struct Node {
     #[serde(rename = "type")]
     pub ty: NodeTypeRef,
@@ -256,7 +259,9 @@ pub struct Subgraph {
     pub extra: Extra,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+/// Read and written in `unknown.rs`: a widget this build does not have is `None` here (the port gets the default control of
+/// its type) and stays in `extra` under `widget`, like what is unknown in a widget or the constraints.
+#[derive(Clone, Debug, PartialEq, schemars::JsonSchema)]
 pub struct InterfacePort {
     pub name: PortName,
     #[serde(rename = "type")]
