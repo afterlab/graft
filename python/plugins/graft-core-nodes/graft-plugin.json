@@ -3,7 +3,7 @@
   "name": "graft.core",
   "version": "0.1.0",
   "title": "Graft core nodes",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {},
   "environment": {

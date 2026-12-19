@@ -3,7 +3,7 @@
   "name": "graft.tts",
   "version": "0.1.0",
   "title": "Graft speech",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"
@@ -2194,5 +2194,5 @@
     }
   ],
   "manifest_hash": "b5b2d27dfaa196e9a2a46ade7d24b87fe3687f997889f617876b9ae5f5943e1e",
-  "code_hash": "9d879e989c8fb8ffc95911228ac86a71fd1aeaa231022206ab50e7b26b6ec596"
+  "code_hash": "c0cd2fee075c683909ed30e2697e452a0a07694487f9f1c5789135b71aeca851"
 }

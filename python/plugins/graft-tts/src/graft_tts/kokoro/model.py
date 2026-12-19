@@ -45,7 +45,10 @@ class KModel(torch.nn.Module):
             if name not in parts:
                 raise g.ModelLoadError(f"the Kokoro checkpoint has no '{name}' part")
             state = {(k[7:] if k.startswith("module.") else k): v for k, v in parts[name].items()}
-            result = getattr(self, name).load_state_dict(state, strict=False)
+            try:
+                result = getattr(self, name).load_state_dict(state, strict=False)
+            except RuntimeError as e:  # a tensor of another shape: a checkpoint of another size, or not Kokoro's
+                raise g.ModelLoadError(f"Kokoro '{name}' does not match: {' '.join(str(e).split())}") from None
             missing = [k for k in result.missing_keys if not _IGNORED_MISSING.match(f"{name}.{k}")]
             if missing or result.unexpected_keys:
                 raise g.ModelLoadError(f"Kokoro '{name}' does not match: {len(missing)} missing key(s) {missing[:3]}, "

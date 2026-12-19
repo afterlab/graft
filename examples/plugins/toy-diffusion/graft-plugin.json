@@ -3,7 +3,7 @@
   "name": "example.toy",
   "version": "0.1.0",
   "title": "Example toy denoiser",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {},
   "environment": {

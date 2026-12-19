@@ -4,10 +4,10 @@ manifest and the plugin's opaque classes agree. No GPU, no torch."""
 from __future__ import annotations
 
 import importlib
-import importlib.util
 import inspect
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -25,7 +25,6 @@ DETECTED_SUBTYPES = frozenset({
 VALUE_TYPES = frozenset({"Int", "Float", "String", "Bool", "Seed", "Image", "Mask", "Audio", "Video"})
 ARCH_TYPES = frozenset({"Model", "Clip", "Vae", "Conditioning", "Latent"})
 MODEL_TY = re.compile(r"(?:List<)?(?:Model|Clip|Vae|ModelFile|ModelDir)<")
-BUILTIN_PACKS = ("graft_core", "graft_control", "graft_detect", "graft_media", "graft_utils")
 STALE = "graft-plugin.json is stale: run `python -m graft build-manifest <plugin dir>`"
 
 
@@ -153,25 +152,39 @@ def _check_opaque(manifest: dict[str, Any]) -> Report:
     return Report(problems, warnings)
 
 
-def _builtin_archs() -> set[str] | None:
-    """Arch ids the installed built-in packs declare (read from their manifests); None when graft.core is not here."""
-    found: set[str] = set()
-    core = False
-    for pkg in BUILTIN_PACKS:
-        spec = importlib.util.find_spec(pkg)
-        manifest = Path(spec.origin).parents[2] / MANIFEST_FILE if spec and spec.origin else None
-        if manifest is None or not manifest.is_file():
+def _installed_manifests() -> list[dict[str, Any]]:
+    """The manifests of the Graft packs this environment can import: a pack's source folder is `<pack>/src` (or a
+    `dev` folder beside it), and its written manifest sits next to it. Nothing is listed by hand, so a pack added to
+    Graft (or installed by the user) is known as soon as it is importable."""
+    out: list[dict[str, Any]] = []
+    seen: set[Path] = set()
+    for entry in sys.path:
+        try:
+            manifest = Path(entry or ".").resolve().parent / MANIFEST_FILE
+            if manifest in seen or not manifest.is_file():
+                continue
+            seen.add(manifest)
+            out.append(json.loads(manifest.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
             continue
-        core = core or pkg == "graft_core"
-        found |= {a["id"] for a in json.loads(manifest.read_text(encoding="utf-8")).get("archs", [])}
-    return found if core else None
+    return out
+
+
+def _declared(installed: list[dict[str, Any]]) -> tuple[set[str], set[str]] | None:
+    """Arch ids and detection sub-types the installed packs declare; None when graft.core is not among them."""
+    if not any(m.get("name") == "graft.core" for m in installed):
+        return None
+    archs = {a["id"] for m in installed for a in m.get("archs", [])}
+    subtypes = {r["subtype"] for m in installed for r in m.get("model_rules", []) if r.get("subtype")}
+    return archs, subtypes
 
 
 def _check_archs(manifest: dict[str, Any]) -> Report:
     """Every architecture id the plugin names must be declared by a plugin: its own `[tool.graft] archs`, or graft.core.
     Detection sub-types may stand in for an architecture in a model input's `arch` filter."""
     own = {a["id"] for a in manifest["archs"]}
-    subtypes = DETECTED_SUBTYPES | {r["subtype"] for r in manifest.get("model_rules", []) if r.get("subtype")}
+    declared = _declared(_installed_manifests())
+    subtypes = DETECTED_SUBTYPES | {r["subtype"] for r in manifest.get("model_rules", []) if r.get("subtype")} | (declared[1] if declared else set())
     used: dict[str, str] = {}  # id -> where, the first place it appears
     for r in manifest.get("model_rules", []):
         if r.get("arch"):
@@ -188,10 +201,9 @@ def _check_archs(manifest: dict[str, Any]) -> Report:
             bound = kind["arch"].get("bound") if isinstance(kind, dict) and isinstance(kind.get("arch"), dict) else None
             if bound:
                 used.setdefault(bound, f"{n['id']} type parameter {tp['name']}")
-    builtin = _builtin_archs()
-    known = own | (builtin or set())
+    known = own | (declared[0] if declared else set())
     missing = [(a, where) for a, where in sorted(used.items()) if a not in known and a.split(".")[0] not in known]
-    certain = builtin is not None and not manifest.get("requires")
+    certain = declared is not None and not manifest.get("requires")
     lines = [f"architecture {a!r} is used by {where} but no plugin declares it: add it to [tool.graft] archs (an `archs` entry below another table's header is not read)" for a, where in missing]
     return Report(lines if certain else [], [] if certain else lines)
 

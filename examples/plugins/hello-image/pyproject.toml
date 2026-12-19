@@ -2,6 +2,7 @@
 name = "graft-example-image"
 version = "0.1.0"
 description = "Example plugin from docs/plugins.md: one image node (Vignette)."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 # The environment brings graft-sdk and graft-worker; list what the nodes import besides them.
 dependencies = ["torch>=2.9"]
@@ -9,6 +10,7 @@ dependencies = ["torch>=2.9"]
 [tool.graft]
 name = "example.image"
 title = "Example image nodes"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 modules = ["example_image.nodes"]
 # group "torch": share the environment (and the worker) of the built-in packs, so no second copy of

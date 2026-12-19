@@ -1,0 +1,14 @@
+Graft detection (graft.detect)
+
+The code of this plugin is Apache-2.0, like the rest of Graft.
+
+Its environment installs these packages, which stay under their own licences and are not part of this plugin's code:
+
+  ultralytics        AGPL-3.0 (https://github.com/ultralytics/ultralytics). It is a separate download that runs the bbox
+                     and segmentation detectors; this is why detection is its own plugin. Offering a program that uses it
+                     over a network, or distributing the two together, brings the AGPL-3.0 terms with it.
+  segment-anything   Apache-2.0 (https://github.com/facebookresearch/segment-anything)
+
+SAM 3 runs on the Apache-2.0 `Sam3Model` of the transformers package (nothing is vendored). The BiRefNet network follows the
+reference implementation (github.com/ZhengPeng7/BiRefNet) and the Swin transformer of Microsoft, both MIT; their copyright
+notices are in those projects. The weights these load carry the licences shown on the downloads that declare them.

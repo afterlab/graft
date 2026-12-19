@@ -1,0 +1,165 @@
+{
+  "manifest_version": 1,
+  "name": "graftext.compat_speech",
+  "version": "0.1.0",
+  "title": "Compatibility speech node",
+  "license": "Apache-2.0 (plugin code); a pipeline's weights carry their own licence",
+  "sdk": ">=0.1, <0.2",
+  "requires": {},
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "compat_speech",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "SplitSpeakers",
+      "version": "1.0",
+      "title": "Split speakers",
+      "category": "audio/speech",
+      "description": "Marks who speaks when in a clip. Nothing is loaded: the fixture only has the shape of a model node.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "pipeline",
+          "ty": "File<application/yaml>",
+          "constraints": {
+            "extensions": [
+              ".yaml",
+              ".yml"
+            ]
+          }
+        },
+        {
+          "name": "speakers",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "min_speakers",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "overlaps",
+          "ty": "Bool",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "label_prefix",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {},
+          "default": "Speaker "
+        },
+        {
+          "name": "starts",
+          "ty": "List<Float>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "ends",
+          "ty": "List<Float>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "turns",
+          "ty": "String"
+        },
+        {
+          "name": "turn_starts",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "turn_speakers",
+          "ty": "List<String>"
+        },
+        {
+          "name": "speaker_count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "compat_speech.nodes:split_speakers",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "pipeline"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "compat",
+        "speakers"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "audio/speech": "Speech"
+  },
+  "manifest_hash": "9c2a79342f75878dce93b5bd246c4dd7a5fdaac4957c553992cc2e188e23df92",
+  "code_hash": "7324860edaf0f5fb3fe6f3400b42d881ca9521a684a037226e306ecb25724459"
+}

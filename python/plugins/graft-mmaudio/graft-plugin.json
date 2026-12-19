@@ -3,7 +3,7 @@
   "name": "graft.mmaudio",
   "version": "0.1.0",
   "title": "Graft MMAudio",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"

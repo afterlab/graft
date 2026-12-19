@@ -2,6 +2,7 @@
 name = "graft-detect-nodes"
 version = "0.1.0"
 description = "Graft detection nodes: ultralytics bbox/segm detectors and SAM segmentation. Separate plugin to keep the AGPL-3.0 ultralytics dependency explicit."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -28,6 +29,7 @@ explicit = true
 [tool.graft]
 name = "graft.detect"
 title = "Graft detection"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 modules = ["graft_detect.nodes", "graft_detect.sam3_nodes", "graft_detect.birefnet_nodes", "graft_detect.rules"]
 # FaceDetailer (a subgraph node) calls core nodes, so this plugin needs the core pack.
@@ -35,6 +37,11 @@ requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 opaque_types = [
     { kind = "graft.detect.detections", title = "Detections", description = "Boxes, scores, labels and optional per-instance masks." },
+]
+# The architectures its header rules name (graft.model_rule in rules.py).
+archs = [
+    { id = "sam3", title = "SAM 3" },
+    { id = "birefnet", title = "BiRefNet" },
 ]
 subgraph_nodes = [{ id = "FaceDetailer", version = "1.1", file = "subgraphs/face_detailer.graft.json" }]
 

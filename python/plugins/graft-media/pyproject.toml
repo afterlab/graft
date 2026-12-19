@@ -2,6 +2,7 @@
 name = "graft-media-nodes"
 version = "0.1.0"
 description = "Graft media nodes: video and audio load, save and preview on top of a user-installed ffmpeg."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -29,6 +30,7 @@ explicit = true
 [tool.graft]
 name = "graft.media"
 title = "Graft media"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
 modules = ["graft_media.nodes", "graft_media.subtitles.nodes"]
