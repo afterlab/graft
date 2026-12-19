@@ -57,3 +57,17 @@ image, 8 steps (a DMD LoRA). Examples: `moss` (SFT,
 - The reference RoPE frame axis of the edit LoRA's references is read from its published description (unconfirmed).
 - The MOSS colour / depth control LoRA (a replaced 384-channel `video_embedder` and control latents) and the ai-toolkit edit layout are
   not supported (its `video_embedder` tensors are reported as stray keys).
+
+## Measured for 0.1.0
+
+A community fine-tune of MOSS-Image in int8, the text encoder in w4a8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
+|---|---|---|---|---|---|
+| [MOSS-Image edit a picture](../../assets/templates/moss-edit.graft) | 992x992 | 93 s (42 s)\* | 17.4 GB | – | – |
+| [MOSS-Image hires fix](../../assets/templates/moss-hires-fix.graft) | 1536x1536 | 209 s (166 s)\* | 18.4 GB | – | – |
+| [MOSS-Image image to image](../../assets/templates/moss-img2img.graft) | 992x992 | 74 s (57 s)\* | 8.3 GB | – | – |
+| [MOSS-Image text to image](../../assets/templates/moss-text-to-image.graft) | 1024x1024 | 66 s (64 s)\* | 6.9 GB | 67 s, 6.9 GB\* | 68 s, 7.7 GB, 65 dB\* |
+| [MOSS-Image text to image with a layout](../../assets/templates/moss-layout.graft) | 1024x1024 | 117 s (65 s)\* | 14.9 GB | – | – |
+| [MOSS-Image edit a picture, fixed seed](../../examples/moss-edit.graft) | 992x992 | 86 s (42 s)\* | 17.4 GB | – | – |
+| [MOSS-Image text to image, 28 steps](../../examples/moss.graft) | 1024x1024 | 39 s (36 s)\* | 6.9 GB | – | – |

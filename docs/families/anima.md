@@ -43,5 +43,18 @@ Templates: Anima text to image, Anima image to image, Anima hires fix. Examples:
 
 ## Limits
 
-No latent preview map yet (previews use the neutral fallback). LLLite control patches are a separate package. Prompt weights act on the
+No latent preview map yet (previews use the neutral fallback). The only control patch is the LLLite depth one
+(example `anima-lllite`). Prompt weights act on the
 T5 side only; Qwen3 reads the text with the markup removed.
+
+## Measured for 0.1.0
+
+The base model in bf16. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 8 GB |
+|---|---|---|---|---|
+| [Anima hires fix](../../assets/templates/anima-hires-fix.graft) | 1536x1536 | 38 s (28 s) | 6.1 GB | – |
+| [Anima image to image](../../assets/templates/anima-img2img.graft) | 1328x736 | 12 s (8.7 s) | 6.0 GB | – |
+| [Anima text to image](../../assets/templates/anima-text-to-image.graft) | 1024x1024 | 12 s (9.2 s) | 5.8 GB | 20 s, 7.0 GB, 57 dB |
+| [Anima depth ControlNet](../../examples/anima-lllite.graft) | 1024x1024 | 20 s (9.5 s) | 7.0 GB | – |
+| [Anima text to image, fixed seed](../../examples/anima.graft) | 1024x1024 | 13 s (9.2 s) | 7.1 GB | – |

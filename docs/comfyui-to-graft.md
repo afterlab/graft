@@ -25,7 +25,7 @@ the architecture.
 
 | ComfyUI | Graft | Notes |
 |---|---|---|
-| CheckpointLoaderSimple | Load Checkpoint | SDXL single files |
+| CheckpointLoaderSimple | Load Checkpoint | SDXL and SD 1.5 single files |
 | UNETLoader | Load Diffusion Model | FLUX.1 dev and schnell, bf16, fp8 or GGUF |
 | DualCLIPLoader | Load FLUX Text Encoders | CLIP-L and T5-XXL |
 | VAELoader | Load VAE | |
