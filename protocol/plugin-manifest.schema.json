@@ -351,7 +351,7 @@
       "type": "object",
       "properties": {
         "path": {
-          "description": "Relative path with `/` separators (inside the folder, or the file name of a single file).",
+          "description": "Relative path with `/` separators (inside the folder, or inside the repo for a single file).",
           "type": "string"
         },
         "sha256": {
@@ -390,7 +390,7 @@
           "type": "string"
         },
         "files": {
-          "description": "Every file, with its size and sha256 (checked after the download). For a folder the paths are\nrelative to it; a single-file model has exactly one.",
+          "description": "Every file, with its size and sha256 (checked after the download). For a folder the paths are\nrelative to it; a single-file model has exactly one, which may sit in a folder of its repo: it is\nfetched from that path and installed by its file name.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/DeclaredFile"
@@ -1930,6 +1930,13 @@
                       "type": "null"
                     }
                   ]
+                },
+                "archs": {
+                  "description": "Instead of one `arch`: the input takes files of any of these (FLUX.2 klein's encoder is\n`qwen3_4b` or `qwen3_8b`).",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 },
                 "kind": {
                   "type": "string"
