@@ -9,9 +9,7 @@ Qwen3-8B (klein 9B). Only 27 of the encoder's 36 layers are built.
 
 from __future__ import annotations
 
-from graft_core.text.recipe import chat, template
-from graft_core.text.registry import register_recipe
-from graft_core.text.spec import Recipe, TapSpec
+from graft_core.toolkit.text import chat, template, register_recipe, Recipe, TapSpec
 
 RECIPE_ID = "flux2.klein"
 MAX_LENGTH = 512

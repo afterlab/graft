@@ -8,7 +8,7 @@ import graft as g
 import torch
 import torch.nn.functional as F
 
-from graft_core.audio import ops
+from graft_core.toolkit import audio as ops
 
 RATE = 44100
 

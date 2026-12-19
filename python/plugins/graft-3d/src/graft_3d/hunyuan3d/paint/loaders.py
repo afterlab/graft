@@ -17,10 +17,9 @@ import torch.nn as nn
 
 from graft_3d.hunyuan3d.paint.config import ARCH, DINO_ARCH, VAE_ARCH, is_paint_folder, read_json, unet_config, weight_file
 from graft_3d.hunyuan3d.paint.unet import PaintNet
-from graft_core.components.attention import hf_impl
-from graft_core.family.descriptor import component, file_identity
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.attention import hf_impl
+from graft_core.toolkit.descriptors import component, file_identity
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 LOADERS = {"paint": "graft_3d.hunyuan3d.paint.unet", "vae": "graft_3d.hunyuan3d.paint.vae", "dino": "graft_3d.hunyuan3d.paint.dinov2"}
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}

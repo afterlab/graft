@@ -14,9 +14,8 @@ import graft as g
 import torch
 import torch.nn as nn
 
-from graft_core.family.descriptor import file_identity
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.descriptors import file_identity
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 from graft_restore.relayvsr.config import PROMPT, FlashConfig, WanConfig, flash_config, is_flash, is_wan, original_name, wan_config
 
 WAN_LOADER = "graft_restore.relayvsr.wan"
@@ -83,8 +82,7 @@ def wan_state(state: dict[str, Any]) -> tuple[dict[str, Any], torch.Tensor]:
 
 
 def load_wan_from(path: str | Path, cfg: WanConfig, dtype: torch.dtype, name: str = "RelayVSR") -> nn.Module:
-    from graft_core.components.quant import read_quant_state
-    from graft_core.loading.quant import load_quantized
+    from graft_core.toolkit.weights import read_quant_state, load_quantized
     from graft_restore.relayvsr.wan import RelayWan
 
     module = empty_module(lambda: RelayWan(cfg))

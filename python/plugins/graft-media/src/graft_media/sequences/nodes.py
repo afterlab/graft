@@ -8,10 +8,8 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.image import encode
-from graft_core.image.load import load_frames
-from graft_core.image.save import Written, safe_prefix
-from graft_core.image.tensors import check_side, rgb_of, to_pil, to_pil_rgba
+from graft_core.toolkit.images import png16, quantize, tiff, load_frames, check_side, rgb_of, to_pil, to_pil_rgba
+from graft_core.toolkit.saving import Written, safe_prefix
 from graft_media import common, sinks
 from graft_media import ffmpeg as ff
 from graft_media import video_io as vio
@@ -176,9 +174,9 @@ def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, 
             frame = batch[i]
             al = None if alphas is None else alphas[i]
             if format == "tiff":
-                encode.tiff(path, encode.quantize(frame, al, bits))
+                tiff(path, quantize(frame, al, bits))
             elif format == "png" and bits == 16:
-                encode.png16(path, encode.quantize(frame, al, 16))
+                png16(path, quantize(frame, al, 16))
             else:
                 img = to_pil(frame) if al is None else to_pil_rgba(frame, al)
                 if format == "png":

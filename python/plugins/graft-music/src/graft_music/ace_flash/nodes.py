@@ -15,7 +15,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family import descriptor as d
+from graft_core.toolkit import descriptors as d
 from graft_music.ace_flash import contract as C
 from graft_music.ace_flash import family as fam
 from graft_music.ace_flash import loader

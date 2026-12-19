@@ -92,7 +92,7 @@ class Block(nn.Module):
         return k, v
 
     def forward(self, x: torch.Tensor, e: torch.Tensor, stream: Stream, index: int, rope: tuple, grid: tuple[int, int]) -> torch.Tensor:
-        from graft_core.components.attention import attention
+        from graft_core.toolkit.attention import attention
 
         shift, scale, gate, c_shift, c_scale, c_gate = (self.modulation.float() + e.float()).unbind(1)  # each [1, dim]
         a = self.self_attn

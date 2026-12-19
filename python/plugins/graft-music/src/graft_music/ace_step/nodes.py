@@ -9,7 +9,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family import descriptor as d
+from graft_core.toolkit import descriptors as d
 from graft_music.ace_step import family as fam
 from graft_music.ace_step import loader, pipeline as P, text as T
 from graft_music.ace_step import vae as V
@@ -44,7 +44,7 @@ def _nbytes(path: Path) -> int:
     device="cpu",
 )
 def load_ace_step(ctx: g.Context, *, model: g.ModelFileRef, variant: str, dtype: str, residency: str = "auto") -> dict:
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     path = ctx.resolve_model(model)
     try:
@@ -76,8 +76,7 @@ def load_ace_step(ctx: g.Context, *, model: g.ModelFileRef, variant: str, dtype:
     device="cpu",
 )
 def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
-    from graft_core.loading.state_dict import read_header
-    from graft_core.sdxl.loaders import VAE_PREFIXES
+    from graft_core.toolkit.weights import read_header, VAE_PREFIXES
 
     path = ctx.resolve_model(vae)
     tensors, _ = read_header(path)
@@ -224,7 +223,7 @@ def _wave(audio: g.AudioValue | None) -> torch.Tensor | None:
     """First clip as stereo [2, S] at 48 kHz in -1..1."""
     if audio is None:
         return None
-    from graft_core.audio.dsp import resample
+    from graft_core.toolkit.audio import resample_sinc as resample
 
     w = audio.waveform
     if w.ndim == 2:
@@ -306,7 +305,7 @@ def ace_step_generate(ctx: g.Context, *, model, clip, vae, task, caption, lyrics
                       cover_strength=1.0, cover_noise=0.0, repaint_start=0.0, repaint_end=-1.0, repaint_mode="balanced",
                       repaint_strength=0.5, chunk_mask_mode="auto", guidance_mode="apg", cfg_start=0.0, cfg_end=1.0, method="ode",
                       sampler="euler", dcw="auto", noise="graft", batch=1) -> dict:
-    from graft_core.components.vae.registry import vae_for
+    from graft_core.toolkit.family import vae_for
 
     code_ids = T.parse_codes(codes)
     if codes.strip() and not code_ids:
@@ -395,7 +394,7 @@ def ace_step_generate(ctx: g.Context, *, model, clip, vae, task, caption, lyrics
     device="gpu", models=["model", "vae"],
 )
 def audio_to_codes(ctx: g.Context, *, model, vae, audio) -> dict:
-    from graft_core.components.vae.registry import vae_for
+    from graft_core.toolkit.family import vae_for
 
     wave = _wave(audio)
     m_entry, v_entry = ctx.models.materialize(model), ctx.models.materialize(vae)

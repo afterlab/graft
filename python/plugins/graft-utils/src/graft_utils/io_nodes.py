@@ -10,8 +10,8 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 
-from graft_core.image.save import SAVE_FOLDER, next_path, png_info, safe_prefix
-from graft_core.image.tensors import rgb_of, to_pil
+from graft_core.toolkit.saving import SAVE_FOLDER, next_path, png_info, safe_prefix
+from graft_core.toolkit.images import rgb_of, to_pil
 from graft_utils.common import slider
 
 FORMATS = {"jpeg": ("jpg", "image/jpeg"), "png": ("png", "image/png"), "webp": ("webp", "image/webp")}

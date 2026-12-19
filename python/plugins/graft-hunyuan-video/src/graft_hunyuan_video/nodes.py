@@ -12,10 +12,9 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.flux.descriptors import estimate_bytes, storage_dtype
-from graft_core.loading.state_dict import WeightsFormatError
-from graft_core.sampling import extensions
+from graft_core.toolkit.descriptors import component, file_identity, handle
+from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError
+from graft_core.toolkit import sampling as extensions
 
 from graft_hunyuan_video import family, rules, sr, vae  # noqa: F401  (arch id, family spec, header rules, VAE registration)
 from graft_hunyuan_video.adapter import COND_KEY, VISION_KEY
@@ -112,7 +111,7 @@ def load_hunyuan_video15_model(ctx: g.Context, *, file: g.ModelFileRef, variant:
     cache="memory",
 )
 def load_hunyuan_video15_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
-    from graft_core.text.loader import load_text_encoder
+    from graft_core.toolkit.text import load_text_encoder
 
     return {"clip": load_text_encoder(ctx, file, arch=ARCH, weight_dtype=storage, device=device, vision="off", residency=residency)}
 
@@ -136,7 +135,7 @@ def load_hunyuan_video15_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, s
     cache="memory",
 )
 def load_hunyuan_video15_glyph_encoder(ctx: g.Context, *, file: g.ModelFileRef, device: str, residency: str = "auto") -> dict:
-    from graft_core.text.loader import load_text_encoder
+    from graft_core.toolkit.text import load_text_encoder
 
     return {"glyph": load_text_encoder(ctx, file, arch=ARCH, device=device, residency=residency, expect=("byt5",))}
 
@@ -204,7 +203,7 @@ def resize_crop(frame: torch.Tensor, width: int, height: int) -> Any:
     """diffusers' `VideoProcessor.resize(resize_mode="crop")`: scale to cover `width` x `height` (Lanczos), centre crop. A PIL picture."""
     from PIL import Image
 
-    from graft_core.image.tensors import to_pil
+    from graft_core.toolkit.images import to_pil
 
     pic = to_pil(frame)
     ratio, src_ratio = width / height, pic.width / pic.height
@@ -217,7 +216,7 @@ def resize_crop(frame: torch.Tensor, width: int, height: int) -> Any:
 
 
 def _image_encoder(ctx: g.Context, file: g.ModelFileRef, residency: str) -> Any:
-    from graft_core.text.api import load_image_encoder
+    from graft_core.toolkit.text import load_image_encoder
 
     path = ctx.resolve_model(file)
     key = f"graft.hunyuan_video15.siglip:{file_identity(file, path)}"
@@ -260,9 +259,9 @@ def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningVa
 def hunyuan_video15_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                                    image_encoder: g.ModelFileRef, start_image: g.ImageValue, width: int, height: int, length: int,
                                    batch: int, residency: str = "auto") -> dict:
-    from graft_core.components.vae.registry import vae_for
-    from graft_core.image.tensors import compute_device, pil_to_tensor, rgb_of
-    from graft_core.text.api import encode_images
+    from graft_core.toolkit.family import vae_for
+    from graft_core.toolkit.images import compute_device, pil_to_tensor, rgb_of
+    from graft_core.toolkit.text import encode_images
 
     t = _check_size(width, height, length)
     frame = rgb_of(start_image, "start_image")[0]
@@ -330,7 +329,7 @@ def _video_samples(latent: g.LatentValue) -> torch.Tensor:
 )
 def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, upsampler: g.ModelFileRef, width: int, height: int,
                                     residency: str = "auto") -> dict:
-    from graft_core.image.tensors import compute_device
+    from graft_core.toolkit.images import compute_device
 
     if width % SPATIAL or height % SPATIAL:
         raise g.UserError(f"HunyuanVideo 1.5 latents need sides that are multiples of {SPATIAL}, got {width}x{height}")
@@ -371,8 +370,8 @@ def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, up
 def hunyuan_video15_super_resolution(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, latent: g.LatentValue,
                                      noise_augmentation: float, noise_seed: int, vae: g.ModelHandle | None = None,
                                      start_image: g.ImageValue | None = None) -> dict:
-    from graft_core.components.vae.registry import vae_for
-    from graft_core.image.tensors import pil_to_tensor, rgb_of
+    from graft_core.toolkit.family import vae_for
+    from graft_core.toolkit.images import pil_to_tensor, rgb_of
 
     samples = _video_samples(latent).float().cpu()
     b, _, t, h, w = samples.shape

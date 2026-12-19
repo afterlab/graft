@@ -438,7 +438,7 @@ def dry(header: dict):
     _ordered()
     from graft_core_dev.tiny.dry import DryReport, dry_load
 
-    from graft_core.loading.state_dict import strip_prefixes
+    from graft_core.toolkit.weights import strip_prefixes
     from graft_ltx.dit.network import PREFIXES, build, config_from, rename
 
     table = strip_prefixes(header, PREFIXES)

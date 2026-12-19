@@ -21,7 +21,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from graft_core.components.attention import attention as _attention
+from graft_core.toolkit.attention import attention as _attention
 
 _ATTN_ARGS = set(inspect.signature(_attention).parameters)
 

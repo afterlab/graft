@@ -23,7 +23,7 @@ from graft_worker.preview import load_matrices
 from PIL import Image
 
 from graft_core_dev.image_gate_host import SinkHost, sheet
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from graft_core_dev.tools.gate_runner import PLUGIN_ROOT as CORE_ROOT
 from graft_core_dev.tools.node_harness import NodeHost
 from graft_media_dev import gate as gm

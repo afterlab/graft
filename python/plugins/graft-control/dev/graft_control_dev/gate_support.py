@@ -2,7 +2,7 @@
 one sampler run on the core pack's pieces (sigmas, `ctx.noise`, `Guided`, `SAMPLERS`).
 
 The CT1 gate (`gate_sdxl`) deliberately drives its own UNet callable instead of the core sampler's
-extension hook (`graft_core.sampling.extensions`, contract section 8; the gates from CT3 on use the hook),
+extension hook (`graft_core.toolkit.sampling`, contract section 8; the gates from CT3 on use the hook),
 so it can capture single calls' inputs and residuals for the differential against the reference
 implementation. It drives the same pieces `graft_core.sampling.run.sample` uses: the core pack's
 `UnetAdapter` on a thin wrapper of the UNet that adds the residual kwargs `SdxlControls` computes for
@@ -26,7 +26,7 @@ from graft_worker.context import TaskContext
 from graft_control.controls import models_of
 from graft_control.loaders.controlnet import load_controlnet
 from graft_control.sdxl_control import SdxlControls
-from graft_core.loras.engine import use_model
+from graft_core.toolkit.lora import use_model
 from graft_core.sampling.guidance import Guided
 from graft_core.sampling.model_sampling import SamplingSpec
 from graft_core.sampling.models import UnetAdapter

@@ -341,5 +341,22 @@ def sort(ctx, *, order, more):
         self.assertEqual(end.outputs["text"].repr.value, "left_right left_right")
 
 
+class RunNode(unittest.TestCase):
+    """`run_node --pythonpath`: a checkout's worker, with graft_worker only on PYTHONPATH (the family checks run this way)."""
+
+    def test_a_worker_that_is_only_on_pythonpath_runs_a_node(self):
+        import subprocess
+
+        paths = os.pathsep.join(str(REPO / "python" / d / "src") for d in ("graft-sdk", "graft-worker"))
+        env = {**os.environ, "PYTHONPATH": paths, "PYTHONDONTWRITEBYTECODE": "1"}
+        with tempfile.TemporaryDirectory() as tmp:
+            chain = Path(tmp) / "chain.json"
+            chain.write_text(json.dumps([{"id": "e", "node": "Echo", "inputs": {"value": "hello"}}]), encoding="utf-8")
+            done = subprocess.run([sys.executable, "-m", "graft_worker.run_node", str(DIAG), "--chain", str(chain), "--out", str(Path(tmp) / "out"),
+                                   "--pythonpath"], env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, 0, done.stdout[-1500:] + done.stderr[-1500:])
+            self.assertIn("hello", (Path(tmp) / "out" / "e.result.json").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

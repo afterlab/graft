@@ -18,7 +18,7 @@ import graft as g
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 PROBE = "bb.patch_embed.proj.weight"
 MEAN = (0.485, 0.456, 0.406)
@@ -334,7 +334,7 @@ class BiRefNet(nn.Module):
 
 def build_birefnet(state: dict[str, torch.Tensor], name: str, *, device: torch.device, dtype: torch.dtype) -> BiRefNet:
     """The network for a BiRefNet state dict, weights assigned from `state`."""
-    from graft_core.loading.meta import LoadError, assign_weights, empty_module
+    from graft_core.toolkit.weights import LoadError, assign_weights, empty_module
 
     net = empty_module(lambda: BiRefNet(config_from(state, name)))
     try:

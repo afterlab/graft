@@ -19,14 +19,14 @@ DIT_LOADER = "graft_music.minimax_music3_dit"
 
 
 def header_shapes(path: Path) -> dict[str, tuple[int, ...]]:
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     tensors, _ = read_header(path)
     return {k: tuple(v.shape) for k, v in tensors.items()}
 
 
 def lm_config(path: Path) -> mlm.Config:
-    from graft_core.text.kinds import refuse
+    from graft_core.toolkit.text import refuse
 
     try:
         shapes = header_shapes(path)
@@ -59,7 +59,7 @@ def tokenizer(path: str) -> Tokenizer:
 
 
 def _assign(module: torch.nn.Module, state: dict[str, Any], dtype: torch.dtype, name: str) -> None:
-    from graft_core.loading.quant import load_quantized
+    from graft_core.toolkit.weights import load_quantized
 
     try:
         load_quantized(module, state, device="cpu", compute_dtype=dtype)
@@ -69,8 +69,8 @@ def _assign(module: torch.nn.Module, state: dict[str, Any], dtype: torch.dtype, 
 
 @g.model_loader(LM_LOADER)
 def load_lm(descriptor: dict[str, Any]) -> mlm.MusicLM:
-    from graft_core.components.quant import read_quant_state
-    from graft_core.family.descriptor import torch_dtype
+    from graft_core.toolkit.weights import read_quant_state
+    from graft_core.toolkit.descriptors import torch_dtype
 
     path = Path(descriptor["path"])
     cfg = lm_config(path)
@@ -83,8 +83,8 @@ def load_lm(descriptor: dict[str, Any]) -> mlm.MusicLM:
 
 @g.model_loader(DIT_LOADER)
 def load_dit(descriptor: dict[str, Any]) -> mdit.MusicDiT:
-    from graft_core.components.quant import read_quant_state
-    from graft_core.family.descriptor import torch_dtype
+    from graft_core.toolkit.weights import read_quant_state
+    from graft_core.toolkit.descriptors import torch_dtype
 
     path = Path(descriptor["path"])
     cfg = dit_config(path)

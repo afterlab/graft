@@ -68,7 +68,7 @@ def style_bias_factory(info: Any, entries: list[g.CondEntry]) -> StyleBiasExtens
 
 def register() -> bool:
     try:
-        from graft_core.sampling import extensions
+        from graft_core.toolkit import sampling as extensions
     except ImportError:
         return False
     extensions.register_extension(KEY, style_bias_factory)

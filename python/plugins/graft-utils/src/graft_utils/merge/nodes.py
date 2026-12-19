@@ -13,7 +13,7 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 
-from graft_core.image.save import next_path, safe_prefix
+from graft_core.toolkit.saving import next_path, safe_prefix
 from graft_utils.merge import ops, prediction
 
 DEFAULT_FOLDER = "merges"

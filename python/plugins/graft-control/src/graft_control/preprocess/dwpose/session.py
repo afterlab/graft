@@ -6,14 +6,14 @@ from __future__ import annotations
 
 import graft as g
 
-from graft_core.components import onnx
-from graft_core.components.onnx import OnnxModel, use_device  # noqa: F401  (the annotators' own names)
+from graft_core.toolkit import onnx
+from graft_core.toolkit.onnx import OnnxModel, use_device  # noqa: F401  (the annotators' own names)
 
 from graft_control.preprocess import common as c
 
 
 def provider_for(choice: str) -> str:
-    """The provider of a `device` choice (`graft_core.components.onnx.provider_for`)."""
+    """The provider of a `device` choice (`graft_core.toolkit.onnx.provider_for`)."""
     try:
         return onnx.provider_for(choice)
     except ValueError as err:

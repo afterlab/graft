@@ -16,7 +16,7 @@ import torch
 from graft import In, Out
 from PIL import Image
 
-from graft_core.image.tensors import broadcast_batch, check_side, mask_of, rgb_of
+from graft_core.toolkit.images import broadcast_batch, check_side, mask_of, rgb_of
 from graft_utils.common import slider
 
 MASK_IN = In("mask", "Mask", optional=True, description="Transformed with the image and returned as the mask output.")

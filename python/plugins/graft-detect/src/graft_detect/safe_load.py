@@ -1,6 +1,6 @@
 """Reading detector and SAM checkpoints.
 
-A torch checkpoint is a pickle, and Graft reads pickles weights-only (graft_core.loading.pickled). Ultralytics detector files pickle
+A torch checkpoint is a pickle, and Graft reads pickles weights-only (graft_core.toolkit.weights.load_pickled). Ultralytics detector files pickle
 whole network objects, which that mode refuses; they load through a restricted unpickler that builds tensors, plain containers and
 network layer classes (torch.nn and ultralytics.nn) and nothing else. A file that needs more is refused.
 """
@@ -16,7 +16,7 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.loading.pickled import load_pickled, refused, unreadable
+from graft_core.toolkit.weights import load_pickled, pickle_refused, pickle_unreadable
 
 LAYER_MODULES = ("torch.nn.modules.", "ultralytics.nn.modules", "ultralytics.nn.tasks")
 NOT_LAYERS = {"TorchVision"}  # builds a torchvision network by name and downloads its weights
@@ -94,6 +94,6 @@ def load_checkpoint(ref: g.ModelFileRef, path: Path) -> Any:
     try:
         return torch.load(path, map_location="cpu", weights_only=False, pickle_module=_PICKLE)
     except UnsafeCheckpoint as exc:
-        raise refused(name, exc.what) from None
+        raise pickle_refused(name, exc.what) from None
     except Exception as exc:  # noqa: BLE001 - torch raises several types for a damaged file
-        raise unreadable(name, exc) from exc
+        raise pickle_unreadable(name, exc) from exc

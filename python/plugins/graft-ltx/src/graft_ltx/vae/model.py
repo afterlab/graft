@@ -15,7 +15,7 @@ import graft as g
 import torch
 from torch import nn
 
-from graft_core.components.vae.registry import register_vae
+from graft_core.toolkit.family import register_vae
 
 from graft_ltx.common import assign, read_state
 from graft_ltx.vae import conv, diffusion, tiling
@@ -83,7 +83,7 @@ def build(shapes: dict[str, tuple[int, ...]], meta_config: dict[str, Any]) -> Lt
 
 @g.model_loader(LOADER)
 def load(descriptor: dict[str, Any]) -> LtxVideoVAE:
-    from graft_core.family.descriptor import torch_dtype
+    from graft_core.toolkit.descriptors import torch_dtype
 
     state, meta = read_state(descriptor["path"])
     stats = {k: state.pop(k) for k in STATS if k in state}

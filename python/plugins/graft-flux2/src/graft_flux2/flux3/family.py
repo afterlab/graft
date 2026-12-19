@@ -18,8 +18,8 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
-from graft_core.sampling import extensions
+from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit import sampling as extensions
 
 from graft_flux2.flux3 import text  # noqa: F401  (registers the recipe)
 from graft_flux2.flux3.adapter import TARGET
@@ -117,7 +117,7 @@ def _load(descriptor: dict) -> Any:
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit.sampling import compute_dtype
 
     from graft_flux2.flux3.adapter import Flux3Adapter
 

@@ -9,7 +9,7 @@ import graft as g
 import torch
 from torch import nn
 
-from graft_core.loading.state_dict import VAE_PREFIXES, open_state_dict, read_header
+from graft_core.toolkit.weights import VAE_PREFIXES, open_state_dict, read_header
 
 
 def read_state(path: str, prefix: str | None = None) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:

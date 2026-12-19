@@ -13,7 +13,7 @@ import graft as g
 import numpy as np
 import torch
 
-from graft_core.video.ffmpeg import find_ffmpeg
+from graft_core.toolkit.video import find_ffmpeg
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 

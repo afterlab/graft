@@ -96,7 +96,7 @@ def clear_plans() -> None:
 def local_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, h: int, w: int, windows: tuple[tuple[int, int], ...],
                     mode: str) -> torch.Tensor:
     """q `[1, Hq, h*w, D]`, k / v `[1, Hk, P*h*w, D]` (P = len(windows) planes, plane order = windows order) -> `[1, Hq, h*w, D]`."""
-    from graft_core.components.attention import attention
+    from graft_core.toolkit.attention import attention
 
     kv_heads = k.shape[1]
     p = plan(h, w, tuple(windows), mode, q.device)

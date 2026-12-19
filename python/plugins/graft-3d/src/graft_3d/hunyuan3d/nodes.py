@@ -21,8 +21,8 @@ from graft_3d.hunyuan3d.vae import decode_volume
 from graft_3d.hunyuan3d.values import COND_KIND, LATENT_KIND, Hunyuan3DCond, Hunyuan3DLatent
 from graft_3d.mesh.mesh import Mesh
 from graft_3d.mesh.nodes import MESH
-from graft_core.family.descriptor import handle
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.descriptors import handle
+from graft_core.toolkit.images import mask_of, rgb_of
 
 MODEL = f"Model<{loaders.ARCH}>"
 VAE = f"Model<{loaders.VAE_ARCH}>"

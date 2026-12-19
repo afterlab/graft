@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from graft_core.loading.state_dict import read_header, strip_prefixes
-from graft_core.loras import targets as t
+from graft_core.toolkit.weights import read_header, strip_prefixes
+from graft_core.toolkit import lora as t
 
 
 def model_index(arch: str, base: Path) -> t.ComponentIndex:

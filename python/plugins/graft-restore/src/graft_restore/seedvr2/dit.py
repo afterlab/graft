@@ -191,7 +191,7 @@ class Attention(nn.Module):
         return self.norm_q.pick(branch)(q), self.norm_k.pick(branch)(k), v
 
     def forward(self, vid: torch.Tensor, txt: torch.Tensor, plan: WindowPlan, rope: dict) -> tuple[torch.Tensor, torch.Tensor]:
-        from graft_core.components.attention import attention
+        from graft_core.toolkit.attention import attention
 
         vq, vk, vv = self._qkv(vid, "vid")
         tq, tk, tv = self._qkv(txt, "txt")
@@ -293,7 +293,7 @@ class NaDiT(nn.Module):
     def forward(self, vid: torch.Tensor, txt: torch.Tensor, timestep: float) -> torch.Tensor:
         """`vid` `[T, H, W, C_in]` (noise, condition latent and mask, channels-last), `txt` `[L, txt_in_dim]`; returns the
         prediction `[T, H, W, C_out]`."""
-        from graft_core.patches import run_blocks
+        from graft_core.toolkit.sampling import run_blocks
 
         cfg, dtype = self.cfg, self.compute_dtype
         T, H, W, C = vid.shape

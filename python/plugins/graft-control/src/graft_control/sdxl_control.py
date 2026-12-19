@@ -28,7 +28,7 @@ import torch
 from graft_control import hint as hints
 from graft_control.control_base import ControlsBase, expand_rows
 from graft_control.controls import UNION_FAMILIES, Control
-from graft_core.sampling.models import size_ids
+from graft_core.toolkit.sampling import size_ids
 
 DOWN = "down_block_additional_residuals"
 MID = "mid_block_additional_residual"

@@ -28,7 +28,7 @@ from graft_3d.trellis2.sampler import sample
 from graft_3d.trellis2.sc_vae import shape_fields
 from graft_3d.trellis2.sparse import Sparse
 from graft_3d.trellis2.values import COND_KIND, LATENT_KIND, Trellis2Cond, Trellis2Latent, draw
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.images import mask_of, rgb_of
 
 MODEL = "Model<trellis2>"
 ENCODER = "Model<dinov3>"

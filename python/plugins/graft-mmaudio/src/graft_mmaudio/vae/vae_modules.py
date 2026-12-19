@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 from graft_mmaudio.vae.edm2_utils import (MPConv1D, mp_silu, mp_sum, normalize)
 

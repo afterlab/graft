@@ -22,7 +22,7 @@ import torch
 from graft_control_dev.gate_ct3_support import Hosts, img, labelled_sheet, short
 from graft_control_dev.gate_ct4_support import CallTimer, others_vram_gib, ram, reset_peak, synthetic_union
 from graft_core_dev.image_gate_host import SinkHost
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from graft_core.loading.memory import release_pinned_memory
 
 SEED = 20261212
@@ -40,7 +40,7 @@ class Gate:
         self.h = Hosts(self.out)
         self.c, self.p, self.say = self.h.core, self.h.control, self.h.say
         self.timer = CallTimer()
-        self.say("sampler hook: graft_core.sampling.extensions")
+        self.say("sampler hook: graft_core.toolkit.sampling")
         self.say(f"VRAM used by other processes at start: {others_vram_gib():.2f} GiB; steps {a.steps}, {a.size}x{a.size}, seed {SEED}")
         self.results: dict[str, torch.Tensor] = {}
         self.latents: dict[str, str] = {}

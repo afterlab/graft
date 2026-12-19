@@ -1,6 +1,6 @@
 """LoRA targets of the FLUX.2 transformer (`FamilySpec.lora`): every live module under its diffusers name, plus the
 reference (BFL / ComfyUI / kohya) names traced row by row through diffusers' FLUX.2 converter, as the FLUX.1 index does
-(`graft_core.loras.targets`): each tensor of the base file's key list is replaced by a column of row codes, the converter
+(`graft_core.toolkit.lora`): each tensor of the base file's key list is replaced by a column of row codes, the converter
 runs on those, and each converted tensor's codes say which source rows it holds. So a fused `img_attn.qkv` adapter lands
 on `to_q` / `to_k` / `to_v`, `linear1` on the fused QKV + MLP projection and `final_layer.adaLN_modulation.1` on
 `norm_out.linear` with scale and shift swapped, with nothing written by hand. Files: diffusers / ai-toolkit names
@@ -17,8 +17,8 @@ from typing import Any
 import numpy as np
 import torch
 
-from graft_core.loading.state_dict import read_header, strip_prefixes
-from graft_core.loras import targets as t
+from graft_core.toolkit.weights import read_header, strip_prefixes
+from graft_core.toolkit import lora as t
 
 _CODE = 1 << 20  # row codes: key index * _CODE + row (exact in float64)
 

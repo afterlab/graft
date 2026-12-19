@@ -67,7 +67,8 @@ def main() -> int:
             problems.append(f"{name}: {err:.2e}")
 
     from graft_music_dev.families import ace_flash as H
-    from graft_core.components.quant import QuantSpec, compressed
+    from graft_core.components.quant import compressed
+    from graft_core.toolkit.weights import compressed_tensors_state
     from graft_music.ace_flash import contract as C, lm as L, loader, timeline as TL
 
     work = Path(tempfile.mkdtemp(prefix="ace-flash-oracle-"))
@@ -127,12 +128,10 @@ def main() -> int:
         zpp = helpers["pack_to_int32"](zp, bits, packed_dim=0)
         cmp(f"int{bits} zero points (packed rows)", compressed.unpack_int32(zpp, bits, 48, 0), zp, 0)
         scale = torch.rand(48, 3) * 0.1
-        spec = QuantSpec("ct_pack_int", group_size=32, bits=bits)
-        comps = {"weight_packed": packed, "weight_scale": scale.to(torch.bfloat16), "weight_shape": torch.tensor([48, 96])}
+        comps = {"x.weight_packed": packed, "x.weight_scale": scale.to(torch.bfloat16), "x.weight_shape": torch.tensor([48, 96])}
         if bits == 4:
-            comps["weight_zero_point"] = zpp
-        w = compressed.PackedIntWeight(spec, (48, 96), comps)
-        w.configure({"num_bits": bits, "group_size": 32})
+            comps["x.weight_zero_point"] = zpp
+        w = compressed_tensors_state(comps, {"format": "pack-quantized", "num_bits": bits, "group_size": 32})["x.weight"]
         s = scale.to(torch.bfloat16).float().repeat_interleave(32, 1)
         want = (vals.float() - (zp.float().repeat_interleave(32, 1) if bits == 4 else 0)) * s
         cmp(f"int{bits} dense", w.dense(torch.float32), want, 1e-6)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 from PIL import Image, ImageDraw
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 
 PALETTE = [(255, 64, 64), (64, 200, 255), (255, 210, 64), (120, 255, 120), (230, 120, 255), (255, 150, 60)]
 

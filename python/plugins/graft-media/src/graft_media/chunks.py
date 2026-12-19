@@ -56,7 +56,7 @@ def outputs_dir(ctx: g.Context) -> Path:
 
 
 def job_dir(output_dir: str | Path, job: str) -> Path:
-    from graft_core.image.save import safe_prefix  # the prefix rules of the save nodes (sub-folders, plain names)
+    from graft_core.toolkit.saving import safe_prefix  # the prefix rules of the save nodes (sub-folders, plain names)
 
     sub, stem = safe_prefix(job, "long_video")
     base = Path(output_dir)

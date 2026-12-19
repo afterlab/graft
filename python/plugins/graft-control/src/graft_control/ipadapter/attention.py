@@ -21,7 +21,7 @@ identity attention of the same query (per row, sums over the sequence),
 
 On a layer where such an adapter is live the processor computes the text attention itself (the same projections and
 `attention()` call as the layer's processor), adds the plain adapters and the identity terms, then applies `to_out`.
-Every attention here goes through `graft_core.components.attention.attention` (seam SM17).
+Every attention here goes through `graft_core.toolkit.attention.attention` (seam SM17).
 
 Layers are matched in the reference releases' order: the UNet's attention processors in registration order, and
 the file's layer numbers in ascending order (one per cross-attention layer). `IpRun` holds the per-run state:
@@ -46,8 +46,8 @@ from graft_control.control_base import ident
 from graft_control.ipadapter.records import ORTHO_V2, IpAdapter, adapters_of
 from graft_control.ipadapter.weights import Block, blocks_of, layer_weights
 from graft_control.window import Window
-from graft_core.components.attention import attention
-from graft_core.sampling.model_sampling import ModelSampling
+from graft_core.toolkit.attention import attention
+from graft_core.toolkit.sampling import ModelSampling
 
 CROSS = "attn2.processor"
 ID_TOKENS = 5  # PuLID's ortho_v2 weighs the projection by the query's attention share on the first identity tokens

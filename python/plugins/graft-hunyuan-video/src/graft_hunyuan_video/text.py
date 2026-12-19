@@ -20,9 +20,7 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.text.recipe import template
-from graft_core.text.registry import register_recipe
-from graft_core.text.spec import Recipe, TapSpec
+from graft_core.toolkit.text import template, register_recipe, Recipe, TapSpec
 
 from graft_hunyuan_video.config import CROP_TOKENS, GLYPH_TOKENS, MAX_TOKENS, SYSTEM_MESSAGE, glyph_text
 
@@ -41,7 +39,7 @@ GLYPH_RECIPE = register_recipe(Recipe(id=GLYPH_RECIPE_ID, version=1, render=temp
 def encode_prompt(ctx: g.Context, clip: g.ModelHandle, text: str, glyph: g.ModelHandle | None = None) -> g.ConditioningValue:
     """One prompt -> Conditioning<hunyuan_video15> with one entry: `cross_attn` [1, L, 3584] (valid tokens only) and,
     when the prompt quotes text and a glyph encoder is given, `extras["glyph"]` [1, Lg, 1472]."""
-    from graft_core.text.api import encode_with
+    from graft_core.toolkit.text import encode_with
 
     from graft_hunyuan_video.config import ARCH
 

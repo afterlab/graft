@@ -18,7 +18,7 @@ import torch.nn.functional as F
 from einops import rearrange
 from torch import nn
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 DEFAULT_FREQS_PER_BANDS = (
     (2,) * 24 + (4,) * 12 + (12,) * 8 + (24,) * 8 + (48,) * 8 + (128, 129)

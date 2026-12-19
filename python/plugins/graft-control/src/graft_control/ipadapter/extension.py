@@ -150,7 +150,7 @@ def register_ip_adapter() -> bool:
     """Register the factory on the core sampler's hook; False when the core pack has no hook."""
     global REGISTERED
     try:
-        from graft_core.sampling import extensions
+        from graft_core.toolkit import sampling as extensions
     except ImportError:
         return False
     extensions.register_extension(KEY, ip_adapter_factory)

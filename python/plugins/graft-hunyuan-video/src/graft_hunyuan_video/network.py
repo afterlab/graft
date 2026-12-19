@@ -3,8 +3,8 @@ the Qwen2.5-VL text, a byT5 glyph projection and a SigLIP image projection, join
 video tokens only.
 
 The forward is diffusers' `HunyuanVideo15Transformer3DModel` (`transformer_hunyuan_video15.py`, Apache-2.0) rewritten
-for Graft's call sites (seam SM17: every attention goes through `graft_core.components.attention`, the block loop
-through `graft_core.patches.run_blocks`). The modules keep the checkpoint's own names (the Comfy-Org split files and
+for Graft's call sites (seam SM17: every attention goes through `graft_core.toolkit.attention`, the block loop
+through `graft_core.toolkit.sampling.run_blocks`). The modules keep the checkpoint's own names (the Comfy-Org split files and
 the release: `double_blocks.N.img_attn_qkv`, `txt_in.individual_token_refiner`, `byt5_in`, `vision_in.proj`,
 `final_layer`), so files load without renaming; the original release's split `img_attn_q/k/v` weights are fused on
 load (plain float weights only). Name map and the scale / shift order of `final_layer.adaLN_modulation` (shift
@@ -28,8 +28,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from graft_core.components.attention import attention
-from graft_core.patches import PatchContext, point, run_blocks
+from graft_core.toolkit.attention import attention
+from graft_core.toolkit.sampling import PatchContext, point, run_blocks
 
 from graft_hunyuan_video.config import PREFIXES
 
@@ -444,7 +444,7 @@ def inspect(path: str | Path) -> HV15FileInfo:
     """Header-only facts; refuses anything that is not a HunyuanVideo 1.5 DiT."""
     from collections import Counter
 
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     from graft_hunyuan_video.config import variant_of
 
@@ -484,7 +484,7 @@ def fuse_split(state: dict[str, Any]) -> dict[str, Any]:
 
 
 def build(cfg: HV15Config) -> HunyuanVideo15DiT:
-    from graft_core.loading.meta import empty_module
+    from graft_core.toolkit.weights import empty_module
 
     return empty_module(lambda: HunyuanVideo15DiT(cfg))
 
@@ -493,8 +493,7 @@ def load_network(path: str | Path, *, device: str | torch.device = "cpu", comput
                  storage: torch.dtype | None = None):
     """Build the DiT on meta from the file's shapes and assign its weights in their storage format (scaled fp8, int8,
     GGUF ... through `components.quant`). Returns `(model, info, report)`."""
-    from graft_core.components.quant import read_quant_state
-    from graft_core.loading.quant import load_quantized
+    from graft_core.toolkit.weights import read_quant_state, load_quantized
 
     info = inspect(path)
     state, _ = strip(read_quant_state(path))

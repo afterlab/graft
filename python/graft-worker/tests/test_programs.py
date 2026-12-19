@@ -117,7 +117,7 @@ class SilentProgram(unittest.TestCase):
     def test_ltx_picture_compression(self):
         from graft_ltx import nodes as ltx
 
-        with mock.patch.object(ltx, "find_ffmpeg", lambda: self.exe), mock.patch.object(media, "encoders", lambda: frozenset({"libx264"})):
+        with mock.patch.object(ltx, "find_ffmpeg", lambda: self.exe), mock.patch.object(ltx, "_encoders", lambda exe: frozenset({"libx264"})):
             self.cancelled_soon(lambda ctx: ltx._crf(torch.zeros(3, 64, 64), 18, ctx))
 
 
@@ -146,13 +146,13 @@ class PictureGuides(unittest.TestCase):
             self.crf(self.picture, 18, Ctx())
 
     def test_no_libx264(self):
-        with mock.patch.object(self.nodes, "find_ffmpeg", lambda: "ffmpeg"), mock.patch.object(media, "encoders", lambda: frozenset({"mpeg4"})):
+        with mock.patch.object(self.nodes, "find_ffmpeg", lambda: "ffmpeg"), mock.patch.object(self.nodes, "_encoders", lambda exe: frozenset({"mpeg4"})):
             with self.assertRaisesRegex(g.UserError, "no libx264.*set crf to 0"):
                 self.crf(self.picture, 18, Ctx())
 
     @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
     def test_a_picture_is_compressed(self):
-        if "libx264" not in media.encoders():
+        if "libx264" not in self.nodes._encoders(self.nodes.find_ffmpeg()):
             self.skipTest("this ffmpeg has no libx264")
         out = self.crf(self.picture, 18, Ctx())
         self.assertEqual(out.shape, self.picture.shape)

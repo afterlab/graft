@@ -33,8 +33,7 @@ from torch import nn
 
 from graft_control.ipadapter.projection import build, config_from_shapes
 from graft_control.loaders.controlnet import file_hash, manager_key
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 PROJ_LOADER = "graft_control.ip_adapter_proj"
 LAYERS_LOADER = "graft_control.ip_adapter_layers"

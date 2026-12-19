@@ -5,14 +5,14 @@ from __future__ import annotations
 import torch
 
 try:  # the plugin worker puts graft_core on the path
-    from graft_core.audio import dsp
+    from graft_core.toolkit import audio as dsp
 except ImportError:  # pragma: no cover - standalone checks without the core package
     dsp = None
 
 
 def resample(x: torch.Tensor, orig: int, new: int) -> torch.Tensor:
     """Band-limited resampling of [..., S]."""
-    return x if orig == new else dsp.resample(x, orig, new)
+    return x if orig == new else dsp.resample_sinc(x, orig, new)
 
 
 def mel_filters(sr: int, n_fft: int, n_mels: int, fmin: float, fmax: float) -> torch.Tensor:

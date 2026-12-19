@@ -5,7 +5,7 @@ original (reference) tensor names mapped onto it, GGUF / fp8 / bf16 weights kept
 The text connectors (`video_embeddings_connector`, `audio_embeddings_connector`: 8 gated-attention blocks with 128 learnt
 registers and 1-D split RoPE, diffusers' `LTX2ConnectorTransformer1d`) live in the DiT file and ride on the network as
 `video_connector` / `audio_connector`. Every attention (self, prompt cross, audio-to-video, video-to-audio, connectors) runs
-through `graft_core.components.attention.attention` with the per-head gates and split RoPE of the reference; a block listed
+through `graft_core.toolkit.attention.attention` with the per-head gates and split RoPE of the reference; a block listed
 in `stg_blocks` returns its self-attention values unattended (spatio-temporal guidance, the reference's perturbed pass).
 
 Sizes come from the tensors (widths, heads from the q-norm width over the release head widths 128 / 64, block count, connector
@@ -26,9 +26,8 @@ from typing import Any
 import torch
 from torch import nn
 
-from graft_core.components.attention import attention
-from graft_core.loading.quant import QuantReport, load_quantized
-from graft_core.loading.state_dict import open_state_dict, read_header, strip_prefixes
+from graft_core.toolkit.attention import attention
+from graft_core.toolkit.weights import QuantReport, load_quantized, open_state_dict, read_header, strip_prefixes
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.")
 MARKER = "audio_patchify_proj.weight"  # only the LTX-2.x audio-video DiT has it
@@ -243,7 +242,7 @@ def build(config: dict[str, Any], connector: dict[str, Any]) -> nn.Module:
     from diffusers import LTX2VideoTransformer3DModel
     from diffusers.models.condition_embedders.condition_embedder_ltx2 import LTX2ConnectorTransformer1d
 
-    from graft_core.loading.meta import empty_module
+    from graft_core.toolkit.weights import empty_module
 
     def make() -> nn.Module:
         net = LTX2VideoTransformer3DModel(**config)

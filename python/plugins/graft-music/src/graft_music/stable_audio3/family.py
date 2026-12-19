@@ -10,9 +10,8 @@ from typing import Any
 
 import graft as g
 
-from graft_core.components.vae.registry import register_vae
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
-from graft_core.loras import targets as t
+from graft_core.toolkit.family import register_vae, FamilySpec, LatentLayout, SamplingDefaults, register_family
+from graft_core.toolkit import lora as t
 from graft_music.stable_audio3 import dit, vae
 
 ARCH = vae.ARCH
@@ -42,8 +41,7 @@ def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
 
 
 def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
-    from graft_core.loading.meta import empty_module
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import empty_module, read_header
 
     header, _ = read_header(base)
     shapes = {k: tuple(v.shape) for k, v in header.items()}

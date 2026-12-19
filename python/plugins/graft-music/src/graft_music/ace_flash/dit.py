@@ -19,7 +19,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 from graft_music.ace_flash import contract as C
 from graft_music.ace_flash.timeline import LATENT_DIM, WINDOW_FRAMES

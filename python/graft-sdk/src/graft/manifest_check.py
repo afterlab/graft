@@ -3,11 +3,14 @@ manifest and the plugin's opaque classes agree. No GPU, no torch."""
 
 from __future__ import annotations
 
+import ast
 import importlib
+import importlib.util
 import inspect
 import json
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -268,6 +271,60 @@ def _check_prefixes(manifest: dict[str, Any], plugin_dir: Path, installed: list[
     return out + [line("opaque kind", k) for k in sorted(kinds) if not own(k)]
 
 
+TOOLKIT = "graft_core.toolkit"
+NOT_PUBLIC = ("graft_worker", "graft_core")
+
+
+def _is_public_import(module: str) -> bool:
+    """`module` may be imported by a plugin: `graft`, the SDK's other modules, the toolkit, or anything outside Graft's own packages."""
+    return module == TOOLKIT or module.startswith(TOOLKIT + ".") or module.partition(".")[0] not in NOT_PUBLIC
+
+
+def _imports_of(tree: ast.AST) -> Iterator[tuple[int, str]]:
+    """Every module a source imports, with its line: `import a.b`, `from a.b import c` (`a.b.c` when c may be a module of a.b, which only
+    matters for `from graft_core import toolkit`) and `importlib.import_module("a.b")` with a literal name."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            if node.module == "graft_core" and all(a.name == "toolkit" for a in node.names):
+                yield node.lineno, TOOLKIT
+            else:
+                yield node.lineno, node.module
+        elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+            fn = node.func
+            if (fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")) in ("import_module", "__import__"):
+                yield node.lineno, node.args[0].value
+
+
+def _check_imports(manifest: dict[str, Any]) -> list[str]:
+    """A plugin's code imports Graft only through `graft` and `graft_core.toolkit`: `graft_worker`, and `graft_core` outside the
+    toolkit, may change in any release. The core pack itself is `graft_core`, so it may import its own modules. Looks at the
+    source files of every package that holds a node, tests and development code beside them not included."""
+    packages = _packages(manifest)
+    out: list[str] = []
+    for package in sorted(packages):
+        spec = importlib.util.find_spec(package)
+        if spec is None:
+            continue
+        roots = [Path(p) for p in spec.submodule_search_locations or []] or ([Path(spec.origin)] if spec.origin else [])
+        for root in roots:
+            for path in sorted([root] if root.is_file() else root.rglob("*.py")):
+                try:
+                    tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+                except (OSError, SyntaxError, UnicodeDecodeError):
+                    continue  # importing the package reports a syntax error
+                where = path.relative_to(root.parent) if path != root else path.name
+                for line, module in _imports_of(tree):
+                    top = module.partition(".")[0]
+                    if top in packages or _is_public_import(module):
+                        continue
+                    out.append(f"{where.as_posix()}:{line} imports {module}: a plugin imports only 'graft' and 'graft_core.toolkit' "
+                               "(graft_worker, and graft_core outside the toolkit, may change in any release)")
+    return out
+
+
 def _model_kinds(manifest: dict[str, Any]) -> set[str]:
     """Every model file kind a manifest names: in its rules, its models and its ports."""
     kinds = {r["kind"] for table in ("model_rules", "models") for r in manifest.get(table, []) if r.get("kind")}
@@ -285,6 +342,7 @@ def check(plugin_dir: Path) -> Report:
     for node in current["nodes"]:
         problems += _check_node(node) + _check_entry(node)
     problems += _check_names(current, plugin_dir)
+    problems += _check_imports(current)
     opaque = _check_opaque(current)
     problems += opaque.problems
     archs = _check_archs(current)

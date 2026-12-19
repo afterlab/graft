@@ -11,8 +11,7 @@ from typing import Any
 
 import graft as g
 
-from graft_core.components.vae.registry import register_vae
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
+from graft_core.toolkit.family import register_vae, FamilySpec, LatentLayout, SamplingDefaults, register_family
 from graft_music.yue2 import vae
 
 ARCH = "yue2"

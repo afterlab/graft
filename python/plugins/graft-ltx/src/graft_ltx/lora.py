@@ -10,8 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from graft_core.loras import side_inputs
-from graft_core.loras import targets as t
+from graft_core.toolkit.lora import register_lora_inputs, side_inputs
+from graft_core.toolkit import lora as t
 
 
 def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
@@ -23,7 +23,7 @@ def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
 
 def model_index(base: Path) -> t.ComponentIndex:
     def make() -> t.ComponentIndex:
-        from graft_core.loading.state_dict import read_header, strip_prefixes
+        from graft_core.toolkit.weights import read_header, strip_prefixes
 
         from graft_ltx.dit.network import PREFIXES, rename
 
@@ -57,8 +57,8 @@ def _ic_reader(metadata: Any, keys: Any) -> dict[str, Any] | None:
 
 def reference_scale(descriptor: Any) -> int | None:
     """How much smaller than the clip the model's last IC-LoRA wants its control video (None: no LoRA records it)."""
-    scales = [int(s["reference_downscale_factor"]) for s in side_inputs.side_inputs(descriptor or {}) if s.get("reference_downscale_factor")]
+    scales = [int(s["reference_downscale_factor"]) for s in side_inputs(descriptor or {}) if s.get("reference_downscale_factor")]
     return scales[-1] if scales else None
 
 
-side_inputs.register_lora_inputs("ltx2", _ic_reader)
+register_lora_inputs("ltx2", _ic_reader)

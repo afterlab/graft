@@ -18,8 +18,7 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.patches import PatchContext
-from graft_core.sampling.models import expand_batch
+from graft_core.toolkit.sampling import PatchContext, expand_batch
 
 from graft_hunyuan_video import sr
 

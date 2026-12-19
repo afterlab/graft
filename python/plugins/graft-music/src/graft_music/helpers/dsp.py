@@ -15,7 +15,7 @@ import math
 import torch
 import torch.nn.functional as F
 
-from graft_core.audio import dsp
+from graft_core.toolkit import audio as dsp
 
 RATE = 22050
 HOP = RATE // 100  # 100 envelope frames per second (220.5 -> 220)
@@ -24,7 +24,7 @@ FPS = RATE / HOP
 
 def _mono(x: torch.Tensor, rate: int) -> torch.Tensor:
     m = x.float().mean(dim=0) if x.ndim == 2 else x.float()
-    return dsp.resample(m, rate, RATE) if rate != RATE else m
+    return dsp.resample_sinc(m, rate, RATE) if rate != RATE else m
 
 
 def onset_envelope(x: torch.Tensor, rate: int) -> torch.Tensor:

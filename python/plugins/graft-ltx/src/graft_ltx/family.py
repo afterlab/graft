@@ -14,7 +14,7 @@ from typing import Any
 
 import graft as g
 
-from graft_core.family.registry import FamilySpec, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit.family import FamilySpec, SamplingDefaults, TextSlot, register_family
 
 from graft_ltx.vae.layout import ARCH, AUDIO, AUDIO_RATE, AV, FRAMES_RULE, SAMPLE_RATE, VIDEO
 from graft_ltx.vae.model import VAE_ID
@@ -56,7 +56,7 @@ def _load(descriptor: dict) -> Any:
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit.sampling import compute_dtype
 
     from graft_ltx.dit.adapter import LtxAdapter
 

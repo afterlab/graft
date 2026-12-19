@@ -15,7 +15,7 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.loading.state_files import read_state_dict
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.face import parsing
 from graft_control.ipadapter import identity as idw
 from graft_control.ipadapter.records import PULID_FLUX, PULID_SDXL

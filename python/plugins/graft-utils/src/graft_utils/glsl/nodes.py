@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from graft import In, Out
 
-from graft_core.image.tensors import MAX_SIDE, check_side, rgb_of
+from graft_core.toolkit.images import MAX_SIDE, check_side, rgb_of
 from graft_utils.glsl import looks, render
 
 g.category_label("video/effects", "Effects")

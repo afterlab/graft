@@ -18,7 +18,7 @@ import torch.nn.functional as F
 from graft_control import hint as hints
 from graft_control.controls import Control, controls_of
 from graft_control.window import Window
-from graft_core.sampling.model_sampling import ModelSampling
+from graft_core.toolkit.sampling import ModelSampling
 
 Group = list[tuple[int, Control]]  # (row index of the entry in the call, its control)
 

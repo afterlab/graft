@@ -26,7 +26,7 @@ from graft_control.loaders.flux_controlnet import (
     flux_controlnet_descriptor,
     load_flux_controlnet,
 )
-from graft_core.loading.state_dict import read_header
+from graft_core.toolkit.weights import read_header
 
 
 def describe_controlnet(path: str | Path, *, sha256: str | None = None, dtype: str = "auto", name: str | None = None) -> dict[str, Any]:

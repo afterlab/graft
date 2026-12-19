@@ -17,7 +17,7 @@ from graft_3d.mesh.render import render, turntable
 from graft_3d.mesh.simplify import simplify
 from graft_3d.mesh.voxels import KIND as VOXELS_KIND
 from graft_3d.mesh.voxels import voxel_mesh
-from graft_core.image.save import SAVE_FOLDER, next_path, safe_prefix
+from graft_core.toolkit.saving import SAVE_FOLDER, next_path, safe_prefix
 
 MESH = f"Opaque<{KIND}>"
 VOXELS = f"Opaque<{VOXELS_KIND}>"

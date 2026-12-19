@@ -18,10 +18,9 @@ import torch.nn as nn
 from graft_3d.hunyuan3d.config import DINO_PREFIX, PARTS, Conventions, DiTConfig, VAEConfig, dino_config, dit_config, vae_config
 from graft_3d.hunyuan3d.dit import ShapeDiT
 from graft_3d.hunyuan3d.vae import ShapeVAE
-from graft_core.components.attention import hf_impl
-from graft_core.family.descriptor import component, file_identity
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.attention import hf_impl
+from graft_core.toolkit.descriptors import component, file_identity
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 ARCH = "hunyuan3d"
 VAE_ARCH = "hunyuan3d_vae"

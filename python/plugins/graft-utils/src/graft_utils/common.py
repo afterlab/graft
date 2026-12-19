@@ -12,7 +12,7 @@ import graft as g
 import torch
 from PIL import Image
 
-from graft_core.image.tensors import pil_to_tensor, rgb_of, to_pil
+from graft_core.toolkit.images import pil_to_tensor, rgb_of, to_pil
 
 
 def slider() -> dict:

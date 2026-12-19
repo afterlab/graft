@@ -9,7 +9,7 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 
-from graft_core.audio import ops
+from graft_core.toolkit import audio as ops
 from graft_media import audio_io, audio_tensor, typed_io
 from graft_media import audio_latent as lat
 from graft_media import ffmpeg as ff
@@ -469,7 +469,7 @@ def audio_latent_mask(ctx: g.Context, *, latent, start, end, custom_rate) -> dic
     outputs=[Out("latent", "Latent<A>")], device="gpu", models=["vae"],
 )
 def vae_encode_audio(ctx: g.Context, *, vae, audio) -> dict:
-    from graft_core.components.vae.registry import vae_for
+    from graft_core.toolkit.family import vae_for
 
     x, rate = _read(ctx, audio)
     want = int(vae.descriptor.get("sample_rate") or 0)
@@ -494,7 +494,7 @@ def vae_encode_audio(ctx: g.Context, *, vae, audio) -> dict:
     outputs=[Out("audio", AUDIO)], device="gpu", models=["vae"],
 )
 def vae_decode_audio(ctx: g.Context, *, vae, latent) -> dict:
-    from graft_core.components.vae.registry import vae_for
+    from graft_core.toolkit.family import vae_for
 
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):

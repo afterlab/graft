@@ -16,7 +16,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
-from graft_core.loading.state_files import read_state_dict
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.preprocess import common as c
 from graft_control.preprocess.edge_nets import MobileV2MLSDLarge
 

@@ -16,7 +16,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family import descriptor as d
+from graft_core.toolkit import descriptors as d
 from graft_music.yue2 import family, loader, protocol, sampling
 from graft_music.yue2 import vae as yvae
 from graft_music.yue2.nar import synthesize as solve
@@ -100,7 +100,7 @@ def _prefix(tok, plan: YuE2Plan) -> list[int]:
     device="cpu",
 )
 def load_yue2(ctx: g.Context, *, model: g.ModelDirRef, vae: g.ModelFileRef, dtype: str = "auto", residency: str = "auto") -> dict:
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     folder = Path(model.path)
     cfg, params = loader.check_folder(folder)

@@ -12,7 +12,7 @@ import graft as g
 import numpy as np
 import torch
 
-from graft_core.loading.state_files import read_state_dict
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.preprocess.edge_nets import PiDiNet
 
 TAG = "pidinet"

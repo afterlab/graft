@@ -29,7 +29,7 @@ import torch
 import torch.nn as nn
 
 from graft_3d.hunyuan3d.paint.config import CONTEXT_DIM, DINO_TOKENS_PER_FEATURE, Conventions
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 
 @dataclass

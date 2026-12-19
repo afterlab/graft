@@ -28,6 +28,7 @@ def refused(name: str, holds: str) -> g.ModelLoadError:
 
 
 def unreadable(name: str, exc: Exception) -> g.ModelLoadError:
+    """The error for a file that torch cannot read (damaged, or not a torch file), with the reason in short."""
     why = str(exc).rpartition("WeightsUnpickler error: ")[2]
     if why.startswith("Weights only load failed"):  # torch's advice to switch the check off
         why = "it is not a file of weights"

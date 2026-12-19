@@ -13,7 +13,7 @@ from pathlib import Path
 import graft as g
 import torch
 from graft import In, Out
-from graft_core.image.tensors import rgb_of
+from graft_core.toolkit.images import rgb_of
 
 from graft_restore.seedvr2 import loaders, pipeline
 

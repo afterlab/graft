@@ -29,6 +29,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
   clash with another plugin's (names that saved workflows hold can be listed and stay), and warns about a model input that the node does
   not list. Graft loads such plugins as before.
 - A whole number is a seed wherever one is asked for, up to 9223372036854775807.
+- `graft check` refuses a plugin that imports `graft_worker`, or `graft_core` outside `graft_core.toolkit`: only `graft` and the toolkit are kept
+  stable. All of Graft's own packs now build on them alone.
 - **Plugin guides for 0.1.x:** [plugins](docs/plugins.md) and [porting a model](docs/porting-a-model.md) are written on `graft` and the toolkit alone (what a
   plugin may import, renaming with `was`, versions, environments, what `graft check` refuses, tests without the window, publishing), the
   [compatibility promise](docs/contracts/README.md#compatibility-in-01x) is written down, and both sample plugins have tests and import only

@@ -19,8 +19,7 @@ from typing import Any
 import torch
 from torch import nn
 
-from graft_core.text.registry import register_recipe
-from graft_core.text.spec import Recipe, RenderedPrompt, TapSpec
+from graft_core.toolkit.text import register_recipe, Recipe, RenderedPrompt, TapSpec
 
 RECIPE_ID = "ltx2.gemma"
 MAX_LENGTH = 1024
@@ -63,7 +62,7 @@ def projection_shapes(header: dict[str, Any]) -> tuple[int, int, int, bool] | No
 def load_projection(path: str | Path, dtype: torch.dtype = torch.bfloat16) -> TextProjection:
     from safetensors import safe_open
 
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     header, _ = read_header(path)
     shapes = projection_shapes(header)

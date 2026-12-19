@@ -7,7 +7,7 @@ from typing import Any
 import graft as g
 from torch import nn
 
-from graft_core.flux.descriptors import storage_dtype
+from graft_core.toolkit.weights import storage_dtype
 
 from graft_ltx.dit.network import load_transformer
 
