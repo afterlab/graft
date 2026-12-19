@@ -208,7 +208,7 @@ Example (a sentence encoder folder):
 [[tool.graft.models]]
 id = "all-minilm-l6-v2"
 title = "all-MiniLM-L6-v2 sentence encoder"
-kind = "sentence_encoder"
+kind = "acme_text.encoder"
 folder = true
 required = true
 license = { name = "apache-2.0" }
@@ -261,7 +261,7 @@ Check: the same seed with and without the LoRA, side by side; strength 0 equals 
 - [ ] One node per stage with typed ports (loader, encoders, sampler, decoder, post-process), named the way the
       built-in nodes are, so graphs can mix them with core nodes (Image in and out at the edges).
 - [ ] Loaders return handles; expensive pure stages use `cache="disk"`; side effects only in output nodes.
-- [ ] Nested categories (`category="mypack/sampling"`), `label=` on acronym ports, `description` on every
+- [ ] Categories from [Graft's tree](contracts/plugin-manifest.md#31-category-tree) (`category="sampling"`), `label=` on acronym ports, `description` on every
       non-obvious input, `advanced=True` for rarely changed ones.
 - [ ] **Names.** The names a plugin picks are in saved workflows for good (changing one later needs `was=`, see
       [Changing a node](plugins.md#changing-a-node-without-breaking-workflows)), so pick the ones Graft's own nodes use:

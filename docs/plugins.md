@@ -28,7 +28,7 @@ graft plugin reload
 ```
 
 `plugin new` (with `--no-build` it only writes the files and builds nothing, so nothing is downloaded; build the manifest
-with `<env python> -m graft build-manifest <folder>` later) writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), an example graph, a README and
+with `<env python> -m graft build-manifest <folder>` later) writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), its tests, an example graph, a README and
 the manifest, and builds the plugin's environment, its manifest and its `uv.lock`. `plugin add --link` installs the folder where it is, for
 development (without `--link` it copies the folder; for git repositories see [Sharing](#sharing-a-plugin-git-go-style));
 `--yes` answers the confirmation prompt. Edit `src/acme_hello/nodes.py`, then `plugin reload` rebuilds the
@@ -56,6 +56,7 @@ acme.hello/
   uv.lock                 the plugin's locked dependencies (commit it)
   graft-plugin.json       the manifest, generated from the declarations (commit it)
   src/acme_hello/...      node code, loaded by path (the plugin is not pip-installed)
+  tests/                  a test per node, `graft check` as a test, and one for what the code may import
   preview_matrices.json   optional: latent -> RGB maps for live previews of new architectures
   subgraphs/*.graft  optional: node types implemented by a graph
   docs/nodes/<id>.md optional: the help page of node <id> (see Node help pages)
@@ -186,7 +187,7 @@ context and every input as a keyword argument and returns a dict keyed by output
 | Argument | Meaning |
 |---|---|
 | `id`, `version` | node id and `major.minor` version: see [Changing a node](#changing-a-node-without-breaking-workflows) for when each part goes up |
-| `title`, `category`, `description` | shown in the palette, the inspector and MCP; nested categories with `/` (`mypack/sampling`) |
+| `title`, `category`, `description` | shown in the palette, the inspector and MCP. `category` is a path of [Graft's tree](contracts/plugin-manifest.md#31-category-tree) (`image/effects`); a path of your own (`acme/tools`) works too, as a group of its own |
 | `inputs`, `outputs` | `In(...)` and `Out(...)` lists |
 | `type_params` | `{"A": g.arch(...)}` or `{"T": g.tvar(...)}`: see [Types](#types) |
 | `device` | `gpu`, `cpu` or `any` |
@@ -504,8 +505,7 @@ A model that ships as a repo (`config.json`, sharded safetensors, tokenizer file
 
 ```toml
 [[tool.graft.model_rules]]
-kind = "sentence_encoder"             # ModelDir<sentence_encoder>
-arch = "bert"
+kind = "acme_text.encoder"            # ModelDir<acme_text.encoder>
 folder = true
 config = { model_type = "bert", architectures = "BertModel" }     # config.json fields (arrays: contains)
 files = ["tokenizer.json", "*.safetensors"]                         # must exist (* within one path part)
@@ -524,8 +524,8 @@ registry name plus the content hash, never a path, so a workflow opens on anothe
 
 ```python
 @g.node(
-    id="SentenceSimilarity", version="1.0", title="Sentence similarity", category="acme/text",
-    inputs=[In("encoder", "ModelDir<sentence_encoder>"), In("a", "String"), In("b", "String")],
+    id="SentenceSimilarity", version="1.0", title="Sentence similarity", category="text",
+    inputs=[In("encoder", "ModelDir<acme_text.encoder>"), In("a", "String"), In("b", "String")],
     outputs=[Out("similarity", "Float")],
     device="cpu",
 )
@@ -547,8 +547,7 @@ the picker shows the model right after:
 [[tool.graft.models]]
 id = "all-minilm-l6-v2"
 title = "all-MiniLM-L6-v2 sentence encoder"
-kind = "sentence_encoder"
-arch = "bert"
+kind = "acme_text.encoder"              # a kind of your own starts with the plugin's or the package's name
 folder = true                          # a ModelDir; false (default) for one file
 required = true                        # needed by the nodes; false: recommended
 license = { name = "apache-2.0", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2" }
@@ -752,7 +751,7 @@ Nothing here opens the app, uses a GPU or loads a model. Run the commands with t
    `step_callback`, which is all these nodes touch. A model file reaches a node as `g.ModelFileRef(path=..., sha256=..., name=...,
    kind=..., arch=...)`, so a test builds one.
 3. **A test that you import only what stays the same.** It reads your source and fails on an import of `graft_worker` or of
-   `graft_core` outside `toolkit`. Both sample plugins carry it as `tests/test_imports.py`; copy it as it is. A test that
+   `graft_core` outside `toolkit`. Both sample plugins and every new plugin carry it as `tests/test_imports.py`. A test that
    runs `python -m graft check` on the plugin (`tests/test_check.py`) keeps the manifest from going stale unnoticed.
 4. **One node in Graft's own worker**, with no app: `<env python> -m graft_worker.run_node <plugin> <NodeId> --inputs
    inputs.json --out <folder>` starts the real worker, loads the plugin from its manifest, runs the node and writes its results
