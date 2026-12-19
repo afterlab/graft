@@ -15,8 +15,10 @@ manifest with the host's types.
 | --- | --- | --- | --- |
 | `alpha7_image` | `graftext.compat_image` | 0.1.0-alpha.7 | an image loader like graft-heic: one `File<...>` input with an extension list and an image widget, select inputs, `Image` and `Mask` outputs, no `residency` input, a category label |
 | `alpha7_speech` | `graftext.compat_speech` | 0.1.0-alpha.7 | a speech node like graft-diarize: `Audio`, a YAML `File`, bounded `Int`s, optional `List<Float>`, `residency_input()`, list outputs, a GPU node, a group of its own |
+| `graft_heic` | `graftext.heic` | 0.1.0-alpha.7 | [graft-heic](https://github.com/afterlab/graft-heic) 0.1.1 as published, with a migration from its version 0.1.0; of its tests those that need no pillow-heif |
+| `graft_diarize` | `graftext.diarize` | 0.1.0-alpha.7 | [graft-diarize](https://github.com/afterlab/graft-diarize) as published, with a Python environment of its own; its tests need no weights |
 
-Both were written for this test. How their manifests were made: the SDK of tag `v0.1.0-alpha.7` (`git archive v0.1.0-alpha.7
+The two `alpha7_` plugins were written for this test. How their manifests were made: the SDK of tag `v0.1.0-alpha.7` (`git archive v0.1.0-alpha.7
 python/graft-sdk/src`) on the `PYTHONPATH`, then `python -m graft build-manifest <folder>`.
 
 **To add one** (a published plugin, or a sample plugin of a release): copy its `graft-plugin.json`, `pyproject.toml` and `src/` as they were

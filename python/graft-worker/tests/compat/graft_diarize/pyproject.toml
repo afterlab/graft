@@ -1,0 +1,41 @@
+[project]
+name = "graft-diarize"
+version = "0.1.0"
+description = "Speaker diarization for Graft with pyannote.audio, as a separate plugin."
+license = "Apache-2.0"
+requires-python = ">=3.13,<3.14"
+# The environment brings graft-sdk and graft-worker. pyannote.audio needs torchaudio, which has no build for the torch of
+# Graft's shared environment, so this plugin has its own environment (group "pyannote") with torch 2.11.
+dependencies = [
+    "torch==2.11.*",
+    "torchaudio==2.11.*",
+    "pyannote.audio>=4.0,<5",
+    "numpy>=2.2",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torchaudio = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graftext.diarize"
+title = "Speaker diarization (pyannote)"
+license = "Apache-2.0 (plugin code); pyannote.audio MIT; the pipeline weights carry their own licence and gated terms"
+sdk = ">=0.1, <0.2"
+modules = ["graft_diarize.nodes"]
+environment = { group = "pyannote", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+
+[tool.graft.category_labels]
+"audio/speech" = "Speech"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_diarize"]

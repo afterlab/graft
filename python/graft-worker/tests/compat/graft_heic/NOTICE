@@ -1,0 +1,7 @@
+graft-heic
+Plugin code (this repository): Apache License 2.0, see LICENSE.
+
+HEIC is read through pillow-heif (BSD-3-Clause, https://github.com/bigcat88/pillow_heif). Its binary wheels bundle libheif and
+its codecs (libde265, LGPL-3.0, and for encoding x265, GPL-2.0+); they are installed from PyPI when the plugin's environment
+is built and are not part of this repository. HEVC, the codec inside most HEIC files, is covered by patent pools. This is why
+HEIC support is a separate plugin and not part of Graft: you decide whether it is fit for your use.
