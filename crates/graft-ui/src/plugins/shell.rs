@@ -24,6 +24,19 @@ impl Shell {
             },
         )
         .detach();
+        // The Python setup that ends while the window is open changes what it says of the environments.
+        let mut setting_up = self.setup.read(cx).is_running();
+        dialog.update(cx, |_, cx| {
+            cx.observe(&self.setup, move |this, setup, cx| {
+                let now = setup.read(cx).is_running();
+                if setting_up && !now {
+                    this.refresh();
+                    cx.notify();
+                }
+                setting_up = now;
+            })
+            .detach();
+        });
         let focus = dialog.read(cx).focus_handle();
         window.focus(&focus, cx);
         self.plugins_window = Some(dialog);
