@@ -5,6 +5,7 @@ Run in a worker environment: `python -m unittest discover -s python/graft-sdk/te
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 import tempfile
@@ -161,6 +162,7 @@ class Imports(unittest.TestCase):
         folder.mkdir()
         (folder / "__init__.py").write_text("", encoding="utf-8")
         (folder / "nodes.py").write_text(source, encoding="utf-8")
+        importlib.invalidate_caches()  # a folder made within the same tick of the clock is not seen otherwise
         node = {"implementations": [{"entry": f"{name}.nodes:run"}]}
         return manifest_check._check_imports({"nodes": [node]})
 

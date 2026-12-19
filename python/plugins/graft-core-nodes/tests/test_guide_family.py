@@ -58,6 +58,10 @@ def conditioning(tokens: torch.Tensor, mask: torch.Tensor) -> g.ConditioningValu
 
 
 class Models:
+    """The model manager as the Sampler sees it: one model, which is loaded."""
+
+    host_copies = None
+
     def __init__(self, module):
         self.entry = SimpleNamespace(module=module, tier="gpu")
 

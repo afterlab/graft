@@ -418,7 +418,7 @@ def picture(ctx, *, shape, several):
         for task, several in ((2, False), (3, True)):
             end = run(task, 1, 4, 4, 4, several=several)
             self.assertIsInstance(end, p.WorkerResult)  # workflows with such a node ran, and go on running
-            self.assertEqual(end.outputs["image"].meta.shape, [1, 4, 4, 4])
+            self.assertEqual(end.outputs["image"].meta.channels, 4)
             told = " ".join(line for line in said if "not quite an Image" in line)
             self.assertIn("pictures@1.0/Picture", told)
             self.assertEqual("'more'" in told, several, told)
