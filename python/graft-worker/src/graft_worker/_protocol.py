@@ -794,7 +794,7 @@ class Progress:
 @dataclass(kw_only=True, slots=True)
 class Ready:
     # Plugins this worker left out, and why. The others are served.
-    failed: list[PluginFailure] = None
+    failed: list[PluginFailure] = field(default_factory=lambda: _list(PluginFailure.from_wire)(_json.loads("[]")))
     # Full node type ids this worker serves.
     nodes: list[str]
     warnings: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
@@ -803,7 +803,7 @@ class Ready:
     def from_wire(cls, d: Any) -> Ready:
         d = _map_of(d)
         return cls(
-            failed=_field_or(d, "failed", _list(PluginFailure.from_wire), "Ready", None),
+            failed=_field_or(d, "failed", _list(PluginFailure.from_wire), "Ready", lambda: _list(PluginFailure.from_wire)(_json.loads("[]"))),
             nodes=_field(d, "nodes", _list(_str), "Ready"),
             warnings=_field_or(d, "warnings", _list(_str), "Ready", lambda: _list(_str)(_json.loads("[]"))),
         )

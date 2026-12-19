@@ -1156,6 +1156,7 @@
         "failed": {
           "description": "Plugins this worker left out, and why. The others are served.",
           "type": "array",
+          "default": [],
           "items": {
             "$ref": "#/$defs/PluginFailure"
           }
