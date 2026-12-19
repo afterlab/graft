@@ -19,6 +19,7 @@ entry equals it within tolerance; an area entry (left half) beside the plain ent
 from __future__ import annotations
 
 import copy
+import logging
 from types import SimpleNamespace
 
 import graft as g
@@ -32,7 +33,7 @@ TOL = 2e-3  # relative, for runs whose rows are batched differently
 
 
 def _info(arch: str = "sdxl", region=None):
-    return SimpleNamespace(arch=arch, region=region, ctx=SimpleNamespace(log=None))
+    return SimpleNamespace(arch=arch, region=region, ctx=SimpleNamespace(log=logging.getLogger("graft.check")))
 
 
 def _entry(value: float = 0.0, **fields) -> g.CondEntry:
