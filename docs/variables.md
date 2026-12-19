@@ -28,7 +28,7 @@ From the command line:
 graft vars set API_URL https://api.example.com
 graft vars set API_KEY --secret --send-to api.example.com    # the value is read from standard input
 graft vars list
-graft vars delete API_KEY
+graft vars remove API_KEY
 ```
 
 A name is letters, digits and `_`, not starting with a digit (`API_KEY`, `R2_SECRET_KEY`).

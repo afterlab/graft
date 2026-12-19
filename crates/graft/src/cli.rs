@@ -91,22 +91,23 @@ pub enum VarsCmd {
         #[arg(long = "send-to", requires = "secret")]
         send_to: Vec<String>,
     },
-    /// Delete a variable (and a secret's keychain entry).
-    Delete { name: String },
+    /// Remove a variable (and a secret's keychain entry).
+    #[command(visible_alias = "delete")]
+    Remove { name: String },
 }
 
 #[derive(Args)]
 pub struct RunArgs {
     /// A graph file or a Graft PNG (its embedded graph is restored).
     pub graph: PathBuf,
-    /// Interface input override: name=value (the value is JSON when it parses, else text).
-    #[arg(long = "input")]
+    /// Interface input override: name=value (the value is JSON when it parses, else text). Repeat for more.
+    #[arg(long = "input", visible_alias = "inputs")]
     pub inputs: Vec<String>,
-    /// Constant override: node:port=<json>.
+    /// Constant override: node:port=<json>. Repeat for more.
     #[arg(long = "set")]
     pub sets: Vec<String>,
-    /// Node ids to run, or `interface`; default every output node.
-    #[arg(long, value_delimiter = ',')]
+    /// A node id to run, or `interface`; default every output node. Repeat for more, or separate them with commas.
+    #[arg(long = "target", visible_alias = "targets", value_delimiter = ',')]
     pub targets: Vec<String>,
     /// How many runs to queue (1 to 9999). Random seeds change every run, increment seeds advance by one.
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u32).range(1..=graft_core::MAX_RUN_COUNT as i64))]
@@ -149,23 +150,23 @@ pub struct RunArgs {
     #[arg(long)]
     pub headless: bool,
     /// Grant consent for this run: sync_environment[=<environment>] builds a Python environment the run
-    /// needs (or run `graft env sync` first). side_effect and load_unsafe_model are accepted and
-    /// ignored: side-effect nodes run on your own runs, model files load without approval.
+    /// needs (or run `graft env sync` first). Nothing else asks: nodes with side effects run on your own runs, and
+    /// model files load without approval.
     #[arg(long = "approve", value_parser = parse_grant)]
     pub approve: Vec<Grant>,
 }
 
 impl RunArgs {
-    /// The grants given with `--approve` (the retired `load_unsafe_model` left out).
+    /// The grants given with `--approve`.
     pub fn grants(&self) -> Vec<graft_core::ApprovalGrant> {
-        self.approve.iter().filter_map(|g| g.0.clone()).collect()
+        self.approve.iter().map(|g| g.0.clone()).collect()
     }
 }
 
-/// One `--approve` value. `load_unsafe_model` and `side_effect` from older scripts are accepted and
-/// ignored; the kinds a run never asks for are refused with the command that does ask for them.
+/// One `--approve` value. The kinds a run never asks for are refused, with the command that does ask for them when
+/// there is one.
 #[derive(Clone, Debug)]
-pub struct Grant(pub Option<graft_core::ApprovalGrant>);
+pub struct Grant(pub graft_core::ApprovalGrant);
 
 #[derive(Subcommand)]
 pub enum NodesCmd {
@@ -246,6 +247,7 @@ pub enum TokenCmd {
     /// Read the token from stdin (one line) and store it in the OS keychain.
     Set,
     /// Remove the stored token.
+    #[command(visible_alias = "remove")]
     Clear,
     /// Whether a token is stored (it is never printed).
     Status,
@@ -407,16 +409,10 @@ pub enum PluginCmd {
 
 fn parse_grant(s: &str) -> Result<Grant, String> {
     match s.split_once('=').map_or(s, |(kind, _)| kind) {
-        "load_unsafe_model" => {
-            eprintln!("note: --approve {s} is no longer needed: pickle model files load without approval");
-            Ok(Grant(None))
-        }
-        "side_effect" => {
-            eprintln!("note: --approve {s} is no longer needed: side-effect nodes run on your own runs");
-            Ok(Grant(None))
-        }
+        "load_unsafe_model" => Err("model files load without approval: leave it out".into()),
+        "side_effect" => Err("nodes with side effects run on your own runs without approval: leave it out".into()),
         "download" => Err("a run never downloads models: `graft models download <plugin>` does, after its question".into()),
         "install_plugin" => Err("a run never installs plugins: `graft plugin add <source>` or `graft plugin sync <workflow>` does".into()),
-        _ => s.parse().map(|g| Grant(Some(g))),
+        _ => s.parse().map(Grant),
     }
 }
