@@ -13,6 +13,7 @@ pub fn run(
     let accepts = parse_type(q.accepts.as_deref(), "accepts")?;
     let produces = parse_type(q.produces.as_deref(), "produces")?;
     let words: Vec<String> = q.query.split_whitespace().map(str::to_lowercase).collect();
+    let phrase = words.join(" ");
     let category = q.category.as_ref().map(|c| c.to_lowercase());
 
     let mut hits: Vec<(u32, NodeSummary)> = Vec::new();
@@ -35,9 +36,16 @@ pub fn run(
         {
             continue;
         }
-        let Some(score) = score(spec, &words) else {
+        let Some(mut score) = score(spec, &words) else {
             continue;
         };
+        // The title as it was typed comes first ("load image"), then the titles that go on from there.
+        let title = spec.title.to_lowercase();
+        if title == phrase {
+            score += 1000;
+        } else if !phrase.is_empty() && title.starts_with(&phrase) {
+            score += 50;
+        }
         let ty = NodeTypeRef::Plugin {
             plugin: plugin.clone(),
             version: spec.version,
