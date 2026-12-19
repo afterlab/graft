@@ -19,8 +19,8 @@ from graft import In, Out
 from graft_core.toolkit.descriptors import component, file_identity, handle
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
 from graft_core.toolkit.sampling import with_hook
-from graft_core.toolkit.text import encode_with, load_text_encoder
-from graft_core.toolkit.video import find_ffmpeg, FRAME_GUIDES, FrameGuides, map_guides, register_guide_mapper
+from graft_core.toolkit.text import encode_with, load_text_encoder, schedulable
+from graft_core.toolkit.video import find_ffmpeg, FRAME_GUIDES, FrameGuides, map_guides, register_guide_mapper, with_samples
 
 from graft_ltx import dfr as _dfr
 from graft_ltx import duration as _duration
@@ -192,6 +192,7 @@ def _projection(ctx: g.Context, path: Path):
     chain=True,
     cache="disk",
 )
+@schedulable("text", switches=False)
 def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, fps: float = 24.0) -> dict:
     from graft_core.toolkit.images import compute_device
 
@@ -528,14 +529,11 @@ def ltx_latent_upscale(ctx: g.Context, *, latent: g.LatentValue, upscaler: g.Mod
     ctx.log.info("LTX latent upscale: %s -> %s", tuple(samples.shape), tuple(out.shape))
     temporal = getattr(entry.module, "temporal", False)
     fps = latent.fps * 2 if temporal and latent.fps else latent.fps
-    if joint:
-        if temporal:
-            raise g.UserError("the temporal upscaler doubles the frames, so the audio no longer matches: split the latent first")
-        parts = {**latent.parts, "video": out}
-        masks = {k: v for k, v in (latent.part_masks or {}).items() if k != "video"} or None
-        return {"latent": g.LatentValue(samples=out, arch=latent.arch, parts=parts, part_masks=masks, batch_index=latent.batch_index,
-                                        fps=fps, sample_rate=latent.sample_rate)}
-    return {"latent": g.LatentValue(samples=out, arch=latent.arch, fps=fps)}
+    if joint and temporal:
+        raise g.UserError("the temporal upscaler doubles the frames, so the audio no longer matches: split the latent first")
+    if latent.noise_mask is not None or "video" in (latent.part_masks or {}):
+        ctx.log.info("the picture's noise mask ends here: the next pass works on the whole picture")
+    return {"latent": with_samples(latent, out, noise_mask=None, fps=fps)}
 
 
 def _load(path: Path):
@@ -619,7 +617,7 @@ def _context(net, device, dtype, model: g.ModelHandle, positive: g.ConditioningV
 
 
 def _av(video: torch.Tensor, audio: torch.Tensor, latent: g.LatentValue, fps: float) -> g.LatentValue:
-    return g.LatentValue(samples=video, arch=ARCH, parts={"video": video, "audio": audio}, fps=float(fps), sample_rate=latent.sample_rate)
+    return with_samples(latent, video, noise_mask=None, parts={"video": video, "audio": audio}, part_masks=None, fps=float(fps))
 
 
 def _check_keyframes(state: _dfr.DfrKeyframes, h: int, w: int, what: str) -> None:

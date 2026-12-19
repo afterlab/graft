@@ -17,6 +17,7 @@ import graft as g
 
 from graft_core.families.wan.infinitetalk.adapter import KEY
 from graft_core.sampling import extensions
+from graft_core.text.schedule import KEY as SCHEDULE
 
 CFG_KEY = "wan_talk_cfg"
 
@@ -47,7 +48,8 @@ class TalkGuidance:
             return p + (step.cond - p) * a
         if a == s:
             return None
-        no_text = self._entry(("no_text", id(spec)), spec["negative"], extras)
+        own = {k: v for k, v in extras.items() if not k.startswith(SCHEDULE)}  # the negative prompt switches by its own schedule
+        no_text = self._entry(("no_text", id(spec)), spec["negative"], {**own, **spec.get("schedule", {})})
         d = step.predict([no_text])
         return step.uncond + (step.cond - d) * s + (d - step.uncond) * a
 
