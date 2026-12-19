@@ -48,7 +48,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+          "value": "a smiling young woman with curly red hair in a green raincoat, facing the camera, cliffs and the sea behind her, overcast light, photograph, film grain"
         }
       }
     },
@@ -260,7 +260,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain",
+        "default": "a smiling young woman with curly red hair in a green raincoat, facing the camera, cliffs and the sea behind her, overcast light, photograph, film grain",
         "widget": {
           "prompt": {}
         }

@@ -78,7 +78,7 @@
           "from": "n_third:video"
         },
         "text": {
-          "value": "1\n00:00:00,500 --> 00:00:02,000\nWelcome to the show.\n\n2\n00:00:02,500 --> 00:00:04,500\nToday: titles, lower thirds and subtitles."
+          "value": "1\n00:00:00,500 --> 00:00:02,000\nWelcome to the show.\n\n2\n00:00:02,500 --> 00:00:04,500\nToday: titles and subtitles."
         }
       }
     },

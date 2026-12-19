@@ -4,7 +4,7 @@
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c01",
   "meta": {
     "title": "SDXL canny and depth ControlNet, hires fix and face detail",
-    "description": "One photo drives two stacked ControlNets (a canny map through a canny ControlNet, a depth map through a union ControlNet set to depth), then a 1.5x hires pass and a face detail pass that both keep the controls (the map is cut to each crop). Model names are placeholders: pick your own files.",
+    "description": "One photo drives two stacked ControlNets (a canny and a depth map, both through a union ControlNet set to that type; it works with any SDXL checkpoint), then a 1.5x hires pass and a face detail pass that both keep the controls (the map is cut to each crop). Model names are placeholders: pick your own files.",
     "tags": [
       "sdxl",
       "controlnet",
@@ -13,7 +13,7 @@
     ],
     "recipe": {
       "slug": "sdxl_control_canny_depth",
-      "description": "One photo drives two stacked ControlNets (a canny map through a canny ControlNet, a depth map through a union ControlNet set to depth), then a 1.5x hires pass and a face detail pass that both keep the controls (the map is cut to each crop). Model names are placeholders: pick your own files.",
+      "description": "One photo drives two stacked ControlNets (a canny and a depth map, both through a union ControlNet set to that type; it works with any SDXL checkpoint), then a 1.5x hires pass and a face detail pass that both keep the controls (the map is cut to each crop). Model names are placeholders: pick your own files.",
       "publish": true
     }
   },
@@ -135,7 +135,7 @@
           "from": "n_clip:clip"
         },
         "text": {
-          "value": "1girl, solo, elderly woman, white naval officer uniform, peaked cap, round glasses, smiling, portrait, bright soft studio light, blue sky background, masterpiece, best quality"
+          "value": "portrait photograph of a smiling elderly woman in a white naval officer uniform, peaked cap, round glasses, soft studio light, blue sky background"
         },
         "width": {
           "value": 768
@@ -185,7 +185,7 @@
         },
         "control_net": {
           "value": {
-            "name": "*canny*",
+            "name": "*union*",
             "kind": "controlnet",
             "arch": "sdxl"
           }
@@ -203,7 +203,7 @@
           "value": 0.8
         },
         "control_type": {
-          "value": "auto"
+          "value": "canny"
         }
       }
     },
@@ -487,7 +487,7 @@
         "widget": {
           "prompt": {}
         },
-        "default": "1girl, solo, elderly woman, white naval officer uniform, peaked cap, round glasses, smiling, portrait, bright soft studio light, blue sky background, masterpiece, best quality"
+        "default": "portrait photograph of a smiling elderly woman in a white naval officer uniform, peaked cap, round glasses, soft studio light, blue sky background"
       },
       {
         "name": "seed",

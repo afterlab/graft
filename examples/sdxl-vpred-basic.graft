@@ -125,10 +125,10 @@
           "value": 5
         },
         "sampler": {
-          "value": "dpmpp_2m_sde"
+          "value": "euler"
         },
         "scheduler": {
-          "value": "karras"
+          "value": "normal"
         },
         "denoise": {
           "value": 1

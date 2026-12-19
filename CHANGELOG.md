@@ -36,6 +36,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Tiled upscale** with the seam fix "band" no longer leaves stripes of coloured noise: each strip is drawn in a crop as large as a tile.
   All seam fixes now fade out on both sides of the seam, so half tiles leave no new edges. Results with a seam fix differ from before;
   without one they are the same.
+- **Color match** with the method "mkl" no longer turns pictures with little colour green and magenta; a picture matched to itself comes
+  back as it was.
+- Templates and examples that showed nothing of what they are for now do: the face detailers draw a person, "fix the faces" starts from a
+  photo with a face, the stem examples have a voice, the sound example has sound, and the first and last frame differ. The SDXL
+  ControlNet examples use a union file, which works with any SDXL checkpoint, and the v-prediction examples use Euler.
 
 ## [0.1.0-alpha.7] - 2026-12-19
 

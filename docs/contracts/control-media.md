@@ -483,8 +483,8 @@ resolve through the registry rules of §3 and run through `graft run` headless w
 
 | file | shows |
 |---|---|
-| `sdxl-canny-depth-hires-face` | Canny and DepthMap maps of one photo, two stacked ApplyControlNet (a canny ControlNet at 0.7 until 80 %, a union ControlNet set to `depth` at 0.5 until 70 %), a 1.5x hires pass and FaceDetailer, all on the same conditioning; the detailer's face crop cuts the maps to its region |
-| `sdxl-ip-adapter-control` | canny ControlNet for the layout of one photo, IP-Adapter plus (ViT-H) for the look of another image, one sampler; needs an epsilon-prediction checkpoint to look clean (see below) |
+| `sdxl-canny-depth-hires-face` | Canny and DepthMap maps of one photo, two stacked ApplyControlNet (a union ControlNet set to `canny` at 0.7 until 80 %, and to `depth` at 0.5 until 70 %), a 1.5x hires pass and FaceDetailer, all on the same conditioning; the detailer's face crop cuts the maps to its region |
+| `sdxl-ip-adapter-control` | union ControlNet set to `canny` for the layout of one photo, IP-Adapter plus (ViT-H) for the look of another image, one sampler; needs an epsilon-prediction checkpoint to look clean (see below) |
 | `flux-union-ip-adapter-offload` | FLUX.1 dev fp8 with a diffusers-layout union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (ViT-L/14), transformer under `sequential_offload` |
 
 As built:

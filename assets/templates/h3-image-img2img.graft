@@ -99,7 +99,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a red fox curled up asleep in fresh snow at dawn, soft golden light, shallow depth of field, photograph"
+          "value": "the same scene in warm evening light, long soft shadows, fine detail, photograph"
         }
       }
     },
@@ -222,7 +222,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "a red fox curled up asleep in fresh snow at dawn, soft golden light, shallow depth of field, photograph",
+        "default": "the same scene in warm evening light, long soft shadows, fine detail, photograph",
         "widget": {
           "prompt": {}
         }
