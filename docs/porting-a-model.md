@@ -206,6 +206,9 @@ Check: the same seed with and without the LoRA, side by side; strength 0 equals 
 - [ ] One node per stage with typed ports (loader, encoders, sampler, decoder, post-process), named the way the
       built-in nodes are, so graphs can mix them with core nodes (Image in and out at the edges).
 - [ ] Loaders return handles; expensive pure stages use `cache="disk"`; side effects only in output nodes.
+- [ ] A sampler node of your own names what it does not read: `unread_settings(ctx, model, positive, negative)` from
+      `graft_core.toolkit.sampling` ([Settings on a model or a prompt](plugins.md#settings-on-a-model-or-a-prompt)). With Graft's
+      Sampler there is nothing to do.
 - [ ] Nested categories (`category="mypack/sampling"`), `label=` on acronym ports, `description` on every
       non-obvious input, `advanced=True` for rarely changed ones.
 - [ ] **Names.** The names a plugin picks are in saved workflows for good (changing one later needs `was=`, see

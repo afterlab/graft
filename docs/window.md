@@ -86,6 +86,7 @@ A node without its file says in its field what it needs. Its list offers the dow
 
 **Queue** lists the running job, the ones waiting and the history. Select a job to see its results and how long each node took.
 A failed job shows its error and the node first. **Log** has the messages of the engine and the nodes.
+A node with a warning mark ran and has something to say, such as a setting that had no effect: hover it to read it.
 
 ## Status bar
 
