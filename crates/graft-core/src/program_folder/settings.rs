@@ -156,11 +156,14 @@ fn join(to: &Path, rest: &str, text: &str) -> String {
     }
 }
 
-/// Writes a changed file with the rights it had.
+/// Writes a changed file with the rights and the time it had: by the time of a recovery file Graft tells whether the
+/// workflow was saved after it.
 fn write(path: &Path, text: &str) -> io::Result<()> {
-    let rights = std::fs::metadata(path)?.permissions();
+    let before = std::fs::metadata(path)?;
     graft_types::fs_util::write_atomic_private(path, text.as_bytes())?;
-    std::fs::set_permissions(path, rights)
+    let file = std::fs::File::options().write(true).open(path)?;
+    file.set_modified(before.modified()?)?;
+    std::fs::set_permissions(path, before.permissions())
 }
 
 fn json(path: &Path, map: &Map) -> io::Result<()> {

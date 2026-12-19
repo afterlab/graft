@@ -399,11 +399,21 @@ fn settings_lists_and_links_follow() {
     let tabs = data.join("ui/tabs.json");
     let written = |x: &Path| format!("{{ \"z\": 1.50, \"a\": [{}, \"workflows\"] }}", quoted(x));
     put(&tabs, &written(&t.current("workflows/x.graft")));
+    let recovery = data.join("recovery/a.recovery.json");
+    put(&recovery, &written(&t.current("workflows/x.graft")));
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let file = fs::File::options().write(true).open(&recovery).unwrap();
+    file.set_modified(hour_ago).unwrap();
+    drop(file);
     fs::create_dir_all(data.join("plugins")).unwrap();
     let link = data.join("plugins/plugin");
     crate::local::link_dir(&t.current("plugin"), &link).unwrap();
     t.place.make_room().unwrap();
     t.start();
+    // The time of a recovery file says whether the workflow was saved after it.
+    let age = recovery.metadata().unwrap().modified().unwrap().elapsed();
+    assert!(age.unwrap().as_secs() > 3000);
+    assert_eq!(read(recovery), written(&t.kept("workflows/x.graft")));
     // Every other byte is as it was.
     assert_eq!(read(tabs), written(&t.kept("workflows/x.graft")));
     let expected = text
