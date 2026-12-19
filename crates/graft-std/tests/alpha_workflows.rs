@@ -168,11 +168,12 @@ fn compiled(text: &str, dir: &Path) -> Result<Nodes, String> {
         walk(&plan.nodes, &plan.regions, "", &mut nodes);
         Ok::<_, String>(nodes)
     };
-    // What another run draws anew is random, whatever it drew.
-    let (mut nodes, again) = (plan()?, plan()?);
+    // What another run draws anew is random, whatever it drew. Out of a few words two runs may draw the same: six do not.
+    let mut nodes = plan()?;
+    let again = (0..6).map(|_| plan()).collect::<Result<Vec<_>, _>>()?;
     for (path, (node, _)) in &mut nodes {
         for (port, value) in node["inputs"].as_object_mut().unwrap() {
-            if *value != again[path].0["inputs"][port] {
+            if again.iter().any(|a| *value != a[path].0["inputs"][port]) {
                 *value = json!("random");
             }
             // A folder the node reads is a full path by now.
