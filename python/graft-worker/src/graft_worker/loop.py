@@ -19,7 +19,7 @@ from graft_worker import errors, logs, ram, system
 from graft_worker.executor import Executor
 from graft_worker.io import MAX_FRAME, FrameReader, FrameTooLarge, FrameWriter
 from graft_worker.models import ModelManager
-from graft_worker.plugins import PluginRefused, PluginSet
+from graft_worker.plugins import PluginSet
 from graft_worker.transfer import Transfers, available_modes
 from graft_worker.values import ValueStore
 
@@ -208,15 +208,9 @@ class Worker:
             return
         logs.install(self.send, lambda: self._current, msg.log_level)
         plugins = PluginSet()
-        try:
-            for load in msg.plugins:
-                _note(f"importing plugin {load.name}")
-                plugins.load(load)
-        except PluginRefused as e:
-            self.send(p.WorkerInitFailed(error=e.info))
-            return
-        except Exception as e:  # noqa: BLE001
-            self.send(p.WorkerInitFailed(error=errors.error_info(e)))
+        plugins.load_all(msg.plugins, _note)
+        if (error := plugins.init_error()) is not None:
+            self.send(p.WorkerInitFailed(error=error))
             return
         if self._torch is not None and msg.settings.deterministic:
             self._torch.use_deterministic_algorithms(True, warn_only=True)
@@ -228,7 +222,8 @@ class Worker:
         self._models.on_change = self._report_models
         self._executor = Executor(worker_id=msg.worker_id, send=self.send, plugins=plugins, store=self._store,
                                   models=self._models, settings=msg.settings, dirs=msg.dirs, torch=self._torch)
-        self.send(p.Ready(nodes=plugins.node_types(), warnings=plugins.warnings))
+        failed = [p.PluginFailure(plugin=name, error=error) for name, error in plugins.failed.items()]
+        self.send(p.Ready(nodes=plugins.node_types(), warnings=plugins.warnings, failed=failed))
 
     def _execute(self, msg: p.Execute) -> None:
         with self._events_lock:

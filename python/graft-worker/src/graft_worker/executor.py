@@ -115,6 +115,9 @@ class Executor:
         try:
             node = self._plugins.by_entry.get(msg.entry)
             if node is None:
+                if (why := self._plugins.failed.get(msg.node_type.partition("@")[0])) is not None:
+                    self._send(p.WorkerFailed(task=msg.task, error=why))
+                    return
                 raise g.Unsupported(f"this worker does not serve {msg.node_type} (entry {msg.entry})")
             if cancel.is_set():
                 self._send(p.WorkerCancelled(task=msg.task))

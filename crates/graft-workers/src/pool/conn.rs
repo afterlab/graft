@@ -37,6 +37,8 @@ pub(crate) struct Shared {
     pub logs: Fanout<(EnvId, String)>,
     /// Every `model_state` a worker reports (status bar, resident-model card).
     pub models: Fanout<(EnvId, ModelState)>,
+    /// The plugins a started worker left out.
+    pub failed_plugins: Fanout<(EnvId, Vec<PluginFailure>)>,
 }
 
 /// Crash history of one environment: backoff 1 s → 2 s → 5 s, three crashes in 60 s disable it.

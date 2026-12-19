@@ -292,8 +292,8 @@ manifest into the plugin folder only for plugins you installed (`graft plugin ad
 built-in packs and configured plugin folders (a Graft checkout or install, `GRAFT_PLUGIN_DIRS`) it writes it to
 `manifests/` in the data folder and uses that copy while the folder's own manifest is out of date, so it never
 changes files in a checkout or an install. Nodes are written ordered
-by id and hashed (`manifest_hash`); a worker refuses a plugin whose manifest no longer matches its code, so
-commit the manifest with the code. Migrations between majors are declarative (`rename_input`, `map_value`,
+by id and hashed (`manifest_hash`); a worker leaves out a plugin whose nodes, inputs or outputs no longer match its
+manifest, so commit the manifest with the code. Migrations between majors are declarative (`rename_input`, `map_value`,
 `retype`, ...) and run in the engine without Python.
 
 ### Registry rules

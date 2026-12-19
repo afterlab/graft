@@ -271,6 +271,7 @@ fn host_messages() -> Vec<HostMsg> {
             version: "0.1.0".into(),
             root: "<plugins>/graft-core".into(),
             manifest_hash: "0f".repeat(32),
+            interface_hash: Some("f0".repeat(32)),
         }],
         settings: WorkerSettings {
             device_index: 0,
@@ -452,6 +453,10 @@ fn worker_messages() -> Vec<WorkerMsg> {
         WorkerMsg::Ready(Ready {
             nodes: vec!["graft.core.Sampler".into()],
             warnings: vec!["slow import".into()],
+            failed: vec![PluginFailure {
+                plugin: "acme.broken".into(),
+                error: err(ErrorKind::Dependency),
+            }],
         }),
         WorkerMsg::InitFailed {
             error: err(ErrorKind::Dependency),

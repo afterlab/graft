@@ -1,7 +1,7 @@
 //! Finding and reading plugin folders.
 
 use crate::RegistryError;
-use graft_types::{PluginManifest, nodes_hash};
+use graft_types::{PluginManifest, interface_hash, nodes_hash};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -102,8 +102,10 @@ pub fn read_manifest_checked(root: &Path) -> Result<(PluginManifest, bool), Regi
 
 fn read_checked(file: &Path) -> Result<(PluginManifest, bool), RegistryError> {
     let text = fs::read_to_string(file)?;
-    let manifest: PluginManifest = serde_json::from_str(&text)?;
+    let mut manifest: PluginManifest = serde_json::from_str(&text)?;
     let raw: serde_json::Value = serde_json::from_str(&text)?;
+    // From the nodes as written, so host and worker agree whatever this build makes of them.
+    manifest.interface_hash = raw.get("nodes").map(interface_hash).unwrap_or_default();
     let fresh = raw
         .get("nodes")
         .is_some_and(|n| nodes_hash(n) == manifest.manifest_hash);

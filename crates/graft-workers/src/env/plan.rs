@@ -215,6 +215,7 @@ pub(crate) fn group(plugins: &[(PluginManifest, PathBuf)], data_dir: &Path) -> V
             root: root.clone(),
             lock,
             manifest_hash: manifest.manifest_hash.clone(),
+            interface_hash: Some(manifest.interface_hash.clone()).filter(|h| !h.is_empty()),
         };
         let same = |d: &Draft| d.kind == spec.kind && d.group == spec.group && d.python == python;
         let clash = |d: &Draft| {

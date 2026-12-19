@@ -15,7 +15,8 @@ use std::{
 
 #[derive(Clone, Debug, Default)]
 pub struct LoadOptions {
-    /// The SDK version this build speaks; a plugin whose `sdk` range excludes it is disabled.
+    /// The SDK version this build speaks; a plugin whose `sdk` range excludes it is disabled. A
+    /// pre-release counts as its release: `>=0.1` takes `0.1.0-alpha.7`, which semver itself refuses.
     /// `None` skips the check.
     pub sdk_version: Option<semver::Version>,
     /// The folder of rebuilt manifests (see [`super::cached_manifest_path`]): a plugin folder whose own
@@ -142,7 +143,10 @@ impl NodeRegistry {
             } else {
                 opts.sdk_version
                     .as_ref()
-                    .filter(|v| !m.sdk.matches(v))
+                    .filter(|v| {
+                        !m.sdk
+                            .matches(&semver::Version::new(v.major, v.minor, v.patch))
+                    })
                     .map(|v| format!("needs SDK {}, this build speaks {v}", m.sdk))
             };
             match problem {
@@ -204,6 +208,39 @@ impl NodeRegistry {
         }
     }
 
+    /// This registry without the plugins a worker could not load (name and reason) and without those that
+    /// need them. Reading the plugin folders again brings them back.
+    pub fn without(&self, failed: &[(PluginName, String)]) -> Self {
+        let mut reg = self.clone();
+        let mut gone: Vec<(PluginName, String)> = failed.to_vec();
+        while let Some((name, reason)) = gone.pop() {
+            let Some(p) = reg.plugins.remove(&name) else {
+                continue;
+            };
+            reg.nodes.retain(|(plugin, _), _| plugin != &name);
+            reg.subgraph_nodes.retain(|s| s.plugin != name);
+            let needs = |q: &&LoadedPlugin| q.manifest.requires.contains_key(name.as_str());
+            for q in reg.plugins.values().filter(needs) {
+                // A reason the worker gave for this one says more.
+                if !gone.iter().any(|(n, _)| n == &q.manifest.name) {
+                    let why = format!("it needs {name}, which could not be loaded");
+                    gone.push((q.manifest.name.clone(), why));
+                }
+            }
+            let manifest = (*p.manifest).clone();
+            reg.disable(
+                Candidate {
+                    manifest,
+                    root: p.root,
+                },
+                reason,
+            );
+        }
+        reg.archs = ArchRegistry::from_manifests(reg.plugins.values().map(|p| &*p.manifest)).0;
+        reg.attribute_roots();
+        reg
+    }
+
     fn install(&mut self, active: Vec<Candidate>) -> Result<(), RegistryError> {
         let (archs, errors) = ArchRegistry::from_manifests(active.iter().map(|c| &c.manifest));
         self.archs = archs;
@@ -257,6 +294,14 @@ impl NodeRegistry {
 
     fn add_nodes(&mut self, m: &PluginManifest) {
         for spec in &m.nodes {
+            if let Some((port, ty, var)) = spec.undeclared_var() {
+                let msg = format!(
+                    "node {}@{} is disabled: its port {port} has the type {ty}, and {var} is neither a type this Graft knows nor one of the node's type_params",
+                    spec.id, spec.version
+                );
+                self.note(Severity::Error, Some(&m.name), msg);
+                continue;
+            }
             let versions = self
                 .nodes
                 .entry((m.name.clone(), spec.id.clone()))
@@ -349,6 +394,10 @@ impl NodeRegistry {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "load_tests.rs"]
+mod tests;
 
 /// True when the plugin's `pyproject.toml` lists a dependency besides the SDK and worker runtime that every
 /// environment brings itself: only then does a missing lock file matter.

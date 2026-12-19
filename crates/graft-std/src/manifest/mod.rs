@@ -80,6 +80,7 @@ fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
         model_rules: Vec::new(),
         manifest_hash,
         code_hash: String::new(),
+        interface_hash: String::new(),
     }
 }
 

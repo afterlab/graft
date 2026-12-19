@@ -650,8 +650,33 @@ class ModelState:
 
 
 @dataclass(kw_only=True, slots=True)
+class PluginFailure:
+    """A plugin that did not load, or that needs one that did not."""
+
+    error: ErrorInfo
+    plugin: str
+
+    @classmethod
+    def from_wire(cls, d: Any) -> PluginFailure:
+        d = _map_of(d)
+        return cls(
+            error=_field(d, "error", ErrorInfo.from_wire, "PluginFailure"),
+            plugin=_field(d, "plugin", _str, "PluginFailure"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "error": ErrorInfo.to_wire(self.error),
+            "plugin": self.plugin,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
 class PluginLoad:
-    # The worker refuses a plugin whose re-derived declarations hash differently.
+    # The hash of what a run depends on (node ids, versions, entries, port names and types). The worker
+    # refuses a plugin whose declarations give another one. Without it `manifest_hash` decides.
+    interface_hash: str | None = None
+    # The hash of all declarations. The worker warns when its own differs: the manifest is stale.
     manifest_hash: str
     name: str
     root: str
@@ -661,6 +686,7 @@ class PluginLoad:
     def from_wire(cls, d: Any) -> PluginLoad:
         d = _map_of(d)
         return cls(
+            interface_hash=_field_or(d, "interface_hash", _opt(_str), "PluginLoad", None),
             manifest_hash=_field(d, "manifest_hash", _str, "PluginLoad"),
             name=_field(d, "name", _str, "PluginLoad"),
             root=_field(d, "root", _str, "PluginLoad"),
@@ -669,6 +695,7 @@ class PluginLoad:
 
     def to_wire(self) -> dict[str, Any]:
         return {
+            "interface_hash": self.interface_hash,
             "manifest_hash": self.manifest_hash,
             "name": self.name,
             "root": self.root,
@@ -766,6 +793,8 @@ class Progress:
 
 @dataclass(kw_only=True, slots=True)
 class Ready:
+    # Plugins this worker left out, and why. The others are served.
+    failed: list[PluginFailure] = None
     # Full node type ids this worker serves.
     nodes: list[str]
     warnings: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
@@ -774,12 +803,14 @@ class Ready:
     def from_wire(cls, d: Any) -> Ready:
         d = _map_of(d)
         return cls(
+            failed=_field_or(d, "failed", _list(PluginFailure.from_wire), "Ready", None),
             nodes=_field(d, "nodes", _list(_str), "Ready"),
             warnings=_field_or(d, "warnings", _list(_str), "Ready", lambda: _list(_str)(_json.loads("[]"))),
         )
 
     def to_wire(self) -> dict[str, Any]:
         return {
+            "failed": _elist(PluginFailure.to_wire)(self.failed),
             "nodes": self.nodes,
             "warnings": self.warnings,
         }

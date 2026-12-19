@@ -40,6 +40,7 @@ use graft_engine::{OutputKind, RunEvent, Runtime, RuntimeConfig, limits};
 use graft_graph::Session;
 use graft_protocol::WorkerDirs;
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
+use graft_types::PluginName;
 use graft_workers::{EnvInfo, EnvManager, UvLocator, WorkerPool, WorkersConfig};
 use resolver::RegistryModels;
 use std::{
@@ -182,6 +183,7 @@ impl LocalEngine {
         engine.log_registry_problems();
         engine.spawn_event_forwarder();
         engine.spawn_memory_forwarder();
+        engine.spawn_failed_plugins();
         engine.spawn_autosave();
         engine.start_watchers();
         if headless {
@@ -333,6 +335,32 @@ impl LocalEngine {
         });
     }
 
+    /// A plugin a worker could not load is disabled with the worker's reason, with those that need it, until
+    /// the plugins are read again (Reload Plugins, a restart). The environments stay as planned.
+    fn spawn_failed_plugins(&self) {
+        let mut rx = self.runtime.workers.subscribe_failed_plugins();
+        let me = self.me.clone();
+        self.handle.spawn(async move {
+            while let Some((env, failed)) = rx.recv().await {
+                let Some(engine) = me.upgrade() else { break };
+                // A reload that ran meanwhile stopped that worker: what it said is out of date.
+                let _guard = engine.plugin_ops.lock().await;
+                if engine.runtime.workers.live(&env).is_none() {
+                    continue;
+                }
+                let failed: Vec<_> = failed
+                    .into_iter()
+                    .map(|f| {
+                        tracing::error!("plugin {} is disabled: {}", f.plugin, f.error.message);
+                        (PluginName::new(&f.plugin), f.error.message)
+                    })
+                    .collect();
+                engine.nodes.update(|reg| reg.without(&failed));
+                engine.hub.publish(EngineEvent::PluginsChanged);
+            }
+        });
+    }
+
     fn spawn_autosave(self: &Arc<Self>) {
         let secs = self.config.recovery.interval_secs;
         if secs == 0 {
@@ -417,7 +445,7 @@ pub(crate) fn load_nodes(config: &Config) -> crate::Result<NodeRegistry> {
     let roots = config.plugin_roots();
     let opts = graft_registry::LoadOptions {
         manifest_cache: Some(config.manifest_cache_dir()),
-        ..Default::default()
+        sdk_version: Some(graft_types::SDK_VERSION.parse().expect("a version")),
     };
     let mut registry = NodeRegistry::load_with(builtin, &roots, &opts)
         .map_err(|e| crate::util::other(format!("plugins: {e}")))?;

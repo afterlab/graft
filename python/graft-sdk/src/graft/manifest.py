@@ -52,9 +52,23 @@ def canonical(value: Any) -> bytes:
 
 def manifest_hash(nodes: list[dict[str, Any]]) -> str:
     """sha256 over the canonical node list ordered by id. Computed in Python at build time and again at
-    worker start (the Rust registry checks the same); a mismatch means the manifest is stale and the
-    worker refuses the plugin."""
+    worker start (the Rust registry checks the same); a mismatch means the manifest is stale."""
     return hashlib.sha256(canonical(sorted(nodes, key=lambda n: n["id"]))).hexdigest()
+
+
+def interface_hash(nodes: list[dict[str, Any]]) -> str:
+    """sha256 over what a run needs host and worker to agree on, per node: its entries, id and version, the name,
+    type and list flag of every input, the name and type of every output. The worker refuses a plugin only when this
+    differs from the host's, so a text the SDK itself writes may change. The Rust twin: `graft_types::interface_hash`."""
+
+    def ty(port: dict[str, Any]) -> str:
+        return "".join(port["ty"].split())
+
+    rows = [[n["id"], n["version"], [i["entry"] for i in n["implementations"]],
+             sorted([p["name"], ty(p), p.get("variadic") is not None] for p in n["inputs"]),
+             sorted([p["name"], ty(p)] for p in n["outputs"])]
+            for n in sorted(nodes, key=lambda n: (n["id"], n["version"]))]
+    return hashlib.sha256(canonical(rows)).hexdigest()
 
 
 def labels_for(category: str, table: dict[str, str]) -> dict[str, str]:
@@ -97,6 +111,11 @@ def read_tool_table(plugin_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return meta["project"], tool
 
 
+def _package(spec: dict[str, Any]) -> str:
+    """The top-level package a node's function is in."""
+    return spec["implementations"][0]["entry"].partition(":")[0].partition(".")[0]
+
+
 def collect(plugin_dir: Path) -> dict[str, Any]:
     """Import the plugin's modules by path and return the manifest as a dict."""
     plugin_dir = plugin_dir.resolve()
@@ -107,11 +126,11 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
     modules = expand_modules(tool["modules"], src)
     for module in modules:
         importlib.import_module(module)
-    prefix = tuple(m.split(".")[0] for m in tool["modules"])
-    decls = plugin_declarations(prefix)
+    packages = tuple(m.split(".")[0] for m in tool["modules"])
+    decls = plugin_declarations(packages)
     tool = _merged(tool, decls, plugin_dir)
     labels = _category_labels(tool, plugin_dir)
-    nodes = sorted((_with_labels(d.spec, labels) for d in declarations() if d.spec["implementations"][0]["entry"].startswith(prefix)),
+    nodes = sorted((_with_labels(d.spec, labels) for d in declarations() if _package(d.spec) in packages),
                    key=lambda n: n["id"])
     env = tool.get("environment", {})
     return {

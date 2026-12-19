@@ -33,6 +33,12 @@ impl SharedRegistry {
             Arc::new(registry),
         )
     }
+
+    /// Replaces the registry by what `change` makes of it, in one step.
+    pub fn update(&self, change: impl FnOnce(&NodeRegistry) -> NodeRegistry) {
+        let mut current = self.current.write().unwrap_or_else(|e| e.into_inner());
+        *current = Arc::new(change(&current));
+    }
 }
 
 impl graft_graph::SpecSource for SharedRegistry {
