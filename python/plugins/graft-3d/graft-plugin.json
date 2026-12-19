@@ -613,7 +613,7 @@
           "name": "guidance",
           "ty": "Float",
           "label": "CFG",
-          "description": "Classifier-free guidance on the image prompt (1 = one pass per step).",
+          "description": "Classifier-free guidance on the image prompt (1 = one pass per step). 2 keeps the picture's colours; 3 and above make them more saturated and darker.",
           "constraints": {
             "min": 1.0,
             "max": 10.0,
@@ -4280,6 +4280,6 @@
       }
     }
   ],
-  "manifest_hash": "f20a6336e2cb38c6bf7b7ba1eb9747c0d75353f57f9ffc60e87a9def03771af6",
-  "code_hash": "0c5b4554e270c4e83395caef22c5acfabfdb15eb0d8f06ed0992426f482ae874"
+  "manifest_hash": "ce7e54c287ba48b491d98c1db0b45879b44000eb23db110bef62374d8f3b92e2",
+  "code_hash": "80d948df2be896c39c499b51c7a0aeb63986616f0184a634e8478b317082512f"
 }

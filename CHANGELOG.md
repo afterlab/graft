@@ -5,6 +5,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Hunyuan3D paint** keeps the photo's colours (a red robot came out orange), and places none of its six views see take the colour of
+  the part they belong to instead of grey patches. The same seed paints another texture than before. The template and the example
+  use CFG 2 now; saved workflows keep their own value ([#161](https://github.com/afterlab/graft/issues/161)).
+
 ## [0.1.0-alpha.7] - 2026-12-19
 
 The 3D and Restoration release: a photo becomes a textured 3D model you can turn in the window, and pictures, clips and faces

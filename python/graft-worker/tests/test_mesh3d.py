@@ -15,13 +15,13 @@ sys.path[:0] = [str(PLUGINS / "graft-core-nodes" / "src"), str(PLUGINS / "graft-
 import torch
 from PIL import Image
 
-from graft_3d.bake import UVMaps, back_project, box_unwrap, fill_surface, orbit_cameras, render_views, uv_maps, uv_unwrap
+from graft_3d.bake import UVMaps, back_project, box_unwrap, clean_edges, fill_along, fill_surface, orbit_cameras, render_views, uv_maps, uv_unwrap
 from graft_3d.hunyuan3d.config import Conventions
 from graft_3d.hunyuan3d.dit import Attention
 from graft_3d.hunyuan3d.paint.bake import bake
 from graft_3d.hunyuan3d.paint.config import Conventions as PaintConventions
 from graft_3d.hunyuan3d.paint.pipeline import gltf_metallic_roughness
-from graft_3d.hunyuan3d.paint.unet import rope_3d, rope_dims
+from graft_3d.hunyuan3d.paint.unet import Block, PaintState, _Holder, rope_3d, rope_dims
 from graft_3d.hunyuan3d.paint.views import DEFAULT_VIEWS, parse_views, render, voxel_indices
 from graft_3d.mesh import clean
 from graft_3d.mesh.glb import unit_normals
@@ -182,6 +182,23 @@ class Hunyuan3D(unittest.TestCase):
         self.assertTrue(torch.allclose(near[..., 24:], near[..., :1, 24:]))  # y and z did not move
         self.assertTrue(torch.allclose(near[..., 0::2] ** 2 + near[..., 1::2] ** 2, x[..., 0::2] ** 2 + x[..., 1::2] ** 2, atol=1e-4))
 
+    def test_both_materials_read_the_reference_through_every_head(self):
+        # The two value projections are one vector before the split into heads: head h attends with channels of both.
+        from diffusers.models.attention import BasicTransformerBlock
+
+        torch.manual_seed(0)
+        heads, size, dim = 4, 8, 32
+        block = Block(BasicTransformerBlock(dim, heads, size, cross_attention_dim=dim), "b", _Holder(), paint=True)
+        r, x, ref = block.attn_refview, torch.randn(2, 5, dim), torch.randn(1, 7, dim)  # rows: albedo, metallic-roughness
+        joined = torch.cat([r.to_v(ref), r.processor.to_v_mr(ref)], dim=-1)[0]
+        albedo, mr = [], []
+        for h in range(heads):
+            q, k = r.to_q(x[0])[:, h * size : (h + 1) * size], r.to_k(ref[0])[:, h * size : (h + 1) * size]
+            read = (q @ k.T / size**0.5).softmax(-1) @ joined[:, 2 * h * size : 2 * (h + 1) * size]
+            albedo.append(read[:, :size]), mr.append(read[:, size:])
+        want = torch.stack([r.to_out[0](torch.cat(albedo, -1)), r.processor.to_out_mr[0](torch.cat(mr, -1))])
+        self.assertTrue(torch.allclose(block._refview(x, ref, PaintState(views=1, materials=2)), want, atol=1e-5))
+
     def test_the_paint_model_reads_z_up_maps_and_token_positions(self):
         vertices, faces = blocks(6)
         views = render(vertices + torch.tensor([0.0, 3.0, 0.0]), faces, parse_views(DEFAULT_VIEWS), "+z", 64, PaintConventions())
@@ -209,6 +226,44 @@ class Hunyuan3D(unittest.TestCase):
         self.assertTrue(torch.equal(filled[seen], color[seen]))
         inner = ~seen & ((position[:, 0] - 0.5).abs() > 0.1)
         self.assertLess(float((filled[inner] - color[inner]).abs().max()), 0.01)
+
+    def test_a_hidden_side_takes_the_colour_of_its_own_part(self):
+        # A red post on a white floor; a grey plate hangs right beside the post's hidden side.
+        floor, post, plate = (3000, (1.0, 1.0, 1.0)), (6000, (0.8, 0.0, 0.0)), (1500, (0.5, 0.5, 0.5))
+        torch.manual_seed(0)
+        p0 = torch.rand(floor[0], 3) * torch.tensor([2.0, 2.0, 0.0]) - torch.tensor([1.0, 1.0, 0.0])
+        p0 = p0[p0[:, :2].abs().amax(1) > 0.2]
+        turn = torch.randint(0, 4, (post[0],))
+        out = torch.tensor([[1.0, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0]])
+        p1 = out[turn] * 0.2 + out[(turn + 1) % 4] * (torch.rand(post[0], 1) * 0.4 - 0.2) + torch.tensor([0, 0, 1.0]) * torch.rand(post[0], 1)
+        p2 = torch.rand(plate[0], 3) * torch.tensor([0.0, 0.4, 0.6]) + torch.tensor([0.3, -0.2, 0.2])
+        position = torch.cat([p0, p1, p2])
+        normal = torch.cat([torch.tensor([[0.0, 0, 1]]).expand(len(p0), 3), out[turn], torch.tensor([[-1.0, 0, 0]]).expand(len(p2), 3)])
+        color = torch.cat([torch.tensor([c]).expand(n, 3) for n, c in ((len(p0), floor[1]), (len(p1), post[1]), (len(p2), plate[1]))])
+        hidden = torch.cat([torch.zeros(len(p0), dtype=torch.bool), turn == 0, torch.zeros(len(p2), dtype=torch.bool)])
+        n = len(position)
+        maps = UVMaps(torch.ones(1, n, dtype=torch.bool), torch.zeros(1, n, dtype=torch.long), position[None], normal[None])
+        filled, has = fill_along((color * ~hidden[:, None])[None], ~hidden[None], maps, cells=32)
+        self.assertTrue(bool(has.all()))
+        self.assertTrue(torch.equal(filled[0][~hidden], color[~hidden]))
+        self.assertLess(float((filled[0][hidden] - color[hidden]).abs().mean()), 0.05)
+        self.assertGreater(float((fill_surface((color * ~hidden[:, None])[None], ~hidden[None], maps, cells=32)[0][hidden] - color[hidden]).abs().mean()), 0.05)
+
+    def test_outlines_keep_the_colour_of_their_own_side(self):
+        # A red bar before a blue wall, on grey, painted softly; a thin wire has no inside to take a colour from.
+        depth = torch.full((1, 48, 48), torch.inf)
+        depth[0, 4:44, 4:44] = 2.0
+        depth[0, 4:44, 18:30] = 1.0
+        wire = torch.zeros(48, 48, dtype=torch.bool)
+        wire[46, 4:44] = True
+        depth[0][wire] = 1.0
+        paint = torch.where((depth == 2.0)[..., None], torch.tensor([0.0, 0, 1]), torch.where((depth == 1.0)[..., None], torch.tensor([1.0, 0, 0]), torch.full((3,), 0.5)))
+        soft = torch.nn.functional.avg_pool2d(paint.permute(0, 3, 1, 2), 5, stride=1, padding=2, count_include_pad=False).permute(0, 2, 3, 1)
+        clean_ = clean_edges(soft, depth, 2, tol=0.05)
+        object_ = torch.isfinite(depth) & ~wire
+        self.assertGreater(float((soft - paint)[object_].abs().max()), 0.3)
+        self.assertLess(float((clean_ - paint)[object_].abs().max()), 1e-4)
+        self.assertTrue(torch.equal(clean_[0][wire], soft[0][wire]))
 
     def test_an_occluder_leaves_no_outline_on_what_is_behind_it(self):
         # A small red plate in front of a large grey one; the picture is soft along the red plate's edge, as a painted one is.

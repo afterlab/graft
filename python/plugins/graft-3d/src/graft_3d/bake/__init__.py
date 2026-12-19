@@ -11,7 +11,7 @@ Everything works on CPU and CUDA tensors and follows the device of its inputs. C
 """
 
 from .camera import Camera, look_at, orbit_cameras, orthographic, perspective
-from .project import UVMaps, back_project, fill_holes, fill_surface, pad_seams, uv_maps
+from .project import UVMaps, back_project, clean_edges, fill_along, fill_holes, fill_surface, pad_seams, uv_maps
 from .raster import interpolate, rasterize
 from .render import Views, render_views, sample_texture, vertex_normals
 from .unwrap import Unwrap, box_unwrap, uv_unwrap
@@ -23,6 +23,8 @@ __all__ = [
     "Views",
     "back_project",
     "box_unwrap",
+    "clean_edges",
+    "fill_along",
     "fill_holes",
     "fill_surface",
     "interpolate",

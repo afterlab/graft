@@ -48,6 +48,8 @@ class Conventions:
         (`norm`) or the hidden state before that norm (`hidden`).
     ref_mr_query: the metallic-roughness branch reuses the albedo branch's reference attention weights (`shared`, its own
         value projection only, as the layout has no `to_q_mr` there) or queries with its own hidden states (`own`).
+    ref_values: the albedo and metallic-roughness values of the reference attention are joined to one vector, split into heads
+        and each head halved between the materials (`joined`), or each material's values are split on their own (`separate`).
     dino_tokens: every DINOv2 token (class token first) or the class token only goes through the projection.
     dino_size: DINOv2 input size (224 is the folder's image-processor default).
     ref_timestep: timestep of the single reference UNet pass.
@@ -64,6 +66,7 @@ class Conventions:
     rope_cells: int = 8
     ref_feature: str = "norm"
     ref_mr_query: str = "shared"
+    ref_values: str = "joined"
     dino_tokens: str = "all"
     dino_size: int = 224
     ref_timestep: int = 0
@@ -71,7 +74,7 @@ class Conventions:
 
     CHOICES = {"cond_order": ("normal_position", "position_normal"), "normal_space": ("world", "view"), "frame": ("z_up", "y_up"),
                "background": ("gray", "white", "black"), "ortho_half": (1.1, 1.0, 1.2), "rope": ("3d", "none"), "rope_cells": (8, 1, 2, 4, 16),
-               "ref_feature": ("norm", "hidden"), "ref_mr_query": ("shared", "own"), "dino_tokens": ("all", "cls"),
+               "ref_feature": ("norm", "hidden"), "ref_mr_query": ("shared", "own"), "ref_values": ("joined", "separate"), "dino_tokens": ("all", "cls"),
                "dino_size": (224, 518), "ref_timestep": (0,), "negative": ("zero", "drop")}
 
     def to_json(self) -> dict[str, Any]:
