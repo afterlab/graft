@@ -60,7 +60,7 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
                 ..ServeOptions::default()
             },
         ))
-        .map_err(|e| CliError::failed(format!("cannot serve the engine socket: {e}")))?;
+        .map_err(|e| engine::cannot_serve(&config.data_dir, &e))?;
     // The window runs on this thread (the platform requires it); the socket runs on `rt`.
     // With no file to open (and none handed over) the window opens on the start screen.
     graft_ui::run_with(graft_ui::Launch {

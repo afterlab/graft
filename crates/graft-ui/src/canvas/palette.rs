@@ -282,6 +282,7 @@ impl CanvasView {
         self.log(format_args!("palette open at {},{} entries={} filter={filter}", f32::from(at.x).round(), f32::from(at.y).round(), allowed.len()));
         let graph_at = self.viewport.to_graph(at, canvas);
         let tree = CatTree::build(entries, allowed.iter().copied());
+        crate::library::follow(entries);
         let (pinned, used) = if find.is_some() { Default::default() } else { Palette::pins(entries, &allowed) };
         let mut palette = Palette { at, graph_at, link, src, query, seen_query: None, matches: allowed.clone(), allowed, highlight: 0, tree, pinned, used, expanded: HashSet::new(), rows: Vec::new(), browsing: true, find, scroll: ScrollHandle::new() };
         palette.rebuild(true);

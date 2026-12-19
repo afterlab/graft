@@ -62,6 +62,21 @@ pub fn ready(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Why Graft cannot keep its files in `dir`, and what to do about it: `error` is what a write there returned.
+pub fn cannot_write(dir: &Path, error: &std::io::Error) -> String {
+    use std::io::ErrorKind as Kind;
+    let dir = dir.display();
+    match error.kind() {
+        Kind::StorageFull | Kind::QuotaExceeded => format!(
+            "No space is left on the drive that holds {dir}. Free some space, then start Graft again."
+        ),
+        Kind::ReadOnlyFilesystem | Kind::PermissionDenied => format!(
+            "Graft cannot write to its data folder {dir} ({error}). Make the folder writable, or set GRAFT_DATA_DIR to a folder you can write to, then start Graft again."
+        ),
+        _ => format!("Graft cannot use its data folder {dir}: {error}"),
+    }
+}
+
 /// A folder typed into a setting: a full path that can be written to.
 pub fn accept(text: &str) -> Result<PathBuf, String> {
     let dir = typed(text).ok_or("Type or choose a folder first")?;
@@ -106,6 +121,18 @@ mod tests {
         let err = accept(&file.join("in").display().to_string()).unwrap_err();
         assert!(err.contains(&file.display().to_string()), "{err}");
         std::fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
+    fn a_data_folder_that_cannot_be_written_says_what_to_do() {
+        use std::io::{Error, ErrorKind};
+        let say = |kind| cannot_write(Path::new("/data/graft"), &Error::from(kind));
+        let full = say(ErrorKind::StorageFull);
+        assert!(full.contains("No space") && full.contains("Free some space"));
+        for kind in [ErrorKind::ReadOnlyFilesystem, ErrorKind::PermissionDenied] {
+            assert!(say(kind).contains("GRAFT_DATA_DIR"), "{}", say(kind));
+        }
+        assert!(say(ErrorKind::NotFound).contains("/data/graft"));
     }
 
     #[test]

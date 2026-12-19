@@ -359,9 +359,9 @@ impl EnvManager {
                     lock_hash: lock_hash.clone(),
                     torch_index: torch_index.clone(),
                 };
-                std::fs::write(
-                    info.dir.join(STATE_FILE),
-                    serde_json::to_vec_pretty(&built).unwrap_or_default(),
+                graft_types::fs_util::write_atomic(
+                    &info.dir.join(STATE_FILE),
+                    &serde_json::to_vec_pretty(&built).unwrap_or_default(),
                 )?;
                 self.phase(env, "ready");
                 Ok(self.update(env, |i| {
@@ -613,7 +613,7 @@ fn read_state(dir: &Path) -> Option<BuiltState> {
 
 fn write_if_changed(path: &Path, text: &str) -> std::io::Result<()> {
     if std::fs::read_to_string(path).ok().as_deref() != Some(text) {
-        std::fs::write(path, text)?;
+        graft_types::fs_util::write_atomic(path, text.as_bytes())?;
     }
     Ok(())
 }

@@ -99,14 +99,34 @@ pub(crate) struct Pending {
     pub answer: oneshot::Sender<crate::ApprovalDecision>,
 }
 
+/// The engine's runtime while the engine is built: a start that fails inside an async command may not wait for
+/// it (tokio panics then, and hides why the start failed).
+struct OwnedRuntime(Option<tokio::runtime::Runtime>);
+
+impl Drop for OwnedRuntime {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
 impl LocalEngine {
     /// Builds the registries, the worker supervisor and the runtime, and starts the background tasks
     /// (event forwarding, recovery autosave, recipe and model watchers). Safe to call from inside or
     /// outside a tokio runtime: the engine runs on a multi-thread runtime of its own.
     pub fn start(mut config: Config, headless: bool) -> crate::Result<Arc<Self>> {
-        for dir in [&config.data_dir, &config.wildcards_folder()] {
-            std::fs::create_dir_all(dir).map_err(|e| crate::util::io_err(dir.display(), e))?;
-        }
+        let writable = || -> std::io::Result<()> {
+            std::fs::create_dir_all(&config.data_dir)?;
+            std::fs::create_dir_all(config.wildcards_folder())?;
+            let probe = format!(".graft-write-test-{}", std::process::id());
+            let probe = config.data_dir.join(probe);
+            std::fs::write(&probe, b"")?;
+            graft_types::fs_util::remove_file(&probe)
+        };
+        writable().map_err(|e| {
+            crate::util::other(graft_types::folder::cannot_write(&config.data_dir, &e))
+        })?;
         let folders = folders::Folders::open(&mut config);
         let owned = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
@@ -115,7 +135,8 @@ impl LocalEngine {
             .build()
             .map_err(|e| crate::util::io_err("tokio runtime", e))?;
         let handle = owned.handle().clone();
-        let _enter = owned.enter();
+        let mut owned = OwnedRuntime(Some(owned));
+        let _enter = handle.enter();
 
         let nodes = Arc::new(SharedRegistry::new(load_nodes(&config)?));
         let models = Arc::new(
@@ -170,9 +191,9 @@ impl LocalEngine {
             folders: Mutex::new(folders),
             policy: Mutex::new(config.approvals),
             agents: Arc::new(crate::AgentPresence::new(config.agents.allow_attach)),
-            owned: Mutex::new(Some(owned)),
+            owned: Mutex::new(owned.0.take()),
             headless,
-            handle,
+            handle: handle.clone(),
             runtime,
             nodes,
             models,

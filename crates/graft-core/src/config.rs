@@ -285,18 +285,82 @@ mod secs {
 /// The marker file that turns portable mode on: put it next to the executable.
 pub const PORTABLE_MARKER: &str = "graft.portable";
 
-/// The folder of the running executable when it holds [`PORTABLE_MARKER`]: portable mode keeps the
-/// user configuration (`config.toml`) and the data folder (`data`) there instead of in the user's
-/// profile. `GRAFT_*` variables still win over it.
+/// The folder that holds [`PORTABLE_MARKER`]: portable mode keeps the user configuration (`config.toml`) and
+/// the data folder (`data`) there instead of in the user's profile. It is the program's folder; for an
+/// installed copy on Windows the one above it, where `Update.exe` is. `GRAFT_*` variables still win over it.
 pub fn portable_root() -> Option<PathBuf> {
     portable_root_of(&std::env::current_exe().ok()?)
 }
 
 fn portable_root_of(exe: &Path) -> Option<PathBuf> {
     let dir = exe.parent()?;
-    dir.join(PORTABLE_MARKER)
-        .is_file()
-        .then(|| dir.to_path_buf())
+    install_root(dir)
+        .into_iter()
+        .chain([dir])
+        .find(|d| d.join(PORTABLE_MARKER).is_file())
+        .map(Path::to_path_buf)
+}
+
+/// The folder of an installed copy whose program is in `dir`: an update replaces `dir` as a whole, and
+/// nothing else in there.
+fn install_root(dir: &Path) -> Option<&Path> {
+    let root = dir.parent()?;
+    (dir.file_name()? == "current" && root.join("Update.exe").is_file()).then_some(root)
+}
+
+/// Whether the next update would delete the user's files: portable mode keeps them in the program's folder.
+pub fn update_would_delete_data() -> bool {
+    std::env::current_exe().is_ok_and(|exe| in_the_way(&exe).is_some())
+}
+
+/// The program's folder and the one above it, when portable mode is on in the first.
+fn in_the_way(exe: &Path) -> Option<(&Path, &Path)> {
+    let dir = exe.parent()?;
+    let root = install_root(dir)?;
+    (dir.join(PORTABLE_MARKER).is_file() && !root.join(PORTABLE_MARKER).is_file())
+        .then_some((dir, root))
+}
+
+/// Moves the files of portable mode out of the folder an update replaces. Called first in `main`; when
+/// something is in use or in the way all of it stays, and updates stay off ([`update_would_delete_data`]).
+pub fn rescue_portable_data() {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some((dir, root)) = in_the_way(&exe)
+        && let Err(e) = move_portable(dir, root)
+    {
+        eprintln!(
+            "graft: could not move the portable data out of {}: {e}",
+            dir.display()
+        );
+    }
+}
+
+fn move_portable(dir: &Path, root: &Path) -> std::io::Result<()> {
+    let mut moved = Vec::new();
+    // The marker last: until it is there the old place counts.
+    for name in ["data", "workflows", "config.toml", PORTABLE_MARKER] {
+        let (from, to) = (dir.join(name), root.join(name));
+        let result = match (from.exists(), to.exists()) {
+            (false, _) => continue,
+            (true, true) => Err(std::io::Error::other(format!(
+                "{} is there already",
+                to.display()
+            ))),
+            (true, false) => std::fs::rename(&from, &to),
+        };
+        if let Err(e) = result {
+            for (from, to) in moved.iter().rev() {
+                std::fs::rename(to, from)?;
+            }
+            return Err(e);
+        }
+        moved.push((from, to));
+    }
+    // A Python environment holds its own path: without its record the next setup builds it again.
+    for env in std::fs::read_dir(root.join("data/e")).into_iter().flatten() {
+        let _ = std::fs::remove_file(env?.path().join("graft-env.json"));
+    }
+    Ok(())
 }
 
 /// Where the layers come from. [`Layers::discover`] reads the real machine; tests and tools can build
@@ -585,6 +649,67 @@ mod tests {
         let (config, _) = Config::load_from(&layers).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         config
+    }
+
+    /// A program in `name`/current with portable mode on there, as an installed copy on Windows has it.
+    fn portable(name: &str) -> (PathBuf, PathBuf) {
+        let root =
+            std::env::temp_dir().join(format!("graft-portable-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("current");
+        std::fs::create_dir_all(dir.join("data/e/abc")).unwrap();
+        for file in [
+            "graft.portable",
+            "config.toml",
+            "data/e/abc/graft-env.json",
+            "data/seeds",
+        ] {
+            std::fs::write(dir.join(file), b"old").unwrap();
+        }
+        std::fs::write(root.join("Update.exe"), b"").unwrap();
+        (root, dir)
+    }
+
+    #[test]
+    fn portable_data_leaves_the_folder_an_update_replaces() {
+        let (root, dir) = portable("moves");
+        let exe = dir.join("graft.exe");
+        assert_eq!(portable_root_of(&exe).as_ref(), Some(&dir));
+        let (from, to) = in_the_way(&exe).unwrap();
+        move_portable(from, to).unwrap();
+        assert!(in_the_way(&exe).is_none());
+        // What an update does.
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(portable_root_of(&exe).as_ref(), Some(&root));
+        for file in ["config.toml", "data/seeds"] {
+            assert_eq!(std::fs::read(root.join(file)).unwrap(), b"old", "{file}");
+        }
+        // Built at another path: to be set up again.
+        assert!(!root.join("data/e/abc/graft-env.json").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn portable_data_that_cannot_move_stays_as_it_is() {
+        let (root, dir) = portable("stays");
+        std::fs::write(root.join("config.toml"), b"another").unwrap();
+        assert!(move_portable(&dir, &root).is_err());
+        let exe = dir.join("graft.exe");
+        assert!(in_the_way(&exe).is_some());
+        assert_eq!(portable_root_of(&exe).as_ref(), Some(&dir));
+        assert!(dir.join("data/e/abc/graft-env.json").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_without_an_updater_keeps_its_portable_data_beside_it() {
+        let (root, dir) = portable("plain");
+        std::fs::remove_file(root.join("Update.exe")).unwrap();
+        let exe = dir.join("graft.exe");
+        assert!(in_the_way(&exe).is_none());
+        assert_eq!(portable_root_of(&exe).as_ref(), Some(&dir));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

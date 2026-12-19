@@ -50,6 +50,7 @@ mod memory;
 mod menu;
 mod menubar;
 mod menus;
+mod message;
 mod models;
 mod mounts;
 #[allow(dead_code)]
@@ -83,6 +84,7 @@ mod workspace;
 pub use bridge::EngineBridge;
 use bridge::EngineBridge as Bridge;
 pub use bridge::set_log_file;
+pub use message::show_start_failure;
 use shell::Shell;
 pub use updates::apply_on_exit;
 
