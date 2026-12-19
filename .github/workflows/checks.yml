@@ -4,6 +4,8 @@
 #   of PyTorch (no GPU, no model weights, no network for the tests), then `graft check` on all 14 packs and the two sample plugins
 #   (it fails on a stale manifest, a duplicate id, a bad entry, an undeclared architecture), then the sample plugins copied out
 #   of the repository must still lock. The uv cache (the wheels, CPU PyTorch included) is kept between runs.
+# - The freeze of 0.1.x (tools/freeze.py): the SDK and the toolkit in the Python jobs, everything else in Generated files. A change that
+#   breaks a plugin, a workflow, a script or an agent made for an earlier 0.1.x fails, with the way to do it properly.
 # - Generated files: the schemas under protocol/, the Python protocol module, the plugin manifests (Rust parses them, `graft check`
 #   above compares them with the code), docs/nodes.md and a help page for every node are what their generators write now.
 name: Checks
@@ -26,6 +28,8 @@ env:
   PYTHONUTF8: "1"
   HF_HUB_OFFLINE: "1"
   CUDA_VISIBLE_DEVICES: ""
+  # Where releases are made from, whatever is new must be in the snapshots as well; elsewhere it is only noted.
+  FREEZE: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && '--complete' || '' }}
 
 jobs:
   python:
@@ -85,6 +89,11 @@ jobs:
             python -m graft check "$dir" || failed=1
           done
           exit $failed
+
+      # docs/building.md, "When the freeze check fails", says what to do.
+      - name: "0.1.x freeze: SDK and toolkit"
+        if: success() || failure()
+        run: python tools/freeze.py check sdk $FREEZE
 
       # TP-05: a sample plugin copied anywhere locks by itself (no path into the checkout).
       - name: Sample plugins lock outside the repository
@@ -162,3 +171,13 @@ jobs:
           export GRAFT_DATA_DIR="$RUNNER_TEMP/graft-data"
           python tools/nodes_page.py target/debug/graft --check
           python tools/node_help_pages.py target/debug/graft --check
+
+      # docs/building.md, "When the freeze check fails", says what to do.
+      - name: "0.1.x freeze: nodes, formats, command line and MCP tools"
+        if: success() || failure()
+        run: python tools/freeze.py check app $FREEZE
+
+      # The snapshots themselves only grow: compared with those of the last 0.1.x release.
+      - name: "0.1.x freeze: the snapshots hold what the last release had"
+        if: success() || failure()
+        run: python tools/freeze.py released

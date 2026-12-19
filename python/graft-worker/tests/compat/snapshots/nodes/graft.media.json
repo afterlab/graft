@@ -1,0 +1,1061 @@
+{
+  "AddLowerThird@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "name": {"type": "String", "default": "Name"},
+      "role": {"type": "String", "default": ""},
+      "start": {"type": "Float", "default": 1.0, "min": 0.0},
+      "duration": {"type": "Float", "default": 4.0, "min": 0.0},
+      "slide": {"type": "Float", "default": 0.5, "min": 0.0, "max": 5.0},
+      "accent_color": {"type": "String", "default": "#ff7a1a"},
+      "panel_color": {"type": "String", "default": "#000000b0"},
+      "anchor": {"type": "String", "default": "bottom-left", "choices": ["bottom-left", "bottom-right", "top-left", "top-right"]},
+      "margin": {"type": "Float", "default": 8.0, "min": 0.0, "max": 40.0},
+      "font": {"type": "String", "default": "Inter"},
+      "fonts_folder": {"type": "String", "default": ""},
+      "size": {"type": "Float", "default": 4.5, "min": 0.5, "max": 60.0},
+      "color": {"type": "String", "default": "#ffffff"},
+      "stroke_color": {"type": "String", "default": "#000000"},
+      "stroke": {"type": "Float", "default": 0.0, "min": 0.0, "max": 40.0},
+      "shadow": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "AddTitle@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "text": {"type": "String", "default": "Title"},
+      "anchor": {
+        "type": "String",
+        "default": "center",
+        "choices": ["bottom-center", "top-center", "center", "top-left", "top-right", "bottom-left", "bottom-right", "center-left", "center-right"]
+      },
+      "start": {"type": "Float", "default": 0.0, "min": 0.0},
+      "end": {"type": "Float", "default": 0.0, "min": 0.0},
+      "fade_in": {"type": "Float", "default": 0.5, "min": 0.0, "max": 30.0},
+      "fade_out": {"type": "Float", "default": 0.5, "min": 0.0, "max": 30.0},
+      "margin": {"type": "Float", "default": 6.0, "min": 0.0, "max": 40.0},
+      "font": {"type": "String", "default": "Inter"},
+      "fonts_folder": {"type": "String", "default": ""},
+      "size": {"type": "Float", "default": 8.0, "min": 0.5, "max": 60.0},
+      "color": {"type": "String", "default": "#ffffff"},
+      "stroke_color": {"type": "String", "default": "#000000"},
+      "stroke": {"type": "Float", "default": 6.0, "min": 0.0, "max": 40.0},
+      "shadow": {"type": "Bool", "default": true},
+      "box_color": {"type": "String", "default": ""},
+      "align": {"type": "String", "default": "center", "choices": ["center", "left", "right"]},
+      "max_width": {"type": "Float", "default": 80.0, "min": 10.0, "max": 100.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "AudioFromFile@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<audio/*>"},
+      "start": {"type": "Float", "default": 0.0, "min": 0.0},
+      "duration": {"type": "Float", "default": 0.0, "min": 0.0},
+      "sample_rate": {"type": "Int", "default": 0, "min": 0.0, "max": 384000.0},
+      "channels": {"type": "String", "default": "keep", "choices": ["keep", "mono", "stereo"]}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "sample_rate": {"type": "Int"},
+      "channels": {"type": "Int"},
+      "duration": {"type": "Float"}
+    }
+  },
+  "AudioInfo@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"}
+    },
+    "outputs": {
+      "sample_rate": {"type": "Int"},
+      "channels": {"type": "Int"},
+      "duration": {"type": "Float"},
+      "samples": {"type": "Int"},
+      "peak_db": {"type": "Float"}
+    }
+  },
+  "AudioLatentMask@1": {
+    "version": "1.1",
+    "inputs": {
+      "latent": {"type": "Latent<A>"},
+      "start": {"type": "Float", "default": 0.0, "min": 0.0},
+      "end": {"type": "Float", "default": 0.0, "min": 0.0},
+      "custom_rate": {"type": "Float", "default": 0.0, "min": 0.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "BurnSubtitles@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "file": {"type": "File<text/*>", "optional": true, "extensions": ["srt", "vtt", "json"]},
+      "text": {"type": "String", "optional": true},
+      "offset": {"type": "Float", "default": 0.0, "min": -3600.0, "max": 3600.0},
+      "anchor": {
+        "type": "String",
+        "default": "bottom-center",
+        "choices": ["bottom-center", "top-center", "center", "top-left", "top-right", "bottom-left", "bottom-right", "center-left", "center-right"]
+      },
+      "margin": {"type": "Float", "default": 6.0, "min": 0.0, "max": 40.0},
+      "font": {"type": "String", "default": "Inter"},
+      "fonts_folder": {"type": "String", "default": ""},
+      "size": {"type": "Float", "default": 4.5, "min": 0.5, "max": 60.0},
+      "color": {"type": "String", "default": "#ffffff"},
+      "stroke_color": {"type": "String", "default": "#000000"},
+      "stroke": {"type": "Float", "default": 8.0, "min": 0.0, "max": 40.0},
+      "shadow": {"type": "Bool", "default": true},
+      "box_color": {"type": "String", "default": "#00000099"},
+      "align": {"type": "String", "default": "center", "choices": ["center", "left", "right"]},
+      "max_width": {"type": "Float", "default": 80.0, "min": 10.0, "max": 100.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "cue_count": {"type": "Int"}
+    }
+  },
+  "ChangeVideoSpeed@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "speed": {"type": "Float", "default": 2.0, "min": 0.05, "max": 32.0},
+      "smooth_slow": {"type": "Bool", "default": false},
+      "audio": {"type": "String", "default": "follow", "choices": ["follow", "drop"]}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "frame_count": {"type": "Int"}
+    }
+  },
+  "CompareAudio@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "a": {"type": "Audio"},
+      "b": {"type": "Audio"},
+      "match_loudness": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "a": {"type": "File<audio/*>"},
+      "b": {"type": "File<audio/*>"}
+    }
+  },
+  "CompareImages@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "a": {"type": "Image"},
+      "b": {"type": "Image"},
+      "mode": {"type": "String", "default": "wipe", "choices": ["wipe", "side_by_side", "difference", "onion"]}
+    },
+    "outputs": {
+      "a": {"type": "List<File<image/png>>"},
+      "b": {"type": "List<File<image/png>>"}
+    }
+  },
+  "CompareVideos@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "a": {"type": "Image"},
+      "b": {"type": "Image"},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.01, "max": 1000.0},
+      "fps_b": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1000.0},
+      "audio_a": {"type": "File<audio/*>", "optional": true},
+      "audio_b": {"type": "File<audio/*>", "optional": true},
+      "mode": {"type": "String", "default": "wipe", "choices": ["wipe", "side_by_side"]}
+    },
+    "outputs": {
+      "a": {"type": "File<video/*>"},
+      "b": {"type": "File<video/*>"}
+    }
+  },
+  "Concat@1": {
+    "version": "1.0",
+    "inputs": {
+      "audios": {"type": "List<Audio>"},
+      "crossfade": {"type": "Float", "default": 0.0, "min": 0.0},
+      "curve": {"type": "String", "default": "equal_power", "choices": ["equal_power", "linear"]}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "duration": {"type": "Float"}
+    }
+  },
+  "ConcatVideos@1": {
+    "version": "1.0",
+    "inputs": {
+      "video_a": {"type": "Video"},
+      "video_b": {"type": "Video", "optional": true},
+      "video_c": {"type": "Video", "optional": true},
+      "video_d": {"type": "Video", "optional": true},
+      "more": {"type": "List<Video>", "optional": true},
+      "crossfade_frames": {"type": "Int", "default": 0, "min": 0.0, "max": 1000.0},
+      "fit": {"type": "String", "default": "contain", "choices": ["contain", "cover", "stretch"]}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "frame_count": {"type": "Int"}
+    }
+  },
+  "CropPadVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "crop_left": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "crop_top": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "crop_right": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "crop_bottom": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "pad_left": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "pad_top": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "pad_right": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "pad_bottom": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "pad_color": {"type": "String", "default": "#000000"}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"}
+    }
+  },
+  "Crossfade@1": {
+    "version": "1.0",
+    "inputs": {
+      "a": {"type": "Audio"},
+      "b": {"type": "Audio"},
+      "seconds": {"type": "Float", "default": 1.0, "min": 0.0},
+      "curve": {"type": "String", "default": "equal_power", "choices": ["equal_power", "linear"]}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "EmptyAudioLatent@1": {
+    "version": "1.1",
+    "inputs": {
+      "arch": {"type": "String", "default": "ltx2", "choices": ["ltx2", "stable_audio", "custom"]},
+      "seconds": {"type": "Float", "default": 10.0, "min": 0.01},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 64.0},
+      "custom_rate": {"type": "Float", "default": 0.0, "min": 0.0},
+      "custom_channels": {"type": "Int", "default": 0, "min": 0.0},
+      "custom_features": {"type": "Int", "default": 0, "min": 0.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"},
+      "frames": {"type": "Int"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_input": "arch"}
+      }
+    }
+  },
+  "EncodeAudio@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "format": {"type": "String", "default": "flac", "choices": ["flac", "wav", "mp3", "opus", "vorbis"]},
+      "quality": {"type": "Int", "default": 80, "min": 0.0, "max": 100.0},
+      "title": {"type": "String", "default": ""},
+      "prompt": {"type": "String", "default": ""},
+      "lyrics": {"type": "String", "default": ""},
+      "workflow": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<audio/*>"}
+    }
+  },
+  "ExportTimeline@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "video_a": {"type": "Video"},
+      "video_b": {"type": "Video", "optional": true},
+      "video_c": {"type": "Video", "optional": true},
+      "video_d": {"type": "Video", "optional": true},
+      "more": {"type": "List<Video>", "optional": true},
+      "format": {"type": "String", "default": "both", "choices": ["both", "otio", "edl"]},
+      "title": {"type": "String", "default": "Graft timeline"},
+      "transition_frames": {"type": "Int", "default": 0, "min": 0.0, "max": 1000.0},
+      "filename_prefix": {"type": "String", "default": "timeline"},
+      "folder": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "files": {"type": "List<File<text/plain>>"}
+    }
+  },
+  "Fade@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "fade_in": {"type": "Float", "default": 0.0, "min": 0.0},
+      "fade_out": {"type": "Float", "default": 0.0, "min": 0.0},
+      "curve": {"type": "String", "default": "equal_power", "choices": ["equal_power", "linear"]}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "FitLength@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "seconds": {"type": "Float", "default": 10.0, "min": 0.01},
+      "align": {"type": "String", "default": "start", "choices": ["start", "end", "center"]}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "Gain@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "gain_db": {"type": "Float", "default": 0.0, "min": -96.0, "max": 48.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "InterpolateFrames@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "model": {"type": "ModelFile<frame_interp>"},
+      "multiplier": {"type": "Int", "default": 2, "min": 1.0, "max": 16.0},
+      "target_fps": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1000.0},
+      "scene_change_threshold": {"type": "Float", "default": 0.3, "min": 0.0, "max": 1.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "JoinChannels@1": {
+    "version": "1.0",
+    "inputs": {
+      "left": {"type": "Audio"},
+      "right": {"type": "Audio"}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "JoinVideoChunks@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "job": {"type": "String"},
+      "chunks": {"type": "List<File<video/*>>"},
+      "filename_prefix": {"type": "String", "default": ""},
+      "folder": {"type": "String", "default": ""},
+      "sound": {"type": "String", "default": "source", "choices": ["source", "none"]},
+      "audio": {"type": "File<audio/*>", "optional": true},
+      "keep_chunks": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "LatentFramesToSeconds@1": {
+    "version": "1.0",
+    "inputs": {
+      "arch": {"type": "String", "default": "ltx2", "choices": ["ltx2", "stable_audio", "custom"]},
+      "frames": {"type": "Int", "default": 250, "min": 0.0},
+      "custom_rate": {"type": "Float", "default": 0.0, "min": 0.0}
+    },
+    "outputs": {
+      "seconds": {"type": "Float"}
+    }
+  },
+  "ListFonts@1": {
+    "version": "1.0",
+    "inputs": {
+      "fonts_folder": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "fonts": {"type": "List<String>"},
+      "text": {"type": "String"}
+    }
+  },
+  "LoadAudio@1": {
+    "version": "1.0",
+    "deprecated": true,
+    "inputs": {
+      "file": {"type": "File<audio/*>"},
+      "start": {"type": "Float", "default": 0.0, "min": 0.0},
+      "duration": {"type": "Float", "default": 0.0, "min": 0.0}
+    },
+    "outputs": {
+      "audio": {"type": "File<audio/*>"},
+      "sample_rate": {"type": "Int"},
+      "channels": {"type": "Int"},
+      "duration": {"type": "Float"}
+    }
+  },
+  "LoadAudioClip@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<audio/*>"},
+      "start": {"type": "Float", "default": 0.0, "min": 0.0},
+      "duration": {"type": "Float", "default": 0.0, "min": 0.0},
+      "sample_rate": {"type": "Int", "default": 0, "min": 0.0, "max": 384000.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "LoadImageSequence@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<image/*>", "optional": true},
+      "pattern": {"type": "String", "default": ""},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.01, "max": 1000.0},
+      "first_frame": {"type": "Int", "default": 0, "min": 0.0},
+      "last_frame": {"type": "Int", "default": 0, "min": 0.0},
+      "step": {"type": "Int", "default": 1, "min": 1.0},
+      "gaps": {"type": "String", "default": "error", "choices": ["error", "skip", "hold"]}
+    },
+    "outputs": {
+      "images": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "video": {"type": "Video"},
+      "frame_count": {"type": "Int"},
+      "first_number": {"type": "Int"},
+      "last_number": {"type": "Int"},
+      "timecode": {"type": "String"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "missing": {"type": "String"}
+    }
+  },
+  "LoadSubtitles@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<text/*>", "extensions": ["srt", "vtt"]},
+      "offset": {"type": "Float", "default": 0.0, "min": -3600.0, "max": 3600.0}
+    },
+    "outputs": {
+      "cues": {"type": "String"},
+      "text": {"type": "String"},
+      "segments": {"type": "List<String>"},
+      "starts": {"type": "List<Float>"},
+      "ends": {"type": "List<Float>"}
+    }
+  },
+  "LoadText@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<text/*>", "optional": true, "extensions": ["txt", "md", "json", "csv"]},
+      "text": {"type": "String", "optional": true},
+      "skip_empty": {"type": "Bool", "default": true},
+      "comment_prefix": {"type": "String", "default": "#"},
+      "encoding": {"type": "String", "default": "auto", "choices": ["auto", "utf-8", "utf-16", "latin-1"]}
+    },
+    "outputs": {
+      "text": {"type": "String"},
+      "lines": {"type": "List<String>"}
+    }
+  },
+  "LoadVideo@1": {
+    "version": "1.1",
+    "deprecated": true,
+    "inputs": {
+      "file": {"type": "File<video/*>"},
+      "start_frame": {"type": "Int", "default": 0, "min": 0.0},
+      "frame_count": {"type": "Int", "default": 0, "min": 0.0},
+      "every_nth": {"type": "Int", "default": 1, "min": 1.0},
+      "resize": {"type": "String", "default": "none", "choices": ["none", "to_width", "to_height", "to_size"]},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "force_fps": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1000.0},
+      "load_frames": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "frames": {"type": "Image"},
+      "fps": {"type": "Float"},
+      "frame_count": {"type": "Int"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "duration": {"type": "Float"},
+      "audio": {"type": "File<audio/*>"},
+      "has_audio": {"type": "Bool"},
+      "source": {"type": "File<video/*>"},
+      "video": {"type": "Video"}
+    }
+  },
+  "LoadVideoClip@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "File<video/*>"},
+      "start_frame": {"type": "Int", "default": 0, "min": 0.0},
+      "frame_count": {"type": "Int", "default": 0, "min": 0.0},
+      "every_nth": {"type": "Int", "default": 1, "min": 1.0},
+      "resize": {"type": "String", "default": "none", "choices": ["none", "to_width", "to_height", "to_size"]},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "force_fps": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1000.0},
+      "mode": {"type": "String", "default": "lazy", "choices": ["lazy", "memory"]}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "MeasureLoudness@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"}
+    },
+    "outputs": {
+      "lufs": {"type": "Float"},
+      "peak_db": {"type": "Float"},
+      "true_peak_db": {"type": "Float"}
+    }
+  },
+  "Mix@1": {
+    "version": "1.0",
+    "inputs": {
+      "a": {"type": "Audio"},
+      "b": {"type": "Audio"},
+      "gain_a": {"type": "Float", "default": 0.0, "min": -96.0, "max": 48.0},
+      "gain_b": {"type": "Float", "default": 0.0, "min": -96.0, "max": 48.0},
+      "offset_b": {"type": "Float", "default": 0.0, "min": 0.0},
+      "prevent_clip": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "duration": {"type": "Float"}
+    }
+  },
+  "MixList@1": {
+    "version": "1.0",
+    "inputs": {
+      "audios": {"type": "List<Audio>"},
+      "gain_db": {"type": "Float", "default": 0.0, "min": -96.0, "max": 48.0},
+      "stagger": {"type": "Float", "default": 0.0, "min": 0.0},
+      "prevent_clip": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "duration": {"type": "Float"}
+    }
+  },
+  "MuxSubtitles@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "video": {"type": "File<video/*>"},
+      "cues": {"type": "String"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "container": {"type": "String", "default": "auto", "choices": ["auto", "mp4", "mkv", "webm"]},
+      "language": {"type": "String", "default": "eng"},
+      "title": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "Normalize@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "mode": {"type": "String", "default": "lufs", "choices": ["peak", "lufs"]},
+      "target": {"type": "Float", "default": -16.0, "min": -70.0, "max": 0.0},
+      "true_peak_ceiling": {"type": "Float", "default": -1.0, "min": -20.0, "max": 0.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "gain_db": {"type": "Float"}
+    }
+  },
+  "OverlayVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "base": {"type": "Video"},
+      "overlay": {"type": "Video", "optional": true},
+      "overlay_image": {"type": "Image", "optional": true},
+      "mask": {"type": "Mask", "optional": true},
+      "x": {"type": "Int", "default": 0, "min": -16384.0, "max": 16384.0},
+      "y": {"type": "Int", "default": 0, "min": -16384.0, "max": 16384.0},
+      "scale": {"type": "Float", "default": 1.0, "min": 0.01, "max": 16.0},
+      "opacity": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "blend": {"type": "String", "default": "normal", "choices": ["normal", "add", "multiply", "screen"]},
+      "start_frame": {"type": "Int", "default": 0, "min": 0.0},
+      "loop": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "Pad@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "before": {"type": "Float", "default": 0.0, "min": 0.0},
+      "after": {"type": "Float", "default": 0.0, "min": 0.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "PlaceAt@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "offset": {"type": "Float", "default": 0.0, "min": 0.0},
+      "length": {"type": "Float", "default": 0.0, "min": 0.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "PreviewAudio@1": {
+    "version": "1.0",
+    "deprecated": true,
+    "output_node": true,
+    "inputs": {
+      "audio": {"type": "File<audio/*>"}
+    },
+    "outputs": {
+      "file": {"type": "File<audio/*>"}
+    }
+  },
+  "PreviewAudioClip@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "audio": {"type": "Audio"}
+    },
+    "outputs": {
+      "file": {"type": "File<audio/*>"}
+    }
+  },
+  "PreviewLatent@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "outputs": {
+      "files": {"type": "List<File<image/png>>"}
+    }
+  },
+  "PreviewMask@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "mask": {"type": "Mask"},
+      "image": {"type": "Image", "optional": true},
+      "mode": {"type": "String", "default": "mask", "choices": ["mask", "overlay"]},
+      "color": {"type": "String", "default": "#FF3B30AA"}
+    },
+    "outputs": {
+      "files": {"type": "List<File<image/png>>"}
+    }
+  },
+  "PreviewVideo@1": {
+    "version": "1.0",
+    "deprecated": true,
+    "output_node": true,
+    "inputs": {
+      "frames": {"type": "Image"},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.01, "max": 1000.0},
+      "audio": {"type": "File<audio/*>", "optional": true}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "PreviewVideoClip@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "video": {"type": "Video"}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "ReadVideoTimecode@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<video/*>"}
+    },
+    "outputs": {
+      "timecode": {"type": "String"},
+      "reel_name": {"type": "String"},
+      "start_frame": {"type": "Int"},
+      "has_timecode": {"type": "Bool"}
+    }
+  },
+  "RemuxVideo@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "file": {"type": "File<video/*>"},
+      "filename_prefix": {"type": "String", "default": "graft_remux"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "mp4", "choices": ["mp4", "mov", "mkv", "webm"]},
+      "start": {"type": "Float", "default": 0.0, "min": 0.0},
+      "duration": {"type": "Float", "default": 0.0, "min": 0.0},
+      "drop_audio": {"type": "Bool", "default": false},
+      "audio": {"type": "File<audio/*>", "optional": true}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "Resample@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "sample_rate": {"type": "Int", "default": 48000, "min": 1000.0, "max": 384000.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "sample_rate": {"type": "Int"}
+    }
+  },
+  "ReverseVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "SaveAudio@1": {
+    "version": "1.1",
+    "deprecated": true,
+    "output_node": true,
+    "inputs": {
+      "audio": {"type": "File<audio/*>"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "flac", "choices": ["flac", "wav", "mp3", "opus", "vorbis"]},
+      "quality": {"type": "Int", "default": 80, "min": 0.0, "max": 100.0},
+      "title": {"type": "String", "default": ""},
+      "prompt": {"type": "String", "default": ""},
+      "lyrics": {"type": "String", "default": ""},
+      "workflow": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<audio/*>"}
+    }
+  },
+  "SaveAudioClip@1": {
+    "version": "1.1",
+    "output_node": true,
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "flac", "choices": ["flac", "wav", "mp3", "opus", "vorbis"]},
+      "quality": {"type": "Int", "default": 80, "min": 0.0, "max": 100.0},
+      "title": {"type": "String", "default": ""},
+      "prompt": {"type": "String", "default": ""},
+      "lyrics": {"type": "String", "default": ""},
+      "workflow": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<audio/*>"}
+    }
+  },
+  "SaveImageSequence@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "images": {"type": "Image", "optional": true},
+      "video": {"type": "Video", "optional": true},
+      "alpha": {"type": "Mask", "optional": true},
+      "filename_prefix": {"type": "String", "default": "graft_seq"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "png", "choices": ["png", "tiff", "jpeg", "webp"]},
+      "start_number": {"type": "Int", "default": 1001, "min": 0.0, "max": 99999999.0},
+      "padding": {"type": "Int", "default": 4, "min": 1.0, "max": 8.0},
+      "separator": {"type": "String", "default": ".", "choices": [".", "_", ""]},
+      "bit_depth": {"type": "String", "default": "8", "choices": ["8", "16"]},
+      "quality": {"type": "Int", "default": 90, "min": 1.0, "max": 100.0},
+      "overwrite": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "first_file": {"type": "File<image/*>"},
+      "pattern": {"type": "String"},
+      "frame_count": {"type": "Int"},
+      "first_number": {"type": "Int"},
+      "last_number": {"type": "Int"}
+    }
+  },
+  "SaveSubtitles@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "cues": {"type": "String"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "srt", "choices": ["srt", "vtt"]}
+    },
+    "outputs": {
+      "file": {"type": "File<text/*>"}
+    }
+  },
+  "SaveVideo@1": {
+    "version": "1.0",
+    "deprecated": true,
+    "output_node": true,
+    "inputs": {
+      "frames": {"type": "Image"},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.01, "max": 1000.0},
+      "audio": {"type": "File<audio/*>", "optional": true},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "mp4", "choices": ["mp4", "webm", "gif", "webp", "apng", "prores"]},
+      "quality": {"type": "Int", "default": 80, "min": 0.0, "max": 100.0},
+      "codec": {"type": "String", "default": "auto", "choices": ["auto", "h264", "h265", "vp9", "av1"]},
+      "pixel_format": {"type": "String", "default": "yuv420p", "choices": ["yuv420p", "yuv444p"]},
+      "preset": {
+        "type": "String",
+        "default": "custom",
+        "choices": ["custom", "web_h264", "web_small", "web_vp9", "high_quality_h264", "archive_h265", "master_prores_hq", "master_prores_4444", "share_gif", "share_webp"]
+      },
+      "prores_profile": {"type": "String", "default": "hq", "choices": ["proxy", "lt", "standard", "hq", "4444"]},
+      "alpha": {"type": "Mask", "optional": true},
+      "loop": {"type": "Int", "default": 0, "min": 0.0, "max": 65535.0},
+      "ping_pong": {"type": "Bool", "default": false},
+      "dither": {"type": "String", "default": "bayer", "choices": ["bayer", "floyd_steinberg", "sierra2_4a", "none"]},
+      "lossless": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "SaveVideoChunk@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "job": {"type": "String"},
+      "index": {"type": "Int", "default": 0, "min": 0.0},
+      "format": {"type": "String", "default": "mp4", "choices": ["mp4", "webm", "prores"]},
+      "quality": {"type": "Int", "default": 80, "min": 0.0, "max": 100.0},
+      "codec": {"type": "String", "default": "auto", "choices": ["auto", "h264", "h265", "vp9", "av1"]},
+      "pixel_format": {"type": "String", "default": "yuv420p", "choices": ["yuv420p", "yuv444p"]}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "SaveVideoClip@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "video": {"type": "Video"},
+      "fps": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1000.0},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "mp4", "choices": ["mp4", "webm", "gif", "webp", "apng", "prores"]},
+      "quality": {"type": "Int", "default": 80, "min": 0.0, "max": 100.0},
+      "codec": {"type": "String", "default": "auto", "choices": ["auto", "h264", "h265", "vp9", "av1"]},
+      "pixel_format": {"type": "String", "default": "yuv420p", "choices": ["yuv420p", "yuv444p"]},
+      "preset": {
+        "type": "String",
+        "default": "custom",
+        "choices": ["custom", "web_h264", "web_small", "web_vp9", "high_quality_h264", "archive_h265", "master_prores_hq", "master_prores_4444", "share_gif", "share_webp"]
+      },
+      "prores_profile": {"type": "String", "default": "hq", "choices": ["proxy", "lt", "standard", "hq", "4444"]},
+      "alpha": {"type": "Mask", "optional": true},
+      "loop": {"type": "Int", "default": 0, "min": 0.0, "max": 65535.0},
+      "ping_pong": {"type": "Bool", "default": false},
+      "dither": {"type": "String", "default": "bayer", "choices": ["bayer", "floyd_steinberg", "sierra2_4a", "none"]},
+      "lossless": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "SecondsToLatentFrames@1": {
+    "version": "1.0",
+    "inputs": {
+      "arch": {"type": "String", "default": "ltx2", "choices": ["ltx2", "stable_audio", "custom"]},
+      "seconds": {"type": "Float", "default": 10.0, "min": 0.0},
+      "rounding": {"type": "String", "default": "round", "choices": ["round", "ceil", "floor"]},
+      "custom_rate": {"type": "Float", "default": 0.0, "min": 0.0}
+    },
+    "outputs": {
+      "frames": {"type": "Int"}
+    }
+  },
+  "SetVideoTimecode@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "file": {"type": "File<video/*>"},
+      "timecode": {"type": "String", "default": "01:00:00:00"},
+      "reel_name": {"type": "String", "default": ""},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<video/*>"}
+    }
+  },
+  "SplitChannels@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"}
+    },
+    "outputs": {
+      "left": {"type": "Audio"},
+      "right": {"type": "Audio"}
+    }
+  },
+  "SplitScenes@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "threshold": {"type": "Float", "default": 0.15, "min": 0.01, "max": 1.0},
+      "min_scene_frames": {"type": "Int", "default": 8, "min": 1.0, "max": 100000.0}
+    },
+    "outputs": {
+      "scenes": {"type": "List<Video>"},
+      "first_frames": {"type": "List<Int>"},
+      "count": {"type": "Int"}
+    }
+  },
+  "SplitVideoChunks@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "chunk_frames": {"type": "Int", "default": 120, "min": 1.0, "max": 100000.0},
+      "overlap": {"type": "Int", "default": 0, "min": 0.0, "max": 10000.0},
+      "job": {"type": "String", "default": ""},
+      "resume": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "chunks": {"type": "List<Video>"},
+      "indexes": {"type": "List<Int>"},
+      "job": {"type": "String"},
+      "total": {"type": "Int"},
+      "remaining": {"type": "Int"}
+    }
+  },
+  "TextImage@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String", "default": "Title"},
+      "width": {"type": "Int", "default": 1920, "min": 64.0, "max": 8192.0},
+      "height": {"type": "Int", "default": 1080, "min": 64.0, "max": 8192.0},
+      "background": {"type": "String", "default": ""},
+      "anchor": {
+        "type": "String",
+        "default": "center",
+        "choices": ["bottom-center", "top-center", "center", "top-left", "top-right", "bottom-left", "bottom-right", "center-left", "center-right"]
+      },
+      "margin": {"type": "Float", "default": 6.0, "min": 0.0, "max": 40.0},
+      "font": {"type": "String", "default": "Inter"},
+      "fonts_folder": {"type": "String", "default": ""},
+      "size": {"type": "Float", "default": 8.0, "min": 0.5, "max": 60.0},
+      "color": {"type": "String", "default": "#ffffff"},
+      "stroke_color": {"type": "String", "default": "#000000"},
+      "stroke": {"type": "Float", "default": 6.0, "min": 0.0, "max": 40.0},
+      "shadow": {"type": "Bool", "default": true},
+      "box_color": {"type": "String", "default": ""},
+      "align": {"type": "String", "default": "center", "choices": ["center", "left", "right"]},
+      "max_width": {"type": "Float", "default": 80.0, "min": 10.0, "max": 100.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "Timecode@1": {
+    "version": "1.0",
+    "inputs": {
+      "mode": {"type": "String", "default": "frame_to_timecode", "choices": ["frame_to_timecode", "timecode_to_frame"]},
+      "frame": {"type": "Int", "default": 0, "min": 0.0},
+      "timecode": {"type": "String", "default": "00:00:00:00"},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.01, "max": 1000.0},
+      "drop_frame": {"type": "Bool", "default": false},
+      "offset": {"type": "String", "default": "00:00:00:00"}
+    },
+    "outputs": {
+      "timecode": {"type": "String"},
+      "frame": {"type": "Int"}
+    }
+  },
+  "ToMono@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "ToStereo@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "TrimAudio@1": {
+    "version": "1.1",
+    "aliases": ["Trim"],
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "start": {"type": "Float", "default": 0.0, "min": 0.0},
+      "end": {"type": "Float", "default": 0.0, "min": 0.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "duration": {"type": "Float"}
+    }
+  },
+  "TrimVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "unit": {"type": "String", "default": "frames", "choices": ["frames", "seconds"]},
+      "start": {"type": "Float", "default": 0.0, "min": 0.0},
+      "end": {"type": "Float", "default": 0.0, "min": 0.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "frame_count": {"type": "Int"}
+    }
+  },
+  "VAEDecodeAudio@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "VAEEncodeAudio@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "audio": {"type": "Audio"}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  }
+}

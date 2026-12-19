@@ -23,6 +23,8 @@ from graft_worker import _protocol as p, plugins
 COMPAT = Path(__file__).parent / "compat"
 FIXTURES = {"alpha7_image": ("graftext.compat_image", "graftext.compat_image@2.0/LoadSample"),
             "alpha7_speech": ("graftext.compat_speech", "graftext.compat_speech@1.0/SplitSpeakers")}
+# Every plugin there: a folder that is added is tested without a change here.
+PLUGINS = sorted(p.parent.name for p in COMPAT.glob("*/graft-plugin.json"))
 
 
 def frozen(folder: str) -> dict:
@@ -64,15 +66,23 @@ class Frozen(unittest.TestCase):
 
 
 class Loading(unittest.TestCase):
-    def test_the_current_worker_serves_the_plugins_built_with_alpha_7(self):
-        for folder, (_, node) in FIXTURES.items():
+    def test_the_current_worker_serves_every_plugin_built_before(self):
+        self.assertLessEqual(set(FIXTURES), set(PLUGINS))
+        for folder in PLUGINS:
             with self.subTest(folder=folder):
-                found = load(folder)
-                self.assertEqual(found.node_types(), [node])
+                found, built = load(folder), frozen(folder)
+                self.assertEqual(found.node_types(), sorted(plugins.node_type_id(built["name"], n) for n in built["nodes"]))
                 self.assertEqual(found.warnings, [])
 
+    def test_their_own_tests_pass(self):
+        for folder in (p for p in PLUGINS if (COMPAT / p / "tests").is_dir()):
+            with self.subTest(folder=folder):
+                env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(COMPAT / folder / "src"), *sys.path])}
+                done = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(COMPAT / folder / "tests")], env=env, cwd=COMPAT / folder, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr[-1500:])
+
     def test_the_declarations_hash_the_same_as_they_did_then(self):
-        for folder in FIXTURES:
+        for folder in PLUGINS:
             with self.subTest(folder=folder):
                 self.assertEqual(manifest.collect(COMPAT / folder)["manifest_hash"], frozen(folder)["manifest_hash"])
 

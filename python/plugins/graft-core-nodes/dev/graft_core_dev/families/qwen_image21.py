@@ -145,7 +145,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def edit(eid: str, text: str) -> dict:
         pics = {f"image{k}": {"$from": "decode.image"} for k in (1, 2, 3)}
         return {"id": eid, "node": "TextEncodeQwenImage21Edit", "inputs": {"clip": {"$from": "te.clip"}, "vae": {"$from": "vae.vae"},
-                                                                          "text": text, **pics, "alpha2": {"$from": "alpha.alpha"},
+                                                                          "text": text, **pics, "alpha_2": {"$from": "alpha.alpha"},
                                                                           "resolution": EDIT}}
 
     def edits(kv: bool = True, cfg: float = 1.0, neg: str = "eneg") -> list[dict]:

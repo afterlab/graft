@@ -63,7 +63,7 @@ def split_template(expanded: str, fallback: str) -> tuple[str, str, str]:
     return "/".join(parts), pre, post
 
 
-def png_info(manifest_json: str | None, graph_json: str | None, parameters: str | None = None, xmp: bytes | None = None) -> PngImagePlugin.PngInfo:
+def png_info(manifest_json: str | None, graph_json: str | None, *, parameters: str | None = None, xmp: bytes | None = None) -> PngImagePlugin.PngInfo:
     """The text chunks a saved PNG carries: the run's manifest and graph (Graft opens them again), A1111 parameters, XMP."""
     info = PngImagePlugin.PngInfo()
     for key, text in ((MANIFEST_KEY, manifest_json), (GRAPH_KEY, graph_json)):
@@ -236,7 +236,7 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
         if icc:
             extra["icc_profile"] = icc
         if format == "png":
-            info = png_info(sink.manifest_json, sink.graph_json, text, xmp) if metadata != "none" else png_info(None, None, None, xmp)
+            info = png_info(sink.manifest_json, sink.graph_json, parameters=text, xmp=xmp) if metadata != "none" else png_info(None, None, xmp=xmp)
         elif format == "tiff":
             info = None
             extra = {}
@@ -248,9 +248,9 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
                 extra["xmp"] = xmp
         path = next_numbered(folder, pre, post, ext)
         if bits == 16 and format == "png":
-            encode.png16(path, encode.quantize(frame, None if alphas is None else alphas[i], 16), info.chunks if info else (), dpi, icc)
+            encode.png16(path, encode.quantize(frame, None if alphas is None else alphas[i], 16), chunks=info.chunks if info else (), dpi=dpi, icc=icc)
         elif format == "tiff":
-            encode.tiff(path, encode.quantize(frame, None if alphas is None else alphas[i], bits), dpi, icc, text, xmp)
+            encode.tiff(path, encode.quantize(frame, None if alphas is None else alphas[i], bits), dpi=dpi, icc=icc, description=text, xmp=xmp)
         else:
             _write(to_pil(frame) if alphas is None else to_pil_rgba(frame, alphas[i]), path, format, quality, info, **extra)
         creds.sign(path)

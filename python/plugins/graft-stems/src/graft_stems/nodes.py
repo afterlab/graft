@@ -197,7 +197,7 @@ def recombine(ctx: g.Context, *, prevent_clip, **kw) -> dict:
     if not parts:
         raise g.UserError("connect at least one stem")
     try:
-        mixed = ops.mix(parts, rate, gains, None, bool(prevent_clip))
+        mixed = ops.mix(parts, rate, gains_db=gains, prevent_clip=bool(prevent_clip))
     except ops.AudioError as e:
         raise g.UserError(str(e)) from None
     return {"audio": g.AudioValue(waveform=mixed.unsqueeze(0).contiguous(), sample_rate=rate)}

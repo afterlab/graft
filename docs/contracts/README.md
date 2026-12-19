@@ -38,6 +38,12 @@ release.
 **Deprecated names** keep working in all of 0.1.x. The SDK logs a notice once per plugin with the name to use instead. They can
 go in 0.2.0, and the changelog lists each one. Deprecated nodes still run, but search no longer offers them.
 
+CI holds every change to this: `tools/freeze.py` compares the SDK, the toolkit, the nodes, the formats, the command line and the MCP
+tools with the [snapshots](../../python/graft-worker/tests/compat/snapshots/README.md) of 0.1.0, `test_compat.py` loads
+[plugins built with earlier releases](../../python/graft-worker/tests/compat/README.md), and `alpha_workflows.rs` compiles
+[workflows of every alpha](../../crates/graft-std/tests/fixtures/alphas/README.md) to the plan they had
+([what to do when one fails](../building.md#when-the-freeze-check-fails)).
+
 ### Each surface, in one sentence
 
 | Surface | In 0.1.x | Contract |

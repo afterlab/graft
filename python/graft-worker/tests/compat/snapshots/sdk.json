@@ -1,0 +1,1250 @@
+{
+  "graft": {
+    "AudioValue": {
+      "class": [],
+      "dataclass": true,
+      "new": {"waveform": "torch.Tensor", "sample_rate": "int", "labels": "list[str] | None = None"}
+    },
+    "Cancelled": {"class": ["Exception"]},
+    "CondEntry": {
+      "class": [],
+      "dataclass": true,
+      "new": {"cross_attn": "torch.Tensor", "pooled": "torch.Tensor | None = None", "extras": "dict[str, Any] = <factory>"},
+      "members": {
+        "area": {"type": "tuple[float, float, float, float] | None"},
+        "area_unit": {"type": "str"},
+        "mask": {"type": "torch.Tensor | None"},
+        "mask_strength": {"type": "float"},
+        "set_cond_area": {"type": "str"}
+      }
+    },
+    "ConditioningValue": {
+      "class": [],
+      "dataclass": true,
+      "new": {"arch": "str", "entries": "list[CondEntry]"}
+    },
+    "Context": {
+      "class": ["Protocol"],
+      "members": {
+        "audio_chunk": {"def": {"port": "str", "pcm": "torch.Tensor", "rate": "int"}, "returns": "None"},
+        "cache_dir": {"type": "Path"},
+        "cancelled": {"type": "bool"},
+        "check_cancelled": {"def": {}, "returns": "None"},
+        "device": {"type": "torch.device"},
+        "effect": {"type": "EffectInfo | None"},
+        "emit_file": {"def": {"path": "Path", "mime": "str", "*": "", "meta": "dict[str, Any] | None = None"}, "returns": "FileValue"},
+        "generator": {"def": {"seed": "int"}, "returns": "torch.Generator"},
+        "log": {"type": "logging.Logger"},
+        "memory_mode": {"type": "str"},
+        "models": {"type": "ModelManager"},
+        "node_path": {"type": "str"},
+        "noise": {
+          "def": {"seed": "int", "shape": "tuple[int, ...]", "*": "", "start_index": "int = 0", "dtype": "torch.dtype | None = None"},
+          "returns": "torch.Tensor"
+        },
+        "oom_retry": {"type": "bool"},
+        "outputs_dir": {"type": "Path"},
+        "preview": {"def": {"value": "LatentValue | ImageValue | torch.Tensor", "*": "", "arch": "str | None = None"}, "returns": "None"},
+        "progress": {"def": {"step": "int", "total": "int", "activity": "str = 'sample'", "message": "str | None = None"}, "returns": "None"},
+        "resolve_model": {"def": {"ref": "ModelFileRef"}, "returns": "Path"},
+        "sink": {"def": {}, "returns": "Sink | None"},
+        "step_callback": {"def": {"total": "int", "*": "", "arch": "str | None = None"}, "returns": "Callable[[int, torch.Tensor], None]"},
+        "task_id": {"type": "int"},
+        "temp_path": {"def": {"suffix": "str"}, "returns": "Path"}
+      }
+    },
+    "Dependency": {"class": ["GraftError"]},
+    "EffectInfo": {
+      "class": [],
+      "dataclass": true,
+      "new": {"approved": "bool", "idempotency_key": "str"}
+    },
+    "FileValue": {
+      "class": [],
+      "dataclass": true,
+      "new": {"path": "Path", "mime": "str", "meta": "dict[str, Any] = <factory>"}
+    },
+    "GraftError": {"class": ["Exception"]},
+    "ImageValue": {
+      "class": [],
+      "dataclass": true,
+      "new": {"tensor": "torch.Tensor"}
+    },
+    "In": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "name": "str",
+        "ty": "str",
+        "default": "Any = None",
+        "*": "",
+        "optional": "bool = False",
+        "label": "str | None = None",
+        "description": "str | None = None",
+        "min": "float | None = None",
+        "max": "float | None = None",
+        "step": "float | None = None",
+        "choices": "list[str] | None = None",
+        "regex": "str | None = None",
+        "multiline": "bool = False",
+        "extensions": "list[str] | None = None",
+        "widget": "dict[str, Any] | None = None",
+        "advanced": "bool = False",
+        "lazy": "bool = False",
+        "link_only": "bool = False",
+        "const_only": "bool = False",
+        "variadic": "tuple[int, int | None] | None = None",
+        "requires": "list[str] | None = None",
+        "arch_defaults": "dict[str, Any] | None = None",
+        "was": "list[str] | None = None",
+        "choices_were": "dict[str, str] | None = None"
+      },
+      "members": {
+        "spec": {"def": {}, "returns": "dict[str, Any]"}
+      }
+    },
+    "LatentValue": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "samples": "torch.Tensor",
+        "arch": "str",
+        "noise_mask": "torch.Tensor | None = None",
+        "batch_index": "list[int] | None = None",
+        "parts": "dict[str, torch.Tensor] | None = None",
+        "part_masks": "dict[str, torch.Tensor] | None = None",
+        "fps": "float | None = None",
+        "sample_rate": "int | None = None"
+      }
+    },
+    "MaskValue": {
+      "class": [],
+      "dataclass": true,
+      "new": {"tensor": "torch.Tensor"}
+    },
+    "ModelDirRef": {
+      "class": [],
+      "dataclass": true,
+      "new": {"path": "Path", "sha256": "str | None", "name": "str", "kind": "str", "arch": "str | None"},
+      "members": {
+        "config": {"def": {"name": "str = 'config.json'"}, "returns": "dict[str, Any]"},
+        "file": {"def": {"*parts": "str"}, "returns": "Path"},
+        "shards": {"def": {"pattern": "str = '*.safetensors'"}, "returns": "list[Path]"}
+      }
+    },
+    "ModelEntry": {
+      "class": ["Protocol"],
+      "members": {
+        "bytes": {"type": "int"},
+        "key": {"type": "str"},
+        "label": {"type": "str"},
+        "module": {"type": "Any"},
+        "residency": {"type": "str"},
+        "tier": {"type": "str"}
+      }
+    },
+    "ModelFileRef": {
+      "class": [],
+      "dataclass": true,
+      "new": {"path": "Path", "sha256": "str | None", "name": "str", "kind": "str", "arch": "str | None"}
+    },
+    "ModelHandle": {
+      "class": [],
+      "dataclass": true,
+      "new": {"descriptor": "dict[str, Any]", "key": "str", "arch": "str"}
+    },
+    "ModelLoadError": {"class": ["GraftError"]},
+    "ModelManager": {
+      "class": ["Protocol"],
+      "members": {
+        "fits": {"def": {"workspace": "int", "*entries": "ModelEntry"}, "returns": "bool"},
+        "get": {
+          "def": {
+            "key": "str",
+            "*": "",
+            "load": "Callable[[], Any]",
+            "bytes_hint": "int | None = None",
+            "label": "str = ''",
+            "arch": "str | None = None",
+            "offload": "str | None = None",
+            "residency": "str | None = None"
+          },
+          "returns": "ModelEntry"
+        },
+        "host_copies": {"def": {"module": "Any"}, "returns": "dict[tuple[int, str], torch.Tensor]"},
+        "materialize": {"def": {"handle": "ModelHandle"}, "returns": "ModelEntry"},
+        "offload": {"def": {"key": "str", "tier": "str"}, "returns": "None"},
+        "trim": {"def": {"target_free": "int"}, "returns": "None"},
+        "unload": {"def": {"key": "str"}, "returns": "None"},
+        "use": {"def": {"*entries": "ModelEntry", "device": "torch.device | None = None", "workspace": "int = 0"}, "returns": "AbstractContextManager[None]"}
+      }
+    },
+    "Out": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "name": "str",
+        "ty": "str",
+        "*": "",
+        "label": "str | None = None",
+        "description": "str | None = None",
+        "caps_from": "str | None = None",
+        "was": "list[str] | None = None"
+      },
+      "members": {
+        "spec": {"def": {}, "returns": "dict[str, Any]"}
+      }
+    },
+    "REGIONAL": {"value": "regional"},
+    "REGIONAL_MASK": {"value": "regional_mask"},
+    "RESIDENCY": {"value": ["auto", "keep_loaded", "unload_after_use"]},
+    "RamInfo": {
+      "class": [],
+      "dataclass": true,
+      "new": {"total": "int", "free": "int"}
+    },
+    "Sink": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "output_dir": "str",
+        "filename_prefix": "str = ''",
+        "manifest_json": "str = ''",
+        "graph_json": "str = ''",
+        "model_roots": "tuple[str, ...] = ()"
+      },
+      "members": {
+        "get": {"def": {"key": "str", "default": "Any = None"}, "returns": "Any"}
+      }
+    },
+    "Unsupported": {"class": ["GraftError"]},
+    "UserError": {"class": ["GraftError"]},
+    "VideoSource": {
+      "class": [],
+      "dataclass": true,
+      "new": {"path": "Path", "start": "int = 0", "end": "int | None = None"}
+    },
+    "VideoValue": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "frames": "torch.Tensor | None",
+        "fps": "float",
+        "audio": "AudioValue | None = None",
+        "source": "VideoSource | None = None",
+        "fps_num": "int | None = None",
+        "fps_den": "int | None = None"
+      }
+    },
+    "arch": {
+      "def": {
+        "bound": "str | None = None",
+        "*": "",
+        "from_input": "str | None = None",
+        "from_model_file": "str | None = None",
+        "from_input_or_model_file": "tuple[str, str] | None = None"
+      },
+      "returns": "dict[str, Any]"
+    },
+    "arch_spec": {
+      "def": {"id": "str", "title": "str", "*": "", "parent": "str | None = None", "latent": "dict[str, Any] | None = None"},
+      "returns": "dict[str, Any]"
+    },
+    "category_label": {"def": {"path": "str", "label": "str"}, "returns": "None"},
+    "comfy": {
+      "def": {"class_type": "str", "inputs": "dict[str, str] | None = None", "outputs": "list[str] | None = None", "widgets": "list[str] | None = None"},
+      "returns": "dict[str, Any]"
+    },
+    "declare_model": {"def": {"**keys": "Any"}, "returns": "dict[str, Any]"},
+    "deprecated": {"def": {"old": "str", "new": "str"}, "returns": "None"},
+    "hold_cache": {"def": {"key": "str", "label": "str", "size": "Callable[[], int]", "release": "Callable[[], None]"}, "returns": "None"},
+    "is_streamed": {"def": {"module": "Any"}, "returns": "bool"},
+    "latent_rgb": {"def": {"latent": "LatentValue"}, "returns": "ImageValue"},
+    "lookup_loader": {"def": {"name": "str"}, "returns": "Callable[[dict[str, Any]], Any]"},
+    "model_loader": {"def": {"name": "str"}, "returns": "Callable[[Callable[[dict[str, Any]], Any]], Callable[[dict[str, Any]], Any]]"},
+    "model_rule": {
+      "def": {
+        "kind": "str",
+        "*": "",
+        "tensors": "list[dict[str, Any]] | None = None",
+        "arch": "str | None = None",
+        "subtype": "str | None = None",
+        "capabilities": "list[str] | None = None",
+        "prefixes": "list[str] | None = None",
+        "description": "str = ''",
+        "folder": "bool = False",
+        "config": "dict[str, Any] | None = None",
+        "files": "list[str] | None = None"
+      },
+      "returns": "dict[str, Any]"
+    },
+    "module_device": {"def": {"module": "Any"}, "returns": "Any"},
+    "node": {
+      "def": {
+        "*": "",
+        "id": "str",
+        "version": "str = '1.0'",
+        "title": "str",
+        "category": "str",
+        "description": "str = ''",
+        "inputs": "list[In] = ()",
+        "outputs": "list[Out] = ()",
+        "type_params": "dict[str, dict[str, Any]] | None = None",
+        "device": "str = 'any'",
+        "models": "list[str] | None = None",
+        "vram_hint_mb": "int | None = None",
+        "chain": "bool = False",
+        "cache": "str = 'memory'",
+        "output_node": "bool = False",
+        "effect": "dict[str, Any] | None = None",
+        "deprecated": "str | None = None",
+        "migrations": "list[dict[str, Any]] | None = None",
+        "comfy": "dict[str, Any] | None = None",
+        "view": "dict[str, Any] | None = None",
+        "category_labels": "dict[str, str] | None = None",
+        "keywords": "list[str] | None = None",
+        "was": "list[str] | None = None",
+        "require_any": "list[list[str]] | None = None"
+      },
+      "returns": "Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]"
+    },
+    "opaque": {"def": {"kind": "str"}, "returns": "Callable[[type], type]"},
+    "ram_info": {"def": {}, "returns": "RamInfo"},
+    "residency_input": {"def": {"default": "str = 'auto'"}, "returns": "In"},
+    "residency_of": {"def": {"value": "Any"}, "returns": "str"},
+    "seed": {"def": {"mode": "str = 'random'", "value": "int = 0"}, "returns": "dict[str, Any]"},
+    "tvar": {"def": {"*one_of": "str"}, "returns": "dict[str, Any]"},
+    "views": {
+      "class": [],
+      "members": {
+        "MEDIA": {"value": ["image", "video", "audio"]},
+        "audio_range": {"def": {"source": "str", "start": "str", "end": "str"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "compare": {
+          "def": {"a": "str", "b": "str", "media": "str = 'image'", "mode_input": "str | None = None"},
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "stems": {"def": {"sources": "list[str]"}, "returns": "dict[str, Any]", "bound": "staticmethod"}
+      }
+    },
+    "w": {
+      "class": [],
+      "members": {
+        "abc_score": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "audio": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "bbox": {"def": {"image_port": "str | None = None", "single": "bool = False"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "color": {"def": {"alpha": "bool = False"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "crop": {"def": {"image_port": "str | None = None"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "curve": {"def": {"channels": "str = 'master'"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "file": {"def": {"*extensions": "str"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "folder": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "image": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "lyrics": {"def": {"max_chars": "int | None = None", "max_tokens": "int | None = None"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "mask_painter": {"def": {"image_port": "str | None = None"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "model": {
+          "def": {"kind": "str", "arch": "str | tuple[str, ...] | None = None", "*": "", "arch_from": "tuple[str, dict[str, str]] | None = None"},
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "number": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "points": {"def": {"image_port": "str | None = None"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "pose": {"def": {"image_port": "str | None = None"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "prompt": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "row_model": {"def": {"name": "str", "kind": "str", "label": "str | None = None"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "row_number": {
+          "def": {"name": "str", "*": "", "min": "float", "max": "float", "step": "float", "default": "float", "label": "str | None = None"},
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "row_toggle": {"def": {"name": "str", "default": "bool = True", "label": "str | None = None"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "rows": {
+          "def": {"*columns": "dict[str, Any]", "files": "str | None = None", "tags_from": "str | None = None"},
+          "returns": "dict[str, Any]",
+          "bound": "staticmethod"
+        },
+        "seed": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "select": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "slider": {"def": {"log": "bool = False"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "structured_caption": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "text": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "text_file": {"def": {"*extensions": "str"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "time_range": {"def": {"audio_port": "str", "start": "str", "end": "str"}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "toggle": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"},
+        "video": {"def": {}, "returns": "dict[str, Any]", "bound": "staticmethod"}
+      }
+    },
+    "with_residency": {"def": {"descriptor": "dict[str, Any]", "residency": "Any"}, "returns": "dict[str, Any]"}
+  },
+  "graft_core.toolkit.attention": {
+    "attention": {
+      "def": {
+        "q": "torch.Tensor",
+        "k": "torch.Tensor",
+        "v": "torch.Tensor",
+        "*": "",
+        "mask": "torch.Tensor | None = None",
+        "causal": "bool = False",
+        "scale": "float | None = None",
+        "layout": "Literal['bhsd', 'bshd'] = 'bhsd'",
+        "kv_heads": "int | None = None",
+        "exact": "bool = False",
+        "hint": "str | list[str] | tuple[str, ...] | None = None"
+      },
+      "returns": "torch.Tensor"
+    },
+    "hf_impl": {"def": {}, "returns": "str"},
+    "using": {"def": {"choice": "str | None"}, "returns": "Iterator[None]"}
+  },
+  "graft_core.toolkit.audio": {
+    "AudioError": {"class": ["UserError", "ValueError"]},
+    "concat": {"def": {"parts": "list[torch.Tensor]", "rate": "int", "seconds": "float = 0.0", "curve": "str = 'equal_power'"}, "returns": "torch.Tensor"},
+    "crossfade": {"def": {"a": "torch.Tensor", "b": "torch.Tensor", "rate": "int", "seconds": "float", "curve": "str = 'equal_power'"}, "returns": "torch.Tensor"},
+    "fade": {
+      "def": {"x": "torch.Tensor", "rate": "int", "fade_in": "float = 0.0", "fade_out": "float = 0.0", "curve": "str = 'equal_power'"},
+      "returns": "torch.Tensor"
+    },
+    "fit_audio": {"def": {"audio": "g.AudioValue | None", "frames": "int", "fps": "float"}, "returns": "g.AudioValue | None"},
+    "fit_length": {"def": {"x": "torch.Tensor", "rate": "int", "seconds": "float", "align": "str = 'start'"}, "returns": "torch.Tensor"},
+    "gain": {"def": {"x": "torch.Tensor", "db": "float"}, "returns": "torch.Tensor"},
+    "integrated_loudness": {"def": {"x": "torch.Tensor", "rate": "int"}, "returns": "float"},
+    "join_channels": {"def": {"parts": "list[torch.Tensor]"}, "returns": "torch.Tensor"},
+    "match_channels": {"def": {"parts": "list[torch.Tensor]"}, "returns": "list[torch.Tensor]"},
+    "mel_filters": {
+      "def": {
+        "sr": "int",
+        "n_fft": "int",
+        "n_mels": "int = 128",
+        "fmin": "float = 0.0",
+        "fmax": "float | None = None",
+        "htk": "bool = False",
+        "norm": "str | None = 'slaney'",
+        "dtype": "Any = torch.float32"
+      },
+      "returns": "torch.Tensor"
+    },
+    "mel_spectrogram": {
+      "def": {
+        "x": "torch.Tensor",
+        "sr": "int",
+        "n_fft": "int = 2048",
+        "hop": "int | None = None",
+        "n_mels": "int = 128",
+        "fmin": "float = 0.0",
+        "fmax": "float | None = None",
+        "power": "float = 2.0",
+        "htk": "bool = False",
+        "norm": "str | None = 'slaney'",
+        "win_length": "int | None = None",
+        "center": "bool = True"
+      },
+      "returns": "torch.Tensor"
+    },
+    "mix": {
+      "def": {
+        "parts": "list[torch.Tensor]",
+        "rate": "int",
+        "*": "",
+        "gains_db": "list[float] | None = None",
+        "offsets": "list[float] | None = None",
+        "prevent_clip": "bool = True"
+      },
+      "returns": "torch.Tensor"
+    },
+    "normalize": {
+      "def": {"x": "torch.Tensor", "rate": "int", "mode": "str = 'peak'", "target": "float = -1.0", "true_peak_ceiling": "float = -1.0"},
+      "returns": "tuple[torch.Tensor, float]"
+    },
+    "pad": {"def": {"x": "torch.Tensor", "rate": "int", "before": "float", "after": "float"}, "returns": "torch.Tensor"},
+    "place_at": {"def": {"x": "torch.Tensor", "rate": "int", "offset": "float", "length": "float = 0.0"}, "returns": "torch.Tensor"},
+    "power_to_db": {"def": {"s": "torch.Tensor", "ref": "float = 1.0", "amin": "float = 1e-10", "top_db": "float | None = 80.0"}, "returns": "torch.Tensor"},
+    "resample": {"def": {"x": "torch.Tensor", "rate": "int", "new_rate": "int"}, "returns": "torch.Tensor"},
+    "resample_sinc": {
+      "def": {"x": "torch.Tensor", "orig_rate": "int", "new_rate": "int", "lowpass_filter_width": "int = 6", "rolloff": "float = 0.99"},
+      "returns": "torch.Tensor"
+    },
+    "sample_peak_db": {"def": {"x": "torch.Tensor"}, "returns": "float"},
+    "to_mono": {"def": {"x": "torch.Tensor"}, "returns": "torch.Tensor"},
+    "to_stereo": {"def": {"x": "torch.Tensor"}, "returns": "torch.Tensor"},
+    "trim": {"def": {"x": "torch.Tensor", "rate": "int", "start": "float", "end": "float = 0.0"}, "returns": "torch.Tensor"},
+    "true_peak_db": {"def": {"x": "torch.Tensor", "rate": "int = 48000"}, "returns": "float"}
+  },
+  "graft_core.toolkit.descriptors": {
+    "component": {
+      "def": {
+        "loader": "str",
+        "part": "str",
+        "*": "",
+        "ref": "g.ModelFileRef",
+        "path": "Path",
+        "identity": "str",
+        "dtype": "str",
+        "arch": "str",
+        "nbytes": "int",
+        "family": "str | None = None",
+        "variant": "str | None = None",
+        "sampling": "dict[str, Any] | None = None",
+        "weight_dtype": "str | None = None",
+        "compute_dtype": "str | None = None",
+        "storage": "str | None = None",
+        "file_storage": "str | None = None",
+        "quant": "Any = None",
+        "memory_mode": "str | None = None",
+        "device": "str | None = None",
+        "encoder": "str | None = None",
+        "subtype": "str | None = None",
+        "slot": "str | None = None",
+        "layers": "int | None = None",
+        "vision": "str | None = None",
+        "mmproj": "str | None = None",
+        "vae": "str | None = None",
+        "standalone": "bool | None = None",
+        "options": "dict[str, Any] | None = None"
+      },
+      "returns": "dict[str, Any]"
+    },
+    "derive": {"def": {"source": "g.ModelHandle", "**changes": "Any"}, "returns": "g.ModelHandle"},
+    "file_identity": {"def": {"ref": "g.ModelFileRef", "path": "Path"}, "returns": "str"},
+    "handle": {"def": {"descriptor": "dict[str, Any]"}, "returns": "g.ModelHandle"},
+    "torch_dtype": {"def": {"label": "str"}, "returns": "torch.dtype"}
+  },
+  "graft_core.toolkit.family": {
+    "FamilySpec": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "*": "",
+        "arch": "str",
+        "title": "str",
+        "latent": "LatentLayout | Callable[[str], LatentLayout]",
+        "sampling": "Callable[[str], SamplingDefaults]",
+        "adapter": "Callable[[Any, Any, dict], NetworkAdapter]",
+        "variants": "dict[str, str] = <factory>",
+        "rules": "list[dict] = <factory>",
+        "inspect": "Callable[[Path], Any] | None = None",
+        "load_network": "Callable[[dict], Any] | None = None",
+        "text": "tuple[TextSlot, ...] = ()",
+        "vae": "str | None = None",
+        "lora": "Callable[[str, Path | None], dict[str, Any]] | None = None",
+        "lora_component": "str = 'unet'",
+        "preview": "str | None = None",
+        "patch_points": "tuple[str, ...] = ()",
+        "tiny": "Callable[[Path, int], None] | None = None",
+        "activation": "Callable[[tuple[int, ...], int, dict], int] | None = None"
+      },
+      "members": {
+        "layout": {"def": {"arch": "str | None = None"}, "returns": "LatentLayout"}
+      }
+    },
+    "LatentLayout": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "*": "",
+        "kind": "Literal['image', 'video', 'audio', 'av']",
+        "channels": "int",
+        "spatial": "int = 8",
+        "temporal": "int = 1",
+        "frames_rule": "str | None = None",
+        "pixel_multiple": "int = 8",
+        "audio_rate": "float | None = None",
+        "sample_rate": "int | None = None",
+        "parts": "dict[str, LatentLayout] | None = None"
+      }
+    },
+    "SamplingDefaults": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "*": "",
+        "kind": "Literal['discrete', 'flow']",
+        "prediction": "str = 'eps'",
+        "ztsnr": "bool = False",
+        "shift": "dict = <factory>",
+        "guidance_embed": "bool = False",
+        "steps": "int = 28",
+        "cfg": "float = 1.0",
+        "sampler": "str = 'euler'",
+        "scheduler": "str = 'simple'",
+        "cfg_mode": "str = 'standard'",
+        "per_part": "dict[str, SamplingDefaults] | None = None",
+        "experts": "list[dict] | None = None",
+        "output_heads": "list[float] | None = None",
+        "cfg_normalization": "float = 0.0",
+        "cfg_truncation": "float = 1.0",
+        "uncond_skip_layers": "tuple[int, ...] = ()"
+      }
+    },
+    "TextSlot": {
+      "class": [],
+      "dataclass": true,
+      "new": {"*": "", "name": "str", "runtime": "str", "subtype": "str", "options": "dict = <factory>"}
+    },
+    "VaeEntry": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "id": "str",
+        "detect": "Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None]",
+        "load": "str",
+        "encode": "Callable[..., torch.Tensor]",
+        "decode": "Callable[..., torch.Tensor]",
+        "layout": "Callable[[str], LatentLayout] | None = None",
+        "tile": "int | None = None",
+        "workspace": "Callable[..., int] | None = None"
+      }
+    },
+    "find_family": {"def": {"arch": "str | None"}, "returns": "FamilySpec | None"},
+    "register_family": {"def": {"spec": "FamilySpec"}, "returns": "None"},
+    "register_vae": {
+      "def": {
+        "id": "str",
+        "*": "",
+        "detect": "Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None]",
+        "load": "str",
+        "encode": "Callable[..., torch.Tensor]",
+        "decode": "Callable[..., torch.Tensor]",
+        "layout": "Callable[[str], LatentLayout] | None = None",
+        "tile": "int | None = None",
+        "workspace": "Callable[..., int] | None = None"
+      },
+      "returns": "VaeEntry"
+    },
+    "vae_encode": {
+      "def": {
+        "vae": "AutoencoderKL",
+        "images": "torch.Tensor",
+        "*": "",
+        "tile": "int | None = None",
+        "overlap": "int = 0",
+        "check": "Callable[[], None] | None = None"
+      },
+      "returns": "torch.Tensor"
+    },
+    "vae_for": {"def": {"descriptor": "dict[str, Any]"}, "returns": "VaeEntry"}
+  },
+  "graft_core.toolkit.images": {
+    "MAX_SIDE": {"value": 16384},
+    "broadcast_batch": {"def": {"a": "torch.Tensor", "b": "torch.Tensor", "what": "str"}, "returns": "tuple[torch.Tensor, torch.Tensor]"},
+    "check_side": {"def": {"width": "int", "height": "int", "what": "str = 'the result'"}, "returns": "None"},
+    "composite": {
+      "def": {
+        "dst": "torch.Tensor",
+        "src": "torch.Tensor",
+        "x": "int",
+        "y": "int",
+        "*": "",
+        "blend": "str = 'normal'",
+        "opacity": "float = 1.0",
+        "mask": "torch.Tensor | None = None"
+      },
+      "returns": "torch.Tensor"
+    },
+    "compute_device": {"def": {"ctx": "g.Context"}, "returns": "torch.device"},
+    "load_frames": {"def": {"path": "Path", "*": "", "apply_icc": "bool = True"}, "returns": "tuple[torch.Tensor, torch.Tensor | None]"},
+    "mask_of": {"def": {"value": "g.MaskValue | torch.Tensor", "name": "str = 'mask'"}, "returns": "torch.Tensor"},
+    "pil_to_tensor": {"def": {"image": "Image.Image"}, "returns": "torch.Tensor"},
+    "png16": {
+      "def": {"path": "str | Path", "pixels": "np.ndarray", "*": "", "chunks": "Iterable[tuple] = ()", "dpi": "int = 0", "icc": "bytes | None = None"},
+      "returns": "None"
+    },
+    "quantize": {"def": {"frame": "torch.Tensor", "alpha": "torch.Tensor | None", "bits": "int"}, "returns": "np.ndarray"},
+    "resize_image": {"def": {"image": "torch.Tensor", "width": "int", "height": "int", "method": "str"}, "returns": "torch.Tensor"},
+    "rgb_of": {"def": {"value": "g.ImageValue | torch.Tensor", "name": "str = 'image'"}, "returns": "torch.Tensor"},
+    "tiff": {
+      "def": {
+        "path": "str | Path",
+        "pixels": "np.ndarray",
+        "*": "",
+        "dpi": "int = 0",
+        "icc": "bytes | None = None",
+        "description": "str | None = None",
+        "xmp": "bytes | None = None"
+      },
+      "returns": "None"
+    },
+    "to_pil": {"def": {"frame": "torch.Tensor"}, "returns": "Image.Image"},
+    "to_pil_rgba": {"def": {"frame": "torch.Tensor", "alpha": "torch.Tensor"}, "returns": "Image.Image"}
+  },
+  "graft_core.toolkit.lora": {
+    "Adapter": {
+      "class": [],
+      "dataclass": true,
+      "new": {"kind": "str", "tensors": "Mapping[str, torch.Tensor]"},
+      "members": {
+        "bias_delta": {"def": {"device": "str | torch.device | None = None"}, "returns": "torch.Tensor | None"},
+        "delta": {"def": {"device": "str | torch.device | None = None"}, "returns": "torch.Tensor"},
+        "delta_shape": {"type": "tuple[int, ...]"},
+        "dora": {"type": "torch.Tensor | None"},
+        "get": {"def": {"suffix": "str", "device": "str | torch.device | None = None"}, "returns": "torch.Tensor | None"},
+        "low_rank": {"def": {"device": "str | torch.device | None = None"}, "returns": "tuple[torch.Tensor, torch.Tensor, torch.Tensor | None] | None"},
+        "out_rows": {"type": "int"},
+        "rank": {"type": "int | None"},
+        "scale": {"type": "float"},
+        "weight_delta": {"def": {"weight": "torch.Tensor", "strength": "float", "device": "str | torch.device | None = None"}, "returns": "torch.Tensor"},
+        "weight_dependent": {"type": "bool"}
+      }
+    },
+    "ComponentIndex": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "component": "str",
+        "sources": "dict[str, Source] = <factory>",
+        "styles": "dict[str, dict[str, Source]] = <factory>",
+        "absent": "dict[str, str] = <factory>"
+      },
+      "members": {
+        "add": {"def": {"names": "tuple[str, ...]", "source": "Source", "*": "", "style": "str | None = None"}, "returns": "None"},
+        "get": {"def": {"path": "str", "style": "str = 'default'"}, "returns": "Source | None"},
+        "mark_absent": {"def": {"names": "Iterable[str]", "why": "str"}, "returns": "None"}
+      }
+    },
+    "Source": {
+      "class": [],
+      "dataclass": true,
+      "new": {"rows": "int", "targets": "list[Target]"}
+    },
+    "Target": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "component": "str",
+        "module": "str",
+        "shape": "tuple[int, ...]",
+        "runs": "tuple[tuple[int, int, int], ...] | None = None",
+        "into": "tuple[int, int] | None = None"
+      },
+      "members": {
+        "source_rows": {"def": {}, "returns": "torch.Tensor | None"}
+      }
+    },
+    "cached_index": {"def": {"arch": "str", "base": "Path", "build": "Callable[[], ComponentIndex]"}, "returns": "ComponentIndex"},
+    "classify": {"def": {"suffixes": "Mapping[str, str] | Iterable[str]"}, "returns": "str"},
+    "direct_index": {"def": {"component": "str", "shapes": "Mapping[str, tuple[int, ...]]", "*": "", "wrapper": "str | None = None"}, "returns": "ComponentIndex"},
+    "dora_weight": {"def": {"weight": "torch.Tensor", "delta": "torch.Tensor", "magnitude": "torch.Tensor"}, "returns": "torch.Tensor"},
+    "group_keys": {"def": {"keys": "Iterable[str]"}, "returns": "tuple[dict[str, Group], list[str]]"},
+    "register_lora_inputs": {"def": {"arch_root": "str", "reader": "Reader"}, "returns": "None"},
+    "side_inputs": {"def": {"descriptor": "Mapping[str, Any]"}, "returns": "list[dict[str, Any]]"},
+    "use_model": {
+      "def": {"ctx": "g.Context", "handle": "g.ModelHandle", "*": "", "device": "Any = None", "joined": "Sequence[Any] = ()", "activation": "int = 0"},
+      "returns": "Iterator[Any]"
+    },
+    "weight_shapes": {"def": {"model": "nn.Module"}, "returns": "dict[str, tuple[int, ...]]"}
+  },
+  "graft_core.toolkit.onnx": {
+    "OnnxModel": {
+      "class": [],
+      "new": {"path": "Path", "provider": "str"},
+      "members": {
+        "run": {"def": {"inputs": "np.ndarray | dict[str, np.ndarray]"}, "returns": "list[np.ndarray]"},
+        "session": {"type": "Any"},
+        "to": {"def": {"device": "Any"}, "returns": "OnnxModel"}
+      }
+    },
+    "WHOLE": {"value": "whole"},
+    "nbytes": {"def": {"path": "Path"}, "returns": "int"},
+    "provider_for": {"def": {"choice": "str"}, "returns": "str"},
+    "use_device": {"def": {"provider": "str"}, "returns": "str | None"}
+  },
+  "graft_core.toolkit.references": {
+    "box": {"def": {"value": "Any"}, "returns": "Box | None"},
+    "latents": {"def": {"entries": "list[Any]", "b": "int"}, "returns": "list[torch.Tensor]"},
+    "sequence": {
+      "def": {
+        "refs": "list[torch.Tensor]",
+        "pack": "Callable[[torch.Tensor], torch.Tensor]",
+        "ids": "Callable[[torch.Tensor, int], torch.Tensor]",
+        "scheme": "str"
+      },
+      "returns": "tuple[torch.Tensor | None, torch.Tensor | None]"
+    }
+  },
+  "graft_core.toolkit.sampling": {
+    "ModelSampling": {
+      "class": [],
+      "members": {
+        "c_in": {"def": {"sigma": "torch.Tensor"}, "returns": "torch.Tensor"},
+        "from_x0": {"def": {"x0": "torch.Tensor", "x": "torch.Tensor", "sigma": "torch.Tensor"}, "returns": "torch.Tensor"},
+        "index": {"def": {"sigma": "torch.Tensor"}, "returns": "torch.Tensor"},
+        "model_time": {"def": {"sigma": "torch.Tensor"}, "returns": "torch.Tensor"},
+        "noised": {"def": {"x0": "torch.Tensor", "noise": "torch.Tensor", "sigma": "torch.Tensor"}, "returns": "torch.Tensor"},
+        "partial_sigma_max": {"def": {}, "returns": "float"},
+        "percent_index": {"def": {"t": "float"}, "returns": "float"},
+        "percent_to_sigma": {"def": {"percent": "float"}, "returns": "float"},
+        "sigma_at": {"def": {"index": "torch.Tensor"}, "returns": "torch.Tensor"},
+        "sigma_max": {"type": "torch.Tensor"},
+        "sigma_min": {"type": "torch.Tensor"},
+        "space": {"type": "Space"},
+        "start": {"def": {"latent": "torch.Tensor", "noise": "torch.Tensor", "sigma": "torch.Tensor", "*": "", "full": "bool"}, "returns": "torch.Tensor"},
+        "table": {"type": "torch.Tensor"},
+        "to_x0": {"def": {"pred": "torch.Tensor", "x": "torch.Tensor", "sigma": "torch.Tensor"}, "returns": "torch.Tensor"}
+      }
+    },
+    "PartState": {
+      "class": [],
+      "new": {"parts": "dict[str, Any]"},
+      "members": {
+        "chunk": {"def": {"n": "int", "dim": "int = 0"}, "returns": "list[PartState]"},
+        "dict": {"def": {}, "returns": "dict[str, Any]"},
+        "items": {"def": {}, "returns": "ItemsView[str, Any]"},
+        "keys": {"def": {}, "returns": "tuple[str, ...]"},
+        "map": {"def": {"fn": "Callable[[Any], Any]"}, "returns": "PartState"},
+        "ndim": {"type": "int"},
+        "of": {"def": {"value": "PartState | Mapping[str, Any]"}, "returns": "PartState", "bound": "classmethod"},
+        "repeat": {"def": {"n": "int", "*_rest": "int"}, "returns": "PartState"},
+        "std": {"def": {"dim": "Any = None", "keepdim": "bool = False", "**kw": "Any"}, "returns": "PartState"},
+        "values": {"def": {}, "returns": "ValuesView[Any]"}
+      }
+    },
+    "PatchContext": {
+      "class": [],
+      "dataclass": true,
+      "new": {"t": "Any = None", "entries": "list[Any] = <factory>", "extras": "dict[str, Any] = <factory>"}
+    },
+    "compute_dtype": {"def": {"kind": "str", "module": "torch.nn.Module", "descriptor": "dict[str, Any]"}, "returns": "torch.dtype"},
+    "expand_batch": {"def": {"t": "torch.Tensor", "b": "int"}, "returns": "torch.Tensor"},
+    "flux_image_ids": {"def": {"height": "int", "width": "int"}, "returns": "torch.Tensor"},
+    "flux_pack": {"def": {"latents": "torch.Tensor"}, "returns": "torch.Tensor"},
+    "point": {"def": {"name": "str", "hidden": "Any", "ctx": "PatchContext | None = None"}, "returns": "Any"},
+    "register_extension": {"def": {"extras_key": "str", "factory": "Factory"}, "returns": "None"},
+    "register_hook": {"def": {"hook_id": "str", "factory": "HookFactory"}, "returns": "None"},
+    "run_blocks": {
+      "def": {
+        "name": "str",
+        "hidden": "Any",
+        "ctx": "PatchContext | None",
+        "blocks": "Iterable[Any]",
+        "call": "Callable[[Any, Any, int], Any] | None = None"
+      },
+      "returns": "Any"
+    },
+    "size_ids": {
+      "def": {"height": "int", "width": "int", "crop_top": "int = 0", "crop_left": "int = 0", "target": "tuple[int, int] | None = None"},
+      "returns": "torch.Tensor"
+    },
+    "with_hook": {"def": {"descriptor": "dict[str, Any]", "hook_id": "str", "**params": "Any"}, "returns": "dict[str, Any]"}
+  },
+  "graft_core.toolkit.saving": {
+    "SAVE_FOLDER": {"type": "In"},
+    "Written": {
+      "class": [],
+      "new": {"ctx": "g.Context", "folder": "str"},
+      "members": {
+        "add": {"def": {"path": "Path"}, "returns": "None"},
+        "check": {"def": {"paths": "list[Path]"}, "returns": "None"}
+      }
+    },
+    "next_path": {"def": {"folder": "Path", "stem": "str", "ext": "str"}, "returns": "Path"},
+    "png_info": {
+      "def": {"manifest_json": "str | None", "graph_json": "str | None", "*": "", "parameters": "str | None = None", "xmp": "bytes | None = None"},
+      "returns": "PngImagePlugin.PngInfo"
+    },
+    "safe_prefix": {"def": {"prefix": "str", "fallback": "str"}, "returns": "tuple[str, str]"}
+  },
+  "graft_core.toolkit.text": {
+    "EncoderKind": {
+      "class": [],
+      "dataclass": true,
+      "new": {"id": "str", "title": "str"}
+    },
+    "NotAnEncoder": {"class": ["ValueError"]},
+    "Recipe": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "id": "str",
+        "version": "int",
+        "render": "Callable[..., RenderedPrompt]",
+        "taps": "TapSpec",
+        "padding": "str = 'none'",
+        "positions": "str = 'default'",
+        "batch_policy": "Literal['batched', 'per_prompt'] = 'batched'",
+        "drop_prefix": "int | Literal['system'] = 0",
+        "post": "Literal['masked_list', 'trim_zero_pad', 'keep_pads', 'times_mask'] = 'masked_list'",
+        "outputs": "frozenset[str] = frozenset({'embeds'})",
+        "max_length": "int | None = None"
+      }
+    },
+    "RenderedPrompt": {
+      "class": [],
+      "dataclass": true,
+      "new": {"text": "str", "images": "tuple[Any, ...] = ()", "videos": "tuple[Any, ...] = ()", "extras": "dict = <factory>"}
+    },
+    "TapSpec": {
+      "class": [],
+      "dataclass": true,
+      "new": {"layers": "tuple[int, ...]", "prenorm_last": "bool = False", "combine": "Literal['stack', 'concat', 'single'] = 'single'"}
+    },
+    "chat": {
+      "def": {
+        "tokenizer_name": "str",
+        "*": "",
+        "system": "str | None = None",
+        "enable_thinking": "bool | None = None",
+        "generation_prompt": "bool = True",
+        "image_rule": "Callable[[Any], Any] | None = None",
+        "fps": "float | None = None",
+        "**template_kwargs": "Any"
+      },
+      "returns": "Callable[..., RenderedPrompt]"
+    },
+    "clip_tokenizer": {"def": {}, "returns": "CLIPTokenizer"},
+    "detect_image_encoder": {"def": {"header": "dict[str, Any]"}, "returns": "ImageEncoderInfo"},
+    "encode_images": {
+      "def": {"encoder": "ImageEncoder", "images": "list[Any]", "*": "", "hidden_layer": "int | None = None", "**processor_kwargs": "Any"},
+      "returns": "dict[str, torch.Tensor]"
+    },
+    "encode_with": {
+      "def": {
+        "ctx": "g.Context",
+        "clip": "g.ModelHandle",
+        "recipe": "Recipe",
+        "prompts": "list[str]",
+        "*": "",
+        "images": "list[Any] | None = None",
+        "videos": "list[Any] | None = None"
+      },
+      "returns": "TextOutput"
+    },
+    "encoder_bytes": {"def": {"path": "Path", "info": "EncoderInfo", "layers": "int", "weight_dtype": "str = 'auto'"}, "returns": "int"},
+    "encoder_kind": {"def": {"path": "str | Path"}, "returns": "EncoderKind | None"},
+    "encoder_refused": {"def": {"name": "str", "path": "str | Path", "needs": "str", "kind": "EncoderKind | None = None"}, "returns": "g.UserError"},
+    "generate_text": {
+      "def": {
+        "ctx": "g.Context",
+        "llm": "g.ModelHandle",
+        "*": "",
+        "user": "str",
+        "system": "str | None = None",
+        "images": "Sequence[Any] = ()",
+        "thinking": "bool | None = None",
+        "sampling": "dict[str, Any] | None = None",
+        "stop": "list[str] | None = None",
+        "on_token": "Callable[[str], None] | None = None",
+        "fast": "bool = False"
+      },
+      "returns": "str"
+    },
+    "inspect_encoder": {"def": {"path": "str | Path", "*": "", "prefer": "str | None = None"}, "returns": "EncoderInfo"},
+    "load_image_encoder": {"def": {"path": "str | Path", "*": "", "device": "str | torch.device = 'cpu'", "dtype": "torch.dtype | None = None"}, "returns": "ImageEncoder"},
+    "load_llm": {
+      "def": {
+        "path": "str | Path",
+        "*": "",
+        "device": "str | torch.device = 'auto'",
+        "storage": "torch.dtype | str | None = None",
+        "mmproj": "str | Path | None = None",
+        "prefer": "str | None = None"
+      },
+      "returns": "LLM"
+    },
+    "load_text_encoder": {
+      "def": {
+        "ctx": "g.Context",
+        "file": "g.ModelFileRef",
+        "*": "",
+        "arch": "str",
+        "slot": "str = 'text'",
+        "family": "str | None = None",
+        "layers": "int | None = None",
+        "weight_dtype": "str = 'auto'",
+        "device": "str = 'auto'",
+        "residency": "str = 'auto'",
+        "expect": "tuple[str, ...] = ()",
+        "vision": "str | None = None",
+        "mmproj": "g.ModelFileRef | None = None"
+      },
+      "returns": "g.ModelHandle"
+    },
+    "register_recipe": {"def": {"recipe": "Recipe"}, "returns": "Recipe"},
+    "schedulable": {"def": {"*inputs": "str"}, "returns": "Callable"},
+    "subtype_label": {"def": {"subtype": "str"}, "returns": "str"},
+    "template": {
+      "def": {
+        "text": "str",
+        "*": "",
+        "image_block": "str | None = None",
+        "joiner": "str = ''",
+        "image_text": "str | None = None",
+        "image_rule": "Callable[[Any], Any] | None = None"
+      },
+      "returns": "Callable[..., RenderedPrompt]"
+    },
+    "vision_projector": {"def": {"path": "Path", "name": "str = ''"}, "returns": "Path"}
+  },
+  "graft_core.toolkit.video": {
+    "Canvas": {
+      "class": [],
+      "new": {"out": "torch.Tensor", "*": "", "blend": "bool"},
+      "members": {
+        "add_weight": {"def": {"y0": "int", "x0": "int", "weight": "torch.Tensor"}, "returns": "None"},
+        "finish": {"def": {}, "returns": "torch.Tensor"},
+        "put": {"def": {"chunk": "torch.Tensor", "f0": "int", "y0": "int = 0", "x0": "int = 0", "weight": "torch.Tensor | None = None"}, "returns": "None"}
+      }
+    },
+    "FRAME_GUIDES": {"value": "graft.core.frame_guides"},
+    "FrameGuides": {
+      "class": [],
+      "dataclass": true,
+      "new": {"items": "tuple[Guide, ...] = ()"},
+      "members": {
+        "add": {"def": {"guide": "Guide"}, "returns": "FrameGuides"},
+        "from_bundle": {"def": {"tensors": "dict[str, Any]", "meta": "dict[str, Any]"}, "returns": "FrameGuides", "bound": "classmethod"},
+        "to_bundle": {"def": {}, "returns": "tuple[dict[str, Any], dict[str, Any]]"}
+      }
+    },
+    "configured_tool": {"def": {"tool": "str"}, "returns": "Path | None"},
+    "device_budget": {"def": {"device": "torch.device | str", "memory_mode": "str | None = None"}, "returns": "int | None"},
+    "find_ffmpeg": {"def": {}, "returns": "str"},
+    "map_guides": {"def": {"arch": "str", "guides": "FrameGuides | None", "frames": "int", "**kw": "Any"}, "returns": "Any"},
+    "register_guide_mapper": {"def": {"family": "str", "fn": "Mapper"}, "returns": "None"},
+    "room_for": {"def": {"need": "int"}, "returns": "int"},
+    "spans": {"def": {"length": "int", "tile": "int", "overlap": "int"}, "returns": "list[tuple[int, int]]"},
+    "temporal_run": {
+      "def": {
+        "fn": "Callable[[int, int], torch.Tensor]",
+        "total": "int",
+        "*": "",
+        "tile": "int",
+        "overlap": "int",
+        "span_frames": "Callable[[int, int], tuple[int, int]]",
+        "check": "Callable[[], None] | None = None"
+      },
+      "returns": "torch.Tensor"
+    },
+    "tile_weight": {"def": {"t": "Tile", "scale": "int = 1"}, "returns": "torch.Tensor"},
+    "tiles": {"def": {"height": "int", "width": "int", "tile_h": "int", "tile_w": "int", "overlap": "int"}, "returns": "list[Tile]"},
+    "tool_hint": {"def": {"tool": "str"}, "returns": "str"},
+    "tool_version": {"def": {"exe": "str"}, "returns": "str"}
+  },
+  "graft_core.toolkit.weights": {
+    "LoadError": {"class": ["ModelLoadError", "RuntimeError"]},
+    "Prediction": {
+      "class": [],
+      "dataclass": true,
+      "new": {"kind": "str", "ztsnr": "bool = False"},
+      "members": {
+        "label": {"type": "str"},
+        "parse": {"def": {"label": "str"}, "returns": "Prediction", "bound": "classmethod"}
+      }
+    },
+    "QuantReport": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "linears": "Counter = <factory>",
+        "storage": "Counter = <factory>",
+        "assigned": "int = 0",
+        "unfilled": "list[str] = <factory>",
+        "ignored": "list[str] = <factory>"
+      },
+      "members": {
+        "summary": {"def": {}, "returns": "str"}
+      }
+    },
+    "SAFETENSORS_DTYPES": {
+      "value": {
+        "torch.float64": "F64",
+        "torch.float32": "F32",
+        "torch.float16": "F16",
+        "torch.bfloat16": "BF16",
+        "torch.float8_e4m3fn": "F8_E4M3",
+        "torch.float8_e5m2": "F8_E5M2",
+        "torch.int64": "I64",
+        "torch.int32": "I32",
+        "torch.int16": "I16",
+        "torch.int8": "I8",
+        "torch.uint8": "U8",
+        "torch.bool": "BOOL"
+      }
+    },
+    "TensorInfo": {
+      "class": [],
+      "dataclass": true,
+      "new": {"dtype": "str", "shape": "tuple[int, ...]"}
+    },
+    "UnsupportedFormat": {"class": ["Unsupported", "ValueError"]},
+    "VAE_PREFIXES": {"value": ["first_stage_model.", "vae.", "ae."]},
+    "WeightsFormatError": {"class": ["ModelLoadError", "ValueError"]},
+    "assign_weights": {
+      "def": {
+        "module": "nn.Module",
+        "state": "Mapping[str, torch.Tensor]",
+        "*": "",
+        "device": "str | torch.device",
+        "dtype": "torch.dtype | None = None",
+        "allow_missing": "Iterable[str] = ()",
+        "ignore_unexpected": "Iterable[str] = ()"
+      },
+      "returns": "LoadReport"
+    },
+    "compressed_tensors_state": {"def": {"state": "Mapping[str, torch.Tensor]", "weights": "Mapping[str, Any]"}, "returns": "dict[str, Any]"},
+    "detect_prediction": {"def": {"keys": "Iterable[str]"}, "returns": "Prediction"},
+    "empty_module": {"def": {"factory": "Callable[[], M]"}, "returns": "M"},
+    "estimate_bytes": {"def": {"path": "Path", "storage": "torch.dtype | None", "*": "", "nf4": "bool = False"}, "returns": "int"},
+    "file_sha256": {"def": {"path": "str | Path"}, "returns": "str"},
+    "hold_quantized": {"def": {"module": "torch.nn.Module", "state": "dict[str, Any]", "compute_dtype": "torch.dtype"}, "returns": "None"},
+    "is_gguf": {"def": {"path": "str | Path"}, "returns": "bool"},
+    "load_pickled": {"def": {"path": "str | Path", "name": "str = ''", "*": "", "mmap": "bool = False"}, "returns": "Any"},
+    "load_quantized": {
+      "def": {
+        "module": "nn.Module",
+        "state": "Mapping[str, torch.Tensor]",
+        "*": "",
+        "device": "str | torch.device",
+        "compute_dtype": "torch.dtype",
+        "ignore_unexpected": "Iterable[str] = ()",
+        "storage": "torch.dtype | None = None",
+        "compute": "str | None = None",
+        "stored": "tuple[str, ...] = ()"
+      },
+      "returns": "QuantReport"
+    },
+    "open_state_dict": {
+      "def": {
+        "path": "str | Path",
+        "*": "",
+        "prefixes": "Iterable[str] | None = None",
+        "device": "str | torch.device = 'cpu'",
+        "dtype": "torch.dtype | None = None"
+      },
+      "returns": "dict[str, torch.Tensor]"
+    },
+    "pickle_refused": {"def": {"name": "str", "holds": "str"}, "returns": "g.ModelLoadError"},
+    "pickle_unreadable": {"def": {"name": "str", "exc": "Exception"}, "returns": "g.ModelLoadError"},
+    "quantize_fp8_scaled": {
+      "def": {
+        "w": "torch.Tensor",
+        "*": "",
+        "dtype": "torch.dtype = torch.float8_e4m3fn",
+        "stochastic": "bool = False",
+        "seed": "int | None = None",
+        "key": "str | None = None"
+      },
+      "returns": "tuple[torch.Tensor, torch.Tensor]"
+    },
+    "read_header": {"def": {"path": "str | Path"}, "returns": "tuple[dict[str, TensorInfo], dict[str, object]]"},
+    "read_quant_state": {"def": {"path": "str | Path", "*": "", "prefixes": "Iterable[str] | None = None"}, "returns": "dict[str, Any]"},
+    "read_state_dict": {"def": {"path": "str | Path", "*": "", "prefixes": "Iterable[str] | None = None"}, "returns": "dict[str, torch.Tensor]"},
+    "select_prefix": {"def": {"state": "Mapping[str, V]", "prefixes": "Sequence[str]"}, "returns": "dict[str, V]"},
+    "storage_dtype": {"def": {"label": "str"}, "returns": "torch.dtype | None"},
+    "strip_prefixes": {"def": {"state": "Mapping[str, V]", "prefixes": "Sequence[str]"}, "returns": "dict[str, V]"},
+    "write_safetensors": {
+      "def": {
+        "path": "str | Path",
+        "specs": "Mapping[str, tuple[torch.dtype, tuple[int, ...]]]",
+        "produce": "Callable[[str], torch.Tensor]",
+        "*": "",
+        "metadata": "Mapping[str, str] | None = None"
+      },
+      "returns": "int"
+    },
+    "yaml_prediction": {"def": {"path": "str | Path"}, "returns": "str | None"}
+  },
+  "types they take and return": {
+    "EncoderInfo": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "family": "str",
+        "prefix": "str",
+        "layers": "int",
+        "hidden": "int",
+        "vocab": "int",
+        "has_norm": "bool",
+        "storage": "str",
+        "quant": "str | None",
+        "meta": "dict[str, Any] = <factory>",
+        "ignored": "list[str] = <factory>"
+      },
+      "members": {
+        "hybrid": {"type": "bool"},
+        "subtype": {"type": "str"},
+        "tokenizer": {"type": "str"}
+      }
+    },
+    "Group": {
+      "class": [],
+      "dataclass": true,
+      "new": {"namespace": "str", "path": "str", "underscored": "bool", "keys": "dict[str, str] = <factory>"},
+      "members": {
+        "name": {"type": "str"}
+      }
+    },
+    "Guide": {
+      "class": [],
+      "dataclass": true,
+      "new": {"pixels": "torch.Tensor", "frame_index": "int", "strength": "float = 1.0", "role": "str = 'keyframe'"}
+    },
+    "ImageEncoderInfo": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "kind": "str",
+        "prefix": "str",
+        "layers": "int",
+        "hidden": "int",
+        "intermediate": "int",
+        "heads": "int",
+        "patch": "int",
+        "positions": "int",
+        "projection": "int | None = None",
+        "head": "bool = False",
+        "storage": "str = ''",
+        "ignored": "list[str] = <factory>"
+      },
+      "members": {
+        "tokens": {"type": "int"}
+      }
+    },
+    "LLM": {
+      "class": ["Module"],
+      "new": {
+        "model": "nn.Module",
+        "lm_head": "nn.Module",
+        "*": "",
+        "tokenizer": "Any = None",
+        "eos": "Iterable[int] = ()",
+        "generation": "dict[str, Any] | None = None",
+        "info": "Any = None",
+        "source": "str | Path | None = None"
+      },
+      "members": {
+        "looking": {"def": {"family_inputs": "tuple[dict[str, Any], list[int]]"}},
+        "new_cache": {"def": {}, "returns": "Any"},
+        "set_fast": {"def": {"on": "bool"}, "returns": "LLM"},
+        "step": {"def": {"ids": "torch.Tensor", "cache": "Any"}, "returns": "torch.Tensor"}
+      }
+    },
+    "LoadReport": {
+      "class": [],
+      "dataclass": true,
+      "new": {"loaded": "int = 0", "left_on_meta": "list[str] = <factory>", "ignored": "list[str] = <factory>"}
+    },
+    "NetworkAdapter": {
+      "class": ["Protocol"],
+      "members": {
+        "__call__": {"def": {"x_in": "Any", "t": "Any", "entries": "list[Any]", "extra": "dict | None = None"}, "returns": "Any"}
+      }
+    },
+    "Space": {
+      "class": [],
+      "members": {
+        "alpha": {"def": {"sigma": "torch.Tensor"}, "returns": "torch.Tensor"},
+        "lam": {"def": {"sigma": "torch.Tensor"}, "returns": "torch.Tensor"},
+        "name": {"value": "ve"},
+        "sigma": {"def": {"lam": "torch.Tensor"}, "returns": "torch.Tensor"}
+      }
+    },
+    "TextOutput": {
+      "class": [],
+      "dataclass": true,
+      "new": {"embeds": "Any", "mask": "Any = None", "extras": "dict = <factory>"}
+    },
+    "Tile": {
+      "class": [],
+      "dataclass": true,
+      "new": {"y0": "int", "y1": "int", "x0": "int", "x1": "int", "lead_y": "int", "trail_y": "int", "lead_x": "int", "trail_x": "int"}
+    }
+  }
+}

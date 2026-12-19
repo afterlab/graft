@@ -1,0 +1,207 @@
+{
+  "graft": {
+    "args": {
+      "<FILES>": {"place": 1, "value": true, "many": true}
+    }
+  },
+  "graft run": {
+    "args": {
+      "<GRAPH>": {"place": 1, "value": true, "required": true},
+      "--input": {"value": true, "many": true},
+      "--set": {"value": true, "many": true},
+      "--targets": {"value": true, "many": true},
+      "--count": {"value": true, "default": "1"},
+      "--out": {"value": true},
+      "--each": {"value": true},
+      "--watch": {"value": true},
+      "--each-input": {"value": true},
+      "--skip-existing": {"value": false},
+      "--cache": {"value": true, "default": "use", "choices": ["use", "refresh", "off"]},
+      "--json": {"value": false},
+      "--logs": {"value": false},
+      "--attach": {"value": false},
+      "--headless": {"value": false},
+      "--approve": {"value": true, "many": true}
+    }
+  },
+  "graft validate": {
+    "args": {
+      "<GRAPH>": {"place": 1, "value": true, "required": true},
+      "--json": {"value": false}
+    }
+  },
+  "graft mcp": {
+    "args": {
+      "--attach-only": {"value": false},
+      "--headless": {"value": false}
+    }
+  },
+  "graft nodes": {"args": {}},
+  "graft nodes list": {
+    "args": {
+      "--json": {"value": false}
+    }
+  },
+  "graft nodes describe": {
+    "args": {
+      "<TY>": {"place": 1, "value": true, "required": true}
+    }
+  },
+  "graft models": {"args": {}},
+  "graft models scan": {"args": {}},
+  "graft models list": {
+    "args": {
+      "--kind": {"value": true},
+      "--folders": {"value": false},
+      "--files": {"value": false},
+      "--json": {"value": false}
+    }
+  },
+  "graft models hash": {
+    "args": {
+      "<FILE>": {"place": 1, "value": true, "required": true}
+    }
+  },
+  "graft models declared": {
+    "args": {
+      "--json": {"value": false}
+    }
+  },
+  "graft models download": {
+    "args": {
+      "<PLUGIN>": {"place": 1, "value": true, "required": true},
+      "<MODEL>": {"place": 2, "value": true},
+      "--yes": {"short": "-y", "value": false},
+      "--json": {"value": false}
+    }
+  },
+  "graft models cancel": {
+    "args": {
+      "<PLUGIN>": {"place": 1, "value": true, "required": true},
+      "<MODEL>": {"place": 2, "value": true, "required": true}
+    }
+  },
+  "graft models token": {"args": {}},
+  "graft models token set": {"args": {}},
+  "graft models token clear": {"args": {}},
+  "graft models token status": {"args": {}},
+  "graft env": {"args": {}},
+  "graft env status": {"args": {}},
+  "graft env plan": {"args": {}},
+  "graft env sync": {
+    "args": {
+      "<PLUGIN>": {"place": 1, "value": true},
+      "--verbose": {"short": "-v", "value": false}
+    }
+  },
+  "graft graph": {"args": {}},
+  "graft graph migrate": {
+    "args": {
+      "<INPUT>": {"place": 1, "value": true, "required": true},
+      "-o": {"value": true}
+    }
+  },
+  "graft graph from-png": {
+    "args": {
+      "<PNG>": {"place": 1, "value": true, "required": true},
+      "-o": {"value": true, "required": true}
+    }
+  },
+  "graft graph export": {
+    "args": {
+      "<GRAPH>": {"place": 1, "value": true, "required": true},
+      "<OUT>": {"place": 2, "value": true, "required": true},
+      "--vendor-plugins": {"value": false}
+    }
+  },
+  "graft graph import": {
+    "args": {
+      "<BUNDLE>": {"place": 1, "value": true, "required": true},
+      "--into": {"value": true}
+    }
+  },
+  "graft plugin": {"args": {}},
+  "graft plugin new": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true},
+      "--dir": {"value": true},
+      "--no-build": {"value": false}
+    }
+  },
+  "graft plugin add": {
+    "args": {
+      "<SOURCE>": {"place": 1, "value": true, "required": true},
+      "--link": {"value": false},
+      "--version": {"value": true},
+      "--pin": {"value": false},
+      "--yes": {"short": "-y", "value": false}
+    }
+  },
+  "graft plugin versions": {
+    "args": {
+      "<SOURCE>": {"place": 1, "value": true, "required": true},
+      "--json": {"value": false}
+    }
+  },
+  "graft plugin pin": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true},
+      "<VERSION>": {"place": 2, "value": true, "required": true},
+      "--yes": {"short": "-y", "value": false}
+    }
+  },
+  "graft plugin sync": {
+    "args": {
+      "<WORKFLOW>": {"place": 1, "value": true, "required": true},
+      "--yes": {"short": "-y", "value": false}
+    }
+  },
+  "graft plugin list": {
+    "args": {
+      "--json": {"value": false}
+    }
+  },
+  "graft plugin update": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true},
+      "--to": {"value": true},
+      "--yes": {"short": "-y", "value": false}
+    }
+  },
+  "graft plugin remove": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true}
+    }
+  },
+  "graft plugin gc": {
+    "args": {
+      "--yes": {"short": "-y", "value": false}
+    }
+  },
+  "graft plugin reload": {
+    "args": {
+      "<PLUGINS>": {"place": 1, "value": true, "many": true},
+      "--no-regenerate": {"value": false},
+      "--json": {"value": false}
+    }
+  },
+  "graft vars": {"args": {}},
+  "graft vars list": {
+    "args": {
+      "--json": {"value": false}
+    }
+  },
+  "graft vars set": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true},
+      "<VALUE>": {"place": 2, "value": true},
+      "--secret": {"value": false},
+      "--send-to": {"value": true, "many": true}
+    }
+  },
+  "graft vars delete": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true}
+    }
+  }
+}

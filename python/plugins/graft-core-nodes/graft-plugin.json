@@ -15143,45 +15143,63 @@
           "constraints": {}
         },
         {
-          "name": "alpha1",
+          "name": "alpha_1",
           "ty": "Mask",
           "description": "Alpha of image_1: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha1"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha2",
+          "name": "alpha_2",
           "ty": "Mask",
           "description": "Alpha of image_2: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha2"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha3",
+          "name": "alpha_3",
           "ty": "Mask",
           "description": "Alpha of image_3: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha3"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha4",
+          "name": "alpha_4",
           "ty": "Mask",
           "description": "Alpha of image_4: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha4"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha5",
+          "name": "alpha_5",
           "ty": "Mask",
           "description": "Alpha of image_5: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha5"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha6",
+          "name": "alpha_6",
           "ty": "Mask",
           "description": "Alpha of image_6: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha6"
+          ],
           "constraints": {}
         },
         {
@@ -24116,6 +24134,6 @@
       }
     }
   ],
-  "manifest_hash": "7ae0235dede9bdf69d6bb4ead6fdf9884d0801d4a93b4d50e47932f5859ae75b",
-  "code_hash": "9c5614b54ff8a28806c92111477625f6458801764f352c2eb339d99accd595cb"
+  "manifest_hash": "39df752538f6587aea4236c5dccdf85e2c21874c4665a617b3bab82c96cc7db3",
+  "code_hash": "930c8d238790fba2398f46bcd8b07dc2de37954df61f57f001c2b424fbe59bb2"
 }

@@ -171,7 +171,7 @@ def db_to_gain(db: float) -> float:
     return 10.0 ** (float(db) / 20.0)
 
 
-def mix(parts: list[torch.Tensor], rate: int, gains_db: list[float] | None = None, offsets: list[float] | None = None,
+def mix(parts: list[torch.Tensor], rate: int, *, gains_db: list[float] | None = None, offsets: list[float] | None = None,
         prevent_clip: bool = True) -> torch.Tensor:
     """Sum the parts (each with its gain in dB and start offset in seconds). The result runs to the end of the latest part.
     With prevent_clip, a result above full scale is scaled down as a whole (never changed when it already fits)."""

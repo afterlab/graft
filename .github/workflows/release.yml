@@ -339,7 +339,8 @@ jobs:
       # - core: folder junctions for linked plugins (Windows), project files, the config file.
       # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
       #   because each asks for its RAM in its own way.
-      # - graph and built-in nodes: documents and their edits, and what the nodes give.
+      # - graph and built-in nodes: documents and their edits, and what the nodes give; workflows of every alpha compile to the
+      #   recorded plan (crates/graft-std/tests/fixtures/alphas).
       # - compiler: the size that is sampled and the crop, for every template and way to ask.
       # - MCP: every tool called over the protocol, and a graph built from the tool descriptions.
       # - publishing nodes: HTTP request, object storage and metadata stripping against local servers only.

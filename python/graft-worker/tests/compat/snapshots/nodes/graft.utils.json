@@ -1,0 +1,708 @@
+{
+  "BakeLoRA@1": {
+    "version": "1.1",
+    "output_node": true,
+    "inputs": {
+      "model": {"type": "ModelFile<checkpoint>"},
+      "lora_1": {"type": "ModelFile<lora>"},
+      "strength_1": {"type": "Float", "default": 1.0, "min": -4.0, "max": 4.0},
+      "lora_2": {"type": "ModelFile<lora>", "optional": true},
+      "strength_2": {"type": "Float", "default": 1.0, "min": -4.0, "max": 4.0},
+      "lora_3": {"type": "ModelFile<lora>", "optional": true},
+      "strength_3": {"type": "Float", "default": 1.0, "min": -4.0, "max": 4.0},
+      "filename_prefix": {"type": "String", "default": "baked", "aliases": ["filename"]},
+      "folder": {"type": "String", "default": ""},
+      "store": {"type": "String", "default": "keep", "choices": ["keep", "fp16", "bf16", "fp32", "fp8"]},
+      "skip_unmapped": {"type": "Bool", "default": false},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}}
+    },
+    "outputs": {
+      "file": {"type": "File<application/octet-stream>"},
+      "report": {"type": "String"}
+    }
+  },
+  "Blend@1": {
+    "version": "1.1",
+    "inputs": {
+      "image_a": {"type": "Image"},
+      "image_b": {"type": "Image"},
+      "blend": {
+        "type": "String",
+        "default": "normal",
+        "choices": ["normal", "multiply", "screen", "add", "subtract", "difference", "lighten", "darken"],
+        "aliases": ["blend_mode"]
+      },
+      "opacity": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "Blur@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "blur_type": {"type": "String", "default": "gaussian", "choices": ["gaussian", "box"]},
+      "radius": {"type": "Float", "default": 5.0, "min": 0.0, "max": 100.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "Character@1": {
+    "version": "1.0",
+    "inputs": {
+      "card": {"type": "File<application/json>", "extensions": ["json"]},
+      "prompt": {"type": "String", "default": "", "optional": true}
+    },
+    "outputs": {
+      "prompt": {"type": "String"},
+      "name": {"type": "String"},
+      "description": {"type": "String"},
+      "trigger_words": {"type": "String"},
+      "images": {"type": "List<Image>"},
+      "image": {"type": "Image"},
+      "lora": {"type": "String"},
+      "lora_strength": {"type": "Float"}
+    }
+  },
+  "ChromaticAberration@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "strength": {"type": "Float", "default": 5.0, "min": 0.0, "max": 50.0},
+      "angle": {"type": "Float", "default": 0.0, "min": 0.0, "max": 360.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "ColorFilter@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "filter_type": {"type": "String", "default": "sepia", "choices": ["none", "sepia", "grayscale", "black_and_white"]},
+      "intensity": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "ColorRamp@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "preset": {"type": "String", "default": "cool_to_warm", "choices": ["cool_to_warm", "blue_to_yellow", "purple_to_orange", "grayscale"]},
+      "intensity": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "CompressAndSave@1": {
+    "version": "1.1",
+    "output_node": true,
+    "inputs": {
+      "images": {"type": "Image"},
+      "filename_prefix": {"type": "String", "default": "graft", "aliases": ["filename"]},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "jpeg", "choices": ["jpeg", "png", "webp"]},
+      "quality": {"type": "Int", "default": 90, "min": 1.0, "max": 100.0}
+    },
+    "outputs": {
+      "files": {"type": "List<File<image/*>>"},
+      "report": {"type": "String"}
+    }
+  },
+  "DynamicString@1": {
+    "version": "1.0",
+    "inputs": {
+      "text_list": {"type": "String", "default": "ducks\ndogs\ncats\nwhales"},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "EdgeEnhance@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "method": {"type": "String", "default": "edge_enhance", "choices": ["edge_enhance", "edge_enhance_more", "find_edges"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "Flip@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "direction": {"type": "String", "default": "horizontal", "choices": ["horizontal", "vertical", "both"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "GLSLShader@1": {
+    "version": "1.1",
+    "inputs": {
+      "image": {"type": "Image"},
+      "look": {"type": "String", "default": "custom", "choices": ["custom", "vhs", "film_grain", "chromatic_aberration"]},
+      "code": {
+        "type": "String",
+        "default": "// GLSL 3.30 fragment shader, run once per pixel of every frame. Write the colour to fragColor (alpha goes to the mask\n// output). Ready to use: image, image_2 (sampler2D), uv (0..1, bottom-left origin), resolution, input_resolution,\n// time, frame, frame_count, fps, seed, p1..p4. Shadertoy names work too (iChannel0, iResolution, iTime, mainImage).\nvoid main() {\n    vec4 c = texture(image, uv);\n    fragColor = vec4(c.rgb, 1.0);\n}\n"
+      },
+      "p1": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "p2": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "p3": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "p4": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "image_2": {"type": "Image", "optional": true},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "time": {"type": "Float", "default": 0.0, "min": 0.0},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.001, "max": 1000.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "GLSLShaderVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "video": {"type": "Video"},
+      "look": {"type": "String", "default": "custom", "choices": ["custom", "vhs", "film_grain", "chromatic_aberration"]},
+      "code": {
+        "type": "String",
+        "default": "// GLSL 3.30 fragment shader, run once per pixel of every frame. Write the colour to fragColor (alpha goes to the mask\n// output). Ready to use: image, image_2 (sampler2D), uv (0..1, bottom-left origin), resolution, input_resolution,\n// time, frame, frame_count, fps, seed, p1..p4. Shadertoy names work too (iChannel0, iResolution, iTime, mainImage).\nvoid main() {\n    vec4 c = texture(image, uv);\n    fragColor = vec4(c.rgb, 1.0);\n}\n"
+      },
+      "p1": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "p2": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "p3": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "p4": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "image_2": {"type": "Image", "optional": true},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "Glare@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "intensity": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "threshold": {"type": "Float", "default": 0.7, "min": 0.0, "max": 1.0},
+      "blur_radius": {"type": "Float", "default": 15.0, "min": 1.0, "max": 50.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "Grain@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "intensity": {"type": "Float", "default": 0.1, "min": 0.0, "max": 1.0},
+      "grain_type": {"type": "String", "default": "gaussian", "choices": ["gaussian", "uniform"]},
+      "monochrome": {"type": "Bool", "default": true},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "ImageConcat@1": {
+    "version": "1.0",
+    "inputs": {
+      "images": {"type": "List<Image>"},
+      "direction": {"type": "String", "default": "right", "choices": ["right", "down"]},
+      "match": {"type": "String", "default": "resize", "choices": ["resize", "pad"]},
+      "spacing": {"type": "Int", "default": 0, "min": 0.0, "max": 1024.0},
+      "background": {"type": "String", "default": "#000000"}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "ImageGrid@1": {
+    "version": "1.0",
+    "inputs": {
+      "images": {"type": "List<Image>"},
+      "columns": {"type": "Int", "default": 3, "min": 1.0, "max": 64.0},
+      "spacing": {"type": "Int", "default": 8, "min": 0.0, "max": 1024.0},
+      "background": {"type": "String", "default": "#202020"}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "Invert@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "LoadPSD@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<image/vnd.adobe.photoshop>"}
+    },
+    "outputs": {
+      "layers": {"type": "List<Image>"},
+      "alphas": {"type": "List<Mask>"},
+      "names": {"type": "List<String>"},
+      "offsets_x": {"type": "List<Int>"},
+      "offsets_y": {"type": "List<Int>"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "count": {"type": "Int"}
+    }
+  },
+  "MergeCheckpoints@1": {
+    "version": "1.1",
+    "output_node": true,
+    "inputs": {
+      "model_a": {"type": "ModelFile<checkpoint>"},
+      "model_b": {"type": "ModelFile<checkpoint>"},
+      "model_c": {"type": "ModelFile<checkpoint>", "optional": true},
+      "mode": {"type": "String", "default": "weighted", "choices": ["weighted", "add_difference"]},
+      "ratio": {"type": "Float", "default": 0.5, "min": 0.0, "max": 2.0},
+      "filename_prefix": {"type": "String", "default": "merge", "aliases": ["filename"]},
+      "folder": {"type": "String", "default": ""},
+      "store": {"type": "String", "default": "keep", "choices": ["keep", "fp16", "bf16", "fp32", "fp8"]},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}}
+    },
+    "outputs": {
+      "file": {"type": "File<application/octet-stream>"},
+      "report": {"type": "String"}
+    }
+  },
+  "Parallax@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "depth": {"type": "Image"},
+      "move": {
+        "type": "String",
+        "default": "dolly in",
+        "choices": ["dolly in", "dolly out", "truck left", "truck right", "pedestal up", "pedestal down", "orbit left", "orbit right", "push and sweep", "custom"]
+      },
+      "amount": {"type": "Float", "default": 0.25, "min": 0.0, "max": 2.0},
+      "frames": {"type": "Int", "default": 72, "min": 1.0, "max": 1000.0},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.001, "max": 1000.0},
+      "easing": {"type": "String", "default": "smooth", "choices": ["linear", "smooth", "ease in", "ease out"]},
+      "loop": {"type": "String", "default": "none", "choices": ["none", "ping-pong", "loop"]},
+      "depth_range": {"type": "Float", "default": 4.0, "min": 1.1, "max": 50.0},
+      "focus": {"type": "Float", "default": 2.0, "min": 1.0, "max": 50.0},
+      "fov": {"type": "Float", "default": 50.0, "min": 10.0, "max": 120.0},
+      "move_x": {"type": "Float", "default": 0.0, "min": -2.0, "max": 2.0},
+      "move_y": {"type": "Float", "default": 0.0, "min": -2.0, "max": 2.0},
+      "move_z": {"type": "Float", "default": 0.0, "min": -2.0, "max": 2.0},
+      "turn": {"type": "Float", "default": 0.0, "min": -1.0, "max": 1.0},
+      "zoom": {"type": "Float", "default": 1.0, "min": 1.0, "max": 2.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "camera": {"type": "String"}
+    }
+  },
+  "ParallaxVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "depth": {"type": "Image"},
+      "move": {
+        "type": "String",
+        "default": "dolly in",
+        "choices": ["dolly in", "dolly out", "truck left", "truck right", "pedestal up", "pedestal down", "orbit left", "orbit right", "push and sweep", "custom"]
+      },
+      "amount": {"type": "Float", "default": 0.25, "min": 0.0, "max": 2.0},
+      "frames": {"type": "Int", "default": 72, "min": 1.0, "max": 1000.0},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.001, "max": 1000.0},
+      "easing": {"type": "String", "default": "smooth", "choices": ["linear", "smooth", "ease in", "ease out"]},
+      "loop": {"type": "String", "default": "none", "choices": ["none", "ping-pong", "loop"]},
+      "depth_range": {"type": "Float", "default": 4.0, "min": 1.1, "max": 50.0},
+      "focus": {"type": "Float", "default": 2.0, "min": 1.0, "max": 50.0},
+      "fov": {"type": "Float", "default": 50.0, "min": 10.0, "max": 120.0},
+      "move_x": {"type": "Float", "default": 0.0, "min": -2.0, "max": 2.0},
+      "move_y": {"type": "Float", "default": 0.0, "min": -2.0, "max": 2.0},
+      "move_z": {"type": "Float", "default": 0.0, "min": -2.0, "max": 2.0},
+      "turn": {"type": "Float", "default": 0.0, "min": -1.0, "max": 1.0},
+      "zoom": {"type": "Float", "default": 1.0, "min": 1.0, "max": 2.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "camera": {"type": "String"}
+    }
+  },
+  "Pixelate@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "pixel_size": {"type": "Int", "default": 10, "min": 1.0, "max": 100.0},
+      "sampling": {"type": "String", "default": "nearest", "choices": ["nearest", "bilinear"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "Posterize@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "bits": {"type": "Int", "default": 4, "min": 1.0, "max": 8.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "RandomLineFromFile@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<text/*>", "extensions": ["txt", "md", "csv", "json"]},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "Reframe@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.001, "max": 1000.0},
+      "aspect": {"type": "String", "default": "9:16", "choices": ["9:16", "4:5", "1:1", "16:9", "3:4"]},
+      "subject": {"type": "Mask", "optional": true},
+      "zoom": {"type": "Float", "default": 1.0, "min": 1.0, "max": 4.0},
+      "smoothing": {"type": "Float", "default": 0.6, "min": 0.0, "max": 10.0},
+      "max_speed": {"type": "Float", "default": 0.0, "min": 0.0, "max": 20.0},
+      "follow": {"type": "String", "default": "centroid", "choices": ["centroid", "box"]},
+      "threshold": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "windows": {"type": "String"}
+    }
+  },
+  "ReframeVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "aspect": {"type": "String", "default": "9:16", "choices": ["9:16", "4:5", "1:1", "16:9", "3:4"]},
+      "subject": {"type": "Mask", "optional": true},
+      "zoom": {"type": "Float", "default": 1.0, "min": 1.0, "max": 4.0},
+      "smoothing": {"type": "Float", "default": 0.6, "min": 0.0, "max": 10.0},
+      "max_speed": {"type": "Float", "default": 0.0, "min": 0.0, "max": 20.0},
+      "follow": {"type": "String", "default": "centroid", "choices": ["centroid", "box"]},
+      "threshold": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "windows": {"type": "String"}
+    }
+  },
+  "ResolutionPreset@1": {
+    "version": "1.0",
+    "inputs": {
+      "family": {"type": "String", "default": "sdxl", "choices": ["sd15", "sdxl", "flux1", "flux2", "zimage", "qwen_image", "krea2", "anima", "custom"]},
+      "aspect": {"type": "String", "default": "1:1", "choices": ["1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9", "2.39:1", "1.85:1"]},
+      "portrait": {"type": "Bool", "default": false},
+      "megapixels": {"type": "Float", "default": 0.0, "min": 0.0, "max": 64.0},
+      "multiple": {"type": "Int", "default": 16, "min": 1.0, "max": 128.0},
+      "match_input": {"type": "Image", "optional": true}
+    },
+    "outputs": {
+      "width": {"type": "Int"},
+      "height": {"type": "Int"}
+    }
+  },
+  "Rotate@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "angle": {"type": "Float", "default": 0.0, "min": -360.0, "max": 360.0},
+      "expand": {"type": "Bool", "default": false},
+      "resample": {"type": "String", "default": "bilinear", "choices": ["nearest", "bilinear", "bicubic"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "RoundRobin@1": {
+    "version": "1.0",
+    "inputs": {
+      "text_list": {"type": "String", "default": "Item A\nItem B\nItem C"},
+      "images_per_item": {"type": "Int", "default": 32, "min": 1.0, "max": 1000.0},
+      "position": {"type": "Seed", "default": {"mode": "increment", "value": 0}}
+    },
+    "outputs": {
+      "selected_item": {"type": "String"},
+      "progress_info": {"type": "String"},
+      "batch_count_needed": {"type": "Int"}
+    }
+  },
+  "SaveCharacter@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "folder": {"type": "String", "default": ""},
+      "name": {"type": "String", "default": ""},
+      "description": {"type": "String", "default": ""},
+      "trigger_words": {"type": "String", "default": ""},
+      "lora": {"type": "String", "default": ""},
+      "lora_strength": {"type": "Float", "default": 1.0, "min": -4.0, "max": 4.0},
+      "images": {"type": "Image", "optional": true}
+    },
+    "outputs": {
+      "card": {"type": "File<application/json>"}
+    }
+  },
+  "SaveLayersPSD@1": {
+    "version": "1.1",
+    "output_node": true,
+    "inputs": {
+      "layers": {"type": "List<Image>"},
+      "alphas": {"type": "List<Mask>", "optional": true},
+      "names": {"type": "List<String>", "optional": true},
+      "offsets_x": {"type": "List<Int>", "optional": true},
+      "offsets_y": {"type": "List<Int>", "optional": true},
+      "filename_prefix": {"type": "String", "default": "graft", "aliases": ["filename"]},
+      "folder": {"type": "String", "default": ""},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 30000.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 30000.0}
+    },
+    "outputs": {
+      "file": {"type": "File<image/vnd.adobe.photoshop>"},
+      "report": {"type": "String"}
+    }
+  },
+  "Sharpen@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "method": {"type": "String", "default": "sharpen", "choices": ["sharpen", "unsharp_mask"]},
+      "radius": {"type": "Float", "default": 2.0, "min": 0.0, "max": 10.0},
+      "percent": {"type": "Int", "default": 150, "min": 0.0, "max": 500.0},
+      "threshold": {"type": "Int", "default": 3, "min": 0.0, "max": 255.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "SimpleLevels@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "black_point": {"type": "Float", "default": 0.0, "min": 0.0, "max": 0.99},
+      "white_point": {"type": "Float", "default": 1.0, "min": 0.01, "max": 1.0},
+      "gamma": {"type": "Float", "default": 1.0, "min": 0.1, "max": 3.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "SplitToning@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "highlight_color": {"type": "String", "default": "warm", "choices": ["warm", "cool", "yellow", "blue", "red", "green"]},
+      "shadow_color": {"type": "String", "default": "cool", "choices": ["warm", "cool", "yellow", "blue", "red", "green"]},
+      "intensity": {"type": "Float", "default": 0.3, "min": 0.0, "max": 1.0},
+      "balance": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "StylePreset@1": {
+    "version": "1.0",
+    "inputs": {
+      "prompt": {"type": "String", "default": ""},
+      "style": {
+        "type": "String",
+        "default": "photographic",
+        "choices": ["3d-render", "anime", "cinematic", "comic", "digital-art", "isometric", "line-art", "none", "oil-painting", "pencil-sketch", "photographic", "pixel-art", "product", "watercolor"]
+      },
+      "negative": {"type": "String", "default": "", "optional": true}
+    },
+    "outputs": {
+      "positive": {"type": "String"},
+      "negative": {"type": "String"}
+    }
+  },
+  "SweepValues@1": {
+    "version": "1.0",
+    "inputs": {
+      "x_values": {"type": "String", "default": "1, 2, 3"},
+      "y_values": {"type": "String", "default": ""},
+      "x_name": {"type": "String", "default": ""},
+      "y_name": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "x": {"type": "List<Float>"},
+      "y": {"type": "List<Float>"},
+      "x_int": {"type": "List<Int>"},
+      "y_int": {"type": "List<Int>"},
+      "x_labels": {"type": "List<String>"},
+      "y_labels": {"type": "List<String>"},
+      "columns": {"type": "Int"},
+      "count": {"type": "Int"}
+    }
+  },
+  "TagSelector@1": {
+    "version": "1.0",
+    "inputs": {
+      "trigger_word": {"type": "String", "default": ""},
+      "presets": {
+        "type": "String",
+        "default": "[Superman]\nmovie, superhero, dc, comic, blue, red\n\n[Batman]\ndark, knight, gotham, rich, black\n\n[Wonder Woman]\namazon, warrior, princess, tiara"
+      },
+      "default_value": {"type": "String", "default": "", "optional": true}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "Transform@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "angle": {"type": "Float", "default": 0.0, "min": -360.0, "max": 360.0},
+      "scale": {"type": "Float", "default": 1.0, "min": 0.01, "max": 10.0},
+      "translate_x": {"type": "Int", "default": 0, "min": -8192.0, "max": 8192.0},
+      "translate_y": {"type": "Int", "default": 0, "min": -8192.0, "max": 8192.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "Translate@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "x_offset": {"type": "Int", "default": 0, "min": -8192.0, "max": 8192.0},
+      "y_offset": {"type": "Int", "default": 0, "min": -8192.0, "max": 8192.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "Vignette@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "intensity": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "radius": {"type": "Float", "default": 0.8, "min": 0.0, "max": 1.0},
+      "softness": {"type": "Float", "default": 0.5, "min": 0.01, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "XYCfg@1": {
+    "version": "1.0",
+    "inputs": {
+      "x_values": {"type": "String", "default": "3, 5, 7", "optional": true},
+      "y_values": {"type": "String", "default": "12, 20, 28", "optional": true},
+      "title": {"type": "String", "default": "XY sweep: CFG and steps", "optional": true},
+      "model": {"type": "Model<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "vae": {"type": "Vae<A>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}, "optional": true}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "XYGrid@1": {
+    "version": "1.1",
+    "inputs": {
+      "images": {"type": "List<Image>"},
+      "x_labels": {"type": "List<String>", "optional": true},
+      "y_labels": {"type": "List<String>", "optional": true},
+      "columns": {"type": "Int", "default": 0, "min": 0.0, "max": 64.0},
+      "font_size": {"type": "Int", "default": 32, "min": 8.0, "max": 256.0},
+      "title": {"type": "String", "default": ""},
+      "spacing": {"type": "Int", "default": 8, "min": 0.0, "max": 1024.0},
+      "background": {"type": "String", "default": "#202020"},
+      "text_color": {"type": "String", "default": "#f0f0f0", "aliases": ["text_colour"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "XYLora@1": {
+    "version": "1.0",
+    "inputs": {
+      "x_values": {"type": "String", "default": "0, 0.5, 1", "optional": true},
+      "y_values": {"type": "String", "default": "4, 6, 8", "optional": true},
+      "title": {"type": "String", "default": "XY sweep: LoRA strength", "optional": true},
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>"},
+      "lora": {"type": "ModelFile<lora>"},
+      "positive": {"type": "String", "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light", "optional": true},
+      "negative": {"type": "String", "default": "lowres, bad anatomy, watermark", "optional": true},
+      "latent": {"type": "Latent<A>"},
+      "vae": {"type": "Vae<A>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}, "optional": true},
+      "steps": {"type": "Int", "default": 20, "optional": true, "min": 1.0, "max": 200.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "XYSeed@1": {
+    "version": "1.0",
+    "inputs": {
+      "x_values": {"type": "String", "default": "1, 2, 3", "optional": true},
+      "y_values": {"type": "String", "default": "4, 6, 8", "optional": true},
+      "title": {"type": "String", "default": "XY sweep: seed", "optional": true},
+      "model": {"type": "Model<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "vae": {"type": "Vae<A>"},
+      "steps": {"type": "Int", "default": 20, "optional": true, "min": 1.0, "max": 200.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "XYSteps@1": {
+    "version": "1.0",
+    "inputs": {
+      "x_values": {"type": "String", "default": "10, 20, 30", "optional": true},
+      "y_values": {"type": "String", "default": "4, 6, 8", "optional": true},
+      "title": {"type": "String", "default": "XY sweep: steps", "optional": true},
+      "model": {"type": "Model<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "vae": {"type": "Vae<A>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}, "optional": true}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  }
+}

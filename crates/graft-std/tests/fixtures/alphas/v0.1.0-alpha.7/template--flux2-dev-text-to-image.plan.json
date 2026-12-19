@@ -1,0 +1,66 @@
+{
+  "n_decode": {"type": "graft.core@1/VAEDecode", "inputs": {
+    "crop_to": {"value":""},
+    "latent": {"from":"n_sample:latent"},
+    "overlap": {"value":64},
+    "tile_size": {"value":512},
+    "tiled": {"value":false},
+    "vae": {"from":"n_vae:vae"}}},
+  "n_guide": {"type": "graft.flux2@1/Flux2Guidance", "inputs": {
+    "conditioning": {"from":"n_pos:conditioning"},
+    "guidance": {"value":4.0}}},
+  "n_latent": {"type": "graft.flux2@1/EmptyFlux2Latent", "inputs": {
+    "batch": {"value":1},
+    "height": {"value":1024},
+    "width": {"value":1024}}},
+  "n_model": {"type": "graft.flux2@1/LoadFlux2Model", "inputs": {
+    "file": {"value":{"arch":"flux2.dev","kind":"diffusion_model","name":"*"}},
+    "memory_mode": {"value":"auto"},
+    "residency": {"value":"auto"},
+    "weight_dtype": {"value":"auto"}}},
+  "n_neg": {"type": "graft.flux2@1/TextEncodeFlux2", "inputs": {
+    "clip": {"from":"n_te:clip"},
+    "max_length": {"value":512},
+    "text": {"value":""}}},
+  "n_pos": {"type": "graft.flux2@1/TextEncodeFlux2", "inputs": {
+    "clip": {"from":"n_te:clip"},
+    "max_length": {"value":512},
+    "text": {"value":"a red fox curled up asleep in fresh snow at dawn, soft golden light, shallow depth of field, photograph"}}},
+  "n_sample": {"type": "graft.core@1/Sampler", "inputs": {
+    "cfg": {"value":1.0},
+    "cfg_2": {"value":-1.0},
+    "cfg_rescale": {"value":0.0},
+    "denoise": {"value":1.0},
+    "latent": {"from":"n_latent:latent"},
+    "model": {"from":"n_model:model"},
+    "negative": {"from":"n_neg:conditioning"},
+    "positive": {"from":"n_guide:conditioning"},
+    "sampler": {"value":"euler"},
+    "scheduler": {"value":"simple"},
+    "seed": "random",
+    "steps": {"value":50}}},
+  "n_save": {"type": "graft.core@1/SaveImage", "inputs": {
+    "ai_label": {"value":false},
+    "bit_depth": {"value":"8"},
+    "content_credentials": {"value":"off"},
+    "credentials_cert": {"value":""},
+    "credentials_key": {"value":""},
+    "dpi": {"value":0},
+    "filename_prefix": {"value":"flux2-klein"},
+    "folder": {"value":""},
+    "format": {"value":"png"},
+    "icc_profile": {"value":"none"},
+    "images": {"from":"n_decode:image"},
+    "metadata": {"value":"graft+a1111"},
+    "quality": {"value":95}}},
+  "n_te": {"type": "graft.flux2@1/LoadFlux2TextEncoder", "inputs": {
+    "device": {"value":"auto"},
+    "file": {"value":{"arch":"mistral3_24b","kind":"text_encoder","name":"*"}},
+    "residency": {"value":"auto"},
+    "weight_dtype": {"value":"auto"}}},
+  "n_vae": {"type": "graft.core@1/LoadVAE", "inputs": {
+    "dtype": {"value":"auto"},
+    "family": {"value":"auto"},
+    "residency": {"value":"auto"},
+    "vae": {"value":{"arch":"flux2","kind":"vae","name":"*"}}}}
+}

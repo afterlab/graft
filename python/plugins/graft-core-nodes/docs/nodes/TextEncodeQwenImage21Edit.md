@@ -13,12 +13,12 @@ Encode an instruction with one or more condition images for Qwen-Image 2.1 (edit
 - **image_4** (`Image`, optional)
 - **image_5** (`Image`, optional)
 - **image_6** (`Image`, optional)
-- **alpha1** (`Mask`, optional): Alpha of image_1: 1 = opaque (none: opaque).
-- **alpha2** (`Mask`, optional): Alpha of image_2: 1 = opaque (none: opaque).
-- **alpha3** (`Mask`, optional): Alpha of image_3: 1 = opaque (none: opaque).
-- **alpha4** (`Mask`, optional): Alpha of image_4: 1 = opaque (none: opaque).
-- **alpha5** (`Mask`, optional): Alpha of image_5: 1 = opaque (none: opaque).
-- **alpha6** (`Mask`, optional): Alpha of image_6: 1 = opaque (none: opaque).
+- **alpha_1** (`Mask`, optional): Alpha of image_1: 1 = opaque (none: opaque).
+- **alpha_2** (`Mask`, optional): Alpha of image_2: 1 = opaque (none: opaque).
+- **alpha_3** (`Mask`, optional): Alpha of image_3: 1 = opaque (none: opaque).
+- **alpha_4** (`Mask`, optional): Alpha of image_4: 1 = opaque (none: opaque).
+- **alpha_5** (`Mask`, optional): Alpha of image_5: 1 = opaque (none: opaque).
+- **alpha_6** (`Mask`, optional): Alpha of image_6: 1 = opaque (none: opaque).
 - **resolution** (`Int`, default 1024): Side of the square area each picture and the target latent are sized to (the release uses 1024).
 
 ## Outputs

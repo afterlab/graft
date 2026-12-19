@@ -41,6 +41,37 @@ uv lock --check --offline --project python/plugins/graft-core-nodes
 - The plugin manifests (`graft-plugin.json`) are generated from the Python declarations and committed;
   `graft plugin reload` rebuilds the ones whose code changed ([Plugins](plugins.md#the-manifest)).
 
+## When the freeze check fails
+
+Since 0.1.0 a plugin, a workflow, a script or an agent made for one 0.1.x works with every later one
+([the promise](contracts/README.md#compatibility-in-01x)). Three checks run on every push: `python tools/freeze.py check` (names, types
+and defaults, against the [snapshots](../python/graft-worker/tests/compat/snapshots/README.md)), `test_compat.py` (plugins built with
+earlier releases) and `alpha_workflows.rs` (workflows of the alphas). The report names what broke, whom it breaks and what to do:
+
+```
+BROKEN graft.core/Sampler@1 input steps: the default changed from 28 to 30
+    breaks: workflows saved by an earlier 0.1 release
+    instead: put it back, or raise the node to its next major version with a migration that keeps what old workflows mean: add_input writes the old default
+```
+
+Adding is always fine. For anything else:
+
+| You want to | Do this |
+|---|---|
+| rename a node, an input, an output or a choice | keep the old name as an alias (`was`, `choices_were`; `aliases` in a Rust node) and raise the minor version |
+| change a default, a type or a limit, or drop an input or a choice | raise the major version and add a migration that writes what the old one meant ([versioning](contracts/plugin-manifest.md#5-versioning-aliases-and-migrations)) |
+| retire a node | set `deprecated`; it goes on running and search no longer offers it |
+| rename or replace a function of the SDK or the toolkit | add the new one; the old one calls it and `graft.deprecated(old, new)` says so once |
+| add an argument | give it a default that does what the function did before, and put it last or behind a `*` |
+| rename a subcommand or a flag | keep the old spelling as an alias in clap |
+| change an MCP tool | add an optional argument, or a new tool |
+| change a workflow or manifest field | add an optional field next to it; the old one is still read and written |
+
+When the report only says `new:`, nothing is wrong. Run `python tools/freeze.py update` and commit the snapshots once the names are final:
+from the next release on they are part of the promise. Never edit or delete an entry to make the check pass.
+
+Without a Python that has PyTorch, `python tools/freeze.py check app` covers everything but the SDK and the toolkit.
+
 ## Windows
 
 On Windows, with Rust and the Visual Studio C++ build tools (MSVC and the Windows SDK) installed,
@@ -136,7 +167,8 @@ To release:
    follows.
 2. In `CHANGELOG.md`, move the Unreleased entries into a new `## [<version>] - <date>` section and update the
    compare links at the bottom.
-3. Commit, then tag and push: `git tag v<version> && git push origin v<version>`. The workflow refuses a tag that
+3. Run `python tools/freeze.py update` and commit what it adds to the snapshots: what is not in them is not kept by later releases.
+4. Commit, then tag and push: `git tag v<version> && git push origin v<version>`. The workflow refuses a tag that
    does not match the version in `Cargo.toml`.
 
 ### Signing

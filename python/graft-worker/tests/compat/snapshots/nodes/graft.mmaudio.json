@@ -1,0 +1,21 @@
+{
+  "MMAudio@1": {
+    "version": "1.1",
+    "inputs": {
+      "video": {"type": "Video"},
+      "model": {"type": "ModelFile<mmaudio>"},
+      "prompt": {"type": "String", "default": ""},
+      "negative_prompt": {"type": "String", "default": ""},
+      "duration": {"type": "Float", "default": 0.0, "min": 0.0, "max": 8.0},
+      "steps": {"type": "Int", "default": 25, "min": 1.0, "max": 100.0},
+      "cfg": {"type": "Float", "default": 4.5, "min": 1.0, "max": 20.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"], "aliases": ["precision"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "audio": {"type": "Audio"}
+    }
+  }
+}

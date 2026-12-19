@@ -1,0 +1,29 @@
+{
+  "n_clip": {"type": "graft.media@1/LoadVideo", "inputs": {
+    "every_nth": {"value":1},
+    "file": {"value":{"path":"input/pan.mp4","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}},
+    "force_fps": {"value":0.0},
+    "frame_count": {"value":0},
+    "height": {"value":0},
+    "load_frames": {"value":true},
+    "resize": {"value":"none"},
+    "start_frame": {"value":0},
+    "width": {"value":0}}},
+  "n_prev": {"type": "graft.media@1/PreviewMask", "inputs": {
+    "color": {"value":"#FF3B30AA"},
+    "image": {"from":"n_clip:frames"},
+    "mask": {"from":"n_track:mask"},
+    "mode": {"value":"overlay"}}},
+  "n_track": {"type": "graft.detect@1/Sam3TrackVideo", "inputs": {
+    "boxes": {"value":""},
+    "frames": {"from":"n_clip:frames"},
+    "max_instances": {"value":5},
+    "negative_boxes": {"value":""},
+    "negative_points": {"value":""},
+    "points": {"value":""},
+    "prompt_frame": {"value":16},
+    "residency": {"value":"auto"},
+    "sam": {"value":{"arch":"sam3","kind":"sam","name":"*sam3*"}},
+    "text": {"value":"fox"},
+    "threshold": {"value":0.5}}}
+}

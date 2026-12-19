@@ -282,7 +282,7 @@ def crossfade(ctx: g.Context, *, a, b, seconds, curve) -> dict:
 
 
 def _mix_out(ctx, clips, r, gains, offsets, prevent_clip) -> dict:
-    y = _dsp(ops.mix, clips, r, gains, offsets, bool(prevent_clip))
+    y = _dsp(ops.mix, clips, r, gains_db=gains, offsets=offsets, prevent_clip=bool(prevent_clip))
     return _out(ctx, y, r, duration=y.shape[1] / r)
 
 

@@ -1,0 +1,50 @@
+{
+  "graft.control": {
+    "archs": [],
+    "model_kinds": ["annotator", "clip_vision", "controlnet", "identity_adapter", "ipadapter", "style_model"],
+    "types": ["graft.control.clip_vision", "graft.control.clip_vision_output", "graft.control.style_model"]
+  },
+  "graft.core": {
+    "archs": ["anima", "flux1", "flux1.canny", "flux1.depth", "flux1.dev", "flux1.fill", "flux1.kontext", "flux1.krea", "flux1.schnell", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image.layered", "qwen_image21", "sd15", "sdxl", "wan21", "wan21.a14b_i2v", "wan21.a14b_t2v", "wan21.animate", "wan21.animate2", "wan21.flf2v14b", "wan21.humo17b", "wan21.humo1_7b", "wan21.i2v14b", "wan21.infinitetalk", "wan21.s2v", "wan21.t2v14b", "wan21.t2v1_3b", "wan22", "wan22.ti2v5b", "whisper", "zimage"],
+    "model_kinds": ["annotator", "audio_encoder", "checkpoint", "clip_vision", "diffusion_model", "lora", "lut", "model_patch", "sam", "text_encoder", "upscale", "vae"],
+    "types": ["graft.core.crop", "graft.core.frame_guides", "graft.core.h3_references", "graft.core.llm", "graft.core.upscale_model"]
+  },
+  "graft.detect": {"archs": ["birefnet", "sam3"], "model_kinds": ["detector", "matting", "sam"], "types": ["graft.detect.detections"]},
+  "graft.flow": {"archs": [], "model_kinds": [], "types": []},
+  "graft.flux2": {
+    "archs": ["flux2", "flux2.dev", "flux2.klein4b", "flux2.klein9b", "flux3", "flux3.base", "flux3.klein"],
+    "model_kinds": ["diffusion_model", "text_encoder", "vae"],
+    "types": ["graft.core.llm"]
+  },
+  "graft.hunyuan_video": {"archs": ["hunyuan_video15"], "model_kinds": ["clip_vision", "diffusion_model", "latent_upscaler", "lora", "text_encoder", "vae"], "types": []},
+  "graft.ltx": {
+    "archs": ["ltx2"],
+    "model_kinds": ["diffusion_model", "latent_upscaler", "lora", "model_patch", "text_encoder", "vae"],
+    "types": ["graft.core.frame_guides", "graft.ltx.dfr_keyframes"]
+  },
+  "graft.media": {"archs": [], "model_kinds": ["frame_interp"], "types": []},
+  "graft.mesh3d": {
+    "archs": ["dinov2", "dinov3", "hunyuan3d", "hunyuan3d_paint", "hunyuan3d_paint_vae", "hunyuan3d_vae", "pixal3d", "pixal3d_encoder", "trellis2"],
+    "model_kinds": ["image_encoder", "mesh_model"],
+    "types": ["graft.mesh3d.hunyuan3d_cond", "graft.mesh3d.hunyuan3d_latent", "graft.mesh3d.hunyuan3d_paint_views", "graft.mesh3d.mesh", "graft.mesh3d.ovoxel", "graft.mesh3d.pixal3d_prompt", "graft.mesh3d.trellis2_cond", "graft.mesh3d.trellis2_latent", "graft.mesh3d.voxels"]
+  },
+  "graft.mmaudio": {"archs": ["mmaudio_16k", "mmaudio_44k"], "model_kinds": ["mmaudio"], "types": []},
+  "graft.music": {
+    "archs": ["ace_flash", "ace_flash_lm", "ace_step", "ace_step_lm", "minimax_music3", "stable_audio", "yue2"],
+    "model_kinds": ["diffusion_model", "llm", "music_model", "text_encoder", "vae"],
+    "types": ["graft.music.ace_flash_song", "graft.music.minimax_music3_frames", "graft.music.yue2_plan", "graft.music.yue2_tokens"]
+  },
+  "graft.restore": {
+    "archs": ["relayvsr", "relayvsr_decoder", "seedvr2", "seedvr2_vae", "wan22.relayvsr"],
+    "model_kinds": ["annotator", "diffusion_model", "face_restore", "vae"],
+    "types": []
+  },
+  "graft.std": {"archs": [], "model_kinds": [], "types": ["graft.secret"]},
+  "graft.stems": {"archs": ["bs_roformer", "demucs", "mel_band_roformer", "roformer"], "model_kinds": ["stems"], "types": []},
+  "graft.tts": {
+    "archs": ["chatterbox", "chatterbox_multilingual", "chatterbox_turbo", "kokoro", "perth", "qwen3_tts", "spacy_en", "whisper_stt"],
+    "model_kinds": ["g2p_model", "stt", "tts", "watermark"],
+    "types": []
+  },
+  "graft.utils": {"archs": [], "model_kinds": ["checkpoint", "lora"], "types": []}
+}
