@@ -32,6 +32,8 @@ mod focus_tests;
 mod layout_tests;
 mod picker;
 pub(crate) mod publish;
+#[cfg(test)]
+mod recovery_tests;
 mod status;
 #[cfg(test)]
 mod tab_tests;
@@ -552,6 +554,7 @@ impl Shell {
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
         self.write_layout(cx);
         self.write_tabs(cx);
+        self.graph_do(cx, |c, _| c.give_up_unsaved());
         self.updates.update(cx, |u, _| u.on_quit());
         cx.quit();
     }

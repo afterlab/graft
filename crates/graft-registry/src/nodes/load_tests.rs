@@ -220,6 +220,24 @@ fn a_plugin_a_worker_could_not_load_goes_with_those_that_need_it() {
     assert_eq!(dir.load().plugins().count(), 4, "read again, they are back");
 }
 
+#[test]
+fn a_plugin_says_whether_the_one_it_needs_is_missing_or_turned_off() {
+    let needs = |name: &'static str| move |m: &mut Value| m["requires"] = json!({name: "^0.1"});
+    let dir = Folder::new("needs");
+    dir.plugin("acme.newer", |m| m["sdk"] = json!(">=0.2"))
+        .plugin("acme.on_off", needs("acme.newer"))
+        .plugin("acme.on_that", needs("acme.on_off"))
+        .plugin("acme.on_missing", needs("acme.nowhere"));
+    let reg = dir.load();
+    assert_eq!(active(&reg), [] as [&str; 0]);
+    let off = "it needs acme.newer, which is turned off";
+    assert_eq!(reason(&reg, "acme.on_off"), off);
+    let off = "it needs acme.on_off, which is turned off";
+    assert_eq!(reason(&reg, "acme.on_that"), off);
+    let missing = "acme.nowhere ^0.1 is not installed";
+    assert_eq!(reason(&reg, "acme.on_missing"), missing);
+}
+
 /// A plugin whose node and ports have other names than its graph file and older documents use.
 fn renamed_nodes(m: &mut Value) {
     let mut trim = node("TrimAudio", "Int");

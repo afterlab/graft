@@ -266,16 +266,15 @@ impl EnvManager {
 
     async fn plan_downloads(&self, probe: bool, only: Option<&[EnvId]>) -> SetupPlan {
         let envs: Vec<EnvInfo> = self
-            .status()
+            .unbuilt()
             .into_iter()
-            .filter(|e| {
-                e.kind == graft_types::WorkerKind::Python
-                    && !matches!(e.state, EnvState::Ready | EnvState::Disabled)
-            })
             .filter(|e| only.is_none_or(|ids| ids.contains(&e.id)))
             .collect();
         let mut steps = Vec::new();
-        let mut notes = Vec::new();
+        let off = self.turned_off().into_iter();
+        let mut notes: Vec<String> = off
+            .map(|(name, why)| format!("plugin {name} is turned off: {why}"))
+            .collect();
         let mut warnings: Vec<String> = Vec::new();
         let uv_needed = self.find_uv().is_none() && !envs.is_empty();
         let archive = uv_pin::this_platform();
@@ -558,16 +557,34 @@ impl EnvManager {
             f
         })?;
         let mut built = Vec::new();
-        for env in &targets {
-            built.push(self.ensure(env).await.map_err(|e| self.to_failure(e))?);
+        let mut queue = std::collections::VecDeque::from(targets);
+        while let Some(env) = queue.pop_front() {
+            match self.ensure(&env).await {
+                // A plugin did not fit and is turned off: the setup of everything goes on with the new plan.
+                Err(EnvError::Replanned(what)) if only.is_none() => {
+                    tracing::warn!(target: "graft_workers::setup", "{what}");
+                    queue = self.unbuilt().into_iter().map(|e| e.id).collect();
+                }
+                result => built.push(result.map_err(|e| self.to_failure(e))?),
+            }
         }
         Ok(built)
+    }
+
+    /// The Python environments that are not ready.
+    fn unbuilt(&self) -> Vec<EnvInfo> {
+        let mut envs = self.status();
+        envs.retain(|e| {
+            e.kind == graft_types::WorkerKind::Python
+                && !matches!(e.state, EnvState::Ready | EnvState::Disabled)
+        });
+        envs
     }
 
     pub(crate) fn to_failure(&self, e: EnvError) -> SetupFailure {
         match e {
             EnvError::Setup(f) => f,
-            EnvError::Conflict { detail, .. } => {
+            EnvError::Conflict { detail, .. } | EnvError::Replanned(detail) => {
                 failure::failure(FailureKind::Conflict, detail, &self.data_dir)
             }
             other => {

@@ -1,6 +1,7 @@
 //! The workflow tabs between sessions: which files are open, their order, pins and preview, and the order
-//! they were last used in, in `<data dir>/ui/tabs.json`. Only file names are kept, never a document: a
-//! restored tab reads its file. An unreadable file gives no tabs, never an error.
+//! they were last used in, in `<data dir>/ui/tabs.json`. Only names are kept, never a document: a restored tab
+//! reads its file, and unsaved work comes from the engine's recovery folder. An unreadable file gives no tabs,
+//! never an error.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -19,6 +20,18 @@ pub struct SavedTab {
     pub preview: bool,
 }
 
+/// A tab without a file: the place of its document, if the recovery folder has it at the next start.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UnfiledTab {
+    /// The engine's id of the document.
+    pub doc: String,
+    /// Where it stands in the whole row, and in the order of use (0: on screen).
+    pub at: usize,
+    pub used: usize,
+    #[serde(default)]
+    pub pinned: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedTabs {
     pub version: u32,
@@ -27,6 +40,9 @@ pub struct SavedTabs {
     /// The same files, the most recently used first: the first one was on screen.
     #[serde(default)]
     pub recent: Vec<PathBuf>,
+    /// In the order of the tab row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unfiled: Vec<UnfiledTab>,
 }
 
 impl Default for SavedTabs {
@@ -35,6 +51,7 @@ impl Default for SavedTabs {
             version: VERSION,
             tabs: Vec::new(),
             recent: Vec::new(),
+            unfiled: Vec::new(),
         }
     }
 }

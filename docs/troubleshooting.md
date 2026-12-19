@@ -60,7 +60,8 @@ folder and holds its lock. Use Window > Python Setup in the app, or close the ap
 data folder at a time; `GRAFT_DATA_DIR` gives a command a separate one.
 
 **A plugin's nodes are missing or marked broken.** `graft plugin list` shows every plugin with its environment
-state and its number of errors; Window > Plugins shows the messages. After editing a plugin's code or
+state and its number of errors; Window > Plugins shows the messages. A plugin that is turned off says why, for example that it
+needs a package version Graft does not have: look for an update of it. After editing a plugin's code or
 `pyproject.toml`, `graft plugin reload` rebuilds its manifest.
 
 <a id="a-text-lost-its-line-breaks"></a>

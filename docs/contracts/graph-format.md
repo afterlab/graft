@@ -174,10 +174,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   widget) and a model's source. A recipe field with a widget this Graft does not know opens with the default control of its type; the
   widget stays in the file until another one is chosen.
 - **Recovery.** The engine writes a copy of every document with unsaved changes to
-  `<data>/recovery/<doc id>.recovery.json` (format `graft.recovery`: title, path and the `graph`) every
-  `[recovery] interval_secs` and at shutdown, and removes it on save or close. The app restores these copies
-  when a headless engine hands its documents over; after a crash it does not offer them, so a lost document
-  is recovered by hand from the `graph` field of its file.
+  `<data>/recovery/<doc id>.recovery.json` (format `graft.recovery`: `graft`, the version that wrote it, title, path and the
+  `graph`) every `[recovery] interval_secs` and at shutdown, and removes it on save, close or Discard. What is there when the app
+  starts is unsaved work: it opens again, migrated like any document. Files without `graft` are from an alpha, which left them behind
+  for other reasons too: the ones of a session that crashed open, the others become `<doc id>.recovery.old.json`. Those, and
+  files that cannot be read, are removed after 30 days.
 
 ## 3. Subgraphs (functions)
 

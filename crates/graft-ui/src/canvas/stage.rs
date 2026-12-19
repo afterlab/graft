@@ -182,6 +182,25 @@ impl CanvasView {
         }
     }
 
+    /// Adds a text node to the workflow on screen.
+    pub(crate) fn add_a_text_for_test(&mut self, cx: &mut Context<Self>) {
+        let op = graft_graph::EditOp::AddNode {
+            scope: graft_graph::Scope::Root,
+            id: None,
+            ty: "graft.std@1.0/String".parse().expect("a type"),
+            inputs: Default::default(),
+            pos: None,
+            title: None,
+            props: Default::default(),
+        };
+        let tx = graft_graph::Transaction { ops: vec![op], label: None, coalesce: None };
+        self.apply_to(self.editor.uid(), tx, cx).expect("an edit");
+    }
+
+    pub(crate) fn nodes_for_test(&self, uid: u64) -> usize {
+        self.doc_of(uid).map_or(0, |d| d.nodes.len())
+    }
+
     pub(crate) fn notice_for_test(&self) -> Option<String> {
         self.notice.as_ref().map(|n| n.to_string())
     }

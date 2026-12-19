@@ -413,15 +413,25 @@ impl Runtime {
         *crate::lock(&self.inner.outputs_dir) = dir;
     }
 
-    /// Plans the worker environments of the registry's Python plugins (again after plugin changes).
+    /// Plans the worker environments of the registry's plugins (again after plugin changes). A plugin that cannot run
+    /// beside those it requires leaves the registry, with the reason.
     pub fn plan_environments(&self) {
         let nodes = self.nodes.get();
         let plugins: Vec<(PluginManifest, PathBuf)> = nodes
             .plugins()
-            .filter(|p| p.manifest.environment.is_some())
             .filter_map(|p| Some(((*p.manifest).clone(), p.root.clone()?)))
             .collect();
         self.workers.envs.plan(&plugins);
+        let off: Vec<(PluginName, String)> = self
+            .workers
+            .envs
+            .turned_off()
+            .into_iter()
+            .map(|(name, reason)| (PluginName::new(&name), reason))
+            .collect();
+        if !off.is_empty() {
+            self.nodes.update(|nodes| nodes.without(&off));
+        }
     }
 
     /// The worker environment of each Python plugin (`CompileOptions.environments`).
