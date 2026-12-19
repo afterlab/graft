@@ -160,7 +160,10 @@ impl DiskCache {
         let Ok(shards) = std::fs::read_dir(&self.dir) else {
             return out;
         };
-        for shard in shards.flatten().filter(|s| s.file_name().len() == 2) {
+        // Others keep their files in this folder too: `te`, the cache of encoded prompts.
+        let hex = |name: &str| name.len() == 2 && name.bytes().all(|b| b.is_ascii_hexdigit());
+        let ours = |s: &std::fs::DirEntry| s.file_name().to_str().is_some_and(hex);
+        for shard in shards.flatten().filter(ours) {
             for e in std::fs::read_dir(shard.path())
                 .into_iter()
                 .flatten()
@@ -282,4 +285,26 @@ fn from_stored(dir: &Path, s: Stored, id: &str) -> io::Result<Value> {
         ),
     };
     Ok(Value { v, id })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The encoded prompts lie in `te` of the same folder: taken for an entry, they stopped the clean-up, and
+    /// the cache grew past its limit.
+    #[test]
+    fn the_limit_holds_beside_the_cache_of_encoded_prompts() {
+        let dir = std::env::temp_dir().join(format!("graft-disk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let prompt = dir.join("te").join("prompt.safetensors");
+        std::fs::create_dir_all(dir.join("te")).expect("a folder");
+        std::fs::write(&prompt, b"prompt").expect("a file");
+        let cache = DiskCache::new(dir.clone(), 1);
+        let one = || vec![(PortName::new("n"), Item::Const(ConstValue::Int(1)), [0; 32])];
+        cache.store(&CacheKey([1; 32]), one()).expect("stored");
+        assert_eq!(cache.usage().0, 0, "over the limit of one byte");
+        assert!(prompt.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

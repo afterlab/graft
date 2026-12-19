@@ -6,7 +6,7 @@
 
 use super::{
     Detected, FolderSummary, Header,
-    declared::{DeclaredEntry, from_declaration},
+    declared::{DeclaredEntry, from_declaration, with_declared},
     detect_plugin::PluginModelRule,
     header::{read_gguf_header, read_safetensors_header},
     hint::FolderHint,
@@ -78,20 +78,23 @@ pub(super) fn detect_folder(
         config: config.as_ref().and_then(config_label),
     };
     let name = c.name();
-    let mut d = rules
+    let mut known = rules
         .iter()
-        .find_map(|r| r.apply_folder(&header, config.as_ref(), &rels))
-        .or_else(|| from_declaration(&name, true, declared))
-        .unwrap_or_else(|| {
-            let kind = hint.kind.clone().unwrap_or_else(|| "folder".into());
-            let what = summary.config.clone().unwrap_or_else(|| "no config".into());
-            let why = format!(
-                "model folder ({what}, {} shards, {} tensors) that no plugin rule recognises",
-                summary.shards,
-                header.tensors.len()
-            );
-            Detected::new(kind, "model folder: kind from the folder").unsupported(why)
-        });
+        .filter_map(|r| r.apply_folder(&header, config.as_ref(), &rels))
+        .reduce(Detected::and);
+    if let Some(said) = from_declaration(&name, true, declared) {
+        known = Some(with_declared(known, said));
+    }
+    let mut d = known.unwrap_or_else(|| {
+        let kind = hint.kind.clone().unwrap_or_else(|| "folder".into());
+        let what = summary.config.clone().unwrap_or_else(|| "no config".into());
+        let why = format!(
+            "model folder ({what}, {} shards, {} tensors) that no plugin rule recognises",
+            summary.shards,
+            header.tensors.len()
+        );
+        Detected::new(kind, "model folder: kind from the folder").unsupported(why)
+    });
     if unreadable > 0 && d.unsupported.is_none() {
         d.unsupported = Some(format!(
             "{unreadable} shard(s) cannot be read (an unfinished download?)"
@@ -100,6 +103,9 @@ pub(super) fn detect_folder(
     d.dtype = header.dominant_dtype();
     if d.subtype.is_none() {
         d.subtype = hint.subtype.clone();
+    }
+    for o in &mut d.also {
+        o.unsupported = d.unsupported.clone();
     }
     (d, summary)
 }

@@ -13,7 +13,7 @@ pub use discover::{
     MANIFEST_FILE, PluginManifestFile, cached_manifest_path, plugin_dirs, read_manifest,
     read_manifest_checked, read_plugin_manifest,
 };
-pub(crate) use impl_hash::{builtin_impl_hash, source_tree_hash};
+pub(crate) use impl_hash::{builtin_impl_hash, running_hash, source_tree_hash};
 pub use impl_hash::{impl_hash, lock_hash};
 pub use load::{LoadOptions, is_plugin_name};
 pub use shared::SharedRegistry;
@@ -26,7 +26,8 @@ pub struct LoadedPlugin {
     pub manifest: Arc<PluginManifest>,
     /// Plugin root (contains `graft-plugin.json`). `None` for built-in Rust plugins.
     pub root: Option<PathBuf>,
-    /// plugin version + code hash + environment lock hash; part of every cache key.
+    /// Version, code and environment lock of the plugin, and for a Python plugin the code of the SDK and of the
+    /// plugins it requires; part of every cache key.
     pub impl_hash: String,
 }
 

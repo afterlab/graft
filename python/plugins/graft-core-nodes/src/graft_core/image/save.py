@@ -111,7 +111,9 @@ class Written:
 
     def __init__(self, ctx: g.Context, folder: str) -> None:
         self._chosen = bool(str(folder or "").strip())
-        self._list = ctx.cache_dir / "written-files.txt"
+        # One list for all packs and plugins, where the alphas kept it: `<cache>`, above `<cache>/plugins/<plugin>`.
+        own = ctx.cache_dir
+        self._list = (own.parents[1] if own.parent.name == "plugins" else own) / "written-files.txt"
         self._known = set(self._list.read_text(encoding="utf-8").splitlines()) if self._list.is_file() else set()
 
     def check(self, paths: list[Path]) -> None:

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import shutil
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -15,6 +17,30 @@ from graft_worker import noise, preview
 from graft_worker.models import ModelManager
 
 PROGRESS_MIN_INTERVAL = 0.030  # seconds (worker-protocol.md section 5)
+
+
+def plugin_cache(cache: Path, plugin: str) -> Path:
+    """`<cache>/plugins/<plugin>`. The alphas gave every plugin `<cache>` itself. Whose a file there is cannot be told, so a plugin
+    starts with a copy of them all; Graft's packs kept only the list of written files there (`graft_core.image.save`)."""
+    folder = cache / "plugins" / plugin
+    if folder.is_dir():
+        return folder
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    old = [] if plugin.startswith("graft.") else [p for p in cache.iterdir() if p.name not in ("plugins", "written-files.txt")]
+    if not old:
+        folder.mkdir(exist_ok=True)
+        return folder
+    fresh = Path(tempfile.mkdtemp(prefix=f".{plugin}-", dir=folder.parent))
+    try:
+        for p in old:
+            shutil.copytree(p, fresh / p.name) if p.is_dir() else shutil.copy2(p, fresh / p.name)
+        fresh.rename(folder)
+    except OSError as e:
+        shutil.rmtree(fresh, ignore_errors=True)
+        if not folder.is_dir():  # else another task was faster
+            logging.getLogger("graft.node").warning("the cache files of %s from before 0.1.0 were not copied: %s", plugin, e)
+            folder.mkdir(exist_ok=True)
+    return folder
 
 
 class TaskContext:
@@ -125,10 +151,9 @@ class TaskContext:
 
     @property
     def cache_dir(self) -> Path:
-        """A folder for small files a plugin keeps between runs."""
-        folder = Path(self._dirs.cache)
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder
+        """A folder of the plugin's own for small files it keeps between runs."""
+        plugin = self._task.node_type.split("@", 1)[0]
+        return plugin_cache(Path(self._dirs.cache), plugin)
 
     def sink(self) -> g.Sink | None:
         s = self._task.sink

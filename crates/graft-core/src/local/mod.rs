@@ -483,6 +483,7 @@ pub(crate) fn load_nodes(config: &Config) -> crate::Result<NodeRegistry> {
     let roots = config.plugin_roots();
     let opts = graft_registry::LoadOptions {
         manifest_cache: Some(config.manifest_cache_dir()),
+        sdk_root: graft_workers::find_python_root().map(|root| root.join("graft-sdk")),
         sdk_version: Some(graft_types::SDK_VERSION.parse().expect("a version")),
     };
     let mut registry = NodeRegistry::load_with(builtin, &roots, &opts)

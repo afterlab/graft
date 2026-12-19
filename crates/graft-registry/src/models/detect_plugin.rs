@@ -1,7 +1,6 @@
 //! Detection rules declared by plugins (`PluginManifest.model_rules`): a plugin that loads a new
-//! architecture says which header identifies its files. They run after the built-in rules and only
-//! for files those do not support (unrecognised, or recognised and listed unsupported), so a plugin
-//! can add a family but never relabel a file the built-in nodes load.
+//! architecture says which header identifies its files. Their answers stand beside those of the built-in
+//! rules (`Detected::and`), so a plugin can add a family but never relabel a file the built-in nodes load.
 
 use super::{Detected, Header};
 use graft_types::{ModelRuleSpec, PluginName};
@@ -43,7 +42,8 @@ impl PluginModelRule {
         } else {
             s.description.clone()
         };
-        let mut d = Detected::new(s.kind.as_str(), format!("plugin {}: {what}", self.plugin));
+        let mut d = Detected::new(s.kind.as_str(), format!("plugin {}: {what}", self.plugin))
+            .of_plugin(&self.plugin);
         if let Some(arch) = &s.arch {
             d = d.arch(arch.as_str());
         }
@@ -95,7 +95,8 @@ impl PluginModelRule {
         } else {
             s.description.clone()
         };
-        let mut d = Detected::new(s.kind.as_str(), format!("plugin {}: {what}", self.plugin));
+        let mut d = Detected::new(s.kind.as_str(), format!("plugin {}: {what}", self.plugin))
+            .of_plugin(&self.plugin);
         if let Some(arch) = &s.arch {
             d = d.arch(arch.as_str());
         }

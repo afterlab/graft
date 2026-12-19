@@ -101,7 +101,7 @@ fn list_row(panel: &ModelsPanel, ix: usize, cx: &mut Context<ModelsPanel>) -> St
         .base_model
         .clone()
         .filter(|b| !row.badges.iter().any(|x| x.text.eq_ignore_ascii_case(b)));
-    let path = row.entry.path.clone();
+    let entry = row.entry.clone();
     div()
         .id(("lora-row", ix))
         .w_full()
@@ -118,7 +118,7 @@ fn list_row(panel: &ModelsPanel, ix: usize, cx: &mut Context<ModelsPanel>) -> St
         .tooltip(move |window, cx| {
             gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
         })
-        .on_click(cx.listener(move |this, _, _, cx| this.pick(&path, cx)))
+        .on_click(cx.listener(move |this, _, _, cx| this.pick(&entry, cx)))
         .child(preview(&row.entry.path, tk::Size::ModelsRow))
         .child(
             div()
@@ -171,7 +171,7 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
             }
         )
         .into();
-        let path = row.entry.path.clone();
+        let entry = row.entry.clone();
         let arch = row
             .badges
             .iter()
@@ -195,7 +195,7 @@ fn grid_line(panel: &ModelsPanel, line: usize, cx: &mut Context<ModelsPanel>) ->
             .tooltip(move |window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
             })
-            .on_click(cx.listener(move |this, _, _, cx| this.pick(&path, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.pick(&entry, cx)))
             .child(preview(&row.entry.path, tk::Size::ImageThumbnail))
             .child(
                 div()

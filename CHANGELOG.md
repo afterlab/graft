@@ -60,6 +60,8 @@ again, also with a card limited to 12 and 8 GB.
   these two and the FLUX and Z-Image ones blend their tiles over 64 pixels instead of 8. Hunyuan3D uses CFG 2, and Pixal3D a field of view of 20
   degrees. Saved workflows keep their own values.
 - Pickers of preprocessor and face nodes leave out annotator files that are known to be something else.
+- **Cached results of nodes written in Python are made once more** after this update. Nothing else is lost: workflows, outputs, settings and
+  Graft's cache of encoded prompts stay.
 
 ### Added
 
@@ -102,6 +104,10 @@ again, also with a card limited to 12 and 8 GB.
 - Plugins keep loading when a newer Graft words one of its own inputs differently. One made for a newer SDK loses only the nodes or controls this
   Graft cannot read, with the reason, or is turned off with a message when it needs the newer SDK.
 - The sample plugins can be copied out of the repository: they no longer point at the SDK in it.
+- **A model file stays what a workflow saved it as**, also when a later Graft or another plugin knows the same file as something else; the
+  workflow was refused then. Model pickers list such a file under each.
+- **No old result after an edit of a plugin that another one uses**, or of the SDK: the cache now follows their code too.
+- `ctx.cache_dir` is a folder of the plugin alone, as documented. It was one folder for all; a plugin finds a copy of what it kept there.
 
 **Memory**
 

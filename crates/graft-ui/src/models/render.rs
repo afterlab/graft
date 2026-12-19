@@ -287,7 +287,7 @@ impl ModelsPanel {
             tk::ColorRole::Foreground
         };
         let why: SharedString = row.why().into();
-        let path = row.entry.path.clone();
+        let entry = row.entry.clone();
         let hash = match row.short_sha() {
             Some(s) => div()
                 .type_role(tk::TypeRole::Value)
@@ -374,7 +374,7 @@ impl ModelsPanel {
                 d.hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             })
             .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
-            .on_click(cx.listener(move |this, _, _, cx| this.pick(&path, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.pick(&entry, cx)))
             .child(top)
             .child(bottom)
     }

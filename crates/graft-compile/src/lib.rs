@@ -35,7 +35,7 @@ pub use plan::*;
 pub use print::short_key;
 pub use seed_state::JsonSeedState;
 
-use graft_graph::{Diagnostics, GraphDoc, Scope, SpecSource};
+use graft_graph::{Diagnostics, GraphDoc, Loader, Scope, SpecSource};
 use graft_types::*;
 use std::{
     cell::RefCell,
@@ -46,6 +46,13 @@ use std::{
 /// Resolves a model reference to its hash, size and detected architecture.
 pub trait ModelResolver: Send + Sync {
     fn resolve(&self, model: &ModelRef) -> Option<ResolvedModel>;
+    /// The architecture of the file for this loader (see [`graft_graph::ModelTypes::arch_for`]).
+    fn arch_for(&self, model: &ModelRef, loader: &Loader) -> Option<ArchId> {
+        let _ = loader;
+        self.resolve(model)
+            .and_then(|r| r.arch)
+            .or_else(|| model.arch.clone())
+    }
     /// For a missing model a plugin declares: how to download it (`graft models download <plugin> <id>`).
     fn download_hint(&self, model: &ModelRef) -> Option<String> {
         let _ = model;
