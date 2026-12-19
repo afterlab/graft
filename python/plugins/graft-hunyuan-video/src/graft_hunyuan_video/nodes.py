@@ -85,7 +85,7 @@ def load_hunyuan_video15_model(ctx: g.Context, *, file: g.ModelFileRef, variant:
     ctx.log.info("transformer %s: HunyuanVideo 1.5 %s (%s), %d blocks of %d x %d, %s layout, storage %s held as %s, about %.2f GB; "
                  "release sampling: shift %s, %d steps, CFG %s", name, chosen, VARIANTS[chosen][0], c.layers, c.heads, c.head_dim,
                  info.layout, info.storage, weight_dtype, nbytes / 1e9, family.sampling_block(chosen)["shift"]["shift"], steps, cfg)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
