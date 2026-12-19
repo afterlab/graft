@@ -102,10 +102,10 @@
           "from": "n_te:clip"
         },
         "clip_text": {
-          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+          "value": "a white lighthouse on a grassy cliff at dusk, waves breaking on the rocks, a warm lamp glowing, distant clouds"
         },
         "t5_text": {
-          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+          "value": "a white lighthouse on a grassy cliff at dusk, waves breaking on the rocks, a warm lamp glowing, distant clouds"
         },
         "guidance": {
           "value": 3.5

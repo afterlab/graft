@@ -23,10 +23,17 @@ def gaussian_blur(mask: torch.Tensor, radius: int) -> torch.Tensor:
     return x[0, 0]
 
 
-def paste_mask(crop: Rect, core: Rect, image_w: int, image_h: int, blur: int) -> torch.Tensor:
+def ramp(crop_at: int, crop_len: int, core_at: int, core_len: int) -> torch.Tensor:
+    """`[crop_len]` weights: 1 in the middle of the core, falling evenly to 0 at its two ends."""
+    at = torch.arange(crop_len, dtype=torch.float32) + 0.5 + crop_at - core_at
+    return (1.0 - (2.0 * at / core_len - 1.0).abs()).clamp(min=0.0)
+
+
+def paste_mask(crop: Rect, core: Rect, image_w: int, image_h: int, blur: int, fade: str = "") -> torch.Tensor:
     """`[ch, cw]` weights: 1 over `core` (the part of the crop this pass owns), 0 over the context, feathered by
     `blur` pixels. Sides of the core that lie on the image border extend to the crop edge, and the blur never
-    reaches further than the context the crop holds."""
+    reaches further than the context the crop holds. `fade` names the axes ("x", "y", "xy") across a seam: there the weight
+    is full on the seam (the middle of the core) and falls to 0 at the core's ends, so the pass leaves no edge of its own."""
     mask = torch.zeros(crop.h, crop.w)
     mask[core.y - crop.y : core.y1 - crop.y, core.x - crop.x : core.x1 - crop.x] = 1.0
     reach = min(
@@ -34,7 +41,12 @@ def paste_mask(crop: Rect, core: Rect, image_w: int, image_h: int, blur: int) ->
         + [m for m in (core.x - crop.x, crop.x1 - core.x1) if m > 0]
         + [m for m in (core.y - crop.y, crop.y1 - core.y1) if m > 0]
     )
-    return gaussian_blur(mask, int(max(reach, 0)))
+    mask = gaussian_blur(mask, int(max(reach, 0)))
+    if "x" in fade:
+        mask = mask * ramp(crop.x, crop.w, core.x, core.w)[None, :]
+    if "y" in fade:
+        mask = mask * ramp(crop.y, crop.h, core.y, core.h)[:, None]
+    return mask
 
 
 def reflect_to_multiple(x: torch.Tensor, multiple: int = 8) -> tuple[torch.Tensor, int, int]:

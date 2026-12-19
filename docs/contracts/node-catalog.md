@@ -516,8 +516,10 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   the VAE's distribution mean, sampled with seed + k for the k-th tile of the run, decoded and pasted with a
   Gaussian-feathered mask (feather = `mask_blur`, capped at the padding; sides on the image border stay full).
   Later crops read the running result, so neighbouring tiles agree. Seam passes: `band` = a `seam_fix_width` strip
-  along every tile seam (per tile row / column), `half_tile` = tile-sized rectangles centred on every vertical and
-  horizontal seam, `half_tile_intersections` = those plus a tile on every crossing; they run at `seam_fix_denoise`
+  along every tile seam (per tile row / column), rendered in a crop at least as large as a tile with everything
+  around the strip and its padding held (noise mask), and pasted as the strip alone, `half_tile` = tile-sized rectangles centred on every vertical and
+  horizontal seam, `half_tile_intersections` = those plus a tile on every crossing; every seam pass fades out from
+  the seam to its edges. They run at `seam_fix_denoise`
   with `seam_fix_padding` of context. An `upscale_model` runs first (512 px tiles, 32 overlap), then Lanczos to the
   exact size. `vae` is resolved through the model manager and its module must be a diffusers `AutoencoderKL`.
 - Upscale-model inference: overlapping tiles blended with linear ramps across the overlap; half precision on the

@@ -122,7 +122,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/character.jpg"
           }
         }
       }
@@ -133,7 +133,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/character-close.jpg"
           }
         }
       }

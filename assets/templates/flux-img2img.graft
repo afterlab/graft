@@ -100,10 +100,10 @@
           "from": "n_te:clip"
         },
         "clip_text": {
-          "value": "an oil painting of the same scene, loose brushwork, warm light"
+          "value": "the same scene in warm evening light, long soft shadows, fine detail, photograph"
         },
         "t5_text": {
-          "value": "an oil painting of the same scene, loose brushwork, warm light"
+          "value": "the same scene in warm evening light, long soft shadows, fine detail, photograph"
         },
         "guidance": {
           "value": 3.5
@@ -244,7 +244,7 @@
           "n_pos:clip_text",
           "n_pos:t5_text"
         ],
-        "default": "an oil painting of the same scene, loose brushwork, warm light",
+        "default": "the same scene in warm evening light, long soft shadows, fine detail, photograph",
         "widget": {
           "prompt": {}
         }
