@@ -68,9 +68,10 @@ acme.hello/
 | Key | Meaning |
 |---|---|
 | `name` | plugin name, dotted lower case with the publisher first (`acme.hello`); prefixes every node type id (`acme.hello@1.0/Greeting`) |
-| `title`, `sdk` | display name; the SDK range the plugin needs (`">=0.1, <0.2"`) |
+| `title` | display name |
+| `sdk` | leave it out: the manifest then asks for the SDK it was built with or a later 0.1.x, so a Graft that is too old for something you use turns the plugin off and says why. Give a range (`">=0.1.0, <0.2"`) when you know that it runs on an older one |
 | `modules` | modules imported to collect the node declarations |
-| `requires` | other plugins it needs, `{ "graft.core" = "^0.1" }`; without them it is disabled, never half-working |
+| `requires` | other plugins it needs, `{ "graft.core" = "^0.1" }`; without them it is disabled, never half-working. For a pack of Graft, `^0.1` becomes the version you build beside (`^0.1.3`), as with `sdk`; write the patch version yourself (`^0.1.0`) to say that an older one will do |
 | `environment` | `{ group, python, torch_indexes }`: see [Environments](#environments) |
 | `archs` | new architectures: `[{ id, parent?, title, latent? = { channels, downscale } }]` |
 | `opaque_types` | plugin value kinds that cross processes: `[{ kind, title, description }]` |
@@ -88,8 +89,9 @@ Architectures, model kinds, model loaders and opaque kinds of a plugin start wit
 
 Your code imports two things from Graft, and nothing else:
 
-- `graft`: the SDK. Declarations (`node`, `In`, `Out`, `w`), values (`ImageValue`, `LatentValue`, ...), the context, errors, the
-  model loader and residency helpers. It has no dependencies.
+- `graft`: the SDK, which is the names that `import graft` gives (`graft.__all__`). Declarations (`node`, `In`, `Out`, `w`), values (`ImageValue`, `LatentValue`, ...), the context, errors, the
+  model loader and residency helpers. It has no dependencies. Its modules (`graft.memory`, `graft.loaders`) are private: write
+  `g.hold_cache`, not `g.memory.hold_cache`.
 - `graft_core.toolkit`: the part of the core pack that plugins may build on. It needs torch and lives in the core pack, so
   a plugin that imports it asks for the core pack and the shared environment (below).
 
@@ -123,6 +125,9 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 ```
 
 A plugin that does not require `graft.core` cannot count on `graft_core` being there. It imports only `graft`.
+
+**Functions you hand to Graft** (a loader, a family's `adapter`, a VAE's `encode`) are called with the arguments of Graft 0.1.0. One that a later
+0.1.x adds goes by keyword, and only to a function that names it, so yours runs on as you wrote it.
 
 Every public name has a docstring and types. In the plugin's environment, `python -m pydoc graft_core.toolkit.weights`
 shows a module; in a Graft checkout `python tools/public_api.py` prints every public name of `graft` and the toolkit with
@@ -212,7 +217,7 @@ at compile time).
 |---|---|
 | `Int`, `Float`, `String`, `Bool` | `int`, `float`, `str`, `bool` |
 | `Seed` | `int`, resolved by the engine (fixed, random or increment) and recorded in the output manifest |
-| `Image` | `g.ImageValue(tensor)`; read it as `value.tensor`: `[B, H, W, 3]` float32 0..1 (RGB), any device. Transparency is a separate `Mask` |
+| `Image` | `g.ImageValue(tensor)`; read it as `value.tensor`: `[B, H, W, 3]` float32, RGB, sRGB-encoded, 0..1, any device. Transparency is a separate `Mask`, so a node that has it gives both. Another number of channels gets the node a warning, and other nodes may drop or refuse it. Clamp where you need the range: a VAE gives values a little outside it |
 | `Mask` | `g.MaskValue(tensor)` (`value.tensor`), `[B, H, W]` float32 0..1 |
 | `Latent<A>` | `g.LatentValue(samples, arch, noise_mask=None, batch_index=None)` (`value.samples`), `[B, C, h, w]` in model space |
 | `Conditioning<A>` | `g.ConditioningValue(arch, entries=[g.CondEntry(cross_attn, pooled, extras)])` |
@@ -221,12 +226,14 @@ at compile time).
 | `ModelDir<kind>` | `g.ModelDirRef(path, sha256, name, kind, arch)`: a model folder (a Hugging Face or diffusers-style repo); `ref.file("tokenizer.json")`, `ref.config()`, `ref.shards()` |
 | `File<mime>` | `g.FileValue(path, mime, meta)` (`File<image/*>`, `File<video/*>`, ...) |
 | `List<T>` | `list`; a list reaching an input that wants one item maps the node over it |
-| `Opaque<"pkg.kind">` | any class registered with `@g.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
+| `Opaque<pkg.kind>` (no quotes) | any class registered with `@g.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
 
 Architectures make wrong links impossible: `Model<A>` with `type_params={"A": g.arch()}` is generic (one Sampler
 serves every family), `g.arch(bound="sdxl")` limits a node to a family and its children, and
 `g.arch(from_model_file="ckpt")` takes `A` from the architecture the registry detected for a file input.
-`g.tvar("Int", "Float")` is a whole-type parameter. Architecture ids are dotted by family (`flux1.dev` is within
+`g.tvar("Int", "Float")` is a whole-type parameter. A type variable is one capital letter, with digits when you need more (`A`, `T2`): every longer
+name belongs to Graft, now or in a later 0.1.x, so `graft check` refuses `Mesh` as a variable. `Opaque<graft.secret>` is Graft's own as well: there is no
+way yet for a plugin to be given a secret, so do not take a key as an input (it would be saved in the workflow and its pictures). Architecture ids are dotted by family (`flux1.dev` is within
 `flux1`); a plugin declares new ones in `archs`.
 
 ## Widgets
@@ -319,7 +326,7 @@ A new major declares what changed in terms the engine runs without Python:
 The ops are `rename_input`, `rename_output`, `remove_input`, `add_input`, `map_value` (constants only) and `retype` (the
 workflow's node becomes another node, `{"op": "retype", "to": "acme.hello@2.0/Other"}`). `add_input` writes the value only where the
 workflow stores none, which is how a migration keeps the old default. A migration runs when a workflow holding major 1 is
-opened or run, and when `graft graph migrate <file> -o <new file>` writes the migrated file, and only if major 1 is no longer
+opened or run, and when `graft graph migrate <file> --output <new file>` writes the migrated file, and only if major 1 is no longer
 installed.
 
 Retiring a node: `@g.node(..., deprecated="Use Sharpen")`. It stays in saved workflows and still runs, with the warning
@@ -361,7 +368,7 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
   switch to a tiled path when it does not.
 - Every loader declares `g.residency_input()` (auto, keep loaded, unload after use) and passes it on.
 - Host memory you keep between calls outside any model (parsed files and the like) is declared with
-  `graft.memory.hold_cache(key, label, size, release)`: the worker lists it with its models while `size()` is not zero, so the
+  `g.hold_cache(key, label, size, release)`: the worker lists it with its models while `size()` is not zero, so the
   memory card counts it, and calls `release()` on Unload All Models, Unload Model for that key and Free VRAM.
 - Never move modules yourself or keep a reference to one after the `use` block.
 
@@ -392,7 +399,7 @@ their locked versions agree. If not, it gets an environment of its own; `graft e
 - `group = "torch"` without `requires` joins the built-in packs as long as the versions agree: no second copy of torch, and GPU
   tensors stay in one process (tensors cannot be shared across processes on Windows). graft-heic does this; it
   needs no graphics card. If the versions stop agreeing it still runs, in its own environment.
-- A group of its own (the scaffold's default) keeps a small plugin's environment small. Choose it when the plugin's
+- A group of its own (the default of `graft plugin new`; with `--toolkit` the new plugin requires `graft.core` instead) keeps a small plugin's environment small. Choose it when the plugin's
   packages would clash with the core pack's, or when it should not pull in torch at all. graft-diarize needs another torch
   than Graft has and gets an environment of about 3 GB. Such a plugin imports only `graft`.
 
@@ -402,7 +409,8 @@ For both:
   the core pack's `uv.lock` as the starting point, so that you test with Graft's versions:
   `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`.
 - An environment's id comes from the plugins in it, so adding or removing one, or changing `requires` or the group, makes another
-  environment. Going back finds the one before, if its versions are still the same.
+  environment. Going back finds the one before, if its versions are still the same. A change in `pyproject.toml` counts as soon as it is saved:
+  `graft plugin reload` builds the new environment and rebuilds the manifest in it.
 - List what your nodes import, without `graft-sdk` and `graft-worker`: the environment brings them.
 - Builds run offline unless the user approved downloads; `graft env sync <plugin>` builds one environment.
 - Plugin code is loaded by path, so editing it never rebuilds the environment; changing dependencies or the
@@ -417,13 +425,13 @@ For both:
 For the toy example below:
 
 ```sh
-PY=$(graft env status | grep example.toy | cut -f4)
+PY=$(graft env status --json | jq -r '.environments[] | select(any(.plugins[]; .name == "example.toy")) | .python')
 "$PY" -m graft build-manifest examples/plugins/toy-diffusion
 "$PY" -m graft check examples/plugins/toy-diffusion
 ```
 
-`<env python>` is the interpreter of the plugin's environment: `graft env status` prints one line per environment
-(id, state, Python version, interpreter path, plugins), so `cut -f4` of the plugin's line is the path.
+`<env python>` is the interpreter of the plugin's environment, the `python` of the entry that `graft env status --json` has for it (`jq` takes it out above).
+Without `--json` the command prints one line per environment for people to read; the form of that may change.
 
 ### What graft check refuses, and why
 
@@ -438,16 +446,22 @@ on a problem and prints one line each, a plugin that cannot be imported included
 | an entry that does not resolve, or does not accept every input as a keyword | the node would fail when it runs |
 | `models=`, `caps_from` or `require_any` naming something that is not an input; a bad `regex` | the same, found early |
 | a type with a variable that `type_params` does not list, or an unbalanced type | the app turns that node off |
+| a type Graft does not know, and a type variable that is more than a capital letter with digits | a later 0.1.x may have a type of that name, and your node would then mean that one; quotes in `Opaque<...>` would be part of the name |
+| `Opaque<graft.secret>` | the node would get the name of the secret and not its value |
+| a default that its own input refuses: of another type, below `min`, above `max`, none of the choices | a node that was just added could not run |
+| a version that is not `1.0` (a node) or `1.0.0` (the plugin), a range that is none | the app cannot read it |
+| a key in `[tool.graft]`, in `environment` or in an entry of its lists that Graft does not know, and an entry without its `id` or `title` | it would do nothing, and nobody would say so; the check names the key you may have meant |
 | a former name (`was`, `choices_were`) that is still a current name, or claimed by two | an old workflow could not tell what it meant |
 | an architecture, model kind, loader or opaque kind without your plugin's name or package name in front, or a plugin name starting with `graft.` | two plugins would mean different things by one name; list names saved workflows already hold in `unprefixed` |
 | an opaque class that `opaque_types` does not list, or `handle = true` on a kind that has a class | the type could not cross between processes |
-| an import of `graft_worker`, or of `graft_core` outside `graft_core.toolkit` | they may change in any release; only `graft` and the toolkit stay the same |
+| an import of `graft_worker`, of `graft_core` outside `graft_core.toolkit`, or of a module of the SDK (`graft.memory`, `g.memory.x`) | they may change in any release; only the names of `graft` and the toolkit stay the same |
 | an architecture id that no plugin declares | the type check could not tell its models apart (a warning when the plugin `requires` others, because the check cannot see them all) |
 
 Warnings: a GPU node with a model input that `models=` does not name (Graft then plans its memory without that model; leave it
 out only when the node keeps the model on the CPU), an opaque type that is declared but has no class yet, and a category outside [Graft's tree](contracts/plugin-manifest.md#31-category-tree) or another label for a path in it (Add Node then shows your nodes
 in a group of their own), a dependency with one exact version or without a range, and an import of `graft_core.toolkit` without
-`requires = { "graft.core" = ... }` (both decide where the plugin can run, see [Environments](#environments)). The check does not
+`requires = { "graft.core" = ... }` (both decide where the plugin can run, see [Environments](#environments)), and a node id that is not in PascalCase or a port that is not in
+snake_case. The check is stricter than the app: what it refuses in a plugin that is installed and ran, the app goes on running. The check does not
 run your nodes and cannot know whether a rename also raised the version.
 
 `graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code or
@@ -593,7 +607,7 @@ every piece is what a real port needs. Install it, then make its weight files wi
 ```sh
 graft plugin add --link --yes examples/plugins/toy-diffusion
 graft env sync example.toy
-PY=$(graft env status | grep example.toy | cut -f4)
+PY=$(graft env status --json | jq -r '.environments[] | select(any(.plugins[]; .name == "example.toy")) | .python')
 "$PY" examples/plugins/toy-diffusion/tools/make_weights.py "${GRAFT_DATA_DIR:-$HOME/.local/share/graft}"/models/toy
 graft models scan
 graft models list --kind toy_denoiser
@@ -678,8 +692,8 @@ graft run examples/plugins/toy-diffusion/toy-quant.graft
 
 ## Testing a plugin without Graft's window
 
-Nothing here opens the app, uses a GPU or loads a model. Run the commands with the plugin's Python (`<env python>`, the fourth
-column of `graft env status` on the plugin's line; any Python with torch and the SDK on its path works too).
+Nothing here opens the app, uses a GPU or loads a model. Run the commands with the plugin's Python (`<env python>`,
+[how to find it](#the-manifest); any Python with torch and the SDK on its path works too).
 
 1. **`<env python> -m graft check <plugin>`** says whether the declarations, the manifest and the names agree
    ([what it refuses](#what-graft-check-refuses-and-why)).

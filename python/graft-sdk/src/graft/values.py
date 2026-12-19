@@ -1,6 +1,6 @@
 """Value classes nodes receive and return. Tensors use torch when the worker provides it; the SDK
-itself imports nothing heavy. Layouts: Image [B,H,W,C] float32 0..1 (straight RGB; transparency is an Image plus a
-Mask, 1 = opaque), Mask [B,H,W], Latent N-D in model space (VAE scale/shift already applied; VAE nodes own the
+itself imports nothing heavy. Layouts: Image [B,H,W,3] float32 0..1 (straight RGB, sRGB-encoded; transparency is an Image
+plus a Mask, 1 = opaque), Mask [B,H,W], Latent N-D in model space (VAE scale/shift already applied; VAE nodes own the
 conversion): [B,C,h,w] image, [B,C,T,h,w] video, [B,C,L] or [B,C,L,F] audio, joint latents as named `parts`.
 Audio [B,C,S] float32 -1..1 at `sample_rate`; Video frames [F,H,W,C] float32 0..1 at `fps`, with optional audio
 and an optional lazy `source` (a file and a frame range read on demand).
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class ImageValue:
-    """A batch of pictures: `[batch, height, width, channels]` float32 in 0..1."""
+    """A batch of pictures: `[batch, height, width, 3]` float32, RGB, sRGB-encoded, in 0..1. A picture with transparency is this and a `MaskValue`."""
 
     tensor: "torch.Tensor"
 

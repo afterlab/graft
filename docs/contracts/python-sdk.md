@@ -1,6 +1,6 @@
 # Contract: Python SDK surface
 
-**In 0.1.x:** `graft` and `graft_core.toolkit` only gain names and optional arguments, so a plugin that imports only those keeps working; `graft_worker` and the rest of `graft_core` are not promised. ([the promise](README.md#compatibility-in-01x))
+**In 0.1.x:** `graft` and `graft_core.toolkit` only gain names and optional arguments, so a plugin that uses only those keeps working. `graft` is the names in `graft.__all__`; its modules (`graft.memory`), `graft_worker` and the rest of `graft_core` are not promised. ([the promise](README.md#compatibility-in-01x))
 
 Code: `python/graft-sdk` (package `graft`, no runtime dependencies) and `python/graft-worker`
 (package `graft_worker`, the process that runs nodes).
@@ -39,7 +39,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
 - Renaming (plugins.md, "Changing a node"): `node(..., was=[old ids])`, `In(..., was=[old names], choices_were={old choice: current choice})`, `Out(..., was=[old names])`, with a minor version
   bump; anything else that changes what a saved workflow means is a new major with `migrations`. `graft.deprecated(old, new)` logs once per plugin that a
   name has a better one.
-- Residency (`graft.memory`): every model loader declares `g.residency_input()` (advanced input `residency`: `auto |
+- Residency: every model loader declares `g.residency_input()` (advanced input `residency`: `auto |
   keep_loaded | unload_after_use`), stores the choice in its descriptors with `g.with_residency(descriptor,
   residency)` and passes it to `ctx.models.get(…, residency=residency)`. `auto`: the manager decides.
   `keep_loaded`: stays loaded across runs (never dropped from the worker or to `mmap`, skipped by Free VRAM and the
@@ -109,20 +109,25 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 | `references` | reference images and videos a conditioning carries |
 | `onnx` | ONNX graphs as models of the model manager |
 
-- A plugin that imports only `graft` and `graft_core.toolkit` loads and runs in every 0.1.x release: names and optional arguments are
+- A plugin that uses only the names of `graft` and `graft_core.toolkit` loads and runs in every 0.1.x release: names and optional arguments are
   added, none is taken away or changed. `graft_worker` and the rest of `graft_core` may change in any release.
 - A name that gets a better one stays in all of 0.1.x: it logs the new one once per plugin (`graft.deprecated(old, new)`).
 - `python tools/public_api.py` prints every public name of both with its signature, `--check` what lacks a docstring or a type.
 
 Besides the declarations, values and the context, `graft` has: `module_device`, `is_streamed` (placed models), `hold_cache(key, label, size,
 release)` (a cache of the plugin that the worker may empty when memory is short), `ram_info()` (`RamInfo(total, free)`),
-`latent_rgb(latent)` (a small picture of a latent, as the previews show it), `lookup_loader(name)`.
+`latent_rgb(latent)` (a small picture of a latent, as the previews show it), `lookup_loader(name)`, `is_out_of_memory(error)` (whether an error means
+that memory ran out, whatever raised it).
+
+**Functions a plugin hands over** (a model loader, `FamilySpec.adapter`, a VAE's `encode`, a guide mapper) are called with the arguments of 0.1.0. One that a
+later 0.1.x adds goes by keyword, and only to a function that names it or takes `**kwargs` (`graft_core.callbacks.named` in the core pack). So name the
+arguments you use, and do not take `**kwargs` only to pass it on.
 
 ## 2. Value classes (`graft.values`)
 
 | Class | Fields |
 |---|---|
-| `ImageValue` | `tensor` `[B,H,W,C]` float32 0..1, any device |
+| `ImageValue` | `tensor` `[B,H,W,3]` float32, RGB, sRGB-encoded, 0..1, any device |
 | `MaskValue` | `tensor` `[B,H,W]` float32 0..1 |
 | `LatentValue` | `samples` N-D in model space (VAE scale/shift applied: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` audio), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`?, `parts` {name: tensor}? (joint audio + video), `part_masks` {name: mask}? (per-part noise masks of a joint latent), `fps`?, `sample_rate`? |
 | `AudioValue` | `waveform` `[B,C,S]` float32 -1..1, `sample_rate`, `labels`? (stem names) |

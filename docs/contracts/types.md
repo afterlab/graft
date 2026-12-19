@@ -8,14 +8,14 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 |---|---|
 | `Int`, `Float`, `String`, `Bool` | scalars |
 | `Seed` | a seed spec `{mode, value}`; resolved by the core before execution, recorded in the manifest |
-| `Image` | batch tensor `[B,H,W,C]` float32 0..1, C = 3 or 4 |
+| `Image` | batch tensor `[B,H,W,3]` float32, RGB, sRGB-encoded, 0..1 |
 | `Mask` | batch tensor `[B,H,W]` float32 0..1 |
 | `Model<arch>`, `Clip<arch>`, `Vae<arch>` | model handles (descriptors; see worker protocol §Values) |
 | `Conditioning<arch>` | list of conditioning entries |
 | `Latent<arch>` | N-D in model space + optional noise mask: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` or `[B,C,L,F]` audio, or named `parts` for a joint audio + video latent; which form is the arch's `LatentSpec` (§2), so a joint latent never meets an image sampler |
 | `List<T>` | a sequence of separate values (sizes may differ) |
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
-| `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3) |
+| `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3). Reserved for Graft's own nodes: a plugin's node would get the name, and `graft check` refuses it |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
 | `ModelDir<kind>` | a model folder reference (a Hugging Face or diffusers-style repo: `config.json`, sharded safetensors, tokenizer files, sub-models) by its content hash + friendly name (`ModelRef` with `folder: true`); nodes receive the folder path |
@@ -25,10 +25,16 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 **Alpha convention:** there is no RGBA image type. Transparency is an `Image` (straight RGB, not premultiplied) plus a
 `Mask` (alpha, 1 = opaque); RGBA VAEs encode `Image + Mask?` and decode to `Image + Mask`.
 
+**An Image that is not quite one.** The worker looks at the shape of every `Image` a node returns. One with another number of channels is
+passed on as it is, because workflows with such nodes ran before 0.1.0, and the node gets a warning that names the output; `graft_core.toolkit.images.rgb_of`
+takes the colour of any of them. One without four dimensions fails the node with the output's name. Values a little outside 0..1 are fine (a VAE
+gives them): whoever needs the range clamps. Other forms may come in a later 0.1.x; a port gets only `[B,H,W,3]` unless it declares that it takes more.
+
 **Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
 `Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<graft.detect.detections>`,
 `File<image/*>`, `ModelFile<lora>`, `ModelDir<text_encoder>`, `T`. An identifier that starts with an upper-case ASCII letter
-(other than a built-in scalar name) is a type variable.
+(other than a built-in scalar name) is read as a type variable. A variable is one capital letter, with digits when a node needs more (`A`, `T2`): every
+longer name is Graft's, now or in a later 0.1.x. `graft check` refuses another one; an installed plugin that has one gets a warning and runs.
 
 `ModelFile<kind>` is an addition to the type list: loaders, the model picker widget, recipe download
 lists and manifests all need one hash-addressed value type for "a model file". `ModelDir<kind>` is its

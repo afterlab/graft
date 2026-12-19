@@ -1,6 +1,6 @@
 # Contract: app IPC, MCP tools, CLI
 
-**In 0.1.x:** the commands and MCP tools of 0.1.0 keep their names and meanings and new ones are added; what a command prints for people may change. ([the promise](README.md#compatibility-in-01x))
+**In 0.1.x:** the commands and MCP tools of 0.1.0 keep their names and meanings and new ones are added. So are the fields of what programs read (`--json`, the tools' answers, exit codes): none goes or changes its type or values, and a reader skips fields, values of an open set and event types it does not know. What a command prints for people may change. ([the promise](README.md#compatibility-in-01x))
 
 Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary).
 
@@ -61,9 +61,9 @@ not protocol errors.
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked, and then `graph.frame_modes` lists each bypassed or muted frame: `{scope, frame, title, mode, nodes}`) |
 | `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust; an op without `scope` acts on `"root"`) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
-| `validate_graph` | `{doc?, graph?}` | `{ok, diagnostics}` |
+| `validate_graph` | `{doc?, path?, graph?}` (`path`: a workflow file or a Graft PNG, checked without opening it) | `{ok, diagnostics}` |
 | `save_graph` | `{doc?, path?}` | `{path}` |
-| `run` | `{doc?, graph?, inputs?, targets?, count?, wait?: bool}` (a size input takes `"WxH"`, below) | `{job_ids}`, or the final status when `wait` |
+| `run` | `{doc?, path?, graph?, inputs?, targets?, count?, wait?: bool}` (a size input takes `"WxH"`, below) | `{job_ids}`, or the final status when `wait` |
 | `job_status` | `{job_id, wait?: bool, timeout_s?}` | per-node states, progress, errors, outputs |
 | `cancel_job` | `{job_id}` | `{}` |
 | `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | one JSON block `{job_id, max_side, outputs}` (path, mime, size, manifest per output), then PNG image blocks (≤ `max_side`, default 512); the full-size file is at `path` (large media by path only) |
@@ -156,11 +156,11 @@ graft models declared [--json]                       what plugins declare: size,
 graft models download <plugin> [<model>] [--yes] [--json]   prompt (size, source, licence), then resumable, hash-checked download
 graft models cancel <plugin> <model>                 stop a download in the running app (it resumes next time)
 graft models token set | clear | status              the Hugging Face token for gated models (OS keychain only; set reads stdin)
-graft env status | plan | sync [<plugin>] [-v]      status: id, state, Python version, interpreter, plugins; sync <plugin>: plans and builds that one only
-graft graph migrate <in> [-o out] | graph from-png <png> -o <out>   from-png refuses an existing <out>
+graft env status [--json] | plan [--json] | sync [<plugin>] [-v]      status: id, state, Python version, interpreter, plugins; sync <plugin>: plans and builds that one only
+graft graph migrate <in> [-o|--output <out>] | graph from-png <png> -o|--output <out>   from-png refuses an existing <out>
 graft graph export <graph|png> <out.zip|folder> [--vendor-plugins]   portable bundle: the graph, every input file it names (and the git plugins' sources)
 graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path
-graft plugin new <name> [--dir D] [--no-build]       scaffold a plugin that runs as is (name: acme.hello)
+graft plugin new <name> [--dir D] [--no-build] [--toolkit]   scaffold a plugin that runs as is (name: acme.hello); --toolkit: one that uses graft_core.toolkit and shares the core pack's environment
 graft plugin add <git path | URL | git repo path>[@version] [--version V] [--pin] [-y]   resolve, show repo/version/commit, ask, install
 graft plugin add <folder> [--link] [-y]               copy (or link) a plugin folder
 graft plugin versions <git source> [--json]          tags and branches

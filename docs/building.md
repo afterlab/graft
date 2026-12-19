@@ -65,12 +65,15 @@ Adding is always fine. For anything else:
 | add an argument | give it a default that does what the function did before, and put it last or behind a `*` |
 | rename a subcommand or a flag | keep the old spelling as an alias in clap |
 | change an MCP tool | add an optional argument, or a new tool |
+| change what `--json` or an MCP tool answers | add a field, an event or an output; what is there stays, also whether it can be missing |
+| change an architecture, a model rule or a declared download | add another beside it; parent, latent and what a rule recognises stay |
+| rename a key of `[tool.graft]` | read both; say in `graft check` which one is better |
 | change a workflow or manifest field | add an optional field next to it; the old one is still read and written |
 
 When the report only says `new:`, nothing is wrong. Run `python tools/freeze.py update` and commit the snapshots once the names are final:
 from the next release on they are part of the promise. Never edit or delete an entry to make the check pass.
 
-Without a Python that has PyTorch, `python tools/freeze.py check app` covers everything but the SDK and the toolkit.
+Without a Python that has PyTorch, `python tools/freeze.py check app` covers everything but the SDK, the toolkit and the project file.
 
 ## Windows
 

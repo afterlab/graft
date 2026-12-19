@@ -39,10 +39,12 @@ Check: a short plan in `PORTING.md`: files, stages, reused pieces, nodes.
 ## 1. Scaffold
 
 ```sh
-graft plugin new <publisher>.<name> --dir <dev folder> --no-build
+graft plugin new <publisher>.<name> --dir <dev folder> --no-build --toolkit
 cd <dev folder>/<publisher>.<name> && git init && git add -A && git commit -m "chore: scaffold"
 ```
 
+- [ ] `--toolkit` writes a project that uses `graft_core.toolkit`: it requires `graft.core` and shares its environment. Leave it out for a plugin
+      that keeps to `graft` and wants an environment of its own (step 2).
 - [ ] Plugin name: dotted lower case, publisher first (`acme.depth`). It prefixes every node type id.
 - [ ] `[tool.graft] modules` lists every module that declares nodes.
 
@@ -54,17 +56,17 @@ with code 0.
 - [ ] List what the nodes import in `[project].dependencies` (torch, transformers, ...), without `graft-sdk` and
       `graft-worker`: Graft's environment brings them. Give each the range of versions that works
       (`"torch>=2.9"`), never one exact version: a later Graft has newer packages.
-- [ ] Set `requires = { "graft.core" = "^0.1" }` when the plugin imports `graft_core.toolkit` (a model family always does). It
+- [ ] Keep `requires = { "graft.core" = "^0.1" }`, which `--toolkit` wrote, when the plugin imports `graft_core.toolkit` (a model family always does). It
       then runs in the built-in packs' environment and worker (no second torch, GPU tensors stay in one process), with Graft's
       package versions. If a range excludes one of them, the plugin is turned off with the reason.
 - [ ] A package that must have another version than Graft's rules the toolkit out: such a plugin requires no other plugin, has an
       environment group of its own and imports only `graft`.
-- [ ] Mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`
-      and `torch_indexes`), then lock with the core pack's lock as the preference, so that you test with Graft's versions:
-      `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock --offline`.
+- [ ] Lock with the core pack's lock as the preference, so that you test with Graft's versions:
+      `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock` (it asks the package index for what Graft does not have). The project
+      that `plugin new` wrote has the core pack's PyTorch index.
 - [ ] Commit `uv.lock`. Without it Graft warns that the environment cannot be built reproducibly.
-- [ ] After changing `requires`, the environment group (or any `[tool.graft]` key), `graft plugin reload` rebuilds the
-      manifest (it notices a `pyproject.toml` saved after the manifest).
+- [ ] After changing `requires`, the environment group (or any `[tool.graft]` key), `graft plugin reload` builds the environment that the new
+      `pyproject.toml` asks for and rebuilds the manifest in it.
 
 Check: `graft env status` lists the plugin on the same line as `graft.core`. A line `turned off:` names the package whose version
 your range excludes. A line of its own means `requires` is missing and the locks differ. `graft env sync <plugin>` ends `Ready`.
@@ -85,11 +87,64 @@ the uv cache).
       **Config from shapes:** the loader infers hidden size, heads and block counts from the tensors and takes from the
       vendored config only what shapes cannot give, so tiny files run the real code path. Networks call
       `graft_core.toolkit.attention.attention()` and wrap their block loop in `graft_core.toolkit.sampling.run_blocks`.
+- [ ] The ids of architectures, model kinds, loaders and opaque kinds start with the plugin's name or its package's name (`acme_tinynet`,
+      `acme_tinynet.weights`): they are in workflows for good, and `graft check` refuses others.
 - [ ] Model-carrying ports are typed `Model<A>`, `Clip<A>`, `Vae<A>`, `Latent<A>`, `Conditioning<A>`, so a
       wrong-family link is refused while editing. Bind `A` from the file (`g.arch(from_model_file=...)`) in
       loaders and bound it (`g.arch(bound="myfam")`) in nodes that only serve that family.
 - [ ] Latent previews: ship `preview_matrices.json` (`{"<arch>": {"factors": [[r, g, b] per channel], "bias"}}`; an optional
       `layers` convolution map, worker-protocol.md §2, when a per-pixel map cannot reach the decode's colours).
+
+**The family in code.** The least a family needs is an adapter and a `FamilySpec`. With them the shared Sampler runs the network:
+
+<!-- from python/plugins/graft-core-nodes/tests/test_guide_family.py -->
+```python
+class TinyNetAdapter:
+    """One call of the network for the shared Sampler."""
+
+    def __init__(self, module, device, descriptor):
+        self.module, self.device = module, device
+        self.dtype = torch.bfloat16 if descriptor.get("compute_dtype") == "bf16" else torch.float32
+
+    def __call__(self, x_in, t, entries, extra=None):
+        b = x_in.shape[0] // len(entries)  # x_in holds the latent once per entry: [entries * b, C, h, w]
+        text = torch.cat([expand_batch(e.cross_attn, b) for e in entries]).to(self.device, self.dtype)
+        ones = torch.ones(1, text.shape[1])
+        mask = torch.cat([expand_batch(e.extras.get("attention_mask", ones), b) for e in entries]).to(self.device, self.dtype)
+        time = t.reshape(1).expand(x_in.shape[0]).to(self.device, self.dtype)  # flow: sigma, 1 = noise, 0 = picture
+        return self.module(x_in.to(self.dtype), time, text, mask).float()  # velocity = noise - picture
+
+
+register_family(FamilySpec(
+    arch="acme_tinynet",
+    title="TinyNet",
+    latent=LatentLayout(kind="image", channels=4, spatial=8, pixel_multiple=8),
+    sampling=lambda arch: SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "fixed", "mu": 1.0}, steps=20, cfg=4.0),
+    adapter=TinyNetAdapter,
+))
+```
+
+`FamilySpec`, `LatentLayout`, `SamplingDefaults` and `register_family` come from `graft_core.toolkit.family`, `expand_batch` from `graft_core.toolkit.sampling`.
+Put this in `family.py` and import it from the module with your nodes (`from acme_tinynet import family`). What goes in and out of the adapter:
+
+| Argument | Is |
+|---|---|
+| `module`, `device`, `descriptor` | what your loader built, where its inputs go, and the dict your loader node put into the handle |
+| `x_in` | `[entries * B, C, h, w]`: the noisy latent, scaled as the kind of model wants it, once per entry |
+| `t` | the model time, a tensor with one number. `kind="flow"`: sigma, from 1 (noise) to 0 (multiply by 1000 if your network was trained on that). `kind="discrete"`: the training timestep, 999 to 0 |
+| `entries` | the prompts of this call, as `g.CondEntry`: `cross_attn` `[1, L, D]`, `pooled` `[1, P]` or None, `extras`. Prompts whose tokens have another shape come in another call, so one `torch.cat` is enough |
+| `extra` | keyword arguments that extensions add to the call (a ControlNet's residuals), or None. A network without such arguments ignores it |
+| the answer | `[entries * B, C, h, w]` in float32: noise minus picture for `prediction="flow"`, the noise for `"eps"`, v for `"v"` |
+
+The text comes from an encode node of yours, which returns a `g.ConditioningValue` of the family's arch. A mask of the tokens that count travels in the
+entry's `extras["attention_mask"]` (`[1, L]`, 1 = counts), and only your adapter reads it:
+
+<!-- from python/plugins/graft-core-nodes/tests/test_guide_family.py -->
+```python
+def conditioning(tokens: torch.Tensor, mask: torch.Tensor) -> g.ConditioningValue:
+    """What the family's encode node returns: the text as [1, L, D], and which tokens count as [1, L]."""
+    return g.ConditioningValue("acme_tinynet", entries=[g.CondEntry(cross_attn=tokens, pooled=None, extras={"attention_mask": mask})])
+```
 
 Check: `describe_node` shows the type parameters; linking an SDXL model into the new nodes is rejected.
 
@@ -251,8 +306,8 @@ code 3.
 - [ ] In a Graft checkout, `cargo xtask check-manifest <plugin>/graft-plugin.json` parses it with the engine's
       types.
 - [ ] Tests: one per node as in [Testing a plugin](plugins.md#testing-a-plugin-without-grafts-window), and the import test
-      (`examples/plugins/*/tests/test_imports.py`) that fails on `graft_worker` or on `graft_core` outside `toolkit`. `<env python>` is the environment's interpreter, the fourth column `graft env status` prints
-      on the plugin's line (`graft env status | grep <name> | cut -f4`).
+      (`examples/plugins/*/tests/test_imports.py`) that fails on `graft_worker` or on `graft_core` outside `toolkit`. `<env python>` is the environment's interpreter: the `python` of its entry in
+      `graft env status --json` ([how to take it out](plugins.md#the-manifest)).
 
 Check: both commands print ok (what `check` refuses: [plugins.md](plugins.md#what-graft-check-refuses-and-why)); `graft plugin reload` reports no manifest errors.
 

@@ -29,8 +29,8 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 |---|---|
 | `manifest_version` | `1` |
 | `name` | plugin name, the prefix of node type ids (`graft.core`) |
-| `version`, `title`, `license`, `sdk` | semver version; SDK requirement range |
-| `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working. A plugin runs in the environment of the Python plugins it requires (python-sdk.md §6) |
+| `version`, `title`, `license`, `sdk` | semver version; the range of SDK versions the plugin works with. Without a range in `[tool.graft]`, `build-manifest` writes `>=<the SDK it runs with>, <0.2`, so an older Graft turns the plugin off with the reason instead of failing inside it |
+| `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`; for a plugin outside Graft, `build-manifest` writes the version of a `graft.*` pack it is built beside into a range without a patch number, `^0.1` → `^0.1.3`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working. A plugin runs in the environment of the Python plugins it requires (python-sdk.md §6) |
 | `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins that require no other plugin share one environment by `group` when their locked versions agree, else the conflicting plugin gets its own (reported in the UI); for the others `requires` decides; one worker per environment |
 | `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}}` |
 | `opaque_types` | `{kind, title, description, handle?}`. `handle: true`: the value is a `ModelHandle`, which needs no class; a GPU node that takes one lists that input under `resources.models` like any model |

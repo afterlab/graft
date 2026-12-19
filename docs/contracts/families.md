@@ -6,6 +6,9 @@ Short forms: **CN** = `python/plugins/graft-core-nodes/src/graft_core/`.
 
 ## 1. Family registry (`CN/family/registry.py`)
 
+The functions in a `FamilySpec`, and those of a VAE (§3), are called as 0.1.0 calls them; a later argument goes by keyword and only to a function that
+names it ([the promise](README.md#compatibility-in-01x)).
+
 `register_family(FamilySpec)` at import; `find_family(arch)` / `family_for(arch)` walk the dotted ancestors (`flux1.dev` ->
 `flux1`); `families()` lists them (built-in first). The first lookup imports the built-in families:
 `graft_core.sdxl.family`, `graft_core.flux.family` and every `CN/families/<family>/family.py` (found by folder, so a new
