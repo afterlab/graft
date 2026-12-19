@@ -239,9 +239,6 @@ impl EnvManager {
     /// `Missing`); `set_disabled(env, false)` re-checks it.
     pub fn plan(&self, plugins: &[(PluginManifest, PathBuf)]) -> Vec<EnvInfo> {
         let planned = plan::group(plugins, &self.data_dir, &crate::lock(&self.fits));
-        for (name, reason) in &planned.off {
-            tracing::warn!("plugin {name} is turned off: {reason}");
-        }
         *crate::lock(&self.planned) = (plugins.to_vec(), planned.off);
         let mut envs = crate::lock(&self.envs);
         envs.clear();

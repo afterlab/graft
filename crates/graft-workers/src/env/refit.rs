@@ -128,18 +128,20 @@ impl EnvManager {
     }
 }
 
-/// uv's explanation without its drawing and its first line (`Because a==1 depends on b<2 and ...`), as one line.
+/// What uv says is in the way, in one line: the facts of `Because a==1 depends on b<2 and your project depends on a==1, we
+/// can conclude that ... And because your project depends on b==2.8, we can conclude that ...`.
 fn because(detail: &str) -> String {
     let words: Vec<&str> = detail.split_whitespace().collect();
-    let text = words.join(" ");
-    let start = text.find("Because ").unwrap_or(0);
-    let text = &text[start..];
-    let end = text.find(", we can conclude").unwrap_or(text.len());
-    let mut short: String = text[..end].chars().take(400).collect();
-    if !short.ends_with('.') {
-        short.push('.');
-    }
-    short
+    let facts: Vec<String> = words
+        .join(" ")
+        .split(", we can conclude that")
+        .filter_map(|part| part.split_once("ecause ").map(|(_, fact)| fact.to_string()))
+        .collect();
+    let text = facts
+        .join("; ")
+        .replace("your project depends on", "the environment has");
+    let short: String = text.chars().take(500).collect();
+    format!("{}.", short.trim_end_matches('.'))
 }
 
 #[cfg(all(test, unix))]
@@ -149,7 +151,7 @@ mod tests {
 
     /// scipy 1.14.0 and any badpkg do not go with Graft's numpy; a sync puts an interpreter there.
     const UV: &str = r#"
-refuse() { echo "  x No solution found when resolving dependencies:" >&2; echo "  -> Because $1 depends on numpy<2.3 and you require numpy==2.3.0, we can conclude that your requirements are unsatisfiable." >&2; exit 1; }
+refuse() { echo "  x No solution found when resolving dependencies:" >&2; echo "  cause: Because $1 depends on numpy<2.3 and your project depends on $1, we can conclude that your project depends on numpy<2.3." >&2; echo "         And because your project depends on numpy==2.3.0, we can conclude that your project's requirements are unsatisfiable." >&2; exit 1; }
 case "$1" in
 lock) grep -q "scipy==1.14.0" pyproject.toml && refuse scipy==1.14.0; grep -q badpkg pyproject.toml && refuse badpkg==1.0; echo lock > uv.lock ;;
 sync) [ -e "$0.fail" ] && { echo "error: no space" >&2; exit 2; }; mkdir -p .venv/bin; echo > .venv/bin/python ;;
@@ -230,7 +232,7 @@ exit 0"#;
         assert_eq!(m.env_of("graft.core"), Some(env.clone()));
         let error = m.ensure(&env).await.unwrap_err().to_string();
         assert!(
-            error.starts_with("plugin acme.bad is turned off: its packages and those of Graft have no versions that go together: Because badpkg==1.0 depends on numpy<2.3 and you require numpy==2.3.0. Look for a newer version of acme.bad."),
+            error.starts_with("plugin acme.bad is turned off: its packages and those of Graft have no versions that go together: badpkg==1.0 depends on numpy<2.3 and the environment has badpkg==1.0; the environment has numpy==2.3.0. Look for a newer version of acme.bad."),
             "{error}"
         );
         assert!(
