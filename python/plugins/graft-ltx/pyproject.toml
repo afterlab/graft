@@ -2,6 +2,7 @@
 name = "graft-ltx-nodes"
 version = "0.1.0"
 description = "Graft LTX-2.5 pack: video and audio VAEs, vocoder, latent upscalers."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -24,6 +25,7 @@ explicit = true
 [tool.graft]
 name = "graft.ltx"
 title = "Graft LTX"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .); the VAEs register themselves on import.
 modules = ["graft_ltx.nodes"]

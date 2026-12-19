@@ -241,30 +241,36 @@ class DroppedModules(unittest.TestCase):
         import weakref
 
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "w.bin"
-            n = (offload.SMALL // 4) * 4
-            torch.arange(n, dtype=torch.float32).numpy().tofile(path)
-            import numpy as np
+            m = files = mapped = None
+            try:
+                path = Path(d) / "w.bin"
+                n = (offload.SMALL // 4) * 4
+                torch.arange(n, dtype=torch.float32).numpy().tofile(path)
+                import numpy as np
 
-            mapped = torch.from_numpy(np.memmap(path, dtype=np.float32, mode="r", shape=(n,)))
+                mapped = torch.from_numpy(np.memmap(path, dtype=np.float32, mode="r", shape=(n,)))
 
-            class Top(torch.nn.Module):
-                def __init__(self):
-                    super().__init__()
-                    self.register_buffer("table", mapped)  # a tensor of the top module itself, file-backed
-                    self.inner = torch.nn.Linear(4, 4)
+                class Top(torch.nn.Module):
+                    def __init__(self):
+                        super().__init__()
+                        self.register_buffer("table", mapped)  # a tensor of the top module itself, file-backed
+                        self.inner = torch.nn.Linear(4, 4)
 
-            m = Top()
-            files = offload.FileMap()
-            offload.to_device(torch, m, "cpu", files=files)
-            if not files.enabled:
-                self.skipTest("no file-backed tensors on this platform")
-            self.assertIn(m, offload._HOST)
-            alive = weakref.ref(m)
-            del m
-            gc.collect()
-            self.assertIsNone(alive(), "the module (and its device copies) outlived the model manager's reference")
-            self.assertEqual(len(offload._HOST), 0)
+                m = Top()
+                files = offload.FileMap()
+                offload.to_device(torch, m, "cpu", files=files)
+                if not files.enabled:
+                    self.skipTest("no file-backed tensors on this platform")
+                self.assertIn(m, offload._HOST)
+                alive = weakref.ref(m)
+                del m
+                gc.collect()
+                self.assertIsNone(alive(), "the module (and its device copies) outlived the model manager's reference")
+                self.assertEqual(len(offload._HOST), 0)
+            finally:
+                # Windows cannot delete a file that is still mapped: let go of the mapping before the folder goes.
+                m = files = mapped = None
+                gc.collect()
 
 
 class NothingFits(unittest.TestCase):

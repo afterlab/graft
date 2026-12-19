@@ -29,6 +29,7 @@ explicit = true
 [tool.graft]
 name = "graft.restore"
 title = "Graft restoration"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .); every sub-package's nodes module.
 modules = ["graft_restore.**.nodes"]

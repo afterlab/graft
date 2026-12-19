@@ -1,0 +1,121 @@
+{
+  "manifest_version": 1,
+  "name": "graftext.compat_image",
+  "version": "0.1.1",
+  "title": "Compatibility image loader",
+  "license": "Apache-2.0",
+  "sdk": ">=0.1, <0.2",
+  "requires": {},
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "LoadSample",
+      "version": "2.0",
+      "title": "Load sample image",
+      "category": "image/io",
+      "description": "Reads a picture and gives it with a mask: from its alpha, or the whole picture selected.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/x-sample>",
+          "description": "The picture to read.",
+          "constraints": {
+            "extensions": [
+              ".smp",
+              ".sample"
+            ]
+          },
+          "widget": {
+            "image": {}
+          }
+        },
+        {
+          "name": "icc",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "convert to sRGB",
+              "ignore"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "convert to sRGB"
+        },
+        {
+          "name": "mask_from",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "alpha",
+              "selection"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "alpha"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "compat_image.nodes:load_sample",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "compat",
+        "sample"
+      ],
+      "category_labels": {
+        "image/io": "I/O"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "image/io": "I/O"
+  },
+  "manifest_hash": "80bc7fda4b153c94ea8206884dc925ee155f0fd9fc92361bb4a4d49cdd2eb78e",
+  "code_hash": "22991f0eb0f53b87fc9c425bdda843e781be193adc956f8a11c91a8947821b5f"
+}

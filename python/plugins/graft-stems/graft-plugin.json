@@ -3,7 +3,7 @@
   "name": "graft.stems",
   "version": "0.1.0",
   "title": "Graft stems",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"
@@ -546,5 +546,5 @@
     }
   ],
   "manifest_hash": "fc0c23cfcbd9410ddf91b2cf67978cc5968262b94f33eda77db0fede484fd783",
-  "code_hash": "9f0028da3278b62ff80afd64e94f1de06830b14eac9ee725a04f319a90d70827"
+  "code_hash": "45c538aeff5865c83f331eb2a4b26c3dfa719201f0391fa6c97766b321482658"
 }

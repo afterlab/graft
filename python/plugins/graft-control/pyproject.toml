@@ -2,6 +2,7 @@
 name = "graft-control-nodes"
 version = "0.1.0"
 description = "Graft control nodes: ControlNet loaders, preprocessors and the residual computation that applies controls while sampling."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -33,6 +34,7 @@ explicit = true
 [tool.graft]
 name = "graft.control"
 title = "Graft control"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
 modules = ["graft_control.nodes"]

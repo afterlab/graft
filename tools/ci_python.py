@@ -1,0 +1,73 @@
+"""What the Python checks of CI (and a developer with a CPU build of PyTorch) need to know about the repository's Python projects.
+
+    python tools/ci_python.py requirements   third-party requirements of every pack, sample plugin and the worker, one per line,
+                                             without torch (installed from the CPU index first) and without Graft's own packages;
+                                             the GPU builds of onnxruntime become the CPU one and bitsandbytes is left out
+    python tools/ci_python.py pythonpath     the source folders of the SDK, the worker, the packs and the samples, as a PYTHONPATH
+    python tools/ci_python.py plugins        the pack folders, as GRAFT_PLUGIN_DIRS
+
+The packs are imported from their source folders (as Graft's own environment does), nothing of Graft is installed.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKS = sorted(p.parent for p in (ROOT / "python" / "plugins").glob("*/pyproject.toml"))
+SAMPLES = sorted(p.parent for p in (ROOT / "examples" / "plugins").glob("*/pyproject.toml"))
+SDK, WORKER = ROOT / "python" / "graft-sdk", ROOT / "python" / "graft-worker"
+# Installed from the CPU index before the rest, so that nothing pulls a CUDA build.
+TORCH = {"torch", "torchvision", "torchaudio"}
+# Replaced by the CPU build, or left out: GPU-only wheels.
+SWAP = {"onnxruntime-gpu": "onnxruntime", "bitsandbytes": None}
+NAME = re.compile(r"^[A-Za-z0-9_.-]+")
+
+
+def dependencies(folder: Path) -> list[str]:
+    return tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))["project"].get("dependencies", [])
+
+
+def requirements() -> list[str]:
+    out: list[str] = []
+    for folder in [WORKER, *PACKS, *SAMPLES]:
+        for line in dependencies(folder):
+            name = NAME.match(line).group(0).lower().replace("_", "-")  # type: ignore[union-attr]
+            if name in TORCH or name.startswith("graft-"):
+                continue
+            if name in SWAP:
+                if SWAP[name] is None:
+                    continue
+                line = SWAP[name] + line[len(name):]
+            if line not in out:
+                out.append(line)
+    return out
+
+
+def source_folders() -> list[Path]:
+    folders = [SDK / "src", WORKER / "src"]
+    for folder in [*PACKS, *SAMPLES]:
+        folders += [p for p in (folder / "src", folder / "dev") if p.is_dir()]
+    return folders
+
+
+def main(argv: list[str]) -> int:
+    what = argv[0] if argv else ""
+    if what == "requirements":
+        print("\n".join(requirements()))
+    elif what == "pythonpath":
+        print(os.pathsep.join(str(p) for p in source_folders()))
+    elif what == "plugins":
+        print(os.pathsep.join(str(p) for p in PACKS))
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

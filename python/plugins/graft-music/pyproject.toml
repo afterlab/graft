@@ -2,6 +2,7 @@
 name = "graft-music-nodes"
 version = "0.1.0"
 description = "Graft music nodes: song and music generation models (YuE2, ACE-Step 1.5, ACE Music V1 Flash), music captions and lyrics, tempo and beat tools."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -24,6 +25,7 @@ explicit = true
 [tool.graft]
 name = "graft.music"
 title = "Graft music"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Every model folder's nodes module (graft_music/<model>/nodes.py, and helpers/nodes.py), so a new model needs no edit
 # here, plus the caption and lyrics nodes shared by the music models.
