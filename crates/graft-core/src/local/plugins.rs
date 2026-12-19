@@ -416,3 +416,7 @@ async fn build_manifest(python: &Path, root: &Path, out: Option<&Path>) -> Resul
         tail.into_iter().rev().collect::<Vec<_>>().join(" | "),
     ))
 }
+
+#[cfg(test)]
+#[path = "plugins_tests.rs"]
+mod tests;
