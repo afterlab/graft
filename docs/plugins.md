@@ -27,6 +27,9 @@ graft run acme.hello/example.graft
 graft plugin reload
 ```
 
+Give `plugin new` the option `--toolkit` when the nodes work on pictures, sound or models: the plugin then runs beside Graft's own packs and
+shares their PyTorch ([Environments](#environments)). Without it the plugin gets a small environment of its own, with nothing in it but what you list.
+
 `plugin new` (with `--no-build` it only writes the files and builds nothing, so nothing is downloaded; build the manifest
 with `<env python> -m graft build-manifest <folder>` later) writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), its tests, an example graph, a README and
 the manifest, and builds the plugin's environment, its manifest and its `uv.lock`. `plugin add --link` installs the folder where it is, for

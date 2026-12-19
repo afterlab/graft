@@ -91,7 +91,7 @@ pub fn files(n: &Names, toolkit: bool) -> Vec<(PathBuf, String)> {
 }
 
 /// What `[tool.graft]` says about where the plugin runs, for a plugin of its own and for one on the toolkit.
-const OWN_ENVIRONMENT: &str = r#"# A group of its own keeps this plugin's environment small. To use graft_core.toolkit, write instead:
+const OWN_ENVIRONMENT: &str = r#"# A group of its own keeps this plugin's environment small. To use PyTorch or graft_core.toolkit, run beside Graft's own packs instead:
 #   requires = { "graft.core" = "^0.1" }
 # The plugin then runs in the environment of the built-in packs, with the package versions there.
 # The Python version must match the one Graft installs.
