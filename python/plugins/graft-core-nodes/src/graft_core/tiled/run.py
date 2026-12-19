@@ -80,6 +80,11 @@ def render_rect(ctx: Any, codec: TileCodec, model: g.ModelHandle, positive: Any,
     # Tile sides padded to what the family takes (8 for SD, 16 for 2x2-packed DiTs, 32 for some).
     x, ph, pw = reflect_to_multiple(src.permute(2, 0, 1)[None].contiguous(), pixel_multiple(model.arch))
     latent = g.LatentValue(samples=codec.encode(x), arch=model.arch)
+    if any(render):  # only the strip is new: its surroundings stay as they are, so it takes their colours
+        hold = torch.zeros(1, 1, *x.shape[2:])
+        around = core.grown(padding, width, height)
+        hold[..., around.y - crop.y : around.y1 - crop.y, around.x - crop.x : around.x1 - crop.x] = 1.0
+        latent.noise_mask = hold
     req = Request(seed=seed, steps=s.steps, cfg=s.cfg, sampler=s.sampler, scheduler=s.scheduler, denoise=denoise)
     region = Region(crop.x, crop.y, crop.w, crop.h, width, height)
     done = sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region)

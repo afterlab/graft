@@ -36,12 +36,14 @@ class Codec:
     decode = encode
 
 
-def upscale(mode: str, sampler, size=(768, 768), tile=512, **kw):
+def upscale(mode: str, sampler, size=(768, 768), tile=512, masks=None, **kw):
     """`tiled_upscale` of a grey picture with `sampler(pixels, region)` in place of the model; returns (picture, regions)."""
     regions = []
 
     def sample(_ctx, *, latent, region, **_kw):
         regions.append(region)
+        if masks is not None:
+            masks.append(latent.noise_mask)
         return SimpleNamespace(samples=sampler(latent.samples, region))
 
     settings = dict(upscale_by=2.0, tile_width=tile, tile_height=tile, tile_padding=32, mask_blur=8, seam_fix=mode, seam_fix_denoise=0.35,
@@ -93,6 +95,15 @@ class SeamPasses(unittest.TestCase):
                 row = out[700, :, 0]
                 self.assertGreater(float(row.max()), 0.98)
                 self.assertLess(float((row[1:] - row[:-1]).abs().max()), 1.2 * 0.5 / half)
+
+    def test_a_band_keeps_its_surroundings(self):
+        """The sampler may redraw the strip and its padding; the rest of the crop is held, so the strip takes its colours."""
+        masks = []
+        upscale("band", lambda x, _region: x, masks=masks)
+        self.assertEqual([m is None for m in masks], [True] * 9 + [False] * 12)
+        first = masks[9][0, 0]  # the column seam at 512 in the first row: 64 px, 32 of padding on both sides
+        self.assertEqual(first.sum(0).bool().sum().item(), 128)
+        self.assertTrue(bool(first[:, 192:320].all()))
 
     def test_at_least_stays_inside_the_image(self):
         self.assertEqual(Rect(448, 0, 128, 544).at_least(512, 512, 1536, 1536), Rect(256, 0, 512, 544))
