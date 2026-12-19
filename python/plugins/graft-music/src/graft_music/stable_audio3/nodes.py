@@ -73,7 +73,7 @@ def load_stable_audio3(ctx: g.Context, *, model: g.ModelFileRef, variant: str, d
     desc = g.with_residency(desc, residency)
     ctx.log.info("Stable Audio 3 %s: %d blocks, width %d, %d memory tokens, %s time features", v, cfg["depth"], cfg["embed_dim"],
                  cfg["memory_tokens"], "learned" if cfg["learned_time"] else "exponential")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": d.handle(desc)}
 
@@ -99,7 +99,7 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
     desc = d.component(V.LOADER, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dtype, arch=ARCH,
                        nbytes=path.stat().st_size, standalone=True, vae=V.VAE_ID, options=found)
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(V.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(V.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"vae": d.handle(desc)}
 

@@ -70,7 +70,7 @@ def load_flux2_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
                  "about %.2f GB, memory mode %s", name, info.variant, info.config["num_layers"], info.config["num_single_layers"],
                  info.config["num_attention_heads"] * info.config["attention_head_dim"], info.text_width, TEXT_ENCODER.get(info.variant, "?"),
                  info.storage, weight_dtype, nbytes / 1e9, memory_mode)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
                    residency=residency)
     return {"model": handle(desc)}
 

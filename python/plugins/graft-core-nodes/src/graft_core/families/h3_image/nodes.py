@@ -74,7 +74,7 @@ def load_minimax_h3_image(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
     ctx.log.info("transformer %s: %s, %d blocks, width %d, %d output heads (%d-step grid), %s timestep modulation, file storage %s%s, "
                  "about %.2f GB", name, TITLE, cfg.layers, cfg.hidden, cfg.out_heads, len(info.sigmas) - 1,
                  "pruned (table)" if cfg.pruned else "full", info.storage, f" ({info.quant})" if info.quant else "", nbytes / 1e9)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

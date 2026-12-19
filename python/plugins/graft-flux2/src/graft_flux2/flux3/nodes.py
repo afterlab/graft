@@ -79,7 +79,7 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
                  "memory mode %s; sample it in %d steps at CFG %g", name, "base" if info.variant == "base" else "distilled (flow map)",
                  info.config["num_layers"], info.config["num_single_layers"], info.width, info.text_width, info.storage, weight_dtype,
                  nbytes / 1e9, memory_mode, d["steps"], d["cfg"])
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -374,7 +374,7 @@ def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: 
     desc = g.with_residency(desc, residency)
     ctx.log.info("FLUX 3 upsampler %s: %s, %d layers, held as %s, about %.2f GB%s", file.name or path.name, info.subtype, info.layers,
                  weight_dtype, nbytes / 1e9, ", vision from " + vision.name if vision else ", no vision file (text to image only)")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(UPSAMPLER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(UPSAMPLER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
                    residency=residency)
     return {"llm": handle(desc)}
 

@@ -81,7 +81,7 @@ def load_scail(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, memor
     ctx.log.info("transformer %s: SCAIL-2, %d blocks, width %d, mask channels %d, file storage %s%s; defaults: shift %g, %d steps, "
                  "CFG %g, %g fps", name, cfg.num_layers, cfg.dim, cfg.mask_dim, info.base.storage,
                  f" ({info.base.quant})" if info.base.quant else "", SHIFT, STEPS, CFG, FPS)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

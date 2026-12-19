@@ -77,7 +77,7 @@ def load_wan_humo(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, me
                  "about %.2f GB; defaults: shift %g, %d steps, text scale (cfg) %g, audio scale %g%s, %g fps", name, v.title, cfg.num_layers,
                  cfg.dim, cfg.in_dim, info.config.audio_tokens, info.config.audio_dim, info.storage, f" ({info.quant})" if info.quant else "",
                  nbytes / 1e9, v.shift, v.steps, v.scale_t, v.scale_a, f", image scale {v.scale_i:g}" if v.scale_i else "", HC.FPS)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="wan21",
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="wan21",
                    residency=residency)
     return {"model": handle(desc)}
 

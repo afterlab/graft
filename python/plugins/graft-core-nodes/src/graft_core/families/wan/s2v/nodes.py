@@ -69,7 +69,7 @@ def load_wan_s2v(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, mem
     ctx.log.info("transformer %s: %s, %d blocks, width %d, audio injected after blocks %s, file storage %s%s, about %.2f GB; defaults: "
                  "shift %g, %d steps, CFG %g, %g fps", name, F.TITLE, base.num_layers, base.dim, list(cfg.inject), info.storage,
                  f" ({info.quant})" if info.quant else "", nbytes / 1e9, F.SHIFT, F.STEPS, F.CFG, F.FPS)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=F.ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=F.ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

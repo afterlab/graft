@@ -94,7 +94,7 @@ def load_checkpoint(ctx: g.Context, *, ckpt: g.ModelFileRef, prediction: str, dt
     handles = {}
     for name, desc in (("unet", unet), ("clip", clip), ("vae", vae)):
         desc = g.with_residency(desc, residency)
-        loader = g.loaders.lookup(desc["loader"])
+        loader = g.lookup_loader(desc["loader"])
         ctx.models.get(desc["key"], load=lambda n=name, ds=desc, ld=loader: one.take(n, lambda: ld(ds)), bytes_hint=desc["bytes"],
                        label=desc["name"], arch="sdxl", residency=residency)
         handles[name] = d.handle(desc)
@@ -165,7 +165,7 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, family: st
         desc["key"] += ":sd15"  # the same file under another family is another module (its latent scale differs)
     desc = g.with_residency(desc, residency)
     ctx.log.info("VAE %s: %d latent channels, %s", vae.name or path.name, desc.get("latent_channels", 0), label)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(entry.load)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(entry.load)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=arch,
                    residency=residency)
     return {"vae": d.handle(desc)}
 

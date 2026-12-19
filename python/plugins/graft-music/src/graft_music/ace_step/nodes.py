@@ -60,7 +60,7 @@ def load_ace_step(ctx: g.Context, *, model: g.ModelFileRef, variant: str, dtype:
     desc = g.with_residency(desc, residency)
     ctx.log.info("ACE-Step 1.5%s %s: %d layers, width %d%s", xl, v, cfg.num_hidden_layers, cfg.hidden_size,
                  "" if silence else "; no silence_latent.pt beside it, the VAE makes one")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loader.DIT_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loader.DIT_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=ARCH, residency=residency)
     return {"model": d.handle(desc)}
 
@@ -94,7 +94,7 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
     desc = d.component(V.LOADER, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dtype, arch=ARCH,
                        nbytes=_nbytes(path), standalone=True, vae=V.VAE_ID, options=found)
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(V.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(V.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"vae": d.handle(desc)}
 
@@ -113,7 +113,7 @@ def load_text_encoder(ctx: g.Context, *, encoder: g.ModelDirRef, dtype: str, res
     desc = d.component(T.TE_LOADER, "text encoder", ref=encoder, path=path, identity=d.file_identity(encoder, path), dtype=dtype,
                        arch=ARCH, nbytes=_nbytes(path))
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(T.TE_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(T.TE_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=ARCH, residency=residency)
     return {"clip": d.handle(desc)}
 
@@ -131,7 +131,7 @@ def load_lm(ctx: g.Context, *, lm: g.ModelDirRef, dtype: str, residency: str = "
     desc = d.component(T.LM_LOADER, "5 Hz LM", ref=lm, path=path, identity=d.file_identity(lm, path), dtype=dtype, arch=fam.LM_ARCH,
                        nbytes=_nbytes(path))
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(T.LM_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(T.LM_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=fam.LM_ARCH, residency=residency)
     return {"lm": d.handle(desc)}
 

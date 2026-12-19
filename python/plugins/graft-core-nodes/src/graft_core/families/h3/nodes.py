@@ -94,7 +94,7 @@ def load_minimax_h3(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, 
     ctx.log.info("transformer %s: %s %s, %d blocks, width %d, audio rows %d wide, %s timestep modulation, file storage %s%s, about %.2f GB",
                  name, TITLE, {"ref2va": "Ref2VA", "fl2va": "T2VA / FL2VA"}.get(variant, "(checkpoint not named: T2VA / FL2VA or Ref2VA)"), cfg.layers, cfg.hidden, cfg.audio_dim, "pruned (table)" if cfg.pruned else "full", info.storage,
                  f" ({info.quant})" if info.quant else "", nbytes / 1e9)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

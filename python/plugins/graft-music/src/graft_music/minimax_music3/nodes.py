@@ -56,7 +56,7 @@ def _dtype(choice: str) -> str:
 
 def _register(ctx: g.Context, desc: dict, loader_id: str, residency: str) -> dict:
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=family.ARCH, residency=residency)
     return desc
 
