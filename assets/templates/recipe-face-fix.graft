@@ -27,7 +27,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/speaker.jpg"
           }
         }
       }

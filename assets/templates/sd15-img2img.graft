@@ -44,7 +44,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+          "value": "an oil painting, loose brushwork, warm light"
         }
       }
     },
@@ -175,7 +175,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain",
+        "default": "an oil painting, loose brushwork, warm light",
         "widget": {
           "prompt": {}
         }

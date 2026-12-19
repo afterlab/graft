@@ -4,7 +4,7 @@
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c02",
   "meta": {
     "title": "SDXL IP-Adapter with a ControlNet",
-    "description": "A canny ControlNet takes the layout of one photo and an IP-Adapter (plus, ViT-H image encoder) takes the look of a second image. Both ride on the conditioning into one sampler. An epsilon-prediction checkpoint is used on purpose: the IP-Adapter looks streaky on the v-prediction checkpoint tried. Model names are placeholders: pick your own files.",
+    "description": "A union ControlNet set to canny takes the layout of one photo and an IP-Adapter (plus, ViT-H image encoder) takes the look of a second image. Both ride on the conditioning into one sampler. An epsilon-prediction checkpoint is used on purpose: the IP-Adapter looks streaky on the v-prediction checkpoint tried. Model names are placeholders: pick your own files.",
     "tags": [
       "sdxl",
       "ip-adapter",
@@ -13,7 +13,7 @@
     ],
     "recipe": {
       "slug": "sdxl_ip_adapter_control",
-      "description": "A canny ControlNet takes the layout of one photo and an IP-Adapter (plus, ViT-H image encoder) takes the look of a second image. Both ride on the conditioning into one sampler. An epsilon-prediction checkpoint is used on purpose: the IP-Adapter looks streaky on the v-prediction checkpoint tried. Model names are placeholders: pick your own files.",
+      "description": "A union ControlNet set to canny takes the layout of one photo and an IP-Adapter (plus, ViT-H image encoder) takes the look of a second image. Both ride on the conditioning into one sampler. An epsilon-prediction checkpoint is used on purpose: the IP-Adapter looks streaky on the v-prediction checkpoint tried. Model names are placeholders: pick your own files.",
       "publish": true
     }
   },
@@ -123,7 +123,7 @@
           "from": "n_clip:clip"
         },
         "text": {
-          "value": "1girl, solo, red kimono, standing, blue city bus behind her, sunny street, masterpiece, best quality"
+          "value": "photograph of a woman in a red kimono standing on a sunny street, a blue city bus behind her"
         },
         "width": {
           "value": 768
@@ -173,7 +173,7 @@
         },
         "control_net": {
           "value": {
-            "name": "*canny*",
+            "name": "*union*",
             "kind": "controlnet",
             "arch": "sdxl"
           }
@@ -191,7 +191,7 @@
           "value": 0.8
         },
         "control_type": {
-          "value": "auto"
+          "value": "canny"
         }
       }
     },
@@ -362,7 +362,7 @@
         "widget": {
           "prompt": {}
         },
-        "default": "1girl, solo, red kimono, standing, blue city bus behind her, sunny street, masterpiece, best quality"
+        "default": "photograph of a woman in a red kimono standing on a sunny street, a blue city bus behind her"
       },
       {
         "name": "seed",

@@ -32,6 +32,13 @@ class Rect:
         x0, y0 = max(self.x - pad, 0), max(self.y - pad, 0)
         return Rect(x0, y0, min(self.x1 + pad, width) - x0, min(self.y1 + pad, height) - y0)
 
+    def at_least(self, w: int, h: int, width: int, height: int) -> "Rect":
+        """The rectangle widened around its centre to `w` by `h`, moved to stay inside the image (the whole side when it is smaller)."""
+        w, h = min(max(self.w, w), width), min(max(self.h, h), height)
+        x0 = min(max(self.x - (w - self.w) // 2, 0), width - w)
+        y0 = min(max(self.y - (h - self.h) // 2, 0), height - h)
+        return Rect(x0, y0, w, h)
+
 
 @dataclass(frozen=True)
 class Pass:
@@ -39,6 +46,8 @@ class Pass:
     rects: list[Rect]
     denoise_key: str  # "denoise" (main pass) or "seam_fix_denoise"
     padding_key: str  # "tile_padding" or "seam_fix_padding"
+    render: tuple[int, int] = (0, 0)  # the least width and height given to the sampler, whatever the rectangle's own size
+    fade: str = ""  # the axes across the seam: the paste is full on the seam and fades out to the rectangle's ends
 
 
 def split(length: int, tile: int) -> list[tuple[int, int]]:
@@ -68,13 +77,16 @@ def build_passes(width: int, height: int, tile_w: int, tile_h: int, mode: str, s
         vertical = [Rect(sx - tw // 2, y, tw, h) for sx in seams_x for y, h in rows]
         horizontal = [Rect(x, sy - th // 2, w, th) for sy in seams_y for x, w in cols]
         names = ("half tiles over column seams", "half tiles over row seams")
-    for name, rects in zip(names, (vertical, horizontal)):
+    # A strip alone is far narrower than any picture a model was trained on: it comes back as patches of colour. It is rendered
+    # in a crop as large as a tile, and only the strip is pasted.
+    render = (tw, th) if mode == "band" else (0, 0)
+    for name, rects, fade in zip(names, (vertical, horizontal), "xy"):
         clipped = [r for r in (r.clipped(width, height) for r in rects) if r]
         if clipped:
-            passes.append(Pass(name, clipped, "seam_fix_denoise", "seam_fix_padding"))
+            passes.append(Pass(name, clipped, "seam_fix_denoise", "seam_fix_padding", render, fade))
     if mode == "half_tile_intersections":
         spots = [Rect(sx - tw // 2, sy - th // 2, tw, th) for sy in seams_y for sx in seams_x]
         clipped = [r for r in (r.clipped(width, height) for r in spots) if r]
         if clipped:
-            passes.append(Pass("intersections", clipped, "seam_fix_denoise", "seam_fix_padding"))
+            passes.append(Pass("intersections", clipped, "seam_fix_denoise", "seam_fix_padding", fade="xy"))
     return passes

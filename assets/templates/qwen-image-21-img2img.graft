@@ -73,7 +73,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a glass jar of honey on a wooden table, morning light through a window, shallow depth of field, a small paper label that reads \"Wildflower\""
+          "value": "the same scene in warm evening light, long soft shadows, fine detail, photograph"
         }
       }
     },
@@ -210,7 +210,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "a glass jar of honey on a wooden table, morning light through a window, shallow depth of field, a small paper label that reads \"Wildflower\"",
+        "default": "the same scene in warm evening light, long soft shadows, fine detail, photograph",
         "widget": {
           "prompt": {}
         }

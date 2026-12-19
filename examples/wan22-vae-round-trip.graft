@@ -35,7 +35,7 @@
           "from": "n_load:image"
         },
         "mode": {
-          "value": "to_size"
+          "value": "fill_crop"
         },
         "width": {
           "value": 1280
