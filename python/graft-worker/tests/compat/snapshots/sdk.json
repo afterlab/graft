@@ -236,6 +236,7 @@
         "fps_den": "int | None = None"
       }
     },
+    "__version__": {"type": "str"},
     "arch": {
       "def": {
         "bound": "str | None = None",
@@ -258,6 +259,7 @@
     "declare_model": {"def": {"**keys": "Any"}, "returns": "dict[str, Any]"},
     "deprecated": {"def": {"old": "str", "new": "str"}, "returns": "None"},
     "hold_cache": {"def": {"key": "str", "label": "str", "size": "Callable[[], int]", "release": "Callable[[], None]"}, "returns": "None"},
+    "is_out_of_memory": {"def": {"exc": "BaseException | None"}, "returns": "bool"},
     "is_streamed": {"def": {"module": "Any"}, "returns": "bool"},
     "latent_rgb": {"def": {"latent": "LatentValue"}, "returns": "ImageValue"},
     "lookup_loader": {"def": {"name": "str"}, "returns": "Callable[[dict[str, Any]], Any]"},
@@ -850,7 +852,7 @@
       "dataclass": true,
       "new": {"id": "str", "title": "str"}
     },
-    "NotAnEncoder": {"class": ["ValueError"]},
+    "NotAnEncoder": {"class": ["ModelLoadError", "ValueError"]},
     "Recipe": {
       "class": [],
       "dataclass": true,
