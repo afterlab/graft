@@ -38,15 +38,13 @@ impl Shell {
 
     /// The start screen covers the canvas toast: the notice shows over the start screen for as long.
     fn tell_over_start(&mut self, text: SharedString, cx: &mut Context<Self>) {
-        use graft_tokens::timing::TOAST;
-        // More than a line takes longer to read, as the notices of the start do on the canvas.
-        let long = text.len() > 120;
         self.start_notice.0 += 1;
         self.start_notice.1 = Some(text);
         let seq = self.start_notice.0;
-        let time = if long { TOAST * 3 } else { TOAST };
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(time).await;
+            cx.background_executor()
+                .timer(graft_tokens::timing::TOAST)
+                .await;
             this.update(cx, |shell, cx| {
                 if shell.start_notice.0 == seq {
                     shell.start_notice.1 = None;

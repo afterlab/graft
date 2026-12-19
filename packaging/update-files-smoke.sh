@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Windows: nothing a user keeps in Graft's program folder (`current`, which every update replaces) is ever lost.
 # With the published portable zip of an earlier version and the real Update.exe and Setup.exe:
-#   1. a user's files all over `current`, the update to this build, and a second update from this build to itself;
+#   1. a user's files all over `current`, the update to this build, a second update from this build to itself, and one
+#      while another program has a file open;
 #   2. the same for portable mode (graft.portable with data, workflows and config.toml in `current`);
 #   3. Setup.exe of this build over that version, again over itself, then the uninstaller, then Setup.exe again.
 # After each step every file is there with its content, and nothing of Graft's own is among them.
@@ -28,11 +29,14 @@ unpack() {
   /c/Windows/System32/tar.exe -xf "$(native "$zip")" -C "$(native "$1")"
 }
 # What Restart to Update starts (velopack's wait_exit_then_apply_updates), without the restart.
-update() {
+apply() {
   mkdir -p "$1/packages"
   cp "$package" "$1/packages/"
   "$1/Update.exe" apply --silent --norestart --package "$(native "$1/packages/$(basename "$package")")" \
     --root "$(native "$1")" --packageDir "$(native "$1/packages")"
+}
+update() {
+  apply "$1"
   "$1/current/graft.exe" --version | tr -d '\r' | grep -x "graft $version" || fail "the program is not $version"
 }
 
@@ -105,6 +109,25 @@ step "1b. again, from this build to itself"
 put "$app" 2
 update "$app"
 kept "$app" 1 2
+
+step "1c. a file another program has open: no update, nothing moved, and the file is named"
+held="$app/current/models/held.safetensors"
+mkdir -p "$(dirname "$held")"
+echo held > "$held"
+echo also > "$app/current/also.txt"
+"$python" -c 'import sys, time; f = open(sys.argv[1]); print("open", flush=True); time.sleep(300)' "$(native "$held")" > "$scratch/held.txt" &
+holder=$!
+for _ in $(seq 50); do if grep -q open "$scratch/held.txt"; then break; fi; sleep 0.2; done
+if apply "$app"; then fail "an update went through a file in use"; fi
+grep -qx held "$held"
+grep -qx also "$app/current/also.txt"
+grep '"refused"' "$app/packages/moved-files.json" | grep held.safetensors || fail "the file in the way is not named"
+"$app/current/graft.exe" --version
+kill "$holder"
+wait "$holder" || true
+update "$app"
+grep -qx held "$app/My files/models/held.safetensors"
+grep -qx also "$app/My files/also.txt"
 
 step "2. portable mode"
 app="$scratch/Portable"
