@@ -604,6 +604,9 @@ impl ModelTypes for ModelRegistry {
             Some((_, true)) => ModelStatus::Present,
         }
     }
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        self.entry(model)?.0.fits_ref(model, arch)
+    }
     fn declared(&self, model: &ModelRef) -> Option<DeclaredModelRef> {
         self.declared_for(model).map(|d| d.as_ref())
     }
@@ -1041,9 +1044,9 @@ mod tests {
         let mut doc: graft_graph::GraphDoc = serde_json::from_value(serde_json::json!({
             "format": "graft.graph", "version": 1, "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1a21",
             "nodes": {
-                "dit": {"type": "graft.music@1.0/LoadStableAudio3", "inputs": {"model": {"value": {"name": "*small*music*", "kind": "diffusion_model", "arch": "stable_audio"}}}},
+                "dit": {"type": "graft.music@1.1/LoadStableAudio3Model", "inputs": {"file": {"value": {"name": "*small*music*", "kind": "diffusion_model", "arch": "stable_audio"}}}},
                 "vae": {"type": "graft.music@1.0/LoadStableAudio3VAE", "inputs": {"vae": {"value": {"name": "*small*music*", "kind": "vae", "arch": "stable_audio"}}}},
-                "flash": {"type": "graft.music@1.0/LoadAceFlash", "inputs": {"model": {"value": {"name": "*", "kind": "diffusion_model", "arch": "ace_flash", "folder": true}}}},
+                "flash": {"type": "graft.music@1.1/LoadAceFlashModel", "inputs": {"folder": {"value": {"name": "*", "kind": "diffusion_model", "arch": "ace_flash", "folder": true}}}},
                 "lm": {"type": "graft.music@1.0/LoadAceFlashLM", "inputs": {"lm": {"value": {"name": "*", "kind": "llm", "arch": "ace_flash_lm", "folder": true}}}},
                 "demucs": {"type": "graft.stems@1.0/DemucsStems", "inputs": {"model": {"value": {"name": "*htdemucs_ft*", "kind": "stems", "arch": "demucs"}}}}
             }
@@ -1063,10 +1066,10 @@ mod tests {
         };
         assert_eq!(picked("vae", "vae"), (sa3.to_owned(), "vae".to_owned()));
         assert_eq!(
-            picked("dit", "model"),
+            picked("dit", "file"),
             (sa3.to_owned(), "diffusion_model".to_owned())
         );
-        assert_eq!(picked("flash", "model").0, format!("{flash}/dit"));
+        assert_eq!(picked("flash", "folder").0, format!("{flash}/dit"));
         assert_eq!(picked("lm", "lm").0, format!("{flash}/lm"));
         assert!(
             picked("demucs", "model")

@@ -22,7 +22,7 @@ g.arch_spec(ARCH, "ACE Music V1 Flash", latent={"channels": 128, "downscale": 1,
                                                 "sample_rate": RATE})
 g.arch_spec(LM_ARCH, "ACE Music V1 Flash language model")
 g.category_label("music", "Music")
-g.category_label("music/ace_flash", "ACE Music Flash")
+g.category_label("music/ace-flash", "ACE Music Flash")
 
 RULES = [
     g.model_rule("llm", arch=LM_ARCH, folder=True, files=["tokenizer.json", "loop/weights.safetensors"],
@@ -57,7 +57,7 @@ def _decode(module: Any, samples: Any, *, check: Any = None, **_: Any) -> Any:
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    raise g.Unsupported("ACE Music V1 Flash samples in its own nodes: use ACE Flash Generate")
+    raise g.Unsupported("ACE Music V1 Flash samples in its own nodes: use ACE Flash generate")
 
 
 register_vae(loader.VAE_ID, detect=_detect, load=loader.DECODER_LOADER, encode=_encode, decode=_decode, layout=lambda arch: LAYOUT)

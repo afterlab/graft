@@ -1,4 +1,4 @@
-"""Shared plumbing of the FLUX node gate: the FLUX graph (LoadDiffusionModel, LoadFluxTextEncoders, TextEncodeFlux,
+"""Shared plumbing of the FLUX node gate: the FLUX graph (LoadFluxModel, LoadFluxTextEncoders, TextEncodeFlux,
 EmptyLatent, Sampler, LoadVAE, VAEDecode) run node by node on the in-process host, with the compiler's
 `auto` resolution of the T5 length applied from the manifest and per-stage peak VRAM."""
 
@@ -86,7 +86,7 @@ class Rig:
 
     def load_model(self, path: Path, *, stages=None, **kw: Any) -> g.ModelHandle:
         inputs = {"file": model_file(str(path), "diffusion_model"), **kw}
-        return self.run("LoadDiffusionModel", inputs, stages, "load transformer").outputs["model"]
+        return self.run("LoadFluxModel", inputs, stages, "load transformer").outputs["model"]
 
     def load_encoders(self, files: Files, *, fp8: bool = False, stages=None, **kw: Any) -> g.ModelHandle:
         inputs = {"clip_l": model_file(str(files.clip_l), "text_encoder"), "t5": model_file(str(files.t5_fp8 if fp8 else files.t5), "text_encoder"), **kw}

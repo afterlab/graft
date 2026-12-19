@@ -29,7 +29,7 @@ from graft_core.text.schedule import schedulable
     description="Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, "
                 "and the size / crop / target micro-conditioning. A negative prompt is a second encode.",
     inputs=[
-        In("clip", "Clip<sdxl>", label="CLIP"),
+        In("clip", "Clip<sdxl>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("width", "Int", default=1024, min=64, max=16384, step=8, advanced=True, description="Original image width the model is told about."),
         In("height", "Int", default=1024, min=64, max=16384, step=8, advanced=True),
@@ -151,7 +151,7 @@ def conditioning_concat(ctx: g.Context, **ports) -> dict:
                 "that edit from references (several in a row make a multi-reference list, in order). Optional boxes "
                 "(x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. "
                 "FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. "
-                "FLUX.1 Kontext has its own node, Kontext reference.",
+                "FLUX.1 Kontext has its own node, FLUX.1 Kontext reference.",
     type_params={"A": g.arch()},
     inputs=[
         In("conditioning", "Conditioning<A>"),
@@ -170,7 +170,7 @@ def reference_latent(ctx: g.Context, *, conditioning: g.ConditioningValue, laten
         ctx.log.warning("%s does not say that it reads references: this one may do nothing", family.title if family is not None else conditioning.arch)
     elif not family.references:
         raise g.UserError(f"{family.title} does not read the pictures of Reference latent, so this one would do nothing. FLUX.1 Kontext takes "
-                          "pictures from Kontext reference, MiniMax H3 and Qwen-Image 2.1 from their own text encode nodes; for the others "
+                          "pictures from FLUX.1 Kontext reference, MiniMax H3 and Qwen-Image 2.1 from their own text encode nodes; for the others "
                           "use the family's image-to-image or control nodes")
     if latent.samples.ndim not in (4, 5):
         raise g.UserError(f"a reference is an image or video latent, got {tuple(latent.samples.shape)}")

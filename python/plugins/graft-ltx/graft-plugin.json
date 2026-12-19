@@ -1078,7 +1078,7 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": null
+              "arch": "ltx2"
             }
           },
           "constraints": {}
@@ -1191,11 +1191,15 @@
       "comfy": null,
       "keywords": [
         "audio video model",
+        "diffusion model loader",
+        "load diffusion model",
+        "load unet",
         "ltx",
         "ltx 2.5",
         "ltx-2",
         "ltxv",
         "LTXVModelLoader",
+        "unet",
         "UNETLoader",
         "video model"
       ]
@@ -1279,7 +1283,8 @@
       "outputs": [
         {
           "name": "clip",
-          "ty": "Clip<ltx2>"
+          "ty": "Clip<ltx2>",
+          "label": "Text encoder"
         }
       ],
       "type_params": [],
@@ -1637,6 +1642,6 @@
       "description": "LTX-2.x LoRA (kohya names)"
     }
   ],
-  "manifest_hash": "dfa2391fe7450060db3cd6a251e57d65b57fc9a4750ee1e99f393c9b60679ad5",
-  "code_hash": "c99da5e7e905121d83270a67371b17d2f4f8412e32cbf963930392fe291711f5"
+  "manifest_hash": "fdd886133fa822f344b32ff13c0085e1bc95829af16e322192b7647ccae3c181",
+  "code_hash": "92a04c02c8a1f04ec661b5df2867d62c999edde634b1dca22522ab9f2ae9d4eb"
 }

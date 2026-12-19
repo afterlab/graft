@@ -44,10 +44,10 @@
       }
     },
     "n_dit": {
-      "type": "graft.music@1.0/LoadAceStep",
+      "type": "graft.music@1.1/LoadAceStepModel",
       "title": "ACE-Step 1.5",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*",
             "kind": "diffusion_model",

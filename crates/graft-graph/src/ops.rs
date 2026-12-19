@@ -109,6 +109,14 @@ pub enum EditOp {
         id: NodeId,
         to: NodeTypeRef,
     },
+    /// Another node type in the place of a node: id, title, place, colour, mode and every input and output whose name
+    /// both have stay (values the new one does not take, and the wires of the others, go).
+    ReplaceNode {
+        scope: Scope,
+        id: NodeId,
+        #[serde(rename = "type")]
+        ty: NodeTypeRef,
+    },
     /// `values` → adds an empty `values.N` after the last one stored; `values.4` → adds that one, when
     /// it is at most the next after what the node shows. Refused at the port's maximum.
     AddVariadicPort {
@@ -347,7 +355,7 @@ pub struct ChangeSet {
     /// Links that existed before the edit and are gone: `(scope, destination, source)`.
     #[serde(default)]
     pub links_removed: Vec<(Scope, InPortRef, OutPortRef)>,
-    /// Socket types re-inferred (an arch variable resolved or changed).
+    /// Nodes of another type or version now, and those whose socket types were inferred anew (an arch variable resolved or changed).
     pub types_changed: Vec<(Scope, NodeId)>,
     pub subgraphs_changed: Vec<SubgraphId>,
     pub interface_changed: bool,

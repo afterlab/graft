@@ -12,4 +12,4 @@ Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, t
 
 - **model** (`Model<A>`)
 
-Node type `graft.music@1.0/LoadAceFlash`, category `music/ace_flash`.
+Node type `graft.music@1.0/LoadAceFlashModel`, category `music/ace_flash`.

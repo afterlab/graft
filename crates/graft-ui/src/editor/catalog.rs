@@ -250,6 +250,9 @@ impl SpecSource for Catalog {
     fn renamed(&self, plugin: &PluginName, name: &str) -> Option<String> {
         self.registry.renamed(plugin, name)
     }
+    fn loaders(&self, kind: &ModelKind) -> Vec<(PluginName, Arc<NodeSpec>)> {
+        self.registry.loaders(kind)
+    }
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<GraphDoc>> {
         self.registry.subgraph_node(ty)
     }

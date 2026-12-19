@@ -7,8 +7,9 @@
   "graft run": {
     "args": {
       "<GRAPH>": {"place": 1, "value": true, "required": true},
-      "--input": {"value": true, "many": true},
+      "--input": {"aliases": ["--inputs"], "value": true, "many": true},
       "--set": {"value": true, "many": true},
+      "--target": {"aliases": ["--targets"], "value": true, "many": true},
       "--targets": {"value": true, "many": true},
       "--count": {"value": true, "default": "1"},
       "--out": {"value": true},
@@ -83,7 +84,7 @@
   },
   "graft models token": {"args": {}},
   "graft models token set": {"args": {}},
-  "graft models token clear": {"args": {}},
+  "graft models token clear": {"args": {}, "aliases": ["remove"]},
   "graft models token status": {"args": {}},
   "graft env": {"args": {}},
   "graft env status": {"args": {}},
@@ -198,6 +199,12 @@
       "--secret": {"value": false},
       "--send-to": {"value": true, "many": true}
     }
+  },
+  "graft vars remove": {
+    "args": {
+      "<NAME>": {"place": 1, "value": true, "required": true}
+    },
+    "aliases": ["delete"]
   },
   "graft vars delete": {
     "args": {

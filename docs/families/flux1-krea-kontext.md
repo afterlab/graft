@@ -18,9 +18,9 @@ guidance default differs. A `flux1.dev` slot also takes a Krea file.
 
 ## Nodes
 
-- Krea dev: **Load diffusion model**, **Text encode (FLUX)** with guidance 4.5, the shared **Sampler** (28 Euler steps on the simple scheduler,
+- Krea dev: **Load FLUX.1 model**, **Text encode (FLUX.1)** with guidance 4.5, the shared **Sampler** (28 Euler steps on the simple scheduler,
   dynamic flow shift).
-- Kontext dev: **Scale image for Kontext** (the training resolution closest to the picture's aspect ratio), **VAE encode**, **Kontext
+- Kontext dev: **Scale image for FLUX.1 Kontext** (the training resolution closest to the picture's aspect ratio), **VAE encode**, **Kontext
   reference** (puts the encoded picture on the conditioning), guidance 2.5. The sampler's starting latent is the encoded picture (it fixes the
   output size; denoise 1 replaces it with noise). Reference tokens carry the ids `(1, row, col)`; only the target tokens are read back.
 

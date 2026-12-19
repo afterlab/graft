@@ -74,7 +74,7 @@ pub const TYPES: &[&str] = &[
     "LoadUpscaleModel",
     "UpscaleWithModel",
     "ImageScale",
-    "LoadDiffusionModel",
+    "LoadFluxModel",
     "LoadFluxTextEncoders",
     "TextEncodeFlux",
 ];
@@ -214,7 +214,7 @@ pub fn build(p: &Params, plan: &Plan) -> Result<Value, String> {
         } => {
             g.add(
                 "n_unet",
-                "LoadDiffusionModel",
+                "LoadFluxModel",
                 None,
                 (x(0), 0),
                 vec![("file", val(unet.clone()))],

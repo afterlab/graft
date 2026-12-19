@@ -17,7 +17,7 @@
       "positive": {"type": "Conditioning<hunyuan_video15>"},
       "negative": {"type": "Conditioning<hunyuan_video15>"},
       "vae": {"type": "Vae<hunyuan_video15>", "requires": ["encoder"]},
-      "image_encoder": {"type": "ModelFile<clip_vision>"},
+      "clip_vision": {"type": "ModelFile<clip_vision>", "aliases": ["image_encoder"]},
       "start_image": {"type": "Image"},
       "width": {"type": "Int", "default": 848, "min": 64.0, "max": 4096.0},
       "height": {"type": "Int", "default": 480, "min": 64.0, "max": 4096.0},
@@ -32,10 +32,10 @@
     }
   },
   "HunyuanVideo15LatentUpsample@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "latent": {"type": "Latent<hunyuan_video15>"},
-      "upsampler": {"type": "ModelFile<latent_upscaler>"},
+      "upscaler": {"type": "ModelFile<latent_upscaler>", "aliases": ["upsampler"]},
       "width": {"type": "Int", "default": 1280, "min": 64.0, "max": 4096.0},
       "height": {"type": "Int", "default": 720, "min": 64.0, "max": 4096.0},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}

@@ -1,5 +1,5 @@
 """ACE-Step 1.5: arch `ace_step` (64-channel audio latents at 25 frames per second, 48 kHz stereo), its header
-rules, the VAE in the core VAE registry and the family spec. Sampling runs in this pack's ACE-Step Generate node
+rules, the VAE in the core VAE registry and the family spec. Sampling runs in this pack's ACE-Step generate node
 (the turbo and base samplers, repaint and cover are ACE-Step's own); the shared Sampler refuses the arch.
 """
 
@@ -20,7 +20,7 @@ g.arch_spec(ARCH, "ACE-Step 1.5", latent={"channels": vae.CHANNELS, "downscale":
                                          "audio_rate": vae.SAMPLE_RATE / vae.HOP, "sample_rate": vae.SAMPLE_RATE})
 g.arch_spec(LM_ARCH, "ACE-Step 5 Hz language model")
 g.category_label("music", "Music")
-g.category_label("music/ace_step", "ACE-Step")
+g.category_label("music/ace-step", "ACE-Step")
 
 RULES = [
     g.model_rule("diffusion_model", arch=ARCH, description="ACE-Step 1.5 DiT (turbo, base, sft or XL)",
@@ -47,7 +47,7 @@ RULES = [
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    raise g.Unsupported("ACE-Step samples with its own sampler: use the ACE-Step Generate node")
+    raise g.Unsupported("ACE-Step samples with its own sampler: use the ACE-Step generate node")
 
 
 register_vae(vae.VAE_ID, detect=vae.detect, load=vae.LOADER, encode=vae.encode, decode=vae.decode, layout=lambda arch: LAYOUT)

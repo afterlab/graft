@@ -1,4 +1,4 @@
-# Detail Daemon
+# Detail daemon
 
 Adds or removes fine detail: for the sampling progress between start_percent and end_percent the network is told a lower sigma than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount of 0 leaves the model unchanged. The image shows the curve over the run.
 

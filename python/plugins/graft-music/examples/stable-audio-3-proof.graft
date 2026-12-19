@@ -20,10 +20,10 @@
   },
   "nodes": {
     "n_dit": {
-      "type": "graft.music@1.0/LoadStableAudio3",
+      "type": "graft.music@1.1/LoadStableAudio3Model",
       "title": "Stable Audio 3",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*small*music*",
             "kind": "diffusion_model",
@@ -266,10 +266,10 @@
       }
     },
     "n_sfx_dit": {
-      "type": "graft.music@1.0/LoadStableAudio3",
+      "type": "graft.music@1.1/LoadStableAudio3Model",
       "title": "Stable Audio 3 sfx",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*small*sfx*",
             "kind": "diffusion_model",
@@ -348,10 +348,10 @@
       }
     },
     "n_med_dit": {
-      "type": "graft.music@1.0/LoadStableAudio3",
+      "type": "graft.music@1.1/LoadStableAudio3Model",
       "title": "Stable Audio 3 medium",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*medium*",
             "kind": "diffusion_model",

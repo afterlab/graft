@@ -34,6 +34,7 @@ pub(super) fn complete(w: &Work, op: &mut EditOp) {
             *ty = current_type(w.specs, ty);
         }
         E::ChangeNodeVersion { to, .. } => *to = current_type(w.specs, to),
+        E::ReplaceNode { ty, .. } => *ty = current_type(w.specs, ty),
         E::AddVariadicPort { scope, id, port } => {
             let mut to = InPortRef {
                 node: id.clone(),

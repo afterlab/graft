@@ -46,7 +46,7 @@
       "model": {"type": "ModelFile<stems>"},
       "chunk_size": {"type": "Int", "default": 0, "min": 0.0, "max": 4000000.0},
       "overlap": {"type": "Int", "default": 0, "min": 0.0, "max": 16.0},
-      "dtype": {"type": "String", "default": "fp32", "choices": ["fp32", "fp16", "bf16"], "aliases": ["precision"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp32", "fp16", "bf16"], "aliases": ["precision"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {

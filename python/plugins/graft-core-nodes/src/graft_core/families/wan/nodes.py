@@ -1,4 +1,4 @@
-"""Wan nodes: LoadWan (the DiT), LoadWanTextEncoder (umT5-XXL), TextEncodeWan and WanImageToVideo (start picture,
+"""Wan nodes: LoadWanModel (the DiT), LoadWanTextEncoder (umT5-XXL), TextEncodeWan and WanImageToVideo (start picture,
 end picture and CLIP vision features for image to video and first/last frame to video). Sampling, latents, LoRA and the
 video VAE nodes are the shared ones: Load VAE (family wan21 for the Wan 2.1 VAE, wan22 for the Wan 2.2 VAE),
 Empty latent (frames) for text to video, Sampler (model_2 = the low-noise expert of Wan 2.2 A14B), VAE decode video."""
@@ -32,6 +32,9 @@ MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 TE_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
 TE_DEVICES = ["auto", "gpu", "stream", "cpu"]
+# The plain networks; every other Wan network (VACE, Fun, Animate, ...) has a loader of its own.
+PLAIN = ("wan21.t2v1_3b", "wan21.t2v14b", "wan21.i2v14b", "wan21.flf2v14b", "wan21.magref14b", "wan21.fun14b", "wan21.a14b_t2v", "wan21.a14b_i2v",
+         "wan22.ti2v5b")
 CLIP_LOADER = "graft_core.wan_clip_vision"
 CLIP_SIZE = 224  # the reference resizes the pictures to 224 x 224 (bicubic) for CLIP ViT-H/14 (the tower's image size)
 CLIP_MEAN = (0.48145466, 0.4578275, 0.40821073)
@@ -57,12 +60,15 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadWan",
-    version="1.1",
+    id="LoadWanModel",
+    was=["LoadWan"],
+    version="1.2",
     title="Load Wan model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "wan", "wan 2.1", "wan 2.2", "wan2.1", "wan2.2", "t2v", "i2v", "flf2v", "ti2v", "a14b", "high noise",
-              "low noise", "video model", "diffusion model loader", "load unet"],
+    keywords=[
+        "UNETLoader", "wan", "wan 2.1", "wan 2.2", "wan2.1", "wan2.2", "t2v", "i2v", "flf2v", "ti2v", "a14b", "high noise",
+        "low noise", "video model", "diffusion model loader", "load unet", "load diffusion model", "unet",
+    ],
     description="Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and "
                 "GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and "
                 "I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert "
@@ -71,7 +77,7 @@ def _nbytes(path, info, weight_dtype: str) -> int:
                 "a VRAM budget keeps that much of it on the card and streams the rest.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", PLAIN)),
         In("expert", "String", default="auto", choices=C.CHOICES,
            description="auto: read from the file name (high_noise / low_noise); wan2.1 for a Wan 2.1 14B file."),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
@@ -126,27 +132,29 @@ def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype:
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "umt5", "umt5-xxl", "umt5_xxl", "t5", "wan text encoder"],
     description="Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF; the file's embedded "
-                "tokenizer or the bundled one). family: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B.",
-    type_params={"A": g.arch(from_input="family")},
+                "tokenizer or the bundled one). family auto follows the model it is wired with: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B.",
+    type_params={"A": g.arch(from_input_or_model_file=("family", "file"))},
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "umt5_xxl")),
-        In("family", "String", default="wan21", choices=list(ARCHS), const_only=True,
-           description="wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent)."),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "umt5_xxl", arch_from=("family", dict.fromkeys(ARCHS, "umt5_xxl")))),
+        In("family", "String", default="auto", choices=["auto", *ARCHS], const_only=True,
+           description="auto: the family of the model it is wired with. wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent)."),
         In("weight_dtype", "String", default="auto", choices=TE_STORAGE, advanced=True,
            description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=TE_DEVICES, advanced=True,
            description="auto follows the worker's memory mode; stream runs it block by block from RAM; cpu never uses the card."),
         g.residency_input(),
     ],
-    outputs=[Out("clip", "Clip<A>", label="CLIP")],
+    outputs=[Out("clip", "Clip<A>", label="Text encoder")],
     device="cpu",
     cache="memory",
 )
 def load_wan_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, weight_dtype: str, device: str, residency: str = "auto") -> dict:
     from graft_core.text.loader import load_text_encoder
 
+    if family == "auto":
+        raise g.UserError(f"{file.name or 'this file'} serves Wan 2.1 / 2.2 A14B and Wan 2.2 TI2V 5B, and no model is wired to tell which: set family to wan21 or wan22")
     if family not in ARCHS:
-        raise g.UserError(f"family must be one of {list(ARCHS)}, got {family!r}")
+        raise g.UserError(f"family must be auto or one of {list(ARCHS)}, got {family!r}")
     return {"clip": load_text_encoder(ctx, file, arch=family, slot="t5", weight_dtype=weight_dtype, device=device, residency=residency, expect=("umt5",))}
 
 

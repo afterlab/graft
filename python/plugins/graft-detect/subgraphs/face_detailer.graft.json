@@ -253,7 +253,11 @@
             "dpmpp_sde",
             "dpmpp_3m_sde",
             "ddim",
-            "uni_pc"
+            "uni_pc",
+            "res_multistep",
+            "er_sde",
+            "heun",
+            "lcm"
           ]
         },
         "bind": [
@@ -272,7 +276,8 @@
             "exponential",
             "sgm_uniform",
             "simple",
-            "beta"
+            "beta",
+            "kl_optimal"
           ]
         },
         "bind": [

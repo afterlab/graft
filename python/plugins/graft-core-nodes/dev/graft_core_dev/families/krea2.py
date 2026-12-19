@@ -200,7 +200,7 @@ def _file(path: Path, kind: str, arch: str = NAME) -> dict:
 
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def load(role: str = "model", variant: str = "turbo") -> list[dict]:
-        return [{"id": "load", "node": "LoadKrea2", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
+        return [{"id": "load", "node": "LoadKrea2Model", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
                                                                "weight_dtype": "auto", "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": NAME,
                                                                    "weight_dtype": "auto", "device": "cpu", "vision": "off"}},

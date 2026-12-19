@@ -62,7 +62,7 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
 @g.node(
     id="DepthMap",
     version="1.0",
-    title="Depth map",
+    title="Depth map (Depth Anything V2)",
     category="control/preprocessors",
     keywords=["DepthAnythingPreprocessor", "depth anything", "depth", "midas", "zoe"],
     description="Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. "

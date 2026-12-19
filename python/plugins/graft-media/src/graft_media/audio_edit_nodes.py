@@ -173,7 +173,7 @@ def resample(ctx: g.Context, *, audio, sample_rate) -> dict:
 
 
 @g.node(
-    id="ToMono", version="1.0", title="To mono", category="audio/edit", keywords=["downmix", "mono"],
+    id="ToMono", version="1.0", title="Audio to mono", category="audio/edit", keywords=["downmix", "mono"],
     description="Average all channels into one.", inputs=[In("audio", AUDIO)], outputs=[Out("audio", AUDIO)], device="cpu",
 )
 def to_mono(ctx: g.Context, *, audio) -> dict:
@@ -182,7 +182,7 @@ def to_mono(ctx: g.Context, *, audio) -> dict:
 
 
 @g.node(
-    id="ToStereo", version="1.0", title="To stereo", category="audio/edit", keywords=["upmix", "stereo", "duplicate channel"],
+    id="ToStereo", version="1.0", title="Audio to stereo", category="audio/edit", keywords=["upmix", "stereo", "duplicate channel"],
     description="Copy a mono clip to left and right; a clip with more than two channels keeps its first two.",
     inputs=[In("audio", AUDIO)], outputs=[Out("audio", AUDIO)], device="cpu",
 )
@@ -192,7 +192,7 @@ def to_stereo(ctx: g.Context, *, audio) -> dict:
 
 
 @g.node(
-    id="SplitChannels", version="1.0", title="Split channels", category="audio/edit", keywords=["left", "right", "separate channels"],
+    id="SplitChannels", version="1.0", title="Split audio channels", category="audio/edit", keywords=["left", "right", "separate channels"],
     description="The left and right channel of a stereo clip as two mono clips (a mono clip gives the same clip twice).",
     inputs=[In("audio", AUDIO)], outputs=[Out("left", AUDIO), Out("right", AUDIO)], device="cpu",
 )
@@ -203,7 +203,7 @@ def split_channels(ctx: g.Context, *, audio) -> dict:
 
 
 @g.node(
-    id="JoinChannels", version="1.0", title="Join channels", category="audio/edit", keywords=["stereo from two", "merge channels"],
+    id="JoinChannels", version="1.0", title="Join audio channels", category="audio/edit", keywords=["stereo from two", "merge channels"],
     description="Two clips become the left and right channel of one stereo clip (each is averaged to mono first; the shorter is padded with silence).",
     inputs=[In("left", AUDIO), In("right", AUDIO)], outputs=[Out("audio", AUDIO)], device="cpu",
 )
@@ -331,7 +331,7 @@ def place_at(ctx: g.Context, *, audio, offset, length) -> dict:
 
 
 @g.node(
-    id="Gain", version="1.0", title="Gain", category="audio/edit", keywords=["volume", "louder", "quieter", "db"],
+    id="Gain", version="1.0", title="Audio gain", category="audio/edit", keywords=["volume", "louder", "quieter", "db"],
     description="Change the level by a number of decibels.",
     inputs=[In("audio", AUDIO), In("gain_db", "Float", label="Gain (dB)", default=0.0, min=-96.0, max=48.0, step=0.1)],
     outputs=[Out("audio", AUDIO)], device="cpu",

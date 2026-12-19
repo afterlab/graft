@@ -109,6 +109,13 @@
     "Constraints": {
       "type": "object",
       "properties": {
+        "arch_choices": {
+          "description": "The choices are model families: the registry adds those of the installed plugins to them, with an image or a video\nlatent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "choice_aliases": {
           "description": "What a choice was called before → the choice it is now.",
           "type": "object",
@@ -488,6 +495,31 @@
             "scope",
             "id",
             "to"
+          ]
+        },
+        {
+          "description": "Another node type in the place of a node: id, title, place, colour, mode and every input and output whose name\nboth have stay (values the new one does not take, and the wires of the others, go).",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "replace_node"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id",
+            "type"
           ]
         },
         {

@@ -1,4 +1,4 @@
-# Pose Editor
+# Pose editor
 
 Body poses as OpenPose keypoints, edited in the pose editor: drag joints over the background image, add, remove and mirror people, or load OpenPose JSON. While the pose is empty the linked keypoints (for example from OpenPose (DWPose)) pass through, and after a run the editor opens on them.
 

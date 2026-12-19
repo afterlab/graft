@@ -7,7 +7,7 @@
         --union <controlnet-flux-union/diffusion_pytorch_model.safetensors> --depth-model <depth-anything-v2/model.safetensors> \
         --pose-det <dwpose-detector.onnx> --pose-model <dwpose-pose.onnx> --photo <photo.jpg> --out <dir> [--only base,xlabs,...]
 
-Every step is a real node: LoadDiffusionModel, LoadFluxTextEncoders, TextEncodeFlux, LoadVAE, LoadImage, Canny, DepthMap,
+Every step is a real node: LoadFluxModel, LoadFluxTextEncoders, TextEncodeFlux, LoadVAE, LoadImage, Canny, DepthMap,
 OpenPose, ApplyControlNet, EmptyLatent, Sampler, VAEDecode, through the core sampler's extension hook.
 """
 
@@ -52,7 +52,7 @@ class Gate:
         return self.h.run(host, name, quiet=quiet, **kw)
 
     def load(self, path: str):
-        return self.node(self.c, "LoadDiffusionModel", file=SinkHost.model_file(Path(path), "diffusion_model")).outputs["model"]
+        return self.node(self.c, "LoadFluxModel", file=SinkHost.model_file(Path(path), "diffusion_model")).outputs["model"]
 
     def cn(self, path: str):
         return SinkHost.model_file(Path(path), "controlnet")

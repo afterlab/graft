@@ -200,7 +200,8 @@ context and every input as a keyword argument and returns a dict keyed by output
 (collapsed under Advanced), `lazy`, `link_only`, `const_only`, `variadic=(min, max)` (instances `name.0`, `name.1`,
 ... arrive as a list), `requires` (registry capabilities such as `["encoder"]`), `arch_defaults` (values for `"auto"`
 per architecture), `regex` (what a String must match), `was` (names the input had before), `choices_were` (choices it had
-before). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
+before), `arch_choices` (the choices are model families, and those of installed plugins join them: `"latent"`, `"text_encoder"` or `"vae"`,
+by what `g.arch_spec` says of a family). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
 
 `Out(name, type, *, label=None, description=None, caps_from=None, was=None)`: everything after `type` is passed by keyword.
 `caps_from` carries the capabilities of a model-file input to a model output (a VAE that cannot encode refuses an encode node
@@ -362,7 +363,7 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
 - Every loader declares `g.residency_input()` (auto, keep loaded, unload after use) and passes it on.
 - Host memory you keep between calls outside any model (parsed files and the like) is declared with
   `graft.memory.hold_cache(key, label, size, release)`: the worker lists it with its models while `size()` is not zero, so the
-  memory card counts it, and calls `release()` on Unload All Models, Unload Model for that key and Free VRAM.
+  memory card counts it, and calls `release()` on Unload All Models, Unload model for that key and Free VRAM.
 - Never move modules yourself or keep a reference to one after the `use` block.
 
 ## Environments

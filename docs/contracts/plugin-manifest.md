@@ -32,7 +32,7 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 | `version`, `title`, `license`, `sdk` | semver version; SDK requirement range |
 | `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working. A plugin runs in the environment of the Python plugins it requires (python-sdk.md §6) |
 | `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins that require no other plugin share one environment by `group` when their locked versions agree, else the conflicting plugin gets its own (reported in the UI); for the others `requires` decides; one worker per environment |
-| `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}}` |
+| `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}, text_encoder?, vae?}`; the last two offer the family in Load text encoder (the detected sub-type its text slot reads) and in Load VAE |
 | `opaque_types` | `{kind, title, description, handle?}`. `handle: true`: the value is a `ModelHandle`, which needs no class; a GPU node that takes one lists that input under `resources.models` like any model |
 | `nodes` | `NodeSpec`s (§3) |
 | `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost). The graph's `meta` places the node like a manifest node: `category` (a path), `category_labels`, and its `tags` are the search keywords; the node appears in Add Node and the palette |
@@ -52,7 +52,7 @@ was wrong).
 |---|---|
 | `id`, `version` | `Sampler`, `"1.0"`; full id `<plugin>@<major>.<minor>/<id>` |
 | `title`, `category`, `description` | palette, inspector, MCP |
-| `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, choice_aliases, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`), `aliases` (former names of this input, §5) |
+| `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, choice_aliases, arch_choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`), `aliases` (former names of this input, §5) |
 | `outputs[]` | `{name, ty, label, description?, caps_from?, aliases?}` (`caps_from`: carry the registry capabilities of that model-file input; `aliases`: former names, §5) |
 | `aliases` | optional: ids this node had before (§5). A subgraph node entry (`subgraph_nodes`) has `aliases` and `migrations` too, and the ports of its graph take `aliases` in the graph's `interface` |
 | `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port} \| {from_input_or_model_file: {input, file}}}` |
@@ -60,7 +60,7 @@ was wrong).
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
 | `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`, `priority` and `platforms` for Graft's own nodes only; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
 | `resources` | `{device: gpu\|cpu\|any, models: [ports carrying models], vram_hint_mb, chain}`; `chain` marks GPU chain members to co-locate |
-| `cache` | `memory` (default) \| `disk` \| `none` \| `passthrough` (never cached and runs whenever it is reached, but its outputs are its inputs passed on, so the nodes downstream keep their cache keys: Free VRAM, Unload Model) |
+| `cache` | `memory` (default) \| `disk` \| `none` \| `passthrough` (never cached and runs whenever it is reached, but its outputs are its inputs passed on, so the nodes downstream keep their cache keys: Free VRAM, Unload model) |
 | `category_labels` | optional `{category path or segment: display label}` for this node's category (the app uses the whole path first, then the last segment, then title-casing) |
 | `keywords` | optional search words: synonyms and the names other tools use for the node ("KSampler" for Sampler). Search (palette, `search_nodes`) matches them like a title; `comfy.class_type` is searched too |
 | `pure` | Rust only: may be constant-folded |
@@ -91,14 +91,14 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 | `loaders` Loaders | `3d` 3D models, `checkpoint` Checkpoint, `clip-vision` CLIP Vision, `diffusion-model` Diffusion Model, `llm` Language Model, `lora` LoRA, `patches` Patches, `restore` Restoration models, `style-model` Style Model, `text-encoders` Text Encoders, `upscale-model` Upscale Model, `vae` VAE |
 | `mask` Mask | `info` Info |
 | `models` Models | `merge` Merge |
-| `music` Music | `ace_flash` ACE Music Flash, `ace_step` ACE-Step, `minimax_music3` MiniMax Music 3, `stable_audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
+| `music` Music | `ace-flash` ACE Music Flash, `ace-step` ACE-Step, `minimax-music3` MiniMax Music 3, `stable-audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
 | `preview` Preview and Compare | `compare` Compare |
 | `publish` Publish and Web |  |
 | `restore` Restoration | `faces` Faces, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2 |
 | `sampling` Sampling | `advanced` Advanced, `guidance` Guidance, `resolution` Resolution, `schedulers` Schedulers and Sigmas, `sigmas` Sigmas |
-| `text` Text and Prompts | `character` Character, `combine` Combine, `io` Load and Save, `llm` Language Model, `load` Load, `select` Select and Random, `transform` Transform |
+| `text` Text and Prompts | `character` Character, `combine` Combine, `io` Load and Save, `llm` Language Model, `select` Select and Random, `transform` Transform |
 | `utils` Utilities | `flow` Flow, `lists` Lists, `logic` Logic, `math` Math, `memory` Memory, `path` Paths, `primitives` Primitives |
-| `video` Video | `effects` Effects, `ltx` LTX, `parallax` Parallax, `reframe` Reframe, `subtitles` Subtitles, `text` Titles and subtitles |
+| `video` Video | `effects` Effects, `ltx` LTX, `parallax` Parallax, `reframe` Reframe, `subtitles` Subtitles, `text` Titles |
 
 No category holds more than about 15 nodes directly. Every model loader declares `residency` (`g.residency_input()`).
 

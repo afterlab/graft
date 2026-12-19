@@ -14,4 +14,4 @@ Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, i
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadKrea2`, category `loaders/diffusion-model`.
+Node type `graft.core@1.0/LoadKrea2Model`, category `loaders/diffusion-model`.

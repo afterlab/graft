@@ -1,5 +1,5 @@
 """ACE-Step 1.5 nodes: loaders (DiT, text encoder, 5 Hz LM), the plan / codes language-model node, audio to codes,
-and ACE-Step Generate (every task: text to music, cover, repaint, lego, extract, complete)."""
+and ACE-Step generate (every task: text to music, cover, repaint, lego, extract, complete)."""
 
 from __future__ import annotations
 
@@ -16,12 +16,12 @@ from graft_music.ace_step import vae as V
 
 ARCH = fam.ARCH
 AUDIO = "Audio"
-CAT = "music/ace_step"
+CAT = "music/ace-step"
 
 
 def _dtype_input():
-    return In("dtype", "String", default="bf16", choices=["bf16", "fp16", "fp32"], advanced=True,
-              description="Weights and compute dtype (bf16 as upstream on a GPU).")
+    return In("dtype", "String", default="auto", choices=["auto", "bf16", "fp16", "fp32"], advanced=True,
+              description="Weights and compute dtype (auto: bf16, as upstream on a GPU).")
 
 
 def _nbytes(path: Path) -> int:
@@ -31,31 +31,32 @@ def _nbytes(path: Path) -> int:
 
 
 @g.node(
-    id="LoadAceStep", version="1.0", title="Load ACE-Step 1.5", category=CAT, keywords=["ace step", "acestep", "music model", "dit"],
+    id="LoadAceStepModel", was=["LoadAceStep"], version="1.1", title="Load ACE-Step 1.5 model", category=CAT, keywords=["ace step", "acestep", "music model", "dit", "load diffusion model", "UNETLoader"],
     description="Load an ACE-Step 1.5 DiT file (turbo, base, sft or XL; the ACE-Music and the Comfy-Org files share the layout). "
                 "The variant comes from the config.json beside the file or its name unless set; a silence_latent.pt beside it is used, "
                 "else the silence latent is made with the VAE.",
-    type_params={"A": g.arch(from_model_file="model")},
-    inputs=[In("model", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
+    type_params={"A": g.arch(from_model_file="file")},
+    inputs=[In("file", "ModelFile<diffusion_model>", was=["model"], widget=g.w.model("diffusion_model", ARCH)),
             In("variant", "String", default="auto", choices=["auto", "turbo", "base", "sft"],
                description="turbo: CFG-distilled, 8 steps. base / sft: guidance, 32 / 50 steps, and the lego, extract and complete tasks."),
             _dtype_input(), g.residency_input()],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
 )
-def load_ace_step(ctx: g.Context, *, model: g.ModelFileRef, variant: str, dtype: str, residency: str = "auto") -> dict:
+def load_ace_step(ctx: g.Context, *, file: g.ModelFileRef, variant: str, dtype: str, residency: str = "auto") -> dict:
+    dtype = "bf16" if dtype == "auto" else dtype
     from graft_core.toolkit.weights import read_header
 
-    path = ctx.resolve_model(model)
+    path = ctx.resolve_model(file)
     try:
         tensors, _ = read_header(path)
         cfg = loader.config_from_shapes({k: tuple(v.shape) for k, v in tensors.items()})
     except (KeyError, ValueError, OSError) as err:
-        raise g.ModelLoadError(f"{model.name or path.name}: not an ACE-Step 1.5 DiT ({err})") from err
+        raise g.ModelLoadError(f"{file.name or path.name}: not an ACE-Step 1.5 DiT ({err})") from err
     v = loader.variant_of(path, variant)
     silence = loader.silence_file(path)
     xl = " XL" if cfg.hidden_size != 2048 else ""
-    desc = d.component(loader.DIT_LOADER, "DiT", ref=model, path=path, identity=d.file_identity(model, path), dtype=dtype, arch=ARCH,
+    desc = d.component(loader.DIT_LOADER, "DiT", ref=file, path=path, identity=d.file_identity(file, path), dtype=dtype, arch=ARCH,
                        nbytes=_nbytes(path), variant=v, family=ARCH, options={"silence": str(silence) if silence else None})
     desc = g.with_residency(desc, residency)
     ctx.log.info("ACE-Step 1.5%s %s: %d layers, width %d%s", xl, v, cfg.num_hidden_layers, cfg.hidden_size,
@@ -66,16 +67,17 @@ def load_ace_step(ctx: g.Context, *, model: g.ModelFileRef, variant: str, dtype:
 
 
 @g.node(
-    id="LoadAceStepVAE", version="1.0", title="Load ACE-Step VAE", category=CAT, keywords=["ace step vae", "oobleck", "music vae"],
+    id="LoadAceStepVAE", version="1.1", title="Load ACE-Step VAE", category=CAT, keywords=["ace step vae", "oobleck", "music vae"],
     description="Load the ACE-Step 1.5 audio VAE (Oobleck, 48 kHz stereo, 64 channels at 25 frames per second; the diffusers and the "
                 "stable-audio-tools layouts). The core Load VAE node loads the same files.",
     inputs=[In("vae", "ModelFile<vae>", label="VAE", widget=g.w.model("vae", ARCH)),
-            In("dtype", "String", default="fp32", choices=["fp32", "bf16", "fp16"], advanced=True,
-               description="fp32 as upstream (the decoder is sensitive to half precision)."), g.residency_input()],
+            In("dtype", "String", default="auto", choices=["auto", "fp32", "bf16", "fp16"], advanced=True,
+               description="auto: fp32, as upstream (the decoder is sensitive to half precision)."), g.residency_input()],
     outputs=[Out("vae", f"Vae<{ARCH}>", label="VAE")],
     device="cpu",
 )
 def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
+    dtype = "fp32" if dtype == "auto" else dtype
     from graft_core.toolkit.weights import read_header, VAE_PREFIXES
 
     path = ctx.resolve_model(vae)
@@ -100,7 +102,7 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
 
 
 @g.node(
-    id="LoadAceStepTextEncoder", version="1.0", title="Load ACE-Step text encoder", category=CAT,
+    id="LoadAceStepTextEncoder", version="1.1", title="Load ACE-Step text encoder", category=CAT,
     keywords=["qwen3 embedding", "ace step text encoder"],
     description="Load the Qwen3-Embedding-0.6B folder ACE-Step 1.5 encodes captions and lyrics with (weights and tokenizer.json).",
     inputs=[In("encoder", "ModelDir<text_encoder>", label="Text encoder", widget=g.w.model("text_encoder", ARCH)), _dtype_input(),
@@ -109,6 +111,7 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
     device="cpu",
 )
 def load_text_encoder(ctx: g.Context, *, encoder: g.ModelDirRef, dtype: str, residency: str = "auto") -> dict:
+    dtype = "bf16" if dtype == "auto" else dtype
     path = Path(ctx.resolve_model(encoder))
     desc = d.component(T.TE_LOADER, "text encoder", ref=encoder, path=path, identity=d.file_identity(encoder, path), dtype=dtype,
                        arch=ARCH, nbytes=_nbytes(path))
@@ -119,7 +122,7 @@ def load_text_encoder(ctx: g.Context, *, encoder: g.ModelDirRef, dtype: str, res
 
 
 @g.node(
-    id="LoadAceStepLM", version="1.0", title="Load ACE-Step 5 Hz LM", category=CAT, keywords=["ace step lm", "acestep-5Hz-lm", "planner"],
+    id="LoadAceStepLM", version="1.1", title="Load ACE-Step language model", category=CAT, keywords=["ace step lm", "acestep-5Hz-lm", "planner"],
     description="Load an ACE-Step 5 Hz language model folder (0.6B, 1.7B or 4B; Qwen3 with the audio-code vocabulary).",
     inputs=[In("lm", "ModelDir<llm>", label="Language model", widget=g.w.model("llm", fam.LM_ARCH)), _dtype_input(),
             g.residency_input()],
@@ -127,6 +130,7 @@ def load_text_encoder(ctx: g.Context, *, encoder: g.ModelDirRef, dtype: str, res
     device="cpu",
 )
 def load_lm(ctx: g.Context, *, lm: g.ModelDirRef, dtype: str, residency: str = "auto") -> dict:
+    dtype = "bf16" if dtype == "auto" else dtype
     path = Path(ctx.resolve_model(lm))
     desc = d.component(T.LM_LOADER, "5 Hz LM", ref=lm, path=path, identity=d.file_identity(lm, path), dtype=dtype, arch=fam.LM_ARCH,
                        nbytes=_nbytes(path))
@@ -154,10 +158,10 @@ def _bpm(v: int) -> int | None:
 
 
 @g.node(
-    id="AceStepPlan", version="1.0", title="ACE-Step plan and audio codes", category=CAT,
+    id="AceStepPlan", version="1.1", title="ACE-Step plan and audio codes", category=CAT,
     keywords=["ace step lm", "thinking", "audio codes", "chain of thought", "metas"],
     description="The 5 Hz language model plans the song (BPM, key, time signature, duration, language and a rewritten caption, "
-                "for what is not set) and writes its 5 Hz audio codes (5 per second). Feed the codes and the plan into ACE-Step Generate.",
+                "for what is not set) and writes its 5 Hz audio codes (5 per second). Feed the codes and the plan into ACE-Step generate.",
     inputs=[
         In("lm", f"Model<{fam.LM_ARCH}>", label="LM"),
         In("caption", "String", default="", widget=g.w.structured_caption()),
@@ -171,7 +175,7 @@ def _bpm(v: int) -> int | None:
         In("cfg", "Float", default=2.0, min=1.0, max=10.0, advanced=True, description="Guidance of the codes phase (1 = off)."),
         In("top_k", "Int", default=0, min=0, max=1000, advanced=True, description="0 = off."),
         In("top_p", "Float", default=0.9, min=0.0, max=1.0, advanced=True, description="1 = off."),
-        In("negative", "String", default="NO USER INPUT", advanced=True, description="The codes phase's unconditional prompt."),
+        In("negative_prompt", "String", default="NO USER INPUT", advanced=True, description="The codes phase's unconditional prompt.", was=["negative"]),
     ],
     outputs=[Out("caption", "String"), Out("lyrics", "String"), Out("bpm", "Int"), Out("keyscale", "String"),
              Out("time_signature", "String"), Out("language", "String"), Out("duration", "Float"), Out("codes", "String"),
@@ -179,7 +183,7 @@ def _bpm(v: int) -> int | None:
     device="gpu", models=["lm"],
 )
 def ace_step_plan(ctx: g.Context, *, lm, caption, lyrics, bpm, keyscale, time_signature, language, duration, write_codes, rewrite_caption,
-                  seed, temperature, cfg, top_k, top_p, negative) -> dict:
+                  seed, temperature, cfg, top_k, top_p, negative_prompt) -> dict:
     user = {"bpm": _bpm(bpm), "keyscale": keyscale.strip() or None,
             "timesignature": None if time_signature in ("auto", "") else time_signature,
             "duration": int(duration) if duration else None, "language": language if language and language != "unknown" else None}
@@ -206,7 +210,7 @@ def ace_step_plan(ctx: g.Context, *, lm, caption, lyrics, bpm, keyscale, time_si
         if write_codes:
             n = int(round(dur * T.CODES_PER_SECOND))
             prompt = T.plan_prompt(caption, lyrics) + cot + "\n\n"
-            neg = T.chat(negative.strip() or "NO USER INPUT") + "<think>\n\n</think>\n\n"
+            neg = T.chat(negative_prompt.strip() or "NO USER INPUT") + "<think>\n\n</think>\n\n"
             toks = T.generate(planner, prompt, max_tokens=n, temperature=temperature, top_k=top_k, top_p=top_p, seed=int(seed) + 1,
                               cfg=float(cfg), negative=neg, codes_only=True, exact=n, check=ctx.check_cancelled,
                               progress=lambda i, t: ctx.progress(i, t, activity="codes"))
@@ -247,7 +251,7 @@ def _silence(model, vae_entry, vae_desc, frames: int) -> torch.Tensor:
 
 
 @g.node(
-    id="AceStepGenerate", version="1.1", title="ACE-Step Generate", category=CAT,
+    id="AceStepGenerate", version="1.1", title="ACE-Step generate", category=CAT,
     keywords=["ace step", "text to music", "song", "cover", "repaint", "remix", "lego", "extract", "stems", "complete", "music generation"],
     description="Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the LM's audio codes when wired); cover "
                 "re-sings the source's structure (strength: how long the source steers); repaint regenerates start..end of the source; "

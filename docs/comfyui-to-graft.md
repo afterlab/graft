@@ -25,34 +25,49 @@ the architecture.
 
 | ComfyUI | Graft | Notes |
 |---|---|---|
-| CheckpointLoaderSimple | Load Checkpoint | SDXL and SD 1.5 single files |
-| UNETLoader | Load Diffusion Model | FLUX.1 dev and schnell, bf16, fp8 or GGUF |
-| DualCLIPLoader | Load FLUX Text Encoders | CLIP-L and T5-XXL |
+| CheckpointLoaderSimple | Load checkpoint (SD 1.x, SDXL) | SDXL and SD 1.5 single files |
+| UNETLoader, Load Diffusion Model | Load FLUX.1 model, Load FLUX.2 model, Load Z-Image model, Load Qwen-Image model, Load Wan model, ... | one node per family: see [One loader per family](#one-loader-per-family) |
+| DualCLIPLoader | Load FLUX.1 text encoders | CLIP-L and T5-XXL |
+| CLIPLoader | Load text encoder (Qwen3, Qwen-VL), Load Wan text encoder, ... | the family comes from the file, or from the model it meets when one encoder serves two |
 | VAELoader | Load VAE | |
 | LoraLoader | Load LoRA | patches the model and the text encoders in one node |
-| CLIPSetLastLayer | Set CLIP Last Layer | |
-| CLIPTextEncode | Text Encode (SDXL) | `(word:1.2)`, `[word]`, `BREAK` and 75-token chunks are handled by the node |
-| CLIPTextEncodeFlux | Text Encode (FLUX) | |
-| FluxGuidance | FLUX Guidance | |
-| ConditioningCombine, ConditioningConcat | Combine Conditioning, Concat Conditioning | |
+| CLIPSetLastLayer | Set CLIP last layer | |
+| CLIPTextEncode | Text encode (SDXL) | `(word:1.2)`, `[word]`, `BREAK` and 75-token chunks are handled by the node |
+| CLIPTextEncodeFlux | Text encode (FLUX.1) | |
+| FluxGuidance | FLUX.1 guidance | |
+| ConditioningCombine, ConditioningConcat | Combine conditioning, Concat conditioning | |
 | ControlNetApplyAdvanced | Apply ControlNet | |
-| EmptyLatentImage | Empty Latent | |
+| EmptyLatentImage | Empty latent | |
 | KSampler | Sampler | seed, steps, cfg, sampler, scheduler and denoise are inputs of the node |
-| KSamplerAdvanced | Sampler (Advanced) | start step, end step, leftover noise |
-| VAEDecode, VAEEncode | VAE Decode, VAE Encode | |
-| SetLatentNoiseMask | Set Latent Noise Mask | |
-| LatentUpscale | Upscale Latent | |
-| LoadImage | Load Image | |
-| SaveImage | Save Image | `filename_prefix` and `format` are inputs |
-| PreviewImage | Preview Image | |
-| ImageScale | Scale Image | |
-| ImageCrop | Crop Image | |
-| ImageBatch | Image Batch | |
-| ImageCompositeMasked | Paste Image | |
-| GrowMask, FeatherMask | Grow Mask, Feather Mask | |
-| UpscaleModelLoader, ImageUpscaleWithModel | Load Upscale Model, Upscale with Model | tiled, blended across the overlap |
-| Ultimate SD Upscale | Tiled Upscale | |
-| FaceDetailer (Impact pack) | Face Detailer | a subgraph node of the `graft.detect` pack |
+| KSamplerAdvanced | Sampler (advanced) | start step, end step, leftover noise |
+| VAEDecode, VAEEncode | VAE decode, VAE encode | |
+| SetLatentNoiseMask | Set latent noise mask | |
+| LatentUpscale | Upscale latent | |
+| LoadImage | Load image | |
+| SaveImage | Save image | `filename_prefix` and `format` are inputs |
+| PreviewImage | Preview image | |
+| ImageScale | Scale image | |
+| ImageCrop | Crop image | |
+| ImageBatch | Image batch | |
+| ImageCompositeMasked | Paste image | |
+| GrowMask, FeatherMask | Grow mask, Feather mask | |
+| UpscaleModelLoader, ImageUpscaleWithModel | Load upscale model, Upscale with model | tiled, blended across the overlap |
+| Ultimate SD Upscale | Tiled upscale | |
+| FaceDetailer (Impact pack) | Face detailer | a subgraph node of the `graft.detect` pack |
+
+## One loader per family
+
+ComfyUI loads every diffusion model with one node. Graft has one per family ("Load FLUX.1 model", "Load Wan model"), because each
+has settings of its own, and because the wires then know the family: a FLUX.1 prompt does not fit a Wan sampler, and you see it before
+you run. You do not have to know which one you need:
+
+- Search for "load diffusion model", "unet" or "load model" in Add Node: every loader is there.
+- Drag a file from the Models panel onto the canvas: Graft adds the loader of its family.
+- Pick a file of another family and the node says which one loads it. Its card, and its right-click menu, offer **Replace with Load Wan
+  model** (or whichever fits): the file, the wires and every value both nodes have stay.
+- Import a ComfyUI workflow: each UNETLoader becomes the loader of its file's family. For a file that is not on your PC Graft goes by its
+  name, then by the rest of the workflow, and the import report says so.
+
 ## What works differently
 
 - **Widgets are inputs.** A value you type on a node (steps, cfg, a prompt) is a constant on an input port. Wire

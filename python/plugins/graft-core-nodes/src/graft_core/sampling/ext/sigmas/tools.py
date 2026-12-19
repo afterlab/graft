@@ -1,9 +1,9 @@
-"""Sigma-list tools and the Detail Daemon schedule curve.
+"""Sigma-list tools and the Detail daemon schedule curve.
 
 Sigma lists are 1-D float tensors. Flow families use t in [0, 1], discrete families sigmas; both must fall monotonically
 and end at 0, except a list that was split (the head of a split ends at its split point, the tail starts there).
 
-The Detail Daemon curve follows the published description of the technique: a bump over the sampling progress
+The Detail daemon curve follows the published description of the technique: a bump over the sampling progress
 [start, end] that rises from `start_offset` to `detail_amount` at `start + bias * (end - start)` and falls to
 `end_offset`, optionally eased with a cosine (`smooth`) and shaped by `exponent`; `fade` scales it down. The network is told
 sigma * (1 - adjustment): a positive amount makes it believe there is less noise, so it adds detail instead of removing it.

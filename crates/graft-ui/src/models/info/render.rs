@@ -8,7 +8,6 @@ use graft_tokens as tk;
 
 use super::panel::InfoPane;
 use crate::icons::Icon;
-use crate::models::LoaderRequest;
 use crate::models::view::{Row, format_name};
 use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, key_value, message, section_title, size_label, text_button};
@@ -48,7 +47,9 @@ impl InfoPane {
 
     /// What you do with the model: add its loader, copy its hash, find the file.
     fn actions(&self, row: &Row, cx: &mut Context<Self>) -> Div {
-        let request = LoaderRequest::for_entry(&row.entry).map(std::sync::Arc::new);
+        let list = self.list.upgrade();
+        let request = list.and_then(|l| l.read(cx).loader_request(&row.entry, cx));
+        let request = request.map(std::sync::Arc::new);
         let add = text_button("model-add", "Add Loader", true, request.is_some()).on_click(
             cx.listener(move |this, _, _, cx| {
                 if let Some(request) = request.clone() {

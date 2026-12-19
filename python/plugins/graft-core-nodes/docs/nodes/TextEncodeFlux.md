@@ -1,4 +1,4 @@
-# Text encode (FLUX)
+# Text encode (FLUX.1)
 
 Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens (512 for dev, 256 for schnell; auto picks it from the sampler's model). guidance is the distilled guidance value for dev and is ignored by schnell.
 

@@ -1,4 +1,4 @@
-# Detect
+# Detect objects (YOLO)
 
 Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the score threshold as detections and the union of their masks (filled boxes for a box detector). `labels` keeps only the listed classes (comma separated names). A .pt file may hold weights and ultralytics network layers; one that holds anything else is refused.
 

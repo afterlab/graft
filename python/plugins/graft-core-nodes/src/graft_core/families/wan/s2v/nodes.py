@@ -30,16 +30,20 @@ FIRST_DROP = 3  # the first clip drops 3 frames after decoding behind the refere
 
 
 @g.node(
-    id="LoadWanS2V",
-    version="1.0",
+    id="LoadWanS2VModel",
+    was=["LoadWanS2V"],
+    version="1.1",
     title="Load Wan S2V model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "wan", "wan 2.2", "s2v", "speech to video", "sound to video", "talking head", "lip sync", "audio driven"],
+    keywords=[
+        "UNETLoader", "wan", "wan 2.2", "s2v", "speech to video", "sound to video", "talking head", "lip sync", "audio driven",
+        "load diffusion model", "diffusion model loader", "load unet", "unet",
+    ],
     description="Load the Wan 2.2 S2V 14B speech-to-video DiT from a single file (bf16, fp16, scaled fp8, the other quantised "
                 "formats and GGUF stay as stored). Its defaults: shift 3, 40 steps, CFG 4.5, 16 fps.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "wan21.s2v")),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
            description="Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,

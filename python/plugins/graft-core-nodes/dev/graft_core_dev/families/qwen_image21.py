@@ -117,7 +117,7 @@ def _file(path: Path, kind: str, arch: str = NAME) -> dict:
 
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def load(role: str = "model", variant: str = "turbo", kv: bool = True, te: str = "text") -> list[dict]:
-        return [{"id": "load", "node": "LoadQwenImage21", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
+        return [{"id": "load", "node": "LoadQwenImage21Model", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
                                                                      "weight_dtype": "auto", "kv_cache": kv, "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files[te], "text_encoder", "-"), "family": NAME,
                                                                    "weight_dtype": "auto", "device": "cpu",

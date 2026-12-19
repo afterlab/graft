@@ -59,7 +59,7 @@ pub fn run(cmd: VarsCmd) -> CliResult {
                 println!("{name} saved");
             }
         }
-        VarsCmd::Delete { name } => {
+        VarsCmd::Remove { name } => {
             if !vars.delete(&name).map_err(err)? {
                 return Err(CliError::new(
                     exit::INVALID,

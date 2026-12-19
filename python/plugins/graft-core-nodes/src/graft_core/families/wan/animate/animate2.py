@@ -205,7 +205,7 @@ class WanAnimate2Model(WanModel):
             entries = getattr(pctx, "entries", None) or []
             infos = [(e.extras or {}).get(KEY) for e in entries]
             if not entries or any(i is None for i in infos):
-                raise ValueError("Wan Animate-2 needs its driving-video inputs on both prompts (Wan animate-2 to video)")
+                raise ValueError("Wan Animate-2 needs its driving-video inputs on both prompts (Wan Animate-2 to video)")
             animate2 = infos
         per = x.shape[0] // len(animate2)
         tt = torch.as_tensor(t, device=x.device).float().reshape(-1)

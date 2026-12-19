@@ -48,6 +48,8 @@ class In:
     arch_defaults: dict[str, Any] | None = None
     was: list[str] | None = None  # names this input had before: saved values and links under one come here
     choices_were: dict[str, str] | None = None  # {what a choice was called before: the choice it is now}
+    # The app adds the families of installed plugins to the choices: "latent" (an image or a video latent), "text_encoder", "vae" (arch_spec)
+    arch_choices: str | None = None
 
     def spec(self) -> dict[str, Any]:
         constraints = _drop_empty(
@@ -57,6 +59,7 @@ class In:
                 "step": self.step,
                 "choices": self.choices or [],
                 "choice_aliases": self.choices_were or {},
+                "arch_choices": self.arch_choices,
                 "regex": self.regex,
                 "multiline": self.multiline,
                 "extensions": self.extensions or [],
@@ -416,7 +419,8 @@ def _record(table: str, value: Any) -> Any:
     return value
 
 
-def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None) -> dict[str, Any]:
+def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None,
+              text_encoder: str | None = None, vae: bool = False) -> dict[str, Any]:
     """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale`,
     `size_step` (the sides are a multiple of it, when that is more than `downscale`), `max_pixels` (the largest size it is made for) and,
     for video and audio latents, `kind` (image | video | audio | av), `temporal`, `frames_rule`, `audio_rate`,
@@ -426,6 +430,10 @@ def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[st
         spec["parent"] = parent
     if latent:
         spec["latent"] = dict(latent)
+    if text_encoder:
+        spec["text_encoder"] = text_encoder
+    if vae:
+        spec["vae"] = True
     return _record("archs", spec)
 
 

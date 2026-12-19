@@ -14,7 +14,7 @@ Apache-2.0). Example: `python/plugins/graft-music/examples/ace-step-text2music-r
 | XL turbo / base / sft (4B: 2560-wide decoder over a 2048-wide encoder) | `diffusion_model` / `ace_step` | Load ACE-Step 1.5 |
 | `vae/diffusion_pytorch_model.safetensors`, `ace_1.5_vae.safetensors` | `vae` / `ace_step` | Load ACE-Step VAE or Load VAE |
 | `Qwen3-Embedding-0.6B` folder (weights and `tokenizer.json`) | `text_encoder` / `ace_step` | Load ACE-Step text encoder |
-| `acestep-5Hz-lm-0.6B` / `1.7B` / `4B` folders | `llm` / `ace_step_lm` | Load ACE-Step 5 Hz LM |
+| `acestep-5Hz-lm-0.6B` / `1.7B` / `4B` folders | `llm` / `ace_step_lm` | Load ACE-Step language model |
 
 - The variant (turbo, base, sft) comes from the `config.json` beside the DiT file, else its name, else turbo; the
   variant input overrides it. A `silence_latent.pt` beside the file is used (it is in the turbo folder); without it
@@ -23,7 +23,7 @@ Apache-2.0). Example: `python/plugins/graft-music/examples/ace-step-text2music-r
 
 ## Nodes
 
-- **ACE-Step Generate**: tasks text2music, cover, repaint, lego, extract and complete (the last three are trained into
+- **ACE-Step generate**: tasks text2music, cover, repaint, lego, extract and complete (the last three are trained into
   base and sft). Caption, lyrics, BPM (30 to 300), key, time signature, language and duration (10 to 600 s) build the
   upstream prompts; a source audio drives cover, repaint and the track tasks; a reference audio sets the timbre (30 s
   taken from its front, middle and back); 5 Hz audio codes make text2music a cover of them.
@@ -37,7 +37,7 @@ Apache-2.0). Example: `python/plugins/graft-music/examples/ace-step-text2music-r
 - **ACE-Step plan and audio codes**: the LM writes the plan (BPM, key, time signature, duration, language, caption) for
   what is not set, then 5 codes per second with CFG 2, temperature 0.85 and top-p 0.9.
 - **ACE-Step audio to codes**: a clip's codes through the DiT's FSQ tokenizer.
-- **Music caption** and **Format lyrics** (any music model): the structured caption form to the model's caption and
+- **Build music caption** and **Format lyrics** (any music model): the structured caption form to the model's caption and
   metas, and section-tagged lyrics in the model's layout.
 - **Detect BPM**, **Time stretch** (WSOLA, pitch kept) and **Join on beats** (cut at a bar or beat, crossfade in beats).
 

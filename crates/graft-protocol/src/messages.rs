@@ -446,7 +446,7 @@ pub enum FreeMode {
 /// A model's residency, chosen on its loader (`residency` input). `auto`: the manager places and evicts
 /// it as it sees fit. `keep_loaded`: stays loaded across runs (never dropped from the worker, skipped by
 /// Free VRAM, moved off the accelerator only when a call cannot fit otherwise, and the worker skips its
-/// idle shutdown); only an explicit unload (Unload Model, Unload All Models) drops it. `unload_after_use`:
+/// idle shutdown); only an explicit unload (Unload model, Unload All Models) drops it. `unload_after_use`:
 /// dropped from the worker when the node that used it ends.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,

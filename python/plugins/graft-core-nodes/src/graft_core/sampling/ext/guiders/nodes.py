@@ -155,7 +155,7 @@ def slg(ctx: g.Context, *, model, layers, scale, start_percent, end_percent) -> 
 
 
 @g.node(
-    id="SelfAttentionGuidance", version="1.0", title="SAG (self-attention guidance)", category=CATEGORY,
+    id="SelfAttentionGuidance", version="1.0", title="SAG (self-attention guidance, SD 1.x and SDXL)", category=CATEGORY,
     keywords=["SAG", "SelfAttentionGuidance", "self attention guidance", "blur guidance"],
     description="UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the "
                 "result away from that blurred prediction.",
@@ -171,7 +171,7 @@ def sag(ctx: g.Context, *, model, scale, blur_sigma) -> dict:
 
 
 @g.node(
-    id="FreeU", version="1.0", title="FreeU", category=CATEGORY,
+    id="FreeU", version="1.0", title="FreeU (SD 1.x, SDXL)", category=CATEGORY,
     keywords=["FreeU", "FreeU_V2", "free lunch"],
     description="UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip "
                 "features (s1, s2). SDXL 1.3 / 1.4 / 0.9 / 0.2; SD 1.5 1.5 / 1.6 / 0.9 / 0.2.",
@@ -239,11 +239,11 @@ def perp_neg(ctx: g.Context, *, positive, empty, neg_scale) -> dict:
 
 
 PREDICTIONS = ["auto", "eps", "v", "v_ztsnr", "flow"]
-SHIFT_MODES = ["auto", "none", "fixed", "dynamic", "shift"]
+SHIFT_MODES = ["auto", "none", "fixed", "dynamic", "sigma_shift"]
 
 
 @g.node(
-    id="ModelSamplingOverride", version="1.0", title="Model sampling override", category="sampling/schedulers",
+    id="ModelSamplingOverride", version="1.1", title="Model sampling override", category="sampling/schedulers",
     keywords=["ModelSamplingDiscrete", "ModelSamplingSD3", "ModelSamplingAuraFlow", "ModelSamplingFlux", "v prediction",
               "zsnr", "ztsnr", "shift"],
     description="Override how a model is sampled: its prediction (eps, v, v with zero terminal SNR, flow) and, for flow "
@@ -252,9 +252,9 @@ SHIFT_MODES = ["auto", "none", "fixed", "dynamic", "shift"]
     type_params={"A": g.arch()},
     inputs=[In("model", "Model<A>"),
             In("prediction", "String", default="auto", choices=PREDICTIONS),
-            In("shift_mode", "String", default="auto", choices=SHIFT_MODES),
+            In("shift_mode", "String", default="auto", choices=SHIFT_MODES, choices_were={"shift": "sigma_shift"}),
             In("shift", "Float", default=3.0, min=-4.0, max=100.0, step=0.01,
-               description="mu when the mode is fixed; the sigma shift s when it is shift."),
+               description="mu when the mode is fixed; the sigma shift s when it is sigma_shift."),
             In("base_shift", "Float", default=BASE_SHIFT, min=-4.0, max=8.0, step=0.01, advanced=True),
             In("max_shift", "Float", default=MAX_SHIFT, min=-4.0, max=8.0, step=0.01, advanced=True)],
     outputs=[Out("model", "Model<A>")],

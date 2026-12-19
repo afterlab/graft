@@ -15,7 +15,7 @@ from graft_control.preprocess import common as c
 @g.node(
     id="FaceSimilarity",
     version="1.1",
-    title="Face Similarity",
+    title="Face similarity",
     category="conditioning/identity",
     keywords=["face similarity", "identity score", "ArcFace", "face distance", "insightface"],
     description="How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are "

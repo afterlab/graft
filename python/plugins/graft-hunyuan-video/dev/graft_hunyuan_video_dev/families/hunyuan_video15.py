@@ -208,7 +208,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         {"id": "load2", "node": "LoadHunyuanVideo15Model", "inputs": {"file": _file(files["meanflow"], "diffusion_model"), "variant": "auto",
                                                                       "weight_dtype": "auto", "memory_mode": "auto"}},
         {"id": "i2v", "node": "HunyuanVideo15ImageToVideo", "inputs": {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"},
-                                                                       "vae": {"$from": "vae.vae"}, "image_encoder": _file(files["siglip"], "clip_vision", "-"),
+                                                                       "vae": {"$from": "vae.vae"}, "clip_vision": _file(files["siglip"], "clip_vision", "-"),
                                                                        "start_image": {"$from": "frames.images"}, "width": SIZE, "height": SIZE,
                                                                        "frames": LENGTH, "batch": 1}},
         sample("load2.model", cfg=1.0, latent="i2v.latent", pos="i2v.positive", neg="i2v.negative", sid="sample2", steps=3),
@@ -216,7 +216,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     ]
     def upsample(role: str) -> dict:
         return {"id": "up", "node": "HunyuanVideo15LatentUpsample", "inputs": {"latent": {"$from": "sample.latent"},
-                                                                             "upsampler": _file(files[role], "latent_upscaler"),
+                                                                             "upscaler": _file(files[role], "latent_upscaler"),
                                                                              "width": SR, "height": SR}}
 
     super_res = [

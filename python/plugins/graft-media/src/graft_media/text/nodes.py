@@ -193,7 +193,7 @@ def add_lower_third(ctx: g.Context, *, video, name, role, start, duration, slide
     id="BurnSubtitles",
     version="1.0",
     title="Burn subtitles",
-    category=CATEGORY,
+    category="video/subtitles",
     keywords=["subtitles", "captions", "burn in", "hardcode subtitles", "srt", "vtt", "open captions"],
     description="Draw subtitles into the frames. Give an SRT or WebVTT file, or paste SRT / WebVTT text or a JSON list of "
                 "{start, end, text} cues (seconds); offset shifts every cue (seconds, negative = earlier). Cues are drawn at the anchor "

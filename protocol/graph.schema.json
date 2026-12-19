@@ -128,6 +128,13 @@
     "Constraints": {
       "type": "object",
       "properties": {
+        "arch_choices": {
+          "description": "The choices are model families: the registry adds those of the installed plugins to them, with an image or a video\nlatent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "choice_aliases": {
           "description": "What a choice was called before → the choice it is now.",
           "type": "object",

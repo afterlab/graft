@@ -41,7 +41,7 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
 @g.node(
     id="Detect",
     version="1.1",
-    title="Detect",
+    title="Detect objects (YOLO)",
     category="detail/detect",
     keywords=["UltralyticsDetectorProvider", "BboxDetectorSEGS", "bbox detector", "yolo", "object detection", "face detect", "detector"],
     description="Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the "

@@ -76,7 +76,7 @@
     },
     "n_vae3": {
       "type": "graft.flux2@1.0/Flux3VAE",
-      "title": "FLUX 3 VAE",
+      "title": "FLUX.2 VAE for FLUX 3",
       "inputs": {
         "vae": {
           "from": "n_vae:vae"
