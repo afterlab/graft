@@ -76,6 +76,7 @@
   },
   "run": {
     "doc": {"type": "string"},
+    "path": {"type": "string"},
     "graph": {"type": "object"},
     "inputs": {"type": "object"},
     "targets": {"type": "list<string> | \"interface\" | \"all_outputs\""},
@@ -110,6 +111,7 @@
   },
   "validate_graph": {
     "doc": {"type": "string"},
+    "path": {"type": "string"},
     "graph": {"type": "object"}
   }
 }

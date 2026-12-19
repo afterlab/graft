@@ -28,7 +28,8 @@
       "A": {
         "bind": {"from_model_file": "control_net"}
       }
-    }
+    },
+    "comfy": {"class_type": "ControlNetApplyAdvanced", "outputs": ["positive", "negative"], "widgets": ["strength", "start_percent", "end_percent"]}
   },
   "ApplyIPAdapter@1": {
     "version": "1.0",
@@ -130,6 +131,12 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<flux1>"}
+    },
+    "comfy": {
+      "class_type": "StyleModelApply",
+      "inputs": {"clip_vision_output": "clip_vision_output", "conditioning": "conditioning", "style_model": "style_model"},
+      "outputs": ["conditioning"],
+      "widgets": ["strength", "strength_type"]
     }
   },
   "Canny@1": {
@@ -154,6 +161,12 @@
     },
     "outputs": {
       "clip_vision_output": {"type": "Opaque<graft.control.clip_vision_output>"}
+    },
+    "comfy": {
+      "class_type": "CLIPVisionEncode",
+      "inputs": {"clip_vision": "clip_vision", "image": "image"},
+      "outputs": ["clip_vision_output"],
+      "widgets": ["crop"]
     }
   },
   "DepthMap@1": {
@@ -239,6 +252,12 @@
     },
     "outputs": {
       "clip_vision": {"type": "Opaque<graft.control.clip_vision>"}
+    },
+    "comfy": {
+      "class_type": "CLIPVisionLoader",
+      "inputs": {"clip_name": "file"},
+      "outputs": ["clip_vision"],
+      "widgets": ["file"]
     }
   },
   "LoadStyleModel@1": {
@@ -249,6 +268,12 @@
     },
     "outputs": {
       "style_model": {"type": "Opaque<graft.control.style_model>"}
+    },
+    "comfy": {
+      "class_type": "StyleModelLoader",
+      "inputs": {"style_model_name": "file"},
+      "outputs": ["style_model"],
+      "widgets": ["file"]
     }
   },
   "MLSD@1": {

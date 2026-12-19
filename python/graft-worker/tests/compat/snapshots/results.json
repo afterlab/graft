@@ -1,0 +1,2705 @@
+{
+  "exit_codes": {"cancelled": 3, "failed": 1, "invalid": 2, "ok": 0, "usage": 4},
+  "commands": {
+    "of": {
+      "graft run --json": "EngineEvent",
+      "graft validate --json": "list<Diagnostic>",
+      "graft nodes list --json": "list<NodeSummary>",
+      "graft nodes describe": "NodeSpec",
+      "graft models list --json": "list<ModelEntry>",
+      "graft models declared --json": "list<DeclaredModelInfo>",
+      "graft models download --json": "DownloadProgress",
+      "graft vars list --json": "list<VariableInfo>",
+      "graft env status --json": "EnvStatus",
+      "graft env plan --json": "EnvPlan",
+      "graft plugin list --json": "list<PluginInfo>",
+      "graft plugin versions --json": "PluginVersions",
+      "graft plugin reload --json": "ReloadReport"
+    },
+    "types": {
+      "ApprovalDecision": {
+        "variants": {
+          "approved": {
+            "remember": {"type": "boolean", "required": true}
+          },
+          "denied": {
+            "reason": {"type": "string | null", "required": true}
+          }
+        }
+      },
+      "ApprovalKind": {
+        "variants": {
+          "download": {
+            "url_or_repo": {"type": "string", "required": true},
+            "bytes": {"type": "integer | null", "required": true, "min": 0},
+            "license": {"type": "string | null"},
+            "link": {"type": "string | null"},
+            "gated": {"type": "boolean"}
+          },
+          "install_plugin": {
+            "name": {"type": "string", "required": true}
+          },
+          "sync_environment": {
+            "env": {"type": "string", "required": true}
+          },
+          "side_effect": {
+            "node": {"type": "string", "required": true},
+            "effect": {"type": "string", "required": true}
+          }
+        }
+      },
+      "ApprovalRequest": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "kind": {"type": "ApprovalKind", "required": true},
+          "summary": {"type": "string", "required": true},
+          "details": {"type": "any", "required": true},
+          "origin": {"type": "Origin", "required": true}
+        }
+      },
+      "ArchFrom": {
+        "fields": {
+          "input": {"type": "string", "required": true},
+          "archs": {"type": "map<string>", "required": true}
+        }
+      },
+      "Bank": {
+        "variants": {
+          "entries": {
+            "entries": {"type": "list<string>", "required": true}
+          },
+          "name": {
+            "sha256": {"type": "string | null"},
+            "name": {"type": "string", "required": true},
+            "sources": {"type": "list<ModelSource>"}
+          }
+        }
+      },
+      "BindRule": {
+        "variants": {
+          "from_input": {
+            "from_input": {"type": "string", "required": true}
+          },
+          "from_model_file": {
+            "from_model_file": {"type": "string", "required": true}
+          },
+          "from_input_or_model_file": {
+            "from_input_or_model_file": {"type": "{input: string, file: string}", "required": true}
+          }
+        }
+      },
+      "CachePolicy": {"values": ["memory", "disk", "none", "passthrough"]},
+      "ChangeKind": {"values": ["added", "updated", "removed", "unchanged"]},
+      "CoalesceKey": {"type": "string"},
+      "ComfyAlias": {
+        "fields": {
+          "class_type": {"type": "string", "required": true},
+          "inputs": {"type": "map<string>", "required": true, "default": {}},
+          "outputs": {"type": "list<string>", "required": true, "default": []},
+          "widgets": {"type": "list<string>", "required": true, "default": []}
+        }
+      },
+      "CompareMedia": {"values": ["image", "video", "audio"]},
+      "Constraints": {
+        "fields": {
+          "min": {"type": "number | null"},
+          "max": {"type": "number | null"},
+          "step": {"type": "number | null"},
+          "choices": {"type": "list<string>"},
+          "choice_aliases": {"type": "map<string>"},
+          "regex": {"type": "string | null"},
+          "multiline": {"type": "boolean"},
+          "extensions": {"type": "list<string>"}
+        }
+      },
+      "CurveChannels": {"values": ["master", "rgb"]},
+      "DeclaredFile": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "sha256": {"type": "string", "required": true},
+          "url": {"type": "string | null"}
+        }
+      },
+      "DeclaredModel": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "description": {"type": "string"},
+          "kind": {"type": "string", "required": true},
+          "arch": {"type": "string | null"},
+          "folder": {"type": "boolean"},
+          "required": {"type": "boolean"},
+          "source": {"type": "ModelDownloadSource", "required": true},
+          "files": {"type": "list<DeclaredFile>", "required": true},
+          "license": {"type": "LicenseInfo | null"},
+          "gated": {"type": "boolean"}
+        }
+      },
+      "DeclaredModelInfo": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "DeclaredModel", "required": true},
+          "name": {"type": "string", "required": true},
+          "digest": {"type": "string", "required": true},
+          "installed": {"type": "string | null", "required": true},
+          "downloading": {"type": "boolean", "required": true, "default": false},
+          "plan": {"type": "DownloadPlan", "required": true}
+        }
+      },
+      "DeclaredModelRef": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "string", "required": true},
+          "title": {"type": "string"}
+        }
+      },
+      "Detected": {
+        "fields": {
+          "kind": {"type": "string", "required": true},
+          "arch": {"type": "string | null", "required": true},
+          "subtype": {"type": "string | null"},
+          "prediction": {"type": "string | null", "required": true},
+          "dtype": {"type": "string | null", "required": true},
+          "capabilities": {"type": "list<string>", "required": true, "default": []},
+          "adapter": {"type": "string | null", "required": true},
+          "unsupported": {"type": "string | null", "required": true},
+          "rule": {"type": "string", "required": true},
+          "plugin": {"type": "string | null"},
+          "also": {"type": "list<Detected>"}
+        }
+      },
+      "Device": {"values": ["gpu", "cpu", "any"]},
+      "Diagnostic": {
+        "fields": {
+          "severity": {"type": "Severity", "required": true},
+          "code": {"type": "string", "required": true},
+          "message": {"type": "string", "required": true},
+          "scope": {"type": "string", "required": true},
+          "node": {"type": "string | null", "required": true},
+          "port": {"type": "string | null", "required": true},
+          "port_label": {"type": "string | null"},
+          "hint": {"type": "string | null", "required": true},
+          "fix": {"type": "Transaction | null", "required": true},
+          "download": {"type": "DeclaredModelRef | null"}
+        }
+      },
+      "DownloadPlan": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "kind": {"type": "string", "required": true},
+          "folder": {"type": "boolean", "required": true},
+          "dest": {"type": "string", "required": true},
+          "name": {"type": "string", "required": true},
+          "source": {"type": "string", "required": true},
+          "page": {"type": "string | null", "required": true},
+          "license": {"type": "LicenseInfo | null", "required": true},
+          "gated": {"type": "boolean", "required": true},
+          "files": {"type": "list<FilePlan>", "required": true},
+          "total_bytes": {"type": "integer", "required": true, "min": 0},
+          "download_bytes": {"type": "integer", "required": true, "min": 0},
+          "free_bytes": {"type": "integer | null", "required": true, "min": 0},
+          "installed": {"type": "boolean", "required": true}
+        }
+      },
+      "DownloadProgress": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "state": {"type": "DownloadState", "required": true},
+          "file": {"type": "string | null"},
+          "file_index": {"type": "integer", "required": true, "min": 0},
+          "files": {"type": "integer", "required": true, "min": 0},
+          "done_bytes": {"type": "integer", "required": true, "min": 0},
+          "total_bytes": {"type": "integer", "required": true, "min": 0},
+          "bytes_per_sec": {"type": "integer", "required": true, "min": 0},
+          "message": {"type": "string | null"}
+        }
+      },
+      "DownloadState": {"values": ["checking", "downloading", "verifying", "installing", "done", "failed", "cancelled"]},
+      "EditOp": {
+        "variants": {
+          "add_node": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "type": {"type": "string", "required": true},
+            "inputs": {"type": "map<Input>", "required": true, "default": {}},
+            "pos": {"type": "[number, number] | null", "required": true},
+            "title": {"type": "string | null", "required": true},
+            "props": {"type": "object", "required": true, "default": {}}
+          },
+          "remove_nodes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "reconnect": {"type": "boolean", "required": true, "default": false}
+          },
+          "connect": {
+            "scope": {"type": "string", "required": true},
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "disconnect": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "set_input": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true},
+            "value": {"type": "any", "required": true}
+          },
+          "reset_input": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "insert_on_link": {
+            "scope": {"type": "string", "required": true},
+            "link": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "type": {"type": "string", "required": true},
+            "pos": {"type": "[number, number]", "required": true}
+          },
+          "set_node_mode": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "mode": {"type": "NodeMode", "required": true}
+          },
+          "set_node_title": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "title": {"type": "string | null", "required": true}
+          },
+          "set_node_props": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "props": {"type": "object", "required": true}
+          },
+          "change_node_version": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "add_variadic_port": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "port": {"type": "string", "required": true}
+          },
+          "remove_variadic_port": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "move_nodes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "delta": {"type": "[number, number]", "required": true}
+          },
+          "set_node_color": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "color": {"type": "string | null", "required": true}
+          },
+          "set_node_locked": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "locked": {"type": "boolean", "required": true}
+          },
+          "dissolve_nodes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true}
+          },
+          "set_node_layout": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "layout": {"type": "NodeLayout | null", "required": true}
+          },
+          "add_reroute": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "pos": {"type": "[number, number]", "required": true}
+          },
+          "move_reroutes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "delta": {"type": "[number, number]", "required": true}
+          },
+          "remove_reroutes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true}
+          },
+          "set_route": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true},
+            "via": {"type": "list<string>", "required": true}
+          },
+          "add_frame": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "frame": {"type": "Frame", "required": true}
+          },
+          "update_frame": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "frame": {"type": "Frame", "required": true}
+          },
+          "remove_frames": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true}
+          },
+          "add_note": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "note": {"type": "Note", "required": true}
+          },
+          "update_note": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "note": {"type": "Note", "required": true}
+          },
+          "remove_notes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true}
+          },
+          "collapse_to_subgraph": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "subgraph": {"type": "string | null", "required": true},
+            "call": {"type": "string | null", "required": true},
+            "title": {"type": "string", "required": true}
+          },
+          "expand_subgraph_call": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "ids": {"type": "map<string>", "required": true, "default": {}}
+          },
+          "set_subgraph_interface": {
+            "id": {"type": "string", "required": true},
+            "inputs": {"type": "list<InterfacePort>", "required": true},
+            "outputs": {"type": "list<SubgraphOutput>", "required": true},
+            "renamed_inputs": {"type": "map<string>"},
+            "renamed_outputs": {"type": "map<string>"}
+          },
+          "remove_subgraph": {
+            "id": {"type": "string", "required": true}
+          },
+          "expose_input": {
+            "input": {"type": "InterfaceInput", "required": true}
+          },
+          "unexpose_input": {
+            "name": {"type": "string", "required": true}
+          },
+          "expose_output": {
+            "output": {"type": "InterfaceOutput", "required": true}
+          },
+          "unexpose_output": {
+            "name": {"type": "string", "required": true}
+          },
+          "set_meta": {
+            "meta": {"type": "GraphMeta", "required": true}
+          },
+          "set_viewport": {
+            "scope": {"type": "string", "required": true},
+            "viewport": {"type": "Viewport", "required": true}
+          },
+          "set_run_count": {
+            "count": {"type": "integer", "required": true, "min": 0}
+          },
+          "paste": {
+            "scope": {"type": "string", "required": true},
+            "fragment": {"type": "Fragment", "required": true},
+            "at": {"type": "[number, number] | null", "required": true}
+          },
+          "set_requires": {
+            "plugins": {"type": "map<PluginRequirement>", "required": true}
+          },
+          "set_bank": {
+            "name": {"type": "string", "required": true},
+            "bank": {"type": "Bank | null", "required": true}
+          },
+          "restore": {
+            "scopes": {"type": "list<ScopeSnapshot>", "required": true},
+            "interface": {"type": "Interface | null", "required": true}
+          }
+        }
+      },
+      "EffectSpec": {
+        "fields": {
+          "kind": {"type": "string", "required": true},
+          "requires_approval": {"type": "boolean", "required": true}
+        }
+      },
+      "EngineEvent": {
+        "variants": {
+          "run": {
+            "run": {"type": "RunEvent", "required": true}
+          },
+          "memory": {
+            "state": {"type": "MemoryState", "required": true}
+          },
+          "approval_requested": {
+            "req": {"type": "ApprovalRequest", "required": true}
+          },
+          "approval_resolved": {
+            "id": {"type": "string", "required": true},
+            "decision": {"type": "ApprovalDecision", "required": true}
+          }
+        }
+      },
+      "EnvEntry": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "state": {"type": "string", "required": true},
+          "error": {"type": "string | null", "required": true},
+          "python": {"type": "string", "required": true},
+          "python_version": {"type": "string", "required": true},
+          "group": {"type": "string", "required": true},
+          "torch_index": {"type": "string | null", "required": true},
+          "plugins": {"type": "list<NamedVersion>", "required": true},
+          "notes": {"type": "list<string>", "required": true}
+        }
+      },
+      "EnvPlan": {
+        "fields": {
+          "ready": {"type": "boolean", "required": true},
+          "download_bytes": {"type": "integer", "required": true, "min": 0},
+          "disk_needed": {"type": "integer", "required": true, "min": 0},
+          "disk_free": {"type": "integer | null", "required": true, "min": 0},
+          "disk_path": {"type": "string", "required": true},
+          "steps": {"type": "list<EnvStep>", "required": true},
+          "warnings": {"type": "list<string>", "required": true},
+          "notes": {"type": "list<string>", "required": true},
+          "ffmpeg": {"type": "boolean", "required": true}
+        }
+      },
+      "EnvStatus": {
+        "fields": {
+          "environments": {"type": "list<EnvEntry>", "required": true},
+          "turned_off": {"type": "list<TurnedOff>", "required": true}
+        }
+      },
+      "EnvStep": {
+        "fields": {
+          "step": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "detail": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "exact": {"type": "boolean", "required": true},
+          "needed": {"type": "boolean", "required": true}
+        }
+      },
+      "ErrorSummary": {
+        "fields": {
+          "node": {"type": "string | null", "required": true},
+          "kind": {"type": "string", "required": true},
+          "message": {"type": "string", "required": true},
+          "detail": {"type": "string | null", "required": true},
+          "fix": {"type": "Transaction | null"}
+        }
+      },
+      "FileFormat": {"values": ["safetensors", "gguf", "cube", "other", "pickle", "onnx", "folder"]},
+      "FilePlan": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "sha256": {"type": "string", "required": true},
+          "done": {"type": "boolean", "required": true},
+          "partial": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "FolderSummary": {
+        "fields": {
+          "files": {"type": "integer", "required": true, "min": 0},
+          "shards": {"type": "integer", "required": true, "min": 0},
+          "components": {"type": "list<string>"},
+          "config": {"type": "string | null"}
+        }
+      },
+      "Fragment": {
+        "fields": {
+          "format": {"type": "string", "required": true},
+          "nodes": {"type": "map<Node>", "required": true},
+          "layout": {"type": "ScopeLayout", "required": true, "default": {}},
+          "subgraphs": {"type": "map<Subgraph>", "required": true, "default": {}},
+          "subgraph_layouts": {"type": "map<ScopeLayout>", "required": true, "default": {}}
+        }
+      },
+      "Frame": {
+        "fields": {
+          "rect": {"type": "[number, number, number, number]", "required": true},
+          "title": {"type": "string", "required": true},
+          "color": {"type": "string", "required": true},
+          "locked": {"type": "boolean"},
+          "mode": {"type": "FrameMode"}
+        }
+      },
+      "FrameMode": {"values": ["active", "bypass", "mute"]},
+      "GraphMeta": {
+        "fields": {
+          "title": {"type": "string"},
+          "description": {"type": "string"},
+          "tags": {"type": "list<string>"},
+          "recipe": {"type": "RecipeMeta | null"}
+        }
+      },
+      "ImplSpec": {
+        "fields": {
+          "worker": {"type": "WorkerKind", "required": true},
+          "entry": {"type": "string", "required": true},
+          "priority": {"type": "integer", "required": true, "default": 0},
+          "platforms": {"type": "list<Platform>", "required": true, "default": []}
+        }
+      },
+      "Input": {
+        "variants": {
+          "from": {
+            "from": {"type": "string", "required": true}
+          },
+          "value": {
+            "value": {"type": "any", "required": true}
+          }
+        }
+      },
+      "InstallSource": {
+        "fields": {
+          "kind": {"type": "SourceKind", "required": true},
+          "location": {"type": "string", "required": true},
+          "commit": {"type": "string | null"},
+          "installed": {"type": "string", "required": true},
+          "version": {"type": "string | null"},
+          "tag": {"type": "string | null"},
+          "branch": {"type": "string | null"},
+          "url": {"type": "string | null"},
+          "hash": {"type": "string | null"},
+          "pinned": {"type": "boolean"},
+          "store": {"type": "boolean"}
+        }
+      },
+      "Interface": {
+        "fields": {
+          "inputs": {"type": "list<InterfaceInput>", "required": true, "default": []},
+          "outputs": {"type": "list<InterfaceOutput>", "required": true, "default": []}
+        }
+      },
+      "InterfaceInput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "type": {"type": "string", "required": true},
+          "default": {"type": "any"},
+          "label": {"type": "string | null"},
+          "widget": {"type": "WidgetHint | null"},
+          "constraints": {"type": "Constraints"},
+          "group": {"type": "string | null"},
+          "aliases": {"type": "list<string>"},
+          "bind": {"type": "list<string>", "required": true}
+        }
+      },
+      "InterfaceOutput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "from": {"type": "string", "required": true},
+          "label": {"type": "string | null"},
+          "aliases": {"type": "list<string>"}
+        }
+      },
+      "InterfacePort": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "type": {"type": "string", "required": true},
+          "default": {"type": "any"},
+          "label": {"type": "string | null"},
+          "widget": {"type": "WidgetHint | null"},
+          "constraints": {"type": "Constraints"},
+          "group": {"type": "string | null"},
+          "aliases": {"type": "list<string>"}
+        }
+      },
+      "JobBatch": {
+        "fields": {
+          "first": {"type": "string", "required": true},
+          "index": {"type": "integer", "required": true, "min": 0},
+          "total": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "JobStatus": {"values": ["queued", "compiling", "running", "succeeded", "failed", "cancelled"]},
+      "LicenseInfo": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "url": {"type": "string | null"},
+          "note": {"type": "string"}
+        }
+      },
+      "MemUse": {
+        "fields": {
+          "used": {"type": "integer", "required": true, "min": 0},
+          "total": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "MemoryState": {
+        "fields": {
+          "vram": {"type": "MemUse | null", "required": true},
+          "ram": {"type": "MemUse | null", "required": true},
+          "models": {"type": "list<ResidentModel>", "required": true},
+          "pinned_host_bytes": {"type": "integer", "required": true, "min": 0, "default": 0},
+          "results": {"type": "ResultsUse", "required": true, "default": {"entries": 0, "ram_bytes": 0, "vram_bytes": 0, "ram_limit": 0, "vram_limit": 0}}
+        }
+      },
+      "Migration": {
+        "fields": {
+          "from": {"type": "integer", "required": true, "min": 0, "max": 65535},
+          "ops": {"type": "list<MigrationOp>", "required": true}
+        }
+      },
+      "MigrationOp": {
+        "variants": {
+          "rename_input": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "rename_output": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "remove_input": {
+            "name": {"type": "string", "required": true}
+          },
+          "add_input": {
+            "name": {"type": "string", "required": true},
+            "value": {"type": "any", "required": true}
+          },
+          "map_value": {
+            "input": {"type": "string", "required": true},
+            "map": {"type": "object", "required": true}
+          },
+          "retype": {
+            "to": {"type": "string", "required": true}
+          }
+        }
+      },
+      "ModelDownloadSource": {
+        "variants": {
+          "hugging_face": {
+            "repo": {"type": "string", "required": true},
+            "revision": {"type": "string", "required": true},
+            "patterns": {"type": "list<string>"}
+          },
+          "url": {}
+        }
+      },
+      "ModelEntry": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "name": {"type": "string", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "mtime_ns": {"type": "integer", "required": true, "min": 0},
+          "sha256": {"type": "string | null", "required": true},
+          "format": {"type": "FileFormat", "required": true},
+          "detected": {"type": "Detected", "required": true},
+          "folder": {"type": "FolderSummary | null"}
+        }
+      },
+      "ModelSource": {
+        "variants": {
+          "hugging_face": {
+            "repo": {"type": "string", "required": true},
+            "file": {"type": "string", "required": true},
+            "revision": {"type": "string | null", "required": true}
+          },
+          "url": {
+            "url": {"type": "string", "required": true}
+          },
+          "plugin": {
+            "plugin": {"type": "string", "required": true},
+            "model": {"type": "string", "required": true}
+          }
+        }
+      },
+      "NamedVersion": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true}
+        }
+      },
+      "Node": {
+        "fields": {
+          "type": {"type": "string", "required": true},
+          "inputs": {"type": "map<Input>", "required": true, "default": {}},
+          "title": {"type": "string | null"},
+          "mode": {"type": "NodeMode"},
+          "props": {"type": "object"}
+        }
+      },
+      "NodeLayout": {
+        "fields": {
+          "pos": {"type": "[number, number]", "required": true},
+          "width": {"type": "number | null"},
+          "height": {"type": "number | null"},
+          "rows": {"type": "map<number>"},
+          "collapsed": {"type": "boolean"},
+          "color": {"type": "string | null"},
+          "locked": {"type": "boolean"}
+        }
+      },
+      "NodeMode": {"values": ["active", "bypass", "muted"]},
+      "NodeRunState": {
+        "variants": {
+          "queued": {},
+          "cached": {},
+          "running": {
+            "step": {"type": "integer", "required": true, "min": 0},
+            "total": {"type": "integer", "required": true, "min": 0},
+            "activity": {"type": "string", "required": true}
+          },
+          "done": {
+            "ms": {"type": "integer", "required": true, "min": 0}
+          },
+          "failed": {
+            "message": {"type": "string", "required": true}
+          },
+          "cancelled": {},
+          "skipped": {}
+        }
+      },
+      "NodeSpec": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "category": {"type": "string", "required": true},
+          "description": {"type": "string", "required": true, "default": ""},
+          "inputs": {"type": "list<PortSpec>", "required": true, "default": []},
+          "outputs": {"type": "list<OutPortSpec>", "required": true, "default": []},
+          "type_params": {"type": "list<TypeParam>", "required": true, "default": []},
+          "require_any": {"type": "list<list<string>>"},
+          "ports_from": {"type": "PortsFrom | null", "required": true},
+          "implementations": {"type": "list<ImplSpec>", "required": true},
+          "resources": {"type": "ResourceSpec", "required": true, "default": {"device": "any", "models": [], "vram_hint_mb": null, "chain": false}},
+          "cache": {"type": "CachePolicy", "required": true, "default": "memory"},
+          "pure": {"type": "boolean", "required": true, "default": false},
+          "effect": {"type": "EffectSpec | null", "required": true},
+          "output_node": {"type": "boolean", "required": true, "default": false},
+          "deprecated": {"type": "string | null", "required": true},
+          "migrations": {"type": "list<Migration>", "required": true, "default": []},
+          "comfy": {"type": "ComfyAlias | null", "required": true},
+          "view": {"type": "NodeView | null"},
+          "category_labels": {"type": "map<string>"},
+          "keywords": {"type": "list<string>"},
+          "aliases": {"type": "list<string>"}
+        }
+      },
+      "NodeSummary": {
+        "fields": {
+          "ty": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "category": {"type": "string", "required": true},
+          "description": {"type": "string", "required": true},
+          "signature": {"type": "string", "required": true},
+          "aliases": {"type": "list<string>"}
+        }
+      },
+      "NodeView": {
+        "variants": {
+          "compare": {
+            "compare": {"type": "{a: string, b: string, media: CompareMedia, mode_input?: string | null}", "required": true}
+          },
+          "audio_range": {
+            "audio_range": {"type": "{source: string, start: string, end: string}", "required": true}
+          },
+          "stems": {
+            "stems": {"type": "{sources: list<string>}", "required": true}
+          }
+        }
+      },
+      "Note": {
+        "fields": {
+          "rect": {"type": "[number, number, number, number]", "required": true},
+          "text": {"type": "string", "required": true},
+          "color": {"type": "string", "required": true}
+        }
+      },
+      "Origin": {
+        "variants": {
+          "ui": {},
+          "mcp": {
+            "client": {"type": "string", "required": true}
+          },
+          "cli": {},
+          "undo": {},
+          "redo": {},
+          "system": {}
+        }
+      },
+      "OutPortSpec": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "ty": {"type": "string", "required": true},
+          "label": {"type": "string | null", "required": true},
+          "description": {"type": "string | null"},
+          "caps_from": {"type": "string | null"},
+          "aliases": {"type": "list<string>"}
+        }
+      },
+      "OutputKind": {"values": ["saved", "preview"]},
+      "OutputRecord": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string", "required": true},
+          "index": {"type": "integer", "required": true, "min": 0},
+          "path": {"type": "string", "required": true},
+          "mime": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "width": {"type": "integer | null", "required": true, "min": 0},
+          "height": {"type": "integer | null", "required": true, "min": 0},
+          "duration_ms": {"type": "integer | null", "required": true, "min": 0},
+          "kind": {"type": "OutputKind", "required": true},
+          "manifest": {"type": "string", "required": true},
+          "meta": {"type": "any"},
+          "text": {"type": "string | null"}
+        }
+      },
+      "Platform": {"values": ["windows", "linux", "macos"]},
+      "PluginChange": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "change": {"type": "ChangeKind", "required": true},
+          "before": {"type": "string | null"},
+          "after": {"type": "string | null"}
+        }
+      },
+      "PluginEnvInfo": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "state": {"type": "string", "required": true},
+          "group": {"type": "string", "required": true},
+          "python": {"type": "string", "required": true},
+          "message": {"type": "string | null"}
+        }
+      },
+      "PluginInfo": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "origin": {"type": "PluginOrigin", "required": true},
+          "source": {"type": "InstallSource | null"},
+          "root": {"type": "string | null"},
+          "environment": {"type": "PluginEnvInfo | null"},
+          "nodes": {"type": "integer", "required": true, "min": 0},
+          "active": {"type": "boolean", "required": true},
+          "issues": {"type": "list<PluginIssue>", "required": true}
+        }
+      },
+      "PluginIssue": {
+        "fields": {
+          "severity": {"type": "Severity", "required": true},
+          "plugin": {"type": "string | null"},
+          "root": {"type": "string | null"},
+          "message": {"type": "string", "required": true}
+        }
+      },
+      "PluginOrigin": {"values": ["builtin", "pack", "user"]},
+      "PluginPin": {
+        "fields": {
+          "source": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "commit": {"type": "string | null"},
+          "url": {"type": "string | null"},
+          "hash": {"type": "string | null"}
+        }
+      },
+      "PluginRequirement": {"type": "string | PluginPin"},
+      "PluginVersions": {
+        "fields": {
+          "source": {"type": "string", "required": true},
+          "url": {"type": "string", "required": true},
+          "versions": {"type": "RemoteVersions", "required": true}
+        }
+      },
+      "PortSpec": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "ty": {"type": "string", "required": true},
+          "label": {"type": "string | null", "required": true},
+          "description": {"type": "string | null", "required": true},
+          "default": {"type": "any", "required": true},
+          "optional": {"type": "boolean", "required": true, "default": false},
+          "variadic": {"type": "Variadic | null", "required": true},
+          "lazy": {"type": "boolean", "required": true, "default": false},
+          "link_only": {"type": "boolean", "required": true, "default": false},
+          "const_only": {"type": "boolean", "required": true, "default": false},
+          "advanced": {"type": "boolean", "required": true, "default": false},
+          "constraints": {"type": "Constraints", "required": true, "default": {}},
+          "widget": {"type": "WidgetHint | null", "required": true},
+          "arch_defaults": {"type": "object"},
+          "requires": {"type": "list<string>"},
+          "aliases": {"type": "list<string>"}
+        }
+      },
+      "PortsFrom": {
+        "variants": {
+          "subgraph": {
+            "subgraph": {"type": "{props: list<string>}", "required": true}
+          }
+        }
+      },
+      "RecipeMeta": {
+        "fields": {
+          "slug": {"type": "string", "required": true},
+          "description": {"type": "string", "required": true, "default": ""},
+          "publish": {"type": "boolean", "required": true, "default": false}
+        }
+      },
+      "RefKind": {"values": ["tag", "branch"]},
+      "ReloadReport": {
+        "fields": {
+          "changes": {"type": "list<PluginChange>", "required": true},
+          "regenerated": {"type": "list<string>", "required": true},
+          "restarted_workers": {"type": "list<string>", "required": true},
+          "issues": {"type": "list<PluginIssue>", "required": true},
+          "nodes": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "RemoteRef": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "kind": {"type": "RefKind", "required": true},
+          "commit": {"type": "string", "required": true}
+        }
+      },
+      "RemoteVersions": {
+        "fields": {
+          "tags": {"type": "list<RemoteRef>", "required": true},
+          "branches": {"type": "list<RemoteRef>", "required": true},
+          "default_branch": {"type": "string | null"},
+          "head": {"type": "string | null"}
+        }
+      },
+      "Residency": {"values": ["auto", "keep_loaded", "unload_after_use"]},
+      "ResidentModel": {
+        "fields": {
+          "env": {"type": "string", "required": true},
+          "key": {"type": "string", "required": true},
+          "label": {"type": "string", "required": true},
+          "arch": {"type": "string | null", "required": true},
+          "tier": {"type": "Tier", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "in_use": {"type": "boolean", "required": true},
+          "residency": {"type": "Residency", "required": true}
+        }
+      },
+      "ResourceSpec": {
+        "fields": {
+          "device": {"type": "Device", "required": true, "default": "any"},
+          "models": {"type": "list<string>", "required": true, "default": []},
+          "vram_hint_mb": {"type": "integer | null", "required": true, "min": 0},
+          "chain": {"type": "boolean", "required": true, "default": false}
+        }
+      },
+      "ResultsUse": {
+        "fields": {
+          "entries": {"type": "integer", "required": true, "min": 0},
+          "ram_bytes": {"type": "integer", "required": true, "min": 0},
+          "vram_bytes": {"type": "integer", "required": true, "min": 0},
+          "ram_limit": {"type": "integer", "required": true, "min": 0},
+          "vram_limit": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "RowCell": {
+        "variants": {
+          "model": {
+            "model": {"type": "{kind: string}", "required": true}
+          },
+          "toggle": {
+            "toggle": {"type": "{default: boolean}", "required": true}
+          },
+          "number": {
+            "number": {"type": "{min: number, max: number, step: number, default: number}", "required": true}
+          }
+        }
+      },
+      "RowColumn": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "label": {"type": "string | null"},
+          "cell": {"type": "RowCell", "required": true}
+        }
+      },
+      "RunEvent": {
+        "variants": {
+          "job_queued": {
+            "job": {"type": "string", "required": true},
+            "batch": {"type": "JobBatch | null"}
+          },
+          "job_started": {
+            "job": {"type": "string", "required": true}
+          },
+          "node_state": {
+            "job": {"type": "string", "required": true},
+            "node": {"type": "string", "required": true},
+            "state": {"type": "NodeRunState", "required": true}
+          },
+          "node_progress": {
+            "job": {"type": "string", "required": true},
+            "node": {"type": "string", "required": true},
+            "step": {"type": "integer", "required": true, "min": 0},
+            "total": {"type": "integer", "required": true, "min": 0},
+            "activity": {"type": "string", "required": true},
+            "message": {"type": "string | null", "required": true}
+          },
+          "job_finished": {
+            "job": {"type": "string", "required": true},
+            "status": {"type": "JobStatus", "required": true},
+            "outputs": {"type": "list<OutputRecord>", "required": true},
+            "error": {"type": "ErrorSummary | null", "required": true}
+          },
+          "node_outputs": {
+            "job": {"type": "string", "required": true},
+            "node": {"type": "string", "required": true},
+            "outputs": {"type": "list<OutputRecord>", "required": true}
+          },
+          "worker_state": {
+            "env": {"type": "string", "required": true},
+            "state": {"type": "string", "required": true}
+          },
+          "log": {
+            "level": {"type": "string", "required": true},
+            "source": {"type": "string", "required": true},
+            "message": {"type": "string", "required": true}
+          }
+        }
+      },
+      "ScopeContents": {
+        "fields": {
+          "nodes": {"type": "map<Node>", "required": true},
+          "layout": {"type": "ScopeLayout", "required": true, "default": {}},
+          "header": {"type": "SubgraphHeader | null", "required": true}
+        }
+      },
+      "ScopeLayout": {
+        "fields": {
+          "nodes": {"type": "map<NodeLayout>"},
+          "reroutes": {"type": "map<[number, number]>"},
+          "routes": {"type": "map<list<string>>"},
+          "frames": {"type": "map<Frame>"},
+          "notes": {"type": "map<Note>"},
+          "viewport": {"type": "Viewport | null"},
+          "run_count": {"type": "integer | null", "min": 0}
+        }
+      },
+      "ScopeSnapshot": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "state": {"type": "ScopeContents | null", "required": true}
+        }
+      },
+      "Severity": {"values": ["info", "warning", "error"]},
+      "SourceKind": {"values": ["git", "path", "link"]},
+      "Subgraph": {
+        "fields": {
+          "title": {"type": "string", "required": true},
+          "inputs": {"type": "list<InterfacePort>", "required": true},
+          "outputs": {"type": "list<SubgraphOutput>", "required": true},
+          "nodes": {"type": "map<Node>", "required": true}
+        }
+      },
+      "SubgraphHeader": {
+        "fields": {
+          "title": {"type": "string", "required": true},
+          "inputs": {"type": "list<InterfacePort>", "required": true},
+          "outputs": {"type": "list<SubgraphOutput>", "required": true}
+        }
+      },
+      "SubgraphOutput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "type": {"type": "string", "required": true},
+          "label": {"type": "string | null"},
+          "from": {"type": "string | null"}
+        }
+      },
+      "Tier": {"values": ["gpu", "cpu", "mmap"]},
+      "Transaction": {
+        "fields": {
+          "ops": {"type": "list<EditOp>", "required": true},
+          "label": {"type": "string | null", "required": true},
+          "coalesce": {"type": "CoalesceKey | null", "required": true}
+        }
+      },
+      "TurnedOff": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "reason": {"type": "string", "required": true}
+        }
+      },
+      "TypeParam": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "kind": {"type": "TypeParamKind", "required": true},
+          "bind": {"type": "BindRule | null", "required": true}
+        }
+      },
+      "TypeParamKind": {
+        "variants": {
+          "arch": {
+            "arch": {"type": "{bound: string | null}", "required": true}
+          },
+          "type": {"type": {"type": "{one_of?: list<string>}", "required": true}}
+        }
+      },
+      "VariableInfo": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "secret": {"type": "boolean", "required": true},
+          "value": {"type": "string | null"},
+          "send_to": {"type": "list<string>"},
+          "set": {"type": "boolean", "required": true}
+        }
+      },
+      "Variadic": {
+        "fields": {
+          "min": {"type": "integer", "required": true, "min": 0},
+          "max": {"type": "integer | null", "required": true, "min": 0}
+        }
+      },
+      "Viewport": {
+        "fields": {
+          "center": {"type": "[number, number]", "required": true},
+          "zoom": {"type": "number", "required": true}
+        }
+      },
+      "WidgetHint": {
+        "variants": {
+          "slider": {
+            "slider": {"type": "{log: boolean}", "required": true}
+          },
+          "number": {
+            "number": {"type": "object", "required": true}
+          },
+          "text": {
+            "text": {"type": "object", "required": true}
+          },
+          "prompt": {
+            "prompt": {"type": "object", "required": true}
+          },
+          "select": {
+            "select": {"type": "object", "required": true}
+          },
+          "toggle": {
+            "toggle": {"type": "object", "required": true}
+          },
+          "seed": {
+            "seed": {"type": "object", "required": true}
+          },
+          "color": {
+            "color": {"type": "{alpha: boolean}", "required": true}
+          },
+          "image": {
+            "image": {"type": "object", "required": true}
+          },
+          "mask_painter": {
+            "mask_painter": {"type": "{image_port: string | null}", "required": true}
+          },
+          "curve": {
+            "curve": {"type": "{channels: CurveChannels}", "required": true}
+          },
+          "pose": {
+            "pose": {"type": "{image_port: string | null}", "required": true}
+          },
+          "bbox": {
+            "bbox": {"type": "{image_port: string | null, single: boolean}", "required": true}
+          },
+          "points": {
+            "points": {"type": "{image_port: string | null}", "required": true}
+          },
+          "crop": {
+            "crop": {"type": "{image_port: string | null}", "required": true}
+          },
+          "file": {
+            "file": {"type": "{extensions: list<string>}", "required": true}
+          },
+          "model": {
+            "model": {"type": "{kind: string, arch: string | null, arch_from?: ArchFrom | null, archs?: list<string>}", "required": true}
+          },
+          "video": {
+            "video": {"type": "object", "required": true}
+          },
+          "audio": {
+            "audio": {"type": "object", "required": true}
+          },
+          "text_file": {
+            "text_file": {"type": "{extensions: list<string>}", "required": true}
+          },
+          "abc_score": {
+            "abc_score": {"type": "object", "required": true}
+          },
+          "time_range": {
+            "time_range": {"type": "{audio_port: string, start: string, end: string}", "required": true}
+          },
+          "lyrics": {
+            "lyrics": {"type": "{max_chars: integer | null, max_tokens: integer | null}", "required": true}
+          },
+          "structured_caption": {
+            "structured_caption": {"type": "object", "required": true}
+          },
+          "folder": {
+            "folder": {"type": "object", "required": true}
+          },
+          "variable": {
+            "variable": {"type": "object", "required": true}
+          },
+          "fields": {
+            "fields": {"type": "object", "required": true}
+          },
+          "repeat_rows": {
+            "repeat_rows": {"type": "{columns: list<RowColumn>, files?: string | null, tags_from?: string | null}", "required": true}
+          }
+        }
+      },
+      "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]}
+    }
+  },
+  "tools": {
+    "of": {
+      "cancel_job": "Nothing",
+      "check_plugins": "PluginCheck",
+      "close_document": "Closed",
+      "describe_node": "NodeDescription",
+      "download_models": "ModelDownloadReport",
+      "edit_graph": "Edited",
+      "error": "CoreError",
+      "export_workflow": "BundleReport",
+      "get_graph": "GraphAnswer",
+      "get_outputs": "Outputs",
+      "install_plugin": "Installed",
+      "job_status": "JobAnswer",
+      "list_declared_models": "list<DeclaredModelRow>",
+      "list_documents": "list<DocInfo>",
+      "list_models": "list<ModelRow>",
+      "list_plugins": "list<PluginInfo>",
+      "list_variables": "list<VariableName>",
+      "open_graph": "Opened",
+      "plugin_capabilities": "Capabilities",
+      "plugin_gc": "PluginGcReport",
+      "plugin_versions": "PluginVersions",
+      "reload_plugins": "ReloadReport",
+      "run": "RunAnswer",
+      "save_graph": "Saved",
+      "search_nodes": "list<NodeHit>",
+      "set_active_document": "Activated",
+      "set_selection": "Selected",
+      "sync_plugins": "SyncReport",
+      "validate_graph": "Validated"
+    },
+    "types": {
+      "Activated": {
+        "fields": {
+          "active": {"type": "string", "required": true}
+        }
+      },
+      "ApprovalKind": {
+        "variants": {
+          "download": {
+            "url_or_repo": {"type": "string", "required": true},
+            "bytes": {"type": "integer | null", "required": true, "min": 0},
+            "license": {"type": "string | null"},
+            "link": {"type": "string | null"},
+            "gated": {"type": "boolean"}
+          },
+          "install_plugin": {
+            "name": {"type": "string", "required": true}
+          },
+          "sync_environment": {
+            "env": {"type": "string", "required": true}
+          },
+          "side_effect": {
+            "node": {"type": "string", "required": true},
+            "effect": {"type": "string", "required": true}
+          }
+        }
+      },
+      "ApprovalNote": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "kind": {"type": "ApprovalKind", "required": true},
+          "summary": {"type": "string", "required": true},
+          "state": {"type": "string", "required": true},
+          "reason": {"type": "string | null"}
+        }
+      },
+      "ArchFrom": {
+        "fields": {
+          "input": {"type": "string", "required": true},
+          "archs": {"type": "map<string>", "required": true}
+        }
+      },
+      "Bank": {
+        "variants": {
+          "entries": {
+            "entries": {"type": "list<string>", "required": true}
+          },
+          "name": {
+            "sha256": {"type": "string | null"},
+            "name": {"type": "string", "required": true},
+            "sources": {"type": "list<ModelSource>"}
+          }
+        }
+      },
+      "BindRule": {
+        "variants": {
+          "from_input": {
+            "from_input": {"type": "string", "required": true}
+          },
+          "from_model_file": {
+            "from_model_file": {"type": "string", "required": true}
+          },
+          "from_input_or_model_file": {
+            "from_input_or_model_file": {"type": "{input: string, file: string}", "required": true}
+          }
+        }
+      },
+      "BundleFile": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "sha256": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "BundleReport": {
+        "fields": {
+          "path": {"type": "string", "required": true},
+          "files": {"type": "list<BundleFile>", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "plugins": {"type": "list<string>"}
+        }
+      },
+      "CachePolicy": {"values": ["memory", "disk", "none", "passthrough"]},
+      "Capabilities": {
+        "fields": {
+          "resolved": {"type": "ResolvedPlugin", "required": true},
+          "capabilities": {"type": "PluginCapabilities", "required": true}
+        }
+      },
+      "ChangeKind": {"values": ["added", "updated", "removed", "unchanged"]},
+      "ChangeSet": {
+        "fields": {
+          "nodes_added": {"type": "list<[string, string]>", "required": true},
+          "nodes_removed": {"type": "list<[string, string]>", "required": true},
+          "inputs_changed": {"type": "list<[string, string]>", "required": true},
+          "layout_changed": {"type": "list<string>", "required": true},
+          "links_added": {"type": "list<[string, string, string]>", "required": true, "default": []},
+          "links_removed": {"type": "list<[string, string, string]>", "required": true, "default": []},
+          "types_changed": {"type": "list<[string, string]>", "required": true},
+          "subgraphs_changed": {"type": "list<string>", "required": true},
+          "interface_changed": {"type": "boolean", "required": true},
+          "meta_changed": {"type": "boolean", "required": true}
+        }
+      },
+      "Closed": {
+        "fields": {
+          "closed": {"type": "string", "required": true}
+        }
+      },
+      "CoalesceKey": {"type": "string"},
+      "ComfyAlias": {
+        "fields": {
+          "class_type": {"type": "string", "required": true},
+          "inputs": {"type": "map<string>", "required": true, "default": {}},
+          "outputs": {"type": "list<string>", "required": true, "default": []},
+          "widgets": {"type": "list<string>", "required": true, "default": []}
+        }
+      },
+      "CompareMedia": {"values": ["image", "video", "audio"]},
+      "Constraints": {
+        "fields": {
+          "min": {"type": "number | null"},
+          "max": {"type": "number | null"},
+          "step": {"type": "number | null"},
+          "choices": {"type": "list<string>"},
+          "choice_aliases": {"type": "map<string>"},
+          "regex": {"type": "string | null"},
+          "multiline": {"type": "boolean"},
+          "extensions": {"type": "list<string>"}
+        }
+      },
+      "CoreError": {
+        "variants": {
+          "unknown_document": {
+            "doc": {"type": "string", "required": true}
+          },
+          "unknown_job": {
+            "job": {"type": "string", "required": true}
+          },
+          "unknown_node_type": {"type": {"type": "string", "required": true}},
+          "edit": {
+            "edit": {"type": "EditError", "required": true}
+          },
+          "invalid": {
+            "diagnostics": {"type": "Diagnostics", "required": true}
+          },
+          "denied": {
+            "reason": {"type": "string", "required": true}
+          },
+          "io": {
+            "message": {"type": "string", "required": true}
+          },
+          "other": {
+            "message": {"type": "string", "required": true}
+          }
+        }
+      },
+      "CurveChannels": {"values": ["master", "rgb"]},
+      "DeclaredModelRef": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "string", "required": true},
+          "title": {"type": "string"}
+        }
+      },
+      "DeclaredModelRow": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "kind": {"type": "string", "required": true},
+          "arch": {"type": "string | null", "required": true},
+          "folder": {"type": "boolean", "required": true},
+          "required": {"type": "boolean", "required": true},
+          "name": {"type": "string", "required": true},
+          "sha256": {"type": "string", "required": true},
+          "installed": {"type": "boolean", "required": true},
+          "downloading": {"type": "boolean", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "left_to_download": {"type": "integer", "required": true, "min": 0},
+          "source": {"type": "string", "required": true},
+          "page": {"type": "string | null", "required": true},
+          "license": {"type": "LicenseInfo | null", "required": true},
+          "gated": {"type": "boolean", "required": true}
+        }
+      },
+      "Device": {"values": ["gpu", "cpu", "any"]},
+      "Diagnostic": {
+        "fields": {
+          "severity": {"type": "Severity", "required": true},
+          "code": {"type": "string", "required": true},
+          "message": {"type": "string", "required": true},
+          "scope": {"type": "string", "required": true},
+          "node": {"type": "string | null", "required": true},
+          "port": {"type": "string | null", "required": true},
+          "port_label": {"type": "string | null"},
+          "hint": {"type": "string | null", "required": true},
+          "fix": {"type": "Transaction | null", "required": true},
+          "download": {"type": "DeclaredModelRef | null"}
+        }
+      },
+      "Diagnostics": {"type": "list<Diagnostic>"},
+      "DocInfo": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "path": {"type": "string | null", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "dirty": {"type": "boolean", "required": true},
+          "active": {"type": "boolean", "required": true}
+        }
+      },
+      "DownloadError": {
+        "fields": {
+          "kind": {"type": "ErrorKind", "required": true},
+          "message": {"type": "string", "required": true}
+        }
+      },
+      "DownloadOutcome": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "string", "required": true},
+          "name": {"type": "string", "required": true},
+          "path": {"type": "string | null", "required": true},
+          "skipped": {"type": "boolean", "required": true, "default": false},
+          "error": {"type": "DownloadError | null", "required": true}
+        }
+      },
+      "EditError": {
+        "variants": {
+          "unknown_scope": {
+            "scope": {"type": "string", "required": true}
+          },
+          "unknown_node": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true}
+          },
+          "unknown_node_type": {"type": {"type": "string", "required": true}},
+          "unknown_port": {
+            "node": {"type": "string", "required": true},
+            "port": {"type": "string", "required": true}
+          },
+          "type_mismatch": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true},
+            "found": {"type": "string", "required": true},
+            "expected": {"type": "string", "required": true},
+            "reason": {"type": "Mismatch", "required": true}
+          },
+          "cycle": {
+            "path": {"type": "list<string>", "required": true}
+          },
+          "locked": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true}
+          },
+          "invalid_color": {
+            "color": {"type": "string", "required": true}
+          },
+          "invalid_size": {
+            "id": {"type": "string", "required": true},
+            "reason": {"type": "string", "required": true}
+          },
+          "duplicate_id": {
+            "id": {"type": "string", "required": true}
+          },
+          "invalid_value": {
+            "to": {"type": "string", "required": true},
+            "reason": {"type": "string", "required": true}
+          },
+          "const_only": {
+            "to": {"type": "string", "required": true}
+          },
+          "link_only": {
+            "to": {"type": "string", "required": true}
+          },
+          "stale_revision": {
+            "expected": {"type": "integer", "required": true, "min": 0},
+            "actual": {"type": "integer", "required": true, "min": 0}
+          },
+          "invalid_op": {
+            "index": {"type": "integer", "required": true, "min": 0},
+            "reason": {"type": "string", "required": true}
+          },
+          "interface_type": {"name": {"type": "string", "required": true}, "type": {"type": "string", "required": true}}
+        }
+      },
+      "EditOp": {
+        "variants": {
+          "add_node": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "type": {"type": "string", "required": true},
+            "inputs": {"type": "map<Input>", "required": true, "default": {}},
+            "pos": {"type": "[number, number] | null", "required": true},
+            "title": {"type": "string | null", "required": true},
+            "props": {"type": "object", "required": true, "default": {}}
+          },
+          "remove_nodes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "reconnect": {"type": "boolean", "required": true, "default": false}
+          },
+          "connect": {
+            "scope": {"type": "string", "required": true},
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "disconnect": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "set_input": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true},
+            "value": {"type": "any", "required": true}
+          },
+          "reset_input": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "insert_on_link": {
+            "scope": {"type": "string", "required": true},
+            "link": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "type": {"type": "string", "required": true},
+            "pos": {"type": "[number, number]", "required": true}
+          },
+          "set_node_mode": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "mode": {"type": "NodeMode", "required": true}
+          },
+          "set_node_title": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "title": {"type": "string | null", "required": true}
+          },
+          "set_node_props": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "props": {"type": "object", "required": true}
+          },
+          "change_node_version": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "add_variadic_port": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "port": {"type": "string", "required": true}
+          },
+          "remove_variadic_port": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "move_nodes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "delta": {"type": "[number, number]", "required": true}
+          },
+          "set_node_color": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "color": {"type": "string | null", "required": true}
+          },
+          "set_node_locked": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "locked": {"type": "boolean", "required": true}
+          },
+          "dissolve_nodes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true}
+          },
+          "set_node_layout": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "layout": {"type": "NodeLayout | null", "required": true}
+          },
+          "add_reroute": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "pos": {"type": "[number, number]", "required": true}
+          },
+          "move_reroutes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "delta": {"type": "[number, number]", "required": true}
+          },
+          "remove_reroutes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true}
+          },
+          "set_route": {
+            "scope": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true},
+            "via": {"type": "list<string>", "required": true}
+          },
+          "add_frame": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "frame": {"type": "Frame", "required": true}
+          },
+          "update_frame": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "frame": {"type": "Frame", "required": true}
+          },
+          "remove_frames": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true}
+          },
+          "add_note": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string | null", "required": true},
+            "note": {"type": "Note", "required": true}
+          },
+          "update_note": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "note": {"type": "Note", "required": true}
+          },
+          "remove_notes": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true}
+          },
+          "collapse_to_subgraph": {
+            "scope": {"type": "string", "required": true},
+            "ids": {"type": "list<string>", "required": true},
+            "subgraph": {"type": "string | null", "required": true},
+            "call": {"type": "string | null", "required": true},
+            "title": {"type": "string", "required": true}
+          },
+          "expand_subgraph_call": {
+            "scope": {"type": "string", "required": true},
+            "id": {"type": "string", "required": true},
+            "ids": {"type": "map<string>", "required": true, "default": {}}
+          },
+          "set_subgraph_interface": {
+            "id": {"type": "string", "required": true},
+            "inputs": {"type": "list<InterfacePort>", "required": true},
+            "outputs": {"type": "list<SubgraphOutput>", "required": true},
+            "renamed_inputs": {"type": "map<string>"},
+            "renamed_outputs": {"type": "map<string>"}
+          },
+          "remove_subgraph": {
+            "id": {"type": "string", "required": true}
+          },
+          "expose_input": {
+            "input": {"type": "InterfaceInput", "required": true}
+          },
+          "unexpose_input": {
+            "name": {"type": "string", "required": true}
+          },
+          "expose_output": {
+            "output": {"type": "InterfaceOutput", "required": true}
+          },
+          "unexpose_output": {
+            "name": {"type": "string", "required": true}
+          },
+          "set_meta": {
+            "meta": {"type": "GraphMeta", "required": true}
+          },
+          "set_viewport": {
+            "scope": {"type": "string", "required": true},
+            "viewport": {"type": "Viewport", "required": true}
+          },
+          "set_run_count": {
+            "count": {"type": "integer", "required": true, "min": 0}
+          },
+          "paste": {
+            "scope": {"type": "string", "required": true},
+            "fragment": {"type": "Fragment", "required": true},
+            "at": {"type": "[number, number] | null", "required": true}
+          },
+          "set_requires": {
+            "plugins": {"type": "map<PluginRequirement>", "required": true}
+          },
+          "set_bank": {
+            "name": {"type": "string", "required": true},
+            "bank": {"type": "Bank | null", "required": true}
+          },
+          "restore": {
+            "scopes": {"type": "list<ScopeSnapshot>", "required": true},
+            "interface": {"type": "Interface | null", "required": true}
+          }
+        }
+      },
+      "Edited": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "id_map": {"type": "map<string>", "required": true},
+          "changes": {"type": "ChangeSet", "required": true},
+          "diagnostics": {"type": "list<Diagnostic>", "required": true}
+        }
+      },
+      "EffectSpec": {
+        "fields": {
+          "kind": {"type": "string", "required": true},
+          "requires_approval": {"type": "boolean", "required": true}
+        }
+      },
+      "ErrorKind": {"values": ["offline", "proxy", "tls", "network", "not_found", "checksum", "disk_full", "io", "cancelled", "other", "unauthorized"]},
+      "ErrorSummary": {
+        "fields": {
+          "node": {"type": "string | null", "required": true},
+          "kind": {"type": "string", "required": true},
+          "message": {"type": "string", "required": true},
+          "detail": {"type": "string | null", "required": true},
+          "fix": {"type": "Transaction | null"}
+        }
+      },
+      "Fragment": {
+        "fields": {
+          "format": {"type": "string", "required": true},
+          "nodes": {"type": "map<Node>", "required": true},
+          "layout": {"type": "ScopeLayout", "required": true, "default": {}},
+          "subgraphs": {"type": "map<Subgraph>", "required": true, "default": {}},
+          "subgraph_layouts": {"type": "map<ScopeLayout>", "required": true, "default": {}}
+        }
+      },
+      "Frame": {
+        "fields": {
+          "rect": {"type": "[number, number, number, number]", "required": true},
+          "title": {"type": "string", "required": true},
+          "color": {"type": "string", "required": true},
+          "locked": {"type": "boolean"},
+          "mode": {"type": "FrameMode"}
+        }
+      },
+      "FrameMode": {"values": ["active", "bypass", "mute"]},
+      "FrameState": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "frame": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "mode": {"type": "any", "required": true},
+          "nodes": {"type": "list<string>", "required": true}
+        }
+      },
+      "GraphAnswer": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "graph": {"type": "GraphView", "required": true}
+        }
+      },
+      "GraphMeta": {
+        "fields": {
+          "title": {"type": "string"},
+          "description": {"type": "string"},
+          "tags": {"type": "list<string>"},
+          "recipe": {"type": "RecipeMeta | null"}
+        }
+      },
+      "GraphView": {
+        "fields": {
+          "format": {"type": "string", "required": true},
+          "version": {"type": "integer", "required": true, "min": 0},
+          "id": {"type": "string", "required": true},
+          "meta": {"type": "GraphMeta"},
+          "requires": {"type": "Requires"},
+          "nodes": {"type": "map<Node>", "required": true},
+          "subgraphs": {"type": "map<Subgraph>"},
+          "interface": {"type": "Interface"},
+          "banks": {"type": "map<Bank>"},
+          "layout": {"type": "Layout"},
+          "named_wires": {"type": "list<NamedWire>"},
+          "frame_modes": {"type": "list<FrameState>"}
+        }
+      },
+      "ImplSpec": {
+        "fields": {
+          "worker": {"type": "WorkerKind", "required": true},
+          "entry": {"type": "string", "required": true},
+          "priority": {"type": "integer", "required": true, "default": 0},
+          "platforms": {"type": "list<Platform>", "required": true, "default": []}
+        }
+      },
+      "Input": {
+        "variants": {
+          "from": {
+            "from": {"type": "string", "required": true}
+          },
+          "value": {
+            "value": {"type": "any", "required": true}
+          }
+        }
+      },
+      "InstallSource": {
+        "fields": {
+          "kind": {"type": "SourceKind", "required": true},
+          "location": {"type": "string", "required": true},
+          "commit": {"type": "string | null"},
+          "installed": {"type": "string", "required": true},
+          "version": {"type": "string | null"},
+          "tag": {"type": "string | null"},
+          "branch": {"type": "string | null"},
+          "url": {"type": "string | null"},
+          "hash": {"type": "string | null"},
+          "pinned": {"type": "boolean"},
+          "store": {"type": "boolean"}
+        }
+      },
+      "Installed": {
+        "fields": {
+          "resolved": {"type": "ResolvedPlugin", "required": true},
+          "installed": {"type": "PluginInfo | null", "required": true},
+          "report": {"type": "ReloadReport", "required": true}
+        }
+      },
+      "Interface": {
+        "fields": {
+          "inputs": {"type": "list<InterfaceInput>", "required": true, "default": []},
+          "outputs": {"type": "list<InterfaceOutput>", "required": true, "default": []}
+        }
+      },
+      "InterfaceInput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "type": {"type": "string", "required": true},
+          "default": {"type": "any"},
+          "label": {"type": "string | null"},
+          "widget": {"type": "WidgetHint | null"},
+          "constraints": {"type": "Constraints"},
+          "group": {"type": "string | null"},
+          "aliases": {"type": "list<string>"},
+          "bind": {"type": "list<string>", "required": true}
+        }
+      },
+      "InterfaceOutput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "from": {"type": "string", "required": true},
+          "label": {"type": "string | null"},
+          "aliases": {"type": "list<string>"}
+        }
+      },
+      "InterfacePort": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "type": {"type": "string", "required": true},
+          "default": {"type": "any"},
+          "label": {"type": "string | null"},
+          "widget": {"type": "WidgetHint | null"},
+          "constraints": {"type": "Constraints"},
+          "group": {"type": "string | null"},
+          "aliases": {"type": "list<string>"}
+        }
+      },
+      "Item": {
+        "variants": {
+          "node": {
+            "id": {"type": "[string, string]", "required": true}
+          },
+          "reroute": {
+            "id": {"type": "[string, string]", "required": true}
+          },
+          "frame": {
+            "id": {"type": "[string, string]", "required": true}
+          },
+          "link": {
+            "id": {"type": "[string, string]", "required": true}
+          }
+        }
+      },
+      "JobAnswer": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "status": {"type": "JobStatus", "required": true},
+          "graph_title": {"type": "string", "required": true},
+          "nodes": {"type": "map<NodeRunState>", "required": true},
+          "current": {"type": "string | null", "required": true},
+          "eta_ms": {"type": "integer | null", "required": true, "min": 0},
+          "error": {"type": "ErrorSummary | null", "required": true},
+          "outputs": {"type": "list<OutputRecord>", "required": true},
+          "info": {"type": "object"},
+          "approvals": {"type": "list<ApprovalNote>"},
+          "timed_out": {"type": "boolean"}
+        }
+      },
+      "JobSnapshot": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "status": {"type": "JobStatus", "required": true},
+          "graph_title": {"type": "string", "required": true},
+          "nodes": {"type": "map<NodeRunState>", "required": true},
+          "current": {"type": "string | null", "required": true},
+          "eta_ms": {"type": "integer | null", "required": true, "min": 0},
+          "error": {"type": "ErrorSummary | null", "required": true},
+          "outputs": {"type": "list<OutputRecord>", "required": true},
+          "info": {"type": "object"}
+        }
+      },
+      "JobStatus": {"values": ["queued", "compiling", "running", "succeeded", "failed", "cancelled"]},
+      "Layout": {"type": "map<ScopeLayout>"},
+      "LicenseInfo": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "url": {"type": "string | null"},
+          "note": {"type": "string"}
+        }
+      },
+      "Migration": {
+        "fields": {
+          "from": {"type": "integer", "required": true, "min": 0, "max": 65535},
+          "ops": {"type": "list<MigrationOp>", "required": true}
+        }
+      },
+      "MigrationOp": {
+        "variants": {
+          "rename_input": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "rename_output": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
+          },
+          "remove_input": {
+            "name": {"type": "string", "required": true}
+          },
+          "add_input": {
+            "name": {"type": "string", "required": true},
+            "value": {"type": "any", "required": true}
+          },
+          "map_value": {
+            "input": {"type": "string", "required": true},
+            "map": {"type": "object", "required": true}
+          },
+          "retype": {
+            "to": {"type": "string", "required": true}
+          }
+        }
+      },
+      "Mismatch": {
+        "variants": {
+          "arch": {
+            "expected": {"type": "string", "required": true},
+            "found": {"type": "string", "required": true}
+          },
+          "kind": {
+            "expected": {"type": "string", "required": true},
+            "found": {"type": "string", "required": true}
+          },
+          "binding": {
+            "var": {"type": "string", "required": true},
+            "bound": {"type": "string", "required": true},
+            "found": {"type": "string", "required": true}
+          },
+          "unbound": {
+            "var": {"type": "string", "required": true}
+          },
+          "bound": {
+            "var": {"type": "string", "required": true},
+            "allowed": {"type": "string", "required": true},
+            "found": {"type": "string", "required": true}
+          },
+          "cycle": {},
+          "port": {
+            "reason": {"type": "string", "required": true}
+          }
+        }
+      },
+      "ModelDownloadReport": {
+        "fields": {
+          "outcomes": {"type": "list<DownloadOutcome>", "required": true}
+        }
+      },
+      "ModelRow": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "kind": {"type": "string", "required": true},
+          "arch": {"type": "string | null", "required": true},
+          "prediction": {"type": "string | null", "required": true},
+          "dtype": {"type": "string | null", "required": true},
+          "adapter": {"type": "string | null", "required": true},
+          "unsupported": {"type": "string | null", "required": true},
+          "size": {"type": "integer", "required": true, "min": 0},
+          "sha256": {"type": "string | null", "required": true},
+          "folder": {"type": "boolean", "required": true},
+          "path": {"type": "string", "required": true}
+        }
+      },
+      "ModelSource": {
+        "variants": {
+          "hugging_face": {
+            "repo": {"type": "string", "required": true},
+            "file": {"type": "string", "required": true},
+            "revision": {"type": "string | null", "required": true}
+          },
+          "url": {
+            "url": {"type": "string", "required": true}
+          },
+          "plugin": {
+            "plugin": {"type": "string", "required": true},
+            "model": {"type": "string", "required": true}
+          }
+        }
+      },
+      "NamedWire": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "name": {"type": "string", "required": true},
+          "sets": {"type": "list<string>", "required": true},
+          "gets": {"type": "list<string>", "required": true}
+        }
+      },
+      "NeedState": {"values": ["missing", "different"]},
+      "Node": {
+        "fields": {
+          "type": {"type": "string", "required": true},
+          "inputs": {"type": "map<Input>", "required": true, "default": {}},
+          "title": {"type": "string | null"},
+          "mode": {"type": "NodeMode"},
+          "props": {"type": "object"}
+        }
+      },
+      "NodeDescription": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "category": {"type": "string", "required": true},
+          "description": {"type": "string", "required": true, "default": ""},
+          "inputs": {"type": "list<PortSpec>", "required": true, "default": []},
+          "outputs": {"type": "list<OutPortSpec>", "required": true, "default": []},
+          "type_params": {"type": "list<TypeParam>", "required": true, "default": []},
+          "require_any": {"type": "list<list<string>>"},
+          "ports_from": {"type": "PortsFrom | null", "required": true},
+          "implementations": {"type": "list<ImplSpec>", "required": true},
+          "resources": {"type": "ResourceSpec", "required": true, "default": {"device": "any", "models": [], "vram_hint_mb": null, "chain": false}},
+          "cache": {"type": "CachePolicy", "required": true, "default": "memory"},
+          "pure": {"type": "boolean", "required": true, "default": false},
+          "effect": {"type": "EffectSpec | null", "required": true},
+          "output_node": {"type": "boolean", "required": true, "default": false},
+          "deprecated": {"type": "string | null", "required": true},
+          "migrations": {"type": "list<Migration>", "required": true, "default": []},
+          "comfy": {"type": "ComfyAlias | null", "required": true},
+          "view": {"type": "NodeView | null"},
+          "category_labels": {"type": "map<string>"},
+          "keywords": {"type": "list<string>"},
+          "aliases": {"type": "list<string>"},
+          "type": {"type": "string", "required": true},
+          "add_node": {"type": "any", "required": true},
+          "needs": {"type": "object"}
+        }
+      },
+      "NodeHit": {
+        "fields": {
+          "type": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "category": {"type": "string", "required": true},
+          "description": {"type": "string", "required": true},
+          "signature": {"type": "string", "required": true}
+        }
+      },
+      "NodeLayout": {
+        "fields": {
+          "pos": {"type": "[number, number]", "required": true},
+          "width": {"type": "number | null"},
+          "height": {"type": "number | null"},
+          "rows": {"type": "map<number>"},
+          "collapsed": {"type": "boolean"},
+          "color": {"type": "string | null"},
+          "locked": {"type": "boolean"}
+        }
+      },
+      "NodeMode": {"values": ["active", "bypass", "muted"]},
+      "NodeRunState": {
+        "variants": {
+          "queued": {},
+          "cached": {},
+          "running": {
+            "step": {"type": "integer", "required": true, "min": 0},
+            "total": {"type": "integer", "required": true, "min": 0},
+            "activity": {"type": "string", "required": true}
+          },
+          "done": {
+            "ms": {"type": "integer", "required": true, "min": 0}
+          },
+          "failed": {
+            "message": {"type": "string", "required": true}
+          },
+          "cancelled": {},
+          "skipped": {}
+        }
+      },
+      "NodeView": {
+        "variants": {
+          "compare": {
+            "compare": {"type": "{a: string, b: string, media: CompareMedia, mode_input?: string | null}", "required": true}
+          },
+          "audio_range": {
+            "audio_range": {"type": "{source: string, start: string, end: string}", "required": true}
+          },
+          "stems": {
+            "stems": {"type": "{sources: list<string>}", "required": true}
+          }
+        }
+      },
+      "Note": {
+        "fields": {
+          "rect": {"type": "[number, number, number, number]", "required": true},
+          "text": {"type": "string", "required": true},
+          "color": {"type": "string", "required": true}
+        }
+      },
+      "Nothing": {"type": "object"},
+      "Opened": {
+        "fields": {
+          "doc": {"type": "string", "required": true}
+        }
+      },
+      "OutPortSpec": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "aliases": {"type": "list<string>"},
+          "label": {"type": "string | null", "required": true},
+          "description": {"type": "string | null"},
+          "caps_from": {"type": "string | null"},
+          "type": {"type": "string", "required": true}
+        }
+      },
+      "Output": {
+        "fields": {
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string", "required": true},
+          "index": {"type": "integer", "required": true, "min": 0},
+          "kind": {"type": "OutputKind", "required": true},
+          "path": {"type": "string", "required": true},
+          "manifest": {"type": "string", "required": true},
+          "mime": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "text": {"type": "string | null"},
+          "width": {"type": "integer | null", "min": 0},
+          "height": {"type": "integer | null", "min": 0},
+          "duration_ms": {"type": "integer | null", "min": 0},
+          "image_block": {"type": "integer | null", "min": 0},
+          "thumbnail": {"type": "string | null"}
+        }
+      },
+      "OutputKind": {"values": ["saved", "preview"]},
+      "OutputRecord": {
+        "fields": {
+          "job": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string", "required": true},
+          "index": {"type": "integer", "required": true, "min": 0},
+          "path": {"type": "string", "required": true},
+          "mime": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "width": {"type": "integer | null", "required": true, "min": 0},
+          "height": {"type": "integer | null", "required": true, "min": 0},
+          "duration_ms": {"type": "integer | null", "required": true, "min": 0},
+          "kind": {"type": "OutputKind", "required": true},
+          "manifest": {"type": "string", "required": true},
+          "meta": {"type": "any"},
+          "text": {"type": "string | null"}
+        }
+      },
+      "Outputs": {
+        "fields": {
+          "job_id": {"type": "string", "required": true},
+          "max_side": {"type": "integer", "required": true, "min": 0},
+          "outputs": {"type": "list<Output>", "required": true}
+        }
+      },
+      "Platform": {"values": ["windows", "linux", "macos"]},
+      "PluginCapabilities": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "commit": {"type": "string | null", "required": true},
+          "capabilities": {"type": "list<PluginCapability>", "required": true},
+          "files_read": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "PluginCapability": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "detail": {"type": "string", "required": true},
+          "risky": {"type": "boolean", "required": true}
+        }
+      },
+      "PluginChange": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "change": {"type": "ChangeKind", "required": true},
+          "before": {"type": "string | null"},
+          "after": {"type": "string | null"}
+        }
+      },
+      "PluginCheck": {
+        "fields": {
+          "needs": {"type": "list<PluginNeed>", "required": true},
+          "satisfied": {"type": "list<string>", "required": true}
+        }
+      },
+      "PluginEnvInfo": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "state": {"type": "string", "required": true},
+          "group": {"type": "string", "required": true},
+          "python": {"type": "string", "required": true},
+          "message": {"type": "string | null"}
+        }
+      },
+      "PluginGcEntry": {
+        "fields": {
+          "source": {"type": "string", "required": true},
+          "commit": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "PluginGcReport": {
+        "fields": {
+          "entries": {"type": "list<PluginGcEntry>", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "kept": {"type": "integer", "required": true, "min": 0},
+          "removed": {"type": "boolean", "required": true}
+        }
+      },
+      "PluginInfo": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "origin": {"type": "PluginOrigin", "required": true},
+          "source": {"type": "InstallSource | null"},
+          "root": {"type": "string | null"},
+          "environment": {"type": "PluginEnvInfo | null"},
+          "nodes": {"type": "integer", "required": true, "min": 0},
+          "active": {"type": "boolean", "required": true},
+          "issues": {"type": "list<PluginIssue>", "required": true}
+        }
+      },
+      "PluginIssue": {
+        "fields": {
+          "severity": {"type": "Severity", "required": true},
+          "plugin": {"type": "string | null"},
+          "root": {"type": "string | null"},
+          "message": {"type": "string", "required": true}
+        }
+      },
+      "PluginNeed": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "state": {"type": "NeedState", "required": true},
+          "source": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "commit": {"type": "string | null"},
+          "url": {"type": "string | null"},
+          "hash": {"type": "string | null"},
+          "installed_version": {"type": "string | null"},
+          "installed_commit": {"type": "string | null"},
+          "in_store": {"type": "boolean", "required": true},
+          "install": {"type": "string | null"}
+        }
+      },
+      "PluginOrigin": {"values": ["builtin", "pack", "user"]},
+      "PluginPin": {
+        "fields": {
+          "source": {"type": "string", "required": true},
+          "version": {"type": "string", "required": true},
+          "commit": {"type": "string | null"},
+          "url": {"type": "string | null"},
+          "hash": {"type": "string | null"}
+        }
+      },
+      "PluginRequirement": {"type": "string | PluginPin"},
+      "PluginVersions": {
+        "fields": {
+          "source": {"type": "string", "required": true},
+          "url": {"type": "string", "required": true},
+          "versions": {"type": "RemoteVersions", "required": true}
+        }
+      },
+      "PortSpec": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "aliases": {"type": "list<string>"},
+          "label": {"type": "string | null", "required": true},
+          "description": {"type": "string | null", "required": true},
+          "default": {"type": "any", "required": true},
+          "optional": {"type": "boolean", "required": true, "default": false},
+          "variadic": {"type": "Variadic | null", "required": true},
+          "lazy": {"type": "boolean", "required": true, "default": false},
+          "link_only": {"type": "boolean", "required": true, "default": false},
+          "const_only": {"type": "boolean", "required": true, "default": false},
+          "advanced": {"type": "boolean", "required": true, "default": false},
+          "constraints": {"type": "Constraints", "required": true, "default": {}},
+          "widget": {"type": "WidgetHint | null", "required": true},
+          "arch_defaults": {"type": "object"},
+          "requires": {"type": "list<string>"},
+          "type": {"type": "string", "required": true}
+        }
+      },
+      "PortsFrom": {
+        "variants": {
+          "subgraph": {
+            "subgraph": {"type": "{props: list<string>}", "required": true}
+          }
+        }
+      },
+      "RecipeMeta": {
+        "fields": {
+          "slug": {"type": "string", "required": true},
+          "description": {"type": "string", "required": true, "default": ""},
+          "publish": {"type": "boolean", "required": true, "default": false}
+        }
+      },
+      "RefKind": {"values": ["tag", "branch"]},
+      "ReloadReport": {
+        "fields": {
+          "changes": {"type": "list<PluginChange>", "required": true},
+          "regenerated": {"type": "list<string>", "required": true},
+          "restarted_workers": {"type": "list<string>", "required": true},
+          "issues": {"type": "list<PluginIssue>", "required": true},
+          "nodes": {"type": "integer", "required": true, "min": 0}
+        }
+      },
+      "RemoteRef": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "kind": {"type": "RefKind", "required": true},
+          "commit": {"type": "string", "required": true}
+        }
+      },
+      "RemoteVersions": {
+        "fields": {
+          "tags": {"type": "list<RemoteRef>", "required": true},
+          "branches": {"type": "list<RemoteRef>", "required": true},
+          "default_branch": {"type": "string | null"},
+          "head": {"type": "string | null"}
+        }
+      },
+      "Requires": {
+        "fields": {
+          "plugins": {"type": "map<PluginRequirement>"}
+        }
+      },
+      "Resolution": {
+        "fields": {
+          "requested": {"type": "string", "required": true},
+          "tag": {"type": "string | null"},
+          "branch": {"type": "string | null"},
+          "commit": {"type": "string", "required": true}
+        }
+      },
+      "ResolvedPlugin": {
+        "fields": {
+          "source": {"type": "string", "required": true},
+          "repo": {"type": "string", "required": true},
+          "subdir": {"type": "string | null"},
+          "url": {"type": "string", "required": true},
+          "resolution": {"type": "Resolution", "required": true},
+          "in_store": {"type": "boolean", "required": true}
+        }
+      },
+      "ResourceSpec": {
+        "fields": {
+          "device": {"type": "Device", "required": true, "default": "any"},
+          "models": {"type": "list<string>", "required": true, "default": []},
+          "vram_hint_mb": {"type": "integer | null", "required": true, "min": 0},
+          "chain": {"type": "boolean", "required": true, "default": false}
+        }
+      },
+      "RowCell": {
+        "variants": {
+          "model": {
+            "model": {"type": "{kind: string}", "required": true}
+          },
+          "toggle": {
+            "toggle": {"type": "{default: boolean}", "required": true}
+          },
+          "number": {
+            "number": {"type": "{min: number, max: number, step: number, default: number}", "required": true}
+          }
+        }
+      },
+      "RowColumn": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "label": {"type": "string | null"},
+          "cell": {"type": "RowCell", "required": true}
+        }
+      },
+      "RunAnswer": {
+        "fields": {
+          "job_ids": {"type": "list<string>", "required": true},
+          "status": {"type": "JobStatus | null"},
+          "jobs": {"type": "list<JobSnapshot> | null"},
+          "approvals": {"type": "list<ApprovalNote>"}
+        }
+      },
+      "Saved": {
+        "fields": {
+          "path": {"type": "string", "required": true}
+        }
+      },
+      "ScopeContents": {
+        "fields": {
+          "nodes": {"type": "map<Node>", "required": true},
+          "layout": {"type": "ScopeLayout", "required": true, "default": {}},
+          "header": {"type": "SubgraphHeader | null", "required": true}
+        }
+      },
+      "ScopeLayout": {
+        "fields": {
+          "nodes": {"type": "map<NodeLayout>"},
+          "reroutes": {"type": "map<[number, number]>"},
+          "routes": {"type": "map<list<string>>"},
+          "frames": {"type": "map<Frame>"},
+          "notes": {"type": "map<Note>"},
+          "viewport": {"type": "Viewport | null"},
+          "run_count": {"type": "integer | null", "min": 0}
+        }
+      },
+      "ScopeSnapshot": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "state": {"type": "ScopeContents | null", "required": true}
+        }
+      },
+      "Selected": {
+        "fields": {
+          "selection": {"type": "Selection", "required": true}
+        }
+      },
+      "Selection": {
+        "fields": {
+          "items": {"type": "list<Item>", "required": true},
+          "primary": {"type": "Item | null", "required": true}
+        }
+      },
+      "Severity": {"values": ["info", "warning", "error"]},
+      "SourceKind": {"values": ["git", "path", "link"]},
+      "Subgraph": {
+        "fields": {
+          "title": {"type": "string", "required": true},
+          "inputs": {"type": "list<InterfacePort>", "required": true},
+          "outputs": {"type": "list<SubgraphOutput>", "required": true},
+          "nodes": {"type": "map<Node>", "required": true}
+        }
+      },
+      "SubgraphHeader": {
+        "fields": {
+          "title": {"type": "string", "required": true},
+          "inputs": {"type": "list<InterfacePort>", "required": true},
+          "outputs": {"type": "list<SubgraphOutput>", "required": true}
+        }
+      },
+      "SubgraphOutput": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "type": {"type": "string", "required": true},
+          "label": {"type": "string | null"},
+          "from": {"type": "string | null"}
+        }
+      },
+      "SyncReport": {
+        "fields": {
+          "installed": {"type": "list<PluginInfo>", "required": true},
+          "failed": {"type": "list<[string, string]>", "required": true},
+          "remaining": {"type": "PluginCheck", "required": true}
+        }
+      },
+      "Transaction": {
+        "fields": {
+          "ops": {"type": "list<EditOp>", "required": true},
+          "label": {"type": "string | null", "required": true},
+          "coalesce": {"type": "CoalesceKey | null", "required": true}
+        }
+      },
+      "TypeParam": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "kind": {"type": "TypeParamKind", "required": true},
+          "bind": {"type": "BindRule | null", "required": true}
+        }
+      },
+      "TypeParamKind": {
+        "variants": {
+          "arch": {
+            "arch": {"type": "{bound: string | null}", "required": true}
+          },
+          "type": {"type": {"type": "{one_of?: list<string>}", "required": true}}
+        }
+      },
+      "Validated": {
+        "fields": {
+          "ok": {"type": "boolean", "required": true},
+          "diagnostics": {"type": "Diagnostics", "required": true}
+        }
+      },
+      "VariableName": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "secret": {"type": "boolean", "required": true},
+          "set": {"type": "boolean", "required": true}
+        }
+      },
+      "Variadic": {
+        "fields": {
+          "min": {"type": "integer", "required": true, "min": 0},
+          "max": {"type": "integer | null", "required": true, "min": 0}
+        }
+      },
+      "Viewport": {
+        "fields": {
+          "center": {"type": "[number, number]", "required": true},
+          "zoom": {"type": "number", "required": true}
+        }
+      },
+      "WidgetHint": {
+        "variants": {
+          "slider": {
+            "slider": {"type": "{log: boolean}", "required": true}
+          },
+          "number": {
+            "number": {"type": "object", "required": true}
+          },
+          "text": {
+            "text": {"type": "object", "required": true}
+          },
+          "prompt": {
+            "prompt": {"type": "object", "required": true}
+          },
+          "select": {
+            "select": {"type": "object", "required": true}
+          },
+          "toggle": {
+            "toggle": {"type": "object", "required": true}
+          },
+          "seed": {
+            "seed": {"type": "object", "required": true}
+          },
+          "color": {
+            "color": {"type": "{alpha: boolean}", "required": true}
+          },
+          "image": {
+            "image": {"type": "object", "required": true}
+          },
+          "mask_painter": {
+            "mask_painter": {"type": "{image_port: string | null}", "required": true}
+          },
+          "curve": {
+            "curve": {"type": "{channels: CurveChannels}", "required": true}
+          },
+          "pose": {
+            "pose": {"type": "{image_port: string | null}", "required": true}
+          },
+          "bbox": {
+            "bbox": {"type": "{image_port: string | null, single: boolean}", "required": true}
+          },
+          "points": {
+            "points": {"type": "{image_port: string | null}", "required": true}
+          },
+          "crop": {
+            "crop": {"type": "{image_port: string | null}", "required": true}
+          },
+          "file": {
+            "file": {"type": "{extensions: list<string>}", "required": true}
+          },
+          "model": {
+            "model": {"type": "{kind: string, arch: string | null, arch_from?: ArchFrom | null, archs?: list<string>}", "required": true}
+          },
+          "video": {
+            "video": {"type": "object", "required": true}
+          },
+          "audio": {
+            "audio": {"type": "object", "required": true}
+          },
+          "text_file": {
+            "text_file": {"type": "{extensions: list<string>}", "required": true}
+          },
+          "abc_score": {
+            "abc_score": {"type": "object", "required": true}
+          },
+          "time_range": {
+            "time_range": {"type": "{audio_port: string, start: string, end: string}", "required": true}
+          },
+          "lyrics": {
+            "lyrics": {"type": "{max_chars: integer | null, max_tokens: integer | null}", "required": true}
+          },
+          "structured_caption": {
+            "structured_caption": {"type": "object", "required": true}
+          },
+          "folder": {
+            "folder": {"type": "object", "required": true}
+          },
+          "variable": {
+            "variable": {"type": "object", "required": true}
+          },
+          "fields": {
+            "fields": {"type": "object", "required": true}
+          },
+          "repeat_rows": {
+            "repeat_rows": {"type": "{columns: list<RowColumn>, files?: string | null, tags_from?: string | null}", "required": true}
+          }
+        }
+      },
+      "WorkerKind": {"values": ["rust", "python", "native", "wsl2", "comfy_compat", "unknown"]}
+    }
+  }
+}

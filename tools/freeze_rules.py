@@ -19,6 +19,9 @@ REACHED = "types they take and return"  # public_api.py: types that are no publi
 PLUGINS = "plugins built with an earlier 0.1.x SDK"
 BOTH = "workflows saved by an earlier 0.1 release, and plugins that use it"
 SCRIPTS = "scripts that call it"
+USERS = "everybody who runs a workflow with it"
+IMPORTS = "workflows imported from ComfyUI"
+PROJECTS = "the pyproject.toml of plugins"
 AGENTS = "agents and MCP clients that call it"
 READERS = "workflows, plugin manifests and edits written by an earlier 0.1 release"
 
@@ -110,6 +113,8 @@ def compare_input(where: str, old: Json, new: Json) -> Iterator[Break]:
     else:
         if old.get("default") is not None and old["default"] != new.get("default"):
             yield broken(f"the default changed from {old['default']!r} to {new.get('default')!r}", f"put it back, or {NEW_MAJOR}: add_input writes the old default")
+        elif old.get("default") is None and old.get("optional") and new.get("default") is not None:
+            yield broken(f"left out it was nothing, and is {new['default']!r} now", "leave it without a default and let the node do what it did when it gets None")
         elif can_be_left_out(old) and not can_be_left_out(new):
             yield broken("it must be given now", "keep it optional or give it the default it had in effect")
     for choice in old.get("choices", []):
@@ -131,6 +136,8 @@ def compare_input(where: str, old: Json, new: Json) -> Iterator[Break]:
     for flag, lost in (("link_only", "a typed value is no longer taken"), ("const_only", "a connection is no longer taken")):
         if new.get(flag) and not old.get(flag):
             yield broken(lost)
+    if old.get("lazy") and not new.get("lazy"):
+        yield broken("it is always computed now: the branch that is not taken runs too", "keep lazy")
     if old.get("variadic") != new.get("variadic"):
         (low, high), now = old.get("variadic") or (1, 1), new.get("variadic")
         if not now or not old.get("variadic") or now[0] > low or (now[1] is not None and (high is None or now[1] < high)):
@@ -138,6 +145,50 @@ def compare_input(where: str, old: Json, new: Json) -> Iterator[Break]:
     for arch, value in old.get("arch_defaults", {}).items():
         if new.get("arch_defaults", {}).get(arch) != value:
             yield broken(f"what auto means for {arch} changed from {value!r} to {new.get('arch_defaults', {}).get(arch)!r}", "keep the value of every model that has one")
+
+
+def passed_on(node: Json) -> Json:
+    """The inputs a bypassed node may give as one of its outputs: those of a type it also puts out."""
+
+    def family(ty: str) -> str:
+        head = ty.partition("<")[0]
+        return "number" if head in ("Int", "Float", "Seed") else head
+
+    out = {family(p["type"]) for p in node.get("outputs", {}).values()}
+    return {name: p for name, p in node.get("inputs", {}).items() if family(p["type"]) in out or any(re.fullmatch("[A-Z][0-9]*", f) for f in (*out, family(p["type"])))}
+
+
+def out_of_order(old: Json, new: Json) -> list[str] | None:
+    """The old names in the order their ports have now, when that is another one."""
+    places = {name: list(new).index(now) for name in old if (now := named(new, name)) is not None}
+    return None if list(places.values()) == sorted(places.values()) else sorted(places, key=places.__getitem__)
+
+
+def compare_effect(old: Json | None, new: Json | None) -> str | None:
+    """What a run does now that it did not do before, or does no longer."""
+    before, after = old or {}, new or {}
+    if before.get("requires_approval") and not after.get("requires_approval"):
+        return "it no longer asks before it runs"
+    if after.get("requires_approval") and not before.get("requires_approval"):
+        return "it asks before it runs now: a run that nobody watches stops there"
+    if before.get("kind") != after.get("kind"):
+        return f"its effect changed from {before.get('kind', 'none')} to {after.get('kind', 'none')}"
+    return None
+
+
+def compare_comfy(old: Json, new: Json, outputs: Json, inputs: Json) -> Iterator[str]:
+    """What an import of a ComfyUI workflow no longer carries over."""
+    if old["class_type"] != new.get("class_type"):
+        yield f"an imported {old['class_type']} is no longer this node"
+        return
+    for theirs, ours in old.get("inputs", {}).items():
+        now = new.get("inputs", {}).get(theirs, "nothing")
+        if (named(inputs, now) or now) != (named(inputs, ours) or ours):
+            yield f"its ComfyUI input {theirs} went to {ours} and goes to {now} now"
+    for what, ports in (("outputs", outputs), ("widgets", inputs)):
+        was, now = ([named(ports, name) or name for name in comfy.get(what, [])] for comfy in (old, new))
+        if now[: len(was)] != was:
+            yield f"its ComfyUI {what} were {was} and are {now} now"
 
 
 def compare_node(where: str, old: Json, new: Json, called: str) -> Iterator[Break]:
@@ -148,6 +199,12 @@ def compare_node(where: str, old: Json, new: Json, called: str) -> Iterator[Brea
 
     if bool(old.get("output_node")) != bool(new.get("output_node")):
         yield broken("", "it is an output node now" if new.get("output_node") else "it is no output node any more: a run skips it", f"put output_node back, or {NEW_MAJOR}")
+    if what := compare_effect(old.get("effect"), new.get("effect")):
+        yield Break(where, what, USERS, "put the effect back as it was, or add a new node")
+    for side, ports, why in (("inputs", passed_on(old), "a bypassed node passes on the first input that fits"),
+                             ("outputs", old.get("outputs", {}), "what takes the first output gets another one")):
+        if order := out_of_order(ports, new.get(side, {})):
+            yield broken("", f"its {side} come in another order now ({', '.join(order)}): {why}", f"keep the old {side} in their order; new ones may stand anywhere")
     matched = set()
     for name, port in old.get("inputs", {}).items():
         now = named(new.get("inputs", {}), name)
@@ -169,6 +226,9 @@ def compare_node(where: str, old: Json, new: Json, called: str) -> Iterator[Brea
             continue
         if not wider_port_type(new["outputs"][now]["type"], port["type"], constants=False):
             yield broken(f"output {name}", f"the type changed from {port['type']} to {new['outputs'][now]['type']}", "keep it and add a new output (or a new node) with the other type")
+        source = port.get("caps_from")
+        if source and new["outputs"][now].get("caps_from") != (named(new.get("inputs", {}), source) or source):
+            yield broken(f"output {name}", f"what the model file of {source} can do is no longer passed on", f"keep caps_from={source!r}")
         for alias in port.get("aliases", []):
             if named(new["outputs"], alias) != now:
                 yield broken(f"output {name}", f"its former name {alias!r} is no longer understood", "keep every name in was: an alpha may have saved it")
@@ -192,6 +252,11 @@ def compare_node(where: str, old: Json, new: Json, called: str) -> Iterator[Brea
             yield broken("", f"the migration from version {step['from']} is gone or changed", "keep it as it is: it brings workflows of the alphas up to date")
 
 
+def renamed(ports: Json, op: Json) -> Json:
+    """With the port in its old place."""
+    return {op["to"] if name == op["from"] else name: port for name, port in ports.items()}
+
+
 def migrated(old: Json, node: Json) -> tuple[Json, str | None]:
     """The frozen entry after the migrations of a newer major (as graft-graph's `upgrade_node` rewrites a document), and the type it
     ends as when a step retypes it."""
@@ -203,9 +268,9 @@ def migrated(old: Json, node: Json) -> tuple[Json, str | None]:
         for op in step["ops"] if step["from"] >= first else []:
             match op["op"]:
                 case "rename_input" if op["from"] in inputs:
-                    inputs[op["to"]] = inputs.pop(op["from"])
+                    inputs = old["inputs"] = renamed(inputs, op)
                 case "rename_output" if op["from"] in old.get("outputs", {}):
-                    old["outputs"][op["to"]] = old["outputs"].pop(op["from"])
+                    old["outputs"] = renamed(old["outputs"], op)
                 case "remove_input":
                     inputs.pop(op["name"], None)
                 case "add_input":
@@ -221,6 +286,14 @@ def migrated(old: Json, node: Json) -> tuple[Json, str | None]:
 
 def compare_nodes(frozen: Json, now: Json) -> Iterator[Break]:
     """`{pack: {"Sampler@1": entry}}` of the snapshot and of the code."""
+    classes = {n["comfy"]["class_type"] for nodes in now.values() for n in nodes.values() if n.get("comfy")}
+
+    def imports(where: str, old: Json, new: Json) -> Iterator[Break]:
+        comfy = old.get("comfy")
+        if comfy and (new.get("comfy", {}).get("class_type") == comfy["class_type"] or comfy["class_type"] not in classes):  # another node may have taken it over
+            for what in compare_comfy(comfy, new.get("comfy", {}), new.get("outputs", {}), new.get("inputs", {})):
+                yield Break(where, what, IMPORTS, "keep the class and its map; add to them")
+
     for pack, nodes in frozen.items():
         if pack not in now:
             yield Break(pack, "the pack is gone", BOTH, "keep its id; a plugin name has no alias")
@@ -232,6 +305,7 @@ def compare_nodes(frozen: Json, now: Json) -> Iterator[Break]:
             if same:
                 new = called[same]
                 yield from compare_node(where, old, new, same.partition("@")[0])
+                yield from imports(where, old, new)
                 if number(new["version"]) < number(old["version"]):
                     yield Break(where, f"the version went down from {old['version']} to {new['version']}", WORKFLOWS, "a workflow asks for at least the version it was saved with: only raise it")
                 elif number(new["version"]) == number(old["version"]) and grew(old, new):
@@ -252,7 +326,7 @@ def compare_nodes(frozen: Json, now: Json) -> Iterator[Break]:
                 if new is None:
                     yield Break(where, f"its migration makes it {target}, which does not exist", WORKFLOWS, "name a node that is installed")
                     continue
-            for b in compare_node(where, entry, new, newer.partition("@")[0]):
+            for b in (*compare_node(where, entry, new, newer.partition("@")[0]), *imports(where, entry, new)):
                 yield Break(b.where, f"after its migration to {new['version']}: {b.what}", b.who, f"let the migration cover it; {b.how}")
 
 
@@ -276,7 +350,40 @@ def grew(old: Json, new: Json) -> bool:
 # --- what packs declare, and the categories ---------------------------------------------------------------------------------
 
 
+def weaker(old: Json, new: Json) -> bool:
+    """The model rule `new` gives every file that `old` matches the same kind, architecture and sub-type."""
+    if any(old.get(k) != new.get(k) for k in ("kind", "arch", "subtype", "folder")):
+        return False
+    asks_no_more = all(t in old.get(k, []) for k in ("tensors", "files") for t in new.get(k, [])) and new.get("config", {}).items() <= old.get("config", {}).items()
+    return asks_no_more and set(old.get("prefixes", [])) <= set(new.get("prefixes", [])) and set(old.get("capabilities", [])) <= set(new.get("capabilities", []))
+
+
 def compare_packs(frozen: Json, now: Json) -> Iterator[Break]:
+    archs = {name: entry for pack in now.values() for name, entry in pack.get("archs", {}).items()}
+    rules = [r for pack in now.values() for r in pack.get("model_rules", [])]
+
+    def above(name: str | None) -> Iterator[str]:
+        while name := archs.get(name, {}).get("parent"):
+            yield name
+
+    for pack, entry in frozen.items():
+        for name, old in entry.get("archs", {}).items():
+            where, new = f"{pack} architecture {name}", archs.get(name)
+            if new is None:
+                continue  # said below, as of every name
+            if old.get("parent") and old["parent"] not in above(name):
+                yield Break(where, f"it is no {old['parent']} any more: the nodes for that family refuse it", BOTH, "keep the parent")
+            if old.get("latent") and old["latent"] != new.get("latent"):
+                yield Break(where, f"its latent changed from {old['latent']} to {new.get('latent')}", BOTH, "keep it: sizes and empty latents come from it; another latent is another architecture")
+        for rule in entry.get("model_rules", []):
+            if not any(weaker(rule, r) for r in rules):
+                yield Break(f"{pack} model rule for {rule['kind']} {rule.get('arch', '')}".strip(), f"files it recognised are no longer recognised: {rule}", WORKFLOWS,
+                            "keep the rule; add another one for more files")
+        for name, old in entry.get("downloads", {}).items():
+            new = now.get(pack, {}).get("downloads", {}).get(name)
+            if new != old:
+                yield Break(f"{pack} download {name}", "it is gone" if new is None else f"it changed from {old} to {new}", WORKFLOWS,
+                            "keep it: a workflow that names the model gets it from there; other files get a new id")
     for what, title in (("archs", "architecture"), ("model_kinds", "model kind"), ("types", "type")):
         have = {name for pack in now.values() for name in pack.get(what, [])}
         for pack, entry in frozen.items():
@@ -540,6 +647,73 @@ def compare_commands(frozen: Json, now: Json) -> Iterator[Break]:
                 yield Break(f"{path} {name}", "a new argument that must be given", SCRIPTS, "make it optional")
 
 
+def narrower(old: str, new: str) -> bool:
+    """Whoever reads a value of the type `old` can read every one of type `new`. A new word in a list of words is read as any unknown one."""
+    options = top_level(old, "|")
+    words = any(t.startswith('"') for t in options)
+    return "any" in options or all(t in options or (t == "integer" and "number" in options) or (words and t.startswith('"')) for t in top_level(new, "|"))
+
+
+def compare_answer(where: str, old: Json, new: Json, who: str) -> Iterator[Break]:
+    """The fields of an object that Graft writes and somebody else reads."""
+    for name, field in old.items():
+        if name not in new:
+            yield Break(f"{where} {name}", "it is gone", who, "keep writing it; something better gets a new name beside it")
+            continue
+        now = new[name]
+        if not narrower(field["type"], now["type"]):
+            yield Break(f"{where} {name}", f"the type changed from {field['type']} to {now['type']}", who, "keep what it was; another form gets a new name")
+        if field.get("required") and not now.get("required"):
+            yield Break(f"{where} {name}", "it can be missing now", who, "write it always, as before")
+
+
+def compare_answers(frozen: Json, now: Json, title: str, who: str) -> Iterator[Break]:
+    """What commands print or tools answer (`of`), with the shapes of the types in it."""
+    for what, ty in frozen.get("of", {}).items():
+        if now.get("of", {}).get(what) != ty:
+            yield Break(f"{title} {what}", f"it gives {now.get('of', {}).get(what, 'nothing')} instead of {ty}", who, "keep the form; another one gets an option or a new name")
+    for name, old in frozen.get("types", {}).items():
+        where, new = f"{title}: {name}", now.get("types", {}).get(name)
+        if new is None:
+            yield Break(where, "it is gone", who, "keep it; when only the Rust type has another name, #[schemars(rename)] keeps this one")
+            continue
+        for value in old.get("values", []):
+            if value not in new.get("values", []):
+                yield Break(where, f"the value {value!r} is gone", who, "keep saying it: scripts compare with it")
+        if "type" in old and not narrower(old["type"], new.get("type", "another form")):
+            yield Break(where, f"it changed from {old['type']} to {new.get('type')}", who, "keep the form")
+        yield from compare_answer(where, old.get("fields", {}), new.get("fields", {}), who)
+        for variant, fields in old.get("variants", {}).items():
+            if variant not in new.get("variants", {}):
+                yield Break(f"{where} {variant}", "it is gone", who, "keep writing it")
+            else:
+                yield from compare_answer(f"{where} {variant}", fields, new["variants"][variant], who)
+
+
+def compare_exit_codes(frozen: Json, now: Json, title: str) -> Iterator[Break]:
+    for name, code in frozen.items():
+        if now.get(name) != code:
+            yield Break(f"{title} exit code {name}", f"it changed from {code} to {now.get(name)}", SCRIPTS, "keep the number; another outcome gets a new one")
+
+
+def compare_results(frozen: Json, now: Json) -> Iterator[Break]:
+    yield from compare_exit_codes(frozen.get("exit_codes", {}), now.get("exit_codes", {}), "graft")
+    yield from compare_answers(frozen.get("commands", {}), now.get("commands", {}), "output of", SCRIPTS)
+    yield from compare_answers(frozen.get("tools", {}), now.get("tools", {}), "answer of MCP tool", AGENTS)
+
+
+def compare_project(frozen: Json, now: Json) -> Iterator[Break]:
+    for table, old in frozen.get("tables", {}).items():
+        new = now.get("tables", {}).get(table, {})
+        for key in old["keys"]:
+            if key not in new.get("keys", []):
+                yield Break(f"{table} {key}", "it is gone", PROJECTS, "keep reading it")
+        for key in set(new.get("required", [])) - set(old.get("required", [])):
+            yield Break(f"{table} {key}", "it must be given now", PROJECTS, "keep it optional")
+    yield from compare_commands(frozen.get("commands", {}), now.get("commands", {}))
+    yield from compare_exit_codes(frozen.get("exit_codes", {}), now.get("exit_codes", {}), "python -m graft")
+
+
 RULES: dict[str, Callable[[Json, Json], Iterator[Break]]] = {
     "sdk": compare_api,
     "nodes": compare_nodes,
@@ -548,6 +722,8 @@ RULES: dict[str, Callable[[Json, Json], Iterator[Break]]] = {
     "formats": compare_formats,
     "mcp": compare_tools,
     "commands": compare_commands,
+    "results": compare_results,
+    "project": compare_project,
 }
 
 

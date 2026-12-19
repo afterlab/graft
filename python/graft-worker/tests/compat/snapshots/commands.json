@@ -86,8 +86,16 @@
   "graft models token clear": {"args": {}},
   "graft models token status": {"args": {}},
   "graft env": {"args": {}},
-  "graft env status": {"args": {}},
-  "graft env plan": {"args": {}},
+  "graft env status": {
+    "args": {
+      "--json": {"value": false}
+    }
+  },
+  "graft env plan": {
+    "args": {
+      "--json": {"value": false}
+    }
+  },
   "graft env sync": {
     "args": {
       "<PLUGIN>": {"place": 1, "value": true},
@@ -98,13 +106,13 @@
   "graft graph migrate": {
     "args": {
       "<INPUT>": {"place": 1, "value": true, "required": true},
-      "-o": {"value": true}
+      "--output": {"short": "-o", "value": true}
     }
   },
   "graft graph from-png": {
     "args": {
       "<PNG>": {"place": 1, "value": true, "required": true},
-      "-o": {"value": true, "required": true}
+      "--output": {"short": "-o", "value": true, "required": true}
     }
   },
   "graft graph export": {
@@ -125,6 +133,7 @@
     "args": {
       "<NAME>": {"place": 1, "value": true, "required": true},
       "--dir": {"value": true},
+      "--toolkit": {"value": false},
       "--no-build": {"value": false}
     }
   },
