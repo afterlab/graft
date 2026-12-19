@@ -44,7 +44,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   residency)` and passes it to `ctx.models.get(…, residency=residency)`. `auto`: the manager decides.
   `keep_loaded`: stays loaded across runs (never dropped from the worker or to `mmap`, skipped by Free VRAM and the
   scheduler's trim, off the accelerator only when a call cannot fit otherwise; its worker skips the idle shutdown);
-  Unload Model and Unload All Models still drop it. `unload_after_use`: the engine unloads the loader's models once the
+  Unload model and Unload All Models still drop it. `unload_after_use`: the engine unloads the loader's models once the
   last node of the run that uses them has finished (also when the loader was a cache hit).
 - Where a model runs: `g.module_device(module)` gives the `torch.device` a placed model, or a part of one, computes on; send
   its inputs there. Do not take it from a parameter (`next(module.parameters()).device`): between calls the blocks of a
@@ -81,7 +81,7 @@ after the pyproject entries for the plugin whose modules made them (an arch decl
 
 | Call | Same as |
 |---|---|
-| `g.arch_spec(id, title, parent=None, latent={channels, downscale, size_step, max_pixels, kind, temporal, frames_rule, audio_rate, sample_rate, parts})` | `archs` |
+| `g.arch_spec(id, title, parent=None, latent={channels, downscale, size_step, max_pixels, kind, temporal, frames_rule, audio_rate, sample_rate, parts}, text_encoder=None, vae=False)` | `archs`; Empty latent offers the family when its latent is an image or a video, Load text encoder when `text_encoder` names the encoder its text slot reads (`qwen3_4b`), Load VAE when `vae` is set |
 | `g.model_rule(kind, tensors=[{name, shape}], arch=, subtype=, capabilities=, prefixes=, description=, folder=, config=, files=)` | `[[tool.graft.model_rules]]` (None or -1 in a shape = any size) |
 | `g.declare_model(id=, title=, kind=, files=[...], huggingface={...}, ...)` | `[[tool.graft.models]]` (`graft.model_decl` keys) |
 | `g.category_label(path, label)` | `[tool.graft.category_labels]` |

@@ -25,6 +25,11 @@ again, also with a card limited to 12 and 8 GB.
 - **One name for one thing.** Inputs, outputs and choices that meant the same had different names from node to node (`length` and `frames`,
   `storage` and `weight_dtype`). They now have one. Old workflows open as before, with links, recipe fields and choices.
   [Every old and new name](docs/renamed.md).
+- **A loader says what it loads.** "Load diffusion model" loaded FLUX.1 and nothing else. It is **Load FLUX.1 model** now, beside Load Wan
+  model, Load Z-Image model and one for each other family, and the other nodes of one family say so too. A file of another family no longer
+  ends in an error about missing tensors: the node names the one that loads it and puts it in its place, with file, wires and values. The
+  same goes for an imported ComfyUI workflow and a file dragged from the Models panel. A search for "load diffusion model", "unet" or "load
+  model" finds every loader. [Every old and new name](docs/renamed.md).
 - **A stable base for plugins.** `graft_core.toolkit` has what a plugin may build on: model files, text encoders, LoRA, sampling, tiled VAE runs,
   saving and more. Graft's own packs now use nothing else. The [plugin guide](docs/plugins.md) and
   [Porting a model](docs/porting-a-model.md) are written anew for it.
@@ -58,7 +63,12 @@ again, also with a card limited to 12 and 8 GB.
 - **Templates:** the tiled upscales of Krea 2 and Qwen-Image 2.1 use denoise 0.15 instead of 0.35, which redrew each tile in colours of its own;
   these two and the FLUX and Z-Image ones blend their tiles over 64 pixels instead of 8. Hunyuan3D uses CFG 2, and Pixal3D a field of view of 20
   degrees. Saved workflows keep their own values.
-- Pickers of preprocessor and face nodes leave out annotator files that are known to be something else.
+- Pickers of preprocessor and face nodes leave out annotator files that are known to be something else, and the picker of a model loader lists the
+  files of its family.
+- **Load text encoder** and **Load Wan text encoder** find the model family themselves (`auto`): from the file, or from the model it is used with
+  when one encoder serves two. Saved workflows keep the family they ran with.
+- **Commands:** `graft vars remove` beside `delete`, and `--target` beside `--targets`; `--input`, `--set` and `--target` can all be repeated.
+  `--approve side_effect` and `--approve load_unsafe_model`, which did nothing, are refused with the reason: leave them out.
 
 ### Added
 
@@ -74,6 +84,8 @@ again, also with a card limited to 12 and 8 GB.
 - **Prompt schedules** (`[fox:cat:0.5]`, `[fox|cat]`) work with Wan, HunyuanVideo 1.5, FLUX 3 and MiniMax H3-Image. MiniMax H3 and LTX-2.5 cannot
   change the prompt on the way and say so in the log. Time codes such as `[00:05]` are plain text
   ([Prompt schedules](docs/prompt-schedules.md)).
+- **Face detailer** and **Detail pass** offer every sampler and scheduler the Sampler has.
+- **A model family of a plugin** is among the choices of Empty latent, Load text encoder and Load VAE ([Porting a model](docs/porting-a-model.md)).
 - A whole number is a seed wherever one is asked for, up to 9223372036854775807.
 - A Run that needs a model says which one in plain words and offers **Download** where Graft can get it.
 

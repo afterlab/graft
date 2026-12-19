@@ -117,9 +117,9 @@ not protocol errors.
      headless. Only the app writes them, when the user ticks "remember".
   2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied).
   3. **Headless `graft run`**: the user's own invocation may grant consent with
-     `--approve sync_environment[=<environment>]` (`side_effect` and `load_unsafe_model` from older scripts are
-     accepted and ignored; `download` and `install_plugin` are refused with the
-     command that asks for them: `graft models download`, `graft plugin add` / `sync`). Grants travel in
+     `--approve sync_environment[=<environment>]`. Any other kind is refused with the reason: `side_effect` and
+     `load_unsafe_model` need no approval, and `download` and `install_plugin` are asked for by their own commands (`graft models
+     download`, `graft plugin add` / `sync`). Grants travel in
      `RunRequest.approvals`, count only for requests with origin `cli`, last for that invocation and are
      never persisted. `graft env sync` is itself consent for the environment it names.
   4. **Headless MCP** denies everything not already remembered or allowed, with a message naming
@@ -144,7 +144,7 @@ not protocol errors.
 
 ```
 graft [<workflow>…]                          start the GUI (a name that is neither a command nor a file: exit 4)
-graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--targets n1,n2]
+graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--target n1[,n2]]…
                        [--count N (1-9999)] [--out DIR] [--cache use|refresh|off] [--json] [--logs] [--attach | --headless]
                        [--approve sync_environment[=<env>]]…
                        [--each <glob|csv> | --watch <folder>] [--each-input NAME] [--skip-existing]
