@@ -4,11 +4,10 @@
 //! renaming a workflow that has no file yet, which sets its title.
 
 use gpui_kit::*;
-use graft_graph::{EditOp, GraphDoc, Transaction, file_sites, rewrite_in_place};
-use graft_types::{FileRef, docfile};
+use graft_graph::{EditOp, GraphDoc, Transaction};
+use graft_types::docfile;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use super::events::CanvasEvent;
 use super::tab_book::{Closed, ClosedWork, Preview};
@@ -16,7 +15,7 @@ use super::view::CanvasView;
 use super::viewport::Viewport;
 use super::workflows::{Workflows, title_of};
 use crate::editor::{DocModels, Editor};
-use crate::tab_store::{SavedTab, SavedTabs};
+use crate::tab_store::{SavedTab, SavedTabs, UnfiledTab};
 
 /// Which tabs a close command is about, seen from one of them. Pinned tabs stay open, except the one
 /// [`CloseTabs::This`] names.
@@ -246,6 +245,9 @@ impl CanvasView {
             self.flows.book.land(uid);
         }
         for uid in &gone {
+            if let Some(editor) = self.editor_of(*uid) {
+                editor.forget_recovery();
+            }
             if *uid != self.editor.uid()
                 && let Some(at) = self.tab_of(*uid)
             {
@@ -282,8 +284,8 @@ impl CanvasView {
             return;
         };
         let what = match editor.path() {
-            Some(path) => ClosedWork::File(path),
-            None => ClosedWork::Doc { doc: editor.doc(), unsaved: editor.is_dirty() },
+            Some(path) if path.is_file() => ClosedWork::File(path),
+            _ => ClosedWork::Doc { doc: editor.doc(), unsaved: editor.is_dirty() },
         };
         let pinned = self.flows.book.is_pinned(uid);
         self.flows.book.closed(Closed { what, at, pinned });
@@ -493,18 +495,8 @@ impl CanvasView {
     }
 
     /// Input files of `doc` named relative to `dir` get their full path.
-    fn name_inputs_in_full(&self, doc: &mut GraphDoc, dir: &Path) {
-        let specs: Arc<crate::editor::Catalog> = self.editor.catalog().clone();
-        let changes: Vec<_> = file_sites(doc, &*specs, &DocModels)
-            .into_iter()
-            .filter(|site| !FileRef::is_absolute_anywhere(&site.file.path))
-            .filter_map(|site| {
-                let full = site.file.resolve_in(dir);
-                let file = FileRef { path: full.to_str()?.to_owned(), sha256: site.file.sha256.clone() };
-                full.is_file().then_some((site, file))
-            })
-            .collect();
-        rewrite_in_place(doc, &changes);
+    pub(super) fn name_inputs_in_full(&self, doc: &mut GraphDoc, dir: &Path) {
+        graft_graph::name_inputs_in_full(doc, dir, &**self.editor.catalog(), &DocModels);
     }
 
     /// A new document with what the workflow file `path` holds (a shipped example).
@@ -519,7 +511,7 @@ impl CanvasView {
 
     // ----- the tabs of the last session -----
 
-    /// The open workflows that have a file, as the next start opens them.
+    /// The open workflows, as the next start opens them: the ones that have a file, and the places of the others.
     pub fn saved_tabs(&self) -> SavedTabs {
         let tabs = |list: Vec<super::WorkflowInfo>| {
             list.into_iter().filter_map(|w| {
@@ -528,18 +520,22 @@ impl CanvasView {
                 Some(SavedTab { path, pinned: w.pinned, preview: w.preview })
             })
         };
-        SavedTabs {
-            tabs: tabs(self.workflows()).collect(),
-            recent: tabs(self.recently_used()).map(|t| t.path).collect(),
-            ..SavedTabs::default()
-        }
+        let (row, used) = (self.workflows(), self.recently_used());
+        let unfiled = row.iter().enumerate().filter(|(_, w)| w.path.is_none()).filter_map(|(at, w)| {
+            let editor = self.editor_of(w.uid).filter(|e| !is_blank(e))?;
+            let used = used.iter().position(|u| u.uid == w.uid)?;
+            Some(UnfiledTab { doc: editor.doc_id()?.0.clone(), at, used, pinned: w.pinned })
+        });
+        SavedTabs { unfiled: unfiled.collect(), tabs: tabs(row).collect(), recent: tabs(used).map(|t| t.path).collect(), ..SavedTabs::default() }
     }
 
     /// Opens the tabs of the last session in their order, with their pins, and shows the one that was on screen
-    /// last, unless something is open already. Returns how many there are; a file that cannot be read is named in
-    /// a notice and leaves no tab.
+    /// last, unless something is open already. One with unsaved work in the recovery folder comes back with that
+    /// instead of its file. Returns how many there are; a file that cannot be read is named in a notice and leaves
+    /// no tab.
     pub fn restore_tabs(&mut self, saved: &SavedTabs, cx: &mut Context<Self>) -> usize {
         let blank = self.blank_alone().then(|| self.editor.uid());
+        let recovered = self.open_recovered();
         let mut missing = Vec::new();
         let mut order: Vec<u64> = Vec::new();
         for tab in &saved.tabs {
@@ -570,6 +566,14 @@ impl CanvasView {
         if !missing.is_empty() {
             self.notice(format!("Not opened again, the file cannot be read: {}", missing.join(", ")));
         }
+        let unfiled: Vec<(&UnfiledTab, u64)> =
+            saved.unfiled.iter().filter_map(|t| Some((t, recovered.iter().find(|(id, _)| *id == t.doc)?.1))).filter(|(_, uid)| !order.contains(uid)).collect();
+        for (tab, uid) in &unfiled {
+            self.flows.book.set_pinned(*uid, tab.pinned);
+            order.insert(tab.at.min(order.len()), *uid);
+        }
+        // The ones the list of tabs does not know go last.
+        order.extend(recovered.iter().map(|(_, uid)| *uid).filter(|uid| !order.contains(uid)).collect::<Vec<_>>());
         if order.is_empty() {
             return 0;
         }
@@ -583,13 +587,20 @@ impl CanvasView {
             })
             .collect();
         by_use.sort();
-        for (_, uid) in &by_use {
+        let mut by_use: Vec<u64> = by_use.into_iter().map(|(_, uid)| uid).collect();
+        let mut last = unfiled;
+        last.sort_by_key(|(tab, _)| tab.used);
+        for (tab, uid) in last {
+            by_use.insert(tab.used.min(by_use.len()), uid);
+        }
+        by_use.extend(order.iter().copied().filter(|uid| !by_use.contains(uid)).collect::<Vec<_>>());
+        for uid in &by_use {
             if *uid != self.editor.uid() {
                 self.flows.book.add(*uid);
             }
         }
         if let Some(blank) = blank {
-            if let Some(i) = by_use.first().and_then(|(_, uid)| self.tab_of(*uid))
+            if let Some(i) = by_use.first().and_then(|uid| self.tab_of(*uid))
                 && let Some(uid) = self.show_workflow(i, cx)
             {
                 self.flows.book.land(uid);

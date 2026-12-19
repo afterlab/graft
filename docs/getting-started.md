@@ -90,7 +90,9 @@ nodes. Drop a wire on an empty spot and Graft offers the nodes that fit. Press F
   <img src="images/add-node-search.jpg" alt="The Add Node menu filtered by the word upscale">
 </p>
 
-To get an earlier result's workflow back, drop its PNG on the window. [The window](window.md) explains the rest.
+Ctrl+S saves the workflow. Work you did not save is not lost with a crash or a power cut: the next start opens it again
+([how](workflows.md#after-a-crash)). To get an earlier result's workflow back, drop its PNG on the window.
+[The window](window.md) explains the rest.
 
 ## From the command line
 

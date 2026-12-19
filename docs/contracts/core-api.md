@@ -527,8 +527,11 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   (the headless engine sends them too, for the MCP approval list). `request_approval_with` takes the run's
   consent explicitly; the trait method finds it through `details.job`.
 - **Recovery.** Documents with unsaved changes are written to `<data>/recovery/<doc>.recovery.json` every
-  `interval_secs` and at shutdown, and removed on save or close; `list_recovery` and `restore_recovery`
-  read them back (the app uses them for documents a headless engine hands over, not after a crash).
+  `interval_secs` and at shutdown, and removed on save or close. `forget_recovery` says that the state a document has
+  now needs no copy (the window saved it, or the user chose Discard); `release_document` closes a document whose window goes
+  and keeps what nobody gave up. At a start the app calls `tidy_recovery` once, then opens all that `list_recovery`
+  finds with `restore_recovery`: the same document id, unsaved, with its path. When the file at that path was saved later, the
+  document opens as "<title> (recovered)" without a path and the file stays as it is.
 - **Recipes.** `<recipes_dir>` (default `<data>/recipes`) is watched; `list_recipes` returns the graphs with
   `meta.recipe.publish`; a change sends `recipes_changed`.
 - **Failures.** `ErrorSummary.fix` carries the one-click transaction; `apply_failure_fix(job, doc, origin)`

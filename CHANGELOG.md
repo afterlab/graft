@@ -46,6 +46,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Unsaved work comes back after a crash**, a power cut or the end of the desktop session: the next start opens the unsaved tabs
+  again as they were, with one line that says so and offers Discard. Graft wrote these copies before, but never opened them, and deleted
+  them when the desktop session ended under an open window. When a workflow's file was saved later, both are kept. See
+  [After a crash](docs/workflows.md#after-a-crash).
+- Workflows an agent left unsaved show the unsaved dot when the window takes them over, and closing their tab asks first.
 - **Portable mode on Windows** (a `graft.portable` file beside the program): an update deleted the data, because it replaces the folder
   `current` as a whole. Graft now moves `data`, `config.toml` and the marker one folder up, next to `Update.exe`. The alphas do not:
   with one of them in portable mode, move these three yourself before you update.

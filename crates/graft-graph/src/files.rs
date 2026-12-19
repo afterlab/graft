@@ -6,7 +6,7 @@ use crate::typer::Typer;
 use crate::*;
 use graft_types::*;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 /// One `File` constant of a node input; `index` is its position when the input holds a list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -125,6 +125,29 @@ pub fn rewrite_ops(doc: &GraphDoc, changes: &[(FileSite, FileRef)]) -> Vec<EditO
         .into_iter()
         .map(|(scope, to, value)| EditOp::SetInput { scope, to, value })
         .collect()
+}
+
+/// The document leaves the folder `dir` its relative input files are named from: the ones that are there get their
+/// full path.
+pub fn name_inputs_in_full(
+    doc: &mut GraphDoc,
+    dir: &Path,
+    specs: &dyn SpecSource,
+    models: &dyn ModelTypes,
+) {
+    let changes: Vec<_> = file_sites(doc, specs, models)
+        .into_iter()
+        .filter(|site| !FileRef::is_absolute_anywhere(&site.file.path))
+        .filter_map(|site| {
+            let full = site.file.resolve_in(dir);
+            let file = FileRef {
+                path: full.to_str()?.to_owned(),
+                sha256: site.file.sha256.clone(),
+            };
+            full.is_file().then_some((site, file))
+        })
+        .collect();
+    rewrite_in_place(doc, &changes);
 }
 
 /// Applies the changes to a document directly (a copy written into a bundle).

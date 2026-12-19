@@ -150,8 +150,20 @@ when you look at the tab. Two workflows with one name show their folders. Rest o
 - **Right-click** a tab also for Copy Path, Show in Folder, Rename (the file in its folder, or the title of a workflow that
   has no file yet) and Duplicate (an unsaved copy in a new tab).
 
-The open tabs, their order, the pinned ones and the one on screen are there again at the next start. Only workflows that are
-in a file can come back; Graft asks about unsaved changes before it quits.
+The open tabs, their order, the pinned ones and the one on screen are there again at the next start. Graft asks about unsaved
+changes before it quits.
+
+### After a crash
+
+Every 30 seconds Graft writes a copy of each workflow with unsaved changes. After a crash, a power cut or the end of the desktop
+session the next start opens these tabs again as they were, still unsaved, and one line over the canvas says which. Nothing has to
+be answered: go on working, save or close them as usual. **Discard** in that line shows the saved files again and closes what has
+none; Ctrl+Shift+T takes that back. What you saved, closed or discarded yourself does not come back.
+
+When the file of a workflow was saved later, in another program for example, its tab shows the file, and the unsaved work opens
+beside it as "name (recovered)".
+
+The copies are in the `recovery` folder of Graft's data folder. If Graft ever fails to start because of one, move it out of there.
 
 | Keys | What they do |
 |---|---|

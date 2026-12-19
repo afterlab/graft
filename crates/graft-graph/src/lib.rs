@@ -32,7 +32,7 @@ mod validate;
 pub use constant::*;
 pub use diag::*;
 pub use doc::*;
-pub use files::{FileSite, file_sites, rewrite_in_place, rewrite_ops};
+pub use files::{FileSite, file_sites, name_inputs_in_full, rewrite_in_place, rewrite_ops};
 pub use flow::{FlowKind, flow_body, flow_ports};
 pub use fragment::*;
 pub use history::*;
