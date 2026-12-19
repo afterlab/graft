@@ -296,6 +296,13 @@
     "Constraints": {
       "type": "object",
       "properties": {
+        "choice_aliases": {
+          "description": "What a choice was called before → the choice it is now.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "choices": {
           "type": "array",
           "items": {
@@ -907,6 +914,13 @@
     "NodeSpec": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Ids this node had before. A document, an edit or a search that uses one means this node.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "cache": {
           "$ref": "#/$defs/CachePolicy",
           "default": "memory"
@@ -1182,6 +1196,13 @@
     "OutPortSpec": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Names this output had before: links from one read this output.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "caps_from": {
           "description": "This output carries the registry capabilities of the model file on that input\n(a decoder-only VAE file yields a `Vae` without `encoder`).",
           "type": [
@@ -1223,6 +1244,13 @@
           "description": "Collapsed under \"Advanced\" in nodes and the inspector.",
           "type": "boolean",
           "default": false
+        },
+        "aliases": {
+          "description": "Names this input had before: a saved value, link, recipe field or reroute under one moves here.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "arch_defaults": {
           "description": "Values for the constant `\"auto\"`, keyed by arch id. The compiler follows this node's arch-typed\noutputs downstream to the nodes that bind that variable to a model's arch (e.g. a `Sampler` with\n`A = flux1.schnell`); when every reached binding agrees it takes the most specific key the arch is\nwithin, otherwise the family key. The chosen value is written into the resolved graph like a\nseed, so it is part of the cache key and the manifest. `TextEncodeFlux.max_length`:\n`{\"flux1\": 512, \"flux1.schnell\": 256}`.",
@@ -1476,12 +1504,25 @@
     "SubgraphNodeSpec": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Ids this node had before ([`NodeSpec::aliases`]). Old names of its ports are on the document's interface.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "file": {
           "description": "Relative path of a graph document whose `interface` becomes the node's ports.",
           "type": "string"
         },
         "id": {
           "type": "string"
+        },
+        "migrations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Migration"
+          }
         },
         "version": {
           "type": "string"

@@ -106,6 +106,7 @@ impl CanvasView {
             rect: [at.x, at.y, tk::canvas::NOTE_WIDTH, tk::canvas::NOTE_HEIGHT],
             text: String::new(),
             color: TokenName::new(format!("label{label_n}")),
+            extra: Default::default(),
         };
         let op = EditOp::AddNote {
             scope,

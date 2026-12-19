@@ -244,6 +244,12 @@ impl SpecSource for Catalog {
         found
     }
 
+    fn subgraph_versions(&self, plugin: &PluginName, name: &str) -> Vec<SubgraphNodeSpec> {
+        self.registry.subgraph_versions(plugin, name)
+    }
+    fn renamed(&self, plugin: &PluginName, name: &str) -> Option<String> {
+        self.registry.renamed(plugin, name)
+    }
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<GraphDoc>> {
         self.registry.subgraph_node(ty)
     }

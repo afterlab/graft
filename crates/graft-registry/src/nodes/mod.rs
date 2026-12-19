@@ -4,6 +4,7 @@ mod code_hash;
 mod discover;
 mod impl_hash;
 mod load;
+mod manifest;
 mod search;
 mod shared;
 
@@ -77,9 +78,12 @@ pub struct SubgraphNode {
     pub plugin: PluginName,
     pub id: String,
     pub version: NodeVersion,
+    /// What the manifest says of it: its migrations and former ids.
+    pub spec: SubgraphNodeSpec,
     /// Absolute path of the graph document inside the plugin folder.
     pub file: PathBuf,
-    /// The parsed document (read once at load); its root `interface` is the node's ports.
+    /// The parsed document (read once at load, its nodes brought up to date); its root `interface` is the
+    /// node's ports.
     pub doc: Arc<graft_graph::GraphDoc>,
 }
 
@@ -88,6 +92,8 @@ pub struct NodeRegistry {
     plugins: BTreeMap<PluginName, LoadedPlugin>,
     /// Every installed version of each node type, oldest first.
     nodes: BTreeMap<(PluginName, String), Vec<Arc<NodeSpec>>>,
+    /// Ids nodes and subgraph nodes had before (`aliases`) → the id now. An id in use is never one of them.
+    renamed: BTreeMap<(PluginName, String), String>,
     archs: ArchRegistry,
     subgraph_nodes: Vec<SubgraphNode>,
     disabled: Vec<DisabledPlugin>,
@@ -103,6 +109,9 @@ pub struct NodeSummary {
     pub description: String,
     /// `model: Model<A>, positive: Conditioning<A>, … -> latent: Latent<A>`.
     pub signature: String,
+    /// Ids the node had before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -182,13 +191,13 @@ impl NodeRegistry {
             .collect()
     }
 
-    /// Same major, highest installed minor ≥ requested.
+    /// Same major, highest installed minor ≥ requested; a former id of a node means that node.
     pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         let NodeTypeRef::Plugin {
             plugin,
             version,
             name,
-        } = ty
+        } = &graft_graph::current_type(self, ty)
         else {
             return None;
         };
@@ -278,6 +287,18 @@ impl graft_graph::SpecSource for NodeRegistry {
     }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         NodeRegistry::versions(self, plugin, name)
+    }
+    fn subgraph_versions(&self, plugin: &PluginName, name: &str) -> Vec<SubgraphNodeSpec> {
+        self.subgraph_nodes
+            .iter()
+            .filter(|s| &s.plugin == plugin && s.id == name)
+            .map(|s| s.spec.clone())
+            .collect()
+    }
+    fn renamed(&self, plugin: &PluginName, name: &str) -> Option<String> {
+        self.renamed
+            .get(&(plugin.clone(), name.to_owned()))
+            .cloned()
     }
     /// Same major, highest installed minor ≥ requested (like [`NodeRegistry::resolve`]).
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<graft_graph::GraphDoc>> {

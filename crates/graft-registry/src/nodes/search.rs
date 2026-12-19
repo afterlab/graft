@@ -51,6 +51,7 @@ pub fn run(
                 category: spec.category.clone(),
                 description: spec.description.clone(),
                 signature: signature(spec),
+                aliases: spec.aliases.clone(),
             },
         ));
     }
@@ -80,10 +81,11 @@ fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
     let title = spec.title.to_lowercase();
     let category = spec.category.to_lowercase();
     let description = spec.description.to_lowercase();
-    // Other tools' names for the node: its keywords and its ComfyUI class, also without spaces ("ultimate sd upscale").
+    // Other names for the node: its keywords, the ids it had before and its ComfyUI class, also without spaces ("ultimate sd upscale").
     let aliases: Vec<String> = spec
         .keywords
         .iter()
+        .chain(&spec.aliases)
         .map(|k| k.to_lowercase())
         .chain(spec.comfy.iter().map(|c| c.class_type.to_lowercase()))
         .collect();

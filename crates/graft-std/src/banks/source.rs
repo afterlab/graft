@@ -72,7 +72,7 @@ impl BankSource {
             .iter()
             .map(|(name, b)| {
                 let bank = match b {
-                    Bank::Embedded { entries } => DocBank::Embedded(Arc::new(entries.clone())),
+                    Bank::Embedded { entries, .. } => DocBank::Embedded(Arc::new(entries.clone())),
                     Bank::Ref { name, sha256, .. } => DocBank::File {
                         name: name.clone(),
                         sha256: sha256.clone(),

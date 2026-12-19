@@ -82,6 +82,45 @@ def _check_node(node: dict[str, Any]) -> list[str]:
     return out
 
 
+def _check_aliases(where: str, what: str, entries: list[tuple[str, list[str]]]) -> list[str]:
+    """Former names (`was`) of one kind of thing: none is in use, and none belongs to two."""
+    out = []
+    current = {name for name, _ in entries}
+    owner: dict[str, str] = {}
+    for name, former in entries:
+        for old in former:
+            if old in current:
+                out.append(f"{where}{what} {name!r} was {old!r}, but {old!r} is the name of {'that' if old == name else 'another'} {what} now")
+            elif old in owner:
+                out.append(f"{where}{old!r} is a former name of two {what}s, {owner[old]!r} and {name!r}" if owner[old] != name
+                           else f"{where}{what} {name!r} lists its former name {old!r} twice")
+            owner.setdefault(old, name)
+    return out
+
+
+def _check_names(manifest: dict[str, Any], plugin_dir: Path) -> list[str]:
+    """The rules for `was` and `choices_were`, over the nodes and the subgraph nodes with the ports of their graphs."""
+    graphs = []
+    for s in manifest["subgraph_nodes"]:
+        file = plugin_dir / s["file"]
+        interface = json.loads(file.read_text(encoding="utf-8")).get("interface", {}) if file.is_file() else {}
+        graphs.append({"id": s["id"], "aliases": s.get("aliases", []), "inputs": interface.get("inputs", []), "outputs": interface.get("outputs", [])})
+    nodes = [*manifest["nodes"], *graphs]
+    out = _check_aliases("", "node", [(n["id"], n.get("aliases", [])) for n in nodes])
+    for n in nodes:
+        for what, ports in (("input", n["inputs"]), ("output", n["outputs"])):
+            out += _check_aliases(f"{n['id']}: ", what, [(p["name"], p.get("aliases", [])) for p in ports])
+        for p in n["inputs"]:
+            constraints = p.get("constraints", {})
+            choices = constraints.get("choices", [])
+            for old, now in constraints.get("choice_aliases", {}).items():
+                if old in choices:
+                    out.append(f"{n['id']}.{p['name']}: {old!r} is a choice now, so it cannot be a former name of {now!r}")
+                if now not in choices:
+                    out.append(f"{n['id']}.{p['name']}: choices_were says {old!r} is now {now!r}, which is not one of its choices")
+    return out
+
+
 def _check_entry(node: dict[str, Any]) -> list[str]:
     """The entry resolves to a callable that accepts `ctx` and every input as keywords."""
     nid = node["id"]
@@ -179,6 +218,7 @@ def check(plugin_dir: Path) -> Report:
     problems += [f"duplicate node id {d!r}" for d in _duplicates(ids)]
     for node in current["nodes"]:
         problems += _check_node(node) + _check_entry(node)
+    problems += _check_names(current, plugin_dir)
     opaque = _check_opaque(current)
     problems += opaque.problems
     archs = _check_archs(current)

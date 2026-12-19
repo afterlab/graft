@@ -11,8 +11,8 @@ use graft_types::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Seeds stay exact in JSON.
-pub(crate) const SEED_LIMIT: u64 = 1 << 53;
+/// Drawn seeds stay exact in every JSON reader.
+const SEED_LIMIT: u64 = 1 << 53;
 
 pub(crate) fn resolve(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat, t: &Typed) {
     let consumers = flat.consumers();
@@ -52,7 +52,7 @@ fn seeds_of(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat, t: &Typed, i: Idx) {
                     .seeds
                     .next(&cx.doc.id, &key, seed.value)
                     .wrapping_add(u64::from(cx.opts.run_index))
-                    % SEED_LIMIT
+                    & SeedSpec::MAX
             }
             SeedMode::Random => os_random() % SEED_LIMIT,
         };

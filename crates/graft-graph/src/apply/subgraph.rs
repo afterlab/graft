@@ -1,9 +1,9 @@
 //! Subgraph ops: change a subgraph's interface, remove a subgraph.
 
 use super::links::{replace_input, unlink};
-use super::nodes::rename_inputs;
 use super::*;
 use crate::flow::map_over;
+use crate::migrate::move_inputs;
 use crate::sockets::{SubgraphUser, subgraph_users};
 use serde_json::json;
 
@@ -237,25 +237,12 @@ pub(super) fn set_interface(
             })
             .collect();
         let moved = |p: &PortName| in_map.get(p).cloned().unwrap_or_else(|| Some(p.clone()));
-        rename_inputs(w, &user.scope, &user.node, &moved)?;
+        move_inputs(&mut w.doc, &user.scope, &user.node, &moved);
         for (to, port, now) in read {
             follow(w, &user.scope, &to, &user.node, &port, now)?;
         }
         if user.scope.is_root() {
-            let face = &mut w.doc.interface;
-            for i in &mut face.inputs {
-                i.bind.retain_mut(|b| {
-                    if b.node != user.node {
-                        return true;
-                    }
-                    let now = moved(&b.port);
-                    if let Some(p) = &now {
-                        b.port = p.clone();
-                    }
-                    now.is_some()
-                });
-            }
-            face.outputs.retain_mut(|o| {
+            w.doc.interface.outputs.retain_mut(|o| {
                 if o.from.node != user.node || !outs.had(&o.from.port) {
                     return true;
                 }

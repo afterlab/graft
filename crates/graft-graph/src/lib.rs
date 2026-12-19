@@ -35,8 +35,8 @@ pub use files::{FileSite, file_sites, rewrite_in_place, rewrite_ops};
 pub use flow::{FlowKind, flow_body, flow_ports};
 pub use fragment::*;
 pub use history::*;
-pub use migrate::migrate_document;
 use migrate::migrate_layout;
+pub use migrate::{Migrated, current_input, current_type, migrate_document};
 pub use ops::*;
 pub use parts::Parts;
 pub use selection::*;
@@ -44,3 +44,6 @@ pub use session::*;
 pub use sources::*;
 pub use typer::resolve_spec;
 pub use validate::model_archs;
+
+#[cfg(test)]
+mod doc_tests;

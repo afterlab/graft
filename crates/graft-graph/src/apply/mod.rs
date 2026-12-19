@@ -8,6 +8,7 @@ mod group;
 mod interface;
 mod layout;
 mod links;
+mod names;
 mod nodes;
 mod paste;
 mod remap;
@@ -137,6 +138,7 @@ fn snapshot_scope(doc: &GraphDoc, scope: &Scope) -> ScopeSnapshot {
                 title: s.title.clone(),
                 inputs: s.inputs.clone(),
                 outputs: s.outputs.clone(),
+                extra: s.extra.clone(),
             }),
         },
     });
@@ -173,6 +175,7 @@ fn restore(w: &mut Work, scopes: &[ScopeSnapshot], interface: &Option<Interface>
                                 inputs: h.inputs.clone(),
                                 outputs: h.outputs.clone(),
                                 nodes,
+                                extra: h.extra.clone(),
                             },
                         );
                     }
@@ -196,6 +199,9 @@ fn restore(w: &mut Work, scopes: &[ScopeSnapshot], interface: &Option<Interface>
 /// Applies one op. `op` is updated in place with the ids that were generated for it.
 pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditError> {
     use EditOp as E;
+    if !w.trusted {
+        names::complete(w, op);
+    }
     match op {
         E::AddNode {
             scope,
@@ -246,7 +252,7 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
         E::SetMeta { meta } => Ok(vec![E::SetMeta {
             meta: std::mem::replace(&mut w.doc.meta, meta.clone()),
         }]),
-        E::SetViewport { scope, viewport } => layout::set_viewport(w, scope, *viewport),
+        E::SetViewport { scope, viewport } => layout::set_viewport(w, scope, viewport.clone()),
         E::SetRunCount { count } => layout::set_run_count(w, *count),
         E::SetRequires { plugins } => Ok(vec![E::SetRequires {
             plugins: std::mem::replace(&mut w.doc.requires.plugins, plugins.clone()),

@@ -136,6 +136,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
             continue;
         }
         drop_unknown_ports(&mut st.diags, flat, i);
+        current_choices(flat, i);
         let typing = type_one(cx, flat, &t, i);
         if flat.nodes[i].mode == NodeMode::Bypass {
             let read: Vec<PortName> = consumers[i].iter().map(|(_, _, out)| out.clone()).collect();
@@ -157,6 +158,19 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
     }
     t.order = order.into_iter().filter(|&i| flat.nodes[i].alive).collect();
     t
+}
+
+/// A choice by its former name (from a recipe field, a subgraph's socket or `--set`) is the one it is now.
+fn current_choices(flat: &mut Flat, i: Idx) {
+    let node = &mut flat.nodes[i];
+    for (port, input) in &mut node.inputs {
+        if let FIn::Const(value) = input
+            && let Some(p) = node.spec.input_port(port)
+            && let Some(now) = p.constraints.current_choice(value)
+        {
+            *value = now;
+        }
+    }
 }
 
 fn drop_unknown_ports(diags: &mut Diags, flat: &mut Flat, i: Idx) {

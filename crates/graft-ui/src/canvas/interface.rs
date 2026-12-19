@@ -120,7 +120,7 @@ impl CanvasView {
             constraints.choices = sizes;
         }
         let input = InterfaceInput {
-            port: InterfacePort { name: PortName::new(name.as_str()), ty: p.ty.clone(), default: current.or_else(|| p.default.clone()), label: p.label.clone(), widget: None, constraints, group: None },
+            port: InterfacePort { name: PortName::new(name.as_str()), ty: p.ty.clone(), default: current.or_else(|| p.default.clone()), label: p.label.clone(), widget: None, constraints, group: None, aliases: Default::default(), extra: Default::default() },
             bind: vec![InPortRef { node: id.clone(), port: p.name.clone() }],
         };
         self.interface_edit(EditOp::ExposeInput { input }, format!("Expose input {name}"), cx);
@@ -130,7 +130,7 @@ impl CanvasView {
         let Some((id, spec)) = self.exposable() else { return };
         let Some(o) = spec.outputs.iter().find(|o| o.name.as_str() == port) else { return };
         let name = self.unique_name(port, id.as_str(), true);
-        let output = InterfaceOutput { name: PortName::new(name.as_str()), from: OutPortRef { node: id.clone(), port: o.name.clone() }, label: o.label.clone() };
+        let output = InterfaceOutput { name: PortName::new(name.as_str()), from: OutPortRef { node: id.clone(), port: o.name.clone() }, label: o.label.clone(), aliases: Default::default(), extra: Default::default() };
         self.interface_edit(EditOp::ExposeOutput { output }, format!("Expose output {name}"), cx);
     }
 
@@ -147,7 +147,7 @@ impl CanvasView {
         let doc = self.editor.doc();
         let mut meta = doc.meta.clone();
         let current = meta.recipe.take();
-        meta.recipe = Some(RecipeMeta { slug: current.as_ref().map_or_else(|| slug(&doc.meta.title), |r| r.slug.clone()), description: current.map(|r| r.description).unwrap_or_else(|| doc.meta.description.clone()), publish });
+        meta.recipe = Some(RecipeMeta { slug: current.as_ref().map_or_else(|| slug(&doc.meta.title), |r| r.slug.clone()), description: current.map(|r| r.description).unwrap_or_else(|| doc.meta.description.clone()), publish, extra: Default::default() });
         let label = if publish { "Publish recipe" } else { "Unpublish recipe" };
         self.interface_edit(EditOp::SetMeta { meta }, label.to_owned(), cx);
     }

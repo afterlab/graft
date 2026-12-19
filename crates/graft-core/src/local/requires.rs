@@ -51,7 +51,10 @@ impl LocalEngine {
     /// installed now. A plugin that is not installed keeps the entry the document had.
     pub(crate) fn requires_for(&self, doc: &GraphDoc) -> Requires {
         let reg = self.nodes.get();
-        let mut out = Requires::default();
+        let mut out = Requires {
+            extra: doc.requires.extra.clone(),
+            ..Requires::default()
+        };
         for name in used_plugins(doc) {
             let loaded = reg.plugins().find(|p| p.manifest.name.as_str() == name);
             let Some(p) = loaded else {
@@ -62,13 +65,14 @@ impl LocalEngine {
             };
             let version = p.manifest.version.to_string();
             let root = p.root.as_deref();
-            let pin = if let Some((_, e)) = root.and_then(|r| self.store_entry_of(r)) {
+            let mut pin = if let Some((_, e)) = root.and_then(|r| self.store_entry_of(r)) {
                 PluginPin {
                     source: e.source.clone(),
                     version: e.label(),
                     commit: Some(e.commit.clone()),
                     url: e.url.clone(),
                     hash: Some(e.hash.clone()),
+                    extra: Default::default(),
                 }
             } else if self.is_builtin(&name, root) {
                 PluginPin {
@@ -77,6 +81,7 @@ impl LocalEngine {
                     commit: None,
                     url: None,
                     hash: None,
+                    extra: Default::default(),
                 }
             } else {
                 match self
@@ -91,6 +96,7 @@ impl LocalEngine {
                         commit: s.commit.clone(),
                         url: None,
                         hash: None,
+                        extra: Default::default(),
                     },
                     None => PluginPin {
                         source: "local".into(),
@@ -98,9 +104,17 @@ impl LocalEngine {
                         commit: None,
                         url: None,
                         hash: None,
+                        extra: Default::default(),
                     },
                 }
             };
+            // Unknown fields belong to the version they were saved with.
+            if let Some(old) = doc.requires.plugins.get(&name).and_then(|r| r.pin()) {
+                pin.extra = old.extra.clone();
+                if pin != *old {
+                    pin.extra.clear();
+                }
+            }
             out.plugins.insert(name, PluginRequirement::Pinned(pin));
         }
         out

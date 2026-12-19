@@ -64,7 +64,7 @@ impl JsonSeedState {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.1.insert((graph.to_owned(), path.clone()), start);
         match inner.0.get(graph).and_then(|g| g.get(path)) {
-            Some(e) if e.start == start => e.last.wrapping_add(1) % crate::seeds::SEED_LIMIT,
+            Some(e) if e.start == start => e.last.wrapping_add(1) & graft_types::SeedSpec::MAX,
             _ => start,
         }
     }

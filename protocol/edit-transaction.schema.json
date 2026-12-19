@@ -69,6 +69,7 @@
               }
             }
           },
+          "additionalProperties": true,
           "required": [
             "entries"
           ]
@@ -93,6 +94,7 @@
               }
             }
           },
+          "additionalProperties": true,
           "required": [
             "name"
           ]
@@ -106,6 +108,13 @@
     "Constraints": {
       "type": "object",
       "properties": {
+        "choice_aliases": {
+          "description": "What a choice was called before → the choice it is now.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "choices": {
           "type": "array",
           "items": {
@@ -1369,6 +1378,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "rect",
         "title",
@@ -1468,12 +1478,20 @@
             "$ref": "#/$defs/InterfaceOutput"
           }
         }
-      }
+      },
+      "additionalProperties": true
     },
     "InterfaceInput": {
       "description": "Overrides the constants of every bound node input; the graph stays runnable on its own.",
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Names this port of a plugin's subgraph node had before ([`PortSpec::aliases`]).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "bind": {
           "type": "array",
           "items": {
@@ -1513,6 +1531,7 @@
           ]
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "type",
@@ -1522,6 +1541,13 @@
     "InterfaceOutput": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Names this output of a plugin's subgraph node had before ([`OutPortSpec::aliases`]).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "from": {
           "type": "string"
         },
@@ -1535,6 +1561,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "from"
@@ -1543,6 +1570,13 @@
     "InterfacePort": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Names this port of a plugin's subgraph node had before ([`PortSpec::aliases`]).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "constraints": {
           "$ref": "#/$defs/Constraints"
         },
@@ -1576,6 +1610,7 @@
           ]
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "type"
@@ -1732,6 +1767,7 @@
           "format": "float"
         }
       },
+      "additionalProperties": true,
       "required": [
         "pos"
       ]
@@ -1779,6 +1815,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "rect",
         "text",
@@ -1819,6 +1856,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "source",
         "version"
@@ -1853,6 +1891,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "slug"
       ]
@@ -2055,7 +2094,8 @@
             }
           ]
         }
-      }
+      },
+      "additionalProperties": true
     },
     "ScopeSnapshot": {
       "description": "One scope as it was before an edit. `state: None` means the scope (a subgraph) did not exist.",
@@ -2105,6 +2145,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "title",
         "inputs",
@@ -2131,6 +2172,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "title",
         "inputs",
@@ -2160,6 +2202,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "type"
@@ -2182,6 +2225,7 @@
           "format": "float"
         }
       },
+      "additionalProperties": true,
       "required": [
         "center",
         "zoom"

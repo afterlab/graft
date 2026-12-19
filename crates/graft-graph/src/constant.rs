@@ -62,10 +62,13 @@ fn check_typed(ty: &Type, port: &PortSpec, value: &Value) -> Result<(), ConstPro
             .ok_or_else(|| invalid(format!("expected true or false, found {value}"))),
         Type::String => string(port, value),
         Type::Seed => {
-            let s: SeedSpec = serde_json::from_value(value.clone())
-                .map_err(|e| invalid(format!("expected {{\"mode\", \"value\"}}: {e}")))?;
-            if s.value >= 1 << 53 {
-                Err(invalid("a seed must be below 2^53"))
+            let s: SeedSpec = serde_json::from_value(value.clone()).map_err(|_| {
+                invalid(format!(
+                    "expected a whole number from 0 up or {{\"mode\", \"value\"}}, found {value}"
+                ))
+            })?;
+            if s.value > SeedSpec::MAX {
+                Err(invalid("a seed must be below 2^63"))
             } else {
                 Ok(())
             }
@@ -180,5 +183,32 @@ mod tests {
         let check = |v: f64| check_const(Some(&Type::Float), &port, &json!(v));
         assert_eq!(check(0.537), Ok(()));
         assert!(matches!(check(1.001), Err(ConstProblem::Range(_))));
+    }
+
+    /// What an `Int` input saved stays a value of it when the input becomes a `Seed`.
+    #[test]
+    fn a_whole_number_is_a_fixed_seed() {
+        let port: PortSpec = serde_json::from_value(json!({"name": "seed", "ty": "Seed"})).unwrap();
+        let read = |v: Value| {
+            check_const(Some(&Type::Seed), &port, &v).map_err(|e| e.to_string())?;
+            let s: SeedSpec = serde_json::from_value(v).map_err(|e| e.to_string())?;
+            Ok::<_, String>((s.mode, s.value))
+        };
+        let max = i64::MAX as u64;
+        for n in [0, 7, (1 << 53) + 1, max] {
+            assert_eq!(read(json!(n)), Ok((SeedMode::Fixed, n)));
+            let object = json!({"mode": "increment", "value": n});
+            assert_eq!(read(object), Ok((SeedMode::Increment, n)));
+        }
+        assert_eq!(read(json!(42.0)), Ok((SeedMode::Fixed, 42)));
+        for bad in [
+            json!(-1),
+            json!(1.5),
+            json!(max + 1),
+            json!("7"),
+            json!({"value": 7}),
+        ] {
+            assert!(read(bad.clone()).is_err(), "{bad}");
+        }
     }
 }

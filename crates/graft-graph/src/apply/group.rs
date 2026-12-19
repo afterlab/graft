@@ -118,6 +118,8 @@ pub(super) fn collapse(
                         widget: None,
                         constraints: Constraints::default(),
                         group: None,
+                        aliases: Vec::new(),
+                        extra: Extra::new(),
                     },
                 ));
             }
@@ -141,6 +143,7 @@ pub(super) fn collapse(
                     ty: TypeExpr::Concrete(ty),
                     label: None,
                     from: Some(src),
+                    extra: Extra::new(),
                 });
             }
         }
@@ -324,6 +327,7 @@ pub(super) fn collapse(
             inputs: inputs.into_iter().map(|(_, p)| p).collect(),
             outputs,
             nodes: inner,
+            extra: Extra::new(),
         },
     );
     w.doc.layout.0.insert(sg_id.to_string(), inner_layout);

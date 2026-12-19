@@ -33,7 +33,7 @@ pub fn run() {
         report
             .migrated
             .iter()
-            .map(|(sc, id, from)| format!("{sc}/{id} from {from}"))
+            .map(|m| format!("{}/{} from {}", m.scope, m.node, m.from))
             .collect::<Vec<_>>(),
         ms.is_dirty()
     );

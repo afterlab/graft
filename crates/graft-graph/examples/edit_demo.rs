@@ -138,7 +138,10 @@ fn main() {
         report.diagnostics.0.len()
     );
     // The viewport is never part of history: set it first so "empty" includes it.
-    if let Some(viewport) = example.scope_layout(&Scope::Root).and_then(|l| l.viewport) {
+    if let Some(viewport) = example
+        .scope_layout(&Scope::Root)
+        .and_then(|l| l.viewport.clone())
+    {
         s.apply(
             tx(
                 "Set viewport",

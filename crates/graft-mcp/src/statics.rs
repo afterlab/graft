@@ -35,6 +35,15 @@ pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
         .await
         .map_err(|e| bad_args("describe_node", e))?;
     let spec = c.engine.describe_node(ty.clone()).await?;
+    // A node asked for by an id it had before is shown under its own.
+    let ty = match ty {
+        NodeTypeRef::Plugin { plugin, name, .. } if name != spec.id => NodeTypeRef::Plugin {
+            plugin,
+            version: spec.version,
+            name: spec.id.clone(),
+        },
+        ty => ty,
+    };
     let (add, needs) = add_node_op(&ty, &spec);
     let mut v = serde_json::to_value(&spec).map_err(|e| Reply::error(e.to_string()))?;
     // Types are `type` here, as in graph documents and interface ports (a manifest says `ty`).

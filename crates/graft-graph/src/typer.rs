@@ -88,7 +88,19 @@ impl<'a> Typer<'a> {
                 })
                 .or_else(|| {
                     let pdoc = self.specs.subgraph_node(ty).filter(|_| self.plugin_docs)?;
-                    Some(Arc::new(self.subgraph_node_spec(name, *version, &pdoc)))
+                    let declared = self.specs.subgraph_versions(plugin, name).into_iter();
+                    let declared = declared
+                        .filter(|s| {
+                            s.version.major == version.major && s.version.minor >= version.minor
+                        })
+                        .max_by_key(|s| s.version.minor);
+                    let mut spec = self.subgraph_node_spec(name, *version, &pdoc);
+                    if let Some(s) = declared {
+                        spec.version = s.version;
+                        spec.aliases = s.aliases;
+                        spec.migrations = s.migrations;
+                    }
+                    Some(Arc::new(spec))
                 }),
         };
         self.spec_cache
@@ -148,7 +160,7 @@ impl<'a> Typer<'a> {
                             .find(|p| p.name == o.from.port)
                             .map(|p| p.ty.clone())
                     })?;
-                Some(json!({"name": o.name, "ty": ty, "label": o.label}))
+                Some(json!({"name": o.name, "ty": ty, "label": o.label, "aliases": o.aliases}))
             })
             .collect();
         // An input without a default is optional when every inner port it binds may stay unset

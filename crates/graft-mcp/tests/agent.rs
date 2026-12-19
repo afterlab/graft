@@ -25,9 +25,15 @@ impl Drop for Agent {
 
 impl Agent {
     async fn connect(name: &str) -> Self {
+        Self::connect_with(name, || {}).await
+    }
+
+    /// `prepare` runs once the agent's folder is there and empty, before the engine starts in it.
+    async fn connect_with(name: &str, prepare: impl FnOnce()) -> Self {
         let dir = std::env::temp_dir().join(format!("graft-agent-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        prepare();
         let config = Config {
             data_dir: dir.join("data"),
             outputs_dir: dir.join("outputs"),
@@ -438,5 +444,50 @@ async fn the_tool_list_stays_short() {
         .map(|s| s.split('"').next().unwrap())
     {
         assert!(edit["inputSchema"]["$defs"].get(name).is_some(), "{name}");
+    }
+}
+
+/// An agent that learnt a node, an input and a choice under their old names still builds with them, and is shown the
+/// current ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn old_names_still_work() {
+    let dir = std::env::temp_dir().join(format!("graft-agent-names-{}", std::process::id()));
+    let plugin = dir.join("data/plugins/acme-names");
+    let manifest = json!({"manifest_version": 1, "name": "acme.names", "version": "0.1.0", "title": "Names", "license": "", "sdk": ">=0.1",
+        "manifest_hash": "", "nodes": [{
+            "id": "SortClips", "version": "1.1", "title": "Sort clips", "category": "demo", "aliases": ["OrderClips"],
+            "inputs": [{"name": "order", "ty": "String", "default": "score", "aliases": ["by"],
+                        "constraints": {"choices": ["score", "left_right"], "choice_aliases": {"left_to_right": "left_right"}}}],
+            "outputs": [{"name": "text", "ty": "String", "aliases": ["clips"]}],
+            "implementations": [{"worker": "python", "entry": "acme.nodes:sort"}]}]});
+    let mut agent = Agent::connect_with("names", || {
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(plugin.join("graft-plugin.json"), manifest.to_string()).unwrap();
+    })
+    .await;
+    agent.ok("open_graph", json!({"new_title": "names"})).await;
+    for ty in ["OrderClips", "acme.names@1.0/OrderClips"] {
+        let spec = agent.ok("describe_node", json!({"type": ty})).await;
+        assert_eq!(spec["type"], "acme.names@1.1/SortClips", "{ty}");
+        assert_eq!(spec["add_node"]["type"], spec["type"]);
+    }
+    let found = agent
+        .ok("search_nodes", json!({"query": "orderclips"}))
+        .await;
+    assert_eq!(found[0]["type"], "acme.names@1.1/SortClips");
+    let ops = json!([
+        {"op": "add_node", "id": "one", "type": "acme.names@1.0/OrderClips", "inputs": {"by": {"value": "left_to_right"}}},
+        {"op": "add_node", "id": "two", "type": "acme.names@1.1/SortClips"},
+        {"op": "connect", "from": "one:clips", "to": "two:by"}
+    ]);
+    agent.ok("edit_graph", json!({"ops": ops})).await;
+    let graph = agent.ok("get_graph", json!({})).await;
+    let text = graph.to_string();
+    assert!(
+        text.contains("left_right") && text.contains("one:text"),
+        "{text}"
+    );
+    for old in ["OrderClips", "\"by\"", "left_to_right", "one:clips"] {
+        assert!(!text.contains(old), "{old} in {text}");
     }
 }

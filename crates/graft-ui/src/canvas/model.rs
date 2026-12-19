@@ -266,6 +266,14 @@ impl Value {
         }
     }
 
+    /// The seed this row shows, to the last digit (a float is exact only below 2^53).
+    pub fn as_seed(&self) -> u64 {
+        match self {
+            Value::Int(v) => (*v).max(0) as u64,
+            other => other.as_f64().clamp(0.0, SEED_MAX as f64) as u64,
+        }
+    }
+
     pub fn as_f64(&self) -> f64 {
         match self {
             Value::Float(v) => *v,
