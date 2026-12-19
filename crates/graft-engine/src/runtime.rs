@@ -141,6 +141,8 @@ pub(crate) struct Inner {
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
     /// Jobs that ended, oldest first (see `retire`).
     ended: Mutex<VecDeque<JobId>>,
+    /// What nodes warned about when they made a result this session: said again when it comes from the cache.
+    pub warned: Mutex<HashMap<graft_compile::CacheKey, Vec<String>>>,
     pub queue: Mutex<Vec<Queued>>,
     pub queue_wake: Notify,
     pub seeds: Mutex<Option<Arc<JsonSeedState>>>,
@@ -376,6 +378,7 @@ impl Runtime {
             turns: Arc::default(),
             jobs: Mutex::default(),
             ended: Mutex::default(),
+            warned: Mutex::default(),
             queue: Mutex::default(),
             queue_wake: Notify::new(),
             seeds: Mutex::default(),

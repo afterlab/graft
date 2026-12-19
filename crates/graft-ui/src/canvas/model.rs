@@ -363,6 +363,9 @@ pub enum IssueKind {
     Missing,
     /// The node failed in the last run: its border and tag say so, the message is in the hover card.
     Runtime,
+    /// The node warned when it last ran (a setting had no effect): a small mark at the right end of its title
+    /// band, the message in the hover card.
+    Warned,
     /// Something the node needs is not here (a model file, a plugin's node type): a calm marker (a muted
     /// node, a note on the model input), the actions (Download, Locate, Install) in its hover card and in
     /// the status line when Run is blocked. Never a band.
@@ -463,6 +466,16 @@ impl CanvasNode {
     /// The node's type is not installed (its plugin is missing): drawn muted with a marker.
     pub fn unavailable(&self) -> bool {
         self.issues.iter().any(|i| i.kind == IssueKind::Unavailable && i.port.is_none())
+    }
+
+    /// The node warned when it last ran.
+    pub fn warned(&self) -> bool {
+        self.issues.iter().any(|i| i.kind == IssueKind::Warned)
+    }
+
+    /// The title band has a mark at its right end: a warning, the lock, or the plug of a missing plugin.
+    pub fn marked(&self) -> bool {
+        self.locked || self.unavailable() || self.warned()
     }
 
     /// The node failed in the last run (the slim accent on its title band).

@@ -331,7 +331,8 @@ worker stop: the status bar's VRAM and RAM and the resident-model card stay live
 `node_state {Queued|Cached|Running|Done|Failed|Cancelled|Skipped}` (constant nodes the compiler folded, `Plan.folded`, are `Done` when the job starts; a node a cancel stopped is `Cancelled`; when a job ends no node is left `Queued` or `Running`: waiting nodes of a succeeded job are `Cached` (what they feed came from the cache), of a failed or cancelled one `Skipped`), `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_audio {node, port, sample_rate, channels, pcm}` (a chunk of the sound a node streams while it
 runs, `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
-file arrives; never dropped), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
+file arrives; never dropped), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
+runs again, `graft run` prints it; sent again when the result comes from the cache; also in `log`), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
 {status, outputs, error}`, `worker_state`, `log`. Delivery: every subscriber has its own unbounded queue, so no
 job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
 progress (`node_progress`, `node_preview`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:

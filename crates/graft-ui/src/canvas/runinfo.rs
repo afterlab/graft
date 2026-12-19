@@ -100,6 +100,8 @@ pub struct RunLog {
     /// The output files per node path (the media slots read them).
     files: HashMap<String, NodeFiles>,
     failures: HashMap<String, Failure>,
+    /// What each node warned about when it made its present result; kept until the node reports again.
+    warnings: HashMap<String, Vec<SharedString>>,
     /// The node the engine reported as executing most recently (cleared when it settles).
     active: Option<String>,
     /// Preview images that were replaced: the canvas drops them from the GPU atlas at its next paint.
@@ -171,6 +173,10 @@ impl RunLog {
 
     pub fn failures(&self) -> &HashMap<String, Failure> {
         &self.failures
+    }
+
+    pub fn warnings(&self) -> &HashMap<String, Vec<SharedString>> {
+        &self.warnings
     }
 
     /// Images no longer shown, to be released from the GPU atlas.
@@ -257,7 +263,16 @@ impl RunLog {
         self.generation += 1;
         match event {
             RunEvent::JobStarted { .. } => self.new_run(),
+            RunEvent::NodeWarning { node, message, .. } => {
+                let told = self.warnings.entry(node.clone()).or_default();
+                if !told.iter().any(|m| m.as_ref() == message) {
+                    told.push(message.clone().into());
+                }
+            }
             RunEvent::NodeState { node, state, .. } => {
+                if matches!(state, NodeRunState::Running { .. } | NodeRunState::Cached) {
+                    self.warnings.remove(node);
+                }
                 let run = self.nodes.entry(node.clone()).or_default();
                 match state {
                     NodeRunState::Cached => run.cache_hits += 1,
@@ -372,5 +387,30 @@ pub fn duration_text(ms: u64) -> String {
         0..=999 => format!("{ms} ms"),
         1000..=59_999 => format!("{:.1} s", ms as f64 / 1000.0),
         _ => format!("{} min {} s", ms / 60_000, ms % 60_000 / 1000),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_node_keeps_its_warnings_until_it_reports_again() {
+        let mut log = RunLog::default();
+        let job = JobId("j".into());
+        let state = |state| RunEvent::NodeState { job: job.clone(), node: "n".into(), state };
+        let warn = RunEvent::NodeWarning { job: job.clone(), node: "n".into(), message: "Step cache did nothing".into() };
+        let told = |log: &RunLog| log.warnings().get("n").map_or(0, Vec::len);
+        log.apply(&state(NodeRunState::Running { step: 0, total: 0, activity: String::new() }));
+        log.apply(&warn);
+        log.apply(&warn);
+        log.apply(&state(NodeRunState::Done { ms: 5 }));
+        assert_eq!(told(&log), 1, "said once");
+        log.apply(&RunEvent::JobStarted { job: job.clone() });
+        assert_eq!(told(&log), 1, "a new run that does not need the node leaves its result and warning");
+        log.apply(&state(NodeRunState::Cached));
+        assert_eq!(told(&log), 0, "another cached result had none");
+        log.apply(&warn);
+        assert_eq!(told(&log), 1, "a cached result says its own again");
     }
 }

@@ -150,6 +150,7 @@ fn print_run(run: graft_engine::RunEvent) {
             node, port, pcm, ..
         } => say(format!("event audio {node}.{port}: {} bytes", pcm.len())),
         WorkerState { env, state } => say(format!("event worker {env}: {state}")),
+        NodeWarning { node, message, .. } => say(format!("event warning {node}: {message}")),
         NodeOutputs { node, outputs, .. } => say(format!(
             "event node_outputs {node}: {}",
             outputs

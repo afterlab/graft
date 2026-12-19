@@ -96,7 +96,7 @@ impl CanvasView {
         self.reindex();
     }
 
-    /// The failures of the latest run as issues, merged into the validation issues the cards show
+    /// The failures and warnings of the latest run as issues, merged into the validation issues the cards show
     /// (compactly: a slim title accent, the message in the hover card, the one-click fix in the node menu).
     pub(super) fn issues_with_failures(&self) -> HashMap<String, Vec<Issue>> {
         let mut issues = self.issue_cache.1.clone();
@@ -109,6 +109,11 @@ impl CanvasView {
             let Some(node) = runpaths::locate(&prefixes, ids.iter().map(String::as_str), path) else { continue };
             let list = issues.entry(node.to_owned()).or_default();
             list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone(), kind: super::model::IssueKind::Runtime, locate: None, download: None, install: false });
+        }
+        for (path, told) in self.runs.warnings() {
+            let Some(node) = runpaths::locate(&prefixes, ids.iter().map(String::as_str), path) else { continue };
+            let list = issues.entry(node.to_owned()).or_default();
+            list.extend(told.iter().map(|m| Issue { error: false, message: m.clone(), port: None, fix: None, kind: super::model::IssueKind::Warned, locate: None, download: None, install: false }));
         }
         issues
     }

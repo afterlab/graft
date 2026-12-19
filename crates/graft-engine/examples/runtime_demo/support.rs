@@ -583,6 +583,9 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
                     "event   audio {node}: {} frames at {sample_rate} Hz",
                     pcm.len() / 4 / (channels.max(1) as usize)
                 )),
+                RunEvent::NodeWarning { node, message, .. } => {
+                    say(format!("event   warning {node}: {message}"))
+                }
                 RunEvent::NodeOutputs { node, outputs, .. } => say(format!(
                     "event   node_outputs {node}: {} file(s)",
                     outputs.len()

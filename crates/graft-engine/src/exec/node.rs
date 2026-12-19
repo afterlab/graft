@@ -28,6 +28,10 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
     {
         job.count(true);
         job.set_node(&path, NodeRunState::Cached);
+        let warned = crate::lock(&job.rt.warned).get(k).cloned();
+        for message in warned.into_iter().flatten() {
+            job.warn(&path, message);
+        }
         if outputs::records(n) && !memory::is_memory(n) {
             outputs::record(&job, n, &path, &hit, false, inst.element());
         }

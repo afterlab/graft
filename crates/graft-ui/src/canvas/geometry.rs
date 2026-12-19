@@ -56,12 +56,12 @@ pub fn title_left() -> f32 {
 }
 
 /// The room the header's right end takes (from the node's right edge): the info icon of a node with a
-/// description and the lock glyph of a locked one, each with its gap, and the padding.
+/// description and the mark of a locked, warned or unavailable one, each with its gap, and the padding.
 pub fn header_tail(node: &CanvasNode) -> f32 {
     let gap = tk::space(Space::S);
     let info = if node.summary.is_empty() { 0.0 } else { tk::size(Size::Icon) + gap };
-    let lock = if node.locked || node.unavailable() { tk::size(Size::IconSmall) + gap } else { 0.0 };
-    header_pad() + info + lock
+    let mark = if node.marked() { tk::size(Size::IconSmall) + gap } else { 0.0 };
+    header_pad() + info + mark
 }
 
 /// A square of side `side` centred on `(x, y)` (graph units).
