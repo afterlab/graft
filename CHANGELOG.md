@@ -14,7 +14,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
   layers. Before, some nodes opened such a file in full. See [Pickle files](docs/models.md#pickle-files).
 - **LTX-2.5 picture guides:** without an ffmpeg that has libx264 the node now stops and says so. Before, it used the picture as it was
   and gave another result than on a computer with libx264. `crf` 0 uses the pictures as they are.
-
 - **One name for one thing:** inputs, outputs and choices that meant the same had different names from node to node (`length` and `frames`,
   `storage` and `weight_dtype`, `ref_image` and `reference_image`, and more). They now have one. Workflows saved by any earlier version open as
   before, with links, recipe fields and choices, and `graft graph migrate` writes a file with the new names.
