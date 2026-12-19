@@ -188,7 +188,7 @@ class Gate:
         outs = {}
         for tile, overlap in ((0, 0), (192, 32), (128, 16), (128, 0)):
             t = time.time()
-            res = self.run("UpscaleWithModel", upscale_model=(model, "Opaque<graft.core.upscale_model>"), image=self.img(small), tile=tile, overlap=overlap)
+            res = self.run("UpscaleWithModel", upscale_model=(model, "Opaque<graft.core.upscale_model>"), image=self.img(small), tile_size=tile, overlap=overlap)
             outs[(tile, overlap)] = res.outputs["image"].tensor
             print(f"    tile {tile} overlap {overlap}: {tuple(outs[(tile, overlap)].shape)} in {time.time() - t:.2f} s, "
                   f"{len(res.progress)} progress reports, peak VRAM {res.peak_vram_bytes}")
@@ -213,7 +213,7 @@ class Gate:
         total = torch.cuda.get_device_properties(0).total_memory
         torch.cuda.set_per_process_memory_fraction(0.45e9 / total)
         try:
-            r = self.run("UpscaleWithModel", upscale_model=(model, "Opaque<graft.core.upscale_model>"), image=self.img(self.src), tile=0, overlap=0)
+            r = self.run("UpscaleWithModel", upscale_model=(model, "Opaque<graft.core.upscale_model>"), image=self.img(self.src), tile_size=0, overlap=0)
         finally:
             torch.cuda.set_per_process_memory_fraction(1.0)
         notes = [line for line in r.logs if "out of memory" in line]

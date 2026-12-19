@@ -134,7 +134,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": "load", "node": "LoadWanInfiniteTalk", "inputs": inputs}
 
     common = [{"id": "te", "node": "LoadWanTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": "wan21",
-                                                                    "storage": "auto", "device": "cpu"}},
+                                                                    "weight_dtype": "auto", "device": "cpu"}},
               {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae"), "family": "wan21", "dtype": "fp32"}},
               {"id": "cond", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "a red fox running in snow"}},
               {"id": "neg", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "static, blurry"}},
@@ -146,8 +146,8 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
              cfg: float = 5.0, mode: str = "infinitetalk") -> list[dict]:
         inputs = {"positive": fr("cond", "conditioning"), "negative": fr("neg", "conditioning"), "vae": fr("vae", "vae"),
                   "clip_vision": _file(files["clip_vision"], "clip_vision", "-"), "audio_encoder": _file(files["audio"], "audio_encoder", "-"),
-                  "audio": fr("speech", "audio"), "ref_image": fr("img", "image"), "clip": clip, "width": SIZE, "height": SIZE,
-                  "length": LENGTH, "audio_cfg": 4.0, "mode": mode, "motion_frames": MOTION, "audio_order": "one after the other"}
+                  "audio": fr("speech", "audio"), "reference_image": fr("img", "image"), "segment": clip, "width": SIZE, "height": SIZE,
+                  "frames": LENGTH, "audio_cfg": 4.0, "mode": mode, "motion_frames": MOTION, "audio_order": "one after the other"}
         if previous:
             inputs["previous_video"] = {"$from": previous}
         if two:

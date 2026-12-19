@@ -73,7 +73,7 @@ def segment_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, 
     inputs=[
         c.image_input(),
         In("model_type", "String", default=MODELS[0], choices=MODELS, description="The network family of the weights."),
-        c.model_input("model", "UperNet ConvNeXt annotator (Hugging Face layout)."),
+        c.model_input("model", "UperNet ConvNeXt annotator (Hugging Face layout).", "upernet"),
         c.resolution_input(512),
         c.device_input(),
         g.residency_input(),

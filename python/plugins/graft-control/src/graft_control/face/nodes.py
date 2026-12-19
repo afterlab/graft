@@ -14,13 +14,13 @@ from graft_control.preprocess import common as c
 
 @g.node(
     id="FaceSimilarity",
-    version="1.0",
+    version="1.1",
     title="Face Similarity",
     category="conditioning/identity",
     keywords=["face similarity", "identity score", "ArcFace", "face distance", "insightface"],
     description="How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are "
                 "usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest "
-                "face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores a JSON "
+                "face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores_text a JSON "
                 "list with one score per image (null where no face was found).",
     inputs=[
         In("reference", "Image", description="The face to compare with (its first image)."),
@@ -30,7 +30,7 @@ from graft_control.preprocess import common as c
         fm.device_input(),
         g.residency_input(),
     ],
-    outputs=[Out("similarity", "Float"), Out("scores", "String")],
+    outputs=[Out("similarity", "Float"), Out("scores_text", "String", was=["scores"])],
     device="cpu",
     cache="none",
     output_node=True,
@@ -54,4 +54,4 @@ def face_similarity(ctx: g.Context, *, reference, images, face_detector, face_re
     mean = float(sum(found) / len(found)) if found else 0.0
     ctx.log.info("face similarity (ArcFace cosine) to the reference: %s; mean %.4f", ", ".join("none" if s is None else f"{s:.4f}" for s in scores),
                  mean)
-    return {"similarity": mean, "scores": json.dumps(scores)}
+    return {"similarity": mean, "scores_text": json.dumps(scores)}

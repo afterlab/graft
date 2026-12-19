@@ -18,4 +18,4 @@ Decode a video latent into a clip at the latent's fps (or the one given), with o
 
 - **video** (`Video`)
 
-Node type `graft.core@1.0/VAEDecodeVideo`, category `latent/vae`.
+Node type `graft.core@1.1/VAEDecodeVideo`, category `latent/vae`.

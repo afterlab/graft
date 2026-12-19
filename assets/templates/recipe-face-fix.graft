@@ -100,13 +100,13 @@
       }
     },
     "n_split": {
-      "type": "graft.detect@1.0/SplitDetections",
+      "type": "graft.detect@1.1/SplitDetections",
       "inputs": {
         "detections": {
           "from": "n_detect:detections"
         },
         "order": {
-          "value": "left_to_right"
+          "value": "left_right"
         },
         "limit": {
           "value": 0
@@ -488,13 +488,13 @@
         "n_pos": {
           "pos": [
             400,
-            375
+            450
           ]
         },
         "n_neg": {
           "pos": [
             400,
-            625
+            700
           ]
         },
         "n_detect": {

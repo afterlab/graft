@@ -9,7 +9,8 @@ Write a list of RGBA layers (for example from Qwen-Image-Layered decode) to a .p
 - **names** (`List<String>`, optional): Layer names; missing ones become 'Layer N'.
 - **offsets_x** (`List<Int>`, optional, advanced)
 - **offsets_y** (`List<Int>`, optional, advanced)
-- **filename** (`String`, default graft): May name sub-folders (a/b/name); only plain names are used.
+- **filename_prefix** (`String`, default graft): May name sub-folders (a/b/name); only plain names are used.
+- **folder** (`String`, default ""): Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.
 - **width** (`Int`, default 0, advanced): Canvas width; 0 = fit the layers.
 - **height** (`Int`, default 0, advanced): Canvas height; 0 = fit the layers.
 
@@ -18,4 +19,4 @@ Write a list of RGBA layers (for example from Qwen-Image-Layered decode) to a .p
 - **file** (`File<image/vnd.adobe.photoshop>`)
 - **report** (`String`)
 
-Node type `graft.utils@1.0/SaveLayersPSD`, category `image/io`.
+Node type `graft.utils@1.1/SaveLayersPSD`, category `image/io`.

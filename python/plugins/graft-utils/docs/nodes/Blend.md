@@ -7,10 +7,10 @@ Blend the whole of image B over image A with a blend mode and an opacity, in flo
 - **image A** (`Image`)
 - **image B** (`Image`)
 - **blend mode** (`String`, default normal)
-- **opacity** (`Float`, default 1.0)
+- **opacity** (`Float`, default 1.0): 0 (only the first image) to 1.
 
 ## Outputs
 
 - **image** (`Image`)
 
-Node type `graft.utils@1.0/Blend`, category `image/blend`.
+Node type `graft.utils@1.1/Blend`, category `image/blend`.

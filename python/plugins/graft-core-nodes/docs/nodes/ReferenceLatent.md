@@ -1,6 +1,6 @@
 # Reference latent
 
-Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one.
+Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.1 Kontext has its own node, Kontext reference.
 
 ## Inputs
 

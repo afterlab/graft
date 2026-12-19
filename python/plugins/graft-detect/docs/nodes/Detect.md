@@ -6,7 +6,7 @@ Find objects with an ultralytics detector (box or segmentation model). Returns e
 
 - **image** (`Image`)
 - **model** (`ModelFile<detector>`)
-- **threshold** (`Float`, default 0.5)
+- **threshold** (`Float`, default 0.5): Lowest score kept, 0 to 1.
 - **labels** (`String`, default ""): Comma separated class names to keep; empty keeps all.
 - **max_detections** (`Int`, default 20)
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
@@ -15,5 +15,8 @@ Find objects with an ultralytics detector (box or segmentation model). Returns e
 
 - **detections** (`Opaque<graft.detect.detections>`)
 - **mask** (`Mask`)
+- **labels** (`List<String>`)
+- **scores** (`List<Float>`)
+- **boxes** (`String`)
 
-Node type `graft.detect@1.0/Detect`, category `detail/detect`.
+Node type `graft.detect@1.1/Detect`, category `detail/detect`.

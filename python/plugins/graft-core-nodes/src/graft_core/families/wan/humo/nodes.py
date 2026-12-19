@@ -89,7 +89,7 @@ def _encode(ctx: g.Context, codec: Any, entry: Any, clip: torch.Tensor) -> torch
 
 @g.node(
     id="WanHuMoToVideo",
-    version="1.0",
+    version="1.1",
     title="Wan HuMo to video",
     category="conditioning/video",
     keywords=["HuMo", "humo", "audio to video", "talking head", "lip sync", "speech driven", "human video", "subject reference",
@@ -112,7 +112,7 @@ def _encode(ctx: g.Context, codec: Any, entry: Any, clip: torch.Tensor) -> torch
            description="Reference pictures (at most 4 in all; a batch counts as several), each fitted to the video size on white."),
         In("width", "Int", default=832, min=32, max=4096, step=16),
         In("height", "Int", default=480, min=32, max=4096, step=16),
-        In("length", "Int", default=HC.FRAMES, min=1, max=1025, step=4, description="Pixel frames (4n+1) at 25 fps."),
+        In("frames", "Int", default=HC.FRAMES, min=1, max=1025, step=4, description="Pixel frames (4n+1) at 25 fps.", was=["length"]),
         In("audio_scale", "Float", default=HC.VARIANTS["wan21.humo17b"].scale_a, min=0.0, max=30.0, step=0.1,
            description="Audio guidance (HuMo 17B 5.5, HuMo 1.7B 7.5)."),
         In("image_scale", "Float", default=HC.VARIANTS["wan21.humo1_7b"].scale_i, min=0.0, max=30.0, step=0.1,
@@ -127,7 +127,7 @@ def _encode(ctx: g.Context, codec: Any, entry: Any, clip: torch.Tensor) -> torch
     models=["vae", "audio_encoder"],
 )
 def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle, width: int,
-                      height: int, length: int, audio_scale: float, image_scale: float, step_change: float, batch: int,
+                      height: int, frames: int, audio_scale: float, image_scale: float, step_change: float, batch: int,
                       audio: g.AudioValue | None = None, audio_encoder: g.ModelFileRef | None = None,
                       references: list[g.ImageValue] | None = None) -> dict:
     if vae.arch != "wan21":
@@ -140,11 +140,11 @@ def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative
         raise g.UserError(f"Wan HuMo takes at most {MAX_PICTURES} reference pictures, got {len(pictures)}")
     if audio is not None and audio_encoder is None:
         raise g.UserError("audio needs the audio encoder: set a Whisper-large-v3 file (whisper_large_v3) on audio encoder")
-    video = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=length))
+    video = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in video[2:])
-    frames = (latents - 1) * 4 + 1
-    if frames != length:
-        ctx.log.info("length %d rounded down to %d frames (4n+1)", length, frames)
+    asked, frames = frames, (latents - 1) * 4 + 1
+    if frames != asked:
+        ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     n = max(1, len(pictures))
     total = latents + n
     codec = vae_for(vae.descriptor)

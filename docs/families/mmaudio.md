@@ -10,12 +10,12 @@ fetched at run time.
 
 | Input | Notes |
 |---|---|
-| `video` | a Video value (Load video clip, Video from frames); frames must be in memory |
+| `video` | a Video value (Load video, Video from frames); frames must be in memory |
 | `model` | the flow transformer file; its size (small, medium, large), version and 16 kHz or 44.1 kHz mode are read from its tensors |
 | `prompt`, `negative_prompt` | CLIP text; an empty negative prompt uses the model's own empty text |
 | `duration` | seconds of the clip to sound from its start; 0 = the clip's length up to 8 s |
 | `steps` (25), `cfg` (4.5), `seed` | Euler flow matching with classifier-free guidance, as the reference |
-| `precision` | auto = bf16 on a GPU, fp32 on the CPU; the audio VAE and vocoder always run in fp32 |
+| `dtype` | auto = bf16 on a GPU, fp32 on the CPU; the audio VAE and vocoder always run in fp32 |
 
 Outputs: `video` (the input frames with the new audio under them, replacing any audio they had; the audio is cut or padded with silence to the
 clip's length) and `audio` (the sound alone, mono, 16 kHz or 44.1 kHz by model).

@@ -14,6 +14,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
   layers. Before, some nodes opened such a file in full. See [Pickle files](docs/models.md#pickle-files).
 - **LTX-2.5 picture guides:** without an ffmpeg that has libx264 the node now stops and says so. Before, it used the picture as it was
   and gave another result than on a computer with libx264. `crf` 0 uses the pictures as they are.
+- **One name for one thing:** inputs, outputs and choices that meant the same had different names from node to node (`length` and `frames`,
+  `storage` and `weight_dtype`, `ref_image` and `reference_image`, and more). They now have one. Workflows saved by any earlier version open as
+  before, with links, recipe fields and choices, and `graft graph migrate` writes a file with the new names.
+- **One set of video and audio nodes:** Load, Save and Preview video and audio are now the nodes that pass a whole clip (a picture sequence with its
+  frame rate and sound). The older ones that pass frames or files still run in saved workflows, but are hidden from Add Node. Save audio writes
+  title, prompt, lyrics and workflow tags. All templates use the new ones.
+- Pickers of preprocessor and face nodes leave out annotator files that are known to be something else.
 
 ### Added
 
@@ -28,6 +35,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `graft check` refuses a plugin's architecture, model kind, loader or opaque type without the plugin's own name in front, because it could
   clash with another plugin's (names that saved workflows hold can be listed and stay), and warns about a model input that the node does
   not list. Graft loads such plugins as before.
+- `graft check` says in one line why a plugin cannot be imported (file, line and reason), and warns about a category outside Graft's tree.
 - A whole number is a seed wherever one is asked for, up to 9223372036854775807.
 - `graft check` refuses a plugin that imports `graft_worker`, or `graft_core` outside `graft_core.toolkit`: only `graft` and the toolkit are kept
   stable. All of Graft's own packs now build on them alone.

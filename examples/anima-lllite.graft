@@ -41,7 +41,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Qwen3 0.6B text encoder",
       "inputs": {
         "file": {
@@ -54,7 +54,7 @@
         "family": {
           "value": "anima"
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -151,7 +151,7 @@
       }
     },
     "n_map": {
-      "type": "graft.control@1.0/DepthMapDA3",
+      "type": "graft.control@1.1/DepthMapDA3",
       "inputs": {
         "image": {
           "from": "n_fit:image"
@@ -169,7 +169,7 @@
         "mapping": {
           "value": "inverse"
         },
-        "normalise": {
+        "normalize": {
           "value": "percentile"
         },
         "near_white": {

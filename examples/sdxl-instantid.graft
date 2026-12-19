@@ -158,7 +158,7 @@
       }
     },
     "n_iid": {
-      "type": "graft.control@1.0/ApplyInstantID",
+      "type": "graft.control@1.1/ApplyInstantID",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -279,7 +279,7 @@
       "type": "graft.core@1.0/SaveImage",
       "inputs": {
         "images": {
-          "from": "n_iid:keypoints"
+          "from": "n_iid:keypoint_image"
         },
         "filename_prefix": {
           "value": "sdxl-instantid-keypoints"

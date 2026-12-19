@@ -20,6 +20,7 @@ from graft_control.preprocess import common as c
 from graft_control.preprocess.networks import HedNet
 
 TAG = "hed"
+g.model_rule("annotator", subtype="hed", description="HED soft edges", tensors=[{"name": "norm"}, {"name": "block1.convs.0.weight"}, {"name": "block5.convs.0.weight"}])
 SAFE_STEP = 2
 SAFE_SIGMA = 1.5  # at a 1024 short side; scaled with the frame
 
@@ -63,7 +64,7 @@ def hed_edge(net: torch.nn.Module, frame: np.ndarray, device: torch.device, safe
                 "reference preprocessor. The weights are a safetensors file or a pickle that holds only weights.",
     inputs=[
         c.image_input(),
-        c.model_input("model", "HED annotator weights."),
+        c.model_input("model", "HED annotator weights.", "hed"),
         In("safe", "Bool", default=True, description="Quantise and blur the edges (fewer noisy fine edges)."),
         c.resolution_input(),
         c.device_input(),

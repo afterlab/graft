@@ -283,7 +283,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
             out = out.add(Ref("image", pixels=pic[None].contiguous()))
     elif video is not None:
         if video.frames is None:
-            raise g.UserError("this video is not loaded into memory; load its frames first (Load video clip)")
+            raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
         fps = video.fps_num / video.fps_den if video.fps_num and video.fps_den else float(video.fps)
         sound = video.audio if video_sound else None
         wave = None if sound is None else (sound.waveform[0] if sound.waveform.ndim == 3 else sound.waveform).float()

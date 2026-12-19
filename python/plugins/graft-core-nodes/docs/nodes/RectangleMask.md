@@ -6,8 +6,8 @@ A mask of the given size that is 1 inside a rectangle (fractions of the size, x,
 
 - **width** (`Int`, default 1024)
 - **height** (`Int`, default 1024)
-- **x** (`Float`, default 0.0)
-- **y** (`Float`, default 0.0)
+- **x** (`Float`, default 0.0): Left edge as a fraction of the width, 0 to 1.
+- **y** (`Float`, default 0.0): Top edge as a fraction of the height, 0 to 1.
 - **rect_width** (`Float`, default 0.5)
 - **rect_height** (`Float`, default 1.0)
 - **feather** (`Int`, default 0)

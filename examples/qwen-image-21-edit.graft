@@ -256,7 +256,7 @@
       }
     },
     "n_edit": {
-      "type": "graft.core@1.0/TextEncodeQwenImage21Edit",
+      "type": "graft.core@1.1/TextEncodeQwenImage21Edit",
       "title": "Edit instruction with images",
       "inputs": {
         "clip": {
@@ -268,19 +268,19 @@
         "text": {
           "value": "Put the red apple from image 1 and the blue mug from image 2 on the snow in front of the fox in image 3. Keep the fox, the trees and the flat illustration style of image 3."
         },
-        "image1": {
+        "image_1": {
           "from": "n_d_a:image"
         },
         "alpha1": {
           "from": "n_d_a:alpha"
         },
-        "image2": {
+        "image_2": {
           "from": "n_d_b:image"
         },
         "alpha2": {
           "from": "n_d_b:alpha"
         },
-        "image3": {
+        "image_3": {
           "from": "n_load:image"
         },
         "resolution": {

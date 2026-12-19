@@ -271,7 +271,7 @@ def is_lazy(video: Any) -> bool:
 
 
 def open_clip(path: Path, info: ff.MediaInfo, req: vio.DecodeRequest, ctx: g.Context | None = None) -> LazyVideo | None:
-    """The lazy value Load video clip gives for a decode request (range, every nth, resize, forced fps); None when the
+    """The lazy value Load video gives for a decode request (range, every nth, resize, forced fps); None when the
     clip's length cannot be known without decoding it."""
     if not info.has_video:
         raise g.UserError(f"{path.name!r} has no video stream")

@@ -1,6 +1,6 @@
 """Long videos in chunks: Split video into chunks, Save video chunk and Join video chunks.
 
-A long clip (a lazy Video from Load video clip, or the video output of Load video) is cut into chunks of a fixed number
+A long clip (a lazy Video from Load video) is cut into chunks of a fixed number
 of frames; a Map over the chunks processes each one on its own (only that chunk's frames are decoded), Save video chunk
 writes each processed chunk into the job folder as soon as it finishes, and Join video chunks concatenates the segments
 without re-encoding and puts the source sound back. A run that stops leaves the finished chunks behind: the next run

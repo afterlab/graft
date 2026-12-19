@@ -39,10 +39,10 @@
   "nodes": [
     {
       "id": "EmptyHunyuanVideo15Latent",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Empty latent (HunyuanVideo 1.5)",
       "category": "latent/empty",
-      "description": "A zero HunyuanVideo 1.5 video latent for text to video: 32 channels at 1/16 of the frame size, (length - 1) / 4 + 1 latent frames (length 4n+1), 24 fps. 480p is 848x480, 720p 1280x720.",
+      "description": "A zero HunyuanVideo 1.5 video latent for text to video: 32 channels at 1/16 of the frame size, (frames - 1) / 4 + 1 latent frames (frames 4n+1), 24 fps. 480p is 848x480, 720p 1280x720.",
       "inputs": [
         {
           "name": "width",
@@ -65,7 +65,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Frames (4n+1).",
           "constraints": {
@@ -73,6 +73,9 @@
             "max": 1001,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 49
         },
         {
@@ -118,10 +121,10 @@
     },
     {
       "id": "HunyuanVideo15ImageToVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Image to video (HunyuanVideo 1.5)",
       "category": "conditioning/video",
-      "description": "Condition a HunyuanVideo 1.5 I2V model on a start image: the image is scaled to cover width x height and centre cropped, encoded with the VAE into the first latent frame of the condition the transformer reads, and through the SigLIP image encoder into 729 tokens next to the prompt's. Both conditionings get it; the latent is empty (length 4n+1, 24 fps). Use an I2V model file.",
+      "description": "Condition a HunyuanVideo 1.5 I2V model on a start image: the image is scaled to cover width x height and centre cropped, encoded with the VAE into the first latent frame of the condition the transformer reads, and through the SigLIP image encoder into 729 tokens next to the prompt's. Both conditionings get it; the latent is empty (frames 4n+1, 24 fps). Use an I2V model file.",
       "inputs": [
         {
           "name": "positive",
@@ -180,7 +183,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Frames (4n+1).",
           "constraints": {
@@ -188,6 +191,9 @@
             "max": 1001,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 49
         },
         {
@@ -367,7 +373,7 @@
     },
     {
       "id": "HunyuanVideo15SuperResolution",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Super-resolution (HunyuanVideo 1.5)",
       "category": "conditioning/video",
       "description": "Condition a HunyuanVideo 1.5 super-resolution model (720p or 1080p sr_distilled) on an upsampled latent from Latent upsample (HunyuanVideo 1.5): noise is added to it (noise_augmentation) and the transformer reads it next to a fresh noise latent, which this node outputs empty at the same size. Sample at CFG 1, 6 steps (720p) or 8 (1080p), denoise 1. For an image-to-video clip, wire the start image and the VAE so the first frame stays the picture; the prompt conditionings may be the ones the first pass used.",
@@ -400,14 +406,21 @@
           "default": 0.7
         },
         {
-          "name": "noise_seed",
-          "ty": "Int",
+          "name": "seed",
+          "ty": "Seed",
+          "description": "The noise added to the low-resolution clip.",
           "advanced": true,
-          "constraints": {
-            "min": 0,
-            "max": 9223372036854775807
+          "widget": {
+            "seed": {}
           },
-          "default": 0
+          "aliases": [
+            "noise_seed"
+          ],
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
         },
         {
           "name": "vae",
@@ -706,7 +719,7 @@
     },
     {
       "id": "LoadHunyuanVideo15TextEncoder",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load HunyuanVideo 1.5 text encoder",
       "category": "loaders/text-encoders",
       "description": "Load the Qwen2.5-VL-7B text encoder of HunyuanVideo 1.5 (bf16, fp16 or fp8 safetensors; the same file as Qwen-Image's). Only the 26 layers the conditioning reads are built; the vision tower and lm_head are never loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
@@ -723,7 +736,7 @@
           "constraints": {}
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
           "advanced": true,
@@ -737,6 +750,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -1151,6 +1167,6 @@
       "description": "HunyuanVideo 1.5 LoRA"
     }
   ],
-  "manifest_hash": "98183e72521189bf0c354e4573fd95ddedc4d45eb0a9f1ac4b0b52bf627691c4",
-  "code_hash": "3d0ee05b3e07d5c75191f1b57492c6ed49b7c165975799bee8c31b64d28798df"
+  "manifest_hash": "a0029aca6ea32295af79f8db44e9182da9ae59e45d363d0e872f134798605b2a",
+  "code_hash": "1af5943ba9ea2a47b33f44f042e9ae371631744eb7b6ec166173563f1fddd5bb"
 }

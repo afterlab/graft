@@ -1,4 +1,4 @@
-# Preview video clip
+# Preview video
 
 Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it.
 

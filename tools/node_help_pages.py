@@ -39,6 +39,8 @@ def page(spec: dict, plugin: str) -> str:
     lines = [f"# {spec['title']}", ""]
     if spec.get("description"):
         lines += [spec["description"], ""]
+    if spec.get("deprecated"):
+        lines += [f"Old workflows still run with this node, but it is hidden from Add Node: {spec['deprecated']}.", ""]
     if spec.get("inputs"):
         lines += ["## Inputs", ""]
         for i in spec["inputs"]:

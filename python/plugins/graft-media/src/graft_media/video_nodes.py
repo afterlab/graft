@@ -19,7 +19,8 @@ SILENT_RATE = 44100
 @g.node(
     id="LoadVideo",
     version="1.1",
-    title="Load video",
+    title="Load video (file)",
+    deprecated="use Load video, then Video frames for its pictures, frame rate and sound",
     category="video",
     keywords=["VHS_LoadVideo", "load video", "video file", "movie", "mp4"],
     description="Decode a video file (ffmpeg) into a batch of frames. The frame range (start, count, every nth frame) and a resize are applied "
@@ -84,7 +85,8 @@ def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, res
 @g.node(
     id="SaveVideo",
     version="1.0",
-    title="Save video",
+    title="Save video (file)",
+    deprecated="use Video from frames, then Save video",
     category="video",
     keywords=["VHS_VideoCombine", "video combine", "export video", "write video", "mp4"],
     description="Encode the frames to `<prefix>_NNNNN.<ext>` in the output folder (ffmpeg): mp4 (H.264 yuv420p with fast start, H.265 or AV1 when "
@@ -157,7 +159,8 @@ def remux_video(ctx: g.Context, *, file, filename_prefix, folder="", format, sta
 @g.node(
     id="PreviewVideo",
     version="1.0",
-    title="Preview video",
+    title="Preview video (file)",
+    deprecated="use Video from frames, then Preview video",
     category="preview",
     keywords=["play video", "video preview"],
     description="Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a "

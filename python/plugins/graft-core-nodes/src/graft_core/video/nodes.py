@@ -4,7 +4,7 @@ frame guides, context windows and the video VAE nodes.
 A Video value (`graft.VideoValue`) is one clip: frames `[F, H, W, 3]` in 0..1, its fps and optional audio at the
 audio's own rate. Wherever a clip and its audio are put together the audio is fitted to the frames by sample count:
 `round(frames * sample_rate / fps)` samples, cut or padded with silence (`fit_audio`). graft.media saves, previews
-and loads Video values (Save video clip muxes the audio at its native rate).
+and loads Video values (Save video muxes the audio at its native rate).
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def _fps(video: g.VideoValue) -> float:
 
 def _frames_of(video: g.VideoValue) -> torch.Tensor:
     if video.frames is None:
-        raise g.UserError("this video is not loaded into memory; load its frames first (Load video clip)")
+        raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
     f = video.frames
     if f.ndim != 4 or f.shape[-1] not in (1, 3, 4):
         raise g.UserError(f"video frames must be [frames, height, width, channels], got {tuple(f.shape)}")
@@ -149,7 +149,7 @@ def _video_layout(arch: str):
     inputs=[
         In("arch", "String", default="wan21", description="The video family's architecture id (wan21, wan22, ltx2, h3, ...)."),
         In("mode", "String", default="seconds", choices=["seconds", "frames"]),
-        In("seconds", "Float", default=5.0, min=0.0, max=36000.0, step=0.01),
+        In("seconds", "Float", default=5.0, min=0.0, max=36000.0, step=0.01, description="Length of the clip in seconds."),
         In("frames", "Int", default=81, min=1, max=1000000),
         In("fps", "Float", label="FPS", default=16.0, min=0.01, max=1000.0, step=0.001),
         In("rounding", "String", default="nearest", choices=list(vf.MODES)),
@@ -180,7 +180,7 @@ def video_length(ctx: g.Context, *, arch: str, mode: str, seconds: float, frames
         In("guides", GUIDES_TY, optional=True, description="Guides to add to (none: a new list)."),
         In("image", "Image", description="One picture, or a batch of consecutive frames starting at the frame index."),
         In("frame_index", "Int", default=0, min=-1000000, max=1000000, description="Pixel frame; negative counts from the end."),
-        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
+        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, description="How closely the clip keeps to the guide, 0 to 1."),
         In("role", "String", default="keyframe", choices=list(ROLES)),
     ],
     outputs=[Out("guides", GUIDES_TY)],

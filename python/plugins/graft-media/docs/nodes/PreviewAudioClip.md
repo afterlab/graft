@@ -1,4 +1,4 @@
-# Preview audio clip
+# Preview audio
 
 Show an Audio value in the viewer: it is written as a FLAC in the temp folder, not in the output folder.
 

@@ -27,7 +27,7 @@ their metadata (or an `x2` in the file name).
 - **Load RelayVSR decoder** (`LoadRelayVSRDecoder`).
 - **RelayVSR upscale video** (`RelayVSRUpscaleVideo`): `window` (16: a reference every 15 frames; larger leaves more frames
   to the decoder alone), `seed` (the reference noise), `scale` (0 = native; a smaller factor resizes the native result).
-  Advanced: **Window blend** (`blend`, 4) fades fine texture from the old reference to the new one over that many frames; 0 is the
+  Advanced: **Window blend** (`blend_frames`, 4) fades fine texture from the old reference to the new one over that many frames; 0 is the
   release, where texture can jump at each reference. Frame rate and audio are kept.
 
 ## Defaults and limits
@@ -37,7 +37,7 @@ their metadata (or an `x2` in the file name).
   frames in a 22 x 40 token window (176 x 320 input px at x4), the decoder to its window's two references and the
   previous frame in 48 x 48 and 24 x 24 token windows; large frames cost linearly, not quadratically.
 - The 2x model leaves a faint 16 px grid on flat areas (less than 1 step of 255). It was not seen at 4x.
-- The clip is held in memory (frames in, frames out): load it with Load video clip in memory mode and keep long or very
+- The clip is held in memory (frames in, frames out): load it with Load video in memory mode and keep long or very
   large clips to a range.
 - The model files have the layout of Wan 2.2 TI2V-5B and one part more. Graft tells them apart by that part, so the RelayVSR loader
   lists only RelayVSR files and the Wan loaders do not take them.

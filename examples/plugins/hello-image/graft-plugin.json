@@ -97,10 +97,18 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "examples": "Examples",
+        "examples/image": "Image"
+      }
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "3406c3e2183b559c0bbe03d6c114886cdcc61a9028262ca78fb2dae8fa58c00c",
+  "category_labels": {
+    "examples": "Examples",
+    "examples/image": "Image"
+  },
+  "manifest_hash": "d83d941e0aae6fb1a6b0c06f72d31828b1f9d66900286f6558114e7a38630a3a",
   "code_hash": "466811bd95fb57307da8cef1df5d0f4f109d9278c5809342715e075c19919c51"
 }

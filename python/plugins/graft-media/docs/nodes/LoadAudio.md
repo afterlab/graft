@@ -1,6 +1,8 @@
-# Load audio
+# Load audio (file)
 
 Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one (or the sound of a video file) becomes a FLAC in the session temp folder.
+
+Old workflows still run with this node, but it is hidden from Add Node: use Load audio, whose sound every audio node takes (Audio info tells its rate, channels and length).
 
 ## Inputs
 

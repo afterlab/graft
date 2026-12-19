@@ -138,7 +138,7 @@ class Text(unittest.TestCase):
         from graft_core.text import generate
         from graft_core.text.nodes import load_llm_node
 
-        llm = load_llm_node(self.ctx, file=self.ref(self.qwen3), storage="auto", device="auto")["llm"]
+        llm = load_llm_node(self.ctx, file=self.ref(self.qwen3), weight_dtype="auto", device="auto")["llm"]
         sampling = {"greedy": True, "max_new_tokens": 5}
         grown: list[str] = []
         got = text.generate_text(self.ctx, llm, user="Name a colour.", system="Be short.", thinking=False, sampling=sampling, on_token=grown.append)

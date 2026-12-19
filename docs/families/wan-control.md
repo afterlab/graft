@@ -15,7 +15,7 @@ nodes.
 
 - **Load Wan Fun model** (`LoadWanFun`): the file's layout is read from its shapes. A14B: wire the high-noise expert to
   the Sampler's `model`, the low-noise one to `model_2` (hand-off at model time 0.9); `expert` overrides the file name.
-- **Wan Fun control** (`WanFunControl`), on both prompts: `control_video` (one control picture per frame: depth, pose,
+- **Wan Fun control** (`WanFunControl`), on both prompts: `control_frames` (one control picture per frame: depth, pose,
   canny, lines ... from the preprocessors; the last is held when there are fewer), `start_image` / `end_image` (the
   frames the clip starts / ends on; on 5B the start picture is latent frame 0, kept clean), `reference_image` (Fun
   Control: the look to follow, one more token frame before the clip; a zero latent when absent, as upstream), `camera`
@@ -37,9 +37,9 @@ video's latent (at half size) is extra tokens, and colour-coded masks tie charac
 
 - **Load SCAIL-2 model** (`LoadScail`): fp16, scaled fp8, int8 / ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as
   stored. The DPO and relight LoRAs load with **Load LoRA**.
-- **SCAIL-2 animate** (`ScailAnimate`), on both prompts: `reference_image`, `pose_video` with `driving_person` (the
+- **SCAIL-2 animate** (`ScailAnimate`), on both prompts: `reference_image`, `pose_frames` with `driving_person` (the
   driving clip's own frames and the person on each of them, from **Remove background**: SCAIL-2's recommended way), or
-  `pose_video` alone (pose pictures of the clip, e.g. **OpenPose (DWPose)** on its frames, or SCAIL-2's own pose renders),
+  `pose_frames` alone (pose pictures of the clip, e.g. **OpenPose (DWPose)** on its frames, or SCAIL-2's own pose renders),
   `clip_vision` (CLIP ViT-H), `character_mask` (the character on the reference picture, from Remove background), and
   `replace` (the character takes the place of the person in the driving clip and keeps its background; needs
   `driving_person`). Colour-coded pictures can be wired instead of the two masks: `reference_mask` and `driving_mask`.
@@ -51,10 +51,10 @@ video's latent (at half size) is extra tokens, and colour-coded masks tie charac
   latent frame each before the reference, each with its mask (`extra_masks`, or colour-coded `extra_reference_masks`).
 - Long clips go segment by segment, as SCAIL-2 samples them (81 frames, 5 shared): the next segment's animate takes the
   previous segment's decoded frames as `history` (its last `overlap` frames, 4n+1, stay clean at the start) and
-  `pose_start` = the previous segment's pose_start + length - overlap; **Trim video** drops the first `overlap` frames of
+  `pose_start` = the previous segment's pose_start + frames - overlap; **Trim video** drops the first `overlap` frames of
   each later segment and **Concat videos** joins them (`examples/wan21-scail2-long.graft`).
 - Limits: a DWPose drawing is not SCAIL-2's own 3D pose render and follows faces less well than the driving clip itself;
-  a pose render made elsewhere can be wired as `pose_video`. A small face that moves fast can lose its features for some
+  a pose render made elsewhere can be wired as `pose_frames`. A small face that moves fast can lose its features for some
   frames: let the person fill the frame.
 
 ## Wan VACE (ali-vilab/VACE and VideoX-Fun, Apache-2.0)
@@ -69,7 +69,7 @@ hints are added to every second (1.3B) or fifth (14B, A14B) network block.
   runs its own VACE branch.
 - **Wan VACE** (`WanVace`), on both prompts, with the Wan 2.1 VAE: `reference_image` (pictures whose subject, character
   or style the clip takes; each picture of the batch is one reference, up to 4, fitted on white as the reference
-  pipeline does, or cropped), `control_video` (pose, depth, lines, gray scale, a layout ... one picture per frame;
+  pipeline does, or cropped), `control_frames` (pose, depth, lines, gray scale, a layout ... one picture per frame;
   fewer than the clip: the rest is gray, no control), `strength` (the context scale). The latent has one frame per
   reference before the clip; **Wan VACE trim references** (`WanVaceTrimLatent`) drops them after sampling, before
   **VAE decode video**. Chain Wan VACE to stack contexts (same number of references).

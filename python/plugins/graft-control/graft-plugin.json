@@ -43,7 +43,7 @@
   "nodes": [
     {
       "id": "ApplyControlNet",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Apply ControlNet",
       "category": "conditioning/controlnet",
       "description": "Guide sampling with a ControlNet (or an SD 1.x T2I-Adapter) and a control map. Chain the node to stack controls; the same conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
@@ -81,6 +81,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "How strongly the control guides: a factor on its output (1 = as trained).",
           "constraints": {
             "min": 0.0,
             "max": 2.0,
@@ -177,7 +178,7 @@
           "default": "crop"
         },
         {
-          "name": "dtype",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "ControlNet weights: auto = fp16 (SDXL, SD 1.x, T2I-Adapter) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and casts them per call (fp16 for a T2I-Adapter).",
           "advanced": true,
@@ -193,6 +194,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "dtype"
+          ],
           "default": "auto"
         },
         {
@@ -357,6 +361,7 @@
         {
           "name": "weight",
           "ty": "Float",
+          "description": "How strongly the picture guides: a factor on its attention (1 = as trained, below 0 pushes away).",
           "constraints": {
             "min": -1.0,
             "max": 3.0,
@@ -542,10 +547,10 @@
     },
     {
       "id": "ApplyInstantID",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Apply InstantID",
       "category": "conditioning/identity",
-      "description": "Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoints to place the face like another image; lower both weights for more prompt freedom.",
+      "description": "Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoint_image to place the face like another image; lower both weights for more prompt freedom.",
       "inputs": [
         {
           "name": "positive",
@@ -592,10 +597,13 @@
           "constraints": {}
         },
         {
-          "name": "keypoints",
+          "name": "keypoint_image",
           "ty": "Image",
           "description": "Take the face position and pose from this image instead of the reference.",
           "optional": true,
+          "aliases": [
+            "keypoints"
+          ],
           "constraints": {}
         },
         {
@@ -606,7 +614,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "scrfd"
             }
           },
           "constraints": {}
@@ -619,7 +627,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "arcface"
             }
           },
           "constraints": {}
@@ -730,8 +738,11 @@
           "ty": "Conditioning<A>"
         },
         {
-          "name": "keypoints",
-          "ty": "Image"
+          "name": "keypoint_image",
+          "ty": "Image",
+          "aliases": [
+            "keypoints"
+          ]
         }
       ],
       "type_params": [
@@ -779,7 +790,8 @@
         "InstantID"
       ],
       "category_labels": {
-        "conditioning": "Conditioning"
+        "conditioning": "Conditioning",
+        "conditioning/identity": "Identity"
       }
     },
     {
@@ -841,7 +853,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "scrfd"
             }
           },
           "constraints": {}
@@ -854,7 +866,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "arcface"
             }
           },
           "constraints": {}
@@ -868,7 +880,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "bisenet"
             }
           },
           "constraints": {}
@@ -876,6 +888,7 @@
         {
           "name": "weight",
           "ty": "Float",
+          "description": "How strongly the face guides: a factor on its attention (1 = as trained, below 0 pushes away).",
           "constraints": {
             "min": -1.0,
             "max": 5.0,
@@ -1025,7 +1038,8 @@
         "pulid flux"
       ],
       "category_labels": {
-        "conditioning": "Conditioning"
+        "conditioning": "Conditioning",
+        "conditioning/identity": "Identity"
       }
     },
     {
@@ -1055,6 +1069,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "How strongly the style guides: a factor (1 = as trained), applied as strength_type says.",
           "constraints": {
             "min": 0.0,
             "max": 10.0,
@@ -1333,7 +1348,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "depth_anything_v2"
             }
           },
           "constraints": {}
@@ -1426,7 +1441,7 @@
     },
     {
       "id": "DepthMapDA3",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Depth map (Depth Anything 3)",
       "category": "control/preprocessors",
       "description": "Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth turned into a map normalised to 0..1 per image (near = white by default), plus a confidence map. Takes the model.safetensors of DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth.",
@@ -1443,7 +1458,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "depth_anything_3"
             }
           },
           "constraints": {}
@@ -1476,7 +1491,7 @@
           "default": "inverse"
         },
         {
-          "name": "normalise",
+          "name": "normalize",
           "ty": "String",
           "description": "percentile ignores the extreme 1% at each end; min-max stretches the full range.",
           "advanced": true,
@@ -1489,6 +1504,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "normalise"
+          ],
           "default": "percentile"
         },
         {
@@ -1581,10 +1599,10 @@
     },
     {
       "id": "FaceSimilarity",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Face Similarity",
       "category": "conditioning/identity",
-      "description": "How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores a JSON list with one score per image (null where no face was found).",
+      "description": "How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores_text a JSON list with one score per image (null where no face was found).",
       "inputs": [
         {
           "name": "reference",
@@ -1606,7 +1624,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "scrfd"
             }
           },
           "constraints": {}
@@ -1619,7 +1637,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "arcface"
             }
           },
           "constraints": {}
@@ -1666,8 +1684,11 @@
           "ty": "Float"
         },
         {
-          "name": "scores",
-          "ty": "String"
+          "name": "scores_text",
+          "ty": "String",
+          "aliases": [
+            "scores"
+          ]
         }
       ],
       "type_params": [],
@@ -1696,7 +1717,8 @@
         "insightface"
       ],
       "category_labels": {
-        "conditioning": "Conditioning"
+        "conditioning": "Conditioning",
+        "conditioning/identity": "Identity"
       }
     },
     {
@@ -1718,7 +1740,11 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": null,
+              "archs": [
+                "lineart",
+                "lineart_coarse"
+              ]
             }
           },
           "constraints": {}
@@ -1834,7 +1860,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "lineart_anime"
             }
           },
           "constraints": {}
@@ -1935,7 +1961,7 @@
     },
     {
       "id": "LoadClipVision",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load CLIP vision",
       "category": "loaders/clip-vision",
       "description": "Read an image encoder: SigLIP so400m-patch14-384 (FLUX.1 Redux), or a CLIP / SigLIP2 vision tower in the Hugging Face layout.",
@@ -1967,6 +1993,24 @@
             "select": {}
           },
           "default": "fp16"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -2019,7 +2063,7 @@
     },
     {
       "id": "LoadStyleModel",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load style model",
       "category": "loaders/style-model",
       "description": "Read a FLUX.1 Redux style model (flux1-redux-dev). It turns the tokens of a picture into extra text tokens for FLUX.1 dev, schnell, Krea dev and Kontext dev; see Apply style model.",
@@ -2034,6 +2078,24 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -2103,7 +2165,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "mlsd"
             }
           },
           "constraints": {}
@@ -2349,7 +2411,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "dwpose_det"
             }
           },
           "constraints": {}
@@ -2361,7 +2423,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "dwpose_pose"
             }
           },
           "constraints": {}
@@ -2604,7 +2666,20 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": null,
+              "arch_from": {
+                "input": "mode",
+                "archs": {
+                  "depth": "depth_anything_v2",
+                  "normal": "depth_anything_v2",
+                  "lineart_anime": "lineart_anime",
+                  "openpose": "dwpose_det",
+                  "softedge": "hed",
+                  "scribble": "hed",
+                  "mlsd": "mlsd",
+                  "seg": "upernet"
+                }
+              }
             }
           },
           "constraints": {}
@@ -2617,7 +2692,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "dwpose_pose"
             }
           },
           "constraints": {}
@@ -2838,7 +2913,11 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": null,
+              "archs": [
+                "hed",
+                "pidinet"
+              ]
             }
           },
           "constraints": {}
@@ -2981,7 +3060,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "upernet"
             }
           },
           "constraints": {}
@@ -3092,7 +3171,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "hed"
             }
           },
           "constraints": {}
@@ -3291,9 +3370,11 @@
   "category_labels": {
     "conditioning": "Conditioning",
     "conditioning/controlnet": "ControlNet",
+    "conditioning/identity": "Identity",
     "conditioning/ip-adapter": "IP-Adapter",
     "conditioning/style": "Style",
     "control": "Control",
+    "control/pose": "Pose",
     "control/preprocessors": "Preprocessors",
     "loaders/clip-vision": "CLIP Vision",
     "loaders/style-model": "Style Model"
@@ -3486,6 +3567,61 @@
       "description": "Depth Anything 3 (DINOv2 backbone and DPT head)"
     },
     {
+      "kind": "annotator",
+      "subtype": "lineart",
+      "tensors": [
+        {
+          "name": "model0.1.weight"
+        },
+        {
+          "name": "model4.1.weight"
+        }
+      ],
+      "description": "line art generator"
+    },
+    {
+      "kind": "annotator",
+      "subtype": "mlsd",
+      "tensors": [
+        {
+          "name": "backbone.features.0.0*"
+        },
+        {
+          "name": "block23.conv3.weight"
+        }
+      ],
+      "description": "M-LSD straight lines (large)"
+    },
+    {
+      "kind": "annotator",
+      "subtype": "pidinet",
+      "tensors": [
+        {
+          "name": "init_block.weight"
+        },
+        {
+          "name": "block1_1.conv1.weight"
+        }
+      ],
+      "description": "PiDiNet soft edges"
+    },
+    {
+      "kind": "annotator",
+      "subtype": "hed",
+      "tensors": [
+        {
+          "name": "norm"
+        },
+        {
+          "name": "block1.convs.0.weight"
+        },
+        {
+          "name": "block5.convs.0.weight"
+        }
+      ],
+      "description": "HED soft edges"
+    },
+    {
       "kind": "identity_adapter",
       "arch": "sdxl",
       "subtype": "pulid",
@@ -3564,6 +3700,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "ec00cab6eab075f00b6d4e7d703c47c50932c74955211c7ef9a6fb70fab3bd49",
-  "code_hash": "48844315604d239618c21572ec501749b45a7e4d580e4709c709661c9d2eccff"
+  "manifest_hash": "06c7d6ad2322181ee9798e928ce55b3c62df8a3d1adb86cbc0beef7ab7dbb7eb",
+  "code_hash": "b41ae90ad83925c564bbccfc4a42d4240c62223a9d494456f37396466d036759"
 }

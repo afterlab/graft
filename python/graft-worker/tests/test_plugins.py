@@ -5,9 +5,12 @@ Run in a worker environment: `python -m unittest discover -s python/graft-worker
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -15,7 +18,8 @@ from pathlib import Path
 from unittest import mock
 
 import graft
-from graft import declarations, loaders, manifest, manifest_check, memory, opaque_registry
+from graft import cli, declarations, loaders, manifest, manifest_check, memory, opaque_registry
+from graft.categories import CATEGORIES
 from graft_worker import _protocol as p
 from graft_worker.executor import current_choice
 from graft_worker.fakehost import FakeHost, InitRefused
@@ -259,16 +263,55 @@ def bare(ctx, **_):
     def test_a_gpu_node_names_the_models_it_uses(self):
         ports = '[In("model", "Model<A>"), In("file", "ModelFile<vae>"), In("image", "Image")]'
         report = self.check(f"""
-@g.node(id="Gpu", title="Gpu", category="demo", device="gpu", models=["model"], inputs={ports}, type_params={{"A": g.arch()}})
+@g.node(id="Gpu", title="Gpu", category="image", device="gpu", models=["model"], inputs={ports}, type_params={{"A": g.arch()}})
 def gpu(ctx, **_):
     return {{}}
-@g.node(id="Cpu", title="Cpu", category="demo", device="cpu", inputs={ports}, type_params={{"A": g.arch()}})
+@g.node(id="Cpu", title="Cpu", category="image", device="cpu", inputs={ports}, type_params={{"A": g.arch()}})
 def cpu(ctx, **_):
     return {{}}
 """)
         self.assertEqual(report.problems, [])
         self.assertEqual(len(report.warnings), 1, report.warnings)
         self.assertTrue(report.warnings[0].startswith("Gpu.file (ModelFile<vae>)"), report.warnings[0])
+
+    def test_a_plugin_that_cannot_be_imported_is_one_line_with_the_place(self):
+        """Whatever a module raises, not only a missing import: the line in the plugin, and why."""
+        cases = {"no_dot": ("\n@g.model_loader('load')\ndef load(descriptor):\n    return None\n", 4, "ValueError: ", "loader name 'load'"),
+                 "missing": ("\nimport graft_no_such_module\n", 4, "ModuleNotFoundError: ", "graft_no_such_module"),
+                 "broken": ("\ndef half(:\n", 4, "SyntaxError: ", "invalid syntax"),
+                 "two_lines": ("\nraise ValueError('one\\ntwo')\n", 4, "ValueError: ", "one two")}
+        for package, (code, line, kind, reason) in cases.items():
+            with self.subTest(package):
+                root = self.plugin(package, code)
+                report = manifest_check.check(root)
+                self.assertEqual(len(report.problems), 1, report.problems)
+                said = report.problems[0]
+                self.assertTrue(said.startswith(f"{root.resolve() / 'src' / package / 'nodes.py'}:{line}: {kind}"), said)
+                self.assertIn(reason, said)
+                self.assertNotIn("\n", said)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(cli.main(["build-manifest", str(root)]), 2)
+                self.assertEqual(err.getvalue(), f"error: {said}\n")
+
+    def test_a_category_outside_the_tree_is_a_warning(self):
+        report = self.check(node("Odd") + node("Even", "even").replace('"demo"', '"image/io"') + "g.category_label('image/io', 'Files')\n")
+        self.assertEqual(report.problems, [])
+        self.assertEqual(len(report.warnings), 2, report.warnings)
+        self.assertIn("category 'demo' (Odd)", report.warnings[0])
+        self.assertIn("labelled 'Files', but every other plugin calls it 'Load and Save'", report.warnings[1])
+
+    def test_the_category_tree_is_the_one_the_packs_and_the_contract_have(self):
+        text = (REPO / "docs/contracts/plugin-manifest.md").read_text(encoding="utf-8")
+        written = {}
+        for row in re.findall(r"^\| (`[^|]+) \| (.*?) ?\|$", text.partition("### 3.1")[2].partition("## 4.")[0], re.M):
+            (top, label), = re.findall(r"`([^`]+)` (.+)", row[0])
+            written[top] = label
+            written |= {f"{top}/{path}": of for path, of in re.findall(r"`([^`]+)` ([^,]+)", row[1])}
+        self.assertEqual(written, CATEGORIES)
+        for file in sorted(REPO.glob("python/plugins/*/graft-plugin.json")) + [DIAG / "graft-plugin.json", HELLO / "graft-plugin.json"]:
+            with self.subTest(file.parent.name):
+                self.assertEqual(manifest_check._check_categories(json.loads(file.read_text(encoding="utf-8"))), [])
 
     def test_former_names_are_free_and_claimed_once(self):
         report = self.check("""

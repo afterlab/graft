@@ -6,7 +6,7 @@ Map the brightness (mean of R, G and B) of the image onto a two-colour ramp. Int
 
 - **image** (`Image`)
 - **preset** (`String`, default cool_to_warm)
-- **intensity** (`Float`, default 1.0)
+- **intensity** (`Float`, default 1.0): Share of the result, 0 to 1 (0 = the original).
 
 ## Outputs
 

@@ -69,7 +69,7 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
                 "Needs the annotator in Hugging Face layout (config.json next to model.safetensors).",
     inputs=[
         c.image_input(),
-        c.model_input("model", "Depth Anything V2 annotator (Hugging Face layout)."),
+        c.model_input("model", "Depth Anything V2 annotator (Hugging Face layout).", "depth_anything_v2"),
         c.resolution_input(),
         c.device_input(),
         g.residency_input(),

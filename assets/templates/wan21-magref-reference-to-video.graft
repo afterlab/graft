@@ -116,7 +116,7 @@
       "inputs": {}
     },
     "n_ref": {
-      "type": "graft.core@1.0/WanMagrefToVideo",
+      "type": "graft.core@1.1/WanMagrefToVideo",
       "title": "Wan MAGREF reference to video",
       "inputs": {
         "positive": {
@@ -144,7 +144,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 81
         },
         "batch": {
@@ -333,7 +333,7 @@
         "label": "Frames (4n+1)",
         "group": "Video",
         "bind": [
-          "n_ref:length"
+          "n_ref:frames"
         ],
         "default": 81,
         "widget": {

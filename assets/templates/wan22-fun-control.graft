@@ -106,7 +106,7 @@
     "label": "Frames (4n+1)",
     "group": "Video",
     "bind": [
-     "n_fc:length"
+     "n_fc:frames"
     ],
     "default": 81,
     "widget": {
@@ -395,7 +395,7 @@
    }
   },
   "n_fc": {
-   "type": "graft.core@1.0/WanFunControl",
+   "type": "graft.core@1.1/WanFunControl",
    "inputs": {
     "positive": {
      "from": "n_pos:conditioning"
@@ -406,7 +406,7 @@
     "vae": {
      "from": "n_vae:vae"
     },
-    "control_video": {
+    "control_frames": {
      "from": "n_pre:map"
     },
     "width": {
@@ -415,7 +415,7 @@
     "height": {
      "value": 704
     },
-    "length": {
+    "frames": {
      "value": 81
     },
     "batch": {

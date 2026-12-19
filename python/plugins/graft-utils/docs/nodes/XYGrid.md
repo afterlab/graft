@@ -8,9 +8,9 @@ An image grid with a label above every column and beside every row, for comparin
 - **x labels** (`List<String>`, optional)
 - **y labels** (`List<String>`, optional)
 - **columns** (`Int`, default 0): 0 = the number of x labels (or 3 without labels).
-- **font size** (`Int`, default 32)
+- **font size** (`Int`, default 32): Height of the labels in pixels.
 - **title** (`String`, default ""): Optional line above the grid.
-- **spacing** (`Int`, default 8, advanced)
+- **spacing** (`Int`, default 8, advanced): Gap between the images in pixels.
 - **background** (`String`, default #202020, advanced)
 - **text colour** (`String`, default #f0f0f0, advanced)
 
@@ -18,4 +18,4 @@ An image grid with a label above every column and beside every row, for comparin
 
 - **image** (`Image`)
 
-Node type `graft.utils@1.0/XYGrid`, category `image/transform`.
+Node type `graft.utils@1.1/XYGrid`, category `image/transform`.

@@ -247,7 +247,7 @@ def _silence(model, vae_entry, vae_desc, frames: int) -> torch.Tensor:
 
 
 @g.node(
-    id="AceStepGenerate", version="1.0", title="ACE-Step Generate", category=CAT,
+    id="AceStepGenerate", version="1.1", title="ACE-Step Generate", category=CAT,
     keywords=["ace step", "text to music", "song", "cover", "repaint", "remix", "lego", "extract", "stems", "complete", "music generation"],
     description="Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the LM's audio codes when wired); cover "
                 "re-sings the source's structure (strength: how long the source steers); repaint regenerates start..end of the source; "
@@ -269,7 +269,7 @@ def _silence(model, vae_entry, vae_desc, frames: int) -> torch.Tensor:
         In("steps", "Int", default=8, min=1, max=200, widget=g.w.slider(),
            description="8 for turbo (at most 20), 32 for base, 50 for sft."),
         In("shift", "Float", default=3.0, min=1.0, max=5.0, description="Flow time shift (3 as upstream)."),
-        In("guidance", "Float", default=7.0, min=1.0, max=15.0, description="base / sft only (turbo is CFG-distilled)."),
+        In("cfg", "Float", default=7.0, min=1.0, max=15.0, description="base / sft only (turbo is CFG-distilled).", was=["guidance"]),
         In("src_audio", AUDIO, optional=True, label="Source audio", description="cover, repaint, lego, extract and complete."),
         In("reference_audio", AUDIO, optional=True, description="Timbre reference (30 s are taken from its front, middle and back)."),
         In("codes", "String", default="", description="5 Hz audio codes (<|audio_code_N|> tokens) from ACE-Step plan or Audio to codes; "
@@ -301,7 +301,7 @@ def _silence(model, vae_entry, vae_desc, frames: int) -> torch.Tensor:
     device="gpu", models=["model", "clip", "vae"],
 )
 def ace_step_generate(ctx: g.Context, *, model, clip, vae, task, caption, lyrics, bpm, keyscale, time_signature, language, duration,
-                      seed, steps, shift, guidance, src_audio=None, reference_audio=None, codes="", track="vocals", complete_tracks="",
+                      seed, steps, shift, cfg, src_audio=None, reference_audio=None, codes="", track="vocals", complete_tracks="",
                       cover_strength=1.0, cover_noise=0.0, repaint_start=0.0, repaint_end=-1.0, repaint_mode="balanced",
                       repaint_strength=0.5, chunk_mask_mode="auto", guidance_mode="apg", cfg_start=0.0, cfg_end=1.0, method="ode",
                       sampler="euler", dcw="auto", noise="graft", batch=1) -> dict:
@@ -330,7 +330,7 @@ def ace_step_generate(ctx: g.Context, *, model, clip, vae, task, caption, lyrics
         codes=code_ids or None, repaint_start=float(repaint_start), repaint_end=None if repaint_end < 0 else float(repaint_end),
         repaint_mode=repaint_mode, repaint_strength=float(repaint_strength), chunk_mask_mode=chunk_mask_mode,
         cover_strength=float(cover_strength), cover_noise=float(cover_noise), steps=int(steps), shift=float(shift),
-        guidance=1.0 if turbo else float(guidance), guidance_mode=guidance_mode, cfg_start=float(cfg_start), cfg_end=float(cfg_end),
+        guidance=1.0 if turbo else float(cfg), guidance_mode=guidance_mode, cfg_start=float(cfg_start), cfg_end=float(cfg_end),
         method=method, sampler=sampler, dcw=None if dcw == "auto" else dcw == "on", seed=int(seed), batch=int(batch))
     if turbo and steps > 20:
         ctx.log.warning("turbo samples at most 20 steps; using 20")

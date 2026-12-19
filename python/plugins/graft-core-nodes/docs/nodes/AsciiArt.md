@@ -15,4 +15,4 @@ Redraw the image in text characters: each cell takes the character whose weight 
 
 - **image** (`Image`)
 
-Node type `graft.core@1.0/AsciiArt`, category `image/stylize`.
+Node type `graft.core@1.0/AsciiArt`, category `image/effects`.

@@ -107,7 +107,7 @@ def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
 
 @g.node(
     id="TextEncodeKrea2Edit",
-    version="1.0",
+    version="1.1",
     title="Text encode (Krea 2 edit)",
     category="conditioning/text-encode",
     keywords=["Krea2EditGroundedEncode", "krea 2 edit", "krea2 edit", "identity edit", "reference edit", "grounded prompt", "qwen3-vl"],
@@ -121,7 +121,7 @@ def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
         In("clip", "Clip<A>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("image", "Image", description="The picture to edit (two-picture edits: the scene)."),
-        In("image_b", "Image", optional=True, description="A second reference (two-picture edits: the subject)."),
+        In("image_2", "Image", optional=True, description="A second reference (two-picture edits: the subject).", was=["image_b"]),
         In("grounding_px", "Int", default=edit.GROUNDING_PX, min=0, max=2048, step=16, advanced=True,
            description="Longest side the encoder sees (0: as is). Lower follows the instruction more, higher keeps more "
                        "likeness; the LoRAs were trained at 384 to 768."),
@@ -133,9 +133,9 @@ def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
     cache="disk",
 )
 @schedulable("text")
-def text_encode_krea2_edit(ctx: g.Context, *, clip: g.ModelHandle, text: str, image: g.ImageValue, image_b: g.ImageValue | None = None,
+def text_encode_krea2_edit(ctx: g.Context, *, clip: g.ModelHandle, text: str, image: g.ImageValue, image_2: g.ImageValue | None = None,
                            grounding_px: int = edit.GROUNDING_PX) -> dict:
-    pictures = [edit.grounding_picture(v.tensor[:1], int(grounding_px)) for v in (image, image_b) if v is not None]
+    pictures = [edit.grounding_picture(v.tensor[:1], int(grounding_px)) for v in (image, image_2) if v is not None]
     context = edit.encode(ctx, clip, text, pictures)
     ctx.log.info("encoded %d tokens with %d picture(s) (%s)", context.shape[1], len(pictures), ", ".join("x".join(map(str, p.size)) for p in pictures))
     return {"conditioning": g.ConditioningValue(arch=ARCH, entries=[g.CondEntry(cross_attn=context)])}

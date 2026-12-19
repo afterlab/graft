@@ -112,7 +112,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     fr = lambda step, port: {"$from": f"{step}.{port}"}  # noqa: E731
 
     base = [{"id": "te", "node": "LoadWanTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": "wan21",
-                                                                  "storage": "auto", "device": "cpu"}},
+                                                                  "weight_dtype": "auto", "device": "cpu"}},
             {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae"), "family": "wan21", "dtype": "fp32"}},
             {"id": "cond", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "a person dancing"}},
             {"id": "neg", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "static, blurry"}},
@@ -124,9 +124,9 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def segment(step: str, model: str = "load.model", previous: str | None = None, replace: bool = False, index: int = 0,
                 suffix: str = "") -> list[dict]:
         inputs = {"positive": fr("cond", "conditioning"), "negative": fr("neg", "conditioning"), "vae": fr("vae", "vae"),
-                  "clip_vision": _file(files["clip_vision"], "clip_vision", "-"), "ref_image": fr("img", "image"),
+                  "clip_vision": _file(files["clip_vision"], "clip_vision", "-"), "reference_image": fr("img", "image"),
                   "pose_video": fr("clipv", "video"), "face_video": fr("clipv", "video"), "segment": index, "overlap": 1,
-                  "width": SIZE, "height": SIZE, "length": LENGTH}
+                  "width": SIZE, "height": SIZE, "frames": LENGTH}
         if previous:
             inputs["previous_video"] = {"$from": previous}
         if replace:
@@ -146,13 +146,13 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                              "strength_model": strength, "strength_clip": 0.0}}
 
     anim2 = [{"id": "load2", "node": "LoadWanAnimate2", "inputs": {"file": _file(files["model2"], "diffusion_model", "wan21.animate2"),
-                                                                   "weight_dtype": "auto", "memory_mode": "auto", "kv_cache": "cpu"}},
+                                                                   "weight_dtype": "auto", "memory_mode": "auto", "kv_cache_device": "cpu"}},
              {"id": "refp", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "人物动作的参考视频"}},
              {"id": "a2", "node": "WanAnimate2ToVideo", "inputs": {"positive": fr("cond", "conditioning"), "negative": fr("neg", "conditioning"),
                                                                    "reference": fr("refp", "conditioning"), "vae": fr("vae", "vae"),
                                                                    "clip_vision": _file(files["clip_vision"], "clip_vision", "-"),
-                                                                   "ref_image": fr("img", "image"), "driving_video": fr("clipv", "video"),
-                                                                   "segment": 0, "overlap": 1, "width": SIZE, "height": SIZE, "length": LENGTH}},
+                                                                   "reference_image": fr("img", "image"), "driving_video": fr("clipv", "video"),
+                                                                   "segment": 0, "overlap": 1, "width": SIZE, "height": SIZE, "frames": LENGTH}},
              {"id": "sample", "node": "Sampler", "inputs": {"model": fr("load2", "model"), "positive": fr("a2", "positive"),
                                                             "negative": fr("a2", "negative"), "latent": fr("a2", "latent"), "seed": 7, "steps": 3,
                                                             "cfg": 3.0, "sampler": "dpmpp_2m", "scheduler": "simple", "denoise": 1.0}},

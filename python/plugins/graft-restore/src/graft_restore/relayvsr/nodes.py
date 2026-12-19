@@ -100,7 +100,7 @@ def load_relayvsr_decoder(ctx: g.Context, *, file, dtype, residency: str = "auto
 
 @g.node(
     id="RelayVSRUpscaleVideo",
-    version="1.0",
+    version="1.1",
     title="RelayVSR upscale video",
     category="restore/relayvsr",
     keywords=["relayvsr", "video upscale", "video super resolution", "4x", "2x", "flicker", "temporal", "streaming"],
@@ -112,9 +112,9 @@ def load_relayvsr_decoder(ctx: g.Context, *, file, dtype, residency: str = "auto
         In("model", MODEL), In("decoder", DECODER), In("video", "Video"),
         In("window", "Int", default=16, min=2, max=128, description="Frames from one reference to the next, both included (the release's "
            "16 = a reference every 15 frames); larger leaves more frames to the decoder alone."),
-        In("blend", "Int", default=4, min=0, max=32, label="Window blend", advanced=True,
+        In("blend_frames", "Int", default=4, min=0, max=32, label="Window blend", advanced=True,
            description="Frames after each reference over which the old detail fades into the new one, so that texture does not jump "
-                       "there (0 = off, as the release)."),
+                       "there (0 = off, as the release).", was=["blend"]),
         In("seed", "Seed", default=g.seed("fixed", 42), widget=g.w.seed()),
         In("scale", "Float", default=0.0, min=0.0, max=4.0, step=0.05, advanced=True,
            description="Output size as a multiple of the input, at most the model's native factor (0 = native: 4 or 2)."),
@@ -123,9 +123,9 @@ def load_relayvsr_decoder(ctx: g.Context, *, file, dtype, residency: str = "auto
     device="gpu", models=["model", "decoder"], chain=True,
     cache="disk",
 )
-def relayvsr_upscale_video(ctx: g.Context, *, model, decoder, video, window, blend, seed, scale) -> dict:
+def relayvsr_upscale_video(ctx: g.Context, *, model, decoder, video, window, blend_frames, seed, scale) -> dict:
     if video.frames is None:
-        raise g.UserError("this video is not loaded into memory; load its frames first (Load video clip)")
+        raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
     native = int(model.descriptor.get("scale", 4))
     if int(decoder.descriptor.get("scale", 4)) != native:
         raise g.UserError(f"the RelayVSR model is x{native} but the decoder is x{decoder.descriptor.get('scale')}: load the matching pair")
@@ -144,7 +144,7 @@ def relayvsr_upscale_video(ctx: g.Context, *, model, decoder, video, window, ble
         wan, flash = w_entry.module, f_entry.module
         device = wan.head.modulation.device
         out = pipeline.upscale(wan, flash, frames, window=int(window), noise=lambda k, shape: ctx.noise(int(seed) + k, shape),
-                               prompt=wan.prompt, device=device, on_frame=on_frame, blend=int(blend))
+                               prompt=wan.prompt, device=device, on_frame=on_frame, blend=int(blend_frames))
     if float(scale) and float(scale) != native:
         th, tw = max(1, round(frames.shape[1] * float(scale))), max(1, round(frames.shape[2] * float(scale)))
         out = torch.cat([F.interpolate(c.permute(0, 3, 1, 2), size=(th, tw), mode="bicubic", antialias=True, align_corners=False).clamp(0, 1)

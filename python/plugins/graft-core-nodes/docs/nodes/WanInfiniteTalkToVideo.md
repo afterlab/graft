@@ -1,6 +1,6 @@
 # Wan InfiniteTalk to video
 
-Talking-video conditioning for InfiniteTalk / MultiTalk, one clip of length frames at 25 fps: the reference picture (or, for video dubbing, the reference video's frame at the clip's start) as the start frame and CLIP features, the speech's wav2vec2 features (chinese-wav2vec2-base) for the clip's frames, a second speaker with an InfiniteTalk multi or MultiTalk file, and, to continue a longer video, the video so far (its last motion frames start the clip). The negative side gets silence; the Sampler's CFG is the text guidance, audio guidance mixes in one more pass (the prompt's negative with the speech). Decode with Wan InfiniteTalk decode; clips tells how many clips the speech fills.
+Talking-video conditioning for InfiniteTalk / MultiTalk, one segment, frames long at 25 fps: the reference picture (or, for video dubbing, the reference video's frame at the clip's start) as the start frame and CLIP features, the speech's wav2vec2 features (chinese-wav2vec2-base) for the clip's frames, a second speaker with an InfiniteTalk multi or MultiTalk file, and, to continue a longer video, the video so far (its last motion frames start the clip). The negative side gets silence; the Sampler's CFG is the text guidance, audio guidance mixes in one more pass (the prompt's negative with the speech). Decode with Wan InfiniteTalk decode; segments tells how many segments the speech fills.
 
 ## Inputs
 
@@ -14,10 +14,10 @@ Talking-video conditioning for InfiniteTalk / MultiTalk, one clip of length fram
 - **Reference image** (`Image`, optional)
 - **Reference video** (`Video`, optional): Video dubbing: each clip's conditioning frame is this video's frame at the clip's start (25 fps timeline).
 - **previous_video** (`Video`, optional): The video so far (Wan InfiniteTalk decode of the clips before): continue it.
-- **clip** (`Int`, default 0): Which clip of the speech; clip k starts k x (length - motion frames) frames in.
+- **segment** (`Int`, default 0): Which segment of the speech; segment k starts k x (frames - motion frames) frames in.
 - **width** (`Int`, default 832)
 - **height** (`Int`, default 480)
-- **length** (`Int`, default 81): Frames per clip (4n+1; the release uses 81).
+- **frames** (`Int`, default 81): Frames per segment (4n+1; the release uses 81).
 - **Audio guidance** (`Float`, default 4.0): The release: 4 with text guidance (Sampler CFG) 5; with a step-distillation LoRA, CFG 1 and audio guidance 2.
 - **mode** (`String`, default infinitetalk, advanced): infinitetalk: each clip keeps the reference frame; multitalk: a clip is conditioned on the last frames of the video so far.
 - **motion_frames** (`Int`, default 0, advanced): Frames a clip takes over from the video so far (4n+1); 0: 9 for infinitetalk, 25 for multitalk.
@@ -30,7 +30,7 @@ Talking-video conditioning for InfiniteTalk / MultiTalk, one clip of length fram
 - **positive** (`Conditioning<A>`)
 - **negative** (`Conditioning<A>`)
 - **latent** (`Latent<A>`)
-- **clips** (`Int`)
+- **segments** (`Int`)
 - **audio** (`Audio`)
 
-Node type `graft.core@1.0/WanInfiniteTalkToVideo`, category `conditioning/video`.
+Node type `graft.core@1.1/WanInfiniteTalkToVideo`, category `conditioning/video`.

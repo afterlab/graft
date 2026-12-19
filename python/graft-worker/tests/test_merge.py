@@ -45,7 +45,7 @@ class Merge(unittest.TestCase):
         return self.folder / name
 
     def merge(self, a: Path, b: Path, c: Path | None = None, mode: str = "weighted") -> Path:
-        return nodes.merge_checkpoints(self.ctx, model_a=a, model_b=b, model_c=c, mode=mode, ratio=0.5, filename="m", store="keep", seed=0)["file"]
+        return nodes.merge_checkpoints(self.ctx, model_a=a, model_b=b, model_c=c, mode=mode, ratio=0.5, filename_prefix="m", store="keep", seed=0)["file"]
 
     def prediction(self, path: Path) -> str:
         with safe_open(str(path), framework="pt") as f:
@@ -94,7 +94,7 @@ class Merge(unittest.TestCase):
         for kw, label in (({"markers": ["v_pred", "ztsnr"]}, "v_ztsnr"), ({"metadata": {"modelspec.prediction_type": "v"}}, "v"), ({}, "eps")):
             for store in ("keep", "fp16", "fp8"):
                 out = nodes.bake_lora(self.ctx, model=self.checkpoint("base.safetensors", **kw), lora_1=lora, strength_1=1.0, lora_2=None, lora_3=None,
-                                      strength_2=1.0, strength_3=1.0, filename="b", store=store, skip_unmapped=False, seed=0)["file"]
+                                      strength_2=1.0, strength_3=1.0, filename_prefix="b", store=store, skip_unmapped=False, seed=0)["file"]
                 self.assertEqual(self.prediction(out), label, (kw, store))
 
 

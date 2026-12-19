@@ -25,6 +25,10 @@ name = "pytorch-cu130"
 url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
+[tool.graft.category_labels]
+"examples" = "Examples"
+"examples/image" = "Image"
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"

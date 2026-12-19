@@ -40,7 +40,7 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
 
 @g.node(
     id="Detect",
-    version="1.0",
+    version="1.1",
     title="Detect",
     category="detail/detect",
     keywords=["UltralyticsDetectorProvider", "BboxDetectorSEGS", "bbox detector", "yolo", "object detection", "face detect", "detector"],
@@ -51,12 +51,14 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
     inputs=[
         In("image", "Image"),
         In("model", "ModelFile<detector>", widget=g.w.model("detector")),
-        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="Lowest score kept, 0 to 1."),
         In("labels", "String", default="", description="Comma separated class names to keep; empty keeps all."),
         In("max_detections", "Int", default=20, min=1, max=300),
         g.residency_input(),
     ],
-    outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
+    outputs=[Out("detections", DET_TYPE), Out("mask", "Mask"), Out("labels", "List<String>", description="The class name of every instance, in the order of detections."),
+             Out("scores", "List<Float>", description="The score of every instance, 0 to 1."),
+             Out("boxes", "String", description="The boxes as x0,y0,x1,y1; ... in pixels, as the boxes input of SAM 3 segment takes them.")],
     device="gpu", models=["model"],
     cache="memory",
 )
@@ -78,7 +80,8 @@ def detect(ctx: g.Context, *, image, model, threshold, labels, max_detections, r
     result = Detections(found.boxes, found.scores, found.classes, [names.get(int(c), str(int(c))) for c in found.classes], masks, w, h).select(keep)
     ctx.log.info("%s: %d instance(s) at threshold %.2f%s", model.name or path.name, len(result), threshold,
                  "" if wanted is None else f" (classes {sorted(names[i] for i in wanted)})")
-    return {"detections": result, "mask": g.MaskValue(result.union_mask())}
+    return {"detections": result, "mask": g.MaskValue(result.union_mask()), "labels": result.names, "scores": [float(s) for s in result.scores],
+            "boxes": result.box_text()}
 
 
 @g.node(
@@ -125,15 +128,15 @@ def sam_segment(ctx: g.Context, *, image, sam, detections, mask_threshold, resid
 
 @g.node(
     id="SplitDetections",
-    version="1.0",
+    version="1.1",
     title="Split detections",
     category="mask",
     keywords=["SEGSToMaskList", "detections to masks", "split masks", "instances"],
-    description="One mask per detected instance, as a list: ordered left to right, by area (largest first) or by confidence, "
+    description="One mask per detected instance, as a list: ordered left to right, by area (largest first) or by score, "
                 "keeping at most `limit` (0 keeps all). The list feeds per-item processing and counting.",
     inputs=[
         In("detections", DET_TYPE),
-        In("order", "String", default="left_to_right", choices=list(ORDERS)),
+        In("order", "String", default="left_right", choices=list(ORDERS), choices_were={"left_to_right": "left_right", "confidence": "score"}),
         In("limit", "Int", default=0, min=0, max=300),
     ],
     outputs=[Out("masks", "List<Mask>")],

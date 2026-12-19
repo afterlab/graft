@@ -21,6 +21,7 @@ from graft_control.preprocess import common as c
 from graft_control.preprocess.edge_nets import MobileV2MLSDLarge
 
 TAG = "mlsd"
+g.model_rule("annotator", subtype="mlsd", description="M-LSD straight lines (large)", tensors=[{"name": "backbone.features.0.0*"}, {"name": "block23.conv3.weight"}])
 SIZE = 512
 TOP_K = 200
 
@@ -75,7 +76,7 @@ def mlsd_lines(net: torch.nn.Module, frame: np.ndarray, device: torch.device, sc
                 "M-LSD large network. Raise score_thr or dist_thr to keep fewer, longer lines.",
     inputs=[
         c.image_input(),
-        c.model_input("model", "M-LSD large annotator weights (mlsd_large_512_fp32)."),
+        c.model_input("model", "M-LSD large annotator weights (mlsd_large_512_fp32).", "mlsd"),
         In("score_thr", "Float", default=0.1, min=0.01, max=0.9, step=0.01, description="Minimum line score."),
         In("dist_thr", "Float", default=20.0, min=0.01, max=400.0, step=0.5,
            description="Minimum segment length, in pixels of the network's 512x512 input."),

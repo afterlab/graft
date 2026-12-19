@@ -8,7 +8,7 @@ No upstream package is imported, and nothing is fetched at run time.
 
 | Node | Inputs | Outputs |
 |---|---|---|
-| **Separate stems (RoFormer)** `SeparateStems` | `audio`, `model`, `chunk_size`, `overlap`, `precision` | `stem`, `remainder` |
+| **Separate stems (RoFormer)** `SeparateStems` | `audio`, `model`, `chunk_size`, `overlap`, `dtype` | `stem`, `remainder` |
 | **Separate stems (Demucs)** `DemucsStems` | `audio`, `model`, `shifts`, `overlap`, `seed` | `drums`, `bass`, `other`, `vocals`, `guitar`, `piano` |
 | **Recombine stems** `Recombine` | any of the six stems, each with a gain in dB, `prevent_clip` | `audio` |
 
@@ -18,7 +18,7 @@ No upstream package is imported, and nothing is fetched at run time.
   cannot say (STFT hop 441, chunk 352,800 samples for Mel-Band RoFormer and 485,100 for BS-RoFormer, overlap 2) comes from the defaults in
   `graft_stems/roformer/configs/`; a YAML with the same name next to the weights (Music-Source-Separation-Training format) replaces them.
   `stem` is what the checkpoint was trained to extract (vocals for the common releases); `remainder` is the input minus `stem`.
-  Chunks overlap-add with a fade window; `precision` fp32 is the reference, fp16 and bf16 are faster.
+  Chunks overlap-add with a fade window; `dtype` fp32 is the reference, fp16 and bf16 are faster.
 - **Demucs**: `htdemucs` and `htdemucs_6s` are one `.th` file each. `htdemucs_ft` is four files (one per source); choose any of them and keep all
   four in one folder, the node finds the others by their names. With a four-source model `guitar` and `piano` are silent. Segments of the
   model's length overlap by `overlap` (default 0.25) with a triangular cross-fade; `shifts` random time shifts are averaged (default 1, drawn from `seed`).

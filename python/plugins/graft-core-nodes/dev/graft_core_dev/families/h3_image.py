@@ -226,7 +226,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return [{"id": "load", "node": "LoadMiniMaxH3Image", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
                                                                        "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": NAME,
-                                                                   "storage": "auto", "device": "cpu", "vision": "auto"}},
+                                                                   "weight_dtype": "auto", "device": "cpu", "vision": "auto"}},
                 {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae"), "dtype": "fp32"}},
                 {"id": "cond", "node": "TextEncodeMiniMaxH3Image", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox in snow"}},
                 {"id": "canvas", "node": "MiniMaxH3ImageCanvas", "inputs": {"width": SIZE, "height": SIZE, "min_megapixels": 0.001, "batch": 1}}]
@@ -253,7 +253,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
             {"id": "pic2", "node": "LoadImage", "inputs": {"file": {"path": str(INPUT["picture2"])}}},
             {"id": "edit", "node": "TextEncodeMiniMaxH3ImageEdit", "inputs": {"clip": {"$from": "te.clip"}, "vae": {"$from": "vae.vae"},
                                                                              "text": "put the fox from Picture 1 on the texture of Picture 2",
-                                                                             "picture_1": {"$from": "pic.image"}, "picture_2": {"$from": "pic2.image"}}}]
+                                                                             "image_1": {"$from": "pic.image"}, "image_2": {"$from": "pic2.image"}}}]
     second = [{"id": "enc", "node": "VAEEncode", "inputs": {"vae": {"$from": "vae.vae"}, "image": {"$from": "decode.image"}, "tiled": False,
                                                             "tile_size": 512}},
               sample("sample2", "load.model", "enc.latent", denoise=0.6, seed=8), decode("decode2", "sample2.latent")]

@@ -33,7 +33,7 @@ def _dtype(precision: str, device: torch.device) -> torch.dtype:
 
 @g.node(
     id="MMAudio",
-    version="1.0",
+    version="1.1",
     title="MMAudio (sound for video)",
     category="audio/video",
     keywords=["mmaudio", "foley", "video to audio", "sound effects", "add sound", "synchronised audio", "sound for video"],
@@ -53,20 +53,20 @@ def _dtype(precision: str, device: torch.device) -> torch.dtype:
         In("steps", "Int", default=25, min=1, max=100, description="Euler steps."),
         In("cfg", "Float", default=4.5, min=1.0, max=20.0, step=0.1, description="Guidance strength."),
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed()),
-        In("precision", "String", default="auto", choices=PRECISIONS, widget=g.w.select(), advanced=True,
-           description="auto: bf16 on a GPU, fp32 on the CPU. The audio decoders always run in fp32."),
+        In("dtype", "String", default="auto", choices=PRECISIONS, widget=g.w.select(), advanced=True,
+           description="auto: bf16 on a GPU, fp32 on the CPU. The audio decoders always run in fp32.", was=["precision"]),
         g.residency_input(),
     ],
     outputs=[Out("video", "Video"), Out("audio", "Audio")],
     device="gpu", models=["model"],
     cache="memory",
 )
-def mmaudio(ctx: g.Context, *, video, model, prompt, negative_prompt, duration, steps, cfg, seed, precision, residency: str = "auto") -> dict:
+def mmaudio(ctx: g.Context, *, video, model, prompt, negative_prompt, duration, steps, cfg, seed, dtype, residency: str = "auto") -> dict:
     from graft_mmaudio import load
     from graft_mmaudio.clip.tokenizer import SimpleTokenizer
 
     if video.frames is None:
-        raise g.UserError("this video is not loaded into memory; load its frames first (Load video clip)")
+        raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
     frames = video.frames.float()
     if frames.ndim != 4 or frames.shape[-1] < 3:
         raise g.UserError(f"video frames must be [frames, height, width, 3], got {tuple(frames.shape)}")
@@ -84,7 +84,7 @@ def mmaudio(ctx: g.Context, *, video, model, prompt, negative_prompt, duration, 
 
     path = Path(model.path)
     device = _device(ctx)
-    dtype = _dtype(precision, device)
+    dtype = _dtype(dtype, device)
     key = f"graft.mmaudio:{model.sha256 or path}:{dtype}"
     entry = ctx.models.get(key, arch="mmaudio", label=model.name or path.name, load=lambda: load.load_bundle(path, dtype),
                            residency=residency)

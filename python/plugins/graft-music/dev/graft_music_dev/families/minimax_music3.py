@@ -15,7 +15,7 @@ from pathlib import Path
 
 NAME = "minimax_music3"
 PLUGIN = "python/plugins/graft-music"
-EXAMPLES: list[str] = []  # the example also needs graft.media (Save audio clip), which check_family's validate run does not load
+EXAMPLES: list[str] = []  # the example also needs graft.media (Save audio), which check_family's validate run does not load
 MODEL_FOLDER = "music"
 DRY = ("text_encoder", "dit", "vae", "text_encoder_int8", "dit_int8")
 

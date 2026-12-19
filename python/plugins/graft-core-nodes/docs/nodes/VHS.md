@@ -1,6 +1,6 @@
 # VHS
 
-A worn video-tape look: colour bleeding and a small colour offset (chroma runs in YIQ), softened luma, wobbling lines, a dragged tracking band at the bottom, scanlines, noise and bright dropout streaks. Every frame of a batch draws its own noise from the seed.
+A worn video-tape look: colour bleeding and a small colour offset (chroma runs in YIQ), softened luma, wobbling lines, a dragged tracking band at the bottom, scanlines, noise and bright dropout streaks. Every frame of a batch draws its own noise from the seed. GLSL shader has a lighter VHS look.
 
 ## Inputs
 
@@ -19,4 +19,4 @@ A worn video-tape look: colour bleeding and a small colour offset (chroma runs i
 
 - **image** (`Image`)
 
-Node type `graft.core@1.0/VHS`, category `image/stylize`.
+Node type `graft.core@1.0/VHS`, category `image/effects`.

@@ -19,7 +19,7 @@ void main() {
 - **p3** (`Float`, default 0.5): Shader parameter p3 (uniform float p3); what it does depends on the look.
 - **p4** (`Float`, default 0.5): Shader parameter p4 (uniform float p4); what it does depends on the look.
 - **second image** (`Image`, optional): Bound to image_2 (iChannel1); frame i uses its frame i, or its last one. Without it image_2 is the input.
-- **seed** (`Int`, default 0): uniform int seed; the bundled noise changes with it and with the frame.
+- **seed** (`Seed`, default {"mode": "fixed", "value": 0}): uniform int seed (the value modulo 2^31); the bundled noise changes with it and with the frame.
 - **width** (`Int`, default 0, advanced): Output width; 0 = the input's.
 - **height** (`Int`, default 0, advanced): Output height; 0 = the input's.
 
@@ -27,4 +27,4 @@ void main() {
 
 - **video** (`Video`)
 
-Node type `graft.utils@1.0/GLSLShaderVideo`, category `video/effects`.
+Node type `graft.utils@1.1/GLSLShaderVideo`, category `video/effects`.

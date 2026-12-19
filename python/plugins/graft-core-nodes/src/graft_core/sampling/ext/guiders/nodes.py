@@ -133,7 +133,7 @@ def pag(ctx: g.Context, *, model, scale, layers) -> dict:
 
 
 @g.node(
-    id="SkipLayerGuidance", version="1.0", title="SLG (skip layer guidance)", category=CATEGORY,
+    id="SkipLayerGuidance", version="1.1", title="SLG (skip layer guidance)", category=CATEGORY,
     keywords=["SLG", "SkipLayerGuidanceDiT", "SkipLayerGuidanceSD3", "skip layer guidance"],
     description="Within a window of the schedule, one more conditional pass without some layers; the result is pushed "
                 "away from it. Layers are skipped whole on networks that take a skip list, else their attention is "
@@ -141,17 +141,17 @@ def pag(ctx: g.Context, *, model, scale, layers) -> dict:
     inputs=[In("model", "Model<A>"),
             In("layers", "String", default="7,8,9", description="Comma list of layer indexes (negative: from the end)."),
             In("scale", "Float", default=3.0, min=0.0, max=10.0, step=0.1),
-            In("start", "Float", default=0.01, min=0.0, max=1.0, step=0.001, description="Start of the window (fraction of the schedule)."),
-            In("end", "Float", default=0.15, min=0.0, max=1.0, step=0.001, description="End of the window.")],
-    comfy=g.comfy("SkipLayerGuidanceSD3", inputs={"start_percent": "start", "end_percent": "end"}, outputs=["model"],
-                  widgets=["layers", "scale", "start", "end"]),
+            In("start_percent", "Float", default=0.01, min=0.0, max=1.0, step=0.001, description="Start of the window (fraction of the schedule).", was=["start"]),
+            In("end_percent", "Float", default=0.15, min=0.0, max=1.0, step=0.001, description="End of the window.", was=["end"])],
+    comfy=g.comfy("SkipLayerGuidanceSD3", outputs=["model"],
+                  widgets=["layers", "scale", "start_percent", "end_percent"]),
     **_MODEL,
 )
-def slg(ctx: g.Context, *, model, layers, scale, start, end) -> dict:
-    if float(end) < float(start):
-        raise g.UserError("SLG: end must not be before start")
+def slg(ctx: g.Context, *, model, layers, scale, start_percent, end_percent) -> dict:
+    if float(end_percent) < float(start_percent):
+        raise g.UserError("SLG: end_percent must not be before start_percent")
     methods.layer_list(layers)
-    return _hooked(model, "guider.slg", layers=str(layers), scale=float(scale), start=float(start), end=float(end))
+    return _hooked(model, "guider.slg", layers=str(layers), scale=float(scale), start=float(start_percent), end=float(end_percent))
 
 
 @g.node(

@@ -25,7 +25,7 @@ node; text is umT5-XXL (Load Wan text encoder, Text encode (Wan)), sampling the 
 
 ## Nodes
 
-- **Load Wan S2V model**, **Wan sound to video** (reference picture, speech, optional pose video, `clip` index and the
+- **Load Wan S2V model**, **Wan sound to video** (reference picture, speech, optional pose video, `segment` index and the
   video so far for longer speech), **Wan S2V decode** (decodes behind the motion frames, appends, muxes the speech).
 - **Load Wan Animate model**, **Wan animate preprocess** (driving clip -> pose video, 512 x 512 face video and,
   with a SAM2 file, the person mask and background videos), **Wan animate to video** (one segment: character, pose and
@@ -55,5 +55,5 @@ to video, Wan 2.2 Animate replace a character.
 - Animate's pose retargeting (the release's `retarget_pose.py` with FLUX Kontext edits) is not ported: the driving pose
   is used as it is, fitted to the size (bars only when more than 5 % of a side would be cut).
 - Animate-2 keeps every layer's reference keys and values for a segment (about 27 GB in bf16 at 832x480 x 81 frames);
-  `kv_cache cpu` keeps them in RAM at the cost of transfers. No LoRA vocabulary for Animate-2.
+  `kv_cache_device cpu` keeps them in RAM at the cost of transfers. No LoRA vocabulary for Animate-2.
 - No inpainting.

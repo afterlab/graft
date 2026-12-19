@@ -23,7 +23,7 @@ g.declare_model(id="restoreformer-plus-plus", title="RestoreFormer++ (face resto
                 license={"name": "apache-2.0", "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/blob/main/LICENSE"},
                 files=[{"path": "RestoreFormer++.ckpt", "size": 294028815, "sha256": "613fe52805f86bf8c2bffff08ae9f7a0b99f408be1bf221767af6183038be3a2",
                         "url": "https://github.com/wzhouxiff/RestoreFormerPlusPlus/releases/download/v1.0.0/RestoreFormer%2B%2B.ckpt"}])
-g.declare_model(id="yunet-2023mar", title="YuNet face detector (ONNX, OpenCV Zoo)", kind="annotator", required=True,
+g.declare_model(id="yunet-2023mar", title="YuNet face detector (ONNX, OpenCV Zoo)", kind="annotator", arch="yunet", required=True,
                 license={"name": "mit", "url": "https://huggingface.co/opencv/face_detection_yunet/blob/main/LICENSE"},
                 huggingface={"repo": "opencv/face_detection_yunet", "revision": "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310",
                              "patterns": ["face_detection_yunet_2023mar.onnx"]},
@@ -74,7 +74,7 @@ def restore_frame(ctx: g.Context, sess, net: network.FaceNet, device: torch.devi
     inputs=[
         In("image", "Image"),
         In("model", "ModelFile<face_restore>", widget=g.w.model("face_restore"), description="A GFPGAN v1.4 or RestoreFormer++ file."),
-        In("face_detector", "ModelFile<annotator>", label="Face detector", widget=g.w.model("annotator"),
+        In("face_detector", "ModelFile<annotator>", label="Face detector", widget=g.w.model("annotator", "yunet"),
            description="The YuNet face detector (ONNX, from the OpenCV Zoo)."),
         In("fidelity", "Float", default=0.0, min=0.0, max=1.0, step=0.05, description="How much of the original face to keep."),
         In("upscale", "Float", default=1.0, min=0.25, max=8.0, step=0.25, description="Resize the whole image by this factor."),

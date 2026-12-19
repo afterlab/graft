@@ -37,7 +37,8 @@ def shader_inputs() -> list[In]:
         p(1), p(2), p(3), p(4),
         In("image_2", "Image", optional=True, label="second image",
            description="Bound to image_2 (iChannel1); frame i uses its frame i, or its last one. Without it image_2 is the input."),
-        In("seed", "Int", default=0, min=0, step=1, description="uniform int seed; the bundled noise changes with it and with the frame."),
+        In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(),
+           description="uniform int seed (the value modulo 2^31); the bundled noise changes with it and with the frame."),
         In("width", "Int", default=0, min=0, max=MAX_SIDE, step=1, advanced=True, description="Output width; 0 = the input's."),
         In("height", "Int", default=0, min=0, max=MAX_SIDE, step=1, advanced=True, description="Output height; 0 = the input's."),
     ]
@@ -75,7 +76,7 @@ def run(ctx: g.Context, frames: np.ndarray, *, look, code, p1, p2, p3, p4, image
         ctx.progress(i, n, "shader")
 
     job = render.Frames(frames=frames, second=second, width=out_w, height=out_h, fps=float(fps), start_time=float(start_time),
-                        seed=int(seed), params=(float(p1), float(p2), float(p3), float(p4)))
+                        seed=int(seed) % 2**31, params=(float(p1), float(p2), float(p3), float(p4)))
     try:
         out = render.render(source_of(look, code), job, on_frame=on_frame)
     except render.CompileError as err:
@@ -88,7 +89,7 @@ def run(ctx: g.Context, frames: np.ndarray, *, look, code, p1, p2, p3, p4, image
 
 @g.node(
     id="GLSLShader",
-    version="1.0",
+    version="1.1",
     title="GLSL shader",
     category="image/effects",
     keywords=["glsl", "shader", "fragment shader", "shadertoy", "opengl", "vhs", "film grain", "chromatic aberration", "effect"],
@@ -115,7 +116,7 @@ def glsl_shader(ctx: g.Context, *, image, look, code, p1, p2, p3, p4, image_2=No
 
 @g.node(
     id="GLSLShaderVideo",
-    version="1.0",
+    version="1.1",
     title="GLSL shader (video)",
     category="video/effects",
     keywords=["glsl", "shader", "fragment shader", "shadertoy", "opengl", "vhs", "film grain", "chromatic aberration", "video effect"],
@@ -128,7 +129,7 @@ def glsl_shader(ctx: g.Context, *, image, look, code, p1, p2, p3, p4, image_2=No
 )
 def glsl_shader_video(ctx: g.Context, *, video, look, code, p1, p2, p3, p4, image_2=None, seed, width, height) -> dict:
     if video.frames is None:
-        raise g.UserError("this video is not loaded into memory; load its frames (Load video clip) before shading it")
+        raise g.UserError("this video is not loaded into memory; load its frames (Load video) before shading it")
     frames = video.frames if video.frames.ndim == 4 else video.frames.unsqueeze(0)
     out = run(ctx, numpy_frames(frames), look=look, code=code, p1=p1, p2=p2, p3=p3, p4=p4, image_2=image_2, seed=seed,
               width=width, height=height, fps=video.fps or 24.0)

@@ -134,9 +134,9 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
 
 @g.node(
     id="LoadLTXTextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load LTX-2.5 text encoder",
-    category="loaders/text-encoder",
+    category="loaders/text-encoders",
     keywords=["CLIPLoader", "LTXVGemmaCLIPModelLoader", "gemma 4", "gemma4", "ltx text encoder", "gemma 3"],
     description="Load the Gemma 4 12B text encoder of LTX-2.5 (the single file with LTX's text projection; bf16, fp8 or int8 layouts). "
                 "All 48 blocks are built (the conditioning reads every hidden state); the vision and audio towers are never loaded. "
@@ -144,8 +144,8 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
                 "storage asked.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "gemma4u_12b")),
-        In("storage", "String", default="auto", choices=["auto", "bf16", "fp16", "fp8_e4m3fn"], advanced=True,
-           description="Storage of the linear weights (auto: as the file; fp8_e4m3fn halves a bf16 file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file; fp8_e4m3fn halves a bf16 file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=TE_MODES, advanced=True,
            description="auto follows the worker's memory mode; stream runs it block by block; cpu is very slow."),
         g.residency_input(),
@@ -154,9 +154,9 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
     device="cpu",
     cache="memory",
 )
-def load_ltx_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+def load_ltx_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
     layers = _text.STATES - 1
-    return {"clip": load_text_encoder(ctx, file, arch=ARCH, layers=layers, weight_dtype=storage, device=device, residency=residency,
+    return {"clip": load_text_encoder(ctx, file, arch=ARCH, layers=layers, weight_dtype=weight_dtype, device=device, residency=residency,
                                       expect=("gemma4_unified", "gemma3"))}
 
 
@@ -172,19 +172,19 @@ def _projection(ctx: g.Context, path: Path):
 
 @g.node(
     id="TextEncodeLTX",
-    version="1.0",
+    version="1.1",
     title="Text encode (LTX-2.5)",
     category="conditioning/text-encode",
     keywords=["CLIPTextEncode", "ltx prompt", "LTXVConditioning", "gemma prompt", "video prompt", "negative prompt"],
     description="Encode a prompt for LTX-2.5 with its Gemma text encoder: the prompt after the BOS token, left-padded to 1024 tokens, all "
                 "49 hidden states normalised per token and projected once for the video and once for the audio stream (the projection "
-                "in the text-encoder file). Describe the picture and the sound together; frame_rate is the clip's (the model times "
+                "in the text-encoder file). Describe the picture and the sound together; fps is the clip's (the model times "
                 "its positions in seconds). A negative prompt (dev) is a second encode.",
     inputs=[
         In("clip", "Clip<ltx2>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
-        In("frame_rate", "Float", default=24.0, min=1.0, max=120.0, step=0.01,
-           description="Frames per second of the clip (24, 25, 30 or 60 as trained); the audio length follows frames / fps."),
+        In("fps", "Float", default=24.0, min=1.0, max=120.0, step=0.01,
+           description="Frames per second of the clip (24, 25, 30 or 60 as trained); the audio length follows frames / fps.", was=["frame_rate"]),
     ],
     outputs=[Out("conditioning", "Conditioning<ltx2>")],
     device="gpu",
@@ -192,7 +192,7 @@ def _projection(ctx: g.Context, path: Path):
     chain=True,
     cache="disk",
 )
-def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, frame_rate: float = 24.0) -> dict:
+def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, fps: float = 24.0) -> dict:
     from graft_core.toolkit.images import compute_device
 
     out = encode_with(ctx, clip, _text.RECIPE, [text])
@@ -207,7 +207,7 @@ def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, frame_rat
     ctx.log.info("LTX prompt: %d of %d tokens, %d hidden states -> video %s, audio %s", real, mask.shape[1], stacked.shape[1],
                  tuple(video.shape), tuple(audio.shape))
     cond = g.CondEntry(cross_attn=video.to(torch.bfloat16).cpu(),
-                       extras={AUDIO: audio.to(torch.bfloat16).cpu(), "attention_mask": mask[:1].cpu(), "frame_rate": float(frame_rate)})
+                       extras={AUDIO: audio.to(torch.bfloat16).cpu(), "attention_mask": mask[:1].cpu(), "frame_rate": float(fps)})
     return {"conditioning": g.ConditioningValue(arch=ARCH, entries=[cond])}
 
 
@@ -437,19 +437,19 @@ def ltx_guidance(ctx: g.Context, *, model: g.ModelHandle, stg: float, modality: 
 
 @g.node(
     id="LTXDuration",
-    version="1.0",
+    version="1.1",
     title="LTX duration from the prompt",
     category="conditioning/video",
     keywords=["LTXVDurationPredictor", "duration head", "auto duration", "num_frames", "clip length", "ltx"],
     description="Predict how long the shot a prompt describes should last, with the LTX-2.5 duration head (a small file of "
                 "its own): the prompt's text features go through the model's text connectors, the head gives seconds, and "
-                "frames is that length at frame_rate, kept within min / max seconds and on the 8n+1 frame grid. Wire frames "
+                "frames is that length at fps, kept within min / max seconds and on the 8n+1 frame grid. Wire frames "
                 "into Empty LTX-2.5 latent.",
     inputs=[
         In("model", "Model<ltx2>", description="The LTX-2.5 model (its text connectors are used)."),
         In("positive", "Conditioning<ltx2>", description="The encoded prompt (Text encode (LTX-2.5))."),
         In("duration_head", "ModelFile<model_patch>", label="Duration head", widget=g.w.model("model_patch")),
-        In("frame_rate", "Float", default=24.0, min=1.0, max=120.0, step=0.01),
+        In("fps", "Float", default=24.0, min=1.0, max=120.0, step=0.01, was=["frame_rate"]),
         In("min_seconds", "Float", default=1.0, min=0.5, max=120.0, step=0.1),
         In("max_seconds", "Float", default=20.0, min=0.5, max=120.0, step=0.1),
     ],
@@ -458,7 +458,7 @@ def ltx_guidance(ctx: g.Context, *, model: g.ModelHandle, stg: float, modality: 
     models=["model", "duration_head"],
 )
 def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, duration_head: g.ModelFileRef,
-                 frame_rate: float = 24.0, min_seconds: float = 1.0, max_seconds: float = 20.0) -> dict:
+                 fps: float = 24.0, min_seconds: float = 1.0, max_seconds: float = 20.0) -> dict:
     from graft_core.toolkit.images import compute_device
     from graft_core.toolkit.sampling import compute_dtype
 
@@ -484,9 +484,9 @@ def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditioni
             video, audio = video[:1].float(), audio[:1].float()
     with ctx.models.use(head_entry, device=device), torch.inference_mode():
         seconds = float(head_entry.module(video.to(device), audio.to(device))[0])
-    frames = _duration.frames_for(seconds, float(frame_rate), float(min_seconds), float(max_seconds))
+    frames = _duration.frames_for(seconds, float(fps), float(min_seconds), float(max_seconds))
     note = "" if min_seconds <= seconds <= max_seconds else f" (outside {min_seconds:g}-{max_seconds:g} s, clamped)"
-    ctx.log.info("LTX duration: %.2f s%s -> %d frames at %g fps (%.2f s)", seconds, note, frames, frame_rate, frames / frame_rate)
+    ctx.log.info("LTX duration: %.2f s%s -> %d frames at %g fps (%.2f s)", seconds, note, frames, fps, frames / fps)
     return {"frames": int(frames), "seconds": seconds}
 
 

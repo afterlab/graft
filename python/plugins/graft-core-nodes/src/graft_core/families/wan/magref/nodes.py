@@ -43,7 +43,7 @@ def region_frame_mask(region: torch.Tensor, frames: int, latents: int) -> torch.
 
 @g.node(
     id="WanMagrefToVideo",
-    version="1.0",
+    version="1.1",
     title="Wan MAGREF reference to video",
     category="conditioning/video",
     keywords=["MAGREF", "magref", "reference to video", "subject to video", "multi subject", "any reference", "subject consistency",
@@ -64,7 +64,7 @@ def region_frame_mask(region: torch.Tensor, frames: int, latents: int) -> torch.
            description="Subject pictures, at most 8 in all (a batch counts as several); a transparent background is made white."),
         In("width", "Int", default=832, min=32, max=4096, step=16),
         In("height", "Int", default=480, min=32, max=4096, step=16),
-        In("length", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1)."),
+        In("frames", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1).", was=["length"]),
         In("batch", "Int", default=1, min=1, max=16, advanced=True),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"),
@@ -73,7 +73,7 @@ def region_frame_mask(region: torch.Tensor, frames: int, latents: int) -> torch.
     models=["vae", "clip_vision"],
 )
 def wan_magref_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
-                        clip_vision: g.ModelFileRef, references: list[g.ImageValue], width: int, height: int, length: int,
+                        clip_vision: g.ModelFileRef, references: list[g.ImageValue], width: int, height: int, frames: int,
                         batch: int) -> dict:
     arch = vae.arch
     if arch != "wan21":
@@ -87,11 +87,11 @@ def wan_magref_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negati
         raise g.UserError("Wan MAGREF needs at least one reference picture")
     if len(pictures) > compose.MAX_PICTURES:
         raise g.UserError(f"Wan MAGREF lays out at most {compose.MAX_PICTURES} pictures, got {len(pictures)}")
-    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=length))
+    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    frames = (latents - 1) * 4 + 1
-    if frames != length:
-        ctx.log.info("length %d rounded down to %d frames (4n+1)", length, frames)
+    asked, frames = frames, (latents - 1) * 4 + 1
+    if frames != asked:
+        ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     board, region = compose.canvas(pictures, width, height)
     codec = vae_for(vae.descriptor)
     entry = ctx.models.materialize(vae)

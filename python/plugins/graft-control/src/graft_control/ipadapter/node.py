@@ -67,7 +67,7 @@ def _check_encoder(proj: dict, vision: dict) -> None:
            description="Comma-separated weight per reference image; empty = all 1."),
         In("combine", "String", default="concat", choices=list(ref.COMBINES),
            description="How several references merge: concat (all tokens), average, or norm_average (weights normalised)."),
-        In("weight", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, widget=g.w.slider()),
+        In("weight", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, widget=g.w.slider(), description="How strongly the picture guides: a factor on its attention (1 = as trained, below 0 pushes away)."),
         In("weight_type", "String", default="linear", choices=list(WEIGHT_TYPES),
            description="Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle "
                        "style / composition blocks (SDXL). SD 1.x takes no InstantStyle types. FLUX takes linear and the eased "

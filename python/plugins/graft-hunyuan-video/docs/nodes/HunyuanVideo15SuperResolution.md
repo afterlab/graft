@@ -8,7 +8,7 @@ Condition a HunyuanVideo 1.5 super-resolution model (720p or 1080p sr_distilled)
 - **negative** (`Conditioning<hunyuan_video15>`)
 - **latent** (`Latent<hunyuan_video15>`): The upsampled latent.
 - **noise_augmentation** (`Float`, default 0.7): How much noise covers the upsampled latent: more lets the model redraw more detail, less keeps it closer.
-- **noise_seed** (`Int`, default 0, advanced)
+- **seed** (`Seed`, default {"mode": "fixed", "value": 0}, advanced): The noise added to the low-resolution clip.
 - **VAE** (`Vae<hunyuan_video15>`, optional)
 - **start_image** (`Image`, optional)
 
@@ -18,4 +18,4 @@ Condition a HunyuanVideo 1.5 super-resolution model (720p or 1080p sr_distilled)
 - **negative** (`Conditioning<hunyuan_video15>`)
 - **latent** (`Latent<hunyuan_video15>`)
 
-Node type `graft.hunyuan_video@1.0/HunyuanVideo15SuperResolution`, category `conditioning/video`.
+Node type `graft.hunyuan_video@1.1/HunyuanVideo15SuperResolution`, category `conditioning/video`.

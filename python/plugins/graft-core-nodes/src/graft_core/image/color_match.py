@@ -108,7 +108,7 @@ def match_frame(src: torch.Tensor, ref: torch.Tensor, method: str) -> torch.Tens
         In("image", "Image"),
         In("reference", "Image"),
         In("method", "String", default="mean_std", choices=list(METHODS)),
-        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="Share of the result, 0 to 1 (0 = the original)."),
     ],
     outputs=[Out("image", "Image")],
     device="any",

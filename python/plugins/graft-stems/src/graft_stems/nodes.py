@@ -43,7 +43,7 @@ def _model_key(prefix: str, model) -> str:
 
 @g.node(
     id="SeparateStems",
-    version="1.0",
+    version="1.1",
     title="Separate stems (RoFormer)",
     category=CATEGORY,
     keywords=["stems", "vocals", "instrumental", "karaoke", "bs-roformer", "mel-band roformer", "separate", "isolate"],
@@ -57,8 +57,8 @@ def _model_key(prefix: str, model) -> str:
         In("chunk_size", "Int", default=0, min=0, max=4_000_000, advanced=True,
            description="Samples per chunk at 44.1 kHz; 0 uses the checkpoint's default (352,800 for Mel-Band RoFormer)."),
         In("overlap", "Int", default=0, min=0, max=16, advanced=True, description="Chunks overlapping each sample; 0 uses the default (2)."),
-        In("precision", "String", default="fp32", choices=PRECISIONS, widget=g.w.select(), advanced=True,
-           description="fp32 matches the reference; fp16 and bf16 are faster and use less memory."),
+        In("dtype", "String", default="fp32", choices=PRECISIONS, widget=g.w.select(), advanced=True,
+           description="fp32 matches the reference; fp16 and bf16 are faster and use less memory.", was=["precision"]),
         g.residency_input(),
     ],
     outputs=[Out("stem", AUDIO), Out("remainder", AUDIO)],
@@ -66,7 +66,7 @@ def _model_key(prefix: str, model) -> str:
     device="gpu", models=["model"],
     cache="memory",
 )
-def separate_stems(ctx: g.Context, *, audio, model, chunk_size, overlap, precision, residency: str = "auto") -> dict:
+def separate_stems(ctx: g.Context, *, audio, model, chunk_size, overlap, dtype, residency: str = "auto") -> dict:
     from graft_stems.roformer import load
 
     path = Path(model.path)
@@ -80,7 +80,7 @@ def separate_stems(ctx: g.Context, *, audio, model, chunk_size, overlap, precisi
     device = _device(ctx)
     with ctx.models.use(entry, device=device):
         def run(x):
-            with torch.no_grad(), _autocast(device, precision):
+            with torch.no_grad(), _autocast(device, dtype):
                 # A mono checkpoint runs on each channel by itself ([2, 1, chunk]), so the stem keeps the clip's stereo picture.
                 return net(x) if net.channels == 2 else net(x.transpose(0, 1)).transpose(0, 1)
 
@@ -130,7 +130,7 @@ def _load_demucs(files: list[Path]):
         In("model", "ModelFile<stems>", widget=g.w.model("stems")),
         In("shifts", "Int", default=1, min=0, max=10, advanced=True,
            description="Random time shifts averaged per segment; 0 is faster, more is slightly better."),
-        In("overlap", "Float", default=0.25, min=0.0, max=0.9, step=0.05, advanced=True, description="Overlap between segments."),
+        In("overlap", "Float", default=0.25, min=0.0, max=0.9, step=0.05, advanced=True, description="Share of a segment that the next one covers again, 0 to 0.9."),
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True, description="Draws the time shifts."),
         g.residency_input(),
     ],

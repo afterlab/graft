@@ -6,7 +6,7 @@ Reduce grain and sensor noise before restoration (ffmpeg). hqdn3d is fast spatio
 
 - **frames** (`Image`)
 - **method** (`String`, default hqdn3d)
-- **strength** (`Float`, default 0.4)
+- **strength** (`Float`, default 0.4): 0 (unchanged) to 1 (heavy grain).
 
 ## Outputs
 

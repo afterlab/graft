@@ -16,6 +16,7 @@ from graft_core.toolkit.weights import read_state_dict
 from graft_control.preprocess.edge_nets import PiDiNet
 
 TAG = "pidinet"
+g.model_rule("annotator", subtype="pidinet", description="PiDiNet soft edges", tensors=[{"name": "init_block.weight"}, {"name": "block1_1.conv1.weight"}])
 
 
 def build(path: Path) -> torch.nn.Module:

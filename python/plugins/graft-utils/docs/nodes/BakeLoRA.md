@@ -11,7 +11,7 @@ Add up to three LoRAs permanently to a checkpoint and save the result in `merges
 - **strength_2** (`Float`, default 1.0)
 - **LoRA 3** (`ModelFile<lora>`, optional)
 - **strength_3** (`Float`, default 1.0)
-- **filename** (`String`, default baked): Name of the saved file (`_NNNNN` is added); may name a sub-folder.
+- **filename_prefix** (`String`, default baked): Name of the saved file (`_NNNNN` is added); may name a sub-folder.
 - **folder** (`String`, default ""): Where to save. Empty: `merges` in the outputs folder (the project's, else the one in Preferences). A relative folder is inside the outputs folder, and a missing one is made.
 - **store** (`String`, default keep): How floats are stored: keep = as in checkpoint A, fp16 / bf16 / fp32, or fp8 (large linear weights as scaled fp8 with seeded stochastic rounding, the rest in 16 bit).
 - **skip_unmapped** (`Bool`, default false, advanced): Bake the adapters that map and skip the rest (reported).
@@ -22,4 +22,4 @@ Add up to three LoRAs permanently to a checkpoint and save the result in `merges
 - **file** (`File<application/octet-stream>`)
 - **report** (`String`)
 
-Node type `graft.utils@1.0/BakeLoRA`, category `models/merge`.
+Node type `graft.utils@1.1/BakeLoRA`, category `models/merge`.

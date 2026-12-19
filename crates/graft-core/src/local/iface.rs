@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 fn sink_for(ty: Option<&Type>) -> (&'static str, &'static str, Option<&'static str>) {
     match ty {
         Some(Type::Image) => ("SaveImage", "images", Some("filename_prefix")),
-        Some(Type::Audio) => ("SaveAudio", "audio", Some("filename_prefix")),
+        Some(Type::Audio) => ("SaveAudioClip", "audio", Some("filename_prefix")),
         Some(Type::Mask) => ("PreviewMask", "mask", None),
         Some(Type::Latent(_)) => ("PreviewLatent", "latent", None),
         Some(Type::String) => ("PreviewText", "text", None),
@@ -121,4 +121,45 @@ pub(super) fn sinks(
         out.nodes.insert(nid, node);
     }
     Ok((out, targets))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_types::ArchId;
+
+    /// Against the packs in this repository: a node that is renamed, retyped or deprecated shows here, not in
+    /// a run that ends in Preview Any.
+    #[test]
+    fn every_sink_is_a_current_node_that_takes_its_type() {
+        let packs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins");
+        let reg = NodeRegistry::load(vec![graft_std::std_manifest()], &[packs]).unwrap();
+        let latent = Type::Latent(ArchId::new("sdxl"));
+        for ty in [
+            Type::Image,
+            Type::Audio,
+            Type::Mask,
+            latent,
+            Type::String,
+            Type::Float,
+        ] {
+            let (id, port, prefix) = sink_for(Some(&ty));
+            let spec = node_type(&reg, id).and_then(|t| reg.resolve(&t)).expect(id);
+            assert_eq!(spec.deprecated, None, "{id}");
+            let input = spec.inputs.iter().find(|p| p.name.as_str() == port);
+            let takes = input.expect(port).ty.concrete();
+            if let Some(takes) = takes {
+                assert!(
+                    *takes == ty || id == "PreviewAny",
+                    "{id}:{port} takes {takes}, not {ty}"
+                );
+            }
+            if let Some(prefix) = prefix {
+                assert!(
+                    spec.inputs.iter().any(|p| p.name.as_str() == prefix),
+                    "{id}:{prefix}"
+                );
+            }
+        }
+    }
 }

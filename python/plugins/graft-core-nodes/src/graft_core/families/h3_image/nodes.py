@@ -102,7 +102,7 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
 
 @g.node(
     id="TextEncodeMiniMaxH3ImageEdit",
-    version="1.0",
+    version="1.1",
     title="Text encode with pictures (MiniMax H3-Image edit)",
     category="conditioning/text-encode",
     keywords=["TextEncodeQwenImageEditPlus", "edit", "image edit", "reference", "picture", "minimax", "h3-image", "qwen3-vl"],
@@ -114,9 +114,9 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
         In("clip", "Clip<h3_image>", label="CLIP"),
         In("vae", "Vae<h3_image>", label="VAE", requires=["encoder"]),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
-        In("picture_1", "Image"),
-        In("picture_2", "Image", optional=True),
-        In("picture_3", "Image", optional=True),
+        In("image_1", "Image", was=["picture_1"]),
+        In("image_2", "Image", optional=True, was=["picture_2"]),
+        In("image_3", "Image", optional=True, was=["picture_3"]),
     ],
     outputs=[Out("conditioning", "Conditioning<h3_image>")],
     device="gpu",
@@ -124,14 +124,14 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
     chain=True,
     cache="disk",
 )
-def text_encode_minimax_h3_image_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, text: str, picture_1: g.ImageValue,
-                                      picture_2: g.ImageValue | None = None, picture_3: g.ImageValue | None = None) -> dict:
+def text_encode_minimax_h3_image_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, text: str, image_1: g.ImageValue,
+                                      image_2: g.ImageValue | None = None, image_3: g.ImageValue | None = None) -> dict:
     from graft_core.components.vae.registry import vae_for
     from graft_core.families.h3_image.text import encode_edit, sized
 
     if not text.strip():
         raise g.UserError("the prompt is empty: say what to do with the pictures (refer to them as Picture 1, Picture 2 ...)")
-    pictures = [p.tensor[0] for p in (picture_1, picture_2, picture_3) if p is not None]
+    pictures = [p.tensor[0] for p in (image_1, image_2, image_3) if p is not None]
     refs, vision = sized(pictures)
     emb, tags = encode_edit(ctx, clip, text, vision)
     entry = ctx.models.materialize(vae)

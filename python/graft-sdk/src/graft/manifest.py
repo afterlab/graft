@@ -32,6 +32,7 @@ import os
 import sys
 import time
 import tomllib
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +111,18 @@ def read_tool_table(plugin_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     if "version" not in meta.get("project", {}):
         raise ManifestError(f"{path}: [project] has no version")
     return meta["project"], tool
+
+
+def import_failure(e: Exception, plugin_dir: Path) -> str | None:
+    """One line for what the plugin's own code raised while it was imported: its file and line, and the reason. None for
+    an exception that did not come from the plugin."""
+    root = plugin_dir.resolve()
+    own = [f"{f.filename}:{f.lineno}" for f in traceback.extract_tb(e.__traceback__) if root in Path(f.filename).resolve().parents]
+    if isinstance(e, SyntaxError) and e.filename:
+        own.append(f"{e.filename}:{e.lineno}")
+    elif not own and isinstance(e, ImportError):  # a name in `modules` that is no module
+        own.append(str(plugin_dir / "pyproject.toml"))
+    return f"{own[-1]}: {type(e).__name__}: {' '.join(str(e).split())}" if own else None
 
 
 def _package(spec: dict[str, Any]) -> str:

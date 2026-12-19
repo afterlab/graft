@@ -41,7 +41,7 @@ def valid_lines(text: str) -> list[str]:
     category="text/select",
     keywords=["dynamic prompt", "random text", "prompt variants"], description="Pick one line of a multi-line list. The seed decides which: the same seed gives the same line, so the run is "
                 "cached and reproducible. Use the seed widget's modes: fixed (always the same line), random (a new line each run) "
-                "or increment (a different line on each run of the graph). Blank lines are ignored.",
+                "or increment (a different line on each run of the graph). Blank lines are ignored. Random line from file reads the lines from a file; Wildcard expands choices inside a prompt.",
     inputs=[
         In("text_list", "String", default="ducks\ndogs\ncats\nwhales", multiline=True, label="text list", description="One option per line."),
         In("seed", "Seed", default=g.seed("random"), widget=g.w.seed()),
@@ -63,7 +63,7 @@ def dynamic_string(ctx: g.Context, *, text_list, seed) -> dict:
     id="RandomLineFromFile", version="1.0", title="Random line from file",
     category="text/select",
     keywords=["random prompt", "wildcard file", "line picker"], description="Pick one non-blank line of a text file. The same seed always gives the same line of the same file "
-                "(Python's random.Random(seed).choice over the stripped, non-empty lines).",
+                "(Python's random.Random(seed).choice over the stripped, non-empty lines). Dynamic string takes the lines as text.",
     inputs=[
         In("file", "File<text/*>", widget=g.w.text_file(*TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS),
         In("seed", "Seed", default=g.seed("random"), widget=g.w.seed()),

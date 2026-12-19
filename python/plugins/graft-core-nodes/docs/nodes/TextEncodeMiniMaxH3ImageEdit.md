@@ -7,12 +7,12 @@ Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refe
 - **CLIP** (`Clip<h3_image>`)
 - **VAE** (`Vae<h3_image>`)
 - **text** (`String`, default "")
-- **picture_1** (`Image`)
-- **picture_2** (`Image`, optional)
-- **picture_3** (`Image`, optional)
+- **image_1** (`Image`)
+- **image_2** (`Image`, optional)
+- **image_3** (`Image`, optional)
 
 ## Outputs
 
 - **conditioning** (`Conditioning<h3_image>`)
 
-Node type `graft.core@1.0/TextEncodeMiniMaxH3ImageEdit`, category `conditioning/text-encode`.
+Node type `graft.core@1.1/TextEncodeMiniMaxH3ImageEdit`, category `conditioning/text-encode`.

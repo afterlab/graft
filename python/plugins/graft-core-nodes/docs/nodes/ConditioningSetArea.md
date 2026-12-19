@@ -5,11 +5,11 @@ Limit a conditioning to a rectangle in pixels (x, y from the top left), with a s
 ## Inputs
 
 - **conditioning** (`Conditioning<A>`)
-- **x** (`Int`, default 0)
-- **y** (`Int`, default 0)
+- **x** (`Int`, default 0): Left edge in pixels.
+- **y** (`Int`, default 0): Top edge in pixels.
 - **width** (`Int`, default 512)
 - **height** (`Int`, default 512)
-- **strength** (`Float`, default 1.0)
+- **strength** (`Float`, default 1.0): Weight of this prompt in its area (1 = normal).
 
 ## Outputs
 

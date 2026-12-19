@@ -5,7 +5,7 @@ A zero audio latent of a model family for this many seconds (the sampler adds th
 ## Inputs
 
 - **arch** (`String`, default ltx2)
-- **seconds** (`Float`, default 10.0)
+- **seconds** (`Float`, default 10.0): Length in seconds.
 - **batch** (`Int`, default 1)
 - **custom_rate** (`Float`, default 0.0, advanced): Frames per second, for arch custom.
 - **custom_channels** (`Int`, default 0, advanced): Latent channels, for arch custom.
@@ -13,7 +13,7 @@ A zero audio latent of a model family for this many seconds (the sampler adds th
 
 ## Outputs
 
-- **latent** (`Latent`)
+- **latent** (`Latent<A>`)
 - **frames** (`Int`)
 
-Node type `graft.media@1.0/EmptyAudioLatent`, category `audio/latent`.
+Node type `graft.media@1.1/EmptyAudioLatent`, category `audio/latent`.

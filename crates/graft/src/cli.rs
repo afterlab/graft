@@ -270,7 +270,7 @@ pub enum EnvCmd {
 
 #[derive(Subcommand)]
 pub enum GraphCmd {
-    /// Move the nodes of a graph whose major version is no longer installed to the newer version.
+    /// Write a graph with the names and versions its nodes have in the installed plugins.
     Migrate {
         /// The graph file to migrate.
         input: PathBuf,

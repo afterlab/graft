@@ -92,7 +92,7 @@ for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOA
 
 @g.node(
     id="LoadTextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load text encoder",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "qwen text encoder", "llm text encoder", "qwen3", "qwen3-vl", "qwen2.5-vl", "qwen3.5", "load clip"],
@@ -107,8 +107,8 @@ for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOA
            description="The model family this encoder conditions (its text slot decides the recipe and depth)."),
         In("mmproj", "ModelFile<text_encoder>", optional=True, advanced=True,
            description="Vision tower of a GGUF VL encoder (its mmproj GGUF file), read when pictures are encoded."),
-        In("storage", "String", default="auto", choices=STORAGE, advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=STORAGE, advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
            description="auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card."),
         In("vision", "String", default="auto", choices=["auto", "off"], advanced=True,
@@ -120,11 +120,11 @@ for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOA
     cache="memory",
     comfy=g.comfy("CLIPLoader", inputs={"clip_name": "file"}, outputs=["clip"], widgets=["file"]),
 )
-def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, storage: str, device: str, vision: str,
+def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, weight_dtype: str, device: str, vision: str,
                       mmproj: g.ModelFileRef | None = None, residency: str = "auto") -> dict:
     if not family:
         raise g.UserError("choose the model family this text encoder is for")
-    return {"clip": loader.load_text_encoder(ctx, file, arch=family, weight_dtype=storage, device=device, vision=vision, mmproj=mmproj,
+    return {"clip": loader.load_text_encoder(ctx, file, arch=family, weight_dtype=weight_dtype, device=device, vision=vision, mmproj=mmproj,
                                              residency=residency)}
 
 
@@ -138,7 +138,7 @@ LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
 
 @g.node(
     id="LoadLLM",
-    version="1.0",
+    version="1.1",
     title="Load LLM",
     category="loaders/llm",
     keywords=["llm loader", "language model", "qwen3", "qwen3.5", "qwen3-vl", "prompt enhancer model", "text generation"],
@@ -148,8 +148,8 @@ LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
                 "Text encoder files of the same models load here too.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", tuple(s for s in RELEASES if s != "qwen3vl_32b_h3"))),
-        In("storage", "String", default="auto", choices=LLM_STORAGE, advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=LLM_STORAGE, advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
            description="auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card."),
         g.residency_input(),
@@ -158,11 +158,11 @@ LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
     device="cpu",
     cache="memory",
 )
-def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
     from graft_core.text.generate import LOADER as LLM_LOADER
 
-    if storage not in LLM_STORAGE or device not in DEVICES:
-        raise g.UserError(f"storage must be one of {LLM_STORAGE} and device one of {DEVICES}; got {storage!r}, {device!r}")
+    if weight_dtype not in LLM_STORAGE or device not in DEVICES:
+        raise g.UserError(f"weight_dtype must be one of {LLM_STORAGE} and device one of {DEVICES}; got {weight_dtype!r}, {device!r}")
     path = ctx.resolve_model(file)
     try:
         info = inspect(path)
@@ -170,15 +170,15 @@ def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device:
         raise refuse(file.name or path.name, path, "Load LLM needs a Qwen language model (Qwen3, Qwen3.5, Qwen3-VL or Qwen2.5-VL)") from err
     except (WeightsFormatError, ValueError, KeyError) as err:
         raise g.Unsupported(f"{file.name or path.name}: {err}") from err
-    nbytes = loader.encoder_bytes(path, info, info.layers, storage)  # the whole file: every layer, lm_head when it has one
-    desc = component(LLM_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=storage, arch="", nbytes=nbytes,
-                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=storage, file_storage=info.storage,
+    nbytes = loader.encoder_bytes(path, info, info.layers, weight_dtype)  # the whole file: every layer, lm_head when it has one
+    desc = component(LLM_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch="", nbytes=nbytes,
+                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=weight_dtype, file_storage=info.storage,
                      quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
                      memory_mode="sequential_offload" if device == "stream" else None)
     desc = g.with_residency(desc, residency)
     ctx.log.info("LLM %s: %s %s, %d layers, lm_head %s, held as %s, about %.2f GB, device %s", file.name or path.name,
                  FAMILIES[info.family].title, info.subtype, info.layers, "in the file" if info.lm_head else "tied to the embeddings",
-                 storage, nbytes / 1e9, device)
+                 weight_dtype, nbytes / 1e9, device)
     ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LLM_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
                    residency=residency)
     return {"llm": handle(desc)}

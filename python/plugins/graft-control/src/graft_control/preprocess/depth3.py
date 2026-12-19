@@ -96,7 +96,7 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
 
 @g.node(
     id="DepthMapDA3",
-    version="1.0",
+    version="1.1",
     title="Depth map (Depth Anything 3)",
     category="control/preprocessors",
     keywords=["Depth Anything 3", "DA3", "depth anything", "depth", "ray depth", "metric depth", "DepthAnythingV3"],
@@ -105,12 +105,12 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
                 "DA3-SMALL, DA3-LARGE or DA3MONO-LARGE; sky in the mono variants is drawn as the farthest depth.",
     inputs=[
         c.image_input(),
-        c.model_input("model", "Depth Anything 3 annotator (model.safetensors)."),
+        c.model_input("model", "Depth Anything 3 annotator (model.safetensors).", "depth_anything_3"),
         c.resolution_input(),
         In("mapping", "String", default="inverse", choices=MAPPINGS, advanced=True,
            description="inverse maps 1/depth like the ControlNet depth annotators; linear maps the depth itself."),
-        In("normalise", "String", default="percentile", choices=NORMALISE, advanced=True,
-           description="percentile ignores the extreme 1% at each end; min-max stretches the full range."),
+        In("normalize", "String", default="percentile", choices=NORMALISE, advanced=True,
+           description="percentile ignores the extreme 1% at each end; min-max stretches the full range.", was=["normalise"]),
         In("near_white", "Bool", default=True, description="Near is white (the ControlNet convention); off draws near as black."),
         c.device_input(),
         g.residency_input(),
@@ -118,14 +118,14 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
     outputs=[Out("map", "Image"), Out("confidence", "Image")],
     device="gpu", models=["model"],
 )
-def depth_map_da3(ctx: g.Context, *, image, model, resolution, mapping: str = "inverse", normalise: str = "percentile",
+def depth_map_da3(ctx: g.Context, *, image, model, resolution, mapping: str = "inverse", normalize: str = "percentile",
                   near_white: bool = True, device: str = "auto", residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)
-    if mapping not in MAPPINGS or normalise not in NORMALISE:
-        raise g.UserError(f"mapping must be one of {MAPPINGS} and normalise one of {NORMALISE}")
+    if mapping not in MAPPINGS or normalize not in NORMALISE:
+        raise g.UserError(f"mapping must be one of {MAPPINGS} and normalize one of {NORMALISE}")
     dev = c.torch_device(ctx, device)
     frames = c.frames_u8(image)
     entry = c.manager_entry(ctx, model, TAG, build, residency=residency)
     with ctx.models.use(entry, device=dev), torch.inference_mode():
-        maps, conf = depth_frames(entry.module, frames, resolution, dev, ctx, mapping, normalise, near_white)
+        maps, conf = depth_frames(entry.module, frames, resolution, dev, ctx, mapping, normalize, near_white)
     return {"map": c.map_value(maps), "confidence": c.map_value(conf)}

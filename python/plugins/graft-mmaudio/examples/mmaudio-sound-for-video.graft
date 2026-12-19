@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b21",
   "meta": {
     "title": "MMAudio sound for a barking dog",
-    "description": "A 5 s clip of a small dog barking on a porch (input/dog-bark.mp4, 24 fps, made with Wan 2.2 TI2V 5B) goes to MMAudio with the 44.1 kHz model and the prompt \"a small dog barking\": the barks it writes come when the dog opens its mouth, and the clip is saved as an MP4 with the sound. Pick your own clip on Load video clip (the first 8 s are sounded) and say what should be heard in the prompt. The small 16 kHz model can fall silent on still images.",
+    "description": "A 5 s clip of a small dog barking on a porch (input/dog-bark.mp4, 24 fps, made with Wan 2.2 TI2V 5B) goes to MMAudio with the 44.1 kHz model and the prompt \"a small dog barking\": the barks it writes come when the dog opens its mouth, and the clip is saved as an MP4 with the sound. Pick your own clip on Load video (the first 8 s are sounded) and say what should be heard in the prompt. The small 16 kHz model can fall silent on still images.",
     "tags": [
       "audio",
       "video",

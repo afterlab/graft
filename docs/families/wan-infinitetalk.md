@@ -21,13 +21,13 @@ A Wan file with the audio branch merged in loads without the separate file.
 
 ## Nodes
 
-- **Load Wan InfiniteTalk model**: the Wan file plus the InfiniteTalk / MultiTalk file; weight storage, memory mode and
+- **Load Wan InfiniteTalk model**: the Wan file plus the InfiniteTalk / MultiTalk file; weight dtype, memory mode and
   VRAM budget as Load Wan model.
 - **Wan InfiniteTalk to video**: one clip. Reference picture (or reference video for dubbing: each clip's conditioning
   frame is the video's frame at the clip's start), speech (and a second speech for two speakers, side by side or one
-  after the other; regions from two masks, else the left and right halves), `clip` and the video so far to continue.
+  after the other; regions from two masks, else the left and right halves), `segment` and the video so far to continue.
   Audio guidance is set here; the Sampler's CFG is the text guidance. Outputs the conditioning, the clip's latent (its
-  first frames, the start picture or the motion frames, are kept), `clips` (how many clips the speech fills) and the
+  first frames, the start picture or the motion frames, are kept), `segments` (how many clips the speech fills) and the
   speech to mux.
 - **Wan InfiniteTalk decode**: decodes the clip, drops the motion frames of a continuing clip, appends it to the video so
   far, cuts the video to the speech and muxes it.

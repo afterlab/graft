@@ -39,7 +39,7 @@ PRESET_CHOICES = ["custom", *PRESETS]
 
 
 def extra_inputs() -> list[In]:
-    """The inputs the format work adds to Save video and Save video clip (appended after the existing ones)."""
+    """The inputs the format work adds to Save video and its file version (appended after the existing ones)."""
     return [
         In("preset", "String", default="custom", choices=PRESET_CHOICES,
            description="A deliverable preset sets format, codec, quality and pixel format at once; custom uses the inputs below."),
@@ -187,7 +187,7 @@ def encode_ext(ctx: g.Context, frames: torch.Tensor, fps: float, out: Path, o: O
 
 
 def save(ctx: g.Context, node: str, frames: torch.Tensor, fps: float, audio: Path | None, alpha, prefix: str, o: Options) -> dict:
-    """The shared body of Save video and Save video clip: preset, ping-pong, then the mp4/webm path or the new formats."""
+    """The shared body of Save video and its file version: preset, ping-pong, then the mp4/webm path or the new formats."""
     o = o.resolved()
     if o.format not in FORMATS:
         raise g.UserError(f"format must be one of {', '.join(FORMATS)}, got {o.format!r}")

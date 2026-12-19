@@ -2,7 +2,7 @@
   "manifest_version": 1,
   "name": "graft.flux2",
   "version": "0.1.0",
-  "title": "Graft FLUX.2",
+  "title": "FLUX.2 and FLUX 3",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
@@ -488,7 +488,11 @@
         "prompt enhancer",
         "prompt upsampler",
         "rewrite prompt"
-      ]
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/llm": "Language Model"
+      }
     },
     {
       "id": "Flux3ReferenceImage",
@@ -626,11 +630,14 @@
         "flux 3 vae",
         "flux2 vae",
         "vae for flux 3"
-      ]
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
+      }
     },
     {
       "id": "LoadFlux2KleinTextEncoder",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load FLUX.2 klein text encoder",
       "category": "loaders/text-encoders",
       "description": "Load the Qwen3 text encoder of FLUX.2 klein: Qwen3-4B for klein 4B, Qwen3-8B for klein 9B (bf16, fp8 or fp8 mixed safetensors, or GGUF). Only the 27 layers the conditioning reads are built; lm_head is never loaded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
@@ -651,7 +658,7 @@
           "constraints": {}
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
           "advanced": true,
@@ -665,6 +672,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -737,7 +747,10 @@
         "qwen3 8b",
         "qwen_3_4b",
         "qwen_3_8b"
-      ]
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
+      }
     },
     {
       "id": "LoadFlux2Model",
@@ -854,13 +867,16 @@
         "klein 4b",
         "klein 9b",
         "UNETLoader"
-      ]
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
+      }
     },
     {
       "id": "LoadFlux2TextEncoder",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load FLUX.2 text encoder",
-      "category": "loaders/text-encoder",
+      "category": "loaders/text-encoders",
       "description": "Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about 12 GB and runs resident in its own phase before the transformer loads. klein uses Load FLUX.2 klein text encoder.",
       "inputs": [
         {
@@ -875,7 +891,7 @@
           "constraints": {}
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file; nvfp4 and GGUF stay as stored). Compute is bf16.",
           "advanced": true,
@@ -890,6 +906,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -958,7 +977,10 @@
         "flux2 dev text encoder",
         "mistral 3 small",
         "mistral_3_small_flux2"
-      ]
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
+      }
     },
     {
       "id": "LoadFlux3Model",
@@ -1075,11 +1097,14 @@
         "flux3",
         "klein",
         "UNETLoader"
-      ]
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
+      }
     },
     {
       "id": "LoadFlux3TextEncoder",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load FLUX 3 text encoder",
       "category": "loaders/text-encoders",
       "description": "Load the Qwen3-VL-4B text encoder of FLUX 3 (bf16, fp8 or int8 safetensors, or GGUF). Only the 32 layers the conditioning reads are built; the vision tower and lm_head are never loaded.",
@@ -1096,7 +1121,7 @@
           "constraints": {}
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
           "advanced": true,
@@ -1110,6 +1135,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -1180,11 +1208,14 @@
         "load clip",
         "qwen3-vl 4b",
         "qwen3vl_4b"
-      ]
+      ],
+      "category_labels": {
+        "loaders": "Loaders"
+      }
     },
     {
       "id": "LoadFlux3Upsampler",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load FLUX 3 prompt upsampler",
       "category": "loaders/llm",
       "description": "Load the FLUX 3 prompt upsampler (a Qwen3.5-9B fine-tune: the GGUF or safetensors file) for the FLUX 3 prompt upsampler node; mmproj is its GGUF vision file, needed to upsample edits from reference pictures. The release's system_prompts.json must be beside the model or the mmproj file.",
@@ -1214,7 +1245,7 @@
           "constraints": {}
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.",
           "advanced": true,
@@ -1228,6 +1259,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -1298,7 +1332,11 @@
         "llm loader",
         "prompt upsampler",
         "qwen3.5"
-      ]
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/llm": "Language Model"
+      }
     },
     {
       "id": "TextEncodeFlux2",
@@ -1458,6 +1496,12 @@
     }
   ],
   "subgraph_nodes": [],
+  "category_labels": {
+    "loaders": "Loaders",
+    "loaders/llm": "Language Model",
+    "text": "Text and Prompts",
+    "text/llm": "Language Model"
+  },
   "model_rules": [
     {
       "kind": "vae",
@@ -1841,6 +1885,6 @@
       "description": "Qwen3.5 9B vision file (GGUF mmproj)"
     }
   ],
-  "manifest_hash": "58e367952203ba2d5e53334bd3611bb61137e9f57f6eddf50b0d6dde5833cfe5",
-  "code_hash": "c98a808831e90601004ea38664685183085ea929c80e2bb451d6e637ed984135"
+  "manifest_hash": "0d7f38fd2412cfa54932c54b1102b469c09b3ef97441e5f9927fd9d95caa6983",
+  "code_hash": "27d736565911fbb100d2530bd882ae4c32f5c026d2ed3aecabf527db39798a98"
 }

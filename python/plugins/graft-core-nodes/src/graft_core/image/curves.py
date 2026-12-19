@@ -22,7 +22,7 @@ from graft_core.image.tensors import compute_device, rgb_of
         In("image", "Image"),
         In("curve", "String", default='{"master": [[0, 0], [1, 1]]}', widget=g.w.curve("rgb"),
            description="Control points as JSON: [[x, y], ...] or {\"master\": [...], \"r\": [...], \"g\": [...], \"b\": [...]}."),
-        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="Share of the result, 0 to 1 (0 = the original)."),
     ],
     outputs=[Out("image", "Image")],
     device="any",

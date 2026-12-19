@@ -22,7 +22,8 @@ def _audio_info(path: Path, ctx: g.Context) -> ff.MediaInfo:
 @g.node(
     id="LoadAudio",
     version="1.0",
-    title="Load audio",
+    title="Load audio (file)",
+    deprecated="use Load audio, whose sound every audio node takes (Audio info tells its rate, channels and length)",
     category="audio",
     keywords=["audio file", "import audio", "sound"],
     description="Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one "
@@ -56,7 +57,8 @@ def load_audio(ctx: g.Context, *, file, start, duration) -> dict:
 @g.node(
     id="SaveAudio",
     version="1.1",
-    title="Save audio",
+    title="Save audio (file)",
+    deprecated="use Save audio, which takes the sound itself",
     category="audio",
     keywords=["export audio", "write audio", "wav"],
     description="Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100).",
@@ -92,7 +94,8 @@ def save_audio(ctx: g.Context, *, audio, filename_prefix, folder="", format, qua
 @g.node(
     id="PreviewAudio",
     version="1.0",
-    title="Preview audio",
+    title="Preview audio (file)",
+    deprecated="use Preview audio, which takes the sound itself",
     category="preview",
     keywords=["play audio", "listen"],
     description="Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is "

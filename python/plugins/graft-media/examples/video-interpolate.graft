@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7e2b8c1d34",
   "meta": {
     "title": "Double the frame rate of a clip (RIFE)",
-    "description": "Loads a clip, adds one in-between frame for every pair with RIFE (swap the model file for FILM or a heavy/lite RIFE file) and saves the smoother clip at twice the rate, with the source audio. The clip is input/driving.mp4; pick your own on the Load video clip node.",
+    "description": "Loads a clip, adds one in-between frame for every pair with RIFE (swap the model file for FILM or a heavy/lite RIFE file) and saves the smoother clip at twice the rate, with the source audio. The clip is input/driving.mp4; pick your own on the Load video node.",
     "tags": [
       "media",
       "video",

@@ -46,7 +46,7 @@ class RoFormerChannels(unittest.TestCase):
 
     def separate(self, path: Path, clip: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         out = nodes.separate_stems(context(), audio=g.AudioValue(clip, 44100), model=SimpleNamespace(path=str(path), name=path.name, sha256=""),
-                                   chunk_size=16384, overlap=2, precision="fp32")
+                                   chunk_size=16384, overlap=2, dtype="fp32")
         return out["stem"].waveform[0], out["remainder"].waveform[0]
 
     def test_mono_model_takes_each_channel_by_itself(self):

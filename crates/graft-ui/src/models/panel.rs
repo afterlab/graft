@@ -391,10 +391,17 @@ impl ModelsPanel {
             .filter(|&i| {
                 let row = &self.rows[i];
                 let shape = match &self.mode {
-                    Mode::Picker { folder, archs, .. } => {
+                    Mode::Picker {
+                        kind,
+                        folder,
+                        archs,
+                        ..
+                    } => {
+                        let d = &row.entry.detected;
                         row.entry.is_folder() == *folder
                             && (archs.is_empty()
-                                || archs.iter().any(|a| fits_arch(&row.entry.detected, a)))
+                                || archs.iter().any(|a| fits_arch(d, a))
+                                || (kind == "annotator" && d.arch.is_none() && d.subtype.is_none()))
                     }
                     Mode::Browser => true,
                 };
@@ -638,7 +645,8 @@ impl ModelsPanel {
     }
 }
 
-/// Whether a detected file is of the architecture an input asks for: its arch, or a family inside it
+/// Whether a detected file is of the architecture an input asks for (an annotator whose name and header say
+/// nothing is offered to every annotator input all the same: most are never parsed): its arch, or a family inside it
 /// (`flux1.dev` for `flux1`), or for text encoders the variant the detection names (`clip_l`, `t5xxl`).
 fn fits_arch(d: &graft_registry::Detected, arch: &str) -> bool {
     d.arch
@@ -804,6 +812,21 @@ mod tests {
                 p.visible.iter().map(name).collect::<Vec<_>>()
             })
         };
+        let annotator = |name: &str, subtype: Option<&str>| {
+            let mut row = row("annotator", name);
+            row.entry.detected.subtype = subtype.map(str::to_owned);
+            row
+        };
+        let annotators = vec![
+            annotator("hed.pth", Some("hed")),
+            annotator("mlsd.pth", Some("mlsd")),
+            annotator("mine.pth", None),
+        ];
+        assert_eq!(
+            shown("annotator", &["mlsd"], annotators),
+            ["mlsd.pth", "mine.pth"],
+            "an annotator nobody can name may be the right one"
+        );
         assert!(shown("text_encoder", &["qwen3vl_8b"], files()).is_empty());
         assert_eq!(
             shown("text_encoder", &["qwen3_4b", "qwen3_8b"], files()),

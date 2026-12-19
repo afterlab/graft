@@ -735,10 +735,10 @@
     },
     {
       "id": "LTXDuration",
-      "version": "1.0",
+      "version": "1.1",
       "title": "LTX duration from the prompt",
       "category": "conditioning/video",
-      "description": "Predict how long the shot a prompt describes should last, with the LTX-2.5 duration head (a small file of its own): the prompt's text features go through the model's text connectors, the head gives seconds, and frames is that length at frame_rate, kept within min / max seconds and on the 8n+1 frame grid. Wire frames into Empty LTX-2.5 latent.",
+      "description": "Predict how long the shot a prompt describes should last, with the LTX-2.5 duration head (a small file of its own): the prompt's text features go through the model's text connectors, the head gives seconds, and frames is that length at fps, kept within min / max seconds and on the 8n+1 frame grid. Wire frames into Empty LTX-2.5 latent.",
       "inputs": [
         {
           "name": "model",
@@ -765,13 +765,16 @@
           "constraints": {}
         },
         {
-          "name": "frame_rate",
+          "name": "fps",
           "ty": "Float",
           "constraints": {
             "min": 1.0,
             "max": 120.0,
             "step": 0.01
           },
+          "aliases": [
+            "frame_rate"
+          ],
           "default": 24.0
         },
         {
@@ -955,7 +958,11 @@
         "MultimodalGuider",
         "spatio-temporal guidance",
         "STG"
-      ]
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
+      }
     },
     {
       "id": "LTXLatentUpscale",
@@ -1195,9 +1202,9 @@
     },
     {
       "id": "LoadLTXTextEncoder",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load LTX-2.5 text encoder",
-      "category": "loaders/text-encoder",
+      "category": "loaders/text-encoders",
       "description": "Load the Gemma 4 12B text encoder of LTX-2.5 (the single file with LTX's text projection; bf16, fp8 or int8 layouts). All 48 blocks are built (the conditioning reads every hidden state); the vision and audio towers are never loaded. device stream runs it block by block from the memory-mapped file (no RAM copy of the 26 GB file), gpu casts it to the storage asked.",
       "inputs": [
         {
@@ -1212,7 +1219,7 @@
           "constraints": {}
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file; fp8_e4m3fn halves a bf16 file). Compute is bf16.",
           "advanced": true,
@@ -1227,6 +1234,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -1301,10 +1311,10 @@
     },
     {
       "id": "TextEncodeLTX",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Text encode (LTX-2.5)",
       "category": "conditioning/text-encode",
-      "description": "Encode a prompt for LTX-2.5 with its Gemma text encoder: the prompt after the BOS token, left-padded to 1024 tokens, all 49 hidden states normalised per token and projected once for the video and once for the audio stream (the projection in the text-encoder file). Describe the picture and the sound together; frame_rate is the clip's (the model times its positions in seconds). A negative prompt (dev) is a second encode.",
+      "description": "Encode a prompt for LTX-2.5 with its Gemma text encoder: the prompt after the BOS token, left-padded to 1024 tokens, all 49 hidden states normalised per token and projected once for the video and once for the audio stream (the projection in the text-encoder file). Describe the picture and the sound together; fps is the clip's (the model times its positions in seconds). A negative prompt (dev) is a second encode.",
       "inputs": [
         {
           "name": "clip",
@@ -1324,7 +1334,7 @@
           "default": ""
         },
         {
-          "name": "frame_rate",
+          "name": "fps",
           "ty": "Float",
           "description": "Frames per second of the clip (24, 25, 30 or 60 as trained); the audio length follows frames / fps.",
           "constraints": {
@@ -1332,6 +1342,9 @@
             "max": 120.0,
             "step": 0.01
           },
+          "aliases": [
+            "frame_rate"
+          ],
           "default": 24.0
         }
       ],
@@ -1375,6 +1388,8 @@
   ],
   "subgraph_nodes": [],
   "category_labels": {
+    "sampling": "Sampling",
+    "sampling/guidance": "Guidance",
     "video": "Video",
     "video/ltx": "LTX"
   },
@@ -1622,6 +1637,6 @@
       "description": "LTX-2.x LoRA (kohya names)"
     }
   ],
-  "manifest_hash": "15da6a2e74826d476113f2705ef9d2ea92467a3e4c7413374893b8440f1038b2",
-  "code_hash": "4c294d67090906637ce773022453bf824165463b6d15728d8c3cc45f3416ba87"
+  "manifest_hash": "dfa2391fe7450060db3cd6a251e57d65b57fc9a4750ee1e99f393c9b60679ad5",
+  "code_hash": "8b4ec12c34c91a93f45ee4e1683081d5b479e4b620a71f48d05af605240195f8"
 }

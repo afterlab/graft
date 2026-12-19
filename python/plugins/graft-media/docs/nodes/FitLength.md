@@ -5,7 +5,7 @@ Make the clip exactly this long: cut what is over and pad silence where it is sh
 ## Inputs
 
 - **audio** (`Audio`)
-- **seconds** (`Float`, default 10.0)
+- **seconds** (`Float`, default 10.0): Length of the result in seconds.
 - **align** (`String`, default start): start keeps the beginning (cuts or pads the end); end keeps the end; center splits it.
 
 ## Outputs

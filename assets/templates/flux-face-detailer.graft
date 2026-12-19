@@ -222,14 +222,14 @@
       }
     },
     "n_split": {
-      "type": "graft.detect@1.0/SplitDetections",
+      "type": "graft.detect@1.1/SplitDetections",
       "title": "One mask per face",
       "inputs": {
         "detections": {
           "from": "n_detect:detections"
         },
         "order": {
-          "value": "left_to_right"
+          "value": "left_right"
         },
         "limit": {
           "value": 0

@@ -11,7 +11,7 @@ Prompt with reference images through an IP-Adapter: the positive side gets the i
 - **images** (`Image`): One or more reference images (a batch).
 - **image_weights** (`String`, default "", advanced): Comma-separated weight per reference image; empty = all 1.
 - **combine** (`String`, default concat): How several references merge: concat (all tokens), average, or norm_average (weights normalised).
-- **weight** (`Float`, default 1.0)
+- **weight** (`Float`, default 1.0): How strongly the picture guides: a factor on its attention (1 = as trained, below 0 pushes away).
 - **weight_type** (`String`, default linear): Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks (SDXL). SD 1.x takes no InstantStyle types. FLUX takes linear and the eased types along its 19 double blocks.
 - **weight_composition** (`Float`, default 1.0, advanced): The composition weight of style_and_composition.
 - **start_percent** (`Float`, default 0.0): The adapter starts at this share of the schedule (in model time).

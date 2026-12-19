@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_clip": {
-      "type": "graft.media@1.0/LoadVideo",
+      "type": "graft.media@1.1/LoadVideoClip",
       "inputs": {
         "file": {
           "value": {
@@ -51,11 +51,19 @@
         }
       }
     },
-    "n_track": {
-      "type": "graft.detect@1.0/Sam3TrackVideo",
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
       "inputs": {
         "video": {
-          "from": "n_clip:frames"
+          "from": "n_clip:video"
+        }
+      }
+    },
+    "n_track": {
+      "type": "graft.detect@1.1/Sam3TrackVideo",
+      "inputs": {
+        "frames": {
+          "from": "n_frames:images"
         },
         "sam": {
           "value": {
@@ -97,7 +105,7 @@
           "from": "n_track:mask"
         },
         "image": {
-          "from": "n_clip:frames"
+          "from": "n_frames:images"
         },
         "mode": {
           "value": "overlay"
@@ -119,14 +127,20 @@
         },
         "n_track": {
           "pos": [
-            375.0,
+            750.0,
             50
           ]
         },
         "n_prev": {
           "pos": [
-            750.0,
+            1125.0,
             250
+          ]
+        },
+        "n_frames": {
+          "pos": [
+            375,
+            0
           ]
         }
       }

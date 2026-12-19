@@ -4,7 +4,7 @@
   "id": "0193f1a2-1d15-7418-9606-c4aa9495d70a",
   "meta": {
     "title": "LTX-2.5 audio to video",
-    "description": "Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The sound is input/drums.flac, a drum beat; pick your own on Load audio clip.",
+    "description": "Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The sound is input/drums.flac, a drum beat; pick your own on Load audio.",
     "tags": [
       "ltx",
       "video",
@@ -44,7 +44,7 @@
       }
     },
     "n_te": {
-      "type": "graft.ltx@1.0/LoadLTXTextEncoder",
+      "type": "graft.ltx@1.1/LoadLTXTextEncoder",
       "title": "Load LTX-2.5 text encoder",
       "inputs": {
         "file": {
@@ -54,7 +54,7 @@
             "arch": "gemma4u_12b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -95,7 +95,7 @@
       }
     },
     "n_pos": {
-      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "type": "graft.ltx@1.1/TextEncodeLTX",
       "title": "Prompt",
       "inputs": {
         "clip": {
@@ -104,13 +104,13 @@
         "text": {
           "value": "Close-up of a street drummer playing two upturned buckets on a sunny pavement: his hands and both sticks fill the frame, the sticks strike the buckets on every beat. Static camera."
         },
-        "frame_rate": {
+        "fps": {
           "value": 24
         }
       }
     },
     "n_neg": {
-      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "type": "graft.ltx@1.1/TextEncodeLTX",
       "title": "Negative prompt",
       "inputs": {
         "clip": {
@@ -119,7 +119,7 @@
         "text": {
           "value": "blurry, low quality, still frame, watermark, text, distorted audio"
         },
-        "frame_rate": {
+        "fps": {
           "value": 24
         }
       }
@@ -276,30 +276,26 @@
         }
       }
     },
-    "n_afile": {
-      "type": "graft.media@1.0/EncodeAudio",
-      "title": "Original sound",
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
       "inputs": {
-        "audio": {
-          "from": "n_audio:audio"
-        },
-        "format": {
-          "value": "flac"
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
-      "title": "Save video",
-      "inputs": {
-        "frames": {
+        "images": {
           "from": "n_decode:image"
         },
         "fps": {
           "value": 24
         },
         "audio": {
-          "from": "n_afile:file"
+          "from": "n_audio:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save video",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
         },
         "filename_prefix": {
           "value": "ltx-2.5-audio-to-video"
@@ -344,12 +340,6 @@
           "pos": [
             0,
             1375
-          ]
-        },
-        "n_afile": {
-          "pos": [
-            375.0,
-            0
           ]
         },
         "n_aenc": {
@@ -413,6 +403,12 @@
           ]
         },
         "n_save": {
+          "pos": [
+            2625.0,
+            450
+          ]
+        },
+        "n_clip": {
           "pos": [
             2250.0,
             450

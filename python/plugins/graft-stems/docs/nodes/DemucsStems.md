@@ -7,7 +7,7 @@ Split a track into drums, bass, other and vocals with Demucs v4 (htdemucs; htdem
 - **audio** (`Audio`)
 - **model** (`ModelFile<stems>`)
 - **shifts** (`Int`, default 1, advanced): Random time shifts averaged per segment; 0 is faster, more is slightly better.
-- **overlap** (`Float`, default 0.25, advanced): Overlap between segments.
+- **overlap** (`Float`, default 0.25, advanced): Share of a segment that the next one covers again, 0 to 0.9.
 - **seed** (`Seed`, default {"mode": "fixed", "value": 0}, advanced): Draws the time shifts.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 

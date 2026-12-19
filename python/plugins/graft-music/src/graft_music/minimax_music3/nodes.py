@@ -126,7 +126,7 @@ def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.
         In("max_seconds", "Float", default=60.0, min=1.0, max=p.MAX_FRAMES / p.FRAME_RATE,
            description="Longest song, in seconds (up to 6 minutes); the model may end it earlier."),
         In("seed", "Seed", default=g.seed("random"), widget=g.w.seed()),
-        In("cfg", "Float", default=p.AR_CFG, min=0.0, max=10.0, advanced=True, label="guidance",
+        In("cfg", "Float", default=p.AR_CFG, min=0.0, max=10.0, advanced=True, label="CFG",
            description="Classifier-free guidance of the codes against the prompt with its words blanked (1.5 upstream)."),
         In("top_k", "Int", default=p.AR_TOP_K, min=1, max=1024, advanced=True),
     ],
@@ -172,7 +172,7 @@ def minimax_music3_generate(ctx: g.Context, *, text_encoder, caption: str, lyric
     inputs=[
         In("dit", DIT, label="DiT"), In("frames", FRAMES),
         In("steps", "Int", default=p.FLOW_STEPS, min=1, max=200, description="Euler steps per window (30 upstream)."),
-        In("cfg", "Float", default=p.FLOW_CFG, min=0.0, max=10.0, label="guidance",
+        In("cfg", "Float", default=p.FLOW_CFG, min=0.0, max=10.0, label="CFG",
            description="Classifier-free guidance against an empty condition (1.7 upstream)."),
         In("seed", "Int", default=-1, min=-1, max=2**63 - 1, advanced=True,
            description="-1: continue the generate node's random stream (one seed for the whole song, as upstream); else a seed "

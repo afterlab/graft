@@ -998,7 +998,7 @@
     },
     {
       "id": "RelayVSRUpscaleVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "RelayVSR upscale video",
       "category": "restore/relayvsr",
       "description": "Upscale a video clip 4x or 2x (as the model files are) with RelayVSR in one streaming pass: the reference model makes one reference frame every window - 1 frames and at the last frame, the decoder reconstructs every frame between two references from the frame and its predecessor. scale resizes the result below the native factor. Frame rate and audio are kept.",
@@ -1029,7 +1029,7 @@
           "default": 16
         },
         {
-          "name": "blend",
+          "name": "blend_frames",
           "ty": "Int",
           "label": "Window blend",
           "description": "Frames after each reference over which the old detail fades into the new one, so that texture does not jump there (0 = off, as the release).",
@@ -1038,6 +1038,9 @@
             "min": 0,
             "max": 32
           },
+          "aliases": [
+            "blend"
+          ],
           "default": 4
         },
         {
@@ -1141,7 +1144,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "yunet"
             }
           },
           "constraints": {}
@@ -1714,6 +1717,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "0 (unchanged) to 1 (heavy grain).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -2042,6 +2046,7 @@
           "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
         }
       ],
+      "arch": "yunet",
       "required": true,
       "license": {
         "name": "mit",
@@ -2274,6 +2279,6 @@
       }
     }
   ],
-  "manifest_hash": "252cd444b8a82392fbdf31b0a063de96f907896014271d141f216e736f8bb40f",
-  "code_hash": "9f00af123b2f13cb71ea131916384d3a148643560f027111dddd8954aacc2af9"
+  "manifest_hash": "8969925ca7bb28d851306058ffb7780c3b92b1a642b5453e0dbf30114430ef89",
+  "code_hash": "fdf73ec0cce7221aba48b7ce3e264fd32cce1daf877b7e171757920889c7c6ee"
 }

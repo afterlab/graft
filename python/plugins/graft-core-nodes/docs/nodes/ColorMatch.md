@@ -7,7 +7,7 @@ Give the image the colour statistics of a reference: `mean_std` (per RGB channel
 - **image** (`Image`)
 - **reference** (`Image`)
 - **method** (`String`, default mean_std)
-- **strength** (`Float`, default 1.0)
+- **strength** (`Float`, default 1.0): Share of the result, 0 to 1 (0 = the original).
 
 ## Outputs
 

@@ -106,7 +106,7 @@
       }
     },
     "n_i2v": {
-      "type": "graft.core@1.0/WanImageToVideo",
+      "type": "graft.core@1.2/WanImageToVideo",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -126,7 +126,7 @@
         "height": {
           "value": 704
         },
-        "length": {
+        "frames": {
           "value": 41
         },
         "batch": {

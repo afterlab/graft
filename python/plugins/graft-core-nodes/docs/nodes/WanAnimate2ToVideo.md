@@ -1,6 +1,6 @@
 # Wan animate-2 to video
 
-Wan 2.2 Animate-2 conditioning for one segment of length frames: the reference character (letterboxed to the size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a longer clip the video so far (its last overlap frames start this segment). Decode with Wan animate decode.
+Wan 2.2 Animate-2 conditioning for one segment, frames long: the reference character (letterboxed to the size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a longer clip the video so far (its last overlap frames start this segment). Decode with Wan animate decode.
 
 ## Inputs
 
@@ -16,7 +16,7 @@ Wan 2.2 Animate-2 conditioning for one segment of length frames: the reference c
 - **overlap** (`Int`, default 1): Frames a segment takes from the previous one.
 - **width** (`Int`, default 832)
 - **height** (`Int`, default 480)
-- **length** (`Int`, default 81): Frames per segment (4n+1).
+- **frames** (`Int`, default 81): Frames per segment (4n+1).
 
 ## Outputs
 
@@ -25,4 +25,4 @@ Wan 2.2 Animate-2 conditioning for one segment of length frames: the reference c
 - **latent** (`Latent<A>`)
 - **segments** (`Int`)
 
-Node type `graft.core@1.0/WanAnimate2ToVideo`, category `conditioning/video`.
+Node type `graft.core@1.1/WanAnimate2ToVideo`, category `conditioning/video`.

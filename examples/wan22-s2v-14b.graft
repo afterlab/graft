@@ -126,7 +126,7 @@
       }
     },
     "n_s2v": {
-      "type": "graft.core@1.0/WanSoundToVideo",
+      "type": "graft.core@1.1/WanSoundToVideo",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -147,10 +147,10 @@
         "audio": {
           "from": "n_audio:audio"
         },
-        "ref_image": {
+        "reference_image": {
           "from": "n_ref:image"
         },
-        "clip": {
+        "segment": {
           "value": 0
         },
         "width": {
@@ -159,7 +159,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 48
         }
       }

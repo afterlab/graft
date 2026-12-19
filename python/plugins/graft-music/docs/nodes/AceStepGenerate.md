@@ -18,7 +18,7 @@ Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the L
 - **seed** (`Seed`, default {"mode": "random", "value": 0})
 - **steps** (`Int`, default 8): 8 for turbo (at most 20), 32 for base, 50 for sft.
 - **shift** (`Float`, default 3.0): Flow time shift (3 as upstream).
-- **guidance** (`Float`, default 7.0): base / sft only (turbo is CFG-distilled).
+- **cfg** (`Float`, default 7.0): base / sft only (turbo is CFG-distilled).
 - **Source audio** (`Audio`, optional): cover, repaint, lego, extract and complete.
 - **reference_audio** (`Audio`, optional): Timbre reference (30 s are taken from its front, middle and back).
 - **codes** (`String`, default ""): 5 Hz audio codes (<|audio_code_N|> tokens) from ACE-Step plan or Audio to codes; with codes, text2music becomes a cover of them.
@@ -45,4 +45,4 @@ Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the L
 - **audio** (`Audio`)
 - **latent** (`Latent<A>`)
 
-Node type `graft.music@1.0/AceStepGenerate`, category `music/ace_step`.
+Node type `graft.music@1.1/AceStepGenerate`, category `music/ace_step`.

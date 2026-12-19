@@ -762,7 +762,7 @@
     },
     {
       "id": "AceStepGenerate",
-      "version": "1.0",
+      "version": "1.1",
       "title": "ACE-Step Generate",
       "category": "music/ace_step",
       "description": "Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the LM's audio codes when wired); cover re-sings the source's structure (strength: how long the source steers); repaint regenerates start..end of the source; lego writes one track over the source, extract pulls one track out, complete adds tracks (base / sft models). A reference audio sets the timbre.",
@@ -974,13 +974,16 @@
           "default": 3.0
         },
         {
-          "name": "guidance",
+          "name": "cfg",
           "ty": "Float",
           "description": "base / sft only (turbo is CFG-distilled).",
           "constraints": {
             "min": 1.0,
             "max": 15.0
           },
+          "aliases": [
+            "guidance"
+          ],
           "default": 7.0
         },
         {
@@ -3205,7 +3208,7 @@
         {
           "name": "cfg",
           "ty": "Float",
-          "label": "guidance",
+          "label": "CFG",
           "description": "Classifier-free guidance of the codes against the prompt with its words blanked (1.5 upstream).",
           "advanced": true,
           "constraints": {
@@ -3299,7 +3302,7 @@
         {
           "name": "cfg",
           "ty": "Float",
-          "label": "guidance",
+          "label": "CFG",
           "description": "Classifier-free guidance against an empty condition (1.7 upstream).",
           "constraints": {
             "min": 0.0,
@@ -4025,7 +4028,7 @@
         {
           "name": "cfg",
           "ty": "Float",
-          "label": "guidance",
+          "label": "CFG",
           "description": "Classifier-free guidance against the bare instruction; 0 = the model default (1.0, or 1.01 with cot off).",
           "advanced": true,
           "constraints": {
@@ -4699,6 +4702,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "bea325ea8f60195269ea95b2c11bd36b7c76d33da4735ebe1322d3b971021159",
-  "code_hash": "1ec164cda57a3820c67537c636c76c235e16c261b5f819b5e6c7b208a96898ee"
+  "manifest_hash": "eb40318eb0dc53da5b240d224b9a50ff5e9347d3ee154817ade06f5637cd1d5c",
+  "code_hash": "5d5b574d5270667369674cf45622f689e1c05c767294e51042ff5db863eff72b"
 }

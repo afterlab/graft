@@ -134,7 +134,7 @@
       }
     },
     "n_it0": {
-      "type": "graft.core@1.0/WanInfiniteTalkToVideo",
+      "type": "graft.core@1.1/WanInfiniteTalkToVideo",
       "title": "Clip 1",
       "inputs": {
         "positive": {
@@ -163,10 +163,10 @@
         "audio": {
           "from": "n_audio:audio"
         },
-        "ref_image": {
+        "reference_image": {
           "from": "n_ref:image"
         },
-        "clip": {
+        "segment": {
           "value": 0
         },
         "width": {
@@ -175,7 +175,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 81
         },
         "audio_cfg": {
@@ -241,7 +241,7 @@
       }
     },
     "n_it1": {
-      "type": "graft.core@1.0/WanInfiniteTalkToVideo",
+      "type": "graft.core@1.1/WanInfiniteTalkToVideo",
       "title": "Clip 2",
       "inputs": {
         "positive": {
@@ -270,13 +270,13 @@
         "audio": {
           "from": "n_audio:audio"
         },
-        "ref_image": {
+        "reference_image": {
           "from": "n_ref:image"
         },
         "previous_video": {
           "from": "n_decode0:video"
         },
-        "clip": {
+        "segment": {
           "value": 1
         },
         "width": {
@@ -285,7 +285,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 81
         },
         "audio_cfg": {

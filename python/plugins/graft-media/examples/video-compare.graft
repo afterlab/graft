@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_video": {
-      "type": "graft.media@1.0/LoadVideo",
+      "type": "graft.media@1.1/LoadVideoClip",
       "inputs": {
         "file": {
           "value": {
@@ -35,11 +35,30 @@
         }
       }
     },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        }
+      }
+    },
+    "n_sound": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_frames:audio"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
     "n_gray": {
       "type": "graft.core@1.0/ColorAdjust",
       "inputs": {
         "image": {
-          "from": "n_video:frames"
+          "from": "n_frames:images"
         },
         "saturation": {
           "value": 0.0
@@ -50,16 +69,16 @@
       "type": "graft.media@1.0/CompareVideos",
       "inputs": {
         "a": {
-          "from": "n_video:frames"
+          "from": "n_frames:images"
         },
         "b": {
           "from": "n_gray:image"
         },
         "fps": {
-          "from": "n_video:fps"
+          "from": "n_frames:fps"
         },
         "audio_a": {
-          "from": "n_video:audio"
+          "from": "n_sound:file"
         },
         "mode": {
           "value": "wipe"
@@ -78,14 +97,26 @@
         },
         "n_gray": {
           "pos": [
-            375,
+            750,
             0
           ]
         },
         "n_compare": {
           "pos": [
-            750,
+            1125,
             0
+          ]
+        },
+        "n_frames": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_sound": {
+          "pos": [
+            750,
+            650
           ]
         }
       }

@@ -85,8 +85,8 @@ def shifted(im: Image.Image, dx: int, dy: int) -> Image.Image:
          "and translate on a same-size black canvas, in that order.",
          inputs=[In("image", "Image"), MASK_IN, In("angle", "Float", default=0.0, min=-360.0, max=360.0, step=0.1, widget=slider()),
                  In("scale", "Float", default=1.0, min=0.01, max=10.0, step=0.01, widget=slider()),
-                 In("translate_x", "Int", default=0, min=-8192, max=8192, step=1, label="translate x"),
-                 In("translate_y", "Int", default=0, min=-8192, max=8192, step=1, label="translate y")],
+                 In("translate_x", "Int", default=0, min=-8192, max=8192, step=1, label="translate x", description="Shift to the right in pixels."),
+                 In("translate_y", "Int", default=0, min=-8192, max=8192, step=1, label="translate y", description="Shift down in pixels.")],
          outputs=OUTS)
 def transform(ctx: g.Context, *, image, mask, angle, scale, translate_x, translate_y) -> dict:
     ih, iw = rgb_of(image).shape[1:3]
@@ -109,8 +109,8 @@ def transform(ctx: g.Context, *, image, mask, angle, scale, translate_x, transla
          keywords=["move", "offset", "shift image", "pan"],
          device="cpu", description="Move the image by (x_offset, y_offset) pixels on a same-size black canvas; "
          "what moves off the edge is cut.",
-         inputs=[In("image", "Image"), MASK_IN, In("x_offset", "Int", default=0, min=-8192, max=8192, step=1, label="x offset"),
-                 In("y_offset", "Int", default=0, min=-8192, max=8192, step=1, label="y offset")],
+         inputs=[In("image", "Image"), MASK_IN, In("x_offset", "Int", default=0, min=-8192, max=8192, step=1, label="x offset", description="Shift to the right in pixels."),
+                 In("y_offset", "Int", default=0, min=-8192, max=8192, step=1, label="y offset", description="Shift down in pixels.")],
          outputs=OUTS)
 def translate(ctx: g.Context, *, image, mask, x_offset, y_offset) -> dict:
     return apply_geometry(image, mask, lambda im: shifted(im, x_offset, y_offset) if (x_offset or y_offset) else im)

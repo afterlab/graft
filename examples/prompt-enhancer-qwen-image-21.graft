@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_llm": {
-      "type": "graft.core@1.0/LoadLLM",
+      "type": "graft.core@1.1/LoadLLM",
       "inputs": {
         "file": {
           "value": {
@@ -28,7 +28,7 @@
             "arch": "qwen35_9b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {

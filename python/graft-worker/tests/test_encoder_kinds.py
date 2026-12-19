@@ -91,7 +91,7 @@ class Kinds(unittest.TestCase):
                                   "qwen3_8b": "Qwen3-8B", "vae": None})
 
     def test_a_language_model_slot_names_both(self):
-        load = lambda file, family: {"file": file, "family": family, "storage": "auto", "device": "auto", "vision": "auto"}
+        load = lambda file, family: {"file": file, "family": family, "weight_dtype": "auto", "device": "auto", "vision": "auto"}
         for file, family, want in (
             ("clip_l", "qwen_image21", "clip_l.safetensors is a CLIP-L text encoder; Qwen-Image 2.1 needs a Qwen3-VL-8B text encoder"),
             ("t5xxl", "qwen_image21", "t5xxl.safetensors is a T5-XXL text encoder; Qwen-Image 2.1 needs a Qwen3-VL-8B text encoder"),
@@ -109,18 +109,18 @@ class Kinds(unittest.TestCase):
                 want = loader.needed(family)
                 self.assertRegex(want, r"^\S.* needs a Qwen\S+-\S+B text encoder$")
                 self.refused(text.load_text_encoder, f"clip_l.safetensors is a CLIP-L text encoder; {want}", file="clip_l", family=family,
-                             storage="auto", device="auto", vision="auto")
+                             weight_dtype="auto", device="auto", vision="auto")
 
     def test_the_other_loaders_name_both(self):
         self.refused(wan.load_wan_text_encoder, "t5xxl.safetensors is a T5-XXL text encoder; Wan 2.1 needs a umT5 text encoder here",
-                     file="t5xxl", family="wan21", storage="auto", device="auto")
+                     file="t5xxl", family="wan21", weight_dtype="auto", device="auto")
         flux_args = {"t5_dtype": "auto", "device": "auto"}
         self.refused(flux.load_flux_text_encoders, "clip_g.safetensors is a CLIP-G text encoder; FLUX.1 needs a CLIP-L text encoder here",
                      clip_l="clip_g", t5="t5xxl", **flux_args)
         self.refused(flux.load_flux_text_encoders, "umt5_xxl.safetensors is a umT5 text encoder; FLUX.1 needs a T5-XXL text encoder here",
                      clip_l="clip_l", t5="umt5_xxl", **flux_args)
         self.refused(text.load_llm_node, "clip_l.safetensors is a CLIP-L text encoder; Load LLM needs a Qwen language model "
-                     "(Qwen3, Qwen3.5, Qwen3-VL or Qwen2.5-VL)", file="clip_l", storage="auto", device="auto")
+                     "(Qwen3, Qwen3.5, Qwen3-VL or Qwen2.5-VL)", file="clip_l", weight_dtype="auto", device="auto")
 
     def test_the_packs_loaders_name_both(self):
         from graft_flux2 import nodes as flux2
@@ -129,7 +129,7 @@ class Kinds(unittest.TestCase):
         from graft_ltx import nodes as ltx
         from graft_music.stable_audio3 import nodes as sa3
 
-        both = {"storage": "auto", "device": "auto"}
+        both = {"weight_dtype": "auto", "device": "auto"}
         was = "clip_l.safetensors is a CLIP-L text encoder; "
         for node, needs, args in (
             (flux2.load_flux2_text_encoder, "FLUX.2 needs a Mistral-Small-3 text encoder here", both),

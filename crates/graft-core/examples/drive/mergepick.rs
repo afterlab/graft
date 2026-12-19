@@ -12,7 +12,7 @@ fn nodes(model: &str, prefix: &str) -> serde_json::Value {
     let pick = json!({"name": model, "kind": "checkpoint"});
     json!({"n_merge": {"type": "graft.utils@1.0/MergeCheckpoints", "inputs": {
         "model_a": {"value": pick}, "model_b": {"value": pick}, "mode": {"value": "weighted"}, "ratio": {"value": 0.5},
-        "filename": {"value": prefix}, "store": {"value": "keep"}}}})
+        "filename_prefix": {"value": prefix}, "store": {"value": "keep"}}}})
 }
 
 async fn merge_and_list(engine: &LocalEngine, source: DocSource, what: &str, outputs: &Path) {

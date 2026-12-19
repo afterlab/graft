@@ -122,7 +122,7 @@
       }
     },
     "n_humo": {
-      "type": "graft.core@1.0/WanHuMoToVideo",
+      "type": "graft.core@1.1/WanHuMoToVideo",
       "title": "Wan HuMo to video",
       "inputs": {
         "positive": {
@@ -153,7 +153,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 97
         },
         "audio_scale": {
@@ -378,7 +378,7 @@
         "label": "Frames (4n+1, 25 fps)",
         "group": "Video",
         "bind": [
-          "n_humo:length"
+          "n_humo:frames"
         ],
         "default": 97,
         "widget": {

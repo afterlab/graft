@@ -288,7 +288,7 @@
       }
     },
     "n_up": {
-      "type": "graft.core@1.0/UpscaleWithModel",
+      "type": "graft.core@1.1/UpscaleWithModel",
       "inputs": {
         "upscale_model": {
           "from": "n_upmodel:upscale_model"
@@ -296,7 +296,7 @@
         "image": {
           "from": "n_face:image"
         },
-        "tile": {
+        "tile_size": {
           "value": 512
         },
         "overlap": {

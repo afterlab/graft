@@ -116,17 +116,17 @@ def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_len
 
 @g.node(
     id="LoadFlux2TextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load FLUX.2 text encoder",
-    category="loaders/text-encoder",
+    category="loaders/text-encoders",
     keywords=["CLIPLoader", "flux2 dev text encoder", "mistral 3 small", "mistral_3_small_flux2"],
     description="Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comfy_quant safetensors, or GGUF). Only "
                 "the 30 blocks the conditioning reads are built; the vision tower and lm_head are never loaded. The 4-bit file is about "
                 "12 GB and runs resident in its own phase before the transformer loads. klein uses Load FLUX.2 klein text encoder.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "mistral3_24b")),
-        In("storage", "String", default="auto", choices=["auto", "bf16", "fp16", "fp8_e4m3fn"], advanced=True,
-           description="Storage of the linear weights (auto: as the file; nvfp4 and GGUF stay as stored). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file; nvfp4 and GGUF stay as stored). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=["auto", "gpu", "stream", "cpu"], advanced=True,
            description="auto follows the worker's memory mode; stream runs it block by block from RAM; cpu is very slow."),
         g.residency_input(),
@@ -135,15 +135,15 @@ def text_encode_flux2(ctx: g.Context, *, clip: g.ModelHandle, text: str, max_len
     device="cpu",
     cache="memory",
 )
-def load_flux2_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+def load_flux2_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
     layers = max(DEV_RECIPE.taps.layers)
-    return {"clip": load_text_encoder(ctx, file, arch="flux2", layers=layers, weight_dtype=storage, device=device, residency=residency,
+    return {"clip": load_text_encoder(ctx, file, arch="flux2", layers=layers, weight_dtype=weight_dtype, device=device, residency=residency,
                                       expect=("mistral",))}
 
 
 @g.node(
     id="LoadFlux2KleinTextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load FLUX.2 klein text encoder",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "flux2 klein text encoder", "qwen3 4b", "qwen3 8b", "qwen_3_4b", "qwen_3_8b", "load clip"],
@@ -152,8 +152,8 @@ def load_flux2_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: st
                 "the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", ("qwen3_4b", "qwen3_8b"))),
-        In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=["auto", "gpu", "stream", "cpu"], advanced=True,
            description="auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card."),
         g.residency_input(),
@@ -162,8 +162,8 @@ def load_flux2_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: st
     device="cpu",
     cache="memory",
 )
-def load_flux2_klein_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
-    return {"clip": load_text_encoder(ctx, file, arch="flux2", weight_dtype=storage, device=device, vision="off", residency=residency)}
+def load_flux2_klein_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
+    return {"clip": load_text_encoder(ctx, file, arch="flux2", weight_dtype=weight_dtype, device=device, vision="off", residency=residency)}
 
 
 @g.node(
