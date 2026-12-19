@@ -201,6 +201,10 @@ pub fn run_with(launch: Launch) {
                     for path in open {
                         shell.open_any(path, cx);
                     }
+                    if let Some(said) = graft_core::program_folder::take_notice() {
+                        // The canvas toast shows over the start screen too.
+                        shell.graph_do(cx, |c, cx| c.tell(said, cx));
+                    }
                     // What the launch-time opens said (a ComfyUI file, a missing file) shows once the window draws.
                     shell.graph_do(cx, |c, cx| c.release_notices(cx));
                     #[cfg(feature = "dev")]

@@ -4,7 +4,8 @@
 # linked, one from git) and a workflow, builds the Python environment and runs the workflow. Then the Update.exe
 # of that version installs the new package, as Restart to Update does, and the new version must have all of it:
 # the files unchanged, the plugins without a problem, and the workflow runs into the folder the settings name.
-# Last, portable mode: data beside the program is moved out of the folder the next update replaces.
+# A file in the program's folder must be beside it afterwards; packaging/update-files-smoke.sh has many more of those.
+# Last, the update from this build to itself.
 #
 # It uses the real per-user folders, so it runs on a throwaway machine only (CI) and refuses when they exist.
 #
@@ -63,7 +64,9 @@ echo "beside the program" > "$app/current/probe.txt"
 update
 graft --version | tee "$scratch/new-version.txt"
 tr -d '\r' < "$scratch/new-version.txt" | grep -x "graft $version" || fail "the program is not $version"
-[ ! -e "$app/current/probe.txt" ] || fail "an update keeps files beside the program: portable data needs no move any more"
+# The update replaced the program's folder. What the old version and Python wrote in there by themselves is not kept.
+[ "$(cd "$app/My files" && find . -type f)" = ./probe.txt ] || { find "$app/My files"; fail "not exactly the user's file was kept"; }
+grep -qx "beside the program" "$app/My files/probe.txt"
 
 step "everything is there"
 sha256sum -c "$scratch/kept.sha256"
@@ -86,13 +89,13 @@ graft run "$(native "$flow")" --headless --set n_vig:strength=0.4
 [ "$(find "$out" -name 'vignette*.png' | wc -l)" = 2 ] || fail "the new version wrote no second picture into $out"
 sha256sum -c "$scratch/kept.sha256"
 
-step "portable mode: the data leaves the folder an update replaces"
-echo old > "$app/current/graft.portable"
-mkdir -p "$app/current/data"
-echo kept > "$app/current/data/mine.txt"
-graft --version
+step "a second update, from this build to itself"
+echo "another" > "$app/current/probe.txt"
 update
 graft --version
-[ "$(cat "$app/data/mine.txt")" = kept ] && [ -f "$app/graft.portable" ] || fail "the portable data is gone"
-[ ! -e "$app/current/data" ] || fail "the data is still in the folder an update replaces"
+grep -qx "beside the program" "$app/My files/probe.txt"
+grep -qx "another" "$app/My files/probe (2).txt"
+[ "$(find "$app/My files" -type f | wc -l)" = 2 ] || { find "$app/My files"; fail "not exactly the user's files were kept"; }
+graft validate "$(native "$flow")"
+sha256sum -c "$scratch/kept.sha256"
 echo "update OK"
