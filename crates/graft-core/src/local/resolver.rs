@@ -2,7 +2,7 @@
 
 use graft_compile::{ModelResolver, ResolvedModel};
 use graft_registry::ModelRegistry;
-use graft_types::ModelRef;
+use graft_types::{ArchId, ModelRef};
 use std::sync::Arc;
 
 pub(crate) struct RegistryModels(pub Arc<ModelRegistry>);
@@ -23,6 +23,10 @@ impl ModelResolver for RegistryModels {
             path: entry.path,
             capabilities: entry.detected.capabilities.clone(),
         })
+    }
+
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        graft_graph::ModelTypes::fits(&*self.0, model, arch)
     }
 
     fn download_hint(&self, model: &ModelRef) -> Option<String> {

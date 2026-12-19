@@ -491,6 +491,11 @@ fn a_text_encoder_without_a_stored_family_gets_the_one_its_wires_take() {
         ("n_lora", "LoraStack", "clip"),
         ("n_after", "TextEncodeKrea2", "clip"),
     ];
+    let current = |mut doc: graft_graph::GraphDoc| {
+        let te = doc.nodes.get_mut(&NodeId::new("n_te")).expect("the loader");
+        te.ty = "graft.core@1.1/LoadTextEncoder".parse().expect("a type");
+        doc
+    };
     let refused = |doc: graft_graph::GraphDoc| {
         // What the app said of such a document before: its type check, without bringing it up to date.
         let (session, _) = graft_graph::Session::new(doc, reg.clone(), Arc::new(NoModels));
@@ -515,7 +520,9 @@ fn a_text_encoder_without_a_stored_family_gets_the_one_its_wires_take() {
     for (what, consumers, wanted) in cases {
         let mut doc = text_encoder(None, consumers);
         let migrated = graft_graph::migrate_document(&mut doc, &*reg);
-        assert_eq!(doc, text_encoder(wanted, consumers), "{what}");
+        // What was the default then is written down, since `auto` is the default now.
+        let expected = current(text_encoder(wanted.or(Some("anima")), consumers));
+        assert_eq!(doc, expected, "{what}");
         assert_eq!(migrated.len(), usize::from(wanted.is_some()), "{what}");
         if wanted.is_some() {
             assert_eq!(
@@ -529,4 +536,8 @@ fn a_text_encoder_without_a_stored_family_gets_the_one_its_wires_take() {
     }
     let mut stored = text_encoder(Some("anima"), &[krea]);
     assert_eq!(graft_graph::migrate_document(&mut stored, &*reg), []);
+    // One saved since then without a family leaves it to the file.
+    let mut new = current(text_encoder(None, &[krea]));
+    assert_eq!(graft_graph::migrate_document(&mut new, &*reg), []);
+    assert_eq!(new, current(text_encoder(None, &[krea])));
 }

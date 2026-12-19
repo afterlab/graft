@@ -109,6 +109,14 @@ pub enum EditOp {
         id: NodeId,
         to: NodeTypeRef,
     },
+    /// Another node type in the place of a node: id, title, place, colour, mode and every input and output whose name
+    /// both have stay (values the new one does not take, and the wires of the others, go).
+    ReplaceNode {
+        scope: Scope,
+        id: NodeId,
+        #[serde(rename = "type")]
+        ty: NodeTypeRef,
+    },
     /// `values` → adds an empty `values.N` after the last one stored; `values.4` → adds that one, when
     /// it is at most the next after what the node shows. Refused at the port's maximum.
     AddVariadicPort {

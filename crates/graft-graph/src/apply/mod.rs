@@ -232,6 +232,7 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
         E::SetNodeTitle { scope, id, title } => nodes::set_title(w, scope, id, title),
         E::SetNodeProps { scope, id, props } => nodes::set_props(w, scope, id, props),
         E::ChangeNodeVersion { scope, id, to } => nodes::change_version(w, scope, id, to),
+        E::ReplaceNode { scope, id, ty } => nodes::replace_node(w, scope, id, ty),
         E::AddVariadicPort { scope, id, port } => nodes::add_variadic(w, scope, id, port),
         E::RemoveVariadicPort { scope, to } => nodes::remove_variadic(w, scope, to),
         E::MoveNodes { scope, ids, delta } => layout::move_nodes(w, scope, ids, *delta),

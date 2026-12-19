@@ -52,6 +52,10 @@ impl<'a> Typer<'a> {
         }
     }
 
+    pub fn specs(&self) -> &'a dyn SpecSource {
+        self.specs
+    }
+
     pub fn models(&self) -> &'a dyn ModelTypes {
         self.models
     }
@@ -260,7 +264,7 @@ impl<'a> Typer<'a> {
             &spec,
             &links,
             &consts,
-            &self.bound_archs(&spec, node),
+            &self.bound_archs(scope, id, &spec, node),
         ))
     }
 
@@ -317,7 +321,13 @@ impl<'a> Typer<'a> {
     }
 
     /// Arch variables fixed by `TypeParam.bind` rules from this node's constants.
-    fn bound_archs(&self, spec: &NodeSpec, node: &Node) -> BTreeMap<VarName, ArchId> {
+    pub(crate) fn bound_archs(
+        &self,
+        scope: &Scope,
+        id: &NodeId,
+        spec: &NodeSpec,
+        node: &Node,
+    ) -> BTreeMap<VarName, ArchId> {
         let constant = |port: &PortName| match node.inputs.get(port) {
             Some(Input::Const { value }) => Some(value.clone()),
             Some(Input::Link { .. }) => None,
@@ -335,6 +345,9 @@ impl<'a> Typer<'a> {
                 Some(BindRule::FromModelFile(port)) => constant(port)
                     .and_then(|v| serde_json::from_value::<ModelRef>(v).ok())
                     .and_then(|m| self.models.arch_of(&m).or(m.arch)),
+                Some(BindRule::FromInputOrModelFile { .. }) if self.is_auto_family(spec, node) => {
+                    self.encoder_family(scope, id, node, spec)
+                }
                 Some(BindRule::FromInputOrModelFile { input, file }) => constant(input)
                     .and_then(|v| {
                         v.as_str()

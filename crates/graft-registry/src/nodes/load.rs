@@ -265,6 +265,7 @@ impl NodeRegistry {
             );
         }
         let labels = category_labels(&active);
+        let families = plugin_families(&active);
         for c in active {
             let impl_hash = match &c.root {
                 Some(root) => match self.hash_plugin(root, &c.manifest) {
@@ -276,7 +277,7 @@ impl NodeRegistry {
                 },
                 None => builtin_impl_hash(&c.manifest),
             };
-            self.add_nodes(&c.manifest, &labels);
+            self.add_nodes(&c.manifest, &labels, &families);
             self.add_subgraph_nodes(&c);
             let name = c.manifest.name.clone();
             self.plugins.insert(
@@ -345,7 +346,12 @@ impl NodeRegistry {
         Ok(impl_hash(m, &source, lock.as_deref()))
     }
 
-    fn add_nodes(&mut self, m: &PluginManifest, labels: &BTreeMap<String, String>) {
+    fn add_nodes(
+        &mut self,
+        m: &PluginManifest,
+        labels: &BTreeMap<String, String>,
+        families: &[ArchSpec],
+    ) {
         for spec in &m.nodes {
             if let Some((port, ty, var)) = spec.undeclared_var() {
                 let msg = format!(
@@ -389,6 +395,7 @@ impl NodeRegistry {
                     spec.category_labels.insert(path.to_owned(), label.clone());
                 }
             }
+            offer_families(&mut spec, families);
             let versions = self
                 .nodes
                 .entry((m.name.clone(), spec.id.clone()))
@@ -498,6 +505,63 @@ fn category_labels(active: &[Candidate]) -> BTreeMap<String, String> {
         labels.entry(path.clone()).or_insert_with(|| label.clone());
     }
     labels
+}
+
+/// The model families of the plugins that are not Graft's own (whose nodes name theirs already).
+fn plugin_families(active: &[Candidate]) -> Vec<ArchSpec> {
+    active
+        .iter()
+        .filter(|c| !c.manifest.name.as_str().starts_with("graft."))
+        .flat_map(|c| &c.manifest.archs)
+        .filter(|a| a.parent.is_none())
+        .cloned()
+        .collect()
+}
+
+/// Adds the families that fit to each choice of families (`constraints.arch_choices`), and the encoders they read to the
+/// model picker that follows that choice.
+fn offer_families(spec: &mut NodeSpec, families: &[ArchSpec]) {
+    let mut encoders_of = None;
+    for port in &mut spec.inputs {
+        let Some(what) = port.constraints.arch_choices.as_deref() else {
+            continue;
+        };
+        if what == "text_encoder" {
+            encoders_of = Some(port.name.clone());
+        }
+        for f in families {
+            let picture = |l: &LatentSpec| matches!(l.kind, LatentKind::Image | LatentKind::Video);
+            let fits = match what {
+                "latent" => f.latent.as_ref().is_some_and(picture),
+                "text_encoder" => f.text_encoder.is_some(),
+                "vae" => f.vae,
+                _ => false,
+            };
+            let id = f.id.to_string();
+            if fits && !port.constraints.choices.contains(&id) {
+                port.constraints.choices.push(id);
+            }
+        }
+    }
+    for port in &mut spec.inputs {
+        if let Some(WidgetHint::Model {
+            archs,
+            arch_from: Some(from),
+            ..
+        }) = &mut port.widget
+            && Some(&from.input) == encoders_of.as_ref()
+        {
+            for (f, encoder) in families
+                .iter()
+                .filter_map(|f| Some((f, f.text_encoder.as_ref()?)))
+            {
+                from.archs.insert(f.id.to_string(), encoder.clone());
+                if !archs.contains(encoder) {
+                    archs.push(encoder.clone());
+                }
+            }
+        }
+    }
 }
 
 /// Why a node's `view` cannot be drawn: a compare must name two of the node's outputs and, for the

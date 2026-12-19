@@ -5,7 +5,7 @@ mod discover;
 mod impl_hash;
 mod load;
 mod manifest;
-mod search;
+pub mod search;
 mod shared;
 
 pub use code_hash::{pyproject_newer, pyproject_newer_than, python_code_hash};
@@ -299,6 +299,13 @@ impl graft_graph::SpecSource for NodeRegistry {
         self.renamed
             .get(&(plugin.clone(), name.to_owned()))
             .cloned()
+    }
+    fn loaders(&self, kind: &ModelKind) -> Vec<(PluginName, Arc<NodeSpec>)> {
+        let takes = |p: &PortSpec| matches!(p.ty.concrete(), Some(Type::ModelFile(k) | Type::ModelDir(k)) if k == kind);
+        self.latest_nodes()
+            .filter(|(_, s)| s.inputs.iter().any(takes))
+            .map(|(p, s)| (p.clone(), s.clone()))
+            .collect()
     }
     /// Same major, highest installed minor ≥ requested (like [`NodeRegistry::resolve`]).
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<graft_graph::GraphDoc>> {

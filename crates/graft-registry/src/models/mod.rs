@@ -100,6 +100,19 @@ pub struct FolderSummary {
 }
 
 impl ModelEntry {
+    /// Whether the file is of an architecture or a detected sub-type (`flux1`, `wan21.animate`, `qwen3_4b`); `None` when
+    /// its architecture is not known.
+    pub fn fits(&self, arch: &ArchId) -> Option<bool> {
+        let known = self.detected.arch.is_some() || self.detected.subtype.is_some();
+        known.then(|| open_slots::arch_fits(arch.as_str(), self))
+    }
+
+    /// The most exact architecture known of the file: `wan21.i2v14b` where its rule names a variant.
+    pub fn exact_arch(&self) -> Option<String> {
+        let arch = self.detected.arch.as_ref();
+        wan::variant_id(self).or_else(|| arch.map(ToString::to_string))
+    }
+
     pub fn is_folder(&self) -> bool {
         self.format == FileFormat::Folder
     }

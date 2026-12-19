@@ -46,6 +46,11 @@ use std::{
 /// Resolves a model reference to its hash, size and detected architecture.
 pub trait ModelResolver: Send + Sync {
     fn resolve(&self, model: &ModelRef) -> Option<ResolvedModel>;
+    /// Whether the installed file is of an architecture (`graft_graph::ModelTypes::fits`).
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        let _ = (model, arch);
+        None
+    }
     /// For a missing model a plugin declares: how to download it (`graft models download <plugin> <id>`).
     fn download_hint(&self, model: &ModelRef) -> Option<String> {
         let _ = model;
@@ -122,6 +127,19 @@ pub(crate) struct Ctx<'a> {
     pub specs: &'a dyn SpecSource,
     pub opts: &'a CompileOptions<'a>,
     models: RefCell<HashMap<ModelRef, Option<ResolvedModel>>>,
+}
+
+/// The resolver as the graph crate reads models.
+pub(crate) struct Types<'a>(pub &'a dyn ModelResolver);
+
+impl graft_graph::ModelTypes for Types<'_> {
+    fn arch_of(&self, model: &ModelRef) -> Option<ArchId> {
+        let found = self.0.resolve(model).and_then(|r| r.arch);
+        found.or_else(|| model.arch.clone())
+    }
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        self.0.fits(model, arch)
+    }
 }
 
 impl Ctx<'_> {

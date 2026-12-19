@@ -109,7 +109,7 @@ pub fn run(s: &mut Session) {
                 EditOp::AddNode {
                     scope: Scope::Root,
                     id: Some(n("n_flux")),
-                    ty: "graft.core@1.0/LoadDiffusionModel".parse().expect("ref"),
+                    ty: "graft.core@1.0/LoadFluxModel".parse().expect("ref"),
                     inputs: [(
                         PortName::new("file"),
                         Input::Const { value: json!({"name": "flux-dev.safetensors", "kind": "diffusion_model", "arch": "flux1.dev"}) },
