@@ -59,7 +59,7 @@ def conditioning(tokens: torch.Tensor, mask: torch.Tensor) -> g.ConditioningValu
 
 class Models:
     def __init__(self, module):
-        self.entry = SimpleNamespace(module=module)
+        self.entry = SimpleNamespace(module=module, tier="gpu")
 
     def materialize(self, handle):
         return self.entry

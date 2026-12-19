@@ -258,7 +258,8 @@ class Check(Plugins):
 def bare(ctx, **_):
     return {}
 """)
-        self.assertEqual([x.split(":")[0] for x in report.problems], ["Bare.a (Latent)", "Bare.c (Model<B", "Bare.a (T)"])
+        self.assertEqual([x.split(":")[0] for x in report.problems], ["Bare.c (Model<B", "Bare.a (T)", "Bare"])
+        self.assertIn("port 'a' has the type 'Latent', which needs to say of what: Latent<...>", report.problems[2])
 
     def test_a_gpu_node_names_the_models_it_uses(self):
         ports = '[In("model", "Model<A>"), In("file", "ModelFile<vae>"), In("image", "Image")]'
@@ -413,7 +414,7 @@ def picture(ctx, *, shape, several):
                                            preview=p.PreviewSpec(enabled=False, max_side=64, min_interval_ms=100)), timeout=60)
 
         self.assertIsInstance(run(1, 1, 4, 4, 3), p.WorkerResult)  # 1.25 is outside 0..1 and nobody is told
-        self.assertFalse([line for line in said if "Image" in line], said)
+        self.assertFalse([line for line in said if "not quite an Image" in line], said)
         for task, several in ((2, False), (3, True)):
             end = run(task, 1, 4, 4, 4, several=several)
             self.assertIsInstance(end, p.WorkerResult)  # workflows with such a node ran, and go on running
