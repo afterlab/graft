@@ -672,6 +672,42 @@ fn a_file_dropped_on_the_row_opens_where_it_was_dropped(cx: &mut TestAppContext)
     assert_eq!(t.row(), "a [c] b");
 }
 
+/// After a key press nothing is under the pointer for the toolkit until the mouse moves; files dragged in from
+/// the file manager are dropped all the same.
+#[gpui_kit::test]
+fn a_file_dropped_after_a_key_press_opens(cx: &mut TestAppContext) {
+    let dir = Dir::new("tabs-drop-key");
+    let mut t = Tabs::new(&dir, cx);
+    t.files(&dir, &["a"]);
+    let b = file(&dir, "b");
+    let position = point(px(800.0), px(500.0));
+    t.keys("shift-f");
+    t.cx.simulate_event(FileDropEvent::Entered {
+        position,
+        paths: ExternalPaths(vec![b].into()),
+    });
+    t.cx.simulate_event(FileDropEvent::Pending { position });
+    t.cx.simulate_event(FileDropEvent::Submit { position });
+    t.cx.run_until_parked();
+    assert_eq!(t.row(), "a [b]");
+}
+
+#[gpui_kit::test]
+fn escape_closes_a_help_page(cx: &mut TestAppContext) {
+    use crate::help;
+    let dir = Dir::new("help-page");
+    let mut t = Tabs::new(&dir, cx);
+    t.files(&dir, &["a"]);
+    let page = help::Page::Embedded("Reads a picture.");
+    let shown =
+        t.cx.update(|_, cx| help::show_page("Load Image", &page, cx));
+    assert_eq!(shown, Ok(()));
+    t.cx.run_until_parked();
+    assert!(t.cx.update(|_, cx| help::is_open(cx)));
+    t.keys("escape");
+    assert!(!t.cx.update(|_, cx| help::is_open(cx)));
+}
+
 #[gpui_kit::test]
 fn the_active_tab_is_always_in_view(cx: &mut TestAppContext) {
     let dir = Dir::new("tabs-many");

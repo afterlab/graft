@@ -473,6 +473,21 @@ impl Shell {
         window.focus(&focus, cx);
     }
 
+    /// Closes what lies over the window without a focus of its own: a help page, the tour, else the About box.
+    fn close_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if crate::help::is_open(cx) {
+            crate::help::close(cx);
+        } else if self.about_open {
+            self.about_open = false;
+        } else {
+            return false;
+        }
+        self.focus_canvas(window, cx);
+        cx.stop_propagation();
+        cx.notify();
+        true
+    }
+
     /// A dialog or a screen covers the canvas.
     fn covered(&self, cx: &App) -> bool {
         self.start_open
@@ -587,6 +602,18 @@ impl Render for Shell {
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 this.drop_paths(paths.paths(), window, cx)
             }))
+            // After a key press nothing counts as under the pointer until the mouse moves, and files dragged in
+            // from another program do not count as a move: without this one the drop would reach nothing.
+            .on_drag_move(
+                cx.listener(|_, drag: &DragMoveEvent<ExternalPaths>, window, cx| {
+                    if window.last_input_was_keyboard() {
+                        let moved = PlatformInput::MouseMove(drag.event.clone());
+                        window.defer(cx, |window, cx| {
+                            window.dispatch_event(moved, cx);
+                        });
+                    }
+                }),
+            )
             .on_action(
                 cx.listener(|this, _: &actions::Quit, window, cx| this.request_quit(window, cx)),
             )
@@ -602,16 +629,21 @@ impl Render for Shell {
             .on_action(
                 cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)),
             )
-            // The About box closes on Escape wherever the keyboard is (the canvas binds Escape itself).
-            .when(self.about_open, |root| {
-                root.capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
-                        this.about_open = false;
-                        this.focus_canvas(window, cx);
-                        cx.stop_propagation();
-                        cx.notify();
-                    }
-                }))
+            // The About box, a help page and the tour close on Escape wherever the keyboard is (the canvas and the
+            // text fields bind Escape themselves).
+            .when(self.about_open || crate::help::is_open(cx), |root| {
+                root.capture_action(
+                    cx.listener(|this, _: &actions::ClearSelection, window, cx| {
+                        this.close_box(window, cx);
+                    }),
+                )
+                .capture_key_down(cx.listener(
+                    |this, event: &KeyDownEvent, window, cx| {
+                        if event.keystroke.key == "escape" {
+                            this.close_box(window, cx);
+                        }
+                    },
+                ))
             })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
                 // The workflow switcher and the unsaved-changes question first, then the memory card, the loader picker, the Plugins
@@ -629,11 +661,7 @@ impl Render for Shell {
                     this.close_plugins(window, cx);
                 } else if this.interface.is_some() {
                     this.close_interface(window, cx);
-                } else if this.about_open {
-                    this.about_open = false;
-                    this.focus_canvas(window, cx);
-                    cx.notify();
-                } else {
+                } else if !this.close_box(window, cx) {
                     // Nothing of the shell's is open: Escape belongs to what has focus (a canvas
                     // context menu, a select list), which would otherwise need a second press.
                     cx.propagate();
