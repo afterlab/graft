@@ -20,7 +20,7 @@ from graft_control.hint import RESIZE_MODES
 from graft_control.loaders import describe_controlnet
 from graft_control.loaders.controlnet import CHOICES
 from graft_control.loaders.flux_controlnet import FAMILY_DIFFUSERS
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.images import mask_of, rgb_of
 
 CONTROL_TYPES = ["auto", *UNION_TYPES]
 
@@ -71,7 +71,7 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
 def apply_controlnet(ctx: g.Context, *, positive, negative, control_net: g.ModelFileRef, image, strength, start_percent,
                      end_percent, control_type, vae, mask, resize, dtype, residency: str = "auto") -> dict:
     if not sampling.REGISTERED:
-        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
+        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.toolkit.sampling): "
                              "a control would be ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     path = ctx.resolve_model(control_net)

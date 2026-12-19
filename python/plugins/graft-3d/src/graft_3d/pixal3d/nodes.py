@@ -28,7 +28,7 @@ from graft_3d.pixal3d.flow import ProjContext
 from graft_3d.pixal3d.values import PROMPT_KIND, Pixal3DPrompt
 from graft_3d.trellis2.sampler import sample
 from graft_3d.trellis2.values import LATENT_KIND, Trellis2Latent, draw
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.images import mask_of, rgb_of
 
 MODEL = "Model<pixal3d>"
 ENCODER = "Model<pixal3d_encoder>"

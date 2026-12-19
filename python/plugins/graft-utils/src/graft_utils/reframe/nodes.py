@@ -10,7 +10,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
-from graft_core.image.tensors import check_side, mask_of, rgb_of
+from graft_core.toolkit.images import check_side, mask_of, rgb_of
 from graft_utils.reframe import track
 
 g.category_label("video/reframe", "Reframe")

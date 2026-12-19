@@ -14,7 +14,7 @@ import torch
 from graft import Out
 
 from graft_control.preprocess import common as c
-from graft_core.loading.state_dict import read_header
+from graft_core.toolkit.weights import read_header
 
 TAG = "depth_anything_v2"
 MULTIPLE = 14

@@ -9,7 +9,7 @@ from pathlib import Path
 import graft as g
 import torch
 from graft_core_dev.image_gate_host import SinkHost
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from PIL import Image
 
 from graft_detect_dev.gate_graph import GraphRun

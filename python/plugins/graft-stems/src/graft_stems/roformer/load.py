@@ -9,7 +9,7 @@ from pathlib import Path
 import graft as g
 import yaml
 
-from graft_core.loading.state_files import read_state_dict
+from graft_core.toolkit.weights import read_state_dict
 
 from . import model as rm
 

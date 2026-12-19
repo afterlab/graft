@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 
 class Attention(nn.Module):

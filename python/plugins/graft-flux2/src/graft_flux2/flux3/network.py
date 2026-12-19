@@ -7,9 +7,9 @@ restricted to the mode, then 28 joint single blocks over [text, image, reference
 flow time, references and text at time 0), 4-axis RoPE (t, h, w, l) theta 10000, QK norm and RoPE in float32. The
 step-distilled checkpoints are flow maps: a second timestep embedder (`ref_time_in` -> `target_timestep_embedder`) adds
 the time each step jumps to. The forward is re-written for Graft's call sites (seam SM17): every block loop runs through
-`graft_core.patches.run_blocks` (points `flux3.txt.block.<i>.post`, `flux3.image.block.<i>.post`,
+`graft_core.toolkit.sampling.run_blocks` (points `flux3.txt.block.<i>.post`, `flux3.image.block.<i>.post`,
 `flux3.cond.block.<i>.post`, `flux3.single.block.<i>.post`, plus `flux3.pre_blocks`) and every attention goes through
-`graft_core.components.attention.attention`; the arithmetic is the stock one, in the same order.
+`graft_core.toolkit.attention.attention`; the arithmetic is the stock one, in the same order.
 
 Sizes come from the tensors (width, heads from the QK-norm width, mode / single block counts, MLP ratio, text width, flow
 map or not); the rotary layout (four axes of 32, theta 10000) and the norm eps are fixed by the release.
@@ -27,11 +27,9 @@ import torch.nn.functional as F
 from diffusers.models.embeddings import apply_rotary_emb
 from diffusers.models.transformers.transformer_flux3 import Flux3Transformer2DModel, _get_qkv_projections
 
-from graft_core.components.attention import attention
-from graft_core.loading.meta import empty_module
-from graft_core.loading.quant import QuantReport, load_quantized
-from graft_core.loading.state_dict import open_state_dict, read_header, strip_prefixes
-from graft_core.patches import PatchContext, point, run_blocks
+from graft_core.toolkit.attention import attention
+from graft_core.toolkit.weights import empty_module, QuantReport, load_quantized, open_state_dict, read_header, strip_prefixes
+from graft_core.toolkit.sampling import PatchContext, point, run_blocks
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.")
 MARKER = "early_stream_modulations.image.lin.weight"  # BFL names (the release and its GGUF repacks)

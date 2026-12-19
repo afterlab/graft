@@ -15,7 +15,7 @@ import torch
 from graft import In, Out
 from torch import nn
 
-from graft_core.loading.state_files import read_state_dict
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.preprocess import common as c
 
 TAG = "lineart_anime"

@@ -9,10 +9,8 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family import descriptor as d
-from graft_core.text.recipe import template
-from graft_core.text.registry import register_recipe
-from graft_core.text.spec import Recipe, TapSpec
+from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.text import template, register_recipe, Recipe, TapSpec
 from graft_music.stable_audio3 import dit, pipeline as P, vae as V
 from graft_music.stable_audio3 import family as fam
 
@@ -30,7 +28,7 @@ RECIPE = register_recipe(Recipe(id="stable_audio3", version=1, render=template("
 
 @g.model_loader(LOADER)
 def load_network(descriptor: dict) -> torch.nn.Module:
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.weights import open_state_dict
 
     dtype = {"fp32": torch.float32, "fp16": torch.float16}.get(str(descriptor.get("dtype")), torch.bfloat16)
     state = open_state_dict(descriptor["path"])
@@ -61,7 +59,7 @@ def _variant(path: Path, choice: str) -> str:
     device="cpu",
 )
 def load_stable_audio3(ctx: g.Context, *, model: g.ModelFileRef, variant: str, dtype: str, residency: str = "auto") -> dict:
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     path = ctx.resolve_model(model)
     try:
@@ -90,7 +88,7 @@ def load_stable_audio3(ctx: g.Context, *, model: g.ModelFileRef, variant: str, d
     device="cpu",
 )
 def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     path = ctx.resolve_model(vae)
     tensors, _ = read_header(path)
@@ -117,16 +115,16 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
     cache="memory",
 )
 def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, device: str, residency: str = "auto") -> dict:
-    from graft_core.text import loader
+    from graft_core.toolkit.text import load_text_encoder as load_encoder
 
-    return {"clip": loader.load_text_encoder(ctx, file, arch=ARCH, device=device, residency=residency, expect=("t5gemma",))}
+    return {"clip": load_encoder(ctx, file, arch=ARCH, device=device, residency=residency, expect=("t5gemma",))}
 
 
 def _wave(audio: g.AudioValue | None) -> torch.Tensor | None:
     """First clip as stereo [2, S] at 44.1 kHz in -1..1."""
     if audio is None:
         return None
-    from graft_core.audio.dsp import resample
+    from graft_core.toolkit.audio import resample_sinc as resample
 
     w = audio.waveform
     if w.ndim == 2:
@@ -144,7 +142,7 @@ def _text(ctx: g.Context, clip: g.ModelHandle, prompt: str) -> torch.Tensor:
     """The prompt's T5Gemma tokens `[n, 768]` (float32, CPU); an empty prompt has none (the DiT pads the whole sequence)."""
     if not prompt.strip():
         return torch.zeros(0, 0)
-    from graft_core.text.api import encode_with
+    from graft_core.toolkit.text import encode_with
 
     return encode_with(ctx, clip, RECIPE, [prompt]).embeds[0].float().cpu()
 
@@ -183,8 +181,8 @@ def _text(ctx: g.Context, clip: g.ModelHandle, prompt: str) -> torch.Tensor:
 )
 def stable_audio3_generate(ctx: g.Context, *, model, clip, vae, prompt, negative_prompt, mode, duration, audio=None, init_noise_level,
                            region_start, region_end, seed, steps, cfg, logsnr_min, logsnr_max, batch) -> dict:
-    from graft_core.components.vae.registry import vae_for
-    from graft_core.loras.engine import use_model
+    from graft_core.toolkit.family import vae_for
+    from graft_core.toolkit.lora import use_model
 
     if mode not in P.MODES:
         raise g.UserError(f"mode must be one of {P.MODES}, got {mode!r}")

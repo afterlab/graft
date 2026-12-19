@@ -20,9 +20,8 @@ import torch.nn as nn
 from graft_3d.pixal3d.flow import build
 from graft_3d.trellis2 import loaders as t2
 from graft_3d.trellis2.flow import FlowConfig
-from graft_core.family.descriptor import file_identity
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.descriptors import file_identity
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 LOADER = "graft_3d.pixal3d"
 ARCH = "pixal3d"

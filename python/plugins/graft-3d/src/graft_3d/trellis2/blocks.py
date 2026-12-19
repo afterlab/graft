@@ -3,7 +3,7 @@
 The dense and the sparse (structured-latent) transformers of the release compute the same block on a token sequence; the
 sparse one only differs in how a batch of variable-length sequences is laid out. Here every block works on one dense
 `[B, L, C]` sequence and the structured-latent model runs each sample of a batch as its own sequence, which is what the
-release's varlen flash-attention computes. Attention goes through `graft_core.components.attention.attention` (PyTorch
+release's varlen flash-attention computes. Attention goes through `graft_core.toolkit.attention.attention` (PyTorch
 SDPA). Parameter names match the release's checkpoints.
 """
 
@@ -15,7 +15,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 
 class LayerNorm32(nn.LayerNorm):

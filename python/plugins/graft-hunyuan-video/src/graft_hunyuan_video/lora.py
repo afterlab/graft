@@ -17,8 +17,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from graft_core.loading.state_dict import read_header
-from graft_core.loras import targets as t
+from graft_core.toolkit.weights import read_header
+from graft_core.toolkit import lora as t
 
 # network module -> its ComfyUI name (regex on the dotted module path).
 TO_COMFY = (

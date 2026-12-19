@@ -21,10 +21,9 @@ import torch.nn as nn
 from graft_3d.pixal3d import camera
 from graft_3d.pixal3d.naf import NAF
 from graft_3d.trellis2 import dino
-from graft_core.components.attention import hf_impl
-from graft_core.family.descriptor import file_identity
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.attention import hf_impl
+from graft_core.toolkit.descriptors import file_identity
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 LOADER = "graft_3d.pixal3d_encoder"
 ARCH = "dinov3"

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from graft_core.family.registry import LatentLayout
+from graft_core.toolkit.family import LatentLayout
 
 ARCH = "ltx2"
 FRAMES_RULE = "8n+1"

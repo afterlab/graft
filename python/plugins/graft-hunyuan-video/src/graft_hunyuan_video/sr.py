@@ -132,7 +132,7 @@ def load(path: str | Path) -> nn.Module:
     """The upsampler of a file, float32 on the CPU (the release files are float32, 0.2 to 0.3 GB)."""
     from safetensors.torch import load_file
 
-    from graft_core.loading.meta import empty_module
+    from graft_core.toolkit.weights import empty_module
 
     state = load_file(str(path))
     shapes = {k: tuple(v.shape) for k, v in state.items()}

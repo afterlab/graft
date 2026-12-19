@@ -23,9 +23,8 @@ from graft_3d.trellis2.flow import FlowConfig, FlowTransformer, build
 from graft_3d.trellis2.sc_vae import ScVaeConfig, ScVaeDecoder
 from graft_3d.trellis2.sparse import SubMConv3d
 from graft_3d.trellis2.ss_vae import DecoderConfig, SparseStructureDecoder
-from graft_core.family.descriptor import file_identity
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.descriptors import file_identity
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 LOADER = "graft_3d.trellis2"
 ARCH = "trellis2"

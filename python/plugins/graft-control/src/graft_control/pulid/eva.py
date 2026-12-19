@@ -15,7 +15,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 EPS = 1e-6
 PT_GRID = 16  # the rotary grid of pretraining

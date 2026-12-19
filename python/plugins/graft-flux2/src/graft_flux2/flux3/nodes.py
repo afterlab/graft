@@ -12,13 +12,11 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.conditioning import references
-from graft_core.family.descriptor import component, derive, file_identity, handle
-from graft_core.flux.descriptors import estimate_bytes, storage_dtype
-from graft_core.loading.state_dict import WeightsFormatError, is_gguf
-from graft_core.sampling import extensions
-from graft_core.text.api import encode_with
-from graft_core.text.loader import encoder_bytes, load_text_encoder, vision_projector
+from graft_core.toolkit import references
+from graft_core.toolkit.descriptors import component, derive, file_identity, handle
+from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
+from graft_core.toolkit import sampling as extensions
+from graft_core.toolkit.text import encode_with, load_text_encoder, encoder_bytes, vision_projector
 
 from graft_flux2.flux3 import family, rules, upsampler  # noqa: F401  (arch ids, family spec, header rules)
 from graft_flux2.flux3 import text as f3text
@@ -351,15 +349,14 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
 )
 def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, mmproj: g.ModelFileRef | None = None,
                          residency: str = "auto") -> dict:
-    from graft_core.text.kinds import EncoderKind, refuse, subtype_label
-    from graft_core.text.registry import NotAnEncoder, inspect
+    from graft_core.toolkit.text import EncoderKind, refuse, subtype_label, NotAnEncoder, inspect_encoder
 
     if device not in DEVICES:
         raise g.UserError(f"device must be one of {DEVICES}, got {device!r}")
     path = ctx.resolve_model(file)
     needs = "the FLUX 3 prompt upsampler is a Qwen3.5-9B language model"
     try:
-        info = inspect(path)
+        info = inspect_encoder(path)
     except NotAnEncoder as err:
         raise refuse(file.name or path.name, path, needs) from err
     except (WeightsFormatError, ValueError, KeyError) as err:

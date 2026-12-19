@@ -20,7 +20,7 @@ from blake3 import blake3
 from graft import In
 
 from graft_control.loaders.controlnet import file_hash
-from graft_core.image.tensors import rgb_of
+from graft_core.toolkit.images import rgb_of
 
 DEVICES = ["auto", "gpu", "cpu"]
 MAX_RESOLUTION = 16384

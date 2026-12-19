@@ -29,9 +29,7 @@ import graft as g
 import torch
 
 from graft_control.loaders.controlnet import file_hash, manager_key
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.pickled import load_pickled
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, load_pickled, open_state_dict, read_header
 
 LOADER = "graft_control.t2i_adapter"
 FAMILY = "t2i_adapter"

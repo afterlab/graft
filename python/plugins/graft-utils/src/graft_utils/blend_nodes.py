@@ -11,9 +11,7 @@ import numpy as np
 from graft import In, Out
 from PIL import Image
 
-from graft_core.image.composite import composite
-from graft_core.image.scale import resize_image
-from graft_core.image.tensors import broadcast_batch, rgb_of
+from graft_core.toolkit.images import composite, resize_image, broadcast_batch, rgb_of
 from graft_utils.common import map_frames, slider
 
 BLEND_MODES = ["normal", "multiply", "screen", "add", "subtract", "difference", "lighten", "darken"]

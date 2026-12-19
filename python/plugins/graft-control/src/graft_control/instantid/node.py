@@ -28,7 +28,7 @@ from graft_control.ipadapter.projection import Resampler, config_from_shapes
 from graft_control.ipadapter.records import INSTANTID, IpAdapter, with_adapter
 from graft_control.loaders.controlnet import controlnet_descriptor, file_hash, manager_key
 from graft_control.preprocess import common as c
-from graft_core.image.tensors import mask_of
+from graft_core.toolkit.images import mask_of
 
 PROJ_TAG = "graft_control.instantid_proj"
 PROJ_PREFIX, LAYER_PREFIX = "image_proj.", "ip_adapter."
@@ -111,7 +111,7 @@ def apply_instantid(ctx: g.Context, *, positive, negative, instantid: g.ModelFil
                     face_detector, face_recognizer, ip_weight, cn_strength, start_percent, end_percent, attn_mask, device,
                     residency: str = "auto") -> dict:
     if not (extension.REGISTERED and idc.REGISTERED):
-        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): InstantID would be "
+        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.toolkit.sampling): InstantID would be "
                             "ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     if positive.arch != "sdxl":

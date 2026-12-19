@@ -51,7 +51,7 @@ def encode(module, waveform: torch.Tensor, *, sample_rate: int | None = None, ch
     if wave.shape[1] == 1:
         wave = wave.expand(-1, 2, -1)
     if sample_rate and int(sample_rate) != SAMPLE_RATE:
-        from graft_core.audio.dsp import resample
+        from graft_core.toolkit.audio import resample_sinc as resample
 
         wave = resample(wave.float(), int(sample_rate), SAMPLE_RATE)
     pad = (-wave.shape[-1]) % RATIO
@@ -69,7 +69,7 @@ def decode(module, samples: torch.Tensor, *, check: Callable | None = None, seed
 
 @g.model_loader(LOADER)
 def load(descriptor: dict[str, Any]):
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.weights import open_state_dict
 
     state = open_state_dict(descriptor["path"])
     p = prefix_of(state)

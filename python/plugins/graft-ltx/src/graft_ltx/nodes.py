@@ -4,6 +4,9 @@ twins serve them; the joint latent comes from Empty audio-video latent (arch ltx
 
 from __future__ import annotations
 
+import functools
+import os
+import subprocess
 import tempfile
 from contextlib import contextmanager
 from dataclasses import replace
@@ -13,14 +16,11 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.flux.descriptors import estimate_bytes, storage_dtype
-from graft_core.loading.state_dict import WeightsFormatError, is_gguf
-from graft_core.sampling.extensions import with_hook
-from graft_core.text.api import encode_with
-from graft_core.text.loader import load_text_encoder
-from graft_core.video.ffmpeg import find_ffmpeg
-from graft_core.video.guides import FRAME_GUIDES, FrameGuides, map_guides, register_guide_mapper
+from graft_core.toolkit.descriptors import component, file_identity, handle
+from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
+from graft_core.toolkit.sampling import with_hook
+from graft_core.toolkit.text import encode_with, load_text_encoder
+from graft_core.toolkit.video import find_ffmpeg, FRAME_GUIDES, FrameGuides, map_guides, register_guide_mapper
 
 from graft_ltx import dfr as _dfr
 from graft_ltx import duration as _duration
@@ -161,7 +161,7 @@ def load_ltx_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str,
 
 
 def _projection(ctx: g.Context, path: Path):
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     key = f"graft.ltx.text_projection:{path}:{path.stat().st_mtime_ns}"
     shapes = _text.projection_shapes(read_header(path)[0])
@@ -193,7 +193,7 @@ def _projection(ctx: g.Context, path: Path):
     cache="disk",
 )
 def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, frame_rate: float = 24.0) -> dict:
-    from graft_core.image.tensors import compute_device
+    from graft_core.toolkit.images import compute_device
 
     out = encode_with(ctx, clip, _text.RECIPE, [text])
     stacked = out.embeds if isinstance(out.embeds, torch.Tensor) else torch.stack(list(out.embeds))
@@ -255,17 +255,53 @@ def _fit(pixels: torch.Tensor, width: int, height: int) -> torch.Tensor:
     return x[:, :, top : top + height, left : left + width].clamp(0, 1)
 
 
+_BASE = ["-nostdin", "-hide_banner", "-loglevel", "error"]
+
+
+def _url(path: Path) -> str:
+    """`file:` URL of an absolute path: ffmpeg never takes it for an option or another protocol."""
+    return "file:" + os.path.abspath(path)
+
+
+@functools.lru_cache(maxsize=None)
+def _encoders(exe: str) -> frozenset[str]:
+    """Names of the encoders this ffmpeg build offers."""
+    out = subprocess.run([exe, *_BASE, "-encoders"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=60).stdout
+    return frozenset(parts[1] for line in out.splitlines() if len(parts := line.split()) >= 2 and len(parts[0]) == 6 and parts[0][0] in "VAS")
+
+
+def _ffmpeg(argv: list[str], what: str, ctx: g.Context) -> None:
+    """Run ffmpeg on files only; a cancel kills it, a failure is a user error with ffmpeg's own words."""
+    with tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        try:
+            while True:
+                try:
+                    code = proc.wait(timeout=0.1)
+                    break
+                except subprocess.TimeoutExpired:
+                    ctx.check_cancelled()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        if code != 0:
+            err.seek(0)
+            text = err.read().decode("utf-8", "replace").strip()
+            raise g.UserError(f"{what} failed (exit {code}): {text[-4000:] if text else 'no error output'}")
+
+
 def _crf(frame: torch.Tensor, crf: int, ctx: g.Context) -> torch.Tensor:
     """One picture `[3, H, W]` through H.264 at `crf` and back (ltx-pipelines' image preprocessing: the model was trained on
     compressed frames). Without an ffmpeg that has libx264 the graph would give another result, so that is an error."""
-    from graft_media import ffmpeg as ff  # here, not at the top: the worker loads the packs by name, this one before graft.media
-
     way_out = f"picture guides go through H.264 at CRF {crf} first; install an ffmpeg with libx264, or set crf to 0 to use the pictures as they are"
     try:
         exe = find_ffmpeg()
     except g.UserError as err:
         raise g.UserError(f"{way_out} ({err})") from None
-    if "libx264" not in ff.encoders():
+    if "libx264" not in _encoders(exe):
         raise g.UserError(f"this ffmpeg has no libx264: {way_out}")
     _, h, w = frame.shape
     even_h, even_w = h + h % 2, w + w % 2  # H.264 at 4:2:0 takes even sides
@@ -273,10 +309,10 @@ def _crf(frame: torch.Tensor, crf: int, ctx: g.Context) -> torch.Tensor:
     with tempfile.TemporaryDirectory(prefix="graft-ltx-") as tmp:
         raw, packed, back = (Path(tmp) / name for name in ("in.rgb", "picture.h264", "out.rgb"))
         raw.write_bytes((frame.permute(1, 2, 0).clamp(0, 1) * 255 + 0.5).to(torch.uint8).numpy().tobytes())
-        ff.run([exe, *ff.BASE, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-i", ff.url(raw), "-vf", f"pad={even_w}:{even_h}",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-f", "h264", ff.url(packed)],
+        _ffmpeg([exe, *_BASE, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-i", _url(raw), "-vf", f"pad={even_w}:{even_h}",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-f", "h264", _url(packed)],
                "compressing a picture guide", ctx)
-        ff.run([exe, *ff.BASE, "-y", "-f", "h264", "-i", ff.url(packed), "-f", "rawvideo", "-pix_fmt", "rgb24", ff.url(back)],
+        _ffmpeg([exe, *_BASE, "-y", "-f", "h264", "-i", _url(packed), "-f", "rawvideo", "-pix_fmt", "rgb24", _url(back)],
                "reading a compressed picture guide", ctx)
         data = back.read_bytes()
     if len(data) < size:
@@ -290,7 +326,7 @@ def _valid_frames(n: int) -> int:
 
 
 def _mapper(resolved, layout, frames, *, ctx, vae, width, height, crf, downscale):
-    from graft_core.components.vae.registry import vae_for
+    from graft_core.toolkit.family import vae_for
 
     entry = ctx.models.materialize(vae)
     out = []
@@ -423,8 +459,8 @@ def ltx_guidance(ctx: g.Context, *, model: g.ModelHandle, stg: float, modality: 
 )
 def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, duration_head: g.ModelFileRef,
                  frame_rate: float = 24.0, min_seconds: float = 1.0, max_seconds: float = 20.0) -> dict:
-    from graft_core.image.tensors import compute_device
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit.images import compute_device
+    from graft_core.toolkit.sampling import compute_dtype
 
     from graft_ltx.dit.adapter import LtxAdapter
 
@@ -432,7 +468,7 @@ def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditioni
         raise g.UserError("the duration head needs an encoded prompt")
     if max_seconds < min_seconds:
         raise g.UserError(f"max_seconds ({max_seconds:g}) is below min_seconds ({min_seconds:g})")
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     path = Path(ctx.resolve_model(duration_head))
     if not _duration.is_duration_head(read_header(path)[0]):
@@ -476,7 +512,7 @@ def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditioni
     models=["vae", "upscaler"],
 )
 def ltx_latent_upscale(ctx: g.Context, *, latent: g.LatentValue, upscaler: g.ModelFileRef, vae: g.ModelHandle, residency: str = "auto") -> dict:
-    from graft_core.image.tensors import compute_device
+    from graft_core.toolkit.images import compute_device
 
     joint = latent.parts is not None and "video" in latent.parts
     samples = latent.parts["video"] if joint else latent.samples
@@ -565,10 +601,10 @@ def _dfr_conditions(ctx: g.Context, positive: g.ConditioningValue, h: int, w: in
 @contextmanager
 def _network(ctx: g.Context, model: g.ModelHandle):
     """The transformer on the compute device with the model's LoRAs and memory mode (as the Sampler places it), its compute dtype."""
-    from graft_core.components import attention
-    from graft_core.image.tensors import compute_device
-    from graft_core.loras.engine import use_model
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit import attention
+    from graft_core.toolkit.images import compute_device
+    from graft_core.toolkit.lora import use_model
+    from graft_core.toolkit.sampling import compute_dtype
 
     if model.descriptor.get("variant") == "dev":
         ctx.log.warning("DFR follows the distilled schedule at CFG 1; this is the dev model")
@@ -728,7 +764,7 @@ def ltx_dfr_sample(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditio
 def ltx_dfr_temporal(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, latent: g.LatentValue,
                      keyframes: _dfr.DfrKeyframes, upscaler: g.ModelFileRef, vae: g.ModelHandle, seed: int, sigmas: str, eta: float = _dfr.ETA,
                      residency: str = "auto") -> dict:
-    from graft_core.image.tensors import compute_device
+    from graft_core.toolkit.images import compute_device
 
     video, audio = _joint(latent, "LTX DFR temporal refine")
     _, _, f, h, w = video.shape
@@ -799,8 +835,8 @@ def _lanczos2(pixels: torch.Tensor) -> torch.Tensor:
 )
 def ltx_dfr_upscale(ctx: g.Context, *, latent: g.LatentValue, keyframes: _dfr.DfrKeyframes, upscaler: g.ModelFileRef, vae: g.ModelHandle,
                     keyframes_method: str = "upscale", residency: str = "auto") -> dict:
-    from graft_core.components.vae.registry import vae_for
-    from graft_core.image.tensors import compute_device
+    from graft_core.toolkit.family import vae_for
+    from graft_core.toolkit.images import compute_device
 
     if keyframes_method not in KEYFRAME_METHODS:
         raise g.UserError(f"keyframes_method must be one of {KEYFRAME_METHODS}, got {keyframes_method!r}")

@@ -20,7 +20,7 @@ from graft import In, Out
 from graft_control.loaders import siglip
 from graft_control.redux import extension
 from graft_control.redux import model as redux
-from graft_core.image.tensors import compute_device, rgb_of, to_pil
+from graft_core.toolkit.images import compute_device, rgb_of, to_pil
 
 STYLE_KIND = "graft.control.style_model"
 VISION_KIND = "graft.control.clip_vision"

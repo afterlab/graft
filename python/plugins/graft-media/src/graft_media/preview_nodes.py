@@ -8,7 +8,7 @@ import torch
 from graft import In, Out
 from PIL import Image
 
-from graft_core.image.tensors import check_side, mask_of, rgb_of
+from graft_core.toolkit.images import check_side, mask_of, rgb_of
 from graft_media import common
 
 LATENT_SCALE = 8  # latent cell to pixels (both SDXL and FLUX use an 8x VAE)

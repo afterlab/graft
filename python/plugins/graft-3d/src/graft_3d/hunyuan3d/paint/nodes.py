@@ -22,8 +22,8 @@ from graft_3d.hunyuan3d.paint.pipeline import paint as run_paint
 from graft_3d.hunyuan3d.paint.views import DEFAULT_VIEWS, FRONT, KIND, PaintViews, parse_views, render
 from graft_3d.mesh.mesh import Mesh
 from graft_3d.mesh.nodes import MESH
-from graft_core.family.descriptor import handle
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.descriptors import handle
+from graft_core.toolkit.images import mask_of, rgb_of
 
 PAINT = f"Model<{ARCH}>"
 VAE = f"Model<{VAE_ARCH}>"

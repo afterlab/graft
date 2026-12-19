@@ -22,9 +22,7 @@ import torch
 
 from graft_control.loaders.controlnet import file_hash, manager_key
 from graft_control.loaders.ipadapter import DTYPES, IpLayers
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.pickled import load_pickled
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, load_pickled, open_state_dict, read_header
 
 LAYERS_LOADER = "graft_control.identity_layers"
 PICKLE_SUFFIXES = (".bin", ".pt", ".pth", ".ckpt")

@@ -71,7 +71,7 @@ def run(family, ctx) -> list[str]:
     mean, std = module.latents_mean, module.latents_std
 
     with torch.no_grad():
-        from graft_core.audio.dsp import resample
+        from graft_core.toolkit.audio import resample_sinc as resample
 
         raw = module.audio_vae.encoder(mel.log_mel(resample(wav.waveform.float(), wav.sample_rate, 16000)))  # [1, 8, T, 16]
         want = Ref._normalize_audio_latents(Ref._pack_audio_latents(raw), mean, std)  # [1, T, 128]

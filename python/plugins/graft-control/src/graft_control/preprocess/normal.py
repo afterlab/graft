@@ -17,7 +17,7 @@ import graft as g
 import numpy as np
 from graft import In, Out
 
-from graft_core.image.tensors import rgb_of
+from graft_core.toolkit.images import rgb_of
 
 from graft_control.preprocess import common as c
 

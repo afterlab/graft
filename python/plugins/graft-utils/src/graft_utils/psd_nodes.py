@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from graft import In, Out
 
-from graft_core.image.save import SAVE_FOLDER, next_path, safe_prefix
+from graft_core.toolkit.saving import SAVE_FOLDER, next_path, safe_prefix
 from graft_utils import psd
 
 MIME = "image/vnd.adobe.photoshop"

@@ -8,7 +8,7 @@ from typing import Any
 import graft as g
 from torch import nn
 
-from graft_core.flux.descriptors import storage_dtype
+from graft_core.toolkit.weights import storage_dtype
 
 from graft_flux2.flux3.network import load_transformer
 
@@ -25,6 +25,6 @@ def load_flux3_transformer(descriptor: dict[str, Any]) -> nn.Module:
 @g.model_loader(UPSAMPLER_LOADER)
 def load_flux3_upsampler(descriptor: dict[str, Any]) -> nn.Module:
     """The core LLM; a GGUF mmproj file, when given, holds the vision tower it attaches on the first picture."""
-    from graft_core.text.generate import load_llm
+    from graft_core.toolkit.text import load_llm
 
     return load_llm(descriptor["path"], storage=descriptor.get("storage", "auto"), mmproj=descriptor.get("mmproj"), prefer=descriptor.get("encoder"))

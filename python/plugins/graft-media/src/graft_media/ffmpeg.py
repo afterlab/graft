@@ -26,7 +26,7 @@ from typing import Any, BinaryIO
 
 import graft as g
 
-from graft_core.video.ffmpeg import configured, find_ffmpeg, hint, version
+from graft_core.toolkit.video import configured_tool as configured, find_ffmpeg, tool_hint as hint, tool_version as version
 
 log = logging.getLogger("graft.media")
 
@@ -43,7 +43,7 @@ MAX_STDERR = 4000
 
 @functools.lru_cache(maxsize=None)
 def find(tool: str) -> str:
-    """The executable of `ffmpeg` (`graft_core.video.ffmpeg.find_ffmpeg`) or `ffprobe`; a missing one is a user error naming the config key."""
+    """The executable of `ffmpeg` (`graft_core.toolkit.video.find_ffmpeg`) or `ffprobe`; a missing one is a user error naming the config key."""
     if tool == "ffmpeg":
         return find_ffmpeg()
     found, where = configured(tool), "environment"

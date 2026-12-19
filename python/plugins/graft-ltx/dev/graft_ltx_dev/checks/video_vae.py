@@ -69,7 +69,7 @@ def _streamed() -> list[str]:
 
 
 def _windows() -> list[str]:
-    from graft_core.components.attention import attention
+    from graft_core.toolkit.attention import attention
     from graft_ltx.vae import diffusion
 
     problems = []

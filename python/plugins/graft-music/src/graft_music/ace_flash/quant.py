@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from graft_core.components.quant import UnsupportedFormat
+from graft_core.toolkit.weights import UnsupportedFormat
 
 
 def scheme(config: dict[str, Any]) -> dict[str, Any] | None:

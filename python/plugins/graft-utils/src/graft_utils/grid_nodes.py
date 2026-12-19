@@ -14,7 +14,7 @@ import graft as g
 from graft import In, Out
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from graft_core.image.tensors import check_side, pil_to_tensor, rgb_of, to_pil
+from graft_core.toolkit.images import check_side, pil_to_tensor, rgb_of, to_pil
 
 DIRECTIONS = ["right", "down"]
 MATCHES = ["resize", "pad"]

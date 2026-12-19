@@ -54,7 +54,7 @@ def config(folder: Path, name: str) -> dict[str, Any]:
 
 
 def lm_state(raw: dict[str, Any], cfg: dict[str, Any], layout: tuple[int, ...]) -> dict[str, Any]:
-    from graft_core.components.quant.compressed import compressed_tensors_state
+    from graft_core.toolkit.weights import compressed_tensors_state
     from graft_music.ace_flash import lm as L, quant
 
     canonical = {p: layout.index(p) for p in layout}

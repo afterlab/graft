@@ -25,7 +25,7 @@ from graft_control.ipadapter.records import FLUX_CA, ORTHO, ORTHO_V2, PULID_SDXL
 from graft_control.preprocess import common as c
 from graft_control.pulid import models as pm
 from graft_control.pulid import prepare
-from graft_core.image.tensors import mask_of
+from graft_core.toolkit.images import mask_of
 
 METHODS = {"fidelity": (8, ORTHO_V2), "style": (16, ORTHO)}
 HIDDEN = 5
@@ -77,7 +77,7 @@ def apply_pulid(ctx: g.Context, *, positive, negative, pulid: g.ModelFileRef, ev
                 face_recognizer, face_parser, weight, method, start_percent, end_percent, attn_mask, device,
                 residency: str = "auto") -> dict:
     if not extension.REGISTERED:
-        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): PuLID would be "
+        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.toolkit.sampling): PuLID would be "
                             "ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     if method not in METHODS:

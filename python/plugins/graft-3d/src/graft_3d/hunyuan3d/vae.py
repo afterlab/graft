@@ -15,7 +15,7 @@ import torch
 import torch.nn as nn
 
 from graft_3d.hunyuan3d.config import BOX, Conventions, VAEConfig
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 EPS = 1e-6
 

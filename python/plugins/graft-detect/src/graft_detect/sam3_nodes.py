@@ -8,7 +8,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.image.tensors import compute_device, mask_of, rgb_of
+from graft_core.toolkit.images import compute_device, mask_of, rgb_of
 from graft_detect import sam3_model as sm
 from graft_detect.detections import KIND, Detections
 
@@ -17,8 +17,8 @@ DET_TYPE = f"Opaque<{KIND}>"
 
 def _load(ctx: g.Context, sam: g.ModelFileRef, residency: str):
     """The cached detector (bf16 on a GPU, fp32 on the CPU) with its tokenizer."""
-    from graft_core.configs import clip_tokenizer
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.text import clip_tokenizer
+    from graft_core.toolkit.weights import open_state_dict
 
     path = Path(ctx.resolve_model(sam))
     device = compute_device(ctx)

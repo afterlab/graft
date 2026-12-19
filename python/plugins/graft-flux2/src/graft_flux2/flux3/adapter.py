@@ -17,9 +17,8 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.conditioning import references
-from graft_core.patches import PatchContext
-from graft_core.sampling.models import expand_batch
+from graft_core.toolkit import references
+from graft_core.toolkit.sampling import PatchContext, expand_batch
 
 IMAGE_ROPE_SCALE = 0.5
 TARGET = "flux3_target"  # attribute of the network module the schedule hook sets

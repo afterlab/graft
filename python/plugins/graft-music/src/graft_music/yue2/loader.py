@@ -26,7 +26,7 @@ def shards(folder: Path) -> list[Path]:
 
 
 def header_shapes(folder: Path) -> dict[str, tuple[int, ...]]:
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     shapes: dict[str, tuple[int, ...]] = {}
     for path in shards(folder):
@@ -59,8 +59,8 @@ def tokenizer(path: str) -> YuE2Tokenizer:
 
 @g.model_loader(LOADER)
 def load(descriptor: dict[str, Any]) -> YuE2:
-    from graft_core.family.descriptor import torch_dtype
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.descriptors import torch_dtype
+    from graft_core.toolkit.weights import open_state_dict
 
     folder = Path(descriptor["path"])
     dtype = torch_dtype(descriptor.get("dtype", "bf16"))

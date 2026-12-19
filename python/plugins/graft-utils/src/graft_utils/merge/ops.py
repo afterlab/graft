@@ -15,7 +15,7 @@ from pathlib import Path
 
 import torch
 
-from graft_core.loading.state_dict import SAFETENSORS_DTYPES, TensorInfo, read_header, write_safetensors
+from graft_core.toolkit.weights import SAFETENSORS_DTYPES, TensorInfo, read_header, write_safetensors
 from graft_utils.merge import prediction
 
 FLOAT_TAGS = ("F32", "F16", "BF16", "F64")
@@ -100,7 +100,7 @@ def write_plan(path: Path, plan: Plan, value: Callable[[str], torch.Tensor], met
     quant = None
     if plan.scaled:
         try:
-            from graft_core.components.quant.formats.fp8_scaled import quantize_fp8_scaled as quant
+            from graft_core.toolkit.weights import quantize_fp8_scaled as quant
         except ImportError as err:
             raise MergeError("fp8 output needs the core pack's quantisation helpers (a newer Graft build)") from err
 
@@ -239,8 +239,7 @@ class BakeJob:
 
 def plan_bake(table: Mapping[str, TensorInfo], loras: list[tuple[Path, float]], skip_unmapped: bool) -> tuple[dict[str, BakeJob], list[str]]:
     """Weight key (or bias key) -> adapters to add, and one report line per file."""
-    from graft_core.loras.adapters import Adapter
-    from graft_core.loras.keys import classify, group_keys
+    from graft_core.toolkit.lora import Adapter, classify, group_keys
 
     index = module_index(table)
     jobs: dict[str, BakeJob] = {}
@@ -287,7 +286,7 @@ def plan_bake(table: Mapping[str, TensorInfo], loras: list[tuple[Path, float]], 
 
 
 def bake_value(a: Source, jobs: dict[str, BakeJob]):
-    from graft_core.loras.adapters import dora_weight
+    from graft_core.toolkit.lora import dora_weight
 
     def value(key: str) -> torch.Tensor:
         t = a.get(key)

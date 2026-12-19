@@ -9,7 +9,7 @@ import graft as g
 import numpy as np
 import torch
 from graft import In, Out
-from graft_core.image.tensors import rgb_of
+from graft_core.toolkit.images import rgb_of
 
 from graft_restore.faces import align, network, yunet
 

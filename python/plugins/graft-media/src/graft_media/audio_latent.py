@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 
-from graft_core.family.registry import LatentLayout, find_family
+from graft_core.toolkit.family import LatentLayout, find_family
 
 CUSTOM = "custom"
 FAMILIES = ("ltx2", "stable_audio")  # the families the nodes' arch list names

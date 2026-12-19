@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from graft_core.sampling.extensions import register_hook
+from graft_core.toolkit.sampling import register_hook
 
 HOOK = "ltx2.guidance"
 DEFAULTS = {"stg": 1.0, "modality": 3.0, "audio_cfg": 7.0, "audio_stg": 1.0, "audio_modality": 3.0, "stg_blocks": [28]}
@@ -30,7 +30,7 @@ class LtxGuidance:
         self.blocks = [int(b) for b in p["stg_blocks"]]
 
     def guide(self, step: Any) -> Any:
-        from graft_core.sampling.state import PartState
+        from graft_core.toolkit.sampling import PartState
 
         cond, uncond = step.cond, step.uncond
         if not isinstance(cond, PartState):

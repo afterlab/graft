@@ -16,8 +16,8 @@ from typing import Any
 
 import graft as g
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
-from graft_core.sampling import extensions
+from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit import sampling as extensions
 
 from graft_hunyuan_video import text  # noqa: F401  (registers the recipes)
 from graft_hunyuan_video.config import ARCH, FRAMES_RULE, LATENT_CHANNELS, SPATIAL, TEMPORAL, TITLE, VARIANTS
@@ -63,7 +63,7 @@ def _load(descriptor: dict) -> Any:
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit.sampling import compute_dtype
 
     from graft_hunyuan_video.adapter import HunyuanVideo15Adapter
 

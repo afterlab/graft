@@ -8,7 +8,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.audio import ops
+from graft_core.toolkit import audio as ops
 from graft_stems import audio as au
 
 AUDIO = "Audio"

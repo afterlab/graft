@@ -21,7 +21,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 PATCH = 14
 POS_GRID = 37  # the stored position table is 37 x 37 patches (518 px)

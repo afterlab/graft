@@ -16,7 +16,7 @@ import torch
 from safetensors.torch import save_file
 
 from graft_control.loaders import describe_controlnet, detect_controlnet
-from graft_core.loading.state_dict import read_header
+from graft_core.toolkit.weights import read_header
 
 LAYOUTS = {
     "diffusers": {"controlnet_cond_embedding.conv_in.weight": (16, 3, 3, 3),

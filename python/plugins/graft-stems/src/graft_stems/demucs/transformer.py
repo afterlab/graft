@@ -15,7 +15,7 @@ import numpy as np
 import math
 from einops import rearrange
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 
 class SharedMultiheadAttention(nn.MultiheadAttention):
