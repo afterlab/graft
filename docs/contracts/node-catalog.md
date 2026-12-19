@@ -31,7 +31,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path` \| `bake`) | `model: Model<A>`, `clip: Clip<A>` | kohya (also dynamic rank), musubi-tuner, ai-toolkit, PEFT, DiffSynth, LoCon (+Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only, DoRA; SDXL and FLUX kohya/XLabs/diffusers, DiT families through `loras.vocab`; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
 | core/ApplyModelPatch | `model: Model<A>`, `patch: ModelFile<model_patch>`, `strength: Float = 1`, `kind: String = auto` (advanced) | `model: Model<A>` | attaches a model patch file to the network's patch points for its sampler runs (`patches.model_patch`; kinds come from plugins); chain to stack |
 | core/ApplyControlPatch | `positive: Conditioning<A>`, `negative: Conditioning<A>` (optional), `patch: ModelFile<model_patch>`, `image: Image`, `strength: Float = 1`, `start_percent: Float = 0`, `end_percent: Float = 1`, `vae: Vae<A>` (optional), `resize: crop\|fit\|stretch` (advanced) | `positive`, `negative: Conditioning<A>` | control patches that take a map (`patches.control`): Fun ControlNet Union for `zimage` (2.1 and 2.1 lite), `qwen_image` (2512) and `qwen_image21` (map encoded by the wired VAE at the sampling size), Anima ControlNet-LLLite v2 (map in pixels); records on the entries (`patch_control` extras), run as a sampler extension inside every sampling path; control modes only (inpainting releases refused); chain to stack; strength 0 returns the inputs |
-| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
+| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; a file that holds anything else is refused, as for every pickled model); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
 | core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>` (picker arch `clip_l`), `t5: ModelFile<text_encoder>` (picker arch `t5xxl`), `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
@@ -496,10 +496,10 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   input reads `Region(x, y, width, height, image_width, image_height)` from them.
 - Detector and SAM loading (`graft_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
   Ultralytics detector files pickle whole networks, which that mode refuses, so they load through a restricted
-  unpickler: only the torch.nn layer classes, an explicit list of ultralytics blocks, heads and task models, the tensor
-  rebuild helpers and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; a file that needs
-  anything else is loaded with the ordinary full unpickler, like any other model file: no approval is asked and one Info line
-  in the log names the global that needed it. Inference is ours (letterbox,
+  unpickler: only the network layer classes of torch.nn and ultralytics.nn, the tensor rebuild helpers, plain containers
+  and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; a file that needs anything else is refused
+  with a message that names it. Every other pickled model file goes through one reader, `graft_core.loading.pickled`:
+  tensors, plain containers and plain numbers, anything else refused. Inference is ours (letterbox,
   forward, NMS, mask protos) on the loaded network, no `YOLO(path)`; boxes and masks match ultralytics' own predictor
   within a pixel on its sample image.
 - FaceDetailer (`subgraphs/face_detailer.graft.json` of `graft.detect`): an ordinary graph whose interface holds

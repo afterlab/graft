@@ -1,10 +1,8 @@
 """Reading detector and SAM checkpoints.
 
-A torch checkpoint is a pickle. Plain state dicts load with `weights_only=True`. Ultralytics detector files pickle
-whole network objects, which that mode refuses; they load through a restricted unpickler that only builds the
-network classes a YOLO file needs (an explicit list of ultralytics blocks plus the torch.nn layers). A file that
-needs more loads with the ordinary full unpickler, like any other model file: no approval is asked, and one Info
-line in the log says so.
+A torch checkpoint is a pickle, and Graft reads pickles weights-only (graft_core.loading.pickled). Ultralytics detector files pickle
+whole network objects, which that mode refuses; they load through a restricted unpickler that builds tensors, plain containers and
+network layer classes (torch.nn and ultralytics.nn) and nothing else. A file that needs more is refused.
 """
 
 from __future__ import annotations
@@ -18,14 +16,12 @@ from typing import Any
 import graft as g
 import torch
 
-ULTRALYTICS_BLOCKS = {
-    "ultralytics.nn.modules.block": {"Bottleneck", "C2f", "C2fAttn", "C3", "C3k", "C3k2", "C2PSA", "PSABlock", "Attention", "DFL", "Proto",
-                                     "SPP", "SPPF", "C1", "C2", "C3x", "ADown", "SCDown", "C2fCIB", "CIB", "RepVGGDW", "A2C2f", "Residual"},
-    "ultralytics.nn.modules.conv": {"Conv", "DWConv", "Concat", "ConvTranspose", "Focus", "GhostConv", "DWConvTranspose2d", "ChannelAttention",
-                                    "SpatialAttention", "CBAM", "Index"},
-    "ultralytics.nn.modules.head": {"Detect", "Segment", "Pose", "OBB", "Classify", "Segment26", "Pose26", "OBB26"},
-    "ultralytics.nn.tasks": {"DetectionModel", "SegmentationModel", "PoseModel", "OBBModel", "ClassificationModel"},
-}
+from graft_core.loading.pickled import load_pickled, refused, unreadable
+
+LAYER_MODULES = ("torch.nn.modules.", "ultralytics.nn.modules", "ultralytics.nn.tasks")
+NOT_LAYERS = {"TorchVision"}  # builds a torchvision network by name and downloads its weights
+# Training settings in a detector that was not stripped after training: a plain record.
+ULTRALYTICS_PLAIN = {"ultralytics.utils": {"IterableSimpleNamespace"}}
 TORCH_PLAIN = {
     "collections": {"OrderedDict"},
     "torch": {"Size", "device"},
@@ -43,9 +39,21 @@ class UnsafeCheckpoint(Exception):
         self.what = what
 
 
+def _layer(module: str, name: str) -> type | None:
+    """A network layer class of torch or ultralytics; None for anything else."""
+    if not module.startswith(LAYER_MODULES) or name in NOT_LAYERS:
+        return None
+    try:
+        obj = getattr(importlib.import_module(module), name, None)
+    except ImportError:
+        return None
+    ok = isinstance(obj, type) and issubclass(obj, torch.nn.Module) and obj.__module__.startswith(LAYER_MODULES)
+    return obj if ok else None
+
+
 def _allowed_getattr(obj: Any, name: str) -> Any:
     """Old ultralytics files call getattr(Class, "forward") for a head; nothing else is allowed."""
-    if name != "forward" or not isinstance(obj, type) or obj.__module__ not in ULTRALYTICS_BLOCKS:
+    if name != "forward" or not isinstance(obj, type) or not obj.__module__.startswith("ultralytics.nn."):
         raise UnsafeCheckpoint(f"getattr({getattr(obj, '__name__', obj)!r}, {name!r})")
     return getattr(obj, name)
 
@@ -56,14 +64,12 @@ class _Restricted(pickle.Unpickler):
             module = "builtins"
         if module == "builtins" and name == "getattr":
             return _allowed_getattr
-        if name in ULTRALYTICS_BLOCKS.get(module, ()) or name in TORCH_PLAIN.get(module, ()):
+        if name in TORCH_PLAIN.get(module, ()) or name in ULTRALYTICS_PLAIN.get(module, ()):
             return super().find_class(module, name)
         if module == "torch" and (name.endswith("Storage") or isinstance(getattr(torch, name, None), torch.dtype)):
             return super().find_class(module, name)
-        if module.startswith("torch.nn.modules."):
-            obj = getattr(importlib.import_module(module), name, None)
-            if isinstance(obj, type) and issubclass(obj, torch.nn.Module) and obj.__module__.startswith("torch.nn.modules."):
-                return obj
+        if (layer := _layer(module, name)) is not None:
+            return layer
         raise UnsafeCheckpoint(f"{module}.{name}")
 
 
@@ -77,21 +83,17 @@ _PICKLE.__dict__.update(Unpickler=_Restricted, load=_restricted_load, Unpickling
                         dump=pickle.dump, dumps=pickle.dumps, loads=pickle.loads)
 
 
-def load_checkpoint(ctx: g.Context, ref: g.ModelFileRef, path: Path) -> Any:
-    """Weights only when the file allows it, else the restricted unpickler, else the full one."""
+def load_checkpoint(ref: g.ModelFileRef, path: Path) -> Any:
+    """What a detector or SAM file holds: weights only, or the network of an ultralytics detector."""
     name = ref.name or path.name
     try:
-        return torch.load(path, map_location="cpu", weights_only=True)
-    except Exception:  # noqa: BLE001 - torch raises several types for a refused pickle
-        pass
+        return load_pickled(path, name)
+    except g.ModelLoadError as exc:
+        if "TorchScript" in str(exc):  # torch.load would hand it to the TorchScript loader, past the unpickler below
+            raise
     try:
         return torch.load(path, map_location="cpu", weights_only=False, pickle_module=_PICKLE)
     except UnsafeCheckpoint as exc:
-        ctx.log.info("%s uses %s, more than the plain network classes: loading it as a full pickle", name, exc.what)
-    except Exception as exc:  # noqa: BLE001
-        raise g.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
-    try:
-        return torch.load(path, map_location="cpu", weights_only=False)
-    except Exception as exc:  # noqa: BLE001
-        raise g.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
-
+        raise refused(name, exc.what) from None
+    except Exception as exc:  # noqa: BLE001 - torch raises several types for a damaged file
+        raise unreadable(name, exc) from exc

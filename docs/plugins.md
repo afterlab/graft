@@ -194,7 +194,7 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.noise(seed, shape)`, `ctx.generator(seed)` | CPU-generated noise, so a seed gives the same result on any GPU |
 | `ctx.models` | the model manager (below) |
 | `ctx.device`, `ctx.memory_mode`, `ctx.oom_retry` | the worker's device, memory mode, and whether this is the retry after running out of memory |
-| `ctx.resolve_model(ref)` | model file paths (pickle files load like any other, with no approval) |
+| `ctx.resolve_model(ref)` | model file paths. Read a pickle (`.pt`, `.pth`, `.ckpt`, `.bin`) weights-only: `torch.load(path, weights_only=True)` |
 | `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
 | `ctx.cache_dir` | a folder the worker keeps between runs, for small files of your own |
 | `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
@@ -261,10 +261,9 @@ that differs). `graft env status` lists every environment with its id, state, in
 - `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
   (tensors cannot be shared across processes on Windows). Mirror the core pack's PyTorch index (its
   `[tool.uv.sources]` entry for `torch` and `torch_indexes`), and lock with the core pack's `uv.lock` as the
-  starting point so versions agree: `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`. The
-  `graft-sdk` source does not need to match: Graft's environment brings the SDK and the worker itself.
+  starting point so versions agree: `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`.
 - A group of its own (the scaffold's default) keeps a small plugin's environment small.
-- List only what your nodes import besides `graft-sdk`; the environment brings the SDK and the worker.
+- List what your nodes import, without `graft-sdk` and `graft-worker`: the environment brings them.
 - Builds run offline unless the user approved downloads; `graft env sync <plugin>` builds one environment.
 - Plugin code is loaded by path, so editing it never rebuilds the environment; changing dependencies or the
   lock does (`graft env status` shows `Outdated`).
@@ -580,5 +579,5 @@ For the author: commit `graft-plugin.json` (and `uv.lock` when the manifest name
 as it is; Graft never rebuilds the manifest of a store copy. Git runs without prompts and with timeouts, and
 nothing in a repository runs while Graft resolves or fetches it; the plugin's code runs only in its worker, once
 the user installed it. Building its environment may need downloads, which the user approves; pickle-based model
-files load like any other model file, with no approval. A plain folder is still
+files are read weights-only and refused when they hold more ([Pickle files](models.md#pickle-files)). A plain folder is still
 installed with `graft plugin add <folder>` (a copy; `--link` while developing).

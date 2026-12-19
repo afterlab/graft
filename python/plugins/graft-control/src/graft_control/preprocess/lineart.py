@@ -1,6 +1,6 @@
 """Line art maps from the "informative drawings" generator (realistic or coarse weights, same layout).
 
-The weights are a pickled state dict (read weights-only, or in full when the file needs it, with no approval).
+The weights are a pickled state dict (read weights-only).
 White lines on black by default (`invert`), the convention of the lineart ControlNets.
 """
 
@@ -48,7 +48,7 @@ def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, de
     category="control/preprocessors",
     keywords=["LineArtPreprocessor", "lineart", "line art", "anime lineart"],
     description="Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black "
-                "unless invert is off. Pickle and safetensors weights both load, with no approval.",
+                "unless invert is off. The weights are a safetensors file or a pickle that holds only weights.",
     inputs=[
         c.image_input(),
         c.model_input("model", "Line-art generator weights (realistic or coarse)."),

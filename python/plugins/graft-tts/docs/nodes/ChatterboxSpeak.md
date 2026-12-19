@@ -8,7 +8,7 @@ Speak text with Chatterbox (24 kHz), cloning the voice of a short reference clip
 - **Watermark network** (`ModelDir<watermark>`, optional): Perth's watermark network (perth-implicit in Models), needed while watermark is on.
 - **text** (`String`, default "")
 - **reference** (`Audio`, optional): The voice to clone: a clean clip of 6 s or more (Turbo: over 5 s). Empty: built-in voice.
-- **language** (`String`, default en): Multilingual model only.
+- **language** (`String`, default en): Multilingual model only. Japanese, Hebrew, Chinese and Russian are spoken from the text as it is written (the model's own text helpers for them are not part of Graft), so they can sound less clean.
 - **exaggeration** (`Float`, default 0.5): Emotion intensity. Higher is more expressive and faster; lower cfg_weight with it.
 - **cfg_weight** (`Float`, default 0.5): Guidance towards the reference's pacing. 0 also stops an accent from the reference leaking into another language.
 - **temperature** (`Float`, default 0.8, advanced)

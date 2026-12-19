@@ -355,7 +355,7 @@
       "version": "1.0",
       "title": "Separate stems (RoFormer)",
       "category": "audio/stems",
-      "description": "Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo. Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline.",
+      "description": "Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo (a mono checkpoint runs on each channel by itself). Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline.",
       "inputs": [
         {
           "name": "audio",
@@ -545,6 +545,6 @@
       "description": "Mel-Band RoFormer stem separation checkpoint"
     }
   ],
-  "manifest_hash": "0a416388d601fcaf2aec0dff22f24f690dadb144c1728a81be27ac3662ba5679",
-  "code_hash": "3fd1a5edef4c5bb418e1b00c716efe0ea8e4a625563b901a99d173ad0f9111c8"
+  "manifest_hash": "fc0c23cfcbd9410ddf91b2cf67978cc5968262b94f33eda77db0fede484fd783",
+  "code_hash": "9f0028da3278b62ff80afd64e94f1de06830b14eac9ee725a04f319a90d70827"
 }

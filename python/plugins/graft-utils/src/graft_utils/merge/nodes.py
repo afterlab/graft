@@ -14,7 +14,7 @@ import graft as g
 from graft import In, Out
 
 from graft_core.image.save import next_path, safe_prefix
-from graft_utils.merge import ops
+from graft_utils.merge import ops, prediction
 
 DEFAULT_FOLDER = "merges"
 STORES = ["keep", "fp16", "bf16", "fp32", "fp8"]
@@ -69,10 +69,10 @@ def _target(ctx: g.Context, filename: str, chosen: str) -> Target:
     return Target(next_path(folder, stem, "safetensors"), root if default else None, note)
 
 
-def _finish(ctx: g.Context, target: Target, plan: ops.Plan, value, info: dict, seed: int, report: list[str]) -> dict:
+def _finish(ctx: g.Context, target: Target, a: ops.Source, plan: ops.Plan, value, info: dict, seed: int, report: list[str]) -> dict:
     path = target.path
     try:
-        size = ops.write_plan(path, plan, value, ops.meta(info), seed=seed, check=ctx.check_cancelled)
+        size = ops.write_plan(path, plan, ops.keep_prediction(plan, a, value), ops.meta(info, a.prediction), seed=seed, check=ctx.check_cancelled)
     except BaseException:
         path.unlink(missing_ok=True)
         path.with_name(path.name + ".partial").unlink(missing_ok=True)
@@ -93,8 +93,9 @@ def _finish(ctx: g.Context, target: Target, plan: ops.Plan, value, info: dict, s
     description="Merge two checkpoints of the same family into a new safetensors file in `merges` inside the output folder (or the folder set on the node); "
                 "`merges` is a model folder of Graft's own, so the file is in the loaders' pickers when the run ends. weighted: A * (1 - ratio) + B * ratio. "
                 "add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large "
-                "checkpoints need little memory. Checkpoints of other families (different keys or shapes) are refused; quantised and "
-                "pickled files are not merged.",
+                "checkpoints need little memory. Checkpoints of other families (different keys or shapes) and of another prediction type (eps and v-pred; "
+                "read from the v_pred marker, the metadata or a YAML beside the file, else SD 1.x and SDXL files count as eps) are refused. When the "
+                "type cannot be read, the log says so. Quantised and pickled files are not merged.",
     inputs=[
         In("model_a", "ModelFile<checkpoint>", label="Checkpoint A", widget=g.w.model("checkpoint")),
         In("model_b", "ModelFile<checkpoint>", label="Checkpoint B", widget=g.w.model("checkpoint")),
@@ -126,11 +127,12 @@ def merge_checkpoints(ctx: g.Context, *, model_a, model_b, model_c, mode, ratio,
     report = [f"{mode} merge of {a.path.name} and {b.path.name}" + (f" over {c.path.name}" if c else "") + f" at ratio {ratio:g}"]
     if missing_b or missing_c:
         report.append(f"{len(missing_b | missing_c)} tensors missing in B or C were kept from A")
+    report += prediction.notes(a, [b, c] if c else [b])
     plan = ops.plan_output(a.table, store)
     value = ops.merge_value(a, b, c, mode, float(ratio), missing_b, missing_c)
     info = {"mode": mode, "ratio": ratio, "store": store, "a": a.path.name, "b": b.path.name, **({"c": c.path.name} if c else {})}
     try:
-        return _finish(ctx, _target(ctx, filename, folder), plan, value, info, int(seed), report)
+        return _finish(ctx, _target(ctx, filename, folder), a, plan, value, info, int(seed), report)
     except ops.MergeError as err:
         raise g.UserError(str(err)) from err
 
@@ -142,7 +144,7 @@ def merge_checkpoints(ctx: g.Context, *, model_a, model_b, model_c, mode, ratio,
                 "(or in the folder set on the node) (LoRA, LoCon, LoHa, LoKr, full diff "
                 "and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); "
                 "adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 "
-                "and the result is stored as chosen.",
+                "and the result is stored as chosen. The new file keeps the checkpoint's prediction type (eps or v-pred).",
     inputs=[
         In("model", "ModelFile<checkpoint>", label="Checkpoint", widget=g.w.model("checkpoint")),
         In("lora_1", "ModelFile<lora>", label="LoRA 1", widget=g.w.model("lora")),
@@ -170,6 +172,6 @@ def bake_lora(ctx: g.Context, *, model, lora_1, strength_1, lora_2, lora_3, stre
     plan = ops.plan_output(a.table, store)
     info = {"store": store, "base": a.path.name, "loras": [[p.name, s] for p, s in loras]}
     try:
-        return _finish(ctx, _target(ctx, filename, folder), plan, ops.bake_value(a, jobs), info, int(seed), report)
+        return _finish(ctx, _target(ctx, filename, folder), a, plan, ops.bake_value(a, jobs), info, int(seed), report)
     except ops.MergeError as err:
         raise g.UserError(str(err)) from err

@@ -336,8 +336,8 @@ file arrives; never dropped), `node_outputs {node, outputs}` (an output node's f
 job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
 progress (`node_progress`, `node_preview`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
 freed and remaining VRAM and the models that moved; Unload Model: what it unloaded), for the node hover card.
-Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) load normally: nothing is asked for them before the job is
-queued and nothing about them travels in `ExecHints`.
+Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) need no approval: nothing is asked for them before the job is
+queued and nothing about them travels in `ExecHints`. The nodes read them weights-only.
 
 ## 8. Execution
 

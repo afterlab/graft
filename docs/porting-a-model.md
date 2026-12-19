@@ -50,14 +50,14 @@ with code 0.
 
 ## 2. Dependencies and environment
 
-- [ ] List what the nodes import in `[project].dependencies` (`graft-sdk` plus torch, transformers, ...).
+- [ ] List what the nodes import in `[project].dependencies` (torch, transformers, ...), without `graft-sdk` and
+      `graft-worker`: Graft's environment brings them.
 - [ ] Choose the environment group. `group = "torch"` shares the built-in packs' environment and worker
       (no second torch, GPU tensors stay in one process); the plugin's pins must then agree with the core
       pack's. A group of its own isolates a plugin whose pins cannot agree.
 - [ ] For the torch group, mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`
       and `torch_indexes`), then lock with the core pack's lock as the preference so versions agree:
-      `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock --offline`. The `graft-sdk` source
-      does not need to match; Graft's environment brings the SDK and the worker.
+      `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock --offline`.
 - [ ] Commit `uv.lock`. Without it Graft warns that the environment cannot be built reproducibly.
 - [ ] After changing the environment group (or any `[tool.graft]` key), `graft plugin reload` rebuilds the
       manifest (it notices a `pyproject.toml` saved after the manifest).
@@ -232,8 +232,8 @@ graft plugin add --yes <git URL or repository path>   # into the plugin store, a
 graft plugin list                                  # version, source, environment ready, node count, 0 errors
 ```
 
-- [ ] Pickle weights load like any other model file (no approval): prefer `torch.load(weights_only=True)` or
-      safetensors, and fall back to the full unpickler only when the file needs it.
+- [ ] Prefer safetensors. Read pickled weights with `torch.load(path, weights_only=True)` and never with the full
+      unpickler: a file that holds more than weights is refused with a message that says so.
 
 Check: the plugin is listed from its git source with its environment ready and no errors.
 

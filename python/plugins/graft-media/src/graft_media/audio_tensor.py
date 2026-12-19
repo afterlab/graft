@@ -32,4 +32,4 @@ def write(ctx: g.Context, x: torch.Tensor, rate: int, *, tags: dict[str, str] | 
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    return ctx.emit_file(path, "audio/flac", meta=ff.file_meta(ff.probe(path), "audio/flac"))
+    return ctx.emit_file(path, "audio/flac", meta=ff.file_meta(ff.probe(path, ctx), "audio/flac"))

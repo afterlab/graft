@@ -303,10 +303,11 @@ Automatic1111 install to add) and Model folders…, which opens Preferences.
 
 ## Pickle files
 
-Some model formats (`.pt`, `.pth`, `.ckpt`) are Python pickles, which can run code when loaded. Graft loads
-them with weights-only unpickling where the format allows. A file that needs full unpickling (some
-ultralytics detectors) loads like any other model file: no approval is asked, and the log names what the file
-needed. Only load pickle files you trust.
+Some model formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are Python pickles, which can run code when they are opened.
+Graft reads only the weights in them: tensors, plain lists and dictionaries, and plain numbers. An ultralytics detector
+also holds its network, so for detectors the layer classes of PyTorch and ultralytics are allowed. A file that holds
+anything else is refused before any of it runs, and the message names what it holds. Use a `.safetensors` version of that
+model, or a file with its weights alone (a state dict).
 
 ## Models that plugins declare
 

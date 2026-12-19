@@ -28,7 +28,8 @@ LTX-2.x Community License and are never bundled.
 - **LTX frame guides**: frame guides (core **Frame guide** nodes) as conditions: a keyframe at frame 0 replaces the first frames (image
   to video), a keyframe at a later frame (or -1, the last) is added at that time, each with its strength; control and reference guides
   are the in-context (IC-LoRA) videos at 1/downscale of the clip's size (a LoRA that records `reference_downscale_factor` sets it).
-  Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained.
+  Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained. That needs an ffmpeg with
+libx264: without one the node stops and says so, and `crf` 0 uses the pictures as they are.
 - **LTX duration from the prompt**: the duration head (a small file of its own in the release's model patches) predicts the shot's length in seconds from the prompt through the model's text connectors; `frames` is that length
   at `frame_rate`, within min / max seconds and on the 8n+1 grid, for Empty LTX-2.5 latent.
 - **LTX guidance**: LTX-2 guidance for dev: STG (block 28, values-only perturbed self-attention), modality guidance (the audio-video

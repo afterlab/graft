@@ -76,6 +76,6 @@ def encode_preview(ctx: g.Context, frames: torch.Tensor, fps: float, audio: Path
     except BaseException:
         out.unlink(missing_ok=True)
         raise
-    info = ff.probe(out)
+    info = ff.probe(out, ctx)
     meta = ff.file_meta(info, video_mime(info), role=role, poster=str(poster(ctx, frames[0])))
     return ctx.emit_file(out, meta["mime"], meta=meta)

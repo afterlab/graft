@@ -167,7 +167,7 @@ def save_video_chunk(ctx: g.Context, *, video, job, index, format, quality, code
     finally:
         if stream is not None:
             stream.close()
-    info = ff.probe(seg)
+    info = ff.probe(seg, ctx)
     jobs.write_json(jobs.marker_path(folder, index), {
         "index": index, "file": seg.name, "frames": n - lead, "fps": fps, "ext": ext, "codec": encoder, "width": info.width,
         "height": info.height, "pix_fmt": "yuv422p10le" if format == "prores" else pixel_format})
@@ -223,7 +223,7 @@ def join_video_chunks(ctx: g.Context, *, job, chunks, filename_prefix, folder=""
         raise
     if not keep_chunks:
         jobs.remove(folder)
-    info = ff.probe(path)
+    info = ff.probe(path, ctx)
     mime = common.video_mime(info)
     ctx.log.info("joined %d chunks, %d frames at %.3f fps", result["chunks"], result["frames"], result["fps"])
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(info, mime))}

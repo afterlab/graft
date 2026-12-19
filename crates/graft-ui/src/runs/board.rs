@@ -164,8 +164,6 @@ pub struct RunBoard {
     titles: Vec<(JobId, String)>,
     /// Batch tags given before the engine's first event for the job arrived.
     tags: Vec<(JobId, BatchTag)>,
-    /// Runs of each batch that finished well (kept when old runs drop off the list).
-    batch_done: std::collections::HashMap<u64, u32>,
 }
 
 impl RunBoard {
@@ -199,11 +197,6 @@ impl RunBoard {
                 None => self.titles.push((id.clone(), title.to_owned())),
             }
         }
-    }
-
-    /// How many runs of batch `id` finished well.
-    pub fn batch_done(&self, id: u64) -> u32 {
-        self.batch_done.get(&id).copied().unwrap_or(0)
     }
 
     /// Tags the jobs of one batch, numbering them from `tag.index`.
@@ -260,9 +253,6 @@ impl RunBoard {
                         break;
                     };
                     self.jobs.remove(old);
-                    let jobs = &self.jobs;
-                    self.batch_done
-                        .retain(|id, _| jobs.iter().any(|j| j.batch.is_some_and(|b| b.id == *id)));
                 }
                 0
             }
@@ -324,12 +314,6 @@ impl RunBoard {
                 error,
             } => {
                 let j = self.job_mut(job);
-                if let (Some(tag), JobStatus::Succeeded, false) =
-                    (j.batch, status, j.finished.is_some())
-                {
-                    *self.batch_done.entry(tag.id).or_default() += 1;
-                }
-                let j = self.job_mut(job);
                 j.status = *status;
                 j.finished = Some(Instant::now());
                 j.outputs = outputs.len();
@@ -373,9 +357,11 @@ mod tests {
             });
         }
         assert_eq!(board.jobs.len(), KEEP_JOBS);
-        assert!(board.batch_done.len() <= KEEP_JOBS / 2 + 1);
         let last = engine_batch_id(&JobId("first149".into()));
-        assert_eq!(board.batch_done(last), 2);
+        let kept = board
+            .jobs()
+            .filter(|j| j.batch.is_some_and(|b| b.id == last));
+        assert_eq!(kept.count(), 2);
         assert!(board.titles.is_empty() && board.tags.is_empty());
     }
 }

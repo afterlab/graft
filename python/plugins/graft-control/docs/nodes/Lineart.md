@@ -1,6 +1,6 @@
 # Line art
 
-Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. Pickle and safetensors weights both load, with no approval.
+Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. The weights are a safetensors file or a pickle that holds only weights.
 
 ## Inputs
 

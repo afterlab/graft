@@ -109,7 +109,7 @@ def encode_audio(ctx: g.Context, *, audio, format, quality, title, prompt, lyric
     src = audio_tensor.write(ctx, x, rate)  # 24-bit FLAC intermediate
     path = ctx.temp_path("." + ext)
     audio_io.transcode(ctx, Path(src.path), path, format, int(quality), tags={"title": title, "prompt": prompt, "lyrics": lyrics, "workflow": workflow})
-    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path), mime))}
+    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path, ctx), mime))}
 
 
 @g.node(

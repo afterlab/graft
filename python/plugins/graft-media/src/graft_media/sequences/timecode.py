@@ -71,11 +71,13 @@ class ClipTags:
     fps: float = 0.0
 
 
-def read_tags(path: Path) -> ClipTags:
+def read_tags(path: Path, ctx: g.Context | None = None) -> ClipTags:
     """Timecode and reel name from the container and stream tags (and a QuickTime timecode track) of a file."""
     argv = [ff.find("ffprobe"), "-v", "error", *ff.INPUT_OPTS, "-print_format", "json", "-show_format", "-show_streams", "-i", ff.url(ff.check_input(path))]
-    with ff.Proc(argv, capture=True) as proc:
+    with ff.Proc(argv, capture=True, ctx=ctx) as proc:
         raw = proc.read_all(ff.MAX_PROBE_BYTES)
+        if ctx is not None:
+            ctx.check_cancelled()
         if proc.p.returncode != 0:
             raise g.UserError(f"cannot read {path.name!r} as media: {proc.error()}")
     data = json.loads(raw)

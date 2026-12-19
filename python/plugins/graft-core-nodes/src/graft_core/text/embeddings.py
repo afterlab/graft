@@ -21,6 +21,7 @@ import graft as g
 import torch
 
 from graft_core.conditioning.prompt import embedding_ref
+from graft_core.loading.pickled import load_pickled
 
 EXTENSIONS = (".safetensors", ".pt", ".bin")
 WIDTHS = {768: "clip_l", 1280: "clip_g"}
@@ -83,7 +84,7 @@ def load_embedding(path: str | Path) -> Embedding:
 
         blob = load_file(str(path))
     else:
-        blob = torch.load(path, map_location="cpu", weights_only=True)
+        blob = load_pickled(path)
         if not isinstance(blob, dict):
             raise g.UserError(f"embedding file {path.name} is not a dictionary of tensors")
     return Embedding(path.stem, _tensors(blob, path))

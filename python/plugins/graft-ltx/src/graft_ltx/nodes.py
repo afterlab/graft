@@ -4,6 +4,7 @@ twins serve them; the joint latent comes from Empty audio-video latent (arch ltx
 
 from __future__ import annotations
 
+import tempfile
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -254,35 +255,32 @@ def _fit(pixels: torch.Tensor, width: int, height: int) -> torch.Tensor:
 
 def _crf(frame: torch.Tensor, crf: int, ctx: g.Context) -> torch.Tensor:
     """One picture `[3, H, W]` through H.264 at `crf` and back (ltx-pipelines' image preprocessing: the model was trained on
-    compressed frames); unchanged without an ffmpeg that has libx264."""
-    import shutil
-    import subprocess
+    compressed frames). Without an ffmpeg that has libx264 the graph would give another result, so that is an error."""
+    from graft_media import ffmpeg as ff  # here, not at the top: the worker loads the packs by name, this one before graft.media
 
-    exe = None
+    way_out = f"picture guides go through H.264 at CRF {crf} first; install an ffmpeg with libx264, or set crf to 0 to use the pictures as they are"
     try:
-        from graft_media import ffmpeg as ff
-
         exe = ff.find("ffmpeg")
-    except Exception:  # noqa: BLE001 - graft.media is optional here
-        exe = shutil.which("ffmpeg")
-    if not exe:
-        ctx.log.warning("no ffmpeg found: the picture condition is not re-compressed at CRF %d", crf)
-        return frame
+    except g.UserError as err:
+        raise g.UserError(f"{way_out} ({err})") from None
+    if "libx264" not in ff.encoders():
+        raise g.UserError(f"this ffmpeg has no libx264: {way_out}")
     _, h, w = frame.shape
-    he, we = h + h % 2, w + w % 2
-    img = (frame.permute(1, 2, 0).clamp(0, 1) * 255 + 0.5).to(torch.uint8).numpy().tobytes()
-    enc = [exe, "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-i", "pipe:0", "-vf", f"pad={we}:{he}",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-f", "h264", "pipe:1"]
-    dec = [exe, "-v", "error", "-f", "h264", "-i", "pipe:0", "-vf", f"crop={w}:{h}:0:0", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
-    try:
-        stream = subprocess.run(enc, input=img, capture_output=True, check=True, timeout=60).stdout
-        raw = subprocess.run(dec, input=stream, capture_output=True, check=True, timeout=60).stdout
-    except (subprocess.SubprocessError, OSError) as err:
-        ctx.log.warning("CRF re-compression of the picture condition failed (%s); used as it is", err)
-        return frame
-    if len(raw) < h * w * 3:
-        return frame
-    return torch.frombuffer(bytearray(raw[: h * w * 3]), dtype=torch.uint8).reshape(h, w, 3).permute(2, 0, 1).float() / 255.0
+    even_h, even_w = h + h % 2, w + w % 2  # H.264 at 4:2:0 takes even sides
+    size = even_h * even_w * 3
+    with tempfile.TemporaryDirectory(prefix="graft-ltx-") as tmp:
+        raw, packed, back = (Path(tmp) / name for name in ("in.rgb", "picture.h264", "out.rgb"))
+        raw.write_bytes((frame.permute(1, 2, 0).clamp(0, 1) * 255 + 0.5).to(torch.uint8).numpy().tobytes())
+        ff.run([exe, *ff.BASE, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-i", ff.url(raw), "-vf", f"pad={even_w}:{even_h}",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-f", "h264", ff.url(packed)],
+               "compressing a picture guide", ctx)
+        ff.run([exe, *ff.BASE, "-y", "-f", "h264", "-i", ff.url(packed), "-f", "rawvideo", "-pix_fmt", "rgb24", ff.url(back)],
+               "reading a compressed picture guide", ctx)
+        data = back.read_bytes()
+    if len(data) < size:
+        raise g.UserError(f"ffmpeg gave back an incomplete picture guide ({len(data)} of {size} bytes)")
+    picture = torch.frombuffer(bytearray(data[:size]), dtype=torch.uint8).reshape(even_h, even_w, 3)[:h, :w]
+    return picture.permute(2, 0, 1).float() / 255.0
 
 
 def _valid_frames(n: int) -> int:
@@ -330,7 +328,8 @@ register_guide_mapper(ARCH, _mapper)
         In("vae", "Vae<ltx2>", label="VAE", requires=["encoder"]),
         In("latent", "Latent<ltx2>", description="The latent to sample (its size and frame count place the guides)."),
         In("guides", f"Opaque<{GUIDES_KIND}>", label="Frame guides"),
-        In("crf", "Int", default=18, min=0, max=51, advanced=True, description="H.264 CRF for picture guides (18 for LTX-2.5; 0 skips)."),
+        In("crf", "Int", default=18, min=0, max=51, advanced=True, 
+           description="H.264 CRF for picture guides (18 for LTX-2.5). Needs an ffmpeg with libx264; 0 uses the pictures as they are."),
         In("downscale", "Int", default=1, min=1, max=8, advanced=True,
            description="Reference / control guides at 1/downscale of the clip's size (the IC-LoRA's reference_downscale_factor). "
                        "The wired model's IC-LoRA wins when it records one."),

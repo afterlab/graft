@@ -17,7 +17,7 @@ MAX_CHANNELS = 8
 
 def read_audio(ctx: g.Context, src: Path, *, start: float = 0.0, duration: float = 0.0, rate: int = 0) -> g.AudioValue:
     """Decode the first audio stream of `src` (a video's sound too) in the range to float32 [1, C, S]; `rate` > 0 resamples."""
-    info = ff.probe(src)
+    info = ff.probe(src, ctx)
     if not info.has_audio:
         raise g.UserError(f"{src.name!r} has no audio stream")
     channels = min(max(info.channels, 1), MAX_CHANNELS)
