@@ -14,13 +14,15 @@ built-in family is one new folder). A pack registers from its own modules (its n
 | `FamilySpec` field | Meaning |
 |---|---|
 | `arch`, `title`, `variants` | root id, display title, child id -> title |
-| `latent` | `LatentLayout` (or arch -> layout): `kind` image / video / audio / av, `channels`, `spatial` (pixels per cell), `temporal`, `frames_rule` (`4n+1`), `pixel_multiple` (16 for 2x2-packed DiTs), `audio_rate`, `sample_rate`, `parts` |
+| `latent` | `LatentLayout` (or arch -> layout): `kind` image / video / audio / av, `channels`, `spatial` (pixels per cell), `temporal`, `frames_rule` (`4n+1`), `pixel_multiple` (16 for 2x2-packed DiTs), `fps` (what a video family's clips play at: an empty latent and VAE decode video take it), `audio_rate`, `sample_rate`, `parts` |
 | `sampling` | arch -> `SamplingDefaults` (kind, prediction, ztsnr, shift, guidance_embed, steps, cfg, sampler, scheduler, cfg_mode, per_part, experts, output_heads): what a descriptor without a `sampling` block samples with |
 | `adapter` | `(module, device, descriptor) -> NetworkAdapter`: one network call on a batch of entries (`sampling/models.py`) |
 | `inspect`, `load_network` | header-only file facts; descriptor -> module (the `@g.model_loader` target) |
 | `text` | `TextSlot`s: LoRA namespace, runtime, registry subtype, options |
 | `vae` | VAE id in the VAE registry (§3) |
 | `lora`, `lora_component` | `(arch, base file) -> {"model": index}`, `(arch, None)` -> text tower indexes; the live module name LoRA targets |
+| `references` | whether the network reads what `ReferenceLatent` adds: the node refuses False and warns at None (not said) |
+| `token_extras` | extras with one row per text token -> the value of a token without one (None: it adds no rows); `ConditioningConcat` joins them as it joins the tokens |
 | `preview`, `patch_points`, `tiny`, `rules` | preview matrices file, hook points the network calls (§5), tiny writer, the family's header rules |
 
 Arch ids, header rules, downloads and category labels are declared with the SDK (`g.arch_spec`, `g.model_rule`,
@@ -37,7 +39,7 @@ Descriptor keys (node-catalog.md §4.3): `DESCRIPTOR_KEYS` in `CN/family/descrip
 ## 2. Latent helpers (`CN/family/latent.py`)
 
 `shape_for(layout, batch, width, height, frames, seconds)` -> `[B,C,h,w]` / `[B,C,T,h,w]` / `[B,C,L]`; `shapes_for` one
-per part of an av layout; `frames_to_latents` / `latents_to_frames` (an `an+b` rule maps `a*n+b` frames to `n+1`),
+per part of an av layout; `frames_to_latents` / `latents_to_frames` (they ask `video.frames` (§6a): `an+b` rounds down, `an+b->cn+d` up to whole chunks),
 `seconds_to_latents` / `latents_to_seconds`.
 
 ## 3. VAE registry (`CN/components/vae/registry.py`)

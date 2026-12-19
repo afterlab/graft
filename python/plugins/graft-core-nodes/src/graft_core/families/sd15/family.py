@@ -44,6 +44,7 @@ SPEC = FamilySpec(
     arch="sd15",
     title="SD 1.5",
     latent=LatentLayout(kind="image", channels=4, spatial=8, pixel_multiple=8),
+    references=False,
     sampling=lambda arch: SamplingDefaults(kind="discrete", prediction="eps", steps=20, cfg=7.0, sampler="euler_ancestral", scheduler="normal"),
     adapter=_adapter,
     inspect=_inspect,

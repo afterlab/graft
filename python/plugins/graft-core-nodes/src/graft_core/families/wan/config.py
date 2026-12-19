@@ -14,6 +14,7 @@ NUM_TRAIN_TIMESTEPS = 1000
 # Latent spaces: the Wan 2.1 VAE (16 channels, /8) and the Wan 2.2 VAE (48 channels, /16).
 WAN21_LATENT = {"channels": 16, "downscale": 8, "size_step": 16, "max_pixels": 1024 * 1024, "kind": "video", "temporal": 4, "frames_rule": FRAMES_RULE}
 WAN22_LATENT = {"channels": 48, "downscale": 16, "size_step": 32, "max_pixels": 1024 * 1024, "kind": "video", "temporal": 4, "frames_rule": FRAMES_RULE}
+FPS = {"wan21": 16.0, "wan22": 24.0}  # what the clips of a latent space play at
 
 # The release's default negative prompt (`sample_neg_prompt` of the Wan configs, used as written).
 NEGATIVE_PROMPT = ("色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，"

@@ -74,6 +74,8 @@ SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
     latent=LatentLayout(kind="image", channels=C.LATENT_CHANNELS, spatial=C.SPATIAL, pixel_multiple=C.PIXEL_MULTIPLE),
+    references=False,  # its pictures need their places in the text: Text encode (Qwen-Image 2.1 edit)
+    token_extras={"qwen_image21.slots": False},
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,

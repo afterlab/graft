@@ -105,7 +105,7 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 | `text` | text encoders, image encoders and language models |
 | `lora` | which module each name of a LoRA file means, and running a patched model |
 | `sampling` | what a network adapter and a sampler extension are written with |
-| `video` | frame guides, tiled and chunked VAE runs, the ffmpeg program |
+| `video` | frame guides, a latent made from another (`with_samples`: sound, frame rate and masks stay), tiled and chunked VAE runs, the ffmpeg program |
 | `references` | reference images and videos a conditioning carries |
 | `onnx` | ONNX graphs as models of the model manager |
 

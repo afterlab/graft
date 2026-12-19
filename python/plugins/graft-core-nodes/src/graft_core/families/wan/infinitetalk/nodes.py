@@ -274,7 +274,8 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
     masks = regions(src, width, height, (lh, lw), [mask_1, mask_2]) if len(waves) > 1 else None
     common = {CONCAT_KEY: concat, CLIP_KEY: clip_tokens}
     talk = {"audio": windows, "masks": masks, "start": start, "drop": 0 if prev is None else motion, "length": frames}
-    spec = {"audio_cfg": float(audio_cfg), "negative": negative.entries[0].cross_attn}
+    spec = {"audio_cfg": float(audio_cfg), "negative": negative.entries[0].cross_attn,
+            "schedule": {k: v for k, v in (negative.entries[0].extras or {}).items() if k.startswith(guidance.SCHEDULE)}}
     ctx.log.info("InfiniteTalk segment %d of %d (%s): frames %d..%d of %d at %g fps, %dx%d (%d latent frames, %d kept), %d speaker(s), audio "
                  "guidance %g", segment + 1, len(starts), mode, start, start + frames - 1, total, fps, width, height, latents, kept.shape[2],
                  len(waves), audio_cfg)

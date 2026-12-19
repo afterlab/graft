@@ -22,6 +22,7 @@ from graft_core.families.h3.ref2va import KIND as REFS_KIND
 from graft_core.families.h3.text import TEXT_TAG, encode_prompt
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.text.schedule import schedulable
 from graft_core.video.guides import FRAME_GUIDES
 
 ARCH = "h3"
@@ -117,6 +118,7 @@ def load_minimax_h3(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, 
     chain=True,
     cache="disk",
 )
+@schedulable("text", switches=False)
 def text_encode_minimax_h3(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     return {"conditioning": encode_prompt(ctx, clip, text, "h3")}
 
@@ -213,6 +215,7 @@ def keyframes_of(guides: Any, frames: int) -> list[tuple[str, Any]]:
     chain=True,
     cache="disk",
 )
+@schedulable("text", switches=False, literal=True)
 def text_encode_minimax_h3_keyframes(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, latent: g.LatentValue, guides: Any,
                                      text: str) -> dict:
     from graft_core.families.h3 import video_vae
@@ -326,6 +329,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
     chain=True,
     cache="disk",
 )
+@schedulable("text", switches=False, literal=True)
 def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, audio_vae: g.ModelHandle, latent: g.LatentValue,
                                       references: Any, text: str, picture_size: str = "match clip") -> dict:
     from graft_core.families.h3 import audio_vae as avae

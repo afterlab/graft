@@ -11,7 +11,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family.latent import frames_to_latents, seconds_to_latents, shape_for
+from graft_core.family.latent import frames_to_latents, latents_to_frames, seconds_to_latents, shape_for
 from graft_core.family.registry import families, find_family
 
 AV_ARCHS = [f.arch for f in families() if f.layout().kind in ("av", "audio")]
@@ -131,13 +131,14 @@ def empty_av_latent(ctx: g.Context, *, arch: str, width: int, height: int, frame
     vpart, apart = layout.parts[vname], layout.parts[aname]
     if width % vpart.pixel_multiple or height % vpart.pixel_multiple:
         raise g.UserError(f"{arch} video needs sides that are multiples of {vpart.pixel_multiple}, got {width}x{height}")
-    dur = float(frames) / float(fps)
+    cells = frames_to_latents(vpart, frames)
+    dur = max(frames, latents_to_frames(vpart, cells)) / float(fps)  # the sound covers the frames a family rounds up to
     shapes = {vname: shape_for(vpart, batch=batch, width=width, height=height, frames=frames),
               aname: (batch, apart.channels, seconds_to_latents(apart, dur))}
     parts = {n: torch.zeros(shapes[n]) for n in layout.parts}
     main = next(iter(parts))
-    ctx.log.info("%s: %d frames -> %d latent frames, %.3f s of audio -> %d audio latents", arch, frames,
-                 frames_to_latents(vpart, frames), dur, shapes[aname][-1])
+    ctx.log.info("%s: %d frames -> %d latent frames (%d frames), %.3f s of audio -> %d audio latents", arch, frames, cells,
+                 latents_to_frames(vpart, cells), dur, shapes[aname][-1])
     return {"latent": g.LatentValue(samples=parts[main], arch=arch, parts=parts, fps=float(fps),
                                     sample_rate=apart.sample_rate or layout.sample_rate)}
 

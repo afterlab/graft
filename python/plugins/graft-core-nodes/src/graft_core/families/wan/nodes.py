@@ -23,10 +23,11 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError, read_header
+from graft_core.text.schedule import schedulable
 from graft_core.video.guides import FRAME_GUIDES
 
 ARCHS = ("wan21", "wan22")
-FPS = {"wan21": 16.0, "wan22": 24.0}
+FPS = C.FPS
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 TE_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
@@ -169,6 +170,7 @@ def load_wan_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, 
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_wan(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     if clip.arch not in ARCHS:
         raise g.UserError(f"Text encode (Wan) takes a Wan text encoder (family wan21 or wan22), got {clip.arch}")

@@ -220,7 +220,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Combine conditioning | `graft.core@1.0/ConditioningCombine` | Several conditionings as one: every entry is evaluated at sampling and the predictions are averaged by their strengths. |
-| Concat conditioning | `graft.core@1.0/ConditioningConcat` | Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; pooled output and extras stay those of `to`. |
+| Concat conditioning | `graft.core@1.0/ConditioningConcat` | Append the tokens of `from` (its first entry) to every entry of `to` along the token axis, with what the family keeps per token (the sound's text of LTX, masks); pooled output and everything else stay those of `to`. |
 
 ### ControlNet
 
@@ -238,7 +238,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | FLUX.2 guidance | `graft.flux2@1.0/Flux2Guidance` | Set the distilled guidance value of every entry of a FLUX.2 conditioning (dev embeds it in the transformer; the default is 4; klein ignores it). Leave the sampler's CFG at 1. |
 | Kontext reference | `graft.core@1.0/FluxKontextReference` | Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence the transformer attends to; the output keeps the target's size. Use guidance 2.5. Other edit models take Reference latent. |
 | Krea 2 edit reference | `graft.core@1.0/Krea2EditReference` | Fit a picture to the output size (the edit LoRAs' trained protocol), encode it with the VAE and attach it as a reference to the positive prompt of a Krea 2 edit. Chain two for two-picture edits (scene first, then subject). The negative needs none: it shares the positive's references. |
-| Reference latent | `graft.core@1.0/ReferenceLatent` | Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.1 Kontext has its own node, Kontext reference. |
+| Reference latent | `graft.core@1.0/ReferenceLatent` | Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. FLUX.1 Kontext has its own node, Kontext reference. |
 
 ### Identity
 
@@ -322,7 +322,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Batch latents | `graft.core@1.0/LatentBatch` | Concatenate latents into one batch; later items are resized to the first one's size (bilinear). |
+| Batch latents | `graft.core@1.0/LatentBatch` | Concatenate latents into one batch; later items are resized to the first one's size (bilinear). A clip's frame rate is the first one's. |
 
 ### Empty Latent
 
@@ -347,14 +347,14 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Set latent noise mask | `graft.core@1.0/SetLatentNoiseMask` | Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original. |
+| Set latent noise mask | `graft.core@1.0/SetLatentNoiseMask` | Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original. On a joint audio-video latent it is the picture's mask; the sound stays as it is. |
 
 ### Upscale
 
 | Node | Type | What it does |
 |---|---|---|
 | Latent upsample (HunyuanVideo 1.5) | `graft.hunyuan_video@1.0/HunyuanVideo15LatentUpsample` | Bring a finished HunyuanVideo 1.5 latent (480p, or 720p for 1080p) to a larger frame size with the release's latent upsampler: each frame is resized to width x height / 16 and refined by the upsampler file (the 720p one for 1280x720, the 1080p one for 1920x1088). Feed the result to Super-resolution (HunyuanVideo 1.5); decoding it directly gives a soft preview of the upscale. |
-| Upscale latent | `graft.core@1.0/LatentUpscale` | Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it. |
+| Upscale latent | `graft.core@1.0/LatentUpscale` | Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it. A joint audio-video latent keeps its sound. |
 
 ### VAE Encode and Decode
 

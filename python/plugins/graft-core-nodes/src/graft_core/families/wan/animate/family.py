@@ -119,7 +119,9 @@ def _call_bytes(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
 SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
-    latent=LatentLayout(kind="video", channels=C.WAN21_LATENT["channels"], spatial=8, temporal=4, frames_rule=C.FRAMES_RULE, pixel_multiple=16),
+    latent=LatentLayout(kind="video", channels=C.WAN21_LATENT["channels"], spatial=8, temporal=4, frames_rule=C.FRAMES_RULE, pixel_multiple=16,
+                        fps=FPS),
+    references=False,
     sampling=_sampling,
     adapter=_adapter,
     rules=RULES,
@@ -140,7 +142,9 @@ register_family(SPEC)
 SPEC2 = FamilySpec(
     arch=ARCH2,
     title=TITLE2,
-    latent=LatentLayout(kind="video", channels=C.WAN21_LATENT["channels"], spatial=8, temporal=4, frames_rule=C.FRAMES_RULE, pixel_multiple=16),
+    latent=LatentLayout(kind="video", channels=C.WAN21_LATENT["channels"], spatial=8, temporal=4, frames_rule=C.FRAMES_RULE, pixel_multiple=16,
+                        fps=FPS2),
+    references=False,
     sampling=_sampling2,
     adapter=_adapter,
     rules=RULES2,

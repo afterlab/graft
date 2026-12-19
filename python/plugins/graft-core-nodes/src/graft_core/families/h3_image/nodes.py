@@ -19,6 +19,7 @@ from graft_core.families.h3_image.family import ARCH, TITLE
 from graft_core.families.h3_image.inspect import NotH3Image, inspect
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -96,6 +97,7 @@ def load_minimax_h3_image(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     return {"conditioning": encode_prompt(ctx, clip, text, "h3_image")}
 
@@ -124,6 +126,7 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
     chain=True,
     cache="disk",
 )
+@schedulable("text", literal=True)
 def text_encode_minimax_h3_image_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, text: str, image_1: g.ImageValue,
                                       image_2: g.ImageValue | None = None, image_3: g.ImageValue | None = None) -> dict:
     from graft_core.components.vae.registry import vae_for

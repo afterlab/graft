@@ -27,7 +27,7 @@ g.arch_spec(ARCH, TITLE, latent={"channels": LATENT_CHANNELS, "downscale": SPATI
                                  "frames_rule": FRAMES_RULE})
 
 LATENT = LatentLayout(kind="video", channels=LATENT_CHANNELS, spatial=SPATIAL, temporal=TEMPORAL, frames_rule=FRAMES_RULE,
-                      pixel_multiple=SPATIAL)
+                      pixel_multiple=SPATIAL, fps=24.0)
 DEFAULT_VARIANT = "480p_t2v"
 MEANFLOW_HOOK = "graft.hunyuan_video15.meanflow"
 
@@ -89,6 +89,8 @@ SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
     latent=LATENT,
+    references=False,
+    token_extras={"glyph": None},  # the quoted text's own tokens
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,

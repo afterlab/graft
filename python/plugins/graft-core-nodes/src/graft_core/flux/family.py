@@ -44,6 +44,7 @@ SPEC = FamilySpec(
     title="FLUX.1",
     variants=VARIANTS,
     latent=LatentLayout(kind="image", channels=16, spatial=8, pixel_multiple=16),
+    references=False,
     sampling=_sampling,
     adapter=_adapter,
     load_network=_load,
