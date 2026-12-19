@@ -178,6 +178,14 @@ class Imports(unittest.TestCase):
         self.assertTrue(found[0].startswith("importrule"), found[0])
         self.assertIn("nodes.py:1 imports", found[0])
 
+    def test_the_sdk_is_the_names_it_exports(self):
+        self.assertEqual(self.problems("import graft as g\nfrom graft import In, hold_cache\ng.hold_cache\ng.In\ng.w.slider\n"), [])
+        found = self.problems("import graft as g\nimport graft.memory\nfrom graft.loaders import lookup\nfrom graft import memory\ng.memory.hold_cache\ng.values.ImageValue\n")
+        self.assertEqual([line.split(" uses ")[1].split(":")[0] for line in found],
+                         ["graft.memory", "graft.loaders.lookup", "graft.memory", "graft.memory.hold_cache", "graft.values.ImageValue"])
+        self.assertIn("use graft.lookup_loader", found[1])
+        self.assertIn("use graft.hold_cache", found[3])
+
     def test_the_core_pack_may_import_its_own_modules(self):
         node = {"implementations": [{"entry": "graft_core.toolkit.weights:read_header"}]}
         self.assertEqual(manifest_check._check_imports({"nodes": [node]}), [])  # reads the whole of graft_core: nothing of graft_worker in it

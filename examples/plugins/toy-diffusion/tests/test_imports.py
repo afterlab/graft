@@ -1,7 +1,8 @@
-"""A plugin imports only `graft` and `graft_core.toolkit` from Graft: that is what stays the same in every 0.1.x release.
+"""A plugin imports from Graft only what `import graft` gives (`graft.__all__`) and `graft_core.toolkit`: that is what stays the same in
+every 0.1.x release.
 
-This test reads the plugin's own source (nothing is imported or run) and fails on an import of `graft_worker`, or of
-`graft_core` outside its `toolkit`. Copy it into your plugin as it is.
+This test reads the plugin's own source (nothing of it is run) and fails on an import of `graft_worker`, of `graft_core` outside its
+`toolkit`, or of a module of the SDK (`graft.memory`). `graft check` says the same. Copy it into your plugin as it is.
 """
 
 from __future__ import annotations
@@ -9,6 +10,8 @@ from __future__ import annotations
 import ast
 import unittest
 from pathlib import Path
+
+import graft
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 
@@ -21,11 +24,16 @@ def private_imports(source: str) -> list[str]:
             modules += [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             # `from graft_core import toolkit` imports graft_core.toolkit; `from graft_core import loading` does not.
-            modules += [f"{node.module}.{a.name}" for a in node.names] if node.module == "graft_core" else [node.module]
-    allowed = ("graft_core.toolkit",)
-    return [m for m in modules
-            if m.split(".")[0] == "graft_worker"
-            or (m.split(".")[0] == "graft_core" and not any(m == a or m.startswith(a + ".") for a in allowed))]
+            named = node.module == "graft_core" or node.module.split(".")[0] == "graft"
+            modules += [f"{node.module}.{a.name}" for a in node.names] if named else [node.module]
+    return [m for m in modules if is_private(m)]
+
+
+def is_private(module: str) -> bool:
+    top, _, rest = module.partition(".")
+    if top == "graft":
+        return bool(rest) and rest not in graft.__all__
+    return top == "graft_worker" or (top == "graft_core" and rest.split(".")[0] != "toolkit")
 
 
 class OnlyThePublicSurface(unittest.TestCase):

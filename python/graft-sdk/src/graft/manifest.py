@@ -1,8 +1,8 @@
 """Build `graft-plugin.json` from a plugin's declarations.
 
 Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
-    name, title, license, sdk, requires {plugin: semver range}, modules (imported to collect
-    declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
+    name, title, license, sdk and requires {plugin: semver range} (see `with_lower_bounds`: without `sdk` the manifest asks for the SDK
+    that built it, or a later 0.1.x), modules (imported to collect declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
     opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}],
     modules may be globs: `*` one module name part, `**` any number of parts (`"graft_core.**.nodes"` imports every
     `nodes` module under graft_core, so a new folder needs no pyproject edit),
@@ -29,6 +29,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import sys
 import time
 import tomllib
@@ -36,6 +37,7 @@ import traceback
 from pathlib import Path
 from typing import Any
 
+import graft
 from graft import model_decl
 from graft.decl import declarations, plugin_declarations
 
@@ -153,7 +155,7 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "version": project["version"],
         "title": tool["title"],
         "license": tool.get("license", ""),
-        "sdk": tool.get("sdk", ">=0.1, <0.2"),
+        "sdk": tool.get("sdk") or this_sdk(),
         "requires": tool.get("requires", {}),
         "environment": {
             "kind": "python",
@@ -172,6 +174,61 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
     }
+
+
+def this_sdk() -> str:
+    """The SDK range of a plugin that names none: the version it is built with, or a later one of the same minor. What this SDK has may be
+    missing in an older one, and a Graft that is too old then turns the plugin off with the reason."""
+    major, minor = graft.__version__.split(".")[:2]
+    return f">={graft.__version__}, <{major}.{int(minor) + 1}"
+
+
+def installed_manifests() -> list[dict[str, Any]]:
+    """The manifests of the Graft packs this environment can import: a pack's source folder is `<pack>/src` (or a
+    `dev` folder beside it), and its written manifest sits next to it. Nothing is listed by hand, so a pack added to
+    Graft (or installed by the user) is known as soon as it is importable."""
+    out: list[dict[str, Any]] = []
+    seen: set[Path] = set()
+    for entry in sys.path:
+        try:
+            manifest = Path(entry or ".").resolve().parent / MANIFEST_FILE
+            if manifest in seen or not manifest.is_file():
+                continue
+            seen.add(manifest)
+            out.append(json.loads(manifest.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def with_lower_bounds(manifest: dict[str, Any]) -> dict[str, Any]:
+    """`requires = { "graft.core" = "^0.1" }` means the core pack the plugin was built beside, or a later 0.1.x: the toolkit of an older one
+    may lack what the plugin uses. An author who knows better writes the patch version (`^0.1.0`). Graft's own packs ship together."""
+    short = {name: r for name, r in manifest["requires"].items() if name.startswith("graft.") and re.fullmatch(r"\^\d+\.\d+", r)}
+    if not short or manifest["name"].startswith("graft."):
+        return manifest
+    versions = {m.get("name"): str(m.get("version")) for m in installed_manifests()}
+    raised = {name: f"^{versions[name]}" for name, r in short.items() if versions.get(name, "").startswith(r[1:] + ".")}
+    return {**manifest, "requires": {**manifest["requires"], **raised}}
+
+
+_BOUND = re.compile(r"(>=|\^)(\d+)\.(\d+)\.(\d+)(.*)")
+
+
+def same_bounds(written: dict[str, Any], current: dict[str, Any], tool: dict[str, Any]) -> dict[str, Any]:
+    """`written` with the bounds of `current` where it only names an older patch version that the SDK filled in: a manifest is not stale
+    because its author has updated Graft since."""
+
+    def older(a: Any, b: Any) -> bool:
+        was, now = _BOUND.fullmatch(str(a)), _BOUND.fullmatch(str(b))
+        return bool(was and now) and was.group(1, 2, 3, 5) == now.group(1, 2, 3, 5) and int(was[4]) < int(now[4])
+
+    out = dict(written)
+    if not tool.get("sdk") and older(written.get("sdk"), current["sdk"]):
+        out["sdk"] = current["sdk"]
+    ranges = {name: current["requires"][name] if current["requires"].get(name) != tool.get("requires", {}).get(name) and older(r, current["requires"].get(name)) else r
+              for name, r in written.get("requires", {}).items()}
+    return {**out, "requires": ranges} if "requires" in out else out
 
 
 def _subgraph_node(entry: dict[str, Any]) -> dict[str, Any]:
@@ -273,7 +330,7 @@ def render(manifest: dict[str, Any]) -> str:
 def build(plugin_dir: Path, out: Path | None = None) -> tuple[Path, dict[str, Any]]:
     """Write the manifest (default: `<plugin dir>/graft-plugin.json`) atomically; same input, same bytes.
     Returns the path and the manifest."""
-    built = collect(plugin_dir)
+    built = with_lower_bounds(collect(plugin_dir))
     text = render(built)
     target = out or plugin_dir / MANIFEST_FILE
     tmp = target.with_name(target.name + ".tmp")
