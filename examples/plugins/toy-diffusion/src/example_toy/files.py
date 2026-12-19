@@ -1,5 +1,6 @@
 """Reading toy weight files: safetensors (any float storage) and GGUF (F32 / F16 tensors and Q8_0 blocks).
 
+The header is read with the toolkit (`graft_core.toolkit.weights.read_header`: safetensors and GGUF, shapes in torch order).
 Weights are read memory-mapped (safetensors `safe_open`, the GGUF reader's numpy memmap), so a rebuild after the
 model manager dropped the module to its `mmap` tier is cheap.
 """
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import graft as g
 import torch
+from graft_core.toolkit import weights
 
 from example_toy.model import Q8_BLOCK, StoredLinear, ToyDenoiser
 
@@ -33,23 +35,13 @@ def file_format(path: Path) -> str:
 
 def inspect(path: Path) -> FileInfo:
     """Header facts without loading weights; raises ModelLoadError for a file that is not a toy denoiser."""
-    fmt = file_format(path)
-    if fmt == "gguf":
-        from gguf import GGUFReader
-
-        r = GGUFReader(str(path))
-        tensors = {t.name: (t.tensor_type.name, tuple(int(d) for d in reversed(t.shape))) for t in r.tensors}
-    else:
-        from safetensors import safe_open
-
-        with safe_open(str(path), framework="pt") as f:
-            tensors = {k: (str(f.get_slice(k).get_dtype()), tuple(f.get_slice(k).get_shape())) for k in f.keys()}
+    tensors, _ = weights.read_header(path)  # a file that is not safetensors or GGUF is a g.ModelLoadError
     missing = [k for k in REQUIRED if k not in tensors]
     if missing:
         raise g.ModelLoadError(f"{path.name}: not a toy denoiser file (missing {', '.join(missing)})")
-    raw = tensors["mix.mid.weight"][0].lower()
+    raw = tensors["mix.mid.weight"].dtype.lower()
     storage = {"bf16": "bf16", "f16": "fp16", "f32": "fp32", "f8_e4m3": "fp8_e4m3fn", "f8_e5m2": "fp8_e5m2", "q8_0": "Q8_0"}.get(raw, raw)
-    return FileInfo(fmt, storage, tensors["mix.out.weight"][1][1], path.stat().st_size)
+    return FileInfo(file_format(path), storage, tensors["mix.out.weight"].shape[1], path.stat().st_size)
 
 
 def load(path: Path) -> ToyDenoiser:
