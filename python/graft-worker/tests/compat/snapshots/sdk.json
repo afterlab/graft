@@ -388,7 +388,8 @@
         "layout": "Literal['bhsd', 'bshd'] = 'bhsd'",
         "kv_heads": "int | None = None",
         "exact": "bool = False",
-        "hint": "str | list[str] | tuple[str, ...] | None = None"
+        "hint": "str | list[str] | tuple[str, ...] | None = None",
+        "own": "bool | None = None"
       },
       "returns": "torch.Tensor"
     },
@@ -531,6 +532,7 @@
         "tiny": "Callable[[Path, int], None] | None = None",
         "activation": "Callable[[tuple[int, ...], int, dict], int] | None = None",
         "references": "bool | None = None",
+        "reference_nodes": "str = ''",
         "token_extras": "dict[str, Any] = <factory>"
       },
       "members": {
@@ -763,6 +765,42 @@
     }
   },
   "graft_core.toolkit.sampling": {
+    "Extension": {
+      "class": ["Protocol"],
+      "members": {
+        "entries": {"def": {}, "returns": "list[Any]"},
+        "entry_weights": {"def": {"entries": "list[Any]", "like": "Any", "sigma": "Any"}, "returns": "list[Any] | None"},
+        "guide": {"def": {"step": "Any"}, "returns": "Any"},
+        "idle": {"def": {}, "returns": "str | None"},
+        "install": {"def": {}, "returns": "None"},
+        "kwargs": {"def": {"x_in": "Any", "t": "Any", "sigma": "Any", "rows": "list[Any]"}, "returns": "dict[str, Any]"},
+        "mix": {"def": {"step": "Any"}, "returns": "Any"},
+        "model_call": {"def": {"call": "Callable[..., Any]", "x_in": "Any", "t": "Any", "sigma": "Any", "rows": "list[Any]", "extra": "Any"}, "returns": "Any"},
+        "noise": {"def": {"noise": "torch.Tensor", "draw": "Callable[[int], torch.Tensor]"}, "returns": "torch.Tensor"},
+        "restore": {"def": {}, "returns": "None"},
+        "sigmas": {"def": {"sigmas": "torch.Tensor", "ms": "Any"}, "returns": "torch.Tensor"}
+      }
+    },
+    "GuideStep": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "x": "torch.Tensor",
+        "sigma": "torch.Tensor",
+        "cfg": "float",
+        "cond": "torch.Tensor",
+        "uncond": "torch.Tensor | None",
+        "guided": "torch.Tensor",
+        "ms": "ModelSampling",
+        "positive": "list[Any]",
+        "negative": "list[Any] | None",
+        "predict": "Callable[..., torch.Tensor]",
+        "formula": "Callable[..., torch.Tensor]"
+      },
+      "members": {
+        "each": {"def": {"fn": "Callable[[GuideStep, str], torch.Tensor]"}, "returns": "Any"}
+      }
+    },
     "ModelSampling": {
       "class": [],
       "members": {
@@ -804,13 +842,36 @@
       "dataclass": true,
       "new": {"t": "Any = None", "entries": "list[Any] = <factory>", "extras": "dict[str, Any] = <factory>"}
     },
+    "Region": {
+      "class": [],
+      "dataclass": true,
+      "new": {"x": "int", "y": "int", "width": "int", "height": "int", "frame_width": "int", "frame_height": "int"}
+    },
+    "SampleInfo": {
+      "class": [],
+      "dataclass": true,
+      "new": {
+        "ctx": "Any",
+        "model": "Any",
+        "kind": "str",
+        "arch": "str",
+        "ms": "Any",
+        "sigmas": "torch.Tensor",
+        "latent_shape": "tuple[int, ...]",
+        "device": "torch.device",
+        "dtype": "torch.dtype",
+        "network": "torch.nn.Module",
+        "region": "Region | None"
+      }
+    },
     "compute_dtype": {"def": {"kind": "str", "module": "torch.nn.Module", "descriptor": "dict[str, Any]"}, "returns": "torch.dtype"},
     "expand_batch": {"def": {"t": "torch.Tensor", "b": "int"}, "returns": "torch.Tensor"},
     "flux_image_ids": {"def": {"height": "int", "width": "int"}, "returns": "torch.Tensor"},
     "flux_pack": {"def": {"latents": "torch.Tensor"}, "returns": "torch.Tensor"},
+    "main_of": {"def": {"value": "Any"}, "returns": "Any"},
     "point": {"def": {"name": "str", "hidden": "Any", "ctx": "PatchContext | None = None"}, "returns": "Any"},
-    "register_extension": {"def": {"extras_key": "str", "factory": "Factory"}, "returns": "None"},
-    "register_hook": {"def": {"hook_id": "str", "factory": "HookFactory"}, "returns": "None"},
+    "register_extension": {"def": {"extras_key": "str", "factory": "Factory", "*": "", "title": "str | None = None"}, "returns": "None"},
+    "register_hook": {"def": {"hook_id": "str", "factory": "HookFactory", "*": "", "title": "str | None = None"}, "returns": "None"},
     "run_blocks": {
       "def": {
         "name": "str",
@@ -825,6 +886,7 @@
       "def": {"height": "int", "width": "int", "crop_top": "int = 0", "crop_left": "int = 0", "target": "tuple[int, int] | None = None"},
       "returns": "torch.Tensor"
     },
+    "unread_settings": {"def": {"ctx": "g.Context", "*values": "Any", "reads": "Iterable[str] = ()"}, "returns": "None"},
     "with_hook": {"def": {"descriptor": "dict[str, Any]", "hook_id": "str", "**params": "Any"}, "returns": "dict[str, Any]"}
   },
   "graft_core.toolkit.saving": {
@@ -995,6 +1057,19 @@
         "from_bundle": {"def": {"tensors": "dict[str, Any]", "meta": "dict[str, Any]"}, "returns": "FrameGuides", "bound": "classmethod"},
         "to_bundle": {"def": {}, "returns": "tuple[dict[str, Any], dict[str, Any]]"}
       }
+    },
+    "GuideMap": {
+      "class": [],
+      "dataclass": true,
+      "new": {"guides": "tuple[MappedGuide, ...]", "latents": "int"},
+      "members": {
+        "window": {"def": {"frames": "list[int]"}, "returns": "GuideMap"}
+      }
+    },
+    "MappedGuide": {
+      "class": [],
+      "dataclass": true,
+      "new": {"pixels": "torch.Tensor", "frame": "int", "latent": "int", "latent_frames": "int", "strength": "float", "role": "str"}
     },
     "configured_tool": {"def": {"tool": "str"}, "returns": "Path | None"},
     "device_budget": {"def": {"device": "torch.device | str", "memory_mode": "str | None = None"}, "returns": "int | None"},

@@ -50,9 +50,13 @@ again, also with a card limited to 12 and 8 GB.
     work one latent frame at a time. The result no longer depends on how much memory is free, and the memory a large card used for the
     VAE fell by half. Small things in a clip can move, such as the steps of an animal.
   - Tiled upscale with a seam fix, Color match with "mkl" and Hunyuan3D paint, because they were wrong (see Fixed).
+  - Runs that combine guidance settings (see Fixed): CFG rescale with APG, CFG-Zero*, TCFG, FreSca or Perp-Neg, two guidance nodes in a row, and
+    guidance nodes on InfiniteTalk, HuMo and LTX-2.5. MiniMax H3 with a negative prompt or CFG above 1 now makes its one pass.
   - LTX-2.5 with a keyframe below full strength: its noise changed with every start of Graft and no longer does.
 - **VAE decode video** at fps 0 plays a Wan 2.1 clip at its 16 frames per second instead of 24. A rate you set stays.
-- **Reference latent** refuses a model that does not read it, and **Context windows** one that makes pictures. Both did nothing.
+- **A setting that has no effect is named.** A node that is wired but cannot act in a run (CFG methods on a distilled model, Context windows on a
+  picture, a step cache in front of a node with a sampler of its own, a second expert the model does not have) did nothing and did not say so.
+  The run goes on as before, and the node shows a warning mark; its hover card, the log and `graft run` say what did nothing, why, and what to do.
 - **LTX-2.5 picture guides** stop and say so without an ffmpeg that has libx264. Before, the picture was used as it was and gave another
   result. `crf` 0 uses the pictures as they are.
 - **Templates:** the tiled upscales of Krea 2 and Qwen-Image 2.1 use denoise 0.15 instead of 0.35, which redrew each tile in colours of its own;
@@ -119,6 +123,13 @@ again, also with a card limited to 12 and 8 GB.
   exactly that.
 - **Empty audio-video latent** with MiniMax H3 makes whole clips at every length, with the sound as long as the picture, and Latent info counts
   their frames right.
+- **Settings that were lost without a word now act:**
+  - Variation seed, Detail daemon, Skip-layer guidance and a LoRA strength schedule on MiniMax H3 and LTX-2.5; APG, CFG-Zero*, FreSca, TCFG and
+    Perp-Neg on LTX-2.5, where they stopped the run.
+  - CFG rescale together with APG, CFG-Zero*, TCFG, FreSca or Perp-Neg, and perturbed-attention, skip-layer or Mahiro guidance wired in front of one of
+    them.
+  - CFG rescale and those guidance nodes on InfiniteTalk, HuMo and LTX-2.5 with LTX guidance.
+  - Perturbed-attention and skip-layer guidance on Qwen-Image 2.1. Perp-Neg keeps the CFG formula of Z-Image, Krea 2, MOSS-Image and Qwen-Image.
 - **Concat conditioning** joins all of a prompt for LTX-2.5, MiniMax H3, HunyuanVideo 1.5 and Qwen-Image 2.1, not only its words.
 - **Hunyuan3D paint** keeps the photo's colours (a red robot came out orange), and places none of its six views see take the colour of the part
   they belong to instead of grey patches ([#161](https://github.com/afterlab/graft/issues/161)).
