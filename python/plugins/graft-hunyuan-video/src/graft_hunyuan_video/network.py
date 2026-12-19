@@ -493,7 +493,8 @@ def load_network(path: str | Path, *, device: str | torch.device = "cpu", comput
                  storage: torch.dtype | None = None):
     """Build the DiT on meta from the file's shapes and assign its weights in their storage format (scaled fp8, int8,
     GGUF ... through `components.quant`). Returns `(model, info, report)`."""
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
 
     info = inspect(path)
     state, _ = strip(read_quant_state(path))

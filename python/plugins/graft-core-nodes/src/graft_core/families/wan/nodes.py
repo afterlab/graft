@@ -23,7 +23,7 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError, read_header
-from graft_core.video.guides import KIND as GUIDES_KIND
+from graft_core.video.guides import FRAME_GUIDES
 
 ARCHS = ("wan21", "wan22")
 FPS = {"wan21": 16.0, "wan22": 24.0}
@@ -35,7 +35,7 @@ CLIP_LOADER = "graft_core.wan_clip_vision"
 CLIP_SIZE = 224  # the reference resizes the pictures to 224 x 224 (bicubic) for CLIP ViT-H/14 (the tower's image size)
 CLIP_MEAN = (0.48145466, 0.4578275, 0.40821073)
 CLIP_STD = (0.26862954, 0.26130258, 0.27577711)
-GUIDES_TY = f"Opaque<{GUIDES_KIND}>"
+GUIDES_TY = f"Opaque<{FRAME_GUIDES}>"
 _BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1}
 
 
@@ -101,9 +101,9 @@ def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype:
     nbytes = _nbytes(path, info, weight_dtype)
     extra = {"budget_gb": float(budget_gb)} if budget_gb and budget_gb > 0 else {}
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=arch,
-                     nbytes=nbytes, variant=variant, expert=role, sampling=sampling_block(variant), compute_dtype="bf16",
-                     weight_dtype=weight_dtype, storage=info.storage, memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim,
-                     model_type=cfg.model_type, **extra)
+                     nbytes=nbytes, variant=variant, sampling=sampling_block(variant), compute_dtype="bf16", weight_dtype=weight_dtype,
+                     storage=info.storage, memory_mode=memory_mode,
+                     options={"expert": role, "dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": cfg.model_type, **extra})
     desc = g.with_residency(desc, residency)
     v = C.VARIANTS[variant]
     ctx.log.info("transformer %s: %s%s (%s), %d blocks, width %d, %d input channels, file storage %s%s, about %.2f GB; defaults: "
@@ -142,11 +142,11 @@ def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype:
     cache="memory",
 )
 def load_wan_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, storage: str, device: str, residency: str = "auto") -> dict:
-    from graft_core.text.encoders import load_handle
+    from graft_core.text.loader import load_text_encoder
 
     if family not in ARCHS:
         raise g.UserError(f"family must be one of {list(ARCHS)}, got {family!r}")
-    return {"clip": load_handle(ctx, file, arch=family, slot="t5", storage=storage, device=device, residency=residency, expect=("umt5",))}
+    return {"clip": load_text_encoder(ctx, file, arch=family, slot="t5", weight_dtype=storage, device=device, residency=residency, expect=("umt5",))}
 
 
 @g.node(

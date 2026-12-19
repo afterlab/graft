@@ -44,10 +44,12 @@ def resample(x: torch.Tensor, rate: int, new_rate: int) -> torch.Tensor:
 
 
 def to_mono(x: torch.Tensor) -> torch.Tensor:
+    """`[1, samples]`: the mean of the channels."""
     return check(x).mean(dim=0, keepdim=True)
 
 
 def to_stereo(x: torch.Tensor) -> torch.Tensor:
+    """`[2, samples]`: mono on both sides, or the first two channels."""
     check(x)
     if x.shape[0] == 1:
         return x.repeat(2, 1)
@@ -93,6 +95,7 @@ def trim(x: torch.Tensor, rate: int, start: float, end: float = 0.0) -> torch.Te
 
 
 def pad(x: torch.Tensor, rate: int, before: float, after: float) -> torch.Tensor:
+    """`x` with `before` and `after` seconds of silence around it."""
     return torch.nn.functional.pad(check(x), (n_samples(before, rate), n_samples(after, rate)))
 
 
@@ -143,6 +146,7 @@ def crossfade(a: torch.Tensor, b: torch.Tensor, rate: int, seconds: float, curve
 
 
 def concat(parts: list[torch.Tensor], rate: int, seconds: float = 0.0, curve: str = "equal_power") -> torch.Tensor:
+    """The parts one after another, as many channels as the widest; `seconds`: how long each crossfades into the next."""
     if not parts:
         raise AudioError("nothing to join")
     parts = match_channels([check(p) for p in parts])
@@ -189,6 +193,7 @@ def mix(parts: list[torch.Tensor], rate: int, gains_db: list[float] | None = Non
 
 
 def gain(x: torch.Tensor, db: float) -> torch.Tensor:
+    """`x` louder by `db` decibels (quieter below 0)."""
     return check(x) * db_to_gain(db)
 
 
@@ -258,6 +263,7 @@ def integrated_loudness(x: torch.Tensor, rate: int) -> float:
 
 
 def sample_peak_db(x: torch.Tensor) -> float:
+    """The loudest sample in dB of full scale; minus infinity for silence."""
     peak = float(check(x).abs().max()) if x.numel() else 0.0
     return 20.0 * math.log10(peak) if peak > 0 else -math.inf
 
@@ -292,3 +298,17 @@ def normalize(x: torch.Tensor, rate: int, mode: str = "peak", target: float = -1
     else:
         raise AudioError(f"mode must be peak or lufs, got {mode!r}")
     return x * db_to_gain(db), db
+
+
+def fit_audio(audio: g.AudioValue | None, frames: int, fps: float) -> g.AudioValue | None:
+    """The audio of a clip of `frames` frames: cut or padded with silence to `round(frames * rate / fps)` samples at its own rate."""
+    if audio is None:
+        return None
+    w = audio.waveform if audio.waveform.ndim == 3 else audio.waveform.reshape(1, -1, audio.waveform.shape[-1])
+    want = max(1, round(int(frames) * int(audio.sample_rate) / float(fps)))
+    have = int(w.shape[-1])
+    if have > want:
+        w = w[..., :want]
+    elif have < want:
+        w = torch.cat([w, w.new_zeros(*w.shape[:-1], want - have)], dim=-1)
+    return g.AudioValue(waveform=w.contiguous(), sample_rate=int(audio.sample_rate), labels=audio.labels)

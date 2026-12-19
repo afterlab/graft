@@ -7,7 +7,7 @@ the first step's prompt is the output, and every entry carries the others under 
 the variants' prompts and the base token shape; tensors `KEY.<n>.cross_attn`, `KEY.<n>.pooled`, `KEY.<n>.x.<extra>`, so the
 worker's conditioning bundles carry them).
 
-At sampling an extension for `KEY` (`sampling.extensions.register`) wraps the network call (`model_call`): the step of
+At sampling an extension for `KEY` (`sampling.extensions.register_extension`) wraps the network call (`model_call`): the step of
 the call is the last schedule sigma at or above the call's sigma (multi-evaluation samplers keep their step), the prompt of
 that step picks the variant (a call exactly at a schedule sigma starts that step, so heun's corrector at the end of a step
 already uses the next step's prompt), and the row is replaced by the variant's tokens and pooled output with the row's own extras
@@ -174,4 +174,4 @@ class PromptSchedule:
         return torch.cat(out)  # type: ignore[arg-type]
 
 
-extensions.register(KEY, lambda info, rows: PromptSchedule(info, rows))
+extensions.register_extension(KEY, lambda info, rows: PromptSchedule(info, rows))

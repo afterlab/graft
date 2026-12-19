@@ -639,6 +639,10 @@ class ModelManager:
             self._dirty = True
         self._notify()
 
+    def host_copies(self, module: Any) -> dict[tuple[int, str], Any]:
+        """The CPU tensors the weights of `module` on the accelerator were copied from (`offload.host_copies`)."""
+        return offload.host_copies(module)
+
     def trim(self, target_free: int) -> None:
         """Offload the least recently used unpinned accelerator entries until `target_free` bytes are free
         (the scheduler's estimate before a task; kept-loaded models stay)."""

@@ -22,7 +22,7 @@ LEDGER_DIR = "effects"
 
 def _ledger_folder(ctx: g.Context) -> Path:
     sink = ctx.sink()
-    base = Path(sink["output_dir"]) if sink else ctx.temp_path(".d").parent
+    base = Path(sink.output_dir) if sink else ctx.temp_path(".d").parent
     return base / LEDGER_DIR
 
 

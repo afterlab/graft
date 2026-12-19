@@ -17,7 +17,7 @@ KEY = "lora_inputs"
 _READERS: dict[str, Reader] = {}
 
 
-def register(arch_root: str, reader: Reader) -> None:
+def register_lora_inputs(arch_root: str, reader: Reader) -> None:
     """`reader(metadata, keys)` for LoRA files loaded onto models of `arch_root` (`ltx2`, ...)."""
     _READERS[str(arch_root)] = reader
 
@@ -33,4 +33,5 @@ def with_inputs(descriptor: dict[str, Any], entry: dict[str, Any]) -> dict[str, 
 
 
 def side_inputs(descriptor: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """What the LoRA files on a model ask for beside their weights, one entry per file (`name`, `strength` and what the reader gave)."""
     return list(descriptor.get(KEY) or [])

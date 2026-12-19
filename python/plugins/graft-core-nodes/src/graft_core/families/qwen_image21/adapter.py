@@ -20,7 +20,7 @@ import torch
 from graft_core import patches
 from graft_core.conditioning import references
 from graft_core.families.qwen_image21.network import SLOT_TOKENS, KVCache
-from graft_core.sampling.models import _expand, compute_dtype
+from graft_core.sampling.models import expand_batch, compute_dtype
 
 SLOTS = "qwen_image21.slots"  # [L] bool: the condition-image slots of the entry's text-encoder states
 
@@ -69,7 +69,7 @@ class QwenImage21Adapter:
             return torch.cat(parts)
         _, c, h, w = x_in.shape
         dev, dt = self.device, self.dtype
-        context = torch.cat([_expand(e.cross_attn, b) for e in entries]).to(dev, dt)
+        context = torch.cat([expand_batch(e.cross_attn, b) for e in entries]).to(dev, dt)
         target = x_in.to(dev, dt).reshape(nb, c, h * w).transpose(1, 2)
         refs = references.latents(entries, b)
         shapes = [tuple(r.shape[-2:]) for r in refs]

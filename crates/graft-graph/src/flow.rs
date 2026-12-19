@@ -256,6 +256,7 @@ pub fn out_port(o: &SubgraphOutput, ty: TypeExpr) -> OutPortSpec {
         name: o.name.clone(),
         ty,
         label: o.label.clone(),
+        description: None,
         caps_from: None,
         aliases: Vec::new(),
     }

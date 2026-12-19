@@ -3,7 +3,7 @@
 Every preprocessor takes `image` and `resolution` (the short side the annotator runs at; 0 = the input size),
 returns `map` (an RGB image of the input's size and batch) and may run on the CPU or the GPU (`device`).
 Annotator weights are `ModelFile<annotator>` inputs: safetensors, or torch (pickle) files read weights-only
-(graft_core.loading.pickled), and the built network is a model-manager entry keyed by the file, so it is kept, moved and offloaded like every other model.
+(graft_core.loading.state_files), and the built network is a model-manager entry keyed by the file, so it is kept, moved and offloaded like every other model.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ from graft import In
 
 from graft_control.loaders.controlnet import file_hash
 from graft_core.image.tensors import rgb_of
-from graft_core.loading.pickled import load_pickled, unreadable
 
 DEVICES = ["auto", "gpu", "cpu"]
 MAX_RESOLUTION = 16384
@@ -115,26 +114,6 @@ def torch_device(ctx: g.Context, choice: str) -> torch.device:
     if not have:
         raise g.UserError("device is gpu but this worker has no GPU; use auto or cpu")
     return torch.device(ctx.device)
-
-
-def read_weights(path: Path) -> dict[str, torch.Tensor]:
-    """A state dict of tensors from a safetensors or torch (pickle) file."""
-    if path.suffix.lower() == ".safetensors":
-        from safetensors.torch import load_file
-
-        try:
-            raw: Any = load_file(str(path))
-        except Exception as exc:  # noqa: BLE001 - safetensors raises its own error types
-            raise unreadable(path.name, exc) from exc
-    else:
-        raw = load_pickled(path)
-    for key in ("state_dict", "model", "params"):
-        if isinstance(raw, dict) and isinstance(raw.get(key), dict):
-            raw = raw[key]
-            break
-    if not isinstance(raw, dict) or not raw or not all(isinstance(v, torch.Tensor) for v in raw.values()):
-        raise g.ModelLoadError(f"{path.name} does not hold a plain state dict of tensors")
-    return {(k[7:] if k.startswith("module.") else k): v for k, v in raw.items()}
 
 
 def annotator_path(ctx: g.Context, ref: g.ModelFileRef) -> Path:

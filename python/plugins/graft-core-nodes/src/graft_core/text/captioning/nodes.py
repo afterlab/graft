@@ -222,7 +222,7 @@ def save_text(ctx: g.Context, *, texts: Any = None, text: str = "", files: Any =
             raise g.UserError(f"{len(items)} texts for {len(images)} images: give one text per image, or one text for all")
         paths = sidecar_paths(images)
         if (sink := ctx.sink()) and str(folder or "").strip():
-            paths = [Path(sink["output_dir"]) / p.name for p in paths]
+            paths = [Path(sink.output_dir) / p.name for p in paths]
         ours = Written(ctx, folder)
         if mode == "overwrite":
             ours.check(paths)
@@ -236,8 +236,8 @@ def save_text(ctx: g.Context, *, texts: Any = None, text: str = "", files: Any =
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("Save text is an output node; the host gave it no output folder")
-    sub, stem = safe_prefix(filename_prefix, sink.get("filename_prefix") or "graft_text")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename_prefix, sink.filename_prefix or "graft_text")
+    folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
     for i, item in enumerate(items):
         ctx.check_cancelled()
         path = next_numbered(folder, f"{stem}_", "", "txt")

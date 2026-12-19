@@ -10,6 +10,10 @@ import copy
 import json
 from functools import cache
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from transformers import CLIPTokenizer
 
 CONFIG_ROOT = Path(__file__).resolve().parent
 
@@ -37,7 +41,7 @@ def load_config(*parts: str, name: str = "config.json") -> dict:
 
 
 @cache
-def clip_tokenizer():
+def clip_tokenizer() -> CLIPTokenizer:
     """The CLIP BPE tokenizer (vocabulary shared by CLIP-L and CLIP-G); special tokens are added by callers."""
     from transformers import CLIPTokenizer
 

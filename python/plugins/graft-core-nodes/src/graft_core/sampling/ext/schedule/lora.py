@@ -70,7 +70,7 @@ class LoraSchedule:
             out.append(p if s == p.strength else Patch((p.signature[0], s, *p.signature[2:]), p.planned, s, p.side, p.bake))
         root = entry.module
         sync(root, engine.components(root, info.model.arch), out, str(info.model.descriptor.get("name") or info.model.key),
-             hooks=getattr(entry, "hooks", None))
+             hooks=getattr(entry, "hooks", None), host_copies=info.ctx.models.host_copies)
         self.current = m
 
     def _ours(self) -> bool:

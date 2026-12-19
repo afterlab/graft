@@ -123,8 +123,8 @@ class Checkpoints(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "bad.pth"
             torch.save({"a": 1}, path)
-            with self.assertRaisesRegex(g.UserError, "not a plain weights file"):
-                rload.read_state(path)
+            with self.assertRaisesRegex(g.ModelLoadError, "does not hold a plain state dict of tensors"):
+                rload.build(path)
 
     def test_a_checkpoint_may_call_nothing_but_the_allow_list(self):
         class Evil:

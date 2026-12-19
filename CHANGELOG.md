@@ -20,12 +20,22 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A plugin can rename a node, an input, an output or a choice without breaking a workflow: `was=` and `choices_were=` in the SDK name
   what it was called before. Saved workflows, recipe fields, reroutes, edits, paste, `--set` and agents all take the old names, and
   `graft check` refuses a former name that is still in use or belongs to two.
+- **A stable part of the core pack for plugins:** `graft_core.toolkit` has what a plugin may build on (model files, text encoders, LoRA,
+  sampling, tiled VAE runs, saving and more). A plugin that uses only `graft` and the toolkit keeps working in every 0.1.x release. See
+  [the SDK contract](docs/contracts/python-sdk.md).
+- SDK: a pattern for a text input, a description for an output, "at least one of these inputs", model handles of a plugin's own kind,
+  Graft's outputs folder for any node, a latent's small preview picture, the free RAM, and a shared base class of all errors.
+- `graft check` refuses a plugin's architecture, model kind, loader or opaque type without the plugin's own name in front, because it could
+  clash with another plugin's (names that saved workflows hold can be listed and stay), and warns about a model input that the node does
+  not list. Graft loads such plugins as before.
 - A whole number is a seed wherever one is asked for, up to 9223372036854775807.
 
 ### Fixed
 
 - A workflow saved by a newer Graft keeps the fields this one does not know when it is opened and saved here, and a file of a newer
   format says so instead of naming a field.
+- A recipe field with a control this Graft does not know opens with the default control instead of stopping the whole document, and what a
+  newer Graft wrote into an input or a model's source stays in the file.
 - A plugin made with a newer SDK loses only the nodes or controls this Graft cannot read, with the reason, not the whole plugin.
 - Upgrading a node whose input was renamed keeps the recipe fields, reroutes and row heights of that input.
 - **Load text encoder** in a Krea 2, Z-Image or Qwen-Image workflow saved without a family gets the family its wires need; the default

@@ -13,7 +13,7 @@ from typing import Any
 import graft as g
 
 from graft_core.components.vae.registry import register_vae
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 from graft_music.minimax_music3 import protocol as p
 from graft_music.minimax_music3 import vocoder
 
@@ -52,4 +52,4 @@ register_vae(vocoder.VAE_ID, detect=vocoder.detect, load=vocoder.LOADER, encode=
 SPEC = FamilySpec(arch=ARCH, title="MiniMax Music 3", latent=LAYOUT,
                   sampling=lambda arch: SamplingDefaults(kind="flow", prediction="flow", steps=p.FLOW_STEPS, cfg_mode="none"),
                   adapter=_adapter, rules=RULES, vae=vocoder.VAE_ID)
-register(SPEC)
+register_family(SPEC)

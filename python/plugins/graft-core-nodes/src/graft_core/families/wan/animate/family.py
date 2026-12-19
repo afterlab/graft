@@ -14,7 +14,7 @@ import graft as g
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH = "wan21.animate"
 TITLE = "Wan 2.2 Animate 14B"
@@ -108,7 +108,7 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
         index.mark_absent([f"blocks.{n}.modulation" for n in range(cfg.base.num_layers)] + ["head.modulation"], MODULATION)
         return index
 
-    return {"model": t._cached(t._model_key(ARCH, base), build)}
+    return {"model": t.cached_index(ARCH, base, build)}
 
 
 def _call_bytes(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
@@ -132,7 +132,7 @@ SPEC = FamilySpec(
     patch_points=PATCH_POINTS,
     activation=_call_bytes,
 )
-register(SPEC)
+register_family(SPEC)
 
 
 # Animate-2 LoRA: none are published; the network's names (blocks.N.block.*) are not in the Wan vocabulary, so the spec
@@ -152,4 +152,4 @@ SPEC2 = FamilySpec(
     patch_points=(PATCH_POINTS[0], PATCH_POINTS[2]),  # pre / post blocks (the blocks run with the reference keys)
     activation=_activation,
 )
-register(SPEC2)
+register_family(SPEC2)

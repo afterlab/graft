@@ -8,7 +8,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.video.nodes import fit_audio
+from graft_core.audio.ops import fit_audio
 from graft_mmaudio import pipeline as pl
 
 PRECISIONS = ["auto", "bf16", "fp16", "fp32"]

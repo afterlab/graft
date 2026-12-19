@@ -526,7 +526,7 @@
           "type": "string"
         },
         "platforms": {
-          "description": "Empty = all platforms.",
+          "description": "Host only, as `priority`. Empty = all platforms.",
           "type": "array",
           "default": [],
           "items": {
@@ -534,6 +534,7 @@
           }
         },
         "priority": {
+          "description": "Host only: for Graft's own nodes, the SDK has no way to set it. The highest one that can run is used.",
           "type": "integer",
           "format": "int32",
           "default": 0
@@ -1025,7 +1026,7 @@
           "default": null
         },
         "pure": {
-          "description": "Rust only: may be constant-folded.",
+          "description": "Host only (nodes compiled into Graft): may be constant-folded. A Python node writes `false`.",
           "type": "boolean",
           "default": false
         },
@@ -1181,6 +1182,10 @@
           "type": "string",
           "default": ""
         },
+        "handle": {
+          "description": "The value is a model handle (as of `Model<A>`), not an object of a registered class: a node that takes one on\nthe GPU names the input in `resources.models`.",
+          "type": "boolean"
+        },
         "kind": {
           "type": "string"
         },
@@ -1205,6 +1210,12 @@
         },
         "caps_from": {
           "description": "This output carries the registry capabilities of the model file on that input\n(a decoder-only VAE file yields a `Vae` without `encoder`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
           "type": [
             "string",
             "null"
@@ -2143,7 +2154,7 @@
           ]
         },
         {
-          "description": "On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
+          "description": "Host only (the Variable node). On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
           "type": "object",
           "properties": {
             "variable": {
@@ -2156,7 +2167,7 @@
           ]
         },
         {
-          "description": "On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
+          "description": "Host only (the HTTP request node). On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
           "type": "object",
           "properties": {
             "fields": {

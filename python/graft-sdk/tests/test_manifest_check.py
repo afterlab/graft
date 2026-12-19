@@ -69,6 +69,70 @@ class Known(unittest.TestCase):
         report = manifest_check._check_archs(plugin("unknown_thing"))
         self.assertEqual((report.problems, len(report.warnings)), ([], 1))
 
+    def prefixes(self, unprefixed=(), **manifest) -> list[str]:
+        base = {"name": "someone.thing", "archs": [], "model_rules": [], "models": [], "opaque_types": [], "nodes": []}
+        base["nodes"] = [{"id": "N", "implementations": [{"entry": "some_thing.nodes:n"}], "inputs": [], "outputs": []}]
+        return manifest_check._check_prefixes({**base, **manifest}, Path(self.tmp.name) / "plugin", manifest_check._installed_manifests(), list(unprefixed))
+
+    def test_names_of_a_plugin_start_with_its_name_or_its_package(self):
+        self.install("core", "graft.core", archs=["sdxl"], subtypes=["clip_l"])
+        good = self.prefixes(archs=[{"id": "some_thing"}, {"id": "some_thing.big"}, {"id": "sdxl.some_thing"}],
+                             opaque_types=[{"kind": "someone.thing.value"}], model_rules=[{"kind": "some_thing.weights"}, {"kind": "text_encoder"}, {"kind": "embedding"}])
+        self.assertEqual(good, [])
+        bad = self.prefixes(archs=[{"id": "mymodel"}], opaque_types=[{"kind": "other.value"}], model_rules=[{"kind": "weights"}])
+        self.assertEqual([line.split(" has no prefix")[0] for line in bad], ["architecture 'mymodel'", "model kind 'weights'", "opaque kind 'other.value'"])
+
+    def test_names_that_saved_workflows_hold_may_stay(self):
+        archs = [{"id": "mymodel"}, {"id": "mymodel.big"}, {"id": "newmodel"}]
+        self.assertEqual([line.split(" has no prefix")[0] for line in self.prefixes(unprefixed=["mymodel"], archs=archs)], ["architecture 'newmodel'"])
+
+    def test_without_core_no_model_kind_is_called_unknown(self):
+        self.assertEqual(self.prefixes(model_rules=[{"kind": "weights"}]), [])
+
+    def test_a_loader_without_the_prefix_is_found(self):
+        from graft import loaders
+
+        def fn(descriptor):
+            return None
+
+        fn.__module__ = "some_thing.loading"
+        self.addCleanup(loaders._LOADERS.pop, "other.load", None)
+        loaders.model_loader("other.load")(fn)
+        self.assertEqual(len(self.prefixes()), 1)
+
+    def test_the_name_graft_is_for_the_packs_beside_this_sdk(self):
+        self.assertIn("start with 'graft.'", self.prefixes(name="graft.mine")[0])
+        manifest = {"name": "graft.mine", "archs": [{"id": "mymodel"}]}
+        pack = Path(manifest_check.graft.__file__).resolve().parents[3] / "plugins" / "graft-mine"
+        self.assertEqual(manifest_check._check_prefixes(manifest, pack, [], []), [])
+
+
+class Nodes(unittest.TestCase):
+    def node(self, **keys) -> dict:
+        return {"id": "N", "type_params": [], "inputs": [], "outputs": [], **keys}
+
+    def test_require_any_names_inputs(self):
+        node = self.node(inputs=[{"name": "a", "ty": "Int"}], require_any=[["a", "b"]])
+        self.assertEqual(manifest_check._check_node(node), ["N: require_any names 'b', which is not an input"])
+
+    def test_a_regex_must_compile(self):
+        node = self.node(inputs=[{"name": "a", "ty": "String", "constraints": {"regex": "("}}, {"name": "b", "ty": "String", "constraints": {"regex": "x+"}}])
+        self.assertEqual([line.split(" is not")[0] for line in manifest_check._check_node(node)], ["N.a: regex '('"])
+
+    def test_a_model_in_an_opaque_handle_counts_as_a_model(self):
+        node = self.node(inputs=[{"name": "llm", "ty": "Opaque<graft.core.llm>"}], resources={"device": "gpu"})
+        self.assertEqual(len(manifest_check._unlisted_models(node, {"graft.core.llm"})), 1)
+        self.assertEqual(manifest_check._unlisted_models(node, set()), [])
+        node["resources"]["models"] = ["llm"]
+        self.assertEqual(manifest_check._unlisted_models(node, {"graft.core.llm"}), [])
+
+    def test_a_handle_kind_needs_no_class(self):
+        def report(**entry):
+            return manifest_check._check_opaque({"name": "a.b", "nodes": [], "opaque_types": [{"kind": "a.b.net", "title": "Net", **entry}]})
+
+        self.assertEqual(len(report().warnings), 1)
+        self.assertEqual(report(handle=True), manifest_check.Report([], []))
+
 
 if __name__ == "__main__":
     unittest.main()

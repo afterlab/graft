@@ -153,7 +153,8 @@ def load_network(path: str | Path, *, device: str | torch.device = "cpu", comput
                  storage: torch.dtype | None = None):
     """Build the DiT on meta from the file's shapes and assign its weights keeping their storage format (int8 / ConvRot,
     nvfp4, scaled fp8, ... as QuantLinear, GGUF blocks quantised, fp8 cast per call). Returns `(model, info, report)`."""
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.families.zimage.network import ZImageDiT
     from graft_core.loading.meta import empty_module
 

@@ -166,6 +166,7 @@ pub(crate) fn move_inputs(
 ) -> Vec<PortName> {
     let mut lost = Vec::new();
     if let Some(node) = doc.node_mut(scope, id) {
+        crate::unknown::move_inputs(node, moved);
         let (kept, moving): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut node.inputs)
             .into_iter()
             .partition(|(k, _)| moved(k).as_ref() == Some(k));

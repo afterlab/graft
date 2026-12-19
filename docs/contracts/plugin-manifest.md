@@ -31,7 +31,7 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 | `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working |
 | `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins with the same `group` share one environment when their dependencies resolve together, else the conflicting plugin gets its own (reported in the UI); one worker per environment |
 | `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}}` |
-| `opaque_types` | `{kind, title, description}` |
+| `opaque_types` | `{kind, title, description, handle?}`. `handle: true`: the value is a `ModelHandle`, which needs no class; a GPU node that takes one lists that input under `resources.models` like any model |
 | `nodes` | `NodeSpec`s (§3) |
 | `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost). The graph's `meta` places the node like a manifest node: `category` (a path), `category_labels`, and its `tags` are the search keywords; the node appears in Add Node and the palette |
 | `category_labels` | optional `{category path or segment: display label}` (`"image/io": "Image I/O"`, `"io": "I/O"`) for categories the app's title-casing and terms table would not label right; categories stay lowercase ids. The SDK reads it from `[tool.graft].category_labels` and also copies the entries that apply to each node into its `category_labels` |
@@ -51,11 +51,11 @@ was wrong).
 | `id`, `version` | `Sampler`, `"1.0"`; full id `<plugin>@<major>.<minor>/<id>` |
 | `title`, `category`, `description` | palette, inspector, MCP |
 | `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`) |
-| `outputs[]` | `{name, ty, label, caps_from?}` (`caps_from`: carry the registry capabilities of that model-file input) |
+| `outputs[]` | `{name, ty, label, description?, caps_from?}` (`caps_from`: carry the registry capabilities of that model-file input) |
 | `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port} \| {from_input_or_model_file: {input, file}}}` |
 | `require_any[]` | groups of inputs that are individually optional but of which at least one must be set (constant or link): `[["bank", "bank_file"]]`; an unmet group is one `input.required` naming the ports |
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
-| `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
+| `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`, `priority` and `platforms` for Graft's own nodes only; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
 | `resources` | `{device: gpu\|cpu\|any, models: [ports carrying models], vram_hint_mb, chain}`; `chain` marks GPU chain members to co-locate |
 | `cache` | `memory` (default) \| `disk` \| `none` \| `passthrough` (never cached and runs whenever it is reached, but its outputs are its inputs passed on, so the nodes downstream keep their cache keys: Free VRAM, Unload Model) |
 | `category_labels` | optional `{category path or segment: display label}` for this node's category (the app uses the whole path first, then the last segment, then title-casing) |
@@ -159,6 +159,10 @@ exists and otherwise opened with the system default app.
   the node is left out) and lists it (`NodeRegistry::subgraph_nodes`). `SpecSource::subgraph_node` resolves
   a reference like `resolve` (same major, highest minor at or above the requested one); the compiler
   inlines the document ([graph-format.md §3](graph-format.md)).
+
+- **Names.** Architectures, model kinds, model loaders and opaque kinds without a prefix belong to Graft's own packs, as plugin names that
+  start with `graft.` do. Another plugin's start with its name or its package name; a child of a known architecture may carry it in the
+  next part (`sdxl.acme`). `graft check` refuses other names except those in `[tool.graft].unprefixed`; the app loads them all the same.
 
 ## 7. Example (as generated)
 

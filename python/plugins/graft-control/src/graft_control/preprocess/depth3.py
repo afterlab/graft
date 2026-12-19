@@ -16,6 +16,7 @@ import numpy as np
 import torch
 from graft import In, Out
 
+from graft_core.loading.state_files import read_state_dict
 from graft_control.preprocess import common as c
 from graft_control.preprocess import da3
 
@@ -34,7 +35,7 @@ g.model_rule("annotator", subtype="depth_anything_3", prefixes=["model."], descr
 def build(path: Path) -> torch.nn.Module:
     if path.suffix.lower() != ".safetensors":
         raise g.UserError(f"{path.name}: the Depth Anything 3 annotator must be a model.safetensors file")
-    raw = c.read_weights(path)
+    raw = read_state_dict(path)
     names = da3.strip_prefix(raw)
     try:
         cfg = da3.infer_config({k: tuple(raw[v].shape) for k, v in names.items()})

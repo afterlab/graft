@@ -84,15 +84,14 @@ def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.
     dt = _dtype(dtype)
     lm_path, dit_path, vae_path = ctx.resolve_model(text_encoder), ctx.resolve_model(dit), ctx.resolve_model(vae)
     cfg = loader.lm_config(lm_path)
-    ldesc = d.component(loader.LM_LOADER, "language models", ref=text_encoder, path=lm_path, identity=d.file_identity(text_encoder, lm_path),
-                        dtype=dt, arch=family.ARCH, nbytes=lm_path.stat().st_size,
-                        config={"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden,
-                                "codebooks": cfg.codebooks})
+    ldesc = d.component(loader.LM_LOADER, "language models", ref=text_encoder, path=lm_path,
+                        identity=d.file_identity(text_encoder, lm_path), dtype=dt, arch=family.ARCH, nbytes=lm_path.stat().st_size,
+                        options={"config": {"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden, "codebooks": cfg.codebooks}})
     ldesc = _register(ctx, ldesc, loader.LM_LOADER, residency)
     dcfg = loader.dit_config(dit_path)
     ddesc = d.component(loader.DIT_LOADER, "DiT", ref=dit, path=dit_path, identity=d.file_identity(dit, dit_path), dtype=dt,
-                        arch=family.ARCH, nbytes=dit_path.stat().st_size, config={"layers": dcfg.layers, "cond_layers": dcfg.cond_layers,
-                                                                                  "cond_hidden": dcfg.cond_hidden})
+                        arch=family.ARCH, nbytes=dit_path.stat().st_size,
+                        options={"config": {"layers": dcfg.layers, "cond_layers": dcfg.cond_layers, "cond_hidden": dcfg.cond_hidden}})
     ddesc = _register(ctx, ddesc, loader.DIT_LOADER, residency)
     if dcfg.cond_layers != cfg.codebooks or dcfg.cond_hidden != cfg.hidden:
         raise g.UserError(f"the DiT conditions on {dcfg.cond_layers} x {dcfg.cond_hidden} hidden states, the text encoder makes "
@@ -103,7 +102,7 @@ def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.
         raise g.UserError(f"{vae.name or vae_path.name} is not a MiniMax Music 3 Flow-VAE decoder")
     found = {k: v for k, v in found.items() if k not in ("arch", "label")}
     vdesc = d.component(voc.LOADER, "VAE", ref=vae, path=vae_path, identity=d.file_identity(vae, vae_path), dtype="fp32", arch=family.ARCH,
-                        nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=voc.VAE_ID, **found)
+                        nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=voc.VAE_ID, options=found)
     vdesc = _register(ctx, vdesc, voc.LOADER, residency)
     ctx.log.info("MiniMax Music 3: LM %d layers (hidden %d, %d codebooks), DiT %d layers, %s", cfg.layers, cfg.hidden, cfg.codebooks,
                  dcfg.layers, dt)

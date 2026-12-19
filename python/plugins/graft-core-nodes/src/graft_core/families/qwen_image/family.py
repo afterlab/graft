@@ -10,7 +10,7 @@ from typing import Any
 import graft as g
 
 from graft_core.families.qwen_image import config as C
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "qwen_image"
 TITLE = "Qwen-Image"
@@ -88,7 +88,7 @@ SPEC = FamilySpec(
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("qwen", "decoder_llm", "qwen25vl_7b", {"recipe": "qwen_image"}),),
+    text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen25vl_7b", options={"recipe": "qwen_image"}),),
     vae="wan21",
     lora=_lora,
     lora_component="transformer",
@@ -96,4 +96,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)

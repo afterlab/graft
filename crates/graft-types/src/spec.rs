@@ -235,6 +235,10 @@ pub struct OpaqueTypeSpec {
     pub title: String,
     #[serde(default)]
     pub description: String,
+    /// The value is a model handle (as of `Model<A>`), not an object of a registered class: a node that takes one on
+    /// the GPU names the input in `resources.models`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handle: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -278,7 +282,7 @@ pub struct NodeSpec {
     pub resources: ResourceSpec,
     #[serde(default)]
     pub cache: CachePolicy,
-    /// Rust only: may be constant-folded.
+    /// Host only (nodes compiled into Graft): may be constant-folded. A Python node writes `false`.
     #[serde(default)]
     pub pure: bool,
     #[serde(default)]
@@ -413,6 +417,8 @@ pub struct OutPortSpec {
     pub ty: TypeExpr,
     #[serde(default)]
     pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// This output carries the registry capabilities of the model file on that input
     /// (a decoder-only VAE file yields a `Vae` without `encoder`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -629,10 +635,10 @@ pub enum WidgetHint {
     /// the folder dialog. Empty: the run's outputs folder; a relative folder is inside that. The engine makes
     /// the folder and hands it to the node as `output_dir`.
     Folder {},
-    /// On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or
+    /// Host only (the Variable node). On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or
     /// picked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.
     Variable {},
-    /// On a `String` port holding JSON rows `[{"name": "title", "value": "Sunset", "kind": "text"}]` (HTTP request's
+    /// Host only (the HTTP request node). On a `String` port holding JSON rows `[{"name": "title", "value": "Sunset", "kind": "text"}]` (HTTP request's
     /// fields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored
     /// text staying that JSON.
     Fields {},
@@ -806,9 +812,10 @@ pub struct ImplSpec {
     pub worker: WorkerKind,
     /// `graft_core.sampling.nodes:sampler` | Rust fn id | native op name.
     pub entry: String,
+    /// Host only: for Graft's own nodes, the SDK has no way to set it. The highest one that can run is used.
     #[serde(default)]
     pub priority: i32,
-    /// Empty = all platforms.
+    /// Host only, as `priority`. Empty = all platforms.
     #[serde(default)]
     pub platforms: Vec<Platform>,
 }

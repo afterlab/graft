@@ -113,7 +113,7 @@ def register_control() -> bool:
         from graft_core.sampling import extensions
     except ImportError:
         return False
-    extensions.register(KEY, control_factory)
+    extensions.register_extension(KEY, control_factory)
     REGISTERED = True
     return True
 

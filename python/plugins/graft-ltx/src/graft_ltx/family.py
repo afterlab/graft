@@ -14,7 +14,7 @@ from typing import Any
 
 import graft as g
 
-from graft_core.family.registry import FamilySpec, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, SamplingDefaults, TextSlot, register_family
 
 from graft_ltx.vae.layout import ARCH, AUDIO, AUDIO_RATE, AV, FRAMES_RULE, SAMPLE_RATE, VIDEO
 from graft_ltx.vae.model import VAE_ID
@@ -85,12 +85,12 @@ SPEC = FamilySpec(
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("text", "gemma", "gemma4u_12b", {"recipe": "ltx2.gemma"}),),
+    text=(TextSlot(name="text", runtime="gemma", subtype="gemma4u_12b", options={"recipe": "ltx2.gemma"}),),
     vae=VAE_ID,
     lora=_lora,
     lora_component="transformer",
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)
 __all__ = ["AUDIO", "SPEC", "VIDEO"]

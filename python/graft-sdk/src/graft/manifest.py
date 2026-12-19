@@ -6,6 +6,7 @@ Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}],
     modules may be globs: `*` one module name part, `**` any number of parts (`"graft_core.**.nodes"` imports every
     `nodes` module under graft_core, so a new folder needs no pyproject edit),
+    unprefixed [names without the plugin's prefix that it had before 0.1.0 and keeps, for `graft check`],
     category_labels {category path or segment = display label} (e.g. "image/io" = "Image I/O", "io" = "I/O"),
     model_rules [{kind, arch, subtype, capabilities, prefixes, tensors [{name, shape}], description}] (header rules
     the model registry applies to files no built-in rule supports; -1 in a shape is any size; folder = true

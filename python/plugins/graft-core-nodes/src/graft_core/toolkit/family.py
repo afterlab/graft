@@ -1,0 +1,10 @@
+"""Registering a model family and its VAE, so the shared nodes (latents, sampling, LoRA, VAE) serve it."""
+
+from __future__ import annotations
+
+from graft_core.components.vae.registry import VaeEntry, register_vae, vae_for
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.loading.vae import encode as vae_encode
+
+__all__ = ["FamilySpec", "LatentLayout", "SamplingDefaults", "TextSlot", "VaeEntry", "register_family", "register_vae", "vae_encode",
+           "vae_for"]

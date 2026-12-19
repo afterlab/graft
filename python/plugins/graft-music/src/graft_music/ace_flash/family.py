@@ -10,7 +10,7 @@ from typing import Any
 import graft as g
 
 from graft_core.components.vae.registry import register_vae
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 from graft_music.ace_flash import decoder, loader
 
 ARCH = "ace_flash"
@@ -66,5 +66,5 @@ register_vae(loader.VAE_ID, detect=_detect, load=loader.DECODER_LOADER, encode=_
 SPEC = FamilySpec(arch=ARCH, title="ACE Music V1 Flash", latent=LAYOUT,
                   sampling=lambda arch: SamplingDefaults(kind="flow", prediction="flow", cfg_mode="none"),
                   adapter=_adapter, rules=RULES, vae=loader.VAE_ID)
-register(SPEC)
+register_family(SPEC)
 del decoder

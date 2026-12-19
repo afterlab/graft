@@ -14,7 +14,7 @@ import graft as g
 
 from graft_core.families.moss import text  # noqa: F401  (registers the recipe LoadTextEncoder sizes the encoder by)
 from graft_core.families.moss.network import POINTS
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "moss"
 SHIFT = 5.0
@@ -90,7 +90,7 @@ SPEC = FamilySpec(
     rules=RULES,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("qwen", "decoder_llm", "qwen35_9b", {"recipe": "moss"}),),
+    text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen35_9b", options={"recipe": "moss"}),),
     vae="flux2",
     lora=_lora,
     lora_component="transformer",
@@ -98,4 +98,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)

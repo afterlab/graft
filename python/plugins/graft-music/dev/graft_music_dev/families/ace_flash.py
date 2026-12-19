@@ -119,7 +119,7 @@ def _int4_folder(folder: Path, src: Path, state: dict) -> Path:
     import torch
 
     from graft_core_dev.tiny import writers
-    from graft_music.ace_flash.quant import pack_int32
+    from graft_core.components.quant.compressed import pack_int32
 
     out = {}
     for k, v in state.items():

@@ -67,7 +67,8 @@ def main() -> int:
             problems.append(f"{name}: {err:.2e}")
 
     from graft_music_dev.families import ace_flash as H
-    from graft_music.ace_flash import contract as C, lm as L, loader, quant, timeline as TL
+    from graft_core.components.quant import QuantSpec, compressed
+    from graft_music.ace_flash import contract as C, lm as L, loader, timeline as TL
 
     work = Path(tempfile.mkdtemp(prefix="ace-flash-oracle-"))
     files = H.write(work, 0, args.repo)
@@ -120,31 +121,27 @@ def main() -> int:
     for bits in (4, 8):
         vals = torch.randint(-(1 << (bits - 1)), 1 << (bits - 1), (48, 96), dtype=torch.int8)
         packed = helpers["pack_to_int32"](vals, bits)
-        cmp(f"int{bits} unpack (ct pack)", quant.unpack_int32(packed, bits, 96, 1), vals, 0)
-        cmp(f"int{bits} pack (ct unpack)", helpers["unpack_from_int32"](quant.pack_int32(vals, bits), bits, vals.shape), vals, 0)
+        cmp(f"int{bits} unpack (ct pack)", compressed.unpack_int32(packed, bits, 96, 1), vals, 0)
+        cmp(f"int{bits} pack (ct unpack)", helpers["unpack_from_int32"](compressed.pack_int32(vals, bits), bits, vals.shape), vals, 0)
         zp = torch.randint(-(1 << (bits - 1)), 1 << (bits - 1), (48, 3), dtype=torch.int8)
         zpp = helpers["pack_to_int32"](zp, bits, packed_dim=0)
-        cmp(f"int{bits} zero points (packed rows)", quant.unpack_int32(zpp, bits, 48, 0), zp, 0)
+        cmp(f"int{bits} zero points (packed rows)", compressed.unpack_int32(zpp, bits, 48, 0), zp, 0)
         scale = torch.rand(48, 3) * 0.1
-        spec = quant.QuantSpec("ct_pack_int", group_size=32, bits=bits)
+        spec = QuantSpec("ct_pack_int", group_size=32, bits=bits)
         comps = {"weight_packed": packed, "weight_scale": scale.to(torch.bfloat16), "weight_shape": torch.tensor([48, 96])}
         if bits == 4:
             comps["weight_zero_point"] = zpp
-        w = quant.PackedIntWeight(spec, (48, 96), comps)
+        w = compressed.PackedIntWeight(spec, (48, 96), comps)
         w.configure({"num_bits": bits, "group_size": 32})
         s = scale.to(torch.bfloat16).float().repeat_interleave(32, 1)
         want = (vals.float() - (zp.float().repeat_interleave(32, 1) if bits == 4 else 0)) * s
         cmp(f"int{bits} dense", w.dense(torch.float32), want, 1e-6)
-    from graft_core.components.quant.formats.mx import Mxfp8Weight, swizzle
-
     for rows in (16, 256):
         q = (torch.randn(rows, 128) * 50).clamp(-448, 448).to(torch.float8_e4m3fn)
         e = torch.randint(110, 135, (rows, 4), dtype=torch.uint8)
         ref_w = q.float().reshape(rows, 4, 32) * (2.0 ** (e.to(torch.int32) - 127).to(torch.bfloat16)).float()[..., None]
-        state = quant.build_layers({"x.weight": q, "x.weight_scale": e}, {"quantization_config": {
-            "quant_method": "compressed-tensors", "config_groups": {"g": {"format": "mxfp8-quantized", "weights": {"num_bits": 8}}}}})
+        state = compressed.compressed_tensors_state({"x.weight": q, "x.weight_scale": e}, {"format": "mxfp8-quantized", "num_bits": 8})
         cmp(f"mxfp8 dense ({rows} rows)", state["x.weight"].dense(torch.float32), ref_w.reshape(rows, 128), 1e-6)
-    del Mxfp8Weight, swizzle
 
     # ---------------------------------------------------------------- DiT
     from acemusic.backend.pytorch import dit as up_dit

@@ -61,9 +61,10 @@ def load_wan_s2v(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, mem
         raise g.Unsupported(f"{name}: {err}") from err
     nbytes = _nbytes(path, info, weight_dtype)
     base = cfg.base
-    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=F.ARCH,
-                     nbytes=nbytes, variant=F.ARCH, sampling=F.sampling_block(), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     storage=info.storage, memory_mode=memory_mode, dim=base.dim, ffn_dim=base.ffn_dim, model_type="s2v")
+    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype,
+                     arch=F.ARCH, nbytes=nbytes, variant=F.ARCH, sampling=F.sampling_block(), compute_dtype="bf16",
+                     weight_dtype=weight_dtype, storage=info.storage, memory_mode=memory_mode,
+                     options={"dim": base.dim, "ffn_dim": base.ffn_dim, "model_type": "s2v"})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s, %d blocks, width %d, audio injected after blocks %s, file storage %s%s, about %.2f GB; defaults: "
                  "shift %g, %d steps, CFG %g, %g fps", name, F.TITLE, base.num_layers, base.dim, list(cfg.inject), info.storage,

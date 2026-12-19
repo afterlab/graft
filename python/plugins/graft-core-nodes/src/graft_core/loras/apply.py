@@ -258,22 +258,14 @@ def _write_bias(module: nn.Module, planned: Planned, p: Placement, strength: flo
         bias.copy_(new)
 
 
-def _file_tensors(root: nn.Module) -> dict[tuple[int, str], torch.Tensor]:
-    """(module id, tensor name) -> the file tensor a device copy came from (the manager's whole-module move record)."""
-    try:
-        from graft_worker.models import offload
-    except ImportError:  # pragma: no cover - the worker is always there in a node process
-        return {}
-    return {(id(h.ref.owner), h.ref.name): h.cpu for h in offload._HOST.get(root, ())}
-
-
 class _Apply:
-    """One sync's context: the work device, the streaming view and the file tensors of device weights."""
+    """One sync's context: the work device, the streaming view and the CPU tensors that device weights were copied from
+    (`ctx.models.host_copies`)."""
 
-    def __init__(self, root: nn.Module, streaming: Streaming | None):
+    def __init__(self, streaming: Streaming | None, files: Mapping[tuple[int, str], torch.Tensor]):
         self.work = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
         self.streaming = streaming
-        self.files = _file_tensors(root)
+        self.files = files
 
     def original(self, state: PatchState, key, module: nn.Module) -> Original:
         """Record (once) where the module's unpatched weight and bias live."""
@@ -524,10 +516,10 @@ def _streams(ctx: _Apply, module: nn.Module) -> bool:
     return any(ctx.streamed(owner, n) for n in names)
 
 
-def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: Patch, *, root: nn.Module | None = None,
-                streaming: Streaming | None = None) -> tuple[int, int]:
+def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: Patch, *, streaming: Streaming | None = None,
+                files: Mapping[tuple[int, str], torch.Tensor] | None = None) -> tuple[int, int]:
     """Apply one patch on top of the state; returns (merged or baked, side-path) placement counts."""
-    ctx = _Apply(root if root is not None else next(iter(components.values())), streaming)
+    ctx = _Apply(streaming, files or {})
     merged, side = 0, 0
     for planned in patch.planned:
         for p in planned.placements:
@@ -547,9 +539,10 @@ def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: P
     return merged, side
 
 
-def sync(root: nn.Module, components: Mapping[str, nn.Module], patches: Sequence[Patch], label: str, hooks: Any = None) -> str:
+def sync(root: nn.Module, components: Mapping[str, nn.Module], patches: Sequence[Patch], label: str, hooks: Any = None, *,
+         host_copies: Callable[[nn.Module], Mapping[tuple[int, str], torch.Tensor]]) -> str:
     """Bring `root` to exactly `patches` (in order); returns what was done, for the log. `hooks`: the model manager
-    entry's group-offload handle (a `BlockStreamer` when the entry streams)."""
+    entry's group-offload handle (a `BlockStreamer` when the entry streams); `host_copies`: `ctx.models.host_copies`."""
     state: PatchState = root.__dict__.get(STATE_ATTR) or PatchState()
     streaming = streaming_of(hooks)
     plan = streaming.key if streaming is not None else None
@@ -563,7 +556,7 @@ def sync(root: nn.Module, components: Mapping[str, nn.Module], patches: Sequence
     root.__dict__[STATE_ATTR] = state  # recorded before applying, so a failure part-way can still be undone
     for patch in patches[len(state.signature):]:
         try:
-            merged, side = apply_patch(state, components, patch, root=root, streaming=streaming)
+            merged, side = apply_patch(state, components, patch, streaming=streaming, files=host_copies(root))
         except BaseException:
             # Some modules may be patched (a bake that ran out of memory half-way): a signature no set matches makes
             # the next sync (the out-of-memory retry, say) restore the base before applying, so no layer gets the

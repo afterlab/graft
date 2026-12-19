@@ -83,7 +83,8 @@ def wan_state(state: dict[str, Any]) -> tuple[dict[str, Any], torch.Tensor]:
 
 
 def load_wan_from(path: str | Path, cfg: WanConfig, dtype: torch.dtype, name: str = "RelayVSR") -> nn.Module:
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_restore.relayvsr.wan import RelayWan
 
     module = empty_module(lambda: RelayWan(cfg))

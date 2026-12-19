@@ -9,7 +9,7 @@ Qwen3-8B (klein 9B). Only 27 of the encoder's 36 layers are built.
 
 from __future__ import annotations
 
-from graft_core.text.recipe import chat
+from graft_core.text.recipe import chat, template
 from graft_core.text.registry import register_recipe
 from graft_core.text.spec import Recipe, TapSpec
 
@@ -27,16 +27,16 @@ def klein_recipe(max_length: int = MAX_LENGTH) -> Recipe:
 RECIPE = register_recipe(klein_recipe())
 
 DEV_RECIPE_ID = "flux2.dev"
+DEV_SYSTEM = ("You are an AI that reasons about image descriptions. You give structured responses focusing on object relationships, "
+              "object\nattribution and actions without speculation.")
 
 
 def dev_recipe(max_length: int = MAX_LENGTH) -> Recipe:
-    """FLUX.2 dev: Mistral-Small-3 (the T3 encoder), the reference system + user turn, taps 10, 20, 30 concatenated (15360
-    wide), right padding to `max_length` with the pads kept."""
-    from dataclasses import replace
-
-    from graft_core.text.encoders.mistral import flux2_recipe
-
-    return replace(flux2_recipe(DEV_RECIPE_ID if max_length == MAX_LENGTH else f"{DEV_RECIPE_ID}.{max_length}"), max_length=max_length)
+    """FLUX.2 dev's reference conditioning: the system and the user turn of the Mistral-Small-3 chat format (no generation prompt),
+    taps 10, 20 and 30 concatenated (15360 wide), right padding to `max_length` with the pads kept."""
+    return Recipe(id=DEV_RECIPE_ID if max_length == MAX_LENGTH else f"{DEV_RECIPE_ID}.{max_length}", version=1,
+                  render=template(f"<s>[SYSTEM_PROMPT]{DEV_SYSTEM}[/SYSTEM_PROMPT][INST]{{}}[/INST]"),
+                  taps=TapSpec(layers=(10, 20, 30), combine="concat"), padding="right", max_length=max_length, post="keep_pads")
 
 
 DEV_RECIPE = dev_recipe()

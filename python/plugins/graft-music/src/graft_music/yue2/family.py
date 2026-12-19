@@ -12,7 +12,7 @@ from typing import Any
 import graft as g
 
 from graft_core.components.vae.registry import register_vae
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 from graft_music.yue2 import vae
 
 ARCH = "yue2"
@@ -45,4 +45,4 @@ register_vae(vae.VAE_ID, detect=vae.detect, load=vae.LOADER, encode=vae.encode, 
 SPEC = FamilySpec(arch=ARCH, title="YuE2", latent=LAYOUT,
                   sampling=lambda arch: SamplingDefaults(kind="flow", prediction="flow", steps=32, cfg_mode="none"),
                   adapter=_adapter, rules=RULES, vae=vae.VAE_ID)
-register(SPEC)
+register_family(SPEC)

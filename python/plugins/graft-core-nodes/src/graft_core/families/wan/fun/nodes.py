@@ -95,9 +95,9 @@ def load_wan_fun(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dt
     nbytes = size if weight_dtype == "auto" or info.base.gguf or info.base.quant else \
         int(size * _BYTES[weight_dtype] / _BYTES.get(info.base.storage, 2))
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=arch,
-                     nbytes=nbytes, expert=role, sampling=sampling_block(info.size), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     storage=info.base.storage, memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim, model_type=cfg.model_type,
-                     fun=info.kind)
+                     nbytes=nbytes, sampling=sampling_block(info.size), compute_dtype="bf16", weight_dtype=weight_dtype,
+                     storage=info.base.storage, memory_mode=memory_mode,
+                     options={"expert": role, "dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": cfg.model_type, "fun": info.kind})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: Wan 2.2 Fun %s %s%s, %d blocks, width %d, %d input channels (control %d), reference %s, camera %s, "
                  "file storage %s%s; defaults: shift %g, %d steps, CFG %g, %g fps", name, "Control" if info.kind == "control" else

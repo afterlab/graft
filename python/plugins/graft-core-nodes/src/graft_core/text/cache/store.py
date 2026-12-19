@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
+from graft import ram_info
 
 RAM_BYTES = 2 << 30
 DISK_BYTES = 5 << 30
@@ -32,12 +33,10 @@ def cache_dir() -> Path:
 
 
 def available_ram() -> int | None:
-    """Available host RAM as the worker reports it (graft_worker.system), None when that is not importable."""
+    """The host RAM that is free now, None when the system does not say."""
     try:
-        from graft_worker.system import ram_info
-
         return int(ram_info().free)
-    except Exception:
+    except OSError:
         return None
 
 

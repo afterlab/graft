@@ -378,7 +378,7 @@ class Extension(Protocol):
     def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor,
                rows: list[g.CondEntry]) -> dict[str, Any]: ...   # batch-aligned, per network call
 
-def register(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None]) -> None
+def register_extension(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None]) -> None
 ```
 
 - `sample(..., region=None)` builds one extension per registered key present in any entry, keeps their

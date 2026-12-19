@@ -7,7 +7,7 @@ from typing import Any
 
 import graft as g
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 g.arch_spec("sd15", "SD 1.5", latent={"channels": 4, "downscale": 8, "max_pixels": 1024 * 1024})
 
@@ -48,10 +48,10 @@ SPEC = FamilySpec(
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("te1", "clip", "clip_l"),),
+    text=(TextSlot(name="te1", runtime="clip", subtype="clip_l"),),
     vae="kl",
     lora=_lora,
     lora_component="unet",
 )
 
-register(SPEC)
+register_family(SPEC)

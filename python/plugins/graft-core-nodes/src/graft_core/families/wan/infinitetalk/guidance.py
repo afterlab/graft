@@ -52,4 +52,4 @@ class TalkGuidance:
         return step.uncond + (step.cond - d) * s + (d - step.uncond) * a
 
 
-extensions.register(CFG_KEY, lambda info, rows: TalkGuidance(info))
+extensions.register_extension(CFG_KEY, lambda info, rows: TalkGuidance(info))

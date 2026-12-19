@@ -106,8 +106,8 @@ def load_yue2(ctx: g.Context, *, model: g.ModelDirRef, vae: g.ModelFileRef, dtyp
     cfg, params = loader.check_folder(folder)
     dt = ("bf16" if torch.cuda.is_available() else "fp32") if dtype == "auto" else dtype
     desc = d.component(loader.LOADER, "YuE2", ref=model, path=folder, identity=d.file_identity(model, folder), dtype=dt, arch=family.ARCH,
-                       nbytes=loader.nbytes(params, dt), tokenizer=str(folder / "qwen.tiktoken"),
-                       config={"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden})
+                       nbytes=loader.nbytes(params, dt),
+                       options={"tokenizer": str(folder / "qwen.tiktoken"), "config": {"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden}})
     desc = g.with_residency(desc, residency)
     ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loader.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=family.ARCH, residency=residency)
@@ -122,8 +122,9 @@ def load_yue2(ctx: g.Context, *, model: g.ModelDirRef, vae: g.ModelFileRef, dtyp
     if found is None:
         raise g.UserError(f"{vae.name or vae_path.name} is not a YuE2 VAE file")
     found = {k: v for k, v in found.items() if k not in ("arch", "label")}
-    vdesc = d.component(yvae.LOADER, "VAE", ref=vae, path=vae_path, identity=d.file_identity(vae, vae_path), dtype="fp32", arch=family.ARCH,
-                        nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=yvae.VAE_ID, **found)
+    vdesc = d.component(yvae.LOADER, "VAE", ref=vae, path=vae_path, identity=d.file_identity(vae, vae_path), dtype="fp32",
+                        arch=family.ARCH, nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=yvae.VAE_ID,
+                        options=found)
     vdesc = g.with_residency(vdesc, residency)
     ctx.models.get(vdesc["key"], load=lambda: g.loaders.lookup(yvae.LOADER)(vdesc), bytes_hint=vdesc["bytes"], label=vdesc["name"],
                    arch=family.ARCH, residency=residency)

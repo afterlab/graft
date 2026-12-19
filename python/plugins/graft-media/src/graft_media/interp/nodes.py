@@ -11,7 +11,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
-from graft_core.loading.pickled import load_pickled, unreadable
+from graft_core.loading.state_files import read_state_dict
 from graft_media.interp import film, rife
 
 ARCH = "frame_interp"
@@ -23,26 +23,9 @@ MAX_PAIR_BATCH = 4
 EPS = 1e-4
 
 
-def read_state(path: Path) -> dict[str, torch.Tensor]:
-    if path.suffix.lower() == ".safetensors":
-        from safetensors.torch import load_file
-
-        try:
-            raw = load_file(str(path))
-        except Exception as exc:  # noqa: BLE001 - safetensors raises its own error types
-            raise unreadable(path.name, exc) from exc
-    else:
-        raw = load_pickled(path)
-    if isinstance(raw, dict) and isinstance(raw.get("state_dict"), dict):
-        raw = raw["state_dict"]
-    if not isinstance(raw, dict) or not raw or not all(isinstance(v, torch.Tensor) for v in raw.values()):
-        raise g.ModelLoadError(f"{path.name} does not hold a plain state dict of tensors")
-    return {(k[7:] if k.startswith("module.") else k): v for k, v in raw.items()}
-
-
 def build_network(path: Path, name: str) -> torch.nn.Module:
     """FILM or RIFE, told apart by the layer names; sizes come from the tensors."""
-    sd = read_state(path)
+    sd = read_state_dict(path)
     try:
         if any(k.startswith("extract.extract_sublevels.") for k in sd):
             return film.FilmNet.from_state_dict({k: v.float() for k, v in sd.items()})

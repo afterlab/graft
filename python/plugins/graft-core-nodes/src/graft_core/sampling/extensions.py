@@ -1,6 +1,6 @@
 """The sampler extension hook (contract control-media.md section 8): other plugins act inside every sampling path.
 
-A plugin registers a factory for an extras key (`register("control", factory)`). For each sampler run, `sample()` calls the
+A plugin registers a factory for an extras key (`register_extension("control", factory)`). For each sampler run, `sample()` calls the
 factory of every registered key that appears in the extras of any positive or negative conditioning entry, with the run's
 `SampleInfo` and all of its entries; a factory may return None (nothing would change). For the extensions it got:
 
@@ -87,7 +87,7 @@ Factory = Callable[[SampleInfo, list[Any]], "Extension | None"]
 _FACTORIES: dict[str, Factory] = {}
 
 
-def register(extras_key: str, factory: Factory) -> None:
+def register_extension(extras_key: str, factory: Factory) -> None:
     """Build an extension with `factory(info, rows)` for every sampler run whose entries carry `extras_key`."""
     _FACTORIES[str(extras_key)] = factory
 

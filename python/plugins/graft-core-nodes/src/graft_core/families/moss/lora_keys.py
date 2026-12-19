@@ -29,7 +29,7 @@ def model_index(base: Path) -> t.ComponentIndex:
         t.split_into_fused(index, "qkv", ("q", "k", "v"))
         return index
 
-    return t._cached(t._model_key("moss", base), build)
+    return t.cached_index("moss", base, build)
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

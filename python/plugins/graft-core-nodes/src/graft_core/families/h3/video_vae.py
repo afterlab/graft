@@ -230,10 +230,11 @@ def assign(module: nn.Module, state: dict[str, torch.Tensor], compute: torch.dty
     """Assign a file's tensors to a module built on the meta device: compute-dtype weights for `compute_names`, float32
     for the rest. Quantised files go through the quantised-weights loader."""
     if any(k.endswith(QUANT_SUFFIXES) for k in state):
-        from graft_core.components.quant import UnsupportedFormat, load_quantized
+        from graft_core.components.quant import UnsupportedFormat
+        from graft_core.loading.quant import load_quantized
 
         try:
-            load_quantized(module, state, device="cpu", compute_dtype=compute, keep=skip)
+            load_quantized(module, state, device="cpu", compute_dtype=compute, ignore_unexpected=skip)
         except (UnsupportedFormat, NotImplementedError, KeyError, ValueError, RuntimeError) as err:
             raise g.Unsupported(f"{name}: quantised VAE weights are not supported here ({err}); use the fp16 file") from err
         return module

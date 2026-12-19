@@ -87,7 +87,7 @@ def load_qwen_image(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weigh
         extra["zero_cond_t"] = True
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype,
                      arch=LAYERED if layered else ARCH, nbytes=nbytes, variant=chosen, sampling=C.sampling_block(chosen),
-                     compute_dtype="bf16", weight_dtype=weight_dtype, storage=info.storage, memory_mode=memory_mode, **extra)
+                     compute_dtype="bf16", weight_dtype=weight_dtype, storage=info.storage, memory_mode=memory_mode, options=extra)
     if extra.get("zero_cond_t"):
         desc["key"] += ":zero_cond_t"
     if layered:

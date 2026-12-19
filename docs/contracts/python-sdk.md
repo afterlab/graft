@@ -31,8 +31,8 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   The entry is `<module>:<function>`.
 - Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`, `g.w.folder()`),
-  `g.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
-  `In(..., variadic=(min, max))`, `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
+  `g.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`,
+  `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
 - Residency (`graft.memory`): every model loader declares `g.residency_input()` (advanced input `residency`: `auto |
   keep_loaded | unload_after_use`), stores the choice in its descriptors with `g.with_residency(descriptor,
@@ -64,7 +64,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   error. The registry (`graft.opaque_registry`: `to_bundle(value)`, `from_bundle(kind, tensors, meta)`,
   `kind_of`, `lookup`, `opaque_classes`) validates every bundle: named tensors (anything with `shape` and
   `dtype`) plus plain JSON metadata, nothing else. The worker uses it to export and import opaque values.
-- Errors: raise `g.UserError` (bad input), `g.Dependency` (missing optional dependency),
+- Errors (all `g.GraftError`, which a plugin may subclass through one of them): raise `g.UserError` (bad input), `g.Dependency` (missing optional dependency),
   `g.ModelLoadError` (unreadable or mismatching model file), `g.Unsupported` (valid request this
   implementation cannot serve); never catch `g.Cancelled`. The mapping to protocol error kinds is in
   [worker-protocol.md](worker-protocol.md).
@@ -83,6 +83,35 @@ after the pyproject entries for the plugin whose modules made them (an arch decl
 
 `modules` entries may be globs over the plugin's `src` (`*` one name part, `**` any number):
 `modules = ["graft_core.**.nodes"]` imports every `nodes` module, so a new folder needs no pyproject edit.
+
+## 1b. The core pack's toolkit (`graft_core.toolkit`)
+
+What a plugin may use of the core pack. It names `graft.core` under `requires` and imports the module it needs:
+
+| Module | For |
+|---|---|
+| `weights` | model files: what they hold, reading them, filling a module built without memory |
+| `descriptors` | the descriptor a loader node returns in its handle |
+| `attention` | one attention call that picks the fastest kernel the machine has |
+| `images` | images and masks as tensors, pictures and file bytes |
+| `saving` | where a node saves its files, and what it writes into them |
+| `audio` | levels, lengths, channels, rates and spectra of audio tensors |
+| `family` | registering a model family and its VAE, so the shared nodes serve it |
+| `text` | text encoders, image encoders and language models |
+| `lora` | which module each name of a LoRA file means, and running a patched model |
+| `sampling` | what a network adapter and a sampler extension are written with |
+| `video` | frame guides, tiled and chunked VAE runs, the ffmpeg program |
+| `references` | reference images and videos a conditioning carries |
+| `onnx` | ONNX graphs as models of the model manager |
+
+- A plugin that imports only `graft` and `graft_core.toolkit` loads and runs in every 0.1.x release: names and optional arguments are
+  added, none is taken away or changed. `graft_worker` and the rest of `graft_core` may change in any release.
+- A name that gets a better one stays in all of 0.1.x: it logs the new one once per plugin (`graft.deprecated(old, new)`).
+- `python tools/public_api.py` prints every public name of both with its signature, `--check` what lacks a docstring or a type.
+
+Besides the declarations, values and the context, `graft` has: `module_device`, `is_streamed` (placed models), `hold_cache(key, label, size,
+release)` (a cache of the plugin that the worker may empty when memory is short), `ram_info()` (`RamInfo(total, free)`),
+`latent_rgb(latent)` (a small picture of a latent, as the previews show it), `lookup_loader(name)`.
 
 ## 2. Value classes (`graft.values`)
 
@@ -116,14 +145,17 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 | `check_cancelled()` / `cancelled` | raises `g.Cancelled`; call per step, per tile, between load shards |
 | `step_callback(total, arch=...)` | returns `cb(step, x0=None)`, called after finishing step `step` (0-based): reports progress `step + 1` of `total`, a throttled preview of `x0` when given, then checks for cancel |
 | `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
-| `temp_path(suffix)`, `sink()`, `emit_file(path, mime, meta=None)` | output nodes get `sink()` = manifest JSON, graph JSON, output dir, filename prefix |
+| `audio_chunk(port, pcm, rate)` | a piece of audio while the node still runs, for an output port that streams |
+| `temp_path(suffix)`, `emit_file(path, mime, meta=None)` | a file for the length of the task; hand a file to Graft |
+| `sink()` | a `g.Sink` for an output node, else None: `output_dir`, `filename_prefix`, `manifest_json`, `graph_json`, `model_roots` |
+| `outputs_dir`, `cache_dir` | Graft's outputs folder; a folder of the plugin's own for what it can make again |
 | `resolve_model(ref)` | host-resolved path |
 
 ## 4. Model manager (`ctx.models`)
 
 `get(key, load=…, bytes_hint, label, arch, offload, residency)`, `materialize(handle)`, `use(*entries, device, workspace)`,
-`fits(workspace, *entries)`, `offload(key, tier)`, `unload(key)`, `trim(target_free)`, `free_vram(mode, target_free)`.
-Implemented by `graft_worker.models.ModelManager`.
+`fits(workspace, *entries)`, `offload(key, tier)`, `unload(key)`, `trim(target_free)`, `host_copies(module)`.
+This is `graft.ModelManager`, what a plugin may use; `graft_worker.models.ModelManager` implements it and has more, for the worker alone.
 
 - **Entries and tiers.** `get` returns the entry for `key`, calling `load()` (without any lock held) when it is not
   resident; `load` is kept as the entry's loader. Tiers: `gpu` (on the accelerator), `cpu` (in RAM), `mmap` (the RAM
@@ -206,7 +238,7 @@ Implemented by `graft_worker.models.ModelManager`.
   `resident` handle (it names the dead worker and carries the descriptor) is turned into a `ModelHandle` the same way,
   so descriptor-backed models survive restarts; `model_cmd prefetch` loads a descriptor's model into the `cpu` tier
   (or `mmap`) on a helper thread while a task runs.
-- **Free VRAM.** `free_vram(mode, target_free)`: `offload` (accelerator models to the `cpu` tier), `unload` (models
+- **Free VRAM** (the host's command, not for plugins). `free_vram(mode, target_free)`: `offload` (accelerator models to the `cpu` tier), `unload` (models
   leave the worker), `trim` (least recently used accelerator models to the `cpu` tier until `target_free` bytes are
   free); models in use or kept loaded stay; then both caches are emptied.
 - Residency changes and `model_cmd` replies are reported as `model_state` (entries with tier, pinned, last use,

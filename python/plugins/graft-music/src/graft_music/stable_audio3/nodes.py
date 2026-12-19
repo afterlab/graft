@@ -99,7 +99,7 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
         raise g.ModelLoadError(f"{vae.name or path.name}: not the Stable Audio 3 SAME autoencoder")
     found = {k: v for k, v in found.items() if k not in ("label", "arch")}
     desc = d.component(V.LOADER, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dtype, arch=ARCH,
-                       nbytes=path.stat().st_size, standalone=True, vae=V.VAE_ID, **found)
+                       nbytes=path.stat().st_size, standalone=True, vae=V.VAE_ID, options=found)
     desc = g.with_residency(desc, residency)
     ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(V.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=ARCH,
                    residency=residency)
@@ -117,9 +117,9 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
     cache="memory",
 )
 def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, device: str, residency: str = "auto") -> dict:
-    from graft_core.text import encoders
+    from graft_core.text import loader
 
-    return {"clip": encoders.load_handle(ctx, file, arch=ARCH, slot="text", device=device, residency=residency, expect=("t5gemma",))}
+    return {"clip": loader.load_text_encoder(ctx, file, arch=ARCH, device=device, residency=residency, expect=("t5gemma",))}
 
 
 def _wave(audio: g.AudioValue | None) -> torch.Tensor | None:
@@ -144,9 +144,9 @@ def _text(ctx: g.Context, clip: g.ModelHandle, prompt: str) -> torch.Tensor:
     """The prompt's T5Gemma tokens `[n, 768]` (float32, CPU); an empty prompt has none (the DiT pads the whole sequence)."""
     if not prompt.strip():
         return torch.zeros(0, 0)
-    from graft_core.text import encoders
+    from graft_core.text.api import encode_with
 
-    return encoders.encode_with(ctx, clip, RECIPE, [prompt]).embeds[0].float().cpu()
+    return encode_with(ctx, clip, RECIPE, [prompt]).embeds[0].float().cpu()
 
 
 @g.node(

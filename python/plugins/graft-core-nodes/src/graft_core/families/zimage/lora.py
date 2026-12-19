@@ -39,7 +39,7 @@ def model_index(base: Path) -> t.ComponentIndex:
                 index.add(("all_final_layer.2-1." + name[len("final_layer."):],), index.sources[name])
         return index
 
-    return t._cached(t._model_key("zimage", base), build)
+    return t.cached_index("zimage", base, build)
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

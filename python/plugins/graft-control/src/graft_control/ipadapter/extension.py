@@ -153,7 +153,7 @@ def register_ip_adapter() -> bool:
         from graft_core.sampling import extensions
     except ImportError:
         return False
-    extensions.register(KEY, ip_adapter_factory)
+    extensions.register_extension(KEY, ip_adapter_factory)
     REGISTERED = True
     return True
 

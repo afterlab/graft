@@ -4,45 +4,23 @@ from __future__ import annotations
 
 import contextlib
 import functools
-import os
 import re
-import shutil
 import subprocess
 import tempfile
 import threading
-from pathlib import Path
 
 import graft as g
 import numpy as np
 import torch
 
+from graft_core.video.ffmpeg import find_ffmpeg
+
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 @functools.lru_cache(maxsize=None)
-def find() -> str:
-    """ffmpeg from GRAFT_FFMPEG (file or folder), PATH, or the imageio-ffmpeg package."""
-    env = (os.environ.get("GRAFT_FFMPEG") or "").strip().strip('"')
-    if env:
-        p = Path(env)
-        if p.is_dir():
-            p = p / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
-        if not p.is_file():
-            raise g.UserError(f"GRAFT_FFMPEG points to {env!r}, which is not a file")
-        return str(p)
-    if found := shutil.which("ffmpeg"):
-        return found
-    try:
-        import imageio_ffmpeg
-
-        return str(imageio_ffmpeg.get_ffmpeg_exe())
-    except Exception:  # noqa: BLE001 - optional package
-        raise g.UserError("ffmpeg was not found: put it on PATH or set GRAFT_FFMPEG to the executable") from None
-
-
-@functools.lru_cache(maxsize=None)
 def has_filter(name: str) -> bool:
-    out = subprocess.run([find(), "-hide_banner", "-filters"], stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NO_WINDOW).stdout
+    out = subprocess.run([find_ffmpeg(), "-hide_banner", "-filters"], stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NO_WINDOW).stdout
     return re.search(rf"\s{re.escape(name)}\s", out) is not None
 
 
@@ -69,7 +47,7 @@ def _running(ctx: g.Context, frames: torch.Tensor, vf: str, out: list[str], cwd:
     """ffmpeg fed with `frames`. A cancel kills it from a thread of its own, so a read that waits for output returns at once; it is
     also killed when the block is left early, because an ffmpeg whose output nobody reads never ends by itself."""
     n, h, w, _ = frames.shape
-    argv = [find(), "-hide_banner", "-nostdin", "-v", "info", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{w}x{h}", "-r", "25", "-i", "pipe:0",
+    argv = [find_ffmpeg(), "-hide_banner", "-nostdin", "-v", "info", "-f", "rawvideo", "-pix_fmt", "rgb48le", "-s", f"{w}x{h}", "-r", "25", "-i", "pipe:0",
             "-vf", vf, *out]
     done = threading.Event()
     with tempfile.TemporaryFile() as err:

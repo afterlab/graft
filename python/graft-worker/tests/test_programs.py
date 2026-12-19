@@ -105,7 +105,7 @@ class SilentProgram(unittest.TestCase):
         self.assertLess(seconds, 5.0)
 
     def test_prepass_filter(self):
-        with mock.patch.object(prepass, "find", lambda: self.exe):
+        with mock.patch.object(prepass, "find_ffmpeg", lambda: self.exe):
             self.cancelled_soon(lambda ctx: prepass.filter_frames(ctx, torch.zeros(20, 360, 640, 3), "null"))
             self.cancelled_soon(lambda ctx: prepass.run_discard(ctx, torch.zeros(20, 360, 640, 3), "null", what="test"))
 
@@ -117,7 +117,7 @@ class SilentProgram(unittest.TestCase):
     def test_ltx_picture_compression(self):
         from graft_ltx import nodes as ltx
 
-        with mock.patch.object(media, "find", lambda tool: self.exe), mock.patch.object(media, "encoders", lambda: frozenset({"libx264"})):
+        with mock.patch.object(ltx, "find_ffmpeg", lambda: self.exe), mock.patch.object(media, "encoders", lambda: frozenset({"libx264"})):
             self.cancelled_soon(lambda ctx: ltx._crf(torch.zeros(3, 64, 64), 18, ctx))
 
 
@@ -135,18 +135,18 @@ class PictureGuides(unittest.TestCase):
     def setUp(self):
         from graft_ltx import nodes
 
-        self.crf = nodes._crf
+        self.nodes, self.crf = nodes, nodes._crf
         self.picture = torch.rand(3, 33, 47)
 
     def test_no_ffmpeg(self):
-        def missing(tool):
-            raise g.UserError(f"{tool} was not found")
+        def missing():
+            raise g.UserError("ffmpeg was not found")
 
-        with mock.patch.object(media, "find", missing), self.assertRaisesRegex(g.UserError, "set crf to 0"):
+        with mock.patch.object(self.nodes, "find_ffmpeg", missing), self.assertRaisesRegex(g.UserError, "set crf to 0"):
             self.crf(self.picture, 18, Ctx())
 
     def test_no_libx264(self):
-        with mock.patch.object(media, "find", lambda tool: "ffmpeg"), mock.patch.object(media, "encoders", lambda: frozenset({"mpeg4"})):
+        with mock.patch.object(self.nodes, "find_ffmpeg", lambda: "ffmpeg"), mock.patch.object(media, "encoders", lambda: frozenset({"mpeg4"})):
             with self.assertRaisesRegex(g.UserError, "no libx264.*set crf to 0"):
                 self.crf(self.picture, 18, Ctx())
 

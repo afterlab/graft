@@ -191,6 +191,11 @@ def device_budget(device: torch.device | str, memory_mode: str | None = None) ->
     return max(0, int(free * SHARE.get(memory_mode or "auto", SHARE["auto"])) - RESERVE)
 
 
+def room_for(need: int) -> int:
+    """The free memory at which `device_budget` gives `need` bytes: what a VAE's `workspace` reports, so idle models make room."""
+    return int((need + RESERVE) / SHARE["auto"]) + 1
+
+
 # --- output -------------------------------------------------------------------------------------------------------
 
 

@@ -97,7 +97,7 @@ def use_model(ctx: g.Context, handle: g.ModelHandle, *, device: Any = None, join
             clip = is_clip(handle.descriptor)
             root = entry.module
             sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key),
-                 hooks=getattr(entry, "hooks", None))
+                 hooks=getattr(entry, "hooks", None), host_copies=ctx.models.host_copies)
             yield entry
 
 

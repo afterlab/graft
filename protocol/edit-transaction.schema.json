@@ -88,6 +88,7 @@
               ]
             },
             "sources": {
+              "description": "[`ModelSource`]s as written, so one of a kind this build does not know stays.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/ModelSource"
@@ -1568,6 +1569,7 @@
       ]
     },
     "InterfacePort": {
+      "description": "Read and written in `unknown.rs`: a widget this build does not have is `None` here (the port gets the default control of\nits type) and stays in `extra` under `widget`, like what is unknown in a widget or the constraints.",
       "type": "object",
       "properties": {
         "aliases": {
@@ -1685,6 +1687,7 @@
       ]
     },
     "Node": {
+      "description": "Read and written in `unknown.rs`, which keeps what this build does not know of an input in `extra` under `inputs`.",
       "type": "object",
       "properties": {
         "inputs": {
@@ -2704,7 +2707,7 @@
           ]
         },
         {
-          "description": "On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
+          "description": "Host only (the Variable node). On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
           "type": "object",
           "properties": {
             "variable": {
@@ -2717,7 +2720,7 @@
           ]
         },
         {
-          "description": "On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
+          "description": "Host only (the HTTP request node). On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
           "type": "object",
           "properties": {
             "fields": {

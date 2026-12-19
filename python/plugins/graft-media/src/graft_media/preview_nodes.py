@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import graft as g
 import numpy as np
 import torch
 from graft import In, Out
-from graft_worker import preview as wpreview
 from PIL import Image
 
-from graft_core.image.tensors import MAX_SIDE, check_side, mask_of, rgb_of
+from graft_core.image.tensors import check_side, mask_of, rgb_of
 from graft_media import common
 
 LATENT_SCALE = 8  # latent cell to pixels (both SDXL and FLUX use an 8x VAE)
@@ -82,15 +79,6 @@ def preview_mask(ctx: g.Context, *, mask, image, mode, color) -> dict:
     return {"files": files}
 
 
-def _ensure_matrices(arch: str) -> None:
-    """The worker loads each plugin's `preview_matrices.json` at init; outside a worker (a gate) load the core pack's file."""
-    if wpreview.matrix_for(arch) is not None:
-        return
-    import graft_core
-
-    wpreview.load_matrices(Path(graft_core.__file__).resolve().parents[2])
-
-
 @g.node(
     id="PreviewLatent",
     version="1.0",
@@ -111,12 +99,9 @@ def preview_latent(ctx: g.Context, *, latent) -> dict:
     s = latent.samples
     if s.ndim != 4:
         raise g.UserError(f"latent must be [batch, channels, height, width], got {tuple(s.shape)}")
-    _ensure_matrices(latent.arch)
     w, h = s.shape[3] * LATENT_SCALE, s.shape[2] * LATENT_SCALE
     check_side(w, h, "the preview")
     files = []
-    for i in range(s.shape[0]):
-        lw, lh, raw = wpreview.latent_rgb(s[i : i + 1], latent.arch, MAX_SIDE)
-        small = Image.frombytes("RGB", (lw, lh), raw)
-        files.append(emit_png(ctx, small.resize((lw * LATENT_SCALE, lh * LATENT_SCALE), Image.Resampling.BILINEAR), "latent_preview"))
+    for picture in g.latent_rgb(latent).tensor:
+        files.append(emit_png(ctx, png_of(u8(picture), "RGB").resize((w, h), Image.Resampling.BILINEAR), "latent_preview"))
     return {"files": files}

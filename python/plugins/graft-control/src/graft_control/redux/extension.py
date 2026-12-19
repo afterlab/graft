@@ -71,7 +71,7 @@ def register() -> bool:
         from graft_core.sampling import extensions
     except ImportError:
         return False
-    extensions.register(KEY, style_bias_factory)
+    extensions.register_extension(KEY, style_bias_factory)
     return True
 
 

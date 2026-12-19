@@ -24,6 +24,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, ItemsView, Mapping, ValuesView
 from typing import Any
 
 import graft as g
@@ -83,17 +84,17 @@ class PartState:
         object.__setattr__(self, "_d", dict(parts))
 
     @classmethod
-    def of(cls, value: Any) -> PartState:
+    def of(cls, value: PartState | Mapping[str, Any]) -> PartState:
         return value if isinstance(value, PartState) else cls(dict(value))
 
     # -- mapping --
     def keys(self) -> tuple[str, ...]:
         return tuple(self._d)
 
-    def items(self):
+    def items(self) -> ItemsView[str, Any]:
         return self._d.items()
 
-    def values(self):
+    def values(self) -> ValuesView[Any]:
         return self._d.values()
 
     def __getitem__(self, key: str) -> Any:
@@ -111,7 +112,7 @@ class PartState:
     def dict(self) -> dict[str, Any]:
         return dict(self._d)
 
-    def map(self, fn) -> PartState:
+    def map(self, fn: Callable[[Any], Any]) -> PartState:
         return PartState({k: fn(v) for k, v in self._d.items()})
 
     def __repr__(self) -> str:

@@ -91,9 +91,10 @@ def load_wan_infinitetalk(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
         pid = file_identity(patch, ppath)
         identity = hashlib.sha256(f"{identity}+{pid}".encode()).hexdigest()
         extra["patch_path"] = str(ppath)
-    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=identity, dtype=weight_dtype, arch=FAM.ARCH, nbytes=nbytes,
-                     variant=FAM.ARCH, sampling=FAM.sampling_block(), compute_dtype="bf16", weight_dtype=weight_dtype, storage=info.storage,
-                     memory_mode=memory_mode, dim=cfg.base.dim, ffn_dim=cfg.base.ffn_dim, model_type="infinitetalk", **extra)
+    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=identity, dtype=weight_dtype, arch=FAM.ARCH,
+                     nbytes=nbytes, variant=FAM.ARCH, sampling=FAM.sampling_block(), compute_dtype="bf16", weight_dtype=weight_dtype,
+                     storage=info.storage, memory_mode=memory_mode,
+                     options={"dim": cfg.base.dim, "ffn_dim": cfg.base.ffn_dim, "model_type": "infinitetalk", **extra})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s, %d blocks, width %d, file storage %s%s; audio branch from %s (%s, %d tokens per frame and person, "
                  "%d wav2vec2 values per frame); about %.2f GB; defaults: shift %g, %d steps, text CFG %g, audio CFG %g, %g fps",

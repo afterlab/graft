@@ -1,0 +1,145 @@
+"""Folders in the compressed-tensors layouts (`config.json` with `quantization_config`) as quantised weights.
+
+- `pack-quantized` int8 (symmetric) and int4 (asymmetric, int8 zero points) with one scale per group of inputs: `weight_packed`
+  int32 holds 32 / bits values per word, lowest bits first, stored unsigned (value + 2^(bits-1)); `weight_zero_point` is packed
+  the same way along the output dimension; weight = (q - zero) * scale.
+- `float-quantized` fp8 e4m3 with one fp32 scale per output channel.
+- `mxfp8-quantized` fp8 e4m3 with an E8M0 exponent per 32 inputs (row-major): the mxfp8 weight after tiling the scales.
+
+Layouts from compressed-tensors 0.17 (Apache-2.0, `compressors/pack_quantized/helpers.py`, `compressors/mx_utils.py`) and the
+headers of released files. Each layer is a `QuantBuffers` module behind a `QuantLinear` (dequantised per call)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+import torch
+
+from graft_core.components.quant.formats.mx import Mxfp8Weight, swizzle
+from graft_core.components.quant.linear import QuantLinear
+from graft_core.components.quant.spec import QuantBuffers, QuantSpec, UnsupportedFormat
+
+
+def unpack_int32(packed: torch.Tensor, bits: int, size: int, dim: int) -> torch.Tensor:
+    """Signed int8 values from int32 words packed along `dim` (1: columns, 0: rows), cut to `size` along it."""
+    factor = 32 // bits
+    mask = (1 << bits) - 1
+    v = packed.to(torch.int32)
+    if dim == 0:
+        v = v.T
+    parts = torch.stack([(v >> (bits * i)) & mask for i in range(factor)], dim=-1)  # [r, words, factor]
+    out = parts.reshape(v.shape[0], -1)[:, :size]
+    out = (out - (1 << (bits - 1))).to(torch.int8)
+    return out.T if dim == 0 else out
+
+
+def pack_int32(values: torch.Tensor, bits: int, dim: int = 1) -> torch.Tensor:
+    """The inverse of `unpack_int32` (tiny test files)."""
+    factor = 32 // bits
+    v = (values.to(torch.int32) + (1 << (bits - 1)))
+    if dim == 0:
+        v = v.T
+    rows, cols = v.shape
+    pad = -cols % factor
+    v = torch.nn.functional.pad(v, (0, pad)).reshape(rows, -1, factor)
+    shifts = torch.arange(factor, dtype=torch.int32) * bits
+    packed = (v << shifts).sum(-1, dtype=torch.int32)
+    return packed.T.contiguous() if dim == 0 else packed
+
+
+class PackedIntWeight(QuantBuffers):
+    fmt = "ct_pack_int"
+    required = ("weight_packed", "weight_scale", "weight_shape")
+    optional = ("weight_zero_point",)
+    bits = 8
+    group = 32
+
+    @classmethod
+    def logical_shape(cls, tensors, spec) -> tuple[int, int]:
+        n, k = (int(x) for x in tensors["weight_shape"].tolist())
+        return n, k
+
+    @property
+    def device(self) -> torch.device:
+        return self.weight_packed.device
+
+    def configure(self, options) -> None:
+        self.bits = int(options.get("num_bits", 8))
+        self.group = int(options.get("group_size", 32))
+
+    def _dense_rotated(self, dtype: torch.dtype, device: Any = None) -> torch.Tensor:
+        device = device if device is not None else self.weight_packed.device
+        n, k = self.shape
+        q = unpack_int32(self.weight_packed.to(device), self.bits, k, 1).to(torch.float32)
+        scale = self.weight_scale.to(device=device, dtype=torch.float32)
+        groups = scale.shape[1]
+        q = q.reshape(n, groups, k // groups)
+        zp = getattr(self, "weight_zero_point", None)
+        if zp is not None:
+            z = unpack_int32(zp.to(device), self.bits, n, 0).to(torch.float32)
+            q = q - z.unsqueeze(-1)
+        return (q * scale.unsqueeze(-1)).reshape(n, k).to(dtype)
+
+
+class ChannelFp8Weight(QuantBuffers):
+    fmt = "ct_fp8_channel"
+    required = ("weight", "weight_scale")
+    optional = ("input_scale",)
+
+    def _dense_rotated(self, dtype: torch.dtype, device: Any = None) -> torch.Tensor:
+        device = device if device is not None else self.weight.device
+        scale = self.weight_scale.to(device=device, dtype=torch.float32).reshape(-1, 1)
+        return (self.weight.to(device=device).to(torch.float32) * scale).to(dtype)
+
+
+def compressed_tensors_state(state: Mapping[str, torch.Tensor], weights: Mapping[str, Any]) -> dict[str, Any]:
+    """`state` with the parts of every quantised layer as one quantised weight under `<layer>.weight`, as `read_quant_state` gives
+    it for a single file. `weights`: the folder's config group (`quantization_config.config_groups.*`): its `format` and the
+    fields of its `weights`. Raises `UnsupportedFormat` for a layout Graft does not read."""
+    s = weights
+    fmt = s["format"]
+    out: dict[str, Any] = {}
+    layers: dict[str, dict[str, torch.Tensor]] = {}
+    suffixes = ("weight_packed", "weight_scale", "weight_shape", "weight_zero_point", "input_scale")
+    for key, t in state.items():
+        base, _, leaf = key.rpartition(".")
+        if leaf in suffixes or (fmt != "pack-quantized" and leaf == "weight" and t.dtype == torch.float8_e4m3fn):
+            layers.setdefault(base, {})[leaf] = t
+        else:
+            out[key] = t
+    for base, comps in layers.items():
+        if fmt == "pack-quantized":
+            spec = QuantSpec("ct_pack_int", group_size=int(s.get("group_size") or 32), bits=int(s["num_bits"]),
+                             source="quantization_config")
+            w = PackedIntWeight(spec, PackedIntWeight.logical_shape(comps, spec), comps)
+            w.configure(s)
+        elif fmt == "float-quantized":
+            if s.get("strategy") not in ("channel", "tensor"):
+                raise UnsupportedFormat(f"fp8 strategy {s.get('strategy')!r} is not supported")
+            spec = QuantSpec("ct_fp8_channel", source="quantization_config")
+            w = ChannelFp8Weight(spec, tuple(comps["weight"].shape), comps)
+        elif fmt == "mxfp8-quantized":
+            spec = QuantSpec("mxfp8", group_size=32, source="quantization_config")
+            n, k = comps["weight"].shape
+            tiles = {"weight": comps["weight"], "weight_scale": swizzle(comps["weight_scale"].view(torch.uint8).reshape(n, k // 32))}
+            w = Mxfp8Weight(spec, (int(n), int(k)), tiles)
+        else:
+            raise UnsupportedFormat(f"compressed-tensors format {fmt!r} is not supported")
+        out[base + ".weight"] = w
+    return out
+
+
+def hold_quantized(module: torch.nn.Module, state: dict[str, Any], compute_dtype: torch.dtype) -> None:
+    """Replace each `nn.Linear` of `module` whose weight in `state` is quantised by a layer that holds it as it is and computes in
+    `compute_dtype`, and take it out of `state`: for a module the rest of which its own code fills (`load_quantized` fills a whole one)."""
+    for name, child in list(module.named_modules()):
+        if not isinstance(child, torch.nn.Linear):
+            continue
+        w = state.get(name + ".weight")
+        if isinstance(w, QuantBuffers):
+            w.fit((child.out_features, child.in_features))
+            parent_name, _, leaf = name.rpartition(".")
+            parent = module.get_submodule(parent_name) if parent_name else module
+            setattr(parent, leaf, QuantLinear(child.in_features, child.out_features, child.bias is not None, w, compute_dtype))
+            del state[name + ".weight"]

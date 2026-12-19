@@ -61,7 +61,7 @@ def _nbytes(path: Path) -> int:
 
 def _register(ctx: g.Context, loader_id: str, part: str, ref, path: Path, dtype: str, arch: str, residency: str, **extra) -> dict:
     desc = d.component(loader_id, part, ref=ref, path=path, identity=d.file_identity(ref, path), dtype=dtype, arch=arch,
-                       nbytes=_nbytes(path), **extra)
+                       nbytes=_nbytes(path), options=extra)
     if extra.get("depth"):
         desc["key"] += f":loop{extra['depth']}"
     desc = g.with_residency(desc, residency)

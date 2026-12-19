@@ -177,7 +177,7 @@ def register() -> bool:
         from graft_core.sampling import extensions
     except ImportError:
         return False
-    extensions.register(KEY, identitynet_factory)
+    extensions.register_extension(KEY, identitynet_factory)
     REGISTERED = True
     return True
 

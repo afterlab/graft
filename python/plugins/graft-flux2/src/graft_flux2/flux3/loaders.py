@@ -24,11 +24,7 @@ def load_flux3_transformer(descriptor: dict[str, Any]) -> nn.Module:
 
 @g.model_loader(UPSAMPLER_LOADER)
 def load_flux3_upsampler(descriptor: dict[str, Any]) -> nn.Module:
-    """The core LLM (`graft_core.text.generate.load_llm`); a GGUF mmproj file, when given, is the vision tower its encoder
-    attaches on the first picture (the same `vision_file` LoadTextEncoder sets)."""
+    """The core LLM; a GGUF mmproj file, when given, holds the vision tower it attaches on the first picture."""
     from graft_core.text.generate import load_llm
 
-    llm = load_llm(descriptor["path"], storage=descriptor.get("storage", "auto"), prefer=descriptor.get("encoder"))
-    if descriptor.get("mmproj"):
-        llm._encoder.vision_file = descriptor["mmproj"]
-    return llm
+    return load_llm(descriptor["path"], storage=descriptor.get("storage", "auto"), mmproj=descriptor.get("mmproj"), prefer=descriptor.get("encoder"))

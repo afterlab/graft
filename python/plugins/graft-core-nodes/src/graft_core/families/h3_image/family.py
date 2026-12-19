@@ -13,7 +13,7 @@ from graft_core.components.vae.registry import register_vae
 from graft_core.families.h3.family import TEXT_SLOT
 from graft_core.families.h3_image import config as C
 from graft_core.families.h3_image import vae
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH = "h3_image"
 TITLE = "MiniMax H3-Image"
@@ -89,4 +89,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)

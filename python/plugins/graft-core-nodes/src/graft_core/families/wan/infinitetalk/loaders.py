@@ -78,7 +78,8 @@ def inspect(base: str | Path, patch: str | Path | None = None) -> TalkFiles:
 
 def build(path: str, patch: str | None = None, *, storage: str = "auto", compute_dtype: torch.dtype = torch.bfloat16,
           device: str = "cpu") -> nn.Module:
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.loading.meta import empty_module
 
     files = inspect(path, patch)

@@ -17,8 +17,10 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.flux.descriptors import estimate_bytes, storage_dtype
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf
 from graft_core.sampling.extensions import with_hook
-from graft_core.text import encoders
-from graft_core.video.guides import KIND as GUIDES_KIND, FrameGuides, map_guides, register_guide_mapper
+from graft_core.text.api import encode_with
+from graft_core.text.loader import load_text_encoder
+from graft_core.video.ffmpeg import find_ffmpeg
+from graft_core.video.guides import FRAME_GUIDES, FrameGuides, map_guides, register_guide_mapper
 
 from graft_ltx import dfr as _dfr
 from graft_ltx import duration as _duration
@@ -117,7 +119,7 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
     nbytes = estimate_bytes(path, storage_dtype(weight_dtype))
     desc = component(LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=ARCH,
                      nbytes=nbytes, sampling=_family.sampling_block(var), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     memory_mode=memory_mode, storage=info.storage, variant=var, ltx_version=info.version)
+                     memory_mode=memory_mode, storage=info.storage, variant=var, options={"ltx_version": info.version})
     desc = g.with_residency(desc, residency)
     cfg = info.config
     ctx.log.info("transformer %s: LTX-%s %s (%d blocks, video %d / audio %d wide, text %d, connectors %s), file storage %s, held as %s, "
@@ -142,7 +144,7 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
                 "storage asked.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "gemma4u_12b")),
-        In("storage", "String", default="auto", choices=list(encoders.STORAGES), advanced=True,
+        In("storage", "String", default="auto", choices=["auto", "bf16", "fp16", "fp8_e4m3fn"], advanced=True,
            description="Storage of the linear weights (auto: as the file; fp8_e4m3fn halves a bf16 file). Compute is bf16."),
         In("device", "String", default="auto", choices=TE_MODES, advanced=True,
            description="auto follows the worker's memory mode; stream runs it block by block; cpu is very slow."),
@@ -154,8 +156,8 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
 )
 def load_ltx_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
     layers = _text.STATES - 1
-    return {"clip": encoders.load_handle(ctx, file, arch=ARCH, slot="text", layers=layers, storage=storage, device=device,
-                                         residency=residency, expect=("gemma4_unified", "gemma3"))}
+    return {"clip": load_text_encoder(ctx, file, arch=ARCH, layers=layers, weight_dtype=storage, device=device, residency=residency,
+                                      expect=("gemma4_unified", "gemma3"))}
 
 
 def _projection(ctx: g.Context, path: Path):
@@ -193,7 +195,7 @@ def _projection(ctx: g.Context, path: Path):
 def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, frame_rate: float = 24.0) -> dict:
     from graft_core.image.tensors import compute_device
 
-    out = encoders.encode_with(ctx, clip, _text.RECIPE, [text])
+    out = encode_with(ctx, clip, _text.RECIPE, [text])
     stacked = out.embeds if isinstance(out.embeds, torch.Tensor) else torch.stack(list(out.embeds))
     mask = out.mask if out.mask is not None else torch.ones(stacked.shape[0], stacked.shape[2], dtype=torch.bool)
     real = int(mask[0].sum())
@@ -260,7 +262,7 @@ def _crf(frame: torch.Tensor, crf: int, ctx: g.Context) -> torch.Tensor:
 
     way_out = f"picture guides go through H.264 at CRF {crf} first; install an ffmpeg with libx264, or set crf to 0 to use the pictures as they are"
     try:
-        exe = ff.find("ffmpeg")
+        exe = find_ffmpeg()
     except g.UserError as err:
         raise g.UserError(f"{way_out} ({err})") from None
     if "libx264" not in ff.encoders():
@@ -327,7 +329,7 @@ register_guide_mapper(ARCH, _mapper)
         In("negative", "Conditioning<ltx2>", optional=True),
         In("vae", "Vae<ltx2>", label="VAE", requires=["encoder"]),
         In("latent", "Latent<ltx2>", description="The latent to sample (its size and frame count place the guides)."),
-        In("guides", f"Opaque<{GUIDES_KIND}>", label="Frame guides"),
+        In("guides", f"Opaque<{FRAME_GUIDES}>", label="Frame guides"),
         In("crf", "Int", default=18, min=0, max=51, advanced=True, 
            description="H.264 CRF for picture guides (18 for LTX-2.5). Needs an ffmpeg with libx264; 0 uses the pictures as they are."),
         In("downscale", "Int", default=1, min=1, max=8, advanced=True,

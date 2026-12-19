@@ -165,7 +165,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   place. Unpacking accepts only `workflow.graft`, `inputs/…` and `plugins/…` entries with portable names
   (no absolute paths, no `..`), at most 100,000 entries and 64 GiB, and checks this before writing.
   Model files are never bundled.
-- **Unknown fields** at the top level and on nodes are preserved on load and save.
+- **Unknown fields** are preserved on load and save everywhere in a document, also inside a recipe field (the input, its constraints and its
+  widget) and a model's source. A recipe field with a widget this Graft does not know opens with the default control of its type; the
+  widget stays in the file until another one is chosen.
 - **Recovery.** The engine writes a copy of every document with unsaved changes to
   `<data>/recovery/<doc id>.recovery.json` (format `graft.recovery`: title, path and the `graph`) every
   `[recovery] interval_secs` and at shutdown, and removes it on save or close. The app restores these copies

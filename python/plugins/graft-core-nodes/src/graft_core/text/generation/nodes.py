@@ -12,10 +12,7 @@ import graft as g
 from graft import In, Out
 
 from graft_core.text import presets
-from graft_core.text.generate import generate_with
-from graft_core.text.recipe import chat
-from graft_core.text.registry import inspect
-from graft_core.text.tokenize import tokenizer
+from graft_core.text.generate import generate_text
 
 _SAMPLING_NOTE = "-1 uses the preset's value, else the model's own default."
 
@@ -52,19 +49,6 @@ def sampling_for(preset: presets.Preset, *, max_new_tokens: int, temperature: fl
     return out
 
 
-def prompt_ids(path: Any, prefer: str | None, system: str | None, user: str, pictures: list[Any], thinking: bool | None) -> tuple[list[int], Any]:
-    """Token ids of one chat turn (system turn, pictures, user text, generation prompt) and, with pictures, the
-    `(vision tensors, token types)` the LLM needs (`LLM.looking`)."""
-    info = inspect(path, prefer=prefer)
-    rendered = chat(info.tokenizer, system=system, enable_thinking=thinking)(user, pictures)
-    if not pictures:
-        return list(tokenizer(info.tokenizer)(rendered.text, add_special_tokens=False)["input_ids"]), None
-    from graft_core.text.vision.processing import expand
-
-    ids, types, vision = expand(info.family, rendered.text, list(rendered.images))
-    return ids, (vision, types)
-
-
 def _run(ctx: g.Context, llm: g.ModelHandle, *, preset: str, system: str, prompt: str, pictures: list[Any], stop: str, thinking: bool,
          fast_decode: bool, sampling: dict[str, Any]) -> str:
     p = presets.get(preset)
@@ -75,10 +59,8 @@ def _run(ctx: g.Context, llm: g.ModelHandle, *, preset: str, system: str, prompt
         sys_text = presets.system_text(p, path, system)
     except ValueError as err:
         raise g.UserError(str(err)) from err
-    ids, look = prompt_ids(path, llm.descriptor.get("encoder"), sys_text, presets.user_text(p, prompt), pictures, bool(thinking))
-    ctx.log.info("LLM %s: preset %s, %d prompt tokens, %d picture(s)%s", llm.descriptor.get("name", ""), p.id, len(ids), len(pictures),
-                 ", fast decode" if fast_decode else "")
-    return generate_with(ctx, llm, ids, sampling, split_stops(stop), look=look, fast=fast_decode).strip()
+    return generate_text(ctx, llm, user=presets.user_text(p, prompt), system=sys_text, images=pictures, thinking=bool(thinking), sampling=sampling,
+                         stop=split_stops(stop), fast=fast_decode).strip()
 
 
 def _common(extra: list[In]) -> list[In]:

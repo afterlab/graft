@@ -18,8 +18,7 @@ def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
     from graft_ltx.dit.network import build, inspect_transformer
 
     info = inspect_transformer(base)
-    key = ("shapes", "ltx2", repr(sorted(info.config.items())), repr(sorted((k, sorted(v.items())) for k, v in info.connector.items())))
-    return t._cached(key, lambda: t.weight_shapes(build(info.config, info.connector)))
+    return t.weight_shapes(build(info.config, info.connector))
 
 
 def model_index(base: Path) -> t.ComponentIndex:
@@ -39,7 +38,7 @@ def model_index(base: Path) -> t.ComponentIndex:
                 index.add((ref,), t.Source(shapes[name][0], [t.Target("transformer", name, shapes[name])]))
         return index
 
-    return t._cached(t._model_key("ltx2", base), make)
+    return t.cached_index("ltx2", base, make)
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:
@@ -62,4 +61,4 @@ def reference_scale(descriptor: Any) -> int | None:
     return scales[-1] if scales else None
 
 
-side_inputs.register("ltx2", _ic_reader)
+side_inputs.register_lora_inputs("ltx2", _ic_reader)

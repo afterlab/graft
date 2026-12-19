@@ -1,6 +1,6 @@
 """Graft plugin SDK. Contract: docs/contracts/python-sdk.md."""
 
-from graft.context import Context, EffectInfo, ModelEntry, ModelManager
+from graft.context import Context, EffectInfo, ModelEntry, ModelManager, Sink
 from graft.decl import (
     In,
     Out,
@@ -17,11 +17,17 @@ from graft.decl import (
     views,
     w,
 )
+from graft.deprecation import deprecated
+from graft.loaders import lookup as lookup_loader
 from graft.loaders import model_loader
-from graft.memory import RESIDENCY, module_device, residency_input, residency_of, with_residency
+from graft.machine import RamInfo, ram_info
+from graft.memory import RESIDENCY, hold_cache, is_streamed, module_device, residency_input, residency_of, with_residency
 from graft.opaque_registry import Bundle, opaque, opaque_classes
-from graft.errors import Cancelled, Dependency, ModelLoadError, Unsupported, UserError
+from graft.errors import Cancelled, Dependency, GraftError, ModelLoadError, Unsupported, UserError
+from graft.preview import latent_rgb
 from graft.values import (
+    REGIONAL,
+    REGIONAL_MASK,
     AudioValue,
     CondEntry,
     ConditioningValue,
@@ -38,10 +44,12 @@ from graft.values import (
 
 __version__ = "0.1.0"
 
+# `Bundle`, `declarations` and `opaque_classes` can still be imported, but they are plumbing and not promised.
 __all__ = [
+    "REGIONAL",
+    "REGIONAL_MASK",
     "RESIDENCY",
     "AudioValue",
-    "Bundle",
     "Cancelled",
     "CondEntry",
     "ConditioningValue",
@@ -49,17 +57,20 @@ __all__ = [
     "Dependency",
     "EffectInfo",
     "FileValue",
+    "GraftError",
     "ImageValue",
     "In",
     "LatentValue",
     "MaskValue",
-    "ModelEntry",
     "ModelDirRef",
+    "ModelEntry",
     "ModelFileRef",
     "ModelHandle",
     "ModelLoadError",
     "ModelManager",
     "Out",
+    "RamInfo",
+    "Sink",
     "Unsupported",
     "UserError",
     "VideoSource",
@@ -68,14 +79,18 @@ __all__ = [
     "arch_spec",
     "category_label",
     "comfy",
-    "declarations",
     "declare_model",
+    "deprecated",
+    "hold_cache",
+    "is_streamed",
+    "latent_rgb",
+    "lookup_loader",
     "model_loader",
     "model_rule",
     "module_device",
     "node",
     "opaque",
-    "opaque_classes",
+    "ram_info",
     "residency_input",
     "residency_of",
     "seed",

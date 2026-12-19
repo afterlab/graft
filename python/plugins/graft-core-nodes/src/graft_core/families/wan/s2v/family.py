@@ -13,7 +13,7 @@ import graft as g
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH = "wan21.s2v"
 TITLE = "Wan 2.2 S2V 14B"
@@ -79,7 +79,7 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
         index.mark_absent([f"blocks.{i}.{x}" for i in range(n) for x in _IMAGE_NAMES], IMAGE_BRANCH)
         return index
 
-    return {"model": t._cached(t._model_key(ARCH, base), build)}
+    return {"model": t.cached_index(ARCH, base, build)}
 
 
 def _call_bytes(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
@@ -104,4 +104,4 @@ SPEC = FamilySpec(
     patch_points=PATCH_POINTS,
     activation=_call_bytes,
 )
-register(SPEC)
+register_family(SPEC)

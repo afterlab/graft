@@ -384,6 +384,11 @@ _STAGER: dict[str, Any] = {}
 _STAGER_LOCK = threading.Lock()
 
 
+def host_copies(module: Any) -> dict[tuple[int, str], Any]:
+    """(id of the submodule, tensor name) -> the CPU tensor its device copy came from, for what `to_device` remembers of `module`."""
+    return {(id(h.ref.owner), h.ref.name): h.cpu for h in _HOST.get(module, ())}
+
+
 _DIGEST_SLICE = 1 << 22  # words per partial sum: the int64 upcast of a slice is 32 MB, never one of the whole tensor
 
 

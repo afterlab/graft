@@ -12,10 +12,10 @@ import graft as g
 
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 PATCH_POINTS = ("wan.pre_blocks", "wan.blocks", "wan.post_blocks")
-TEXT_SLOT = TextSlot("t5", "umt5", "umt5_xxl", {"recipe": "wan_umt5"})
+TEXT_SLOT = TextSlot(name="t5", runtime="umt5", subtype="umt5_xxl", options={"recipe": "wan_umt5"})
 
 g.arch_spec("wan21", "Wan 2.1", latent=dict(C.WAN21_LATENT))
 g.arch_spec("wan22", "Wan 2.2 TI2V", latent=dict(C.WAN22_LATENT))
@@ -98,5 +98,5 @@ def _spec(arch: str, title: str, latent: dict, vae: str) -> FamilySpec:
 
 WAN21 = _spec("wan21", "Wan 2.1", C.WAN21_LATENT, "wan21")
 WAN22 = _spec("wan22", "Wan 2.2 TI2V", C.WAN22_LATENT, "wan22")
-register(WAN21)
-register(WAN22)
+register_family(WAN21)
+register_family(WAN22)

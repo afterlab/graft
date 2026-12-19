@@ -2,7 +2,7 @@
 
 Entries carry the SDK's `CondEntry.mask` (pixel space), `area` (`[x, y, w, h]` in latent cells, or fractions of the frame
 with `area_unit = "fraction"`), `mask_strength` and `set_cond_area`, stored in the entry's extras (`graft.values.REGIONAL`,
-`REGIONAL_MASK`). Any entry with them makes the sampler build `Regional` (`extensions.register` on the `regional` key);
+`REGIONAL_MASK`). Any entry with them makes the sampler build `Regional` (`register_extension` on the `regional` key);
 without one nothing here runs. No family code: every family's adapter gets ordinary calls.
 
 - Weights (the entry-combine hook, one CFG side at a time; a side without a regional entry is left alone): a regional entry
@@ -495,4 +495,4 @@ def factory(info: Any, rows: list[Any]) -> Regional | None:
     return Regional(info, rows) if any(is_regional(r) for r in rows) else None
 
 
-extensions.register(REGIONAL, factory)
+extensions.register_extension(REGIONAL, factory)

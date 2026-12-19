@@ -93,8 +93,9 @@ def load_wan_vace(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_d
     nbytes = size if weight_dtype == "auto" or base.gguf or base.quant else int(size * _BYTES[weight_dtype] / _BYTES.get(base.storage, 2))
     identity = file_identity(file, path)
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=identity, dtype=weight_dtype, arch=ARCH, nbytes=nbytes,
-                     expert=role, sampling=sampling_block(role), compute_dtype="bf16", weight_dtype=weight_dtype, storage=base.storage,
-                     memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim, model_type=cfg.model_type, vace=True)
+                     sampling=sampling_block(role), compute_dtype="bf16", weight_dtype=weight_dtype, storage=base.storage,
+                     memory_mode=memory_mode,
+                     options={"expert": role, "dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": cfg.model_type, "vace": True})
     desc = g.with_residency(desc, residency)
     d = A14B if role else WAN21
     layers = info.config.layers

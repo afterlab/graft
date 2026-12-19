@@ -11,7 +11,9 @@ import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from graft.manifest import MANIFEST_FILE, ManifestError, collect
+import graft
+from graft.loaders import loaders
+from graft.manifest import MANIFEST_FILE, ManifestError, collect, read_tool_table
 from graft.opaque_registry import opaque_classes
 
 OPAQUE_TY = re.compile(r"Opaque<([^<>]+)>")
@@ -22,6 +24,9 @@ DETECTED_SUBTYPES = frozenset({
     "clip_l", "clip_g", "clip", "t5xxl", "t5", "sdxl_union", "flux_xlabs", "flux_diffusers",
     "vit_h", "vit_l", "vit_g", "vit_b", "depth_anything_v2",
 })
+# Kinds the registry gives files by their folder (graft-registry models/hint.rs) that no pack declares.
+FOLDER_KINDS = frozenset({"embedding", "vocoder", "audio_vae", "stem_separator", "restoration", "segmenter", "captioner"})
+MODEL_FILE_TY = re.compile(r"Model(?:File|Dir)<([^<>]+)>")
 VALUE_TYPES = frozenset({"Int", "Float", "String", "Bool", "Seed", "Image", "Mask", "Audio", "Video"})
 ARCH_TYPES = frozenset({"Model", "Clip", "Vae", "Conditioning", "Latent"})
 MODEL_TY = re.compile(r"(?:List<)?(?:Model|Clip|Vae|ModelFile|ModelDir)<")
@@ -47,14 +52,16 @@ def type_var(ty: str) -> str | None:
     return name if re.fullmatch(r"[A-Z]\w*", name) and name not in VALUE_TYPES else None
 
 
-def _unlisted_models(node: dict[str, Any]) -> list[str]:
-    """Model inputs of a GPU node that `models=` does not name: the app then plans the run without their size."""
+def _unlisted_models(node: dict[str, Any], handles: set[str]) -> list[str]:
+    """Model inputs of a GPU node that `models=` does not name: the app then plans the run without their size. `handles` are
+    the opaque kinds whose value is a model handle."""
     resources = node.get("resources", {})
     if resources.get("device") != "gpu":
         return []
     return [f"{node['id']}.{p['name']} ({p['ty']}) is a model but models= does not name it, so its memory is not planned for; "
             "leave it out only when the node keeps it on the CPU"
-            for p in node["inputs"] if MODEL_TY.match(p["ty"]) and p["name"] not in resources.get("models", [])]
+            for p in node["inputs"] if (MODEL_TY.match(p["ty"]) or handles.intersection(OPAQUE_TY.findall(p["ty"])))
+            and p["name"] not in resources.get("models", [])]
 
 
 def _check_node(node: dict[str, Any]) -> list[str]:
@@ -72,6 +79,15 @@ def _check_node(node: dict[str, Any]) -> list[str]:
         src = p.get("caps_from")
         if src and src not in names:
             out.append(f"{nid}: output {p['name']!r} takes capabilities from {src!r}, which is not an input")
+    for group in node.get("require_any", []):
+        for port in (p for p in group if p not in names):
+            out.append(f"{nid}: require_any names {port!r}, which is not an input")
+    for p in ins:
+        pattern = p.get("constraints", {}).get("regex")
+        try:
+            re.compile(pattern or "")
+        except re.error as e:
+            out.append(f"{nid}.{p['name']}: regex {pattern!r} is not a regular expression ({e})")
     listed = {t["name"] for t in node["type_params"]}
     for p in ins + outs:
         ty = p["ty"]
@@ -139,12 +155,15 @@ def _check_entry(node: dict[str, Any]) -> list[str]:
 
 def _check_opaque(manifest: dict[str, Any]) -> Report:
     declared = {t["kind"] for t in manifest["opaque_types"]}
+    handles = {t["kind"] for t in manifest["opaque_types"] if t.get("handle")}  # a model handle crosses as itself: no class
     registered = opaque_classes()
     prefix = manifest["name"] + "."
     problems, warnings = [], []
     for kind in sorted(k for k in registered if k.startswith(prefix) and k not in declared):
         problems.append(f"opaque class {kind!r} is registered but not listed in [tool.graft].opaque_types")
-    for kind in sorted(declared - registered.keys()):
+    for kind in sorted(handles & registered.keys()):
+        problems.append(f"opaque type {kind!r} says handle = true, but a class is registered for it")
+    for kind in sorted(declared - handles - registered.keys()):
         warnings.append(f"opaque type {kind!r} is declared but no class is registered yet")
     used = {k for n in manifest["nodes"] for p in n["inputs"] + n["outputs"] for k in OPAQUE_TY.findall(p["ty"])}
     for kind in sorted(k for k in used if k.startswith(prefix) and k not in declared):
@@ -208,6 +227,53 @@ def _check_archs(manifest: dict[str, Any]) -> Report:
     return Report(lines if certain else [], [] if certain else lines)
 
 
+def _packages(manifest: dict[str, Any]) -> set[str]:
+    """The top-level packages of the plugin's nodes."""
+    return {n["implementations"][0]["entry"].partition(":")[0].partition(".")[0] for n in manifest["nodes"]}
+
+
+def _in_graft(plugin_dir: Path) -> bool:
+    """The plugin is one of Graft's own: it lies in the `python` folder this SDK is in."""
+    return Path(graft.__file__).resolve().parents[3] in plugin_dir.resolve().parents
+
+
+def _check_prefixes(manifest: dict[str, Any], plugin_dir: Path, installed: list[dict[str, Any]], unprefixed: list[str]) -> list[str]:
+    """Names without a prefix belong to Graft's own packs. Another plugin starts its architectures, model kinds, loaders and
+    opaque kinds with its name or its package name, so that two plugins never mean different things by one name. The app loads
+    a plugin that does not (some were made before this rule); only this check refuses it. `unprefixed`: the names a plugin had
+    before the rule and keeps, because saved workflows hold them (`[tool.graft].unprefixed`)."""
+    name = manifest["name"]
+    if name.startswith("graft."):
+        return [] if _in_graft(plugin_dir) else [f"plugin name {name!r}: names that start with 'graft.' are Graft's own; choose another, e.g. 'yourname.{name[6:]}'"]
+    packages = _packages(manifest)
+    prefixes = sorted({name, *packages})
+
+    def own(value: str) -> bool:
+        return any(value == p or value.startswith(p + ".") for p in (*prefixes, *unprefixed))
+
+    def line(what: str, value: str) -> str:
+        return f"{what} {value!r} has no prefix of this plugin, so it may mean something else in another one: start it with {' or '.join(repr(p + '.') for p in prefixes)}, or list it in [tool.graft].unprefixed when saved workflows hold it"
+
+    archs = {a["id"] for m in installed for a in m.get("archs", [])}
+    out = []
+    for arch in (a["id"] for a in manifest["archs"]):
+        below = [arch[len(a) + 1:] for a in archs if arch.startswith(a + ".")]  # `sdxl.myplugin`: its own kind of a known family
+        if not own(arch) and not any(own(rest) for rest in below):
+            out.append(line("architecture", arch))
+    if any(m.get("name") == "graft.core" for m in installed):  # else nobody knows which kinds there are
+        known = FOLDER_KINDS | {k for m in installed for k in _model_kinds(m)}
+        out += [line("model kind", k) for k in sorted(_model_kinds(manifest) - known) if not own(k)]
+    out += [line("model loader", n) for n, fn in sorted(loaders().items()) if fn.__module__.partition(".")[0] in packages and not own(n)]
+    kinds = {t["kind"] for t in manifest["opaque_types"]} | {k for k, c in opaque_classes().items() if c.__module__.partition(".")[0] in packages}
+    return out + [line("opaque kind", k) for k in sorted(kinds) if not own(k)]
+
+
+def _model_kinds(manifest: dict[str, Any]) -> set[str]:
+    """Every model file kind a manifest names: in its rules, its models and its ports."""
+    kinds = {r["kind"] for table in ("model_rules", "models") for r in manifest.get(table, []) if r.get("kind")}
+    return kinds | {k for n in manifest.get("nodes", []) for p in n["inputs"] + n["outputs"] for k in MODEL_FILE_TY.findall(p["ty"])}
+
+
 def check(plugin_dir: Path) -> Report:
     try:
         current = collect(plugin_dir)
@@ -223,6 +289,8 @@ def check(plugin_dir: Path) -> Report:
     problems += opaque.problems
     archs = _check_archs(current)
     problems += archs.problems
+    installed = _installed_manifests()
+    problems += _check_prefixes(current, plugin_dir, installed, read_tool_table(plugin_dir)[1].get("unprefixed", []))
 
     written_path = plugin_dir / MANIFEST_FILE
     if not written_path.is_file():
@@ -233,5 +301,6 @@ def check(plugin_dir: Path) -> Report:
             problems.append(STALE)
         elif {k: v for k, v in written.items() if k != "code_hash"} != {k: v for k, v in current.items() if k != "code_hash"}:
             problems.append(STALE + " (metadata changed)")
-    unlisted = [line for node in current["nodes"] for line in _unlisted_models(node)]
+    handles = {t["kind"] for m in [current, *installed] for t in m.get("opaque_types", []) if t.get("handle")}
+    unlisted = [line for node in current["nodes"] for line in _unlisted_models(node, handles)]
     return Report(problems, opaque.warnings + archs.warnings + unlisted)

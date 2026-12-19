@@ -65,8 +65,8 @@ def save_mesh(ctx: g.Context, *, mesh: Mesh, filename_prefix, folder="", format,
     if sink is None:
         raise g.UserError("SaveMesh is an output node; the host gave it no output folder")
     ext, mime = FORMATS[format]
-    sub, stem = safe_prefix(filename_prefix, sink.get("filename_prefix") or "graft")
-    out = Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename_prefix, sink.filename_prefix or "graft")
+    out = Path(sink.output_dir)
     path = next_path(out / sub if sub else out, stem, ext)
     try:
         written = [write_glb(mesh, path)] if format == "glb" else write_obj(mesh, path)

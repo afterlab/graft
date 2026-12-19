@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -11,39 +10,10 @@ import torch
 from graft import In, Out
 
 from graft_core.image.tensors import check_side, compute_device, rgb_of
-from graft_core.loading.pickled import load_pickled, unreadable
+from graft_core.loading.state_files import file_sha256, read_state_dict
 
 KIND = "graft.core.upscale_model"
-_WRAPPERS = ("params_ema", "params", "state_dict", "model", "net_g", "g_ema")
 MIN_TILE = 64
-
-
-def read_state_dict(path: Path) -> dict[str, torch.Tensor]:
-    """The state dict of a safetensors or torch (pickle) file."""
-    if path.suffix.lower() == ".safetensors":
-        from safetensors.torch import load_file
-
-        try:
-            raw: Any = load_file(str(path))
-        except Exception as exc:  # noqa: BLE001 - safetensors raises its own error types
-            raise unreadable(path.name, exc) from exc
-    else:
-        raw = load_pickled(path)
-    for key in _WRAPPERS:
-        if isinstance(raw, dict) and isinstance(raw.get(key), dict):
-            raw = raw[key]
-            break
-    if not isinstance(raw, dict) or not raw or not all(isinstance(v, torch.Tensor) for v in raw.values()):
-        raise g.ModelLoadError(f"{path.name} does not hold a plain state dict of tensors")
-    return {(k[7:] if k.startswith("module.") else k): v for k, v in raw.items()}
-
-
-def file_sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 class Upscaler(torch.nn.Module):

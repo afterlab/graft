@@ -58,11 +58,11 @@ def _target(ctx: g.Context, filename: str, chosen: str) -> Target:
         raise g.UserError("this node is an output node; the host gave it no output folder")
     sub, stem = safe_prefix(filename, "merged")
     # The engine resolves a folder set on the node into output_dir.
-    base = Path(sink["output_dir"])
+    base = Path(sink.output_dir)
     default = not str(chosen or "").strip()
     root = base / DEFAULT_FOLDER if default else base
     note = ""
-    if not default and not _inside(root, list(sink.get("model_roots") or [])):
+    if not default and not _inside(root, list(sink.model_roots)):
         note = (f"{root} is not one of the model folders, so loaders do not list the file. To pick it there, add the folder in "
                 "Preferences > Models > Model folders (Add Folder), or save to the default folder by leaving the folder field empty.")
     folder = root / sub if sub else root

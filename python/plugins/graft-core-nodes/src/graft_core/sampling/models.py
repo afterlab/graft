@@ -30,7 +30,8 @@ _DTYPES = {"bf16": torch.bfloat16, "bfloat16": torch.bfloat16, "fp16": torch.flo
            "fp32": torch.float32, "float32": torch.float32}
 
 
-def _expand(t: torch.Tensor, b: int) -> torch.Tensor:
+def expand_batch(t: torch.Tensor, b: int) -> torch.Tensor:
+    """`t` as a batch of `b`: a batch of one is repeated (a view), any other is left as it is."""
     return t.expand(b, *t.shape[1:]) if t.shape[0] == 1 else t
 
 
@@ -43,22 +44,22 @@ def context_of(entries: list[Any], b: int, mode: str | None = None, attr: str = 
     lengths = [int(s.shape[1]) for s in seqs]
     masks = [(e.extras or {}).get("attention_mask") for e in entries]
     if len(set(lengths)) == 1 and all(m is None for m in masks):
-        return torch.cat([_expand(s, b) for s in seqs]), None
+        return torch.cat([expand_batch(s, b) for s in seqs]), None
     if mode == "repeat" and all(m is None for m in masks):
         n = math.lcm(*lengths)
-        return torch.cat([_expand(s.repeat(1, n // s.shape[1], 1), b) for s in seqs]), None
+        return torch.cat([expand_batch(s.repeat(1, n // s.shape[1], 1), b) for s in seqs]), None
     top = max(lengths)
     out, mask = [], []
     for s, m in zip(seqs, masks):
-        s = _expand(s, b)
-        m = torch.ones(s.shape[:2], device=s.device) if m is None else _expand(torch.as_tensor(m, device=s.device).float().reshape(-1, s.shape[1]), b)
+        s = expand_batch(s, b)
+        m = torch.ones(s.shape[:2], device=s.device) if m is None else expand_batch(torch.as_tensor(m, device=s.device).float().reshape(-1, s.shape[1]), b)
         pad = top - s.shape[1]
         out.append(torch.cat([s, s.new_zeros(s.shape[0], pad, s.shape[2])], dim=1) if pad else s)
         mask.append(torch.cat([m, m.new_zeros(m.shape[0], pad)], dim=1) if pad else m)
     return torch.cat(out), torch.cat(mask)
 
 
-def size_ids(height: int, width: int, crop_top: int = 0, crop_left: int = 0, target: tuple[int, int] | None = None):
+def size_ids(height: int, width: int, crop_top: int = 0, crop_left: int = 0, target: tuple[int, int] | None = None) -> torch.Tensor:
     """SDXL micro-conditioning: [orig_h, orig_w, crop_top, crop_left, target_h, target_w]."""
     th, tw = target or (height, width)
     return torch.tensor([[height, width, crop_top, crop_left, th, tw]], dtype=torch.float32)
@@ -89,8 +90,8 @@ class UnetAdapter:
         h, w = x_in.shape[-2] * 8, x_in.shape[-1] * 8
         dev, dt = self.device, self.dtype
         context = context_of(entries, b, self.batch_tokens)[0].to(dev, dt)
-        pooled = torch.cat([_expand(e.pooled, b) for e in entries]).to(dev, dt)
-        ids = torch.cat([_expand(torch.as_tensor(e.extras.get("time_ids", size_ids(h, w))).to(dev, dt).reshape(-1, 6), b)
+        pooled = torch.cat([expand_batch(e.pooled, b) for e in entries]).to(dev, dt)
+        ids = torch.cat([expand_batch(torch.as_tensor(e.extras.get("time_ids", size_ids(h, w))).to(dev, dt).reshape(-1, 6), b)
                          for e in entries])
         timestep = t.to(dev).float().expand(x_in.shape[0])
         out = self.unet(x_in.to(dt), timestep, encoder_hidden_states=context,
@@ -116,8 +117,8 @@ class FluxAdapter:
         nb, _, h, w = x_in.shape
         b = nb // len(entries)
         dev, dt = self.device, self.dtype
-        t5 = torch.cat([_expand(e.cross_attn, b) for e in entries]).to(dev, dt)
-        pooled = torch.cat([_expand(e.pooled, b) for e in entries]).to(dev, dt)
+        t5 = torch.cat([expand_batch(e.cross_attn, b) for e in entries]).to(dev, dt)
+        pooled = torch.cat([expand_batch(e.pooled, b) for e in entries]).to(dev, dt)
         guidance = None
         if self.guidance:
             guidance = torch.cat([torch.full((b,), float(e.extras.get("guidance", DEFAULT_GUIDANCE)), device=dev) for e in entries])

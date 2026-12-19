@@ -1,7 +1,7 @@
 """The family registry: what the shared nodes (latent, sampling, LoRA, VAE) look up for an architecture instead of
 hard-coding SDXL and FLUX.1 (docs/contracts/families.md).
 
-A family registers one `FamilySpec` at import (`register`); `family_for(arch)` walks the dotted ancestors of an
+A family registers one `FamilySpec` at import (`register_family`); `family_for(arch)` walks the dotted ancestors of an
 arch id (`flux1.dev` -> `flux1`). Built-in families live in `graft_core.sdxl.family`, `graft_core.flux.family` and
 one folder each under `graft_core.families`; a pack registers from its own modules. The first lookup imports the
 built-in ones, so a node module never needs to import a family by name.
@@ -19,8 +19,10 @@ from typing import Any, Literal, Protocol
 BUILTIN = ("graft_core.sdxl.family", "graft_core.flux.family", "graft_core.families")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class LatentLayout:
+    """The shape of a family's latent: channels, how much smaller than the picture or the clip it is, the sizes it takes."""
+
     kind: Literal["image", "video", "audio", "av"]
     channels: int
     spatial: int = 8  # pixel downscale per latent cell
@@ -32,7 +34,7 @@ class LatentLayout:
     parts: dict[str, LatentLayout] | None = None  # kind "av": {"video": ..., "audio": ...}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class SamplingDefaults:
     """What a model of the family samples with when its descriptor has no `sampling` block of its own."""
 
@@ -60,8 +62,10 @@ class SamplingDefaults:
     uncond_skip_layers: tuple[int, ...] = ()  # layers the unconditional pass skips (extra["skip_layers"], MOSS: (22,))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class TextSlot:
+    """One text encoder a family's models take: its name in the loaded module, what runs it, the file that fits."""
+
     name: str  # "te1" | "te2" | "qwen" | "t5" ... (LoRA namespace and tower attribute)
     runtime: str  # "clip" | "t5" | "decoder_llm" | "t5gemma" | "byt5"
     subtype: str  # registry subtype the picker filters on: "clip_l", "qwen3_4b", "umt5_xxl", ...
@@ -76,8 +80,10 @@ class NetworkAdapter(Protocol):
     def __call__(self, x_in: Any, t: Any, entries: list[Any], extra: dict | None = None) -> Any: ...
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class FamilySpec:
+    """Everything the shared nodes need to know about a model family. Only the first five have no default."""
+
     arch: str  # root id; dotted variants below it ("wan22.a14b")
     title: str
     latent: LatentLayout | Callable[[str], LatentLayout]  # one layout, or one per variant arch
@@ -108,7 +114,7 @@ _specs: dict[str, FamilySpec] = {}
 _loaded = False
 
 
-def register(spec: FamilySpec) -> None:
+def register_family(spec: FamilySpec) -> None:
     """Register a family at import. Registering the same root twice is an error unless it is the same spec."""
     with _lock:
         known = _specs.get(spec.arch)

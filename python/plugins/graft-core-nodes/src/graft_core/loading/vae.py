@@ -20,12 +20,16 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import torch
 from graft import module_device
 
 from graft_core.configs import load_config
 from graft_core.loading.meta import assign_weights, empty_module
+
+if TYPE_CHECKING:
+    from diffusers import AutoencoderKL
 
 _UP_CONV = re.compile(r"^decoder\.up\.(\d+)\.block\.(\d+)\.conv2\.weight$")
 _ENCODER_SIDE = ("encoder.", "quant_conv.")
@@ -175,7 +179,7 @@ def _device_dtype(vae) -> tuple[torch.device, torch.dtype]:
 
 
 @torch.inference_mode()
-def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable[[], None] | None = None) -> torch.Tensor:
+def decode(vae: AutoencoderKL, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable[[], None] | None = None) -> torch.Tensor:
     """Model-space latents `(z - shift) * scale` -> images in [0, 1], `[B, 3, H, W]` float32 on CPU.
 
     Items are decoded one at a time (memory is the same for any batch size); `tile` / `overlap` (pixels)
@@ -193,7 +197,7 @@ def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int 
 
 
 @torch.inference_mode()
-def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable[[], None] | None = None) -> torch.Tensor:
+def encode(vae: AutoencoderKL, images: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable[[], None] | None = None) -> torch.Tensor:
     """Images `[B, 3, H, W]` in [0, 1] (sides multiples of the VAE's downscale) -> model-space latents
     `(z - shift) * scale`, float32 on CPU. The latent is the mean of the encoder's distribution, so encoding
     is deterministic. `check` runs before each item and tile (`checked`)."""

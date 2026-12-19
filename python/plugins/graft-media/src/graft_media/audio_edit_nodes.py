@@ -9,15 +9,15 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 
-from graft_core.audio import latent as lat
 from graft_core.audio import ops
 from graft_media import audio_io, audio_tensor, typed_io
+from graft_media import audio_latent as lat
 from graft_media import ffmpeg as ff
 
 AUDIO = "Audio"
 AUDIO_FILE = "File<audio/*>"
 CURVES = ["equal_power", "linear"]
-LATENT_ARCHES = [*lat.LATENTS_PER_SECOND, "custom"]
+LATENT_ARCHES = [*lat.FAMILIES, lat.CUSTOM]
 
 
 def _dsp(fn, *args, **kw):
@@ -445,7 +445,7 @@ def audio_latent_mask(ctx: g.Context, *, latent, start, end, custom_rate) -> dic
     x = latent.samples
     if x.ndim not in (3, 4):
         raise g.UserError(f"an audio latent is [B, C, L] or [B, C, L, F], got {tuple(x.shape)}")
-    arch = latent.arch if latent.arch in lat.LATENTS_PER_SECOND else "custom"
+    arch = latent.arch if latent.arch in lat.FAMILIES else lat.CUSTOM
     try:
         fps = lat.rate_of(arch, float(custom_rate))
     except ValueError as e:

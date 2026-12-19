@@ -15,6 +15,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
+from graft_core.loading.state_files import read_state_dict
 from graft_control.preprocess import common as c
 from graft_control.preprocess.networks import HedNet
 
@@ -24,7 +25,7 @@ SAFE_SIGMA = 1.5  # at a 1024 short side; scaled with the frame
 
 
 def build(path: Path) -> torch.nn.Module:
-    state = c.read_weights(path)
+    state = read_state_dict(path)
     if "norm" not in state or "block1.convs.0.weight" not in state:
         raise g.UserError(f"{path.name} is not a HED annotator (expected norm and block1..block5 tensors)")
     net = HedNet()

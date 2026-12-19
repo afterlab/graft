@@ -68,9 +68,9 @@ def load_wan_humo(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, me
     v = HC.VARIANTS[variant]
     nbytes = _nbytes(path, info, weight_dtype)
     sampling = {"kind": "flow", "prediction": "flow", "shift": {"mode": "shift", "shift": v.shift}}
-    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch="wan21",
-                     nbytes=nbytes, variant=variant, sampling=sampling, compute_dtype="bf16", weight_dtype=weight_dtype, storage=info.storage,
-                     memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim, model_type="humo")
+    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype,
+                     arch="wan21", nbytes=nbytes, variant=variant, sampling=sampling, compute_dtype="bf16", weight_dtype=weight_dtype,
+                     storage=info.storage, memory_mode=memory_mode, options={"dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": "humo"})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s, %d blocks, width %d, %d input channels, audio %d tokens of %d per latent frame, file storage %s%s, "
                  "about %.2f GB; defaults: shift %g, %d steps, text scale (cfg) %g, audio scale %g%s, %g fps", name, v.title, cfg.num_layers,

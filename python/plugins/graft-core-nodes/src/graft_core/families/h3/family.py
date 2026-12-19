@@ -18,12 +18,12 @@ import graft as g
 from graft_core.components.vae.registry import register_vae
 from graft_core.families.h3 import audio_vae, video_vae
 from graft_core.families.h3 import config as C
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 FRAMES_RULE = "17n+5->5n+2"
 # Qwen3-VL-32B read at layer 50 (recipe "minimax_h3" in text.py, registered with the H3 nodes; kept out of this module so
 # the family registers without importing the text runtime). H3-Image uses the same slot.
-TEXT_SLOT = TextSlot("qwen", "decoder_llm", "qwen3vl_32b_h3", {"recipe": "minimax_h3"})
+TEXT_SLOT = TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3vl_32b_h3", options={"recipe": "minimax_h3"})
 VIDEO = LatentLayout(kind="video", channels=24, spatial=16, temporal=4, frames_rule=FRAMES_RULE, pixel_multiple=32)
 AUDIO = LatentLayout(kind="audio", channels=64, audio_rate=40.0, sample_rate=audio_vae.SAMPLE_RATE)
 LAYOUT = LatentLayout(kind="av", channels=24, spatial=16, temporal=4, frames_rule=FRAMES_RULE, pixel_multiple=32, audio_rate=40.0,
@@ -128,4 +128,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)
