@@ -380,7 +380,7 @@ impl LocalEngine {
 }
 
 #[cfg(unix)]
-fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(from, to)
 }
 
@@ -388,7 +388,7 @@ fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// every user may make: without Developer Mode `--link` used to fail with ERROR_PRIVILEGE_NOT_HELD.
 /// A junction only points at a local drive, so a network folder still needs Developer Mode.
 #[cfg(windows)]
-fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
     const ASK: &str = "turn on Developer Mode (Settings > System > For developers) or use an administrator prompt, or add the folder without --link (Graft keeps a copy)";
     match std::os::windows::fs::symlink_dir(from, to) {

@@ -27,6 +27,7 @@ mod run;
 mod setup;
 
 pub use folders::FolderProblems;
+pub(crate) use install::{link_dir, remove_link};
 pub use portable::{FileTarget, file_name};
 
 use crate::{
