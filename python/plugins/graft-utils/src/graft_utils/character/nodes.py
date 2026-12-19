@@ -81,7 +81,7 @@ def save_character(ctx: g.Context, *, folder, name, description, trigger_words, 
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("Save character is an output node; the host gave it no output folder")
-    folder_path = Path(sink["output_dir"]) / folder_name(name)
+    folder_path = Path(sink.output_dir) / folder_name(name)
     folder_path.mkdir(parents=True, exist_ok=True)
     target, old = folder_path / CARD_FILE, list(folder_path.glob("ref_*.png"))
     ours = Written(ctx, folder)

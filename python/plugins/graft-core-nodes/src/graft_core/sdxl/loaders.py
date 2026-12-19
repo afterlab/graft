@@ -10,15 +10,12 @@ from __future__ import annotations
 from typing import Any
 
 import graft as g
-import torch
 from torch import nn
 
 from graft_core.loading import sdxl as ckpt
-from graft_core.loading.state_dict import open_state_dict, select_prefix
+from graft_core.loading.state_dict import VAE_PREFIXES, open_state_dict, select_prefix
 from graft_core.loading.vae import load_vae
 from graft_core.sdxl.descriptors import CLIP_LOADER, UNET_LOADER, VAE_LOADER, torch_dtype
-
-VAE_PREFIXES = ("first_stage_model.", "vae.", "ae.")
 
 
 class SdxlTextEncoders(nn.Module):

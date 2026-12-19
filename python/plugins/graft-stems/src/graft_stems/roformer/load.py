@@ -7,29 +7,14 @@ import re
 from pathlib import Path
 
 import graft as g
-import torch
 import yaml
 
-from graft_core.loading.pickled import load_pickled
+from graft_core.loading.state_files import read_state_dict
 
 from . import model as rm
 
 _CONFIGS = Path(__file__).parent / "configs"
 _ROTARY = re.compile(r"(^|\.)rotary_embed\.freqs$")
-
-
-def read_state(path: Path) -> dict[str, torch.Tensor]:
-    """Tensors of a .safetensors file, or of a torch file read weights-only (a plain tensor dict, optionally under 'state_dict')."""
-    if path.suffix.lower() == ".safetensors":
-        from safetensors.torch import load_file
-
-        return load_file(str(path))
-    obj = load_pickled(path)
-    if isinstance(obj, dict) and isinstance(obj.get("state_dict"), dict):
-        obj = obj["state_dict"]
-    if not isinstance(obj, dict) or not all(isinstance(v, torch.Tensor) for v in obj.values()):
-        raise g.UserError(f"{path.name} is not a plain weights file (expected a dictionary of tensors)")
-    return obj
 
 
 def _strip(state: dict) -> dict:
@@ -110,7 +95,7 @@ def _safe_yaml(path: Path) -> dict:
 
 
 def build(weights: Path) -> tuple[rm.Roformer, dict]:
-    state = _strip(read_state(weights))
+    state = _strip(read_state_dict(weights))
     cfg = detect({k: tuple(v.shape) for k, v in state.items()})
     conf = settings(cfg, weights)
     audio = conf["audio"]

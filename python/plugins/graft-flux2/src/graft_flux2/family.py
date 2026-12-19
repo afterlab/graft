@@ -14,7 +14,7 @@ from typing import Any
 
 import graft as g
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 from graft_flux2 import text  # noqa: F401  (registers the recipe)
 from graft_flux2.network import POINTS
@@ -76,8 +76,8 @@ SPEC = FamilySpec(
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("qwen", "decoder_llm", "qwen3_4b", {"recipe": "flux2.klein"}),
-          TextSlot("qwen", "decoder_llm", "qwen3_8b", {"recipe": "flux2.klein"})),
+    text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3_4b", options={"recipe": "flux2.klein"}),
+          TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3_8b", options={"recipe": "flux2.klein"})),
     vae="flux2",
     lora=_lora,
     lora_component="transformer",
@@ -85,4 +85,4 @@ SPEC = FamilySpec(
     patch_points=POINTS,
 )
 
-register(SPEC)
+register_family(SPEC)

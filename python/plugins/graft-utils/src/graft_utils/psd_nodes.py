@@ -72,8 +72,8 @@ def save_layers_psd(ctx: g.Context, *, layers, alphas, names, offsets_x, offsets
         out.append(psd.PsdLayer(name, left, top, np.concatenate([rgb, a[..., None]], axis=-1)))
     w = int(width) or max(max(l.left, 0) + l.rgba.shape[1] for l in out)
     h = int(height) or max(max(l.top, 0) + l.rgba.shape[0] for l in out)
-    sub, stem = safe_prefix(filename, sink.get("filename_prefix") or "graft")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename, sink.filename_prefix or "graft")
+    folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
     path = next_path(folder, stem, "psd")
     try:
         psd.write_psd(path, out, w, h)

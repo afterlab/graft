@@ -112,9 +112,9 @@ def load_hunyuan_video15_model(ctx: g.Context, *, file: g.ModelFileRef, variant:
     cache="memory",
 )
 def load_hunyuan_video15_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
-    from graft_core.text import nodes as core_text
+    from graft_core.text.loader import load_text_encoder
 
-    return core_text.load_text_encoder(ctx, file=file, family=ARCH, storage=storage, device=device, vision="off", residency=residency)
+    return {"clip": load_text_encoder(ctx, file, arch=ARCH, weight_dtype=storage, device=device, vision="off", residency=residency)}
 
 
 @g.node(
@@ -136,10 +136,9 @@ def load_hunyuan_video15_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, s
     cache="memory",
 )
 def load_hunyuan_video15_glyph_encoder(ctx: g.Context, *, file: g.ModelFileRef, device: str, residency: str = "auto") -> dict:
-    from graft_core.text import encoders
+    from graft_core.text.loader import load_text_encoder
 
-    return {"glyph": encoders.load_handle(ctx, file, arch=ARCH, slot="text", storage="auto", device=device, residency=residency,
-                                          expect=("byt5",))}
+    return {"glyph": load_text_encoder(ctx, file, arch=ARCH, device=device, residency=residency, expect=("byt5",))}
 
 
 @g.node(

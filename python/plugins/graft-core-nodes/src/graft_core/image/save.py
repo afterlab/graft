@@ -64,6 +64,7 @@ def split_template(expanded: str, fallback: str) -> tuple[str, str, str]:
 
 
 def png_info(manifest_json: str | None, graph_json: str | None, parameters: str | None = None, xmp: bytes | None = None) -> PngImagePlugin.PngInfo:
+    """The text chunks a saved PNG carries: the run's manifest and graph (Graft opens them again), A1111 parameters, XMP."""
     info = PngImagePlugin.PngInfo()
     for key, text in ((MANIFEST_KEY, manifest_json), (GRAPH_KEY, graph_json)):
         if text:
@@ -206,7 +207,7 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
     if sink is None:
         raise g.UserError("SaveImage is an output node; the host gave it no output folder")
     ext, mime = FORMATS[format]
-    run = RunInfo(sink.get("graph_json"), sink.get("manifest_json"), filename_prefix, format)
+    run = RunInfo(sink.graph_json, sink.manifest_json, filename_prefix, format)
     creds = Credentials(content_credentials, credentials_cert, credentials_key, run.app_version)
     label = bool(ai_label) or creds.enabled
     xmp = xmp_packet() if label else None
@@ -221,13 +222,13 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
         ctx.check_cancelled()
         height, width = int(frame.shape[0]), int(frame.shape[1])
         expanded = run.tokens(filename_prefix or "", width, height, now)
-        fallback = sink.get("filename_prefix") or "graft"
+        fallback = sink.filename_prefix or "graft"
         if COUNTER in expanded:
             sub, pre, post = split_template(expanded, fallback)
         else:
             sub, stem = safe_prefix(expanded, fallback)
             pre, post = f"{stem}_", ""
-        folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+        folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
         text = run.parameters(width, height) if metadata == "graft+a1111" else None
         extra = {}
         if dpi and format not in ("webp", "avif"):
@@ -235,7 +236,7 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
         if icc:
             extra["icc_profile"] = icc
         if format == "png":
-            info = png_info(sink.get("manifest_json"), sink.get("graph_json"), text, xmp) if metadata != "none" else png_info(None, None, None, xmp)
+            info = png_info(sink.manifest_json, sink.graph_json, text, xmp) if metadata != "none" else png_info(None, None, None, xmp)
         elif format == "tiff":
             info = None
             extra = {}

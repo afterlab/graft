@@ -101,7 +101,7 @@ def describe(path: Path, *, ref: g.ModelFileRef | None = None, dtype: str = "aut
         # The conventions are part of the key: a probe variant never shares a cached module with the default.
         tag = "" if conv == Conventions() else ":" + ",".join(f"{k}={v}" for k, v in conv.to_json().items())
         d = component(LOADERS[part], part, ref=ref, path=path, identity=identity + tag, dtype=dtype, arch=ARCHS[part], nbytes=nbytes,
-                      config=configs[part])
+                      options={"config": configs[part]})
         out[part] = {**d, "part": part}
     return out
 

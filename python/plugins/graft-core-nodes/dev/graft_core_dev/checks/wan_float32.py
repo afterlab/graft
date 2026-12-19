@@ -9,7 +9,7 @@ def run(family, ctx) -> list[str]:
         return []
     import torch
 
-    from graft_core.components.quant import load_quantized
+    from graft_core.loading.quant import load_quantized
     from graft_core.families.wan.network import FLOAT32, STORED, WanConfig, WanModel, float32_regions
     from graft_core.loading.meta import empty_module
 

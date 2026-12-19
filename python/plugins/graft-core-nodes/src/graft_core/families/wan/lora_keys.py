@@ -64,7 +64,7 @@ def _build(base: Path) -> t.ComponentIndex:
 
 
 def model_index(base: Path) -> t.ComponentIndex:
-    return t._cached(t._model_key("wan", base), lambda: _build(base))
+    return t.cached_index("wan", base, lambda: _build(base))
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

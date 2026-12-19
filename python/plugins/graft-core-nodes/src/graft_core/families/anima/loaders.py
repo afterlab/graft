@@ -26,7 +26,8 @@ def compute_dtype(label: str) -> torch.dtype:
 
 
 def build(path, *, storage: torch.dtype | None = None, compute: torch.dtype = torch.bfloat16, device: str = "cpu") -> tuple[AnimaDiT, Any]:
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.loading.meta import empty_module
     from graft_core.loading.state_dict import read_header
 
@@ -38,7 +39,7 @@ def build(path, *, storage: torch.dtype | None = None, compute: torch.dtype = to
     if storage is None and compute == torch.float32 and info.storage in ("bf16", "fp16"):
         storage = torch.float32  # plain half-precision linears are widened so the whole network computes in float32
     model = empty_module(lambda: AnimaDiT(info.config))
-    report = load_quantized(model, state, device=device, compute_dtype=compute, storage=storage, keep=ignored)
+    report = load_quantized(model, state, device=device, compute_dtype=compute, storage=storage, ignore_unexpected=ignored)
     return model.eval().requires_grad_(False), report
 
 

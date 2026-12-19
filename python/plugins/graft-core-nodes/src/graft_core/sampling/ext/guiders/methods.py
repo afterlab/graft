@@ -452,5 +452,5 @@ HOOKS = {"guider.apg": APG, "guider.cfg_zero_star": CFGZeroStar, "guider.tcfg": 
 def register_all() -> None:
     for hook_id, cls in HOOKS.items():
         extensions.register_hook(hook_id, cls)
-    extensions.register(NAG_KEY, lambda info, rows: NAG(info))
-    extensions.register(PERP_NEG_KEY, lambda info, rows: PerpNeg(info))
+    extensions.register_extension(NAG_KEY, lambda info, rows: NAG(info))
+    extensions.register_extension(PERP_NEG_KEY, lambda info, rows: PerpNeg(info))

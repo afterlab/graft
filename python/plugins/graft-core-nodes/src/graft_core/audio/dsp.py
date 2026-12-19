@@ -101,6 +101,7 @@ def mel_spectrogram(x: torch.Tensor, sr: int, n_fft: int = 2048, hop: int | None
 
 
 def power_to_db(s: torch.Tensor, ref: float = 1.0, amin: float = 1e-10, top_db: float | None = 80.0) -> torch.Tensor:
+    """A power spectrogram in decibels relative to `ref`, at most `top_db` below its peak (librosa's `power_to_db`)."""
     db = 10.0 * torch.log10(torch.clamp(s, min=amin)) - 10.0 * math.log10(max(amin, abs(ref)))
     if top_db is not None:
         db = torch.maximum(db, db.max() - top_db)

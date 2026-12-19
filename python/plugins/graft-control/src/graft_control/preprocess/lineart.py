@@ -13,6 +13,7 @@ import numpy as np
 import torch
 from graft import In, Out
 
+from graft_core.loading.state_files import read_state_dict
 from graft_control.preprocess import common as c
 from graft_control.preprocess.networks import LineartGenerator
 
@@ -20,7 +21,7 @@ TAG = "lineart"
 
 
 def build(path: Path) -> torch.nn.Module:
-    state = c.read_weights(path)
+    state = read_state_dict(path)
     if "model0.1.weight" not in state or "model4.1.weight" not in state:
         raise g.UserError(f"{path.name} is not a lineart generator (expected model0.1 .. model4.1 tensors)")
     net = LineartGenerator(LineartGenerator.blocks_in(state))

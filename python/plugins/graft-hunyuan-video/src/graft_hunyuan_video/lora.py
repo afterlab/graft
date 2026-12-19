@@ -138,7 +138,7 @@ def model_index(arch: str, base: Path) -> t.ComponentIndex:
         table, _prefix = strip({k: tuple(v.shape) for k, v in header.items()})
         return transformer_index(table)
 
-    return t._cached(t._model_key(arch, base), build_index)
+    return t.cached_index(arch, base, build_index)
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

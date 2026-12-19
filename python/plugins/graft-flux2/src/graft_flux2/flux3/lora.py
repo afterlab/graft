@@ -21,7 +21,7 @@ def model_index(arch: str, base: Path) -> t.ComponentIndex:
         header, _ = read_header(base)
         return transformer_index({k: tuple(v.shape) for k, v in strip_prefixes(header, network.PREFIXES).items()}, network)
 
-    return t._cached(t._model_key(arch, base), build_index)
+    return t.cached_index(arch, base, build_index)
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

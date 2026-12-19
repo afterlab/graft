@@ -71,7 +71,8 @@ def convert(state: dict[str, Any], prefix: str) -> dict[str, Any]:
 
 def build_with(path: str, info: FileInfo, factory: Callable[[], nn.Module], *, storage: str = "auto",
                compute_dtype: torch.dtype = torch.bfloat16, device: str = "cpu") -> nn.Module:
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.loading.meta import empty_module
 
     model = empty_module(factory)

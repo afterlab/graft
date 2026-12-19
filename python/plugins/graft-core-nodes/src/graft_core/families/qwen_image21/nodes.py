@@ -74,7 +74,7 @@ def load_qwen_image21(ctx: g.Context, *, file: g.ModelFileRef, variant: str, wei
     nbytes = _nbytes(path, info, weight_dtype)
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=ARCH,
                      nbytes=nbytes, variant=chosen, sampling=C.sampling_block(chosen), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     storage=info.storage, memory_mode=memory_mode, kv_cache=bool(kv_cache))
+                     storage=info.storage, memory_mode=memory_mode, options={"kv_cache": bool(kv_cache)})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s %s (%s), %d blocks, width %d, file storage %s%s, about %.2f GB, KV cache %s", name, TITLE, chosen,
                  "set by the node" if variant != "auto" else "from the file name", info.config.layers, info.config.inner, info.storage,

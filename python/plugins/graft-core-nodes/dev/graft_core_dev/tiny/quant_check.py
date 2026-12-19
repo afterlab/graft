@@ -59,7 +59,8 @@ def _rel(a: torch.Tensor, b: torch.Tensor) -> float:
 
 
 def round_trip(work: Path) -> list[str]:
-    from graft_core.components.quant import detect_scheme, load_quantized, read_quant_state
+    from graft_core.components.quant import detect_scheme, read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.loading.meta import empty_module
     from graft_core.loading.state_dict import read_header
 

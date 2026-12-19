@@ -24,6 +24,7 @@ def rgb_of(value: g.ImageValue | torch.Tensor, name: str = "image") -> torch.Ten
 
 
 def mask_of(value: g.MaskValue | torch.Tensor, name: str = "mask") -> torch.Tensor:
+    """A mask as `[batch, height, width]` float32 (a single `[height, width]` becomes a batch of one); `name` goes into the error."""
     t = value.tensor if isinstance(value, g.MaskValue) else value
     if t.ndim == 2:
         t = t.unsqueeze(0)
@@ -33,6 +34,7 @@ def mask_of(value: g.MaskValue | torch.Tensor, name: str = "mask") -> torch.Tens
 
 
 def check_side(width: int, height: int, what: str = "the result") -> None:
+    """Refuse a picture with a side below 1 or above `MAX_SIDE`, before its memory is taken; `what` starts the message."""
     if width < 1 or height < 1:
         raise g.UserError(f"{what} would be {width}x{height}; both sides must be at least 1")
     if width > MAX_SIDE or height > MAX_SIDE:
@@ -40,6 +42,7 @@ def check_side(width: int, height: int, what: str = "the result") -> None:
 
 
 def compute_device(ctx: g.Context) -> torch.device:
+    """Where a node computes: the worker's accelerator, else the CPU."""
     return torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
 
 

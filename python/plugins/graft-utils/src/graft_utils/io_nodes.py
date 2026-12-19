@@ -47,11 +47,11 @@ def compress_and_save(ctx: g.Context, *, images, filename, folder="", format, qu
     if sink is None:
         raise g.UserError("Compress and save is an output node; the host gave it no output folder")
     ext, mime = FORMATS[format]
-    sub, stem = safe_prefix(filename, sink.get("filename_prefix") or "graft")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename, sink.filename_prefix or "graft")
+    folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
     kwargs = save_kwargs(format, int(quality))
     if format == "png":
-        kwargs["pnginfo"] = png_info(sink.get("manifest_json"), sink.get("graph_json"))
+        kwargs["pnginfo"] = png_info(sink.manifest_json, sink.graph_json)
     files, report = [], []
     for i, frame in enumerate(rgb_of(images)):
         ctx.check_cancelled()

@@ -11,7 +11,7 @@ from typing import Any
 import graft as g
 
 from graft_core.components.vae.registry import register_vae
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 from graft_core.loras import targets as t
 from graft_music.stable_audio3 import dit, vae
 
@@ -48,8 +48,7 @@ def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
     header, _ = read_header(base)
     shapes = {k: tuple(v.shape) for k, v in header.items()}
     cfg = dit.config_from_shapes(shapes)
-    return t._cached(("shapes", "stable_audio", tuple(sorted(cfg.items(), key=str))),
-                     lambda: t.weight_shapes(empty_module(lambda: dit.Network(cfg))))
+    return t.weight_shapes(empty_module(lambda: dit.Network(cfg)))
 
 
 def _lora(arch: str, base: Path | None) -> dict[str, Any]:
@@ -59,7 +58,7 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
     def build() -> Any:
         return t.direct_index("transformer", _shapes(base), wrapper="dit")
 
-    return {"model": t._cached(t._model_key(ARCH, base), build)}
+    return {"model": t.cached_index(ARCH, base, build)}
 
 
 register_vae(vae.VAE_ID, detect=vae.detect, load=vae.LOADER, encode=vae.encode, decode=vae.decode, layout=lambda arch: LAYOUT)
@@ -76,4 +75,4 @@ SPEC = FamilySpec(
     lora_component="transformer",
 )
 
-register(SPEC)
+register_family(SPEC)

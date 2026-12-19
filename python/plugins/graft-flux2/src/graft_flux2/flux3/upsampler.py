@@ -98,8 +98,7 @@ def upsample(ctx: g.Context, llm: g.ModelHandle, request: str, images: list[Any]
              max_new_tokens: int = 0, extra_paths: list[Path] | None = None) -> str:
     from diffusers.modular_pipelines.flux3.prompt_upsampler import MAX_NEW_TOKENS, MAX_REFERENCES, boxes_to_canvas, prepare_reference, reconcile_boxes
 
-    from graft_core.text.generate import generate_with
-    from graft_core.text.generation.nodes import prompt_ids
+    from graft_core.text.generate import generate_text
 
     if len(images) > MAX_REFERENCES:
         raise g.UserError(f"the FLUX 3 upsampler takes at most {MAX_REFERENCES} reference pictures, got {len(images)}")
@@ -112,11 +111,10 @@ def upsample(ctx: g.Context, llm: g.ModelHandle, request: str, images: list[Any]
         refs = [prepare_reference(im, len(images)) for im in images]
     except ValueError as err:
         raise g.UserError(str(err)) from err
-    ids, look = prompt_ids(path, llm.descriptor.get("encoder"), sys_text, request_turn(request, len(refs), locked), refs, False)
     n = int(max_new_tokens) if max_new_tokens > 0 else MAX_NEW_TOKENS
-    ctx.log.info("FLUX 3 upsampler: mode %s, %d prompt tokens, %d picture(s), %d box(es), up to %d new tokens", mode, len(ids), len(refs),
-                 len(locked or []), n)
-    caption = generate_with(ctx, llm, ids, {"greedy": True, "max_new_tokens": n, "seed": 0}, [], look=look).strip()
+    ctx.log.info("FLUX 3 upsampler: mode %s, %d picture(s), %d box(es), up to %d new tokens", mode, len(refs), len(locked or []), n)
+    caption = generate_text(ctx, llm, user=request_turn(request, len(refs), locked), system=sys_text, images=refs, thinking=False,
+                            sampling={"greedy": True, "max_new_tokens": n, "seed": 0}, stop=[]).strip()
     if not caption:
         raise g.UserError("the FLUX 3 prompt upsampler returned an empty caption")
     return reconcile_boxes(caption, locked) if locked else caption

@@ -87,4 +87,4 @@ def _factory(info: Any, rows: list[Any]) -> HuMoGuidance | None:
     return None if params is None else HuMoGuidance(info, params)
 
 
-extensions.register(KEY, _factory)
+extensions.register_extension(KEY, _factory)

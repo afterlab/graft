@@ -87,9 +87,9 @@ def describe(folder: Path, *, ref: g.ModelFileRef | None = None, dtype: str = "a
     unet_bytes = sum(torch.Size(s).numel() for s in shapes.values()) * size
     vae_bytes = max(1, vae_path.stat().st_size // 4) * size
     paint = component(LOADERS["paint"], "paint", ref=ref, path=unet_path, identity=identity, dtype=dtype, arch=ARCH, nbytes=unet_bytes,
-                      config=configs(folder, shapes), folder=str(folder))
+                      options={"config": configs(folder, shapes), "folder": str(folder)})
     vae = component(LOADERS["vae"], "vae", ref=ref, path=vae_path, identity=identity, dtype=dtype, arch=VAE_ARCH, nbytes=vae_bytes,
-                    config={k: v for k, v in vae_cfg.items() if not k.startswith("_")}, folder=str(folder))
+                    options={"config": {k: v for k, v in vae_cfg.items() if not k.startswith("_")}, "folder": str(folder)})
     return {"paint": {**paint, "part": "paint"}, "vae": {**vae, "part": "vae"}}
 
 
@@ -106,8 +106,8 @@ def describe_dino(folder: Path, *, ref: g.ModelFileRef | None = None, dtype: str
     identity = file_identity(ref, folder) if ref is not None and ref.sha256 else str(folder)
     ref = ref or g.ModelFileRef(path=folder, sha256=None, name=folder.name, kind="image_encoder", arch=DINO_ARCH)
     keep = {k: v for k, v in cfg.items() if not k.startswith("_") and k not in ("architectures", "transformers_version", "torch_dtype", "model_type")}
-    d = component(LOADERS["dino"], "dino", ref=ref, path=weights[0], identity=identity, dtype=dtype, arch=DINO_ARCH, nbytes=n * DTYPES[dtype].itemsize,
-                  config=keep, files=[str(w) for w in weights])
+    d = component(LOADERS["dino"], "dino", ref=ref, path=weights[0], identity=identity, dtype=dtype, arch=DINO_ARCH,
+                  nbytes=n * DTYPES[dtype].itemsize, options={"config": keep, "files": [str(w) for w in weights]})
     return {**d, "part": "dino"}
 
 

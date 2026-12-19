@@ -495,4 +495,4 @@ def factory(info: Any, rows: list[Any]) -> Regional | None:
     return Regional(info, rows) if any(is_regional(r) for r in rows) else None
 
 
-extensions.register(REGIONAL, factory)
+extensions.register_extension(REGIONAL, factory)

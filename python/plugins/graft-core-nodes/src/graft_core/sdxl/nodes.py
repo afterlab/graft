@@ -84,11 +84,12 @@ def load_checkpoint(ctx: g.Context, *, ckpt: g.ModelFileRef, prediction: str, dt
     base = dict(ref=ckpt, path=path, identity=ident, arch="sdxl")
     unet = d.component(d.UNET_LOADER, "UNet", dtype=weights, nbytes=_nbytes(shapes, ckpt_module.UNET_PREFIX, weights),
                        sampling=d.sampling_block(pred), **base)
-    clip = d.component(d.CLIP_LOADER, "text encoders", dtype=weights, last_layer=d.DEFAULT_LAST_LAYER,
-                       nbytes=_nbytes(shapes, ckpt_module.CLIP_L_PREFIX, weights) + _nbytes(shapes, ckpt_module.CLIP_G_PREFIX, weights), **base)
+    clip = d.component(d.CLIP_LOADER, "text encoders", dtype=weights,
+                       nbytes=_nbytes(shapes, ckpt_module.CLIP_L_PREFIX, weights) + _nbytes(shapes, ckpt_module.CLIP_G_PREFIX, weights),
+                       **base, options={"last_layer": d.DEFAULT_LAST_LAYER})
     layout = vae_layout({k[len(ckpt_module.VAE_PREFIX):]: s for k, s in shapes.items() if k.startswith(ckpt_module.VAE_PREFIX)})
-    vae = d.component(d.VAE_LOADER, "VAE", dtype=vae_dt, nbytes=_nbytes(shapes, ckpt_module.VAE_PREFIX, vae_dt), standalone=False,
-                      can_encode=layout.encoder, latent_channels=layout.latent_channels, **base)
+    vae = d.component(d.VAE_LOADER, "VAE", dtype=vae_dt, nbytes=_nbytes(shapes, ckpt_module.VAE_PREFIX, vae_dt), standalone=False, **base,
+                      options={"can_encode": layout.encoder, "latent_channels": layout.latent_channels})
     one = OneRead(path, weights, vae_dt, prediction)
     handles = {}
     for name, desc in (("unet", unet), ("clip", clip), ("vae", vae)):
@@ -159,7 +160,7 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, family: st
         found["vae"] = entry.id
     dt = d.vae_dtype(dtype)
     desc = d.component(entry.load, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dt, arch=arch,
-                       nbytes=sum(math.prod(s) for s in shapes.values()) * _ITEMSIZE[dt], standalone=True, **found)
+                       nbytes=sum(math.prod(s) for s in shapes.values()) * _ITEMSIZE[dt], standalone=True, options=found)
     if arch == "sd15":
         desc["key"] += ":sd15"  # the same file under another family is another module (its latent scale differs)
     desc = g.with_residency(desc, residency)

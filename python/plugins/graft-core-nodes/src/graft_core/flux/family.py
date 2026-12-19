@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 VARIANTS = {"flux1.dev": "FLUX.1 dev", "flux1.schnell": "FLUX.1 schnell", "flux1.krea": "FLUX.1 Krea dev", "flux1.fill": "FLUX.1 Fill", "flux1.depth": "FLUX.1 Depth",
             "flux1.canny": "FLUX.1 Canny", "flux1.kontext": "FLUX.1 Kontext"}
@@ -47,10 +47,10 @@ SPEC = FamilySpec(
     sampling=_sampling,
     adapter=_adapter,
     load_network=_load,
-    text=(TextSlot("te1", "clip", "clip_l"), TextSlot("te2", "t5", "t5_xxl")),
+    text=(TextSlot(name="te1", runtime="clip", subtype="clip_l"), TextSlot(name="te2", runtime="t5", subtype="t5_xxl")),
     vae="kl",
     lora=_lora,
     lora_component="transformer",
 )
 
-register(SPEC)
+register_family(SPEC)

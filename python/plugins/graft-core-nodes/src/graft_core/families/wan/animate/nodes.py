@@ -69,9 +69,10 @@ def load_wan_animate(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
         raise g.Unsupported(f"{name}: {err}") from err
     nbytes = _nbytes(path, info, weight_dtype)
     base = cfg.base
-    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=AF.ARCH,
-                     nbytes=nbytes, variant=AF.ARCH, sampling=AF.sampling_block(), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     storage=info.storage, memory_mode=memory_mode, dim=base.dim, ffn_dim=base.ffn_dim, model_type="animate")
+    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype,
+                     arch=AF.ARCH, nbytes=nbytes, variant=AF.ARCH, sampling=AF.sampling_block(), compute_dtype="bf16",
+                     weight_dtype=weight_dtype, storage=info.storage, memory_mode=memory_mode,
+                     options={"dim": base.dim, "ffn_dim": base.ffn_dim, "model_type": "animate"})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s, %d blocks, width %d, %d face blocks, file storage %s%s, about %.2f GB; defaults: shift %g, %d steps, "
                  "CFG %g, %g fps", name, AF.TITLE, base.num_layers, base.dim, cfg.face_blocks, info.storage,
@@ -438,9 +439,10 @@ def load_wan_animate2(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str
     except (ValueError, KeyError, WeightsFormatError) as err:
         raise g.Unsupported(f"{name}: {err}") from err
     nbytes = _nbytes(path, info, weight_dtype)
-    desc = component(loaders.LOADER2, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=AF.ARCH2,
-                     nbytes=nbytes, variant=AF.ARCH2, sampling=AF.sampling_block(AF.SHIFT2), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     storage=info.storage, memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim, model_type="animate2", kv_cache=kv_cache)
+    desc = component(loaders.LOADER2, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype,
+                     arch=AF.ARCH2, nbytes=nbytes, variant=AF.ARCH2, sampling=AF.sampling_block(AF.SHIFT2), compute_dtype="bf16",
+                     weight_dtype=weight_dtype, storage=info.storage, memory_mode=memory_mode,
+                     options={"dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": "animate2", "kv_cache": kv_cache})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s, %d blocks, width %d, file storage %s%s, about %.2f GB; defaults: shift %g, %d steps, CFG %g, %g fps",
                  name, AF.TITLE2, cfg.num_layers, cfg.dim, info.storage, f" ({info.quant})" if info.quant else "", nbytes / 1e9, AF.SHIFT2,

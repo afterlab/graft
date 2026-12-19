@@ -10,7 +10,7 @@ import graft as g
 
 from graft_core.families.zimage import text  # noqa: F401  (registers the text recipe LoadTextEncoder sizes the encoder by)
 from graft_core.families.zimage.config import VARIANTS
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "zimage"
 g.arch_spec(ARCH, "Z-Image", latent={"channels": 16, "downscale": 8, "size_step": 16, "max_pixels": 2048 * 2048})
@@ -92,7 +92,7 @@ SPEC = FamilySpec(
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("qwen", "decoder_llm", "qwen3_4b", {"recipe": "zimage"}),),
+    text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3_4b", options={"recipe": "zimage"}),),
     vae="kl",
     lora=_lora,
     lora_component="transformer",
@@ -101,4 +101,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)

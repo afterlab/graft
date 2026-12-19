@@ -32,11 +32,11 @@ def load_checkpoint(ctx: g.Context, *, ref: g.ModelFileRef, path, shapes: dict[s
     base = dict(ref=ref, path=path, identity=ident, arch="sd15")
     unet = d.component(d.UNET_LOADER, "UNet", dtype=weights, nbytes=_nbytes(shapes, ckpt.UNET_PREFIX, weights), sampling=sampling_block(pred),
                        **base)
-    clip = d.component(d.CLIP_LOADER, "text encoder", dtype=weights, last_layer=d.DEFAULT_LAST_LAYER,
-                       nbytes=_nbytes(shapes, ckpt.CLIP_PREFIX, weights), **base)
+    clip = d.component(d.CLIP_LOADER, "text encoder", dtype=weights, nbytes=_nbytes(shapes, ckpt.CLIP_PREFIX, weights), **base,
+                       options={"last_layer": d.DEFAULT_LAST_LAYER})
     layout = vae_layout({k[len(ckpt.VAE_PREFIX):]: s for k, s in shapes.items() if k.startswith(ckpt.VAE_PREFIX)})
-    vae = d.component(VAE_LOADER, "VAE", dtype=vae_dt, nbytes=_nbytes(shapes, ckpt.VAE_PREFIX, vae_dt), standalone=False,
-                      can_encode=layout.encoder, latent_channels=layout.latent_channels, scaling_factor=SCALING_FACTOR, **base)
+    vae = d.component(VAE_LOADER, "VAE", dtype=vae_dt, nbytes=_nbytes(shapes, ckpt.VAE_PREFIX, vae_dt), standalone=False, **base,
+                      options={"can_encode": layout.encoder, "latent_channels": layout.latent_channels, "scaling_factor": SCALING_FACTOR})
     handles = {}
     for name, desc in (("unet", unet), ("clip", clip), ("vae", vae)):
         desc = g.with_residency(desc, residency)

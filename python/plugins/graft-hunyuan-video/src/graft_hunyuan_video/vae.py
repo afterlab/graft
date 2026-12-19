@@ -380,7 +380,7 @@ def workspace(shape: tuple[int, ...], module: Any = None) -> int:
 
     itemsize = 2 if module is None else _dtype(module)[1].itemsize
     need = _tile_bytes(min(int(shape[2]) if len(shape) == 5 else 1, TIME_TILE), shape[-2], shape[-1], itemsize)
-    return int(need / tiling.SHARE["auto"]) + tiling.RESERVE
+    return tiling.room_for(need)
 
 
 def _encode_chunk(latents: int, h: int, w: int, itemsize: int, tile: int | None, budget: int | None) -> int:

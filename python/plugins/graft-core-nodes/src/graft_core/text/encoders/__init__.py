@@ -19,8 +19,7 @@ never vendored.
 - `encode(module, recipe, prompts) -> TextOutput`: the decoder-LLM runtime's taps, padding, truncation, batching
   rule and post modes (`text.run`), with the encoder's own tokenizer. Tap indexes follow transformers'
   `hidden_states` (0 the embedding output, i the output of block i - 1, the block count the final norm's output).
-- Inside nodes: `load_handle(ctx, file, arch=, slot=)` (a `Clip` handle through the model manager) and
-  `encode_with(ctx, clip, recipe, prompts)`.
+- Inside nodes: `text.loader.load_text_encoder` (a `Clip` handle) and `text.api.encode_with`, for these and the decoder LLMs.
 
 `encoders.nodes` (imported with the core nodes) declares the registry header rules of these files (subtypes
 `gemma3_12b`, `gemma4u_12b`, `mistral3_24b`, `umt5_xxl`, `t5gemma_b`, `byt5_small`); importing this package registers
@@ -41,18 +40,14 @@ import torch
 from graft import module_device
 from torch import nn
 
+from graft_core.text.registry import NotAnEncoder
 from graft_core.text.spec import Recipe, TextOutput
 
 KIND_MODULES = ("gemma", "mistral", "umt5", "t5gemma", "byt5")
 LOADER = "graft_core.text_encoder_t3"
-STORAGES = {"auto": None, "bf16": torch.bfloat16, "fp16": torch.float16, "fp8_e4m3fn": torch.float8_e4m3fn}
 EMBEDDED_TOKENIZERS = ("tokenizer_json", "tekken_model", "spiece_model")
 _STORAGE = {"BF16": "bf16", "F16": "fp16", "F32": "fp32", "F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "I8": "int8", "U8": "uint8"}
 _LAYER = re.compile(r"(?:^|\.)(?:layers|block)\.(\d+)\.")
-
-
-class NotAnEncoder(ValueError):
-    """The header is not one of the encoder files this package reads."""
 
 
 @dataclass
@@ -76,8 +71,17 @@ class EncoderInfo:
     hybrid: bool = False  # no linear-attention layers here (read by text.run's batching rule)
 
     @property
+    def family(self) -> str:
+        """`kind` under the name a decoder LLM's info gives it (`text.loader.inspect_encoder`)."""
+        return self.kind
+
+    @property
     def title(self) -> str:
-        return _kind(self.kind).TITLES[self.kind]
+        return title_of(self.kind)
+
+
+def title_of(kind: str) -> str:
+    return _kind(kind).TITLES[kind]
 
 
 def _kind(kind: str) -> Any:
@@ -470,12 +474,17 @@ def pad_id(tok: Any) -> int:
     return int(pid) if pid is not None else 0
 
 
+def given(media: list[Any] | None) -> bool:
+    """Whether a list of pictures or videos per prompt holds any: an entry is one of them, a list of them or None."""
+    return media is not None and any(m is not None and not (isinstance(m, (list, tuple)) and not m) for m in media)
+
+
 def encode(module: Encoder, recipe: Recipe, prompts: list[str] | str, images: list[Any] | None = None) -> TextOutput:
     """Encode `prompts` with `recipe` (the `text.run` contract; no image inputs on these encoders)."""
     from graft_core.text.api import NotReady
     from graft_core.text.run import _batches, _combine, _pad, _positions, _post, _target, _taps
 
-    if images is not None and any(images):
+    if given(images):
         raise NotReady(f"{module.info.title} takes no image inputs here")
     if isinstance(prompts, str):
         prompts = [prompts]
@@ -504,75 +513,11 @@ def encode(module: Encoder, recipe: Recipe, prompts: list[str] | str, images: li
 
 
 class Towers(nn.Module):
-    """The loaded encoder under its slot name (the attribute `encode_with` and LoRA text targets use)."""
+    """The loaded encoder under its slot name (the attribute `text.api.encode_with` and LoRA text targets use)."""
 
     def __init__(self, slot: str, encoder: nn.Module):
         super().__init__()
         setattr(self, slot, encoder)
-
-
-_BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1, "uint8": 1}
-
-
-def nbytes(path: Path, info: EncoderInfo, layers: int, storage: str = "auto") -> int:
-    """About the memory the built part takes (the file's size scaled to the blocks built and the storage asked)."""
-    size = path.stat().st_size if path.is_file() else 0
-    per = size / max(1, info.layers)
-    if storage != "auto" and info.storage in _BYTES:
-        per *= _BYTES[storage] / _BYTES[info.storage]
-    return int(per * layers)
-
-
-def load_handle(ctx: Any, file: Any, *, arch: str, slot: str = "text", layers: int | None = None, storage: str = "auto",
-                device: str = "auto", residency: str = "auto", expect: tuple[str, ...] = ()) -> Any:
-    """A `Clip` handle for an encoder file inside a node (`device`: auto | gpu | stream | cpu; `expect`: the
-    encoder families the caller takes)."""
-    import graft as g
-
-    from graft_core.family.descriptor import component, file_identity, handle
-    from graft_core.loading.state_dict import WeightsFormatError
-    from graft_core.text.kinds import Kind, family_title, refuse
-
-    if storage not in STORAGES or device not in ("auto", "gpu", "stream", "cpu"):
-        raise g.UserError(f"storage must be one of {list(STORAGES)} and device auto, gpu, stream or cpu; got {storage!r}, {device!r}")
-    path = ctx.resolve_model(file)
-    name = getattr(file, "name", None) or path.name
-    titles = " or ".join(_kind(k).TITLES[k] for k in expect) or "supported"
-    needs = f"{family_title(arch)} needs a {titles} text encoder here"
-    try:
-        info = inspect(path)
-    except NotAnEncoder as err:
-        raise refuse(name, path, needs) from err
-    except (WeightsFormatError, ValueError, KeyError) as err:
-        raise g.Unsupported(f"{name}: {err}") from err
-    if expect and info.kind not in expect:
-        raise refuse(name, path, needs, Kind(info.subtype, info.title))
-    n = info.layers if layers is None else max(1, min(int(layers), info.layers))
-    size = nbytes(path, info, n, storage)
-    desc = component(LOADER, "text encoder", ref=file, path=path, identity=file_identity(file, path), dtype=f"{storage}:L{n}",
-                     arch=arch, nbytes=size, encoder=info.kind, subtype=info.subtype, slot=slot, layers=n, storage=storage,
-                     file_storage=info.storage, quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
-                     **({"memory_mode": "sequential_offload"} if device == "stream" else {}))
-    desc = g.with_residency(desc, residency)
-    ctx.log.info("text encoder %s: %s %s, %d of %d blocks, file storage %s%s, about %.2f GB, device %s", path.name, info.title,
-                 info.subtype, n, info.layers, info.storage, f" ({info.quant})" if info.quant else "", size / 1e9, device)
-    # No `ctx.models.get` here: the encoder is built by `use_model` (`models.materialize`) when an encode needs it, so an
-    # all-hit run of the text-encoder cache (text.cache) never loads it.
-    return handle(desc)
-
-
-def encode_with(ctx: Any, clip: Any, recipe: Recipe, prompts: list[str]) -> TextOutput:
-    """`encode` through the model manager for a `load_handle` handle (device policy, patches)."""
-    from graft_core.loading.memory import encoder_device
-    from graft_core.loras.engine import use_model
-    from graft_core.text.cache import cached_encode
-
-    def run() -> TextOutput:
-        slot = clip.descriptor.get("slot", "text")
-        with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
-            return encode(getattr(entry.module, slot), recipe, prompts)
-
-    return cached_encode(ctx, clip, recipe, prompts, None, None, run)
 
 
 def declare_rules() -> None:
@@ -587,9 +532,11 @@ def declare_rules() -> None:
 def _register_loader() -> None:
     import graft as g
 
+    from graft_core.loading.storage import storage_dtype
+
     @g.model_loader(LOADER)
     def build_encoder(descriptor: dict[str, Any]) -> Towers:
-        enc = load(descriptor["path"], layers=int(descriptor["layers"]), device="cpu", storage=STORAGES[descriptor.get("storage", "auto")])
+        enc = load(descriptor["path"], layers=int(descriptor["layers"]), device="cpu", storage=storage_dtype(descriptor.get("storage", "auto")))
         return Towers(descriptor.get("slot", "text"), enc)
 
 

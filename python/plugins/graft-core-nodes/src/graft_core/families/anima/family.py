@@ -10,7 +10,7 @@ from typing import Any
 
 import graft as g
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "anima"
 SHIFT = 3.0
@@ -79,7 +79,7 @@ SPEC = FamilySpec(
     rules=RULES,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("qwen", "decoder_llm", "qwen3_06b", {"recipe": "anima"}),),
+    text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3_06b", options={"recipe": "anima"}),),
     vae="wan21",
     lora=_lora,
     lora_component="transformer",
@@ -87,4 +87,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)

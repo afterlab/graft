@@ -15,7 +15,7 @@ import torch
 from graft_music.stable_audio3 import same
 
 VAE_ID = "stable_audio3"
-ARCH = "stable_audio"  # the audio latent table's id for this 4096x autoencoder (graft_core.audio.latent)
+ARCH = "stable_audio"  # the id Empty audio latent stores for this 4096x autoencoder
 LOADER = "graft_music.stable_audio3_vae"
 SAMPLE_RATE = same.SAMPLE_RATE
 RATIO = same.RATIO

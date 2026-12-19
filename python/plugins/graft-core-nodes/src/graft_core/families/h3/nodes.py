@@ -22,14 +22,14 @@ from graft_core.families.h3.ref2va import KIND as REFS_KIND
 from graft_core.families.h3.text import TEXT_TAG, encode_prompt
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
-from graft_core.video.guides import KIND as GUIDES_KIND
+from graft_core.video.guides import FRAME_GUIDES
 
 ARCH = "h3"
 TITLE = "MiniMax H3"
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 _BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1}
-GUIDES_TY = f"Opaque<{GUIDES_KIND}>"
+GUIDES_TY = f"Opaque<{FRAME_GUIDES}>"
 REFS_TY = f"Opaque<{REFS_KIND}>"
 _LONG = ("768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and "
          "5 s first.")

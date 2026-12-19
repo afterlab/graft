@@ -11,8 +11,8 @@ from graft_core.family.registry import (
     families,
     family_for,
     find_family,
-    register,
+    register_family,
 )
 
 __all__ = ["FamilySpec", "LatentLayout", "NetworkAdapter", "SamplingDefaults", "TextSlot", "families", "family_for", "find_family",
-           "register"]
+           "register_family"]

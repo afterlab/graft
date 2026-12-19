@@ -9,13 +9,11 @@ import graft as g
 import torch
 from torch import nn
 
-VAE_PREFIXES = ("first_stage_model.", "vae.", "ae.")
+from graft_core.loading.state_dict import VAE_PREFIXES, open_state_dict, read_header
 
 
 def read_state(path: str, prefix: str | None = None) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
     """Every tensor of a safetensors file under `prefix` (prefix removed; None looks for a VAE prefix), and the file's metadata with `config` parsed."""
-    from graft_core.loading.state_dict import open_state_dict, read_header
-
     _, meta = read_header(path)
     state = open_state_dict(path)
     if prefix is None:

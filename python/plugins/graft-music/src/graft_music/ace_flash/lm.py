@@ -136,11 +136,11 @@ _SHARED = ("Linear", "QuantLinear", "Conv1d", "Qwen3_5RMSNorm", "Qwen3_5RMSNormG
 def finish(model, cfg, state: dict[str, Any], loop_state: dict[str, torch.Tensor] | None, *, dtype: torch.dtype,
            context: int = CONTEXT):
     """Assign the canonical layers' weights, alias the repeated core visits, tie the head and wrap the core entries."""
-    from graft_music.ace_flash import quant
+    from graft_core.components.quant.compressed import hold_quantized
 
     layout = model.loop_layout
     canonical = {p: layout.index(p) for p in layout}
-    quant.swap_linears(model, state, dtype)
+    hold_quantized(model, state, dtype)
     state = {k: (v.to(dtype) if isinstance(v, torch.Tensor) and v.is_floating_point() and v.dtype != torch.float8_e4m3fn else v)
              for k, v in state.items()}
     result = model.load_state_dict(state, strict=False, assign=True)

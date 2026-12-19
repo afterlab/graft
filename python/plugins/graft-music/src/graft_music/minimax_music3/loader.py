@@ -59,7 +59,7 @@ def tokenizer(path: str) -> Tokenizer:
 
 
 def _assign(module: torch.nn.Module, state: dict[str, Any], dtype: torch.dtype, name: str) -> None:
-    from graft_core.components.quant import load_quantized
+    from graft_core.loading.quant import load_quantized
 
     try:
         load_quantized(module, state, device="cpu", compute_dtype=dtype)

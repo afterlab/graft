@@ -628,7 +628,7 @@ def workspace(shape: tuple[int, ...], module: WanVAE | None = None) -> int:
     clip = len(shape) == 5 and shape[2] > 1
     need = _cost(cfg, decode=True, frames=cfg.temporal if clip else 1, cached=clip, height=shape[-2] * cfg.spatial,
                  width=shape[-1] * cfg.spatial, itemsize=dtype.itemsize)
-    need = int(need / tiling.SHARE["auto"]) + tiling.RESERVE
+    need = tiling.room_for(need)
     if torch.cuda.is_available():
         need = min(need, int(torch.cuda.get_device_properties(0).total_memory * WORKSPACE_SHARE))
     return need

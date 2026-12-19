@@ -23,7 +23,7 @@ from graft_core.flux.descriptors import (
 from graft_core.flux.encode import encode, resolve_length
 from graft_core.flux.transformer import UnsupportedTransformer, inspect_transformer
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf, read_header
-from graft_core.text.kinds import describe, refuse
+from graft_core.text.kinds import encoder_kind, refuse
 from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
@@ -77,7 +77,7 @@ def load_diffusion_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: 
     tag = weight_dtype + ("+nf4" if quantize == "nf4" else "")
     desc = component(TRANSFORMER_LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=tag, arch=info.arch,
                      nbytes=nbytes, sampling=flow_sampling(info.variant), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     quantize=quantize, memory_mode=memory_mode, storage=info.storage)
+                     memory_mode=memory_mode, storage=info.storage, options={"quantize": quantize})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: FLUX.1 %s, file storage %s, held as %s%s, about %.2f GB, memory mode %s", file.name or path.name,
                  info.lineage or info.variant, info.storage, weight_dtype, " + NF4 blocks" if quantize == "nf4" else "", nbytes / 1e9, memory_mode)
@@ -120,7 +120,7 @@ def load_flux_text_encoders(ctx: g.Context, *, clip_l: g.ModelFileRef, t5: g.Mod
     clip_path, t5_path = ctx.resolve_model(clip_l), ctx.resolve_model(t5)
     try:
         # CLIP-G and umT5 have the same tensor names with other widths and another vocabulary.
-        clip_kind, t5_kind = describe(clip_path), describe(t5_path)
+        clip_kind, t5_kind = encoder_kind(clip_path), encoder_kind(t5_path)
         if not _has_key(clip_path, _CLIP_PROBE, suffix=True) or (clip_kind and clip_kind.id == "clip_g"):
             raise refuse(clip_l.name or clip_path.name, clip_path, "FLUX.1 needs a CLIP-L text encoder here", clip_kind)
         if not _has_key(t5_path, *_T5_PROBES, suffix=True) or (t5_kind and t5_kind.id.startswith(("umt5", "byt5"))):
@@ -130,7 +130,7 @@ def load_flux_text_encoders(ctx: g.Context, *, clip_l: g.ModelFileRef, t5: g.Mod
     ident = pair_identity(file_identity(clip_l, clip_path), file_identity(t5, t5_path))
     nbytes = estimate_bytes(clip_path, None) + estimate_bytes(t5_path, storage_dtype(t5_dtype))
     desc = component(ENCODER_LOADER, "text encoders", ref=t5, path=t5_path, identity=ident, dtype=t5_dtype, arch="flux1", nbytes=nbytes,
-                     clip_path=str(clip_path), t5_dtype=t5_dtype, device=device, last_layer=-1)
+                     device=device, options={"clip_path": str(clip_path), "t5_dtype": t5_dtype, "last_layer": -1})
     desc["name"] = "FLUX text encoders"
     desc = g.with_residency(desc, residency)
     ctx.log.info("text encoders: CLIP-L %s + T5-XXL %s, T5 held as %s, about %.2f GB, device %s", clip_l.name or clip_path.name,

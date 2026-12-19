@@ -309,7 +309,8 @@
     },
     {
       "kind": "graft.core.llm",
-      "title": "Language model"
+      "title": "Language model",
+      "handle": true
     }
   ],
   "nodes": [
@@ -23856,5 +23857,5 @@
     }
   ],
   "manifest_hash": "f7455e774db3892a7aea4fac3eeecb66b760fcb032d8b705a0db6a76186e077f",
-  "code_hash": "ea5f9de84646037ed1df22bee779de048687c76f5d881d11f0992c416f5f0440"
+  "code_hash": "76394df5522489541204961b38c28cfecff93d4e4a79e784655c6ba9c06b09d3"
 }

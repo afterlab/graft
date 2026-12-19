@@ -22,9 +22,10 @@ from graft_core.family.descriptor import derive
 from graft_core.latent.size import crop_input, crop_to as crop_back
 from graft_core.sampling import extensions
 from graft_core.video import context, frames as vf
-from graft_core.video.guides import KIND as GUIDES, ROLES, FrameGuides, Guide
+from graft_core.audio.ops import fit_audio
+from graft_core.video.guides import FRAME_GUIDES, ROLES, FrameGuides, Guide
 
-GUIDES_TY = f"Opaque<{GUIDES}>"
+GUIDES_TY = f"Opaque<{FRAME_GUIDES}>"
 SILENT_RATE = 48000
 
 
@@ -32,20 +33,6 @@ def _fps(video: g.VideoValue) -> float:
     if video.fps_num and video.fps_den:
         return video.fps_num / video.fps_den
     return float(video.fps)
-
-
-def fit_audio(audio: g.AudioValue | None, frames: int, fps: float) -> g.AudioValue | None:
-    """The audio cut or padded with silence to `round(frames * rate / fps)` samples at its own rate."""
-    if audio is None:
-        return None
-    w = audio.waveform if audio.waveform.ndim == 3 else audio.waveform.reshape(1, -1, audio.waveform.shape[-1])
-    want = max(1, round(int(frames) * int(audio.sample_rate) / float(fps)))
-    have = int(w.shape[-1])
-    if have > want:
-        w = w[..., :want]
-    elif have < want:
-        w = torch.cat([w, w.new_zeros(*w.shape[:-1], want - have)], dim=-1)
-    return g.AudioValue(waveform=w.contiguous(), sample_rate=int(audio.sample_rate), labels=audio.labels)
 
 
 def _frames_of(video: g.VideoValue) -> torch.Tensor:

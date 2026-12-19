@@ -42,7 +42,6 @@ def encode_prompt(ctx: g.Context, clip: g.ModelHandle, text: str, glyph: g.Model
     """One prompt -> Conditioning<hunyuan_video15> with one entry: `cross_attn` [1, L, 3584] (valid tokens only) and,
     when the prompt quotes text and a glyph encoder is given, `extras["glyph"]` [1, Lg, 1472]."""
     from graft_core.text.api import encode_with
-    from graft_core.text.encoders import encode_with as encode_t3
 
     from graft_hunyuan_video.config import ARCH
 
@@ -58,7 +57,7 @@ def encode_prompt(ctx: g.Context, clip: g.ModelHandle, text: str, glyph: g.Model
         if glyph is None:
             ctx.log.warning("the prompt quotes text; without the byT5 glyph encoder the text is not rendered as glyphs")
         else:
-            g_out = encode_t3(ctx, glyph, GLYPH_RECIPE, [quoted])
+            g_out = encode_with(ctx, glyph, GLYPH_RECIPE, [quoted])
             gl: torch.Tensor = g_out.embeds[0]
             if gl.shape[-1] != GLYPH_WIDTH:
                 ctx.log.warning("the glyph encoder gives %d-wide states; HunyuanVideo 1.5 reads byT5-small's %d", gl.shape[-1], GLYPH_WIDTH)

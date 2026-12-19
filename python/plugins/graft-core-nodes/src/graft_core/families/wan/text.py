@@ -23,7 +23,7 @@ def clean(text: str) -> str:
 
 def encode(ctx: g.Context, clip: g.ModelHandle, text: str) -> torch.Tensor:
     """[1, 512, 4096] float32 on the CPU."""
-    from graft_core.text.encoders import encode_with
+    from graft_core.text.api import encode_with
 
     out = encode_with(ctx, clip, RECIPE, [clean(text)])
     states = out.embeds[0] if isinstance(out.embeds, (list, tuple)) else out.embeds[:1]

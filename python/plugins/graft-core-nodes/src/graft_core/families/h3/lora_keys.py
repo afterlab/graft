@@ -22,7 +22,7 @@ def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
 
 
 def model_index(base: Path) -> t.ComponentIndex:
-    return t._cached(t._model_key("h3", base), lambda: vocab.vocab_index("transformer", _shapes(base), vocab.VOCABS["minimax_h3"], live="reference"))
+    return t.cached_index("h3", base, lambda: vocab.vocab_index("transformer", _shapes(base), vocab.VOCABS["minimax_h3"], live="reference"))
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

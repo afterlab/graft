@@ -18,6 +18,7 @@ from graft_core.flux.descriptors import estimate_bytes, storage_dtype
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf
 from graft_core.sampling import extensions
 from graft_core.text.api import encode_with
+from graft_core.text.loader import encoder_bytes, load_text_encoder, vision_projector
 
 from graft_flux2.flux3 import family, rules, upsampler  # noqa: F401  (arch ids, family spec, header rules)
 from graft_flux2.flux3 import text as f3text
@@ -106,9 +107,7 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     cache="memory",
 )
 def load_flux3_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
-    from graft_core.text.nodes import load_text_encoder
-
-    return load_text_encoder(ctx, file=file, family=ARCH, storage=storage, device=device, vision="off", residency=residency)
+    return {"clip": load_text_encoder(ctx, file, arch=ARCH, weight_dtype=storage, device=device, vision="off", residency=residency)}
 
 
 def encode(ctx: g.Context, clip: g.ModelHandle, prompt: str, max_length: int = f3text.MAX_LENGTH) -> Any:
@@ -352,8 +351,7 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
 )
 def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, mmproj: g.ModelFileRef | None = None,
                          residency: str = "auto") -> dict:
-    from graft_core.text.nodes import _bytes, _mmproj
-    from graft_core.text.kinds import Kind, refuse, subtype_label
+    from graft_core.text.kinds import EncoderKind, refuse, subtype_label
     from graft_core.text.registry import NotAnEncoder, inspect
 
     if device not in DEVICES:
@@ -367,14 +365,14 @@ def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, 
     except (WeightsFormatError, ValueError, KeyError) as err:
         raise g.Unsupported(f"{file.name or path.name}: {err}") from err
     if info.family != "qwen3_5":
-        raise refuse(file.name or path.name, path, needs, Kind(info.subtype, subtype_label(info.subtype)))
-    vision = _mmproj(ctx, mmproj) if mmproj is not None else None
-    nbytes = _bytes(path, info, info.layers, storage)
+        raise refuse(file.name or path.name, path, needs, EncoderKind(info.subtype, subtype_label(info.subtype)))
+    vision = vision_projector(ctx.resolve_model(mmproj), mmproj.name) if mmproj is not None else None
+    nbytes = encoder_bytes(path, info, info.layers, storage)
     tag = storage + (f":mm{file_identity(mmproj, vision)[:16]}" if vision else "")
     desc = component(UPSAMPLER_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=tag, arch="", nbytes=nbytes,
                      encoder=info.family, subtype=info.subtype, layers=info.layers, storage=storage, file_storage=info.storage,
                      quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
-                     **({"mmproj": str(vision)} if vision else {}), **({"memory_mode": "sequential_offload"} if device == "stream" else {}))
+                     mmproj=str(vision) if vision else None, memory_mode="sequential_offload" if device == "stream" else None)
     desc = g.with_residency(desc, residency)
     ctx.log.info("FLUX 3 upsampler %s: %s, %d layers, held as %s, about %.2f GB%s", file.name or path.name, info.subtype, info.layers,
                  storage, nbytes / 1e9, ", vision from " + vision.name if vision else ", no vision file (text to image only)")

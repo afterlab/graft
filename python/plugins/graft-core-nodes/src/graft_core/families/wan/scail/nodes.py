@@ -76,7 +76,7 @@ def load_scail(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, memor
     block = {"kind": "flow", "prediction": "flow", "shift": {"mode": "shift", "shift": SHIFT}}
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=ARCH,
                      nbytes=nbytes, sampling=block, compute_dtype="bf16", weight_dtype=weight_dtype, storage=info.base.storage,
-                     memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim, model_type="scail2")
+                     memory_mode=memory_mode, options={"dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": "scail2"})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: SCAIL-2, %d blocks, width %d, mask channels %d, file storage %s%s; defaults: shift %g, %d steps, "
                  "CFG %g, %g fps", name, cfg.num_layers, cfg.dim, cfg.mask_dim, info.base.storage,

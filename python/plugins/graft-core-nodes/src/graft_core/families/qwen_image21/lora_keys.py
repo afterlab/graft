@@ -29,7 +29,7 @@ def _index(base: Path) -> t.ComponentIndex:
 
 
 def model_index(base: Path) -> t.ComponentIndex:
-    return t._cached(t._model_key("qwen_image21", base), lambda: _index(base))
+    return t.cached_index("qwen_image21", base, lambda: _index(base))
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

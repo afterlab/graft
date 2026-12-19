@@ -154,8 +154,8 @@ def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, 
         if a.shape[0] not in (1, n) or tuple(a.shape[1:]) != (h, w):
             raise g.UserError(f"alpha is {tuple(a.shape)}; it must be one mask or one per frame at {w}x{h}")
         alphas = a.expand(n, h, w)
-    sub, stem = safe_prefix(filename_prefix, sink.get("filename_prefix") or "graft")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename_prefix, sink.filename_prefix or "graft")
+    folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
     folder.mkdir(parents=True, exist_ok=True)
     ext, mime = FORMATS[format]
     first = int(start_number)

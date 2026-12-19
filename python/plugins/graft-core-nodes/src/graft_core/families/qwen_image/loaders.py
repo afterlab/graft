@@ -27,7 +27,8 @@ def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torc
     """`zero_cond_t`: Edit 2511's reference modulation at t = 0 (the weights do not say; the variant does)."""
     from dataclasses import replace
 
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.loading.meta import empty_module
 
     info = inspect(path)

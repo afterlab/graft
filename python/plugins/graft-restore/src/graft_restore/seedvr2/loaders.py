@@ -78,7 +78,8 @@ def describe_vae(path: Path, *, ref: g.ModelFileRef | None = None, dtype: str = 
 
 
 def load_dit_from(path: str | Path, cfg: DiTConfig, dtype: torch.dtype, name: str = "SeedVR2") -> nn.Module:
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_restore.seedvr2.dit import NaDiT
 
     module = empty_module(lambda: NaDiT(cfg, dtype))

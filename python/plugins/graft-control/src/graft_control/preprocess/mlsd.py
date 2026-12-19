@@ -16,6 +16,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
+from graft_core.loading.state_files import read_state_dict
 from graft_control.preprocess import common as c
 from graft_control.preprocess.edge_nets import MobileV2MLSDLarge
 
@@ -25,7 +26,7 @@ TOP_K = 200
 
 
 def build(path: Path) -> torch.nn.Module:
-    state = c.read_weights(path)
+    state = read_state_dict(path)
     if not any(k.startswith("backbone.features.0.0") for k in state) or "block23.conv3.weight" not in state:
         raise g.UserError(f"{path.name} is not an M-LSD large annotator (expected backbone.features and block15..block23 tensors)")
     net = MobileV2MLSDLarge()

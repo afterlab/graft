@@ -56,7 +56,7 @@ def load_ace_step(ctx: g.Context, *, model: g.ModelFileRef, variant: str, dtype:
     silence = loader.silence_file(path)
     xl = " XL" if cfg.hidden_size != 2048 else ""
     desc = d.component(loader.DIT_LOADER, "DiT", ref=model, path=path, identity=d.file_identity(model, path), dtype=dtype, arch=ARCH,
-                       nbytes=_nbytes(path), variant=v, family=ARCH, silence=str(silence) if silence else None)
+                       nbytes=_nbytes(path), variant=v, family=ARCH, options={"silence": str(silence) if silence else None})
     desc = g.with_residency(desc, residency)
     ctx.log.info("ACE-Step 1.5%s %s: %d layers, width %d%s", xl, v, cfg.num_hidden_layers, cfg.hidden_size,
                  "" if silence else "; no silence_latent.pt beside it, the VAE makes one")
@@ -93,7 +93,7 @@ def load_vae(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, residency: str 
     found.pop("label", None)
     found.pop("arch", None)
     desc = d.component(V.LOADER, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dtype, arch=ARCH,
-                       nbytes=_nbytes(path), standalone=True, vae=V.VAE_ID, **found)
+                       nbytes=_nbytes(path), standalone=True, vae=V.VAE_ID, options=found)
     desc = g.with_residency(desc, residency)
     ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(V.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=ARCH,
                    residency=residency)

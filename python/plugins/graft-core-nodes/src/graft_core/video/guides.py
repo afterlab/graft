@@ -25,7 +25,7 @@ import torch
 from graft_core.family.registry import find_family
 from graft_core.video import frames as vf
 
-KIND = "graft.core.frame_guides"
+FRAME_GUIDES = "graft.core.frame_guides"
 ROLES = ("keyframe", "reference", "control")
 
 
@@ -37,7 +37,7 @@ class Guide:
     role: str = "keyframe"
 
 
-@g.opaque(KIND)
+@g.opaque(FRAME_GUIDES)
 @dataclass(frozen=True)
 class FrameGuides:
     """An ordered list of guides; crosses processes as one tensor per guide plus JSON."""

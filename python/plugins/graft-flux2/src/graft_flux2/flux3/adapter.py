@@ -19,7 +19,7 @@ import torch
 
 from graft_core.conditioning import references
 from graft_core.patches import PatchContext
-from graft_core.sampling.models import _expand
+from graft_core.sampling.models import expand_batch
 
 IMAGE_ROPE_SCALE = 0.5
 TARGET = "flux3_target"  # attribute of the network module the schedule hook sets
@@ -82,7 +82,7 @@ class Flux3Adapter:
         if self.flow_map and target is None:
             raise g.UserError("a step-distilled FLUX 3 model needs the time each step jumps to: load it with Load FLUX 3 model "
                               "(its sampler hook passes the schedule)")
-        context = torch.cat([_expand(e.cross_attn, b) for e in entries]).to(dev, dt)
+        context = torch.cat([expand_batch(e.cross_attn, b) for e in entries]).to(dev, dt)
         tokens = pack(x_in)
         refs = [r.to(x_in) for r in references.latents(entries, b)]
         cond, cond_ids = reference_tokens(refs)

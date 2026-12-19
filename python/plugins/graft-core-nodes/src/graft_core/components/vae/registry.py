@@ -27,17 +27,23 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import torch
+
+from graft_core.family.registry import LatentLayout
+
 DEFAULT = "kl"
 
 
 @dataclass(frozen=True)
 class VaeEntry:
+    """A registered VAE: the arguments of `register_vae`."""
+
     id: str
     detect: Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None]
     load: str
-    encode: Callable[..., Any]
-    decode: Callable[..., Any]
-    layout: Callable[[str], Any] | None = None
+    encode: Callable[..., torch.Tensor]
+    decode: Callable[..., torch.Tensor]
+    layout: Callable[[str], LatentLayout] | None = None
     tile: int | None = None
     workspace: Callable[..., int] | None = None  # (latent shape, module) -> bytes a decode needs beside the weights
 
@@ -46,7 +52,19 @@ _lock = threading.RLock()
 _vaes: dict[str, VaeEntry] = {}
 
 
-def register_vae(id: str, *, detect, load: str, encode, decode, layout=None, tile: int | None = None, workspace=None) -> VaeEntry:
+def register_vae(id: str, *, detect: Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None], load: str, encode: Callable[..., torch.Tensor],
+                 decode: Callable[..., torch.Tensor], layout: Callable[[str], LatentLayout] | None = None, tile: int | None = None,
+                 workspace: Callable[..., int] | None = None) -> VaeEntry:
+    """Register a VAE at import, so Load VAE recognises its files and the VAE nodes run it.
+
+    - `detect(shapes)`: the descriptor fields of a file with these tensor shapes (`arch`, `latent_channels`, `can_encode`, `label`,
+      what the loader needs), None for another kind of file, `ValueError` with the reason for a near miss;
+    - `load`: the `@graft.model_loader` name that rebuilds the module;
+    - `encode(module, pixels, *, tile, overlap, check)` and `decode(module, samples, *, tile, overlap, check)`: pixels `[B, 3, H, W]`
+      (video `[B, 3, F, H, W]`, audio `[B, C, S]`) in 0..1 to and from the latents the model samples;
+    - `layout(arch)`: the layout of its latents (default: the family's);
+    - `tile`: the tile side in pixels of a VAE that always works in tiles;
+    - `workspace(shape, module)`: the bytes a decode of such a latent needs beside the weights."""
     entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout, tile=tile, workspace=workspace)
     with _lock:
         known = _vaes.get(id)
