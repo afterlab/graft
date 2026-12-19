@@ -105,6 +105,9 @@ def run(name: str, *, seed: int = 0, work: Path | None = None) -> Result:
             scanned = sparse.scan(work / "files", plugins=[plugin])
             problems = []
             for role, fields in expect.items():
+                if role not in files:
+                    problems.append(f"{role}: its captured header is missing")
+                    continue
                 got = scanned.get(files[role].name)
                 for k, v in fields.items():
                     if got is None or getattr(got, k) != v:

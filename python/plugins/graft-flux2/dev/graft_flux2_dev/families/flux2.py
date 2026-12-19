@@ -1,12 +1,11 @@
 """Harness file of the FLUX.2 family (graft.flux2): tiny transformer, text encoder and VAE, chains, captured-header dry loads.
 
-The tiny transformer is the captured klein 4B header (`$GRAFT_SCRATCH_DIR/headers/flux2/*.header.json`) with its widths
-scaled down (3072 -> 128, one head of 128, one double and one single block), random seeded weights, so it has exactly
-the real BFL key names and layout; fp8 and GGUF Q8_0 copies of it; a kohya and a ComfyUI-named LoRA on it; a 28-layer
+The tiny transformer has the BFL key names and layout of klein 4B with its widths scaled down (3072 -> 128, one head of 128,
+one double and one single block) and random seeded weights; fp8 and GGUF Q8_0 copies of it; a kohya and a ComfyUI-named LoRA on it; a 28-layer
 Qwen3 text encoder 64 wide (the recipe taps layers 9, 18 and 27, so the tiny transformer takes 192-wide text); a
 diffusers-layout FLUX.2 VAE with 32-channel blocks. The chains run on the core pack and this pack together (both
 plugins loaded in one host, as the shared worker loads them); the worker-process chain uses only this pack's nodes.
-The captured header also becomes a sparse file the registry scan must call `diffusion_model / flux2.klein4b`.
+The captured klein 4B header (`$GRAFT_SCRATCH_DIR/headers/flux2/*.header.json`), when one is there, becomes a sparse file the registry scan must call `diffusion_model / flux2.klein4b`.
 """
 
 from __future__ import annotations
@@ -31,28 +30,38 @@ DIFFERENT = [("base", "decode.image", "lora1", "decode.image"), ("base", "decode
              ("dev", "decode.image", "dev_g2", "decode.image")]
 SPARSE = {"klein4b_header": {"kind": "diffusion_model", "arch": "flux2.klein4b"}, "vae": {"kind": "vae", "arch": "flux2"}}
 
-_SCALE = {3072: 128, 9216: 384, 18432: 768, 27648: 1152, 12288: 512, 7680: 192, 6144: 256}
+_SHAPES = {  # klein 4B with one double and one single block and its widths scaled down (3072 -> 128), in the order of the real file
+    "double_blocks.0.img_attn.norm.key_norm.scale": (128,),
+    "double_blocks.0.img_attn.norm.query_norm.scale": (128,),
+    "double_blocks.0.img_attn.proj.weight": (128, 128),
+    "double_blocks.0.img_attn.qkv.weight": (384, 128),
+    "double_blocks.0.img_mlp.0.weight": (768, 128),
+    "double_blocks.0.img_mlp.2.weight": (128, 384),
+    "double_blocks.0.txt_attn.norm.key_norm.scale": (128,),
+    "double_blocks.0.txt_attn.norm.query_norm.scale": (128,),
+    "double_blocks.0.txt_attn.proj.weight": (128, 128),
+    "double_blocks.0.txt_attn.qkv.weight": (384, 128),
+    "double_blocks.0.txt_mlp.0.weight": (768, 128),
+    "double_blocks.0.txt_mlp.2.weight": (128, 384),
+    "double_stream_modulation_img.lin.weight": (768, 128),
+    "double_stream_modulation_txt.lin.weight": (768, 128),
+    "final_layer.adaLN_modulation.1.weight": (256, 128),
+    "final_layer.linear.weight": (128, 128),
+    "img_in.weight": (128, 128),
+    "single_blocks.0.linear1.weight": (1152, 128),
+    "single_blocks.0.linear2.weight": (128, 512),
+    "single_blocks.0.norm.key_norm.scale": (128,),
+    "single_blocks.0.norm.query_norm.scale": (128,),
+    "single_stream_modulation.lin.weight": (384, 128),
+    "time_in.in_layer.weight": (128, 256),
+    "time_in.out_layer.weight": (128, 128),
+    "txt_in.weight": (128, 192),
+}
 TE_LAYERS = 28
 
 
-def _captured_path() -> Path:
-    root = Path(os.environ.get("GRAFT_SCRATCH_DIR", "")) / "headers" / "flux2"
-    files = sorted(root.glob("*klein-4b*.header.json"))
-    if not files:
-        raise SystemExit(f"no captured klein 4B header in {root} (the tiny files are scaled from it)")
-    return files[0]
-
-
 def tiny_shapes() -> dict[str, tuple[int, ...]]:
-    raw = json.loads(_captured_path().read_text(encoding="utf-8"))
-    raw.pop("__metadata__", None)
-    out = {}
-    for key, info in raw.items():
-        parts = key.split(".")
-        if parts[0] in ("double_blocks", "single_blocks") and parts[1] != "0":
-            continue
-        out[key] = tuple(_SCALE.get(d, d) for d in info["shape"])
-    return out
+    return dict(_SHAPES)
 
 
 def _tiny_te(seed: int):
@@ -123,7 +132,9 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
         "vae": writers.write_safetensors(root / "tiny-flux2-vae.safetensors", {k: v for k, v in vae.state_dict().items()
                                                                                 if not k.endswith("num_batches_tracked")}),
     }
-    files["klein4b_header"] = sparse.sparse_file(_captured_path(), root / "flux-2-klein-4b.safetensors")
+    captured = sorted((Path(os.environ.get("GRAFT_SCRATCH_DIR", "")) / "headers" / NAME).glob("*klein-4b*.header.json"))
+    if captured:
+        files["klein4b_header"] = sparse.sparse_file(captured[0], root / "flux-2-klein-4b.safetensors")
     return files
 
 
