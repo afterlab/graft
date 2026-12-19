@@ -68,4 +68,22 @@ first).
 
 - Wan VACE, Fun, S2V and Animate files are refused by Load Wan with a pointer to their own nodes.
 - An odd latent side is padded and cropped back; sides must be multiples of 16 (wan21) or 32 (wan22).
+- TI2V 5B: decoding 81 frames of 1280x704 in one piece needs about 11.7 GB. With less free the clip is decoded in tiles; no seam was visible on
+  a card limited to 12 GB, and the clip differs a little from the one of a 24 GB card.
 - No inpainting.
+
+## Measured for 0.1.0
+
+T2V 1.3B in bf16, I2V A14B as Q4_K_M GGUF, TI2V 5B as Q8_0 GGUF, umT5-XXL in fp8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
+|---|---|---|---|---|---|
+| [Wan 2.1 image to video](../../assets/templates/wan21-image-to-video.graft) | 832x480, 33 frames | 211 s (194 s)\* | 18.5 GB | – | – |
+| [Wan 2.1 text to video](../../assets/templates/wan21-text-to-video.graft) | 832x480, 33 frames | 39 s (31 s)\* | 8.1 GB | 38 s, 4.3 GB\* | 38 s, 4.3 GB\* |
+| [Wan 2.1 video to video](../../assets/templates/wan21-video-to-video.graft) | 832x480, 33 frames | 38 s (31 s)\* | 8.2 GB | – | – |
+| [Wan 2.2 A14B image to video, 4 steps](../../assets/templates/wan22-image-to-video-a14b-4-step.graft) | 832x480, 81 frames | 78 s (63 s)\* | 19.6 GB | 76 s, 11.9 GB, 40 dB\* | – |
+| [Wan 2.2 TI2V 5B image to video](../../assets/templates/wan22-ti2v-image-to-video.graft) | 1280x704, 81 frames | 134 s (116 s)\* | 19.4 GB | 140 s, 11.2 GB, 40 dB\* | – |
+| [Wan 2.1 image to video for small cards](../../examples/wan21-i2v-14b-streamed.graft) | 832x480, 33 frames | 201 s (195 s)\* | 15.7 GB | – | – |
+| [Wan 2.1 text to video, fixed seed](../../examples/wan21-t2v-1.3b.graft) | 832x480, 33 frames | 34 s (31 s)\* | 15.6 GB | – | – |
+| [Wan 2.2 A14B image to video, 4 steps, 2 seconds](../../examples/wan22-i2v-a14b-4-step.graft) | 832x480, 33 frames | 33 s (25 s)\* | 18.3 GB | – | – |
+| [Wan 2.2 TI2V 5B image to video, 2 seconds](../../examples/wan22-ti2v-5b-image-to-video.graft) | 1280x704, 41 frames | 62 s (53 s)\* | 19.0 GB | – | – |

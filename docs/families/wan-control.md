@@ -87,3 +87,12 @@ Examples: `examples/wan22-fun-control-5b.graft` (a depth video made from one sti
 its depth video as control), `examples/wan22-fun-vace-a14b.graft` (a character picture moving as a pose video shows).
 
 No watermark is applied by any of these upstream pipelines, so Graft adds none.
+
+## Measured for 0.1.0
+
+Fun Control 5B in bf16, umT5-XXL in fp8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [Wan 2.2 Fun Control video to video](../../assets/templates/wan22-fun-control.graft) | 1280x704, 81 frames | 242 s (208 s)\* | 20.6 GB |
+| [Wan 2.2 Fun Control depth to video](../../examples/wan22-fun-control-5b.graft) | 832x480, 33 frames | 45 s (20 s)\* | 20.6 GB |

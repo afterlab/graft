@@ -84,3 +84,22 @@ the file's names are the live names.
 - Model patches (control) see the reference tokens after the target's; the ControlNet residual path is text to image only.
 - LoRA files get no arch from the built-in LoRA rule, so a LoRA picker is not filled automatically: pick the file.
 - No inpainting.
+
+## Measured for 0.1.0
+
+Q4_K_M GGUF files, the text encoder in fp8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [Qwen-Image hires fix](../../assets/templates/qwen-image-hires-fix.graft) | 1536x1536 | 183 s (169 s) | 14.8 GB | – |
+| [Qwen-Image image to image](../../assets/templates/qwen-image-img2img.graft) | 1328x1328 | 153 s (141 s)\* | 14.7 GB | – |
+| [Qwen-Image text to image](../../assets/templates/qwen-image-text-to-image.graft) | 1328x1328 | 144 s (140 s)\* | 15.8 GB | 164 s, 11.4 GB\* |
+| [Qwen-Image-Edit edit a picture](../../assets/templates/qwen-image-edit.graft) | 1024x1024 | 153 s (141 s) | 15.0 GB | – |
+| [Qwen-Image-Edit edit that keeps the person](../../assets/templates/qwen-image-edit-identity.graft) | 1376x768 | 236 s (219 s) | 16.3 GB | – |
+| [Qwen-Image-Layered split a picture into layers](../../assets/templates/qwen-image-layered.graft) | 640x640 | 230 s (199 s)\* | 15.0 GB | – |
+| [Qwen-Image canny ControlNet](../../examples/qwen-image-fun-controlnet.graft) | 1024x1024 | 68 s (60 s)\* | 15.9 GB | – |
+| [Qwen-Image text to image with the Lightning LoRA, 8 steps](../../examples/qwen-image-lightning.graft) | 1024x1024 | 20 s (11 s)\* | 12.7 GB | – |
+| [Qwen-Image text to image, 30 steps](../../examples/qwen-image.graft) | 1024x1024 | 63 s (58 s)\* | 13.0 GB | – |
+| [Qwen-Image-Edit edit a picture, 20 steps](../../examples/qwen-image-edit.graft) | 1024x1024 | 79 s (71 s)\* | 13.8 GB | – |
+| [Qwen-Image-Edit edit with two pictures](../../examples/qwen-image-edit-two-images.graft) | 1024x1024 | 126 s (109 s) | 15.1 GB | – |
+| [Qwen-Image-Layered split a picture into layers, 30 steps](../../examples/qwen-image-layered.graft) | 640x640 | 127 s (121 s)\* | 13.6 GB | – |

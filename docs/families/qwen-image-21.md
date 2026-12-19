@@ -64,4 +64,23 @@ from diffusers (Apache-2.0); the official repository ships no model code.
 - Condition pictures are resized to at least the Qwen3-VL processor's 256 x 256 pixel area; a smaller or very narrow picture is
   refused with a message (its slot count would not match its latent).
 - No fitted latent preview map for the 64 channels yet: the live preview uses the worker's neutral fallback (structure, no colour).
+- **Editing on small cards:** the key and value cache of three pictures of 1024x1024 takes 6.5 GB. Where it does not fit, as on a card limited
+  to 8 GB, every step reads the pictures again: about 3.4 s a step instead of 1. The log says so.
 - No inpainting.
+
+## Measured for 0.1.0
+
+Turbo and the text encoder in int8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
+|---|---|---|---|---|---|
+| [Qwen-Image 2.1 edit a picture](../../assets/templates/qwen-image-21-edit.graft) | 1024x1024 | 26 s (5.9 s) | 19.7 GB | – | – |
+| [Qwen-Image 2.1 hires fix](../../assets/templates/qwen-image-21-hires-fix.graft) | 1536x1536 | 25 s (20 s) | 21.7 GB | – | – |
+| [Qwen-Image 2.1 image to image](../../assets/templates/qwen-image-21-img2img.graft) | 992x992 | 8.5 s (5.3 s)\* | 11.9 GB | – | – |
+| [Qwen-Image 2.1 text to image](../../assets/templates/qwen-image-21-text-to-image.graft) | 1024x1024 | 8.5 s (5.7 s)\* | 12.2 GB | 12 s, 11.7 GB\* | 12 s, 6.3 GB\* |
+| [Qwen-Image 2.1 tiled upscale](../../assets/templates/qwen-image-21-tiled-upscale.graft) | 1536x1536 | 23 s\* | 10.8 GB | – | – |
+| [Qwen-Image 2.1 depth ControlNet](../../examples/qwen-image-21-fun-controlnet.graft) | 1024x1024 | 15 s (8.7 s) | 16.5 GB | – | – |
+| [Qwen-Image 2.1 edit with three pictures](../../examples/qwen-image-21-edit.graft) | 1024x1024 | 24 s (18 s)\* | 17.5 GB | – | – |
+| [Qwen-Image 2.1 prompt enhancer](../../examples/prompt-enhancer-qwen-image-21.graft) | text | 30 s | 8.0 GB | – | – |
+| [Qwen-Image 2.1 text to image with a Turbo LoRA](../../examples/qwen-image-21-turbo-lora.graft) | 1024x1024 | 9.8 s (6.1 s)\* | 12.5 GB | – | – |
+| [Qwen-Image 2.1 text to image, transparent background](../../examples/qwen-image-21-turbo.graft) | 1024x1024 | 8.5 s (5.6 s)\* | 12.2 GB | – | – |

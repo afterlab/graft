@@ -49,3 +49,20 @@ Base, anything else (most community fine-tunes) is Turbo; set the input to overr
 No inpainting graphs. Z-Image Omni and Z-Image Edit (SigLIP image inputs) are not released as files and are refused with their reason.
 LoRA patches on the Qwen3 text encoder are not mapped. ComfyUI's UNETLoader maps to the FLUX loader: an imported ComfyUI Z-Image
 workflow needs **Load Z-Image model** in its place.
+
+## Measured for 0.1.0
+
+Turbo in int8, the text encoder in bf16. Z-Image Base was not run with its own weights. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
+|---|---|---|---|---|---|
+| [Z-Image Turbo hires fix](../../assets/templates/zimage-hires-fix.graft) | 1536x1536 | 26 s (21 s) | 19.9 GB | – | – |
+| [Z-Image Turbo image to image](../../assets/templates/zimage-img2img.graft) | 992x992 | 9.9 s (5.4 s) | 16.3 GB | – | – |
+| [Z-Image Turbo text to image](../../assets/templates/zimage-turbo.graft) | 1024x1024 | 8.7 s (5.8 s)\* | 9.2 GB | 13 s, 9.2 GB\* | 8.5 s, 7.3 GB, 65 dB\* |
+| [Z-Image Turbo tiled upscale](../../assets/templates/zimage-tiled-upscale.graft) | 1536x1536 | 20 s\* | 8.5 GB | – | – |
+| [Z-Image Turbo canny ControlNet](../../examples/zimage-turbo-fun-controlnet.graft) | 1024x1024 | 12 s (6.5 s) | 18.4 GB | – | – |
+| [Z-Image Turbo regional prompts, one area](../../examples/regional-zimage-area.graft) | 1024x1024 | 20 s (13 s) | 15.4 GB | – | – |
+| [Z-Image Turbo text to image at 2048x2048 with DyPE](../../examples/zimage-turbo-dype-2048.graft) | 2048x2048 | 68 s (62 s)\* | 17.4 GB | – | – |
+| [Z-Image Turbo text to image with a LoRA](../../examples/zimage-turbo-lora.graft) | 1024x1024 | 9.9 s (6.4 s)\* | 9.4 GB | – | – |
+| [Z-Image Turbo text to image with a negative prompt (NAG)](../../examples/zimage-turbo-nag.graft) | 1024x1024 | 20 s (13 s)\* | 15.4 GB | – | – |
+| [Z-Image Turbo text to image, fixed seed](../../examples/zimage-turbo.graft) | 1024x1024 | 7.6 s (5.7 s)\* | 7.3 GB | 7.4 s, 7.2 GB\* | 8.5 s, 7.3 GB, 65 dB\* |

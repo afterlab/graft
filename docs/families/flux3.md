@@ -55,3 +55,17 @@ FLUX 3. Text-encoder LoRA keys are not applied. Prompts are encoded one per call
 they run as separate network calls). A prompt of more than 8160 tokens is padded to the next multiple of 80 (8240) instead of the
 release's 8192 cap. Up to 10 reference pictures for the upsampler. The upsampler's edit mode needs the mmproj file; without it, only
 text to image upsampling works.
+
+## Measured for 0.1.0
+
+Q4_K_M GGUF files, the text encoder in int8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
+|---|---|---|---|---|---|
+| [FLUX 3 Image Klein hires fix](../../assets/templates/flux3-klein-hires-fix.graft) | 1536x1536 | 34 s (25 s) | 13.3 GB | – | – |
+| [FLUX 3 Image Klein image to image](../../assets/templates/flux3-klein-img2img.graft) | 992x992 | 11 s (7.5 s)\* | 7.8 GB | – | – |
+| [FLUX 3 Image Klein text to image](../../assets/templates/flux3-klein-text-to-image.graft) | 1024x1024 | 9.5 s (8.1 s)\* | 4.7 GB | 14 s, 4.7 GB\* | 14 s, 6.8 GB\* |
+| [FLUX 3 Image Klein Base text to image](../../examples/flux3-klein-base.graft) | 1024x1024 | 53 s (51 s)\* | 6.8 GB | – | – |
+| [FLUX 3 Image Klein edit with two pictures and a layout box](../../examples/flux3-klein-edit.graft) | 1024x1024 | 19 s (13 s)\* | 8.5 GB | – | – |
+| [FLUX 3 Image Klein text to image, fixed seed](../../examples/flux3-klein.graft) | 1024x1024 | 9.6 s (8.1 s)\* | 4.7 GB | – | – |
+| [FLUX 3 Image Klein with prompts rewritten by the upsampler](../../examples/flux3-upsampler.graft) | 1024x1024 | 231 s (24 s)\* | 17.2 GB | – | – |

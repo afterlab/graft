@@ -37,3 +37,14 @@ No upstream package is imported, and nothing is fetched at run time.
 On a 30 s song, offline: BS-RoFormer and Mel-Band RoFormer vocals match the Music-Source-Separation-Training run at 87 dB SDR (fp16: 51 dB); Demucs htdemucs,
 htdemucs_ft and htdemucs_6s match upstream at 37 to 72 dB per stem, and their stems sum back to the input. The 4-source models give silent guitar and piano
 stems; htdemucs_6s fills piano and only faintly guitar (the song has none). A run takes 2 to 7 s on a 24 GB card.
+
+## Measured for 0.1.0
+
+A 12 second clip with a voice. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [Stem separation into vocals and instrumental](../../assets/templates/stems-vocals.graft) | 12.0 s of sound | 3.2 s | – |
+| [Stem separation with Demucs: four stems and a karaoke mix](../../assets/templates/stems-demucs-karaoke.graft) | 12.0 s of sound | 5.2 s | – |
+| [Stem separation with Demucs, the shipped example](../../python/plugins/graft-stems/examples/stems-demucs-karaoke.graft) | 12.0 s of sound | 2.2 s | – |
+| [Stem separation with RoFormer, the shipped example](../../python/plugins/graft-stems/examples/stems-vocals.graft) | 12.0 s of sound | 3.2 s | – |
