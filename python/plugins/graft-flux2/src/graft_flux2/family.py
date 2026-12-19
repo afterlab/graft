@@ -72,6 +72,7 @@ SPEC = FamilySpec(
     title="FLUX.2",
     variants=VARIANTS,
     latent=LATENT,
+    references=True,
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,

@@ -2,8 +2,8 @@
 
 Rules: `"an+b"` (Wan and Hunyuan `4n+1`, LTX `8n+1`): a*n+b pixel frames are n+1 latent frames; `"an+b->cn+d"`
 (H3 `17n+5->5n+2`): a*n+b pixel frames are c*n+d latent frames. Without a rule the temporal downscale applies
-(`temporal` frames per latent frame; 1 for image layouts). Unlike `graft_core.family.latent` these helpers parse both
-rule forms.
+(`temporal` frames per latent frame; 1 for image layouts). This is the one place that reads a rule; `graft_core.family.latent`
+asks it.
 
 - `valid_frames(layout, frames, mode)`: the nearest count the rule allows (down, up or nearest).
 - `latent_frames` / `pixel_frames`: frames <-> latent frames; `valid_latents` for latent lengths (context windows).

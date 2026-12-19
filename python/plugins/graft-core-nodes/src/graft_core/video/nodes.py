@@ -218,6 +218,11 @@ def frame_guide(ctx: g.Context, *, image: g.ImageValue, frame_index: int, streng
 )
 def context_windows(ctx: g.Context, *, model, window_frames: int, overlap_frames: int, schedule: str, fuse: str,
                     causal_anchor: bool) -> dict:
+    family = find_family(model.arch)
+    kind = family.layout(model.arch).kind if family is not None else "video"
+    if kind in ("image", "audio"):
+        raise g.UserError(f"Context windows cut a long clip into pieces, and {family.title} makes {'still pictures' if kind == 'image' else 'sound'}: "
+                          "take the node out (Tiled upscale works on large pictures piece by piece)")
     if schedule not in context.SCHEDULES or fuse not in context.FUSES:
         raise g.UserError(f"schedule must be one of {list(context.SCHEDULES)} and fuse one of {list(context.FUSES)}")
     descriptor = extensions.with_hook(model.descriptor, context.HOOK, window_frames=int(window_frames),
@@ -246,6 +251,12 @@ def _codec_kwargs(fn, ctx: g.Context, chunk: int) -> dict:
 def _video_vae(vae: g.ModelHandle) -> None:
     if str(vae.descriptor.get("vae") or "kl") == "kl":
         raise g.UserError("this is an image VAE: encode or decode the frames as an image batch with VAE encode / VAE decode")
+
+
+def family_fps(arch: str) -> float:
+    """The frame rate the clips of `arch`'s family play at; 24 when the family does not say."""
+    family = find_family(arch)
+    return (family.layout(arch).fps if family is not None else None) or 24.0
 
 
 def _vae_layout(vae: g.ModelHandle):
@@ -325,7 +336,7 @@ def vae_encode_video(ctx: g.Context, *, vae: g.ModelHandle, video: g.VideoValue,
     inputs=[
         In("vae", "Vae<A>", label="VAE"),
         In("latent", "Latent<A>"),
-        In("fps", "Float", label="FPS", default=0.0, min=0.0, max=1000.0, step=0.001, description="0 = the latent's fps (else 24)."),
+        In("fps", "Float", label="FPS", default=0.0, min=0.0, max=1000.0, step=0.001, description="0 = the latent's fps (else the model family's)."),
         In("audio", "Audio", optional=True),
         In("tiled", "Bool", default=False, widget=g.w.toggle()),
         In("tile_size", "Int", default=512, min=128, max=4096, step=32, advanced=True, description="Tile side in pixels."),
@@ -357,7 +368,7 @@ def vae_decode_video(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValu
                            **_codec_kwargs(codec.decode, ctx, temporal_chunk))
     if out.ndim != 5:
         raise g.UserError(f"this VAE decoded a {out.ndim}-D result; it is not a video VAE")
-    rate = float(fps) or float(latent.fps or 0.0) or 24.0
+    rate = float(fps) or float(latent.fps or 0.0) or family_fps(latent.arch)
     out = crop_back(ctx, out[0, :3], crop_to, vae.arch)  # [3, F, H, W]
     frames = out.permute(1, 2, 3, 0).float().cpu().clamp_(0.0, 1.0)
     return {"video": _clip(frames, rate, audio)}

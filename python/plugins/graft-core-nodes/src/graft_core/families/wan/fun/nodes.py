@@ -13,6 +13,7 @@ import torch.nn.functional as F
 from graft import In, Out
 
 from graft_core.components.vae.registry import vae_for
+from graft_core.families.wan import config as wan_config
 from graft_core.families.wan import rules as R
 from graft_core.families.wan.fun import camera as cam
 from graft_core.families.wan.fun import loaders
@@ -25,7 +26,7 @@ from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError
 
 ARCHS = ("wan21", "wan22")
-FPS = {"wan21": 16.0, "wan22": 24.0}
+FPS = wan_config.FPS
 EXPERTS = ["auto", "high_noise", "low_noise"]
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]

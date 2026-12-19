@@ -85,6 +85,7 @@ SPEC = FamilySpec(
     arch=ARCH,
     title="MOSS-Image",
     latent=LatentLayout(kind="image", channels=128, spatial=16, pixel_multiple=16),
+    references=True,
     sampling=_sampling,
     adapter=_adapter,
     rules=RULES,
