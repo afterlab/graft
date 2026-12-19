@@ -529,7 +529,9 @@
         "preview": "str | None = None",
         "patch_points": "tuple[str, ...] = ()",
         "tiny": "Callable[[Path, int], None] | None = None",
-        "activation": "Callable[[tuple[int, ...], int, dict], int] | None = None"
+        "activation": "Callable[[tuple[int, ...], int, dict], int] | None = None",
+        "references": "bool | None = None",
+        "token_extras": "dict[str, Any] = <factory>"
       },
       "members": {
         "layout": {"def": {"arch": "str | None = None"}, "returns": "LatentLayout"}
@@ -546,6 +548,7 @@
         "temporal": "int = 1",
         "frames_rule": "str | None = None",
         "pixel_multiple": "int = 8",
+        "fps": "float | None = None",
         "audio_rate": "float | None = None",
         "sample_rate": "int | None = None",
         "parts": "dict[str, LatentLayout] | None = None"
@@ -957,7 +960,7 @@
       "returns": "g.ModelHandle"
     },
     "register_recipe": {"def": {"recipe": "Recipe"}, "returns": "Recipe"},
-    "schedulable": {"def": {"*inputs": "str"}, "returns": "Callable"},
+    "schedulable": {"def": {"*inputs": "str", "switches": "bool = True", "literal": "bool = False"}, "returns": "Callable"},
     "subtype_label": {"def": {"subtype": "str"}, "returns": "str"},
     "template": {
       "def": {
@@ -1015,7 +1018,8 @@
     "tile_weight": {"def": {"t": "Tile", "scale": "int = 1"}, "returns": "torch.Tensor"},
     "tiles": {"def": {"height": "int", "width": "int", "tile_h": "int", "tile_w": "int", "overlap": "int"}, "returns": "list[Tile]"},
     "tool_hint": {"def": {"tool": "str"}, "returns": "str"},
-    "tool_version": {"def": {"exe": "str"}, "returns": "str"}
+    "tool_version": {"def": {"exe": "str"}, "returns": "str"},
+    "with_samples": {"def": {"latent": "g.LatentValue", "samples": "torch.Tensor", "**changes": "Any"}, "returns": "g.LatentValue"}
   },
   "graft_core.toolkit.weights": {
     "LoadError": {"class": ["ModelLoadError", "RuntimeError"]},
