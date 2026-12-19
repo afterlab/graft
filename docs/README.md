@@ -36,4 +36,5 @@ New here? [Getting started](getting-started.md) takes you from the download to a
 | [Porting a model](porting-a-model.md) | Bring a new model family to Graft, step by step |
 | [Building](building.md) | Build Graft from source, checks, packages and releases |
 | [App, command line and MCP side by side](ui-coverage.md) | Where each command has its place in the window |
+| [Names that changed](renamed.md) | Old and new names of inputs, choices and nodes, for files and scripts from before 0.1.0 |
 | [Contracts](contracts/README.md) | The exact formats and interfaces, for contributors. Where they and the code disagree, the code is right and the contract is a bug. |
