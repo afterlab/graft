@@ -145,7 +145,7 @@ class Context(Protocol):
 
     @property
     def cache_dir(self) -> Path:
-        """A folder for small files a plugin keeps between runs."""
+        """A folder of the plugin's own, for small files it keeps between runs and can make again."""
         ...
 
     def sink(self) -> Sink | None:
