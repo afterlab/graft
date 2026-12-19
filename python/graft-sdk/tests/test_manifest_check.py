@@ -107,6 +107,47 @@ class Known(unittest.TestCase):
         self.assertEqual(manifest_check._check_prefixes(manifest, pack, [], []), [])
 
 
+class Imports(unittest.TestCase):
+    """A plugin imports only `graft` and `graft_core.toolkit`."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.saved = list(sys.path)
+        self.addCleanup(lambda: sys.path.__setitem__(slice(None), self.saved))
+        sys.path.insert(0, self.tmp.name)
+        self.n = 0
+
+    def problems(self, source: str, *, packages=()) -> list[str]:
+        """The problems of a package whose one module holds `source`."""
+        self.n += 1
+        name = f"importrule{self.n}"
+        folder = Path(self.tmp.name) / name
+        folder.mkdir()
+        (folder / "__init__.py").write_text("", encoding="utf-8")
+        (folder / "nodes.py").write_text(source, encoding="utf-8")
+        node = {"implementations": [{"entry": f"{name}.nodes:run"}]}
+        return manifest_check._check_imports({"nodes": [node]})
+
+    def test_the_toolkit_and_the_sdk_are_allowed(self):
+        self.assertEqual(self.problems("import graft as g\nfrom graft_core.toolkit.weights import read_header\n"
+                                       "from graft_core.toolkit import audio\nfrom graft_core import toolkit\nimport torch\n"), [])
+
+    def test_graft_worker_and_the_rest_of_graft_core_are_refused(self):
+        found = self.problems("from graft_worker.context import TaskContext\n"
+                              "from graft_core.loading.state_dict import read_header\n"
+                              "from graft_core import loading\n"
+                              "def lazy():\n    import graft_core.audio.ops\n    importlib.import_module('graft_core.text.api')\n")
+        self.assertEqual([line.split(" imports ")[1].split(":")[0] for line in found],
+                         ["graft_worker.context", "graft_core.loading.state_dict", "graft_core", "graft_core.audio.ops", "graft_core.text.api"])
+        self.assertTrue(found[0].startswith("importrule"), found[0])
+        self.assertIn("nodes.py:1 imports", found[0])
+
+    def test_the_core_pack_may_import_its_own_modules(self):
+        node = {"implementations": [{"entry": "graft_core.toolkit.weights:read_header"}]}
+        self.assertEqual(manifest_check._check_imports({"nodes": [node]}), [])  # reads the whole of graft_core: nothing of graft_worker in it
+
+
 class Nodes(unittest.TestCase):
     def node(self, **keys) -> dict:
         return {"id": "N", "type_params": [], "inputs": [], "outputs": [], **keys}

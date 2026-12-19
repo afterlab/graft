@@ -49,6 +49,21 @@ class Packs(unittest.TestCase):
                 notices = [p for p in folder.rglob("*") if p.is_file() and (p.name.startswith(("LICENSE", "NOTICE")) or p.name == "SOURCE.md")]
                 self.assertTrue(notices, f"{name} has no licence notice")
 
+    def test_a_pack_imports_only_the_sdk_and_the_toolkit_of_core(self):
+        import ast
+
+        from graft import manifest_check
+
+        for folder in PACKS:
+            written = json.loads((folder / "graft-plugin.json").read_text(encoding="utf-8"))
+            own = manifest_check._packages(written)
+            for package in sorted(own):
+                for path in sorted((folder / "src" / package).rglob("*.py")):
+                    with self.subTest(file=path.relative_to(REPO).as_posix()):
+                        found = [f"{line} {module}" for line, module in manifest_check._imports_of(ast.parse(path.read_text(encoding="utf-8")))
+                                 if module.partition(".")[0] not in own and not manifest_check._is_public_import(module)]
+                        self.assertEqual(found, [])
+
     def test_every_python_node_has_a_help_page(self):
         for folder in PACKS:
             written = json.loads((folder / "graft-plugin.json").read_text(encoding="utf-8"))
