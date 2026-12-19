@@ -371,6 +371,9 @@ impl NodeRegistry {
                 self.note(Severity::Error, Some(&m.name), msg);
                 continue;
             }
+            if m.environment.is_some() {
+                self.warn_of_reserved(m, spec);
+            }
             let versions = self
                 .nodes
                 .entry((m.name.clone(), spec.id.clone()))
@@ -411,6 +414,24 @@ impl NodeRegistry {
                 .or_default();
             versions.push(Arc::new(spec));
             versions.sort_by_key(|s| s.version);
+        }
+    }
+
+    /// Names a plugin took that belong to Graft. Its nodes run as they did; `graft check` refuses them to its author.
+    fn warn_of_reserved(&mut self, m: &PluginManifest, spec: &NodeSpec) {
+        if let Some(var) = spec.wordy_var() {
+            let msg = format!(
+                "node {}@{} calls a type variable {var}: a later Graft may have a type of that name, and the node then means that one. Its author can call it by one letter (A, T2)",
+                spec.id, spec.version
+            );
+            self.note(Severity::Warning, Some(&m.name), msg);
+        }
+        if let Some(port) = spec.secret_port() {
+            let msg = format!(
+                "node {}@{}: its port {port} has Graft's own type for secrets, so the node gets the name of the variable and not its value",
+                spec.id, spec.version
+            );
+            self.note(Severity::Warning, Some(&m.name), msg);
         }
     }
 

@@ -63,20 +63,61 @@ pub fn read_plugin_manifest(
     dir: &Path,
     cache: Option<&Path>,
 ) -> Result<PluginManifestFile, RegistryError> {
-    let own = read_manifest_file(dir, &dir.join(MANIFEST_FILE))?;
+    let own_file = dir.join(MANIFEST_FILE);
+    let mut own = read_manifest_file(dir, &own_file)?;
     if own.current {
         return Ok(own);
     }
-    let Some(file) = cache.map(|c| cached_manifest_path(c, dir)) else {
-        return Ok(own);
-    };
-    match read_manifest_file(dir, &file) {
-        Ok(copy) if copy.current => Ok(PluginManifestFile {
+    if let Some(file) = cache.map(|c| cached_manifest_path(c, dir))
+        && let Ok(copy) = read_manifest_file(dir, &file)
+        && copy.current
+    {
+        return Ok(PluginManifestFile {
             cached: Some(file),
             ..copy
-        }),
-        _ => Ok(own),
+        });
     }
+    if super::code_hash::pyproject_newer_than(dir, &own_file) {
+        take_environment(dir, &mut own.manifest);
+    }
+    Ok(own)
+}
+
+/// Where a plugin runs, from a `pyproject.toml` that was saved after its manifest: the group, the Python and the plugins
+/// it requires. Rebuilding the manifest needs that environment, so it cannot wait for the rebuilt manifest. The range
+/// of a requirement the manifest has already stays the manifest's.
+fn take_environment(dir: &Path, manifest: &mut PluginManifest) {
+    let Some(env) = manifest.environment.as_mut() else {
+        return;
+    };
+    let text = fs::read_to_string(dir.join("pyproject.toml")).unwrap_or_default();
+    let Ok(project) = text.parse::<toml::Table>() else {
+        return; // the rebuild says what is wrong with it
+    };
+    let Some(tool) = project.get("tool").and_then(|t| t.get("graft")) else {
+        return;
+    };
+    let given = |key: &str| tool.get("environment").and_then(|e| e.get(key));
+    if let Some(group) = given("group").and_then(toml::Value::as_str) {
+        env.group = group.to_owned();
+    }
+    if let Some(python) = given("python").and_then(toml::Value::as_str) {
+        env.python = Some(python.to_owned());
+    }
+    if let Some(indexes) = given("torch_indexes").and_then(toml::Value::as_array) {
+        let indexes = indexes.iter().filter_map(|i| Some(i.as_str()?.to_owned()));
+        env.torch = Some(graft_types::TorchSpec {
+            indexes: indexes.collect(),
+        });
+    }
+    let required = tool.get("requires").and_then(toml::Value::as_table);
+    let mut before = std::mem::take(&mut manifest.requires);
+    manifest.requires = (required.into_iter().flatten())
+        .filter_map(|(name, range)| {
+            let range = before.remove(name).or(range.as_str().map(str::to_owned))?;
+            Some((name.clone(), range))
+        })
+        .collect();
 }
 
 fn read_manifest_file(dir: &Path, file: &Path) -> Result<PluginManifestFile, RegistryError> {

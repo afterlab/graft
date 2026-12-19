@@ -85,12 +85,18 @@ fn a_plugin_for_another_sdk_is_disabled_with_the_reason() {
     let dir = Folder::new("sdk");
     dir.plugin("acme.fits", |_| {})
         .plugin("acme.alpha", |m| m["sdk"] = json!(">=0.1.0-alpha.7, <0.2"))
+        .plugin("acme.patch", |m| m["sdk"] = json!(">=0.1.5, <0.2"))
         .plugin("acme.newer", |m| m["sdk"] = json!(">=0.2"));
     let reg = dir.load();
     assert_eq!(active(&reg), ["acme.alpha", "acme.fits"]);
     assert_eq!(
         reason(&reg, "acme.newer"),
         format!("needs SDK >=0.2, this build speaks {SDK_VERSION}")
+    );
+    // What the SDK of 0.1.5 writes for a plugin that names no range: it may use something this one does not have.
+    assert_eq!(
+        reason(&reg, "acme.patch"),
+        format!("needs SDK >=0.1.5, <0.2, this build speaks {SDK_VERSION}")
     );
 }
 
@@ -192,6 +198,81 @@ fn a_port_with_an_undeclared_type_variable_disables_its_node() {
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(said[0].contains("node Bare@1.0 is disabled: its port value has the type Latent"));
     assert!(said[1].contains("the type List<Latent<B>>, and B is neither"));
+}
+
+/// A plugin moved to another environment is planned there before its manifest can be rebuilt: the rebuild runs in it.
+#[test]
+fn a_newer_pyproject_says_where_the_plugin_runs() {
+    let dir = Folder::new("moved");
+    dir.plugin("acme.base", |_| ());
+    dir.plugin("acme.other", |_| ());
+    dir.plugin("acme.tool", |m| {
+        m["environment"] = json!({"kind": "python", "group": "acme.tool", "python": "3.12"});
+        m["requires"] = json!({"acme.base": ">=0.1.0, <0.2"});
+    });
+    let project = dir.0.join("acme.tool/pyproject.toml");
+    let text = "[tool.graft]\nrequires = { \"acme.base\" = \"^0.1\", \"acme.other\" = \"^0.1\" }\n\
+                environment = { group = \"torch\", python = \"3.13\", torch_indexes = [\"cpu\"] }\n";
+    let manifest = |saved_after: i64| {
+        std::fs::write(&project, text).expect("pyproject");
+        let built = dir.0.join("acme.tool/graft-plugin.json");
+        let built = std::fs::metadata(built)
+            .and_then(|m| m.modified())
+            .expect("its time");
+        let by = std::time::Duration::from_secs(saved_after.unsigned_abs());
+        let time = if saved_after < 0 {
+            built - by
+        } else {
+            built + by
+        };
+        let file = std::fs::File::options().write(true).open(&project);
+        file.and_then(|f| f.set_modified(time))
+            .expect("set its time");
+        let reg = dir.load();
+        let found = reg
+            .plugins()
+            .find(|p| p.manifest.name.as_str() == "acme.tool");
+        (*found.expect("it loads").manifest).clone()
+    };
+    let built = manifest(-60);
+    assert_eq!(built.environment.expect("one").group, "acme.tool");
+    assert_eq!(built.requires.len(), 1);
+    let moved = manifest(60);
+    let env = moved.environment.expect("one");
+    assert_eq!(
+        (env.group.as_str(), env.python.as_deref()),
+        ("torch", Some("3.13"))
+    );
+    assert_eq!(env.torch.expect("its index").indexes, ["cpu"]);
+    assert_eq!(moved.requires["acme.base"], ">=0.1.0, <0.2");
+    assert_eq!(moved.requires["acme.other"], "^0.1");
+}
+
+/// What belongs to Graft is said and costs an installed plugin nothing.
+#[test]
+fn a_reserved_name_only_warns() {
+    let dir = Folder::new("reserved");
+    dir.plugin("acme.words", |m| {
+        let mut word = node("Word", "Mesh");
+        word["type_params"] = json!([{"name": "Mesh", "kind": {"type": {}}}]);
+        let mut letter = node("Letter", "T2");
+        letter["type_params"] = json!([{"name": "T2", "kind": {"type": {}}}]);
+        m["environment"] = json!({"kind": "python", "group": "g"});
+        m["nodes"] = json!([word, letter, node("Key", "Opaque<graft.secret>")]);
+    });
+    let reg = dir.load();
+    assert_eq!(active(&reg), ["acme.words"]);
+    for id in ["Word", "Letter", "Key"] {
+        let ty = format!("acme.words@1.0/{id}").parse().expect("a type id");
+        assert!(reg.resolve(&ty).is_some(), "{id}");
+    }
+    let said = said(&reg, Severity::Warning).join("\n");
+    assert!(
+        said.contains("node Word@1.0 calls a type variable Mesh"),
+        "{said}"
+    );
+    assert!(said.contains("node Key@1.0: its port value"), "{said}");
+    assert!(!said.contains("Letter"), "{said}");
 }
 
 /// The built-in packs: no node is disabled, and the latent nodes that used to take and give "anything" pass the
