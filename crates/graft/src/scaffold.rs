@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 /// sha256 of `[]`: the `manifest_hash` of a manifest without nodes, until the SDK builds the real one.
 const EMPTY_NODES_HASH: &str = "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945";
 
+/// The PyTorch builds of the built-in packs, the best one for the machine first.
+const TORCH_INDEXES: [&str; 4] = ["cu130", "cu128", "cu126", "cpu"];
+
 pub struct Names {
     /// `acme.hello`
     pub plugin: String,
@@ -47,15 +50,23 @@ fn capitalised(word: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Every file of the new plugin as (relative path, content).
-pub fn files(n: &Names) -> Vec<(PathBuf, String)> {
+/// Every file of the new plugin as (relative path, content). With `toolkit` it runs beside the built-in packs.
+pub fn files(n: &Names, toolkit: bool) -> Vec<(PathBuf, String)> {
+    let mut environment =
+        json!({"kind": "python", "python": "3.13", "group": n.plugin, "lock": "uv.lock"});
+    let mut requires = json!({});
+    if toolkit {
+        environment["group"] = json!("torch");
+        environment["torch"] = json!({"indexes": TORCH_INDEXES});
+        requires = json!({"graft.core": "^0.1"});
+    }
     let stub = json!({
-        "manifest_version": 1, "name": n.plugin, "version": "0.1.0", "title": n.title, "license": "", "sdk": ">=0.1, <0.2", "requires": {},
-        "environment": {"kind": "python", "python": "3.13", "group": n.plugin, "lock": "uv.lock"},
+        "manifest_version": 1, "name": n.plugin, "version": "0.1.0", "title": n.title, "license": "", "sdk": ">=0.1, <0.2", "requires": requires,
+        "environment": environment,
         "archs": [], "opaque_types": [], "nodes": [], "subgraph_nodes": [], "manifest_hash": EMPTY_NODES_HASH, "code_hash": ""
     });
     vec![
-        ("pyproject.toml".into(), pyproject(n)),
+        ("pyproject.toml".into(), pyproject(n, toolkit)),
         (
             "graft-plugin.json".into(),
             serde_json::to_string_pretty(&stub).unwrap_or_default() + "\n",
@@ -74,7 +85,36 @@ pub fn files(n: &Names) -> Vec<(PathBuf, String)> {
     ]
 }
 
-fn pyproject(n: &Names) -> String {
+/// What `[tool.graft]` says about where the plugin runs, for a plugin of its own and for one on the toolkit.
+const OWN_ENVIRONMENT: &str = r#"# A group of its own keeps this plugin's environment small. To use graft_core.toolkit, write instead:
+#   requires = { "graft.core" = "^0.1" }
+# The plugin then runs in the environment of the built-in packs, with the package versions there.
+# The Python version must match the one Graft installs.
+environment = { group = "{plugin}", python = "3.13" }"#;
+
+const TOOLKIT_ENVIRONMENT: &str = r#"# graft_core.toolkit is part of the core pack: the plugin runs in that pack's environment, with the package versions there.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = {indexes} }"#;
+
+/// Where the core pack's PyTorch comes from, so that `uv lock` locks the same one.
+const TORCH_SOURCE: &str = r#"
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+"#;
+
+fn pyproject(n: &Names, toolkit: bool) -> String {
+    let (environment, dependencies, source) = if toolkit {
+        let indexes = json!(TORCH_INDEXES).to_string().replace(',', ", ");
+        let environment = TOOLKIT_ENVIRONMENT.replace("{indexes}", &indexes);
+        (environment, r#"["torch>=2.9"]"#, TORCH_SOURCE)
+    } else {
+        (OWN_ENVIRONMENT.replace("{plugin}", &n.plugin), "[]", "")
+    };
     format!(
         r#"[project]
 name = "{dist}"
@@ -85,19 +125,15 @@ requires-python = ">=3.13,<3.14"
 # each with the range of versions that works ("numpy>=2.2", not "numpy" or "numpy==2.3.1"): uv.lock keeps
 # the versions you tested with, the ranges say where the plugin may run. `uv lock` then updates uv.lock,
 # and `graft env sync {plugin}` builds.
-dependencies = []
+dependencies = {dependencies}
 
 [tool.graft]
 name = "{plugin}"
 title = "{title}"
-sdk = ">=0.1, <0.2"
 # Modules imported to collect the node declarations (`python -m graft build-manifest .`).
 modules = ["{package}.nodes"]
-# A group of its own keeps this plugin's environment small. A plugin that requires another one, as in
-# requires = {{ "graft.core" = "^0.1" }} for graft_core.toolkit, runs in that one's environment instead,
-# with the package versions there. The Python version must match the one Graft installs.
-environment = {{ group = "{plugin}", python = "3.13" }}
-
+{environment}
+{source}
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
@@ -193,4 +229,39 @@ environment) or let `graft plugin reload` do it, and commit it so `graft plugin 
         plugin = n.plugin,
         package = n.package
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first build reads where the plugin runs from the stub; the author's file must say the same.
+    #[test]
+    fn the_stub_and_the_project_name_one_environment() {
+        for toolkit in [false, true] {
+            let files = files(&Names::new("acme.hello"), toolkit);
+            let text = |name: &str| {
+                &files
+                    .iter()
+                    .find(|(p, _)| p == Path::new(name))
+                    .expect(name)
+                    .1
+            };
+            let stub: serde_json::Value =
+                serde_json::from_str(text("graft-plugin.json")).expect("JSON");
+            let project: toml::Table = text("pyproject.toml").parse().expect("TOML");
+            let tool = &project["tool"]["graft"];
+            let env = &tool["environment"];
+            assert_eq!(stub["environment"]["group"], json!(env["group"]));
+            assert_eq!(stub["environment"]["python"], json!(env["python"]));
+            let of_tool = |key: &str| tool.get(key).map(|v| json!(v)).unwrap_or(json!({}));
+            assert_eq!(stub["requires"], of_tool("requires"));
+            let indexes = env.get("torch_indexes").map(|v| json!(v));
+            assert_eq!(
+                stub["environment"]["torch"]["indexes"],
+                indexes.unwrap_or_default()
+            );
+            assert_eq!(stub["requires"].get("graft.core").is_some(), toolkit);
+        }
+    }
 }

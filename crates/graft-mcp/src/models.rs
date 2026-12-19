@@ -7,10 +7,11 @@ use crate::{
     args::parse,
     call::Call,
     reply::{Reply, ToolResult},
+    results::DeclaredModelRow,
 };
 use graft_core::{EngineEvent, ModelDownloadRequest};
 use serde::Deserialize;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 type Args = Option<Map<String, Value>>;
 
@@ -25,30 +26,7 @@ struct Download {
 pub async fn list_declared_models(c: &Call<'_>, a: Args) -> ToolResult {
     let _: crate::args::NoArgs = parse("list_declared_models", a)?;
     let models = c.engine.list_declared_models().await?;
-    let rows: Vec<Value> = models
-        .iter()
-        .map(|m| {
-            json!({
-                "plugin": m.plugin,
-                "model": m.model.id,
-                "title": m.model.title,
-                "kind": m.model.kind,
-                "arch": m.model.arch,
-                "folder": m.model.folder,
-                "required": m.model.required,
-                "name": m.name,
-                "sha256": m.digest,
-                "installed": m.installed.is_some(),
-                "downloading": m.downloading,
-                "size": m.plan.total_bytes,
-                "left_to_download": m.plan.download_bytes,
-                "source": m.plan.source,
-                "page": m.plan.page,
-                "license": m.model.license,
-                "gated": m.model.gated,
-            })
-        })
-        .collect();
+    let rows: Vec<DeclaredModelRow> = models.into_iter().map(DeclaredModelRow::from).collect();
     Ok(Reply::json(&rows))
 }
 

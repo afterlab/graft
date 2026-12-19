@@ -4,11 +4,12 @@ use crate::{
     args::{self, parse},
     call::Call,
     reply::{Reply, ToolResult},
+    results::{Output, Outputs},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use graft_core::{JobId, OutputRecord};
+use graft_core::JobId;
 use image::{ImageFormat, ImageReader, imageops::FilterType};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::{io::Cursor, path::Path};
 
 const DEFAULT_MAX_SIDE: u32 = 512;
@@ -44,31 +45,6 @@ fn thumbnail(path: &Path, max_side: u32) -> Result<Vec<u8>, String> {
     Ok(out.into_inner())
 }
 
-fn describe(o: &OutputRecord) -> Map<String, Value> {
-    let mut m = Map::new();
-    m.insert("node".into(), json!(o.node));
-    m.insert("port".into(), json!(o.port));
-    m.insert("index".into(), json!(o.index));
-    m.insert("kind".into(), json!(o.kind));
-    m.insert("path".into(), json!(o.path));
-    m.insert("manifest".into(), json!(o.manifest));
-    m.insert("mime".into(), json!(o.mime));
-    m.insert("bytes".into(), json!(o.bytes));
-    if let Some(t) = &o.text {
-        m.insert("text".into(), json!(t));
-    }
-    for (k, v) in [
-        ("width", o.width.map(Value::from)),
-        ("height", o.height.map(Value::from)),
-        ("duration_ms", o.duration_ms.map(Value::from)),
-    ] {
-        if let Some(v) = v {
-            m.insert(k.into(), v);
-        }
-    }
-    m
-}
-
 /// The outputs of a job as a JSON block (listing every output with its path) followed by one image
 /// block per previewable PNG output; each listing entry names its block in `image_block`.
 pub(crate) async fn outputs_reply(
@@ -82,39 +58,33 @@ pub(crate) async fn outputs_reply(
     let mut listing = Vec::with_capacity(records.len());
     let mut images: Vec<String> = Vec::new();
     for rec in &records {
-        let mut entry = describe(rec);
+        let mut entry = Output::from(rec);
         if thumbnails && rec.mime == "image/png" {
             if images.len() >= MAX_IMAGE_BLOCKS {
-                entry.insert(
-                    "thumbnail".into(),
-                    json!(format!(
-                        "skipped: more than {MAX_IMAGE_BLOCKS} images, open the path"
-                    )),
-                );
+                entry.thumbnail = Some(format!(
+                    "skipped: more than {MAX_IMAGE_BLOCKS} images, open the path"
+                ));
             } else {
                 let path = rec.path.clone();
                 match tokio::task::spawn_blocking(move || thumbnail(&path, max_side)).await {
                     Ok(Ok(png)) => {
-                        entry.insert("image_block".into(), json!(images.len()));
+                        entry.image_block = Some(images.len());
                         images.push(STANDARD.encode(png));
                     }
-                    Ok(Err(e)) => {
-                        entry.insert("thumbnail".into(), json!(format!("unavailable: {e}")));
-                    }
-                    Err(e) => {
-                        entry.insert("thumbnail".into(), json!(format!("unavailable: {e}")));
-                    }
+                    Ok(Err(e)) => entry.thumbnail = Some(format!("unavailable: {e}")),
+                    Err(e) => entry.thumbnail = Some(format!("unavailable: {e}")),
                 }
             }
         } else if thumbnails && rec.mime.starts_with("image/") {
-            entry.insert(
-                "thumbnail".into(),
-                json!("not provided for this image type; open the path"),
-            );
+            entry.thumbnail = Some("not provided for this image type; open the path".into());
         }
-        listing.push(Value::Object(entry));
+        listing.push(entry);
     }
-    let mut reply = Reply::json(&json!({"job_id": job, "max_side": max_side, "outputs": listing}));
+    let mut reply = Reply::json(&Outputs {
+        job_id: job,
+        max_side,
+        outputs: listing,
+    });
     for png in images {
         reply = reply.image(png, "image/png");
     }

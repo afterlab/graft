@@ -4,7 +4,7 @@ use crate::{
     cli::PluginCmd,
     engine::{self, Mode, Session},
     exit::{self, CliError, CliResult},
-    scaffold,
+    json_out, scaffold,
 };
 use graft_core::{
     AddPlugin, ChangeKind, PluginAction, PluginInfo, PluginIssue, ReloadOptions, ReloadReport,
@@ -17,8 +17,9 @@ pub async fn run(cmd: PluginCmd) -> CliResult {
         PluginCmd::New {
             name,
             dir,
+            toolkit,
             no_build,
-        } => new(&name, dir, no_build).await,
+        } => new(&name, dir, toolkit, no_build).await,
         PluginCmd::List { json } => list(json).await,
         PluginCmd::Add {
             source,
@@ -248,10 +249,7 @@ async fn reload(plugins: Vec<String>, no_regenerate: bool, json: bool) -> CliRes
     session.close().await;
     let report = result?;
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&report).unwrap_or_default()
-        );
+        json_out::plugin_reload(&report);
     } else {
         println!("reloaded: {} node type(s) available", report.nodes);
         print_report(&report);
@@ -271,10 +269,7 @@ async fn list(json: bool) -> CliResult {
     session.close().await;
     let plugins = result?;
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&plugins).unwrap_or_default()
-        );
+        json_out::plugin_list(&plugins);
         return Ok(exit::OK);
     }
     println!("NAME\tVERSION\tSOURCE\tENVIRONMENT\tNODES\tERRORS");
@@ -343,7 +338,7 @@ fn env_text(p: &PluginInfo) -> String {
         .map_or_else(|| "-".into(), |e| format!("{} {}", e.id, e.state))
 }
 
-async fn new(name: &str, dir: Option<PathBuf>, no_build: bool) -> CliResult {
+async fn new(name: &str, dir: Option<PathBuf>, toolkit: bool, no_build: bool) -> CliResult {
     if !graft_registry::is_plugin_name(name) {
         return Err(CliError::usage(format!(
             "{name:?} is not a plugin name: dotted lower case, e.g. acme.hello (letters, digits, _)"
@@ -361,7 +356,7 @@ async fn new(name: &str, dir: Option<PathBuf>, no_build: bool) -> CliResult {
         )));
     }
     let names = scaffold::Names::new(name);
-    for (rel, text) in scaffold::files(&names) {
+    for (rel, text) in scaffold::files(&names, toolkit) {
         let path = folder.join(rel);
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d)?;

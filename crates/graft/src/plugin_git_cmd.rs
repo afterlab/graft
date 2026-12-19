@@ -3,7 +3,7 @@
 
 use crate::{
     exit::{self, CliError, CliResult},
-    graph_io,
+    graph_io, json_out,
     plugin_cmd::{open, print_action, print_env_lines, source_text},
 };
 use graft_core::{
@@ -315,7 +315,7 @@ pub async fn versions(source: String, json: bool) -> CliResult {
     session.close().await;
     let v = result?;
     if json {
-        println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+        json_out::plugin_versions(&v);
         return Ok(exit::OK);
     }
     println!("{} ({})", v.source, v.url);

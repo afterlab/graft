@@ -8,6 +8,16 @@ pub const INVALID: u8 = 2;
 pub const CANCELLED: u8 = 3;
 pub const USAGE: u8 = 4;
 
+/// By name, for `tools/freeze.py`: scripts branch on them.
+#[allow(dead_code)]
+pub const CODES: [(&str, u8); 5] = [
+    ("ok", OK),
+    ("failed", FAILED),
+    ("invalid", INVALID),
+    ("cancelled", CANCELLED),
+    ("usage", USAGE),
+];
+
 /// A failure with the exit code it maps to; the message goes to stderr.
 #[derive(Debug)]
 pub struct CliError {

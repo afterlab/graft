@@ -1,5 +1,5 @@
-//! Prints what the program promises for 0.1.x as JSON: its command line, the MCP tools, and every built-in node as the
-//! registry resolves it (the Rust packs, the Python packs of this checkout and their subgraph nodes).
+//! Prints what the program promises for 0.1.x as JSON: its command line, the MCP tools, what both answer, and every
+//! built-in node as the registry resolves it (the Rust packs, the Python packs of this checkout and their subgraph nodes).
 //! `tools/freeze.py` compares it with the frozen snapshots.
 //!
 //!     cargo run -p graft --example surface
@@ -7,9 +7,18 @@
 #[allow(dead_code)]
 #[path = "../src/cli.rs"]
 mod cli;
+#[allow(dead_code)]
+#[path = "../src/diag.rs"]
+mod diag;
+#[allow(dead_code)]
+#[path = "../src/exit.rs"]
+mod exit;
+#[allow(dead_code)]
+#[path = "../src/json_out.rs"]
+mod json_out;
 
 use clap::{Arg, ArgAction, Command, CommandFactory};
-use graft_core::types::{ArchId, ModelRef, PluginManifest};
+use graft_core::types::{ArchId, FileRef, ModelRef, PluginManifest, SeedSpec};
 use graft_registry::NodeRegistry;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -117,7 +126,17 @@ fn main() {
         "plugin-manifest": graft_core::types::MANIFEST_VERSION,
         "worker protocol": graft_protocol::PROTOCOL_VERSION.0,
     });
-    let surface = json!({"cli": cli, "mcp": tools, "packs": packs(), "versions": versions});
+    let prints: Map<String, Value> = json_out::schemas()
+        .into_iter()
+        .map(|(command, schema)| (command.to_owned(), schema.to_value()))
+        .collect();
+    let values = json!({
+        "model": json_out::schema::<ModelRef>(), "file": json_out::schema::<FileRef>(), "seed": json_out::schema::<SeedSpec>(),
+    });
+    let surface = json!({
+        "cli": cli, "mcp": tools, "packs": packs(), "versions": versions, "values": values,
+        "prints": prints, "answers": graft_mcp::results::schemas(), "exit_codes": json!(exit::CODES.into_iter().collect::<std::collections::BTreeMap<_, _>>()),
+    });
     println!(
         "{}",
         serde_json::to_string_pretty(&surface).expect("plain JSON")

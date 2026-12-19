@@ -1,9 +1,12 @@
 //! Per-request context shared by every tool: the engine, who is asking, and the progress channel.
 
 use crate::reply::Reply;
-use graft_core::{DocId, EngineApi, graph::Origin};
+use graft_core::{
+    DocId, EngineApi, GraphSource,
+    graph::{GraphDoc, Origin},
+};
 use rmcp::{RoleServer, model::ProgressNotificationParam, service::RequestContext};
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 pub struct Call<'a> {
     pub engine: &'a Arc<dyn EngineApi>,
@@ -43,6 +46,29 @@ impl Call<'_> {
         } else {
             "several documents are open and none is active: pass `doc` (see list_documents)"
         }))
+    }
+
+    /// The workflow a tool works on: `graph` as given, the file at `path`, else the document (see [`Self::doc`]).
+    pub async fn source(
+        &self,
+        doc: Option<String>,
+        path: Option<PathBuf>,
+        graph: Option<GraphDoc>,
+    ) -> Result<GraphSource, Reply> {
+        let graph = match (graph, path) {
+            (Some(graph), _) => graph,
+            (None, Some(path)) => {
+                let wrong =
+                    |e: &dyn std::fmt::Display| Reply::error(format!("{}: {e}", path.display()));
+                let text = std::fs::read_to_string(&path).map_err(|e| wrong(&e))?;
+                GraphDoc::load(&text).map_err(|e| wrong(&e))?
+            }
+            (None, None) => {
+                let doc = self.doc(doc).await?;
+                return Ok(GraphSource::Doc { doc });
+            }
+        };
+        Ok(GraphSource::Graph { graph })
     }
 
     pub(crate) fn wants_progress(&self) -> bool {

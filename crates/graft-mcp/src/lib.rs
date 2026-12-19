@@ -15,6 +15,7 @@ pub mod outputs;
 pub mod plugins;
 pub mod recipes;
 pub mod reply;
+pub mod results;
 pub mod statics;
 pub mod tools;
 pub mod wait;

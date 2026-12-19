@@ -5,10 +5,10 @@ use crate::{
     args::parse,
     call::Call,
     reply::{Reply, ToolResult},
+    results::{Capabilities, Installed},
 };
-use graft_core::{AddPlugin, GraphSource, PluginSync, graph::GraphDoc};
+use graft_core::{AddPlugin, PluginSync, graph::GraphDoc};
 use serde::Deserialize;
-use serde_json::json;
 use std::path::PathBuf;
 
 type Args = Option<serde_json::Map<String, serde_json::Value>>;
@@ -34,22 +34,6 @@ struct Workflow {
     doc: Option<String>,
     path: Option<PathBuf>,
     graph: Option<GraphDoc>,
-}
-
-async fn workflow(c: &Call<'_>, a: Workflow) -> Result<GraphSource, Reply> {
-    if let Some(graph) = a.graph {
-        return Ok(GraphSource::Graph { graph });
-    }
-    if let Some(path) = a.path {
-        let text = std::fs::read_to_string(&path)
-            .map_err(|e| Reply::error(format!("{}: {e}", path.display())))?;
-        let graph =
-            GraphDoc::load(&text).map_err(|e| Reply::error(format!("{}: {e}", path.display())))?;
-        return Ok(GraphSource::Graph { graph });
-    }
-    Ok(GraphSource::Doc {
-        doc: c.doc(a.doc).await?,
-    })
 }
 
 pub async fn plugin_versions(c: &Call<'_>, a: Args) -> ToolResult {
@@ -80,9 +64,10 @@ pub async fn plugin_capabilities(c: &Call<'_>, a: Args) -> ToolResult {
             commit: resolved.resolution.commit.clone(),
         })
         .await?;
-    Ok(Reply::json(
-        &json!({"resolved": resolved, "capabilities": caps}),
-    ))
+    Ok(Reply::json(&Capabilities {
+        resolved,
+        capabilities: caps,
+    }))
 }
 
 /// Unused plugin versions in the store; `apply: true` asks the user in the app before deleting.
@@ -99,7 +84,7 @@ pub async fn plugin_gc(c: &Call<'_>, a: Args) -> ToolResult {
 
 pub async fn check_plugins(c: &Call<'_>, a: Args) -> ToolResult {
     let a: Workflow = parse("check_plugins", a)?;
-    let src = workflow(c, a).await?;
+    let src = c.source(a.doc, a.path, a.graph).await?;
     let check = c.engine.check_plugins(src).await?;
     let mut reply = Reply::json(&check);
     if !check.needs.is_empty() {
@@ -129,14 +114,16 @@ pub async fn install_plugin(c: &Call<'_>, a: Args) -> ToolResult {
         ..AddPlugin::new(a.source)
     };
     let action = c.engine.add_plugin(req).await?;
-    Ok(Reply::json(
-        &json!({"resolved": resolved, "installed": action.plugin, "report": action.report}),
-    ))
+    Ok(Reply::json(&Installed {
+        resolved,
+        installed: action.plugin,
+        report: action.report,
+    }))
 }
 
 pub async fn sync_plugins(c: &Call<'_>, a: Args) -> ToolResult {
     let a: Workflow = parse("sync_plugins", a)?;
-    let graph = workflow(c, a).await?;
+    let graph = c.source(a.doc, a.path, a.graph).await?;
     Ok(Reply::json(
         &c.engine
             .sync_plugins(PluginSync {
