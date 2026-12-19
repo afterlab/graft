@@ -27,7 +27,7 @@ from typing import Any, Callable, Iterator
 
 import graft as g
 from graft import loaders
-from graft.memory import held_caches, residency_of
+from graft.memory import held_caches, is_out_of_memory, residency_of
 
 from graft_worker import _protocol as p
 from graft_worker import ram, system
@@ -55,10 +55,6 @@ def module_nbytes(module: Any) -> int:
     if not (hasattr(module, "parameters") and hasattr(module, "buffers")):
         return 0
     return sum(t.numel() * t.element_size() for t in [*module.parameters(), *module.buffers()])
-
-
-def _is_oom(exc: BaseException) -> bool:
-    return isinstance(exc, MemoryError) or type(exc).__name__ == "OutOfMemoryError"
 
 
 class ModelManager:
@@ -440,7 +436,7 @@ class ModelManager:
                 self._notify()
                 yield
             except BaseException as exc:
-                if _is_oom(exc):
+                if is_out_of_memory(exc):
                     oom = True
                     with self._lock:
                         exc.add_note(self.oom_report(entries, level))
@@ -546,7 +542,7 @@ class ModelManager:
         try:
             self._stream(e, available)
         except Exception as exc:
-            if type(exc).__name__ != "OutOfMemoryError":  # the card's; a MemoryError is the host's
+            if isinstance(exc, MemoryError) or not is_out_of_memory(exc):  # a MemoryError is the host's
                 raise
             raise ModelOutOfMemory(f"{e.label} does not fit the free memory of the graphics card, even streamed one part at a time") from exc
 

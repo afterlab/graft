@@ -30,6 +30,22 @@ RESIDENCY = ("auto", "keep_loaded", "unload_after_use")
 PORT = "residency"
 
 
+_NO_MEMORY = ("out of memory", "ALLOC_FAILED", "can't allocate memory")  # CUDA's runtime, its libraries, torch on the CPU
+
+
+def is_out_of_memory(exc: BaseException | None) -> bool:
+    """Whether `exc` says the card or the host ran out of memory.
+
+    Not only torch's own class: the CUDA runtime and its libraries raise a plain RuntimeError, and torch.compile wraps what a
+    compiled block raised in an error of its own. Code that catches a wide error and then does without an ability (a backend, a
+    kernel, compilation) asks this first and raises it on: the memory manager frees room and the call runs again."""
+    while isinstance(exc, (MemoryError, RuntimeError)):
+        if isinstance(exc, MemoryError) or type(exc).__name__ == "OutOfMemoryError" or any(t in str(exc) for t in _NO_MEMORY):
+            return True
+        exc = exc.__cause__
+    return False
+
+
 def residency_input(default: str = "auto") -> In:
     """The `residency` input of a loader node: auto | keep_loaded | unload_after_use."""
     if default not in RESIDENCY:

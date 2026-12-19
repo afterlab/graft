@@ -27,7 +27,7 @@ from typing import Any
 
 import graft as g
 import torch
-from graft.memory import is_streamed, module_device
+from graft.memory import is_out_of_memory, is_streamed, module_device
 from torch import nn
 
 from graft_core.text.api import NotReady
@@ -112,6 +112,8 @@ class LLM(nn.Module):
 
                 return StaticCache(config=self.model.config, max_cache_len=self.cache_len)
             except Exception as err:  # a config the static cache does not know: the dynamic one works for everything
+                if is_out_of_memory(err):
+                    raise
                 log.warning("static KV cache unavailable (%s): using the dynamic cache", err)
                 self.static = False
         return DynamicCache(config=self.model.config)
@@ -271,7 +273,8 @@ class _Compiled:
     give). No kernel is regenerated or fused (inductor's reduce-overhead mode fuses norms and casts differently, which
     changed the greedy text), so the logits are those of the eager step. The first failure (a driver, an allocator
     setting such as expandable segments that the capture refuses, an op the tracer cannot take) turns compilation off
-    for this model and the step runs eagerly; generation never fails on it."""
+    for this model and the step runs eagerly; generation never fails on it. Running out of memory is not such a failure:
+    it goes to the memory manager."""
 
     def __init__(self, model: nn.Module):
         self.model = model
@@ -286,6 +289,9 @@ class _Compiled:
                 self.fn = torch.compile(self.model, backend="cudagraphs", fullgraph=False)
             return self.fn(**kwargs)
         except Exception as err:
+            if is_out_of_memory(err):
+                self.fn = None  # the next generation captures the step again
+                raise
             log.warning("compiled decode step failed (%s: %s): running the decode step eagerly", type(err).__name__, str(err)[:200])
             self.broken = True
             return self.model(**kwargs)

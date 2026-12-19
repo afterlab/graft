@@ -16,8 +16,9 @@ The decision depends on the device capability, the format and the user's choice 
 side path (forward hooks around the linear) never change it. User choice: the loader's `compute` argument, a model
 descriptor's `compute` key, else the worker setting `GRAFT_QUANT_COMPUTE` (`auto` | `native` | `dequant`).
 
-`call_counts()` gives the per-run counters of calls per (format, route); fallbacks (a native call that failed) are
-counted as `fallback` and logged once.
+`call_counts()` gives the per-run counters of calls per (format, route); fallbacks (a native call the kernel refused) are
+counted as `fallback` and logged once. Running out of memory is no refusal: the linear runs fewer tokens at once, and what
+does not fit even so goes to the memory manager.
 """
 
 from __future__ import annotations
@@ -121,5 +122,5 @@ def fallback(fmt: str, error: Exception) -> None:
     note(fmt, "fallback")
     if ("fallback", fmt) not in _warned:
         _warned.add(("fallback", fmt))
-        log.warning("native %s matmul failed (%s: %s): using dequant for this layer shape", fmt, type(error).__name__,
+        log.warning("native %s matmul failed (%s: %s): dequantising the calls it refuses", fmt, type(error).__name__,
                     str(error).splitlines()[0] if str(error) else "")

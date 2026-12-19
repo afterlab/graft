@@ -16265,7 +16265,7 @@
         {
           "name": "temporal_chunk",
           "ty": "Int",
-          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.",
+          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -16555,7 +16555,7 @@
         {
           "name": "temporal_chunk",
           "ty": "Int",
-          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.",
+          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -17229,7 +17229,7 @@
         {
           "name": "temporal_chunk",
           "ty": "Int",
-          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.",
+          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -23856,6 +23856,6 @@
       }
     }
   ],
-  "manifest_hash": "f7455e774db3892a7aea4fac3eeecb66b760fcb032d8b705a0db6a76186e077f",
-  "code_hash": "c14162fe5a4fd50f2445b7641d3795fb53a92ffa4481c20b007a5883df066a1d"
+  "manifest_hash": "7e2a7599612b19c82cdfb03378c31b7ec3b19d8584f7cf4da813d11c3521b635",
+  "code_hash": "2062fc76484d31e30105a40ddce30cfde4a1e5ca52c77837cf9706fef82a833d"
 }

@@ -176,7 +176,9 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   are tiled to their least common multiple, at most 4x the longest) or `"pad"` (LLM sequences padded, the mask from
   `models.context_of`, an entry's own mask in `extras["attention_mask"]`), and `per_token_time = True` with
   `token_patch` to take `t [n*B, N]` (inpaint: kept tokens at t = 0). `FamilySpec.activation(shape, rows, descriptor)`
-  bytes: the CFG batch (4) is halved until 1.5x the estimate fits free VRAM.
+  bytes: the CFG batch (4) is halved until 1.5x the estimate fits free VRAM. In the sampler `descriptor["call"]` holds what
+  the shape does not say (`sampling.run.with_call`): per prompt its text tokens and the latent sizes of its references, and
+  whether the latent is masked.
 - **Hooks.** `extensions.register_hook(id, factory)` + `extensions.with_hook(descriptor, id, **params)` put a hook on a
   model (`sampler_hooks`); hooks and conditioning extensions may define `sigmas(sigmas, ms)` (post-process the schedule)
   and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). The Sampler's optional

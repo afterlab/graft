@@ -30,7 +30,7 @@ from graft_core.components.quant.formats import WEIGHT_CLASSES
 from graft_core.components.quant.formats.float import key_seed, nearest_downcast, stochastic_downcast
 from graft_core.components.quant.formats.fp8_scaled import fp8_scale, quantize_fp8_scaled
 from graft_core.components.quant.formats.int8 import hadamard, rotate
-from graft_core.components.quant.linear import QuantLinear, QuantMarker
+from graft_core.components.quant.linear import QuantLinear, QuantMarker, matmul_bytes
 from graft_core.components.quant.spec import (FORMATS, QuantBuffers, QuantSpec, QuantWeight, UnsupportedFormat,
                                               is_quant_weight)
 
@@ -99,5 +99,5 @@ def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None)
 
 __all__ = ["FORMATS", "QuantBuffers", "QuantEmbedding", "QuantExperts", "QuantLinear", "QuantMarker", "QuantSpec", "QuantWeight",
            "UnsupportedFormat", "build_weight", "detect_scheme", "fp8_scale", "hadamard", "is_quant_weight", "key_seed",
-           "layer_components", "nearest_downcast", "quantize_fp8_scaled", "read_layer_configs",
+           "layer_components", "matmul_bytes", "nearest_downcast", "quantize_fp8_scaled", "read_layer_configs",
            "read_quant_state", "register_format", "rotate", "stochastic_downcast"]

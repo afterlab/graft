@@ -8,7 +8,7 @@ Encode a clip with a video VAE into one video latent [1, C, T, h, w] that keeps 
 - **video** (`Video`)
 - **tiled** (`Bool`, default false): Encode in overlapping spatial tiles.
 - **tile_size** (`Int`, default 512, advanced): Tile side in pixels.
-- **temporal_chunk** (`Int`, default 0, advanced): Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.
+- **temporal_chunk** (`Int`, default 0, advanced): Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.
 
 ## Outputs
 

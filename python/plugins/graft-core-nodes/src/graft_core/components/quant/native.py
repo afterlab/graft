@@ -77,9 +77,9 @@ def int8_linear(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tenso
     s_x = (xf.abs().amax(dim=-1, keepdim=True) / 127.0).clamp_min(torch.finfo(torch.float32).tiny)
     xq = torch.round(xf / s_x).clamp_(-127, 127).to(torch.int8)
     xq = _pad_rows(xq, 8, at_least=32)
-    acc = torch._int_mm(xq, weight.to(x.device).t())[:m]
+    y = torch._int_mm(xq, weight.to(x.device).t())[:m].to(torch.float32)
     s_w = weight_scale.to(device=x.device, dtype=torch.float32).reshape(1, -1)
-    y = acc.to(torch.float32) * s_x * s_w
+    y = y.mul_(s_x).mul_(s_w)  # in place: for a wide layer each copy is the largest tensor of the call
     if correction is not None:
         groups = correction.shape[0]
         y = y + xf.reshape(m, groups, k // groups).sum(-1) @ correction.to(device=x.device, dtype=torch.float32)
