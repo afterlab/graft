@@ -77,13 +77,11 @@ pub fn read_plugin_manifest(
             ..copy
         });
     }
-    if super::code_hash::pyproject_newer_than(dir, &own_file) {
-        take_environment(dir, &mut own.manifest);
-    }
+    take_environment(dir, &mut own.manifest);
     Ok(own)
 }
 
-/// Where a plugin runs, from a `pyproject.toml` that was saved after its manifest: the group, the Python and the plugins
+/// Where a plugin whose manifest is out of date runs, from its `pyproject.toml`: the group, the Python and the plugins
 /// it requires. Rebuilding the manifest needs that environment, so it cannot wait for the rebuilt manifest. The range
 /// of a requirement the manifest has already stays the manifest's.
 fn take_environment(dir: &Path, manifest: &mut PluginManifest) {

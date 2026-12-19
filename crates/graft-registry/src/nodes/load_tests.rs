@@ -209,6 +209,9 @@ fn a_newer_pyproject_says_where_the_plugin_runs() {
     dir.plugin("acme.tool", |m| {
         m["environment"] = json!({"kind": "python", "group": "acme.tool", "python": "3.12"});
         m["requires"] = json!({"acme.base": ">=0.1.0, <0.2"});
+        m["nodes"] = json!([]); // with the hash of no nodes it is a manifest that fits its plugin
+        m["manifest_hash"] =
+            json!("4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945");
     });
     let project = dir.0.join("acme.tool/pyproject.toml");
     let text = "[tool.graft]\nrequires = { \"acme.base\" = \"^0.1\", \"acme.other\" = \"^0.1\" }\n\
@@ -246,6 +249,11 @@ fn a_newer_pyproject_says_where_the_plugin_runs() {
     assert_eq!(env.torch.expect("its index").indexes, ["cpu"]);
     assert_eq!(moved.requires["acme.base"], ">=0.1.0, <0.2");
     assert_eq!(moved.requires["acme.other"], "^0.1");
+    // The same when the code changed and both files were saved at about one time (an editor's "save all", a checkout).
+    let code = dir.0.join("acme.tool/src/acme_tool");
+    std::fs::create_dir_all(&code).expect("src");
+    std::fs::write(code.join("nodes.py"), "import acme_other\n").expect("code");
+    assert_eq!(manifest(1).environment.expect("one").group, "torch");
 }
 
 /// What belongs to Graft is said and costs an installed plugin nothing.
