@@ -1,5 +1,5 @@
 """The guidance methods: sampler hooks (from the model descriptor, `extensions.register_hook`) and extensions (from a
-conditioning entry's extras, `extensions.register`), all through the sampler's guider hook (`guide(step)` after the CFG
+conditioning entry's extras, `register_extension`), all through the sampler's guider hook (`guide(step)` after the CFG
 mix, `sampling.guidance.GuideStep`), its network-call wrapper (`model_call`) and the attention call site (`site.py`).
 
 Every method works on the x0 estimates the guider hook gives, or on the model's native prediction (`ms.from_x0`) where
