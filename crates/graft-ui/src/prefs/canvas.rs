@@ -52,7 +52,7 @@ impl PrefsWindow {
                     })
                 }),
             self.canvas_switch("minimap", "Minimap", "A small picture of the whole workflow. It hides in an empty workflow.", |s| s.minimap, CanvasSettings::set_minimap_shown, cx).words("show hide overview map"),
-            self.canvas_switch("canvas-controls", "Canvas controls", "Snap to grid, fit to screen and the zoom level, beside the minimap.", |s| s.controls_shown, CanvasSettings::set_controls_shown, cx).words("show hide zoom fit bar"),
+            self.canvas_switch("canvas-controls", "Zoom controls", "Snap to grid, fit to screen and the zoom level, beside the minimap.", |s| s.controls_shown, CanvasSettings::set_controls_shown, cx).words("show hide zoom fit bar"),
             self.row("minimap-place", "Minimap place", "The corner of the minimap and the canvas controls. The place of the Run widget is not offered.", cx)
                 .words("position corner move controls zoom")
                 .dropdown(RunDock::CORNERS.into_iter().map(|p| place(p, s.minimap_place, s.group_place_offered(p))).collect(), |this, i, cx| {

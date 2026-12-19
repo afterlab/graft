@@ -146,7 +146,7 @@ impl StartScreen {
             .on_click(cx.listener(move |this, _, _, cx| this.open_template(ix, cx)))
             .child(div().type_role(tk::TypeRole::Title).child(t.title.clone()))
             .child(div().text_color(theme::color(tk::ColorRole::Muted)).child(t.description.clone()))
-            .child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child(format!("Needs: {}", t.needs.join(", "))))
+            .children((!t.needs.is_empty()).then(|| div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child(format!("Needs: {}", t.needs.join(", ")))))
             .child(tags)
     }
 }

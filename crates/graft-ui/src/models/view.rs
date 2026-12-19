@@ -29,51 +29,9 @@ pub struct Row {
     pub search: String,
 }
 
-/// "sdxl" -> "SDXL", "flux1.dev" -> "FLUX dev", anything else upper-cased as it is.
+/// "sdxl" -> "SDXL", "flux1.dev" -> "FLUX.1 dev", anything else upper-cased as it is.
 pub fn arch_label(id: &str) -> String {
-    // Text-encoder subtypes are whole ids (`qwen3_06b`), not family.variant.
-    let encoder = match id {
-        "qwen3_06b" => Some("Qwen3 0.6B"),
-        "qwen3_4b" => Some("Qwen3 4B"),
-        "qwen3_8b" => Some("Qwen3 8B"),
-        "qwen3vl_4b" => Some("Qwen3-VL 4B"),
-        "qwen3vl_8b" => Some("Qwen3-VL 8B"),
-        "qwen35_9b" => Some("Qwen3.5 9B"),
-        "qwen25vl_7b" => Some("Qwen2.5-VL 7B"),
-        "mistral3_24b" => Some("Mistral Small 3 24B"),
-        "clip_l" => Some("CLIP-L"),
-        "clip_g" => Some("CLIP-G"),
-        "t5xxl" => Some("T5-XXL"),
-        "umt5_xxl" => Some("umT5-XXL"),
-        "qwen3vl_32b_h3" => Some("Qwen3-VL 32B (MiniMax H3)"),
-        "qwen35_9b_mmproj" => Some("Qwen3.5 9B vision (mmproj)"),
-        "gemma4u_12b" => Some("Gemma 4 12B"),
-        "gemma3_12b" => Some("Gemma 3 12B"),
-        "byt5_small" => Some("byT5 small"),
-        "t5gemma_b" => Some("T5Gemma"),
-        "minimax_music3" => Some("MiniMax Music 3"),
-        "ace_step" => Some("ACE-Step 1.5"),
-        // Annotators, by what they find.
-        "hed" => Some("HED"),
-        "pidinet" => Some("PiDiNet"),
-        "mlsd" => Some("M-LSD"),
-        "lineart" => Some("Line art"),
-        "lineart_coarse" => Some("Line art, coarse"),
-        "lineart_anime" => Some("Line art, anime"),
-        "upernet" => Some("UperNet"),
-        "bisenet" => Some("BiSeNet"),
-        "depth_anything_v2" => Some("Depth Anything V2"),
-        "depth_anything_3" => Some("Depth Anything 3"),
-        "dwpose_det" => Some("Person detector"),
-        "dwpose_pose" => Some("DWPose"),
-        "scrfd" => Some("SCRFD"),
-        "arcface" => Some("ArcFace"),
-        "yunet" => Some("YuNet"),
-        "florence2" => Some("Florence-2"),
-        "wd_tagger" => Some("WD tagger"),
-        _ => None,
-    };
-    if let Some(name) = encoder {
+    if let Some(name) = whole_name(id) {
         return name.to_owned();
     }
     let (family, variant) = match id.split_once('.') {
@@ -83,7 +41,7 @@ pub fn arch_label(id: &str) -> String {
     let family = match family {
         "sdxl" => "SDXL".to_owned(),
         "sd15" => "SD 1.5".to_owned(),
-        "flux1" => "FLUX".to_owned(),
+        "flux1" => "FLUX.1".to_owned(),
         "flux2" => "FLUX.2".to_owned(),
         "flux3" => "FLUX 3".to_owned(),
         "zimage" => "Z-Image".to_owned(),
@@ -96,7 +54,7 @@ pub fn arch_label(id: &str) -> String {
         "wan22" => "Wan 2.2".to_owned(),
         "h3" => "MiniMax H3".to_owned(),
         "h3_image" => "MiniMax H3 Image".to_owned(),
-        "ltx2" => "LTX-2".to_owned(),
+        "ltx2" => "LTX-2.5".to_owned(),
         "hunyuan_video15" => "HunyuanVideo 1.5".to_owned(),
         "whisper" => "Whisper".to_owned(),
         other => other.to_uppercase(),
@@ -104,12 +62,111 @@ pub fn arch_label(id: &str) -> String {
     let variant = variant.map(|v| match v {
         "klein4b" => "klein 4B".to_owned(),
         "klein9b" => "klein 9B".to_owned(),
+        "layered" => "Layered".to_owned(),
+        "krea" => "Krea dev".to_owned(),
+        "kontext" | "fill" | "depth" | "canny" => format!("{} dev", crate::display::words(v)),
         other => variant_name(other).unwrap_or(other).to_owned(),
     });
     match variant {
+        // Wan 2.2's 14B models have the layout of Wan 2.1 (`wan21.a14b_i2v`); their names say 2.2.
+        Some(v) if v.starts_with("2.2 ") => format!("Wan {v}"),
         Some(v) => format!("{family} {v}"),
         None => family,
     }
+}
+
+/// The ids that are a name of their own (`qwen3_06b`, `dinov3`), not a family and its variant.
+fn whole_name(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "qwen3_06b" => "Qwen3 0.6B",
+        "qwen3_4b" => "Qwen3 4B",
+        "qwen3_8b" => "Qwen3 8B",
+        "qwen3vl_4b" => "Qwen3-VL 4B",
+        "qwen3vl_8b" => "Qwen3-VL 8B",
+        "qwen35_9b" => "Qwen3.5 9B",
+        "qwen25vl_7b" => "Qwen2.5-VL 7B",
+        "mistral3_24b" => "Mistral Small 3 24B",
+        "clip_l" => "CLIP-L",
+        "clip_g" => "CLIP-G",
+        "t5xxl" => "T5-XXL",
+        "umt5_xxl" => "umT5-XXL",
+        "qwen3vl_32b_h3" => "Qwen3-VL 32B (MiniMax H3)",
+        "qwen35_9b_mmproj" => "Qwen3.5 9B vision (mmproj)",
+        "gemma4u_12b" => "Gemma 4 12B",
+        "gemma3_12b" => "Gemma 3 12B",
+        "byt5_small" => "byT5 small",
+        "t5gemma_b" => "T5Gemma",
+        "minimax_music3" => "MiniMax Music 3",
+        "ace_step" | "ace_step_lm" => "ACE-Step 1.5",
+        "ace_flash" | "ace_flash_lm" => "ACE Music V1 Flash",
+        "stable_audio" => "Stable Audio 3",
+        "yue2" => "YuE2",
+        "qwen3_14b" => "Qwen3 14B",
+        "qwen3_32b" => "Qwen3 32B",
+        "qwen3_embedding" => "Qwen3 Embedding",
+        "qwen3vl_2b" => "Qwen3-VL 2B",
+        "qwen3vl_32b" => "Qwen3-VL 32B",
+        "qwen35_2b" => "Qwen3.5 2B",
+        "qwen35_4b" => "Qwen3.5 4B",
+        "qwen25vl_3b" => "Qwen2.5-VL 3B",
+        // Pictures read by a model.
+        "siglip" => "SigLIP",
+        "eva02_clip" => "EVA02-CLIP",
+        "vit_h" => "ViT-H",
+        "dinov2" => "DINOv2",
+        "dinov3" => "DINOv3",
+        "birefnet" => "BiRefNet",
+        "sam3" => "SAM 3",
+        // Speech, sound and stems.
+        "wav2vec2_large" => "wav2vec2 large",
+        "wav2vec2_base" => "wav2vec2 base",
+        "whisper_large" => "Whisper large",
+        "kokoro" => "Kokoro",
+        "spacy_en" => "spaCy English",
+        "chatterbox" => "Chatterbox",
+        "chatterbox_turbo" => "Chatterbox Turbo",
+        "chatterbox_multilingual" => "Chatterbox multilingual",
+        "perth" => "Perth",
+        "qwen3_tts" => "Qwen3-TTS",
+        "whisper_stt" => "Whisper",
+        "mmaudio_16k" => "MMAudio 16 kHz",
+        "mmaudio_44k" => "MMAudio 44.1 kHz",
+        "demucs" => "Demucs",
+        "roformer" => "RoFormer",
+        "bs_roformer" => "BS-RoFormer",
+        "mel_band_roformer" => "Mel-Band RoFormer",
+        // 3D.
+        "trellis2" => "TRELLIS.2",
+        "hunyuan3d" | "hunyuan3d_vae" => "Hunyuan3D 2.1",
+        "hunyuan3d_paint" | "hunyuan3d_paint_vae" => "Hunyuan3D 2.1 paint",
+        "pixal3d" => "Pixal3D",
+        "pixal3d_encoder" => "Pixal3D encoder",
+        // Restoration.
+        "seedvr2" | "seedvr2_vae" => "SeedVR2",
+        "relayvsr" => "RelayVSR",
+        "relayvsr_decoder" => "RelayVSR decoder",
+        "rife" => "RIFE",
+        "film" => "FILM",
+        // Annotators, by what they find.
+        "hed" => "HED",
+        "pidinet" => "PiDiNet",
+        "mlsd" => "M-LSD",
+        "lineart" => "Line art",
+        "lineart_coarse" => "Line art, coarse",
+        "lineart_anime" => "Line art, anime",
+        "upernet" => "UperNet",
+        "bisenet" => "BiSeNet",
+        "depth_anything_v2" => "Depth Anything V2",
+        "depth_anything_3" => "Depth Anything 3",
+        "dwpose_det" => "Person detector",
+        "dwpose_pose" => "DWPose",
+        "scrfd" => "SCRFD",
+        "arcface" => "ArcFace",
+        "yunet" => "YuNet",
+        "florence2" => "Florence-2",
+        "wd_tagger" => "WD tagger",
+        _ => return None,
+    })
 }
 
 /// The Wan releases and the speech encoders, as their makers write them.
@@ -141,9 +198,7 @@ fn variant_name(id: &str) -> Option<&'static str> {
         "wan1_3b" => "1.3B",
         "wan14b" => "14B",
         "wan5b" => "5B",
-        "wav2vec2_large" => "wav2vec2 large",
-        "wav2vec2_base" => "wav2vec2 base",
-        "whisper_large" => "Whisper large",
+        "relayvsr" => "RelayVSR",
         _ => return None,
     })
 }
@@ -198,7 +253,11 @@ impl Row {
         if let Some(sub) = d
             .subtype
             .as_deref()
-            .map(|s| variant_name(s).map_or_else(|| crate::display::words(s), str::to_owned))
+            .map(|s| {
+                variant_name(s)
+                    .or_else(|| whole_name(s))
+                    .map_or_else(|| crate::display::words(s), str::to_owned)
+            })
             .filter(|s| arch.as_ref().is_none_or(|a| !a.eq_ignore_ascii_case(s)))
         {
             badges.push(Badge::new(sub, tk::ColorRole::Muted));
@@ -312,5 +371,86 @@ fn title_and_folder(name: &str) -> (String, String) {
         (format!("{folder} · {leaf}"), parent.to_owned())
     } else {
         (folder.to_owned(), leaf.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::arch_label;
+
+    #[test]
+    fn families_and_releases_read_as_their_makers_write_them() {
+        for (id, shown) in [
+            ("sdxl", "SDXL"),
+            ("flux1.dev", "FLUX.1 dev"),
+            ("flux1.kontext", "FLUX.1 Kontext dev"),
+            ("wan21.i2v14b", "Wan 2.1 I2V 14B"),
+            ("wan21.a14b_i2v", "Wan 2.2 I2V A14B"),
+            ("wan22.ti2v5b", "Wan 2.2 TI2V 5B"),
+            ("ltx2", "LTX-2.5"),
+            ("trellis2", "TRELLIS.2"),
+            ("ace_flash", "ACE Music V1 Flash"),
+        ] {
+            assert_eq!(arch_label(id), shown);
+        }
+    }
+
+    /// No architecture of Graft's own packs, templates or examples is shown as its id ("ACE_FLASH", "BIREFNET").
+    #[test]
+    fn every_shipped_architecture_has_a_name() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut files = Vec::new();
+        for dir in ["assets/templates", "examples"] {
+            files.extend(
+                std::fs::read_dir(root.join(dir))
+                    .unwrap()
+                    .map(|e| e.unwrap().path()),
+            );
+        }
+        for pack in std::fs::read_dir(root.join("python/plugins")).unwrap() {
+            files.push(pack.unwrap().path().join("graft-plugin.json"));
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        for file in files.iter().filter(|f| f.is_file()) {
+            let Ok(doc) = serde_json::from_str(&std::fs::read_to_string(file).unwrap()) else {
+                continue;
+            };
+            collect(&doc, &mut ids);
+        }
+        assert!(ids.len() > 80, "only {} found", ids.len());
+        let raw: Vec<_> = ids
+            .iter()
+            .filter(|id| {
+                arch_label(id) == id.to_uppercase()
+                    && !["sdxl", "hed", "scrfd"].contains(&id.as_str())
+            })
+            .collect();
+        assert!(raw.is_empty(), "shown as their ids: {raw:?}");
+    }
+
+    /// The `arch` of every model a file names, and the `id` of every architecture a pack brings.
+    fn collect(value: &serde_json::Value, out: &mut std::collections::BTreeSet<String>) {
+        use serde_json::Value;
+        match value {
+            Value::Object(map) => {
+                for (key, inner) in map {
+                    match (key.as_str(), inner) {
+                        ("arch", Value::String(id)) => drop(out.insert(id.clone())),
+                        ("arch", Value::Array(ids)) => {
+                            out.extend(ids.iter().filter_map(Value::as_str).map(str::to_owned))
+                        }
+                        ("archs", Value::Array(archs)) => out.extend(
+                            archs
+                                .iter()
+                                .filter_map(|a| a["id"].as_str())
+                                .map(str::to_owned),
+                        ),
+                        _ => collect(inner, out),
+                    }
+                }
+            }
+            Value::Array(list) => list.iter().for_each(|v| collect(v, out)),
+            _ => {}
+        }
     }
 }

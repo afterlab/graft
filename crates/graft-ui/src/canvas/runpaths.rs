@@ -154,7 +154,8 @@ pub fn title_of(doc: &GraphDoc, catalog: &Catalog, path: &str) -> Option<String>
     }
     match &node.ty {
         NodeTypeRef::Subgraph(sg) => doc.subgraphs.get(sg).map(|s| s.title.clone()),
-        NodeTypeRef::Plugin { .. } => catalog.resolve(&node.ty).map(|s| crate::display::title(&s.title)),
+        // A node whose plugin is not in use goes by its type, as its card does.
+        NodeTypeRef::Plugin { .. } => Some(catalog.resolve(&node.ty).map_or_else(|| node.ty.to_string(), |s| crate::display::title(&s.title))),
     }
     .or_else(|| Some(id.to_string()))
 }

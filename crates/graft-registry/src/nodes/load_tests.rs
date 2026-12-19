@@ -278,6 +278,33 @@ fn a_former_id_finds_its_node_and_bundled_graphs_get_current_names() {
     assert_eq!(gone.renamed(&PluginName::new("acme.names"), "Trim"), None);
 }
 
+/// An agent that looks for "load image" gets Load image first, not a node whose other names hold both words.
+#[test]
+fn a_title_typed_in_full_is_the_first_hit() {
+    let dir = Folder::new("search");
+    dir.plugin("acme.media", |m| {
+        let named = |id: &str, title: &str, keywords: &[&str]| {
+            let mut n = node(id, "Image");
+            n["title"] = json!(title);
+            n["keywords"] = json!(keywords);
+            n
+        };
+        m["nodes"] = json!([
+            named("Batch", "Image batch", &["load"]),
+            named("LoadSequence", "Load image sequence", &["load", "image"]),
+            named("ReadPicture", "Load image", &[]),
+        ]);
+    });
+    let query = "load image".into();
+    let q = NodeQuery {
+        query,
+        ..NodeQuery::default()
+    };
+    let found = dir.load().try_search(&q, &NoModels).expect("search");
+    let titles: Vec<&str> = found.iter().map(|n| n.title.as_str()).collect();
+    assert_eq!(titles, ["Load image", "Load image sequence", "Image batch"]);
+}
+
 struct NoModels;
 
 impl graft_graph::ModelTypes for NoModels {
@@ -341,9 +368,10 @@ fn an_unknown_value_disables_its_node_and_an_unknown_widget_only_its_control() {
     assert!(reg.arch(&ArchId::new("acme")).is_some());
     let widget = said(&reg, Severity::Warning);
     assert!(
-        widget.iter().any(|t| t.starts_with(
-            "Dial@1.0.value gets the default control of its type: unknown variant `dial`"
-        )),
+        widget
+            .iter()
+            .any(|t| *t
+                == "Dial@1.0.value gets the default control of its type: unknown variant `dial`"),
         "{widget:?}"
     );
     let errors = said(&reg, Severity::Error);
@@ -354,13 +382,10 @@ fn an_unknown_value_disables_its_node_and_an_unknown_widget_only_its_control() {
         ("node Step@1.0", "split_input"),
         ("architecture smell", "smell"),
     ] {
-        let start = format!(
+        let text = format!(
             "{name} is disabled, because this Graft cannot read it: unknown variant `{value}`"
         );
-        assert!(
-            errors.iter().any(|t| t.starts_with(&start)),
-            "{start}: {errors:?}"
-        );
+        assert!(errors.contains(&text.as_str()), "{text}: {errors:?}");
     }
     assert_eq!(errors.len(), 5);
 }
@@ -386,6 +411,28 @@ fn unknown_fields_are_named_once() {
             "its manifest has fields this Graft does not know and ignores: homepage, nodes.colour, nodes.inputs.shape, nodes.inputs.widget.slider.ticks"
         ]
     );
+}
+
+/// Add Node shows a category once: each of its paths has one label, whichever pack a node comes from.
+#[test]
+fn a_category_of_the_built_in_packs_has_one_label() {
+    let reg = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
+    let mut labels: BTreeMap<&str, BTreeSet<Option<&str>>> = BTreeMap::new();
+    for (_, spec) in reg.latest_nodes() {
+        for (end, _) in spec
+            .category
+            .match_indices('/')
+            .chain([(spec.category.len(), "")])
+        {
+            let path = &spec.category[..end];
+            labels
+                .entry(path)
+                .or_default()
+                .insert(spec.category_label(path));
+        }
+    }
+    labels.retain(|_, of| of.len() > 1);
+    assert!(labels.is_empty(), "{labels:#?}");
 }
 
 #[test]

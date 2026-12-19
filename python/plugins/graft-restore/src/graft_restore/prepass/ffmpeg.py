@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import os
 import re
 import subprocess
 import tempfile
@@ -16,6 +17,8 @@ import torch
 from graft_core.toolkit.video import find_ffmpeg
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# vidstab's OpenMP threads write the motion they find in the order they finish, and the camera path fitted to it changes with that order.
+ENV = {"OMP_NUM_THREADS": "1"}
 
 
 @functools.lru_cache(maxsize=None)
@@ -51,7 +54,7 @@ def _running(ctx: g.Context, frames: torch.Tensor, vf: str, out: list[str], cwd:
             "-vf", vf, *out]
     done = threading.Event()
     with tempfile.TemporaryFile() as err:
-        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=stdout, stderr=err, cwd=cwd, creationflags=NO_WINDOW)
+        proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=stdout, stderr=err, cwd=cwd, env={**os.environ, **ENV}, creationflags=NO_WINDOW)
 
         def watch() -> None:
             while not done.wait(0.1):

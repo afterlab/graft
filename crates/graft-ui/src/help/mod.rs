@@ -81,9 +81,37 @@ pub(crate) fn show_page(title: &str, page: &Page, cx: &mut App) -> Result<(), St
         Page::File(path) => crate::editor::read_bounded(path, MAX_PAGE_BYTES, "a help page")?,
         Page::Embedded(text) => (*text).to_owned(),
     };
+    let text = without_heading(&text, title).to_owned();
     cx.default_global::<NodeHelp>().page = Some((title.to_owned(), text));
     cx.refresh_windows();
     Ok(())
+}
+
+/// A page starts with the node's title as its heading; the dialog shows the title itself.
+fn without_heading<'a>(text: &'a str, title: &str) -> &'a str {
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    let heading = first.strip_prefix("# ").map(str::trim);
+    if heading.is_some_and(|h| h.eq_ignore_ascii_case(title)) {
+        rest.trim_start()
+    } else {
+        text
+    }
+}
+
+/// Whether a help page or the tour is on screen.
+pub(crate) fn is_open(cx: &App) -> bool {
+    cx.try_global::<NodeHelp>()
+        .is_some_and(|h| h.page.is_some())
+        || cx.try_global::<Tour>().is_some_and(|t| t.step.is_some())
+}
+
+/// Closes the help page, or the tour (as Skip does).
+pub(crate) fn close(cx: &mut App) {
+    if cx.default_global::<NodeHelp>().page.take().is_some() {
+        cx.refresh_windows();
+    } else {
+        set_step(None, cx);
+    }
 }
 
 /// Publishes subgraph `id` of `doc` to the user's node pack; the message says what happened.
@@ -114,7 +142,7 @@ const STEPS: [(&str, &str); 4] = [
     ),
     (
         "Run the graph",
-        "Press Ctrl+Enter (Cmd+Enter on macOS) or use the Run menu. Progress shows on the nodes and in the queue, and Ctrl+. cancels.",
+        "Press Ctrl+Enter or use the Run menu. Progress shows on the nodes and in the queue, and Ctrl+. cancels.",
     ),
     (
         "Find your results",
@@ -226,10 +254,7 @@ pub(crate) fn overlay(_window: &mut Window, cx: &mut App) -> Option<AnyElement> 
                 "node-help-close",
                 "Close",
                 true,
-                |cx| {
-                    cx.default_global::<NodeHelp>().page = None;
-                    cx.refresh_windows();
-                },
+                close,
             )));
         return Some(widgets::modal("node-help", 1.6, body).into_any_element());
     }
@@ -274,4 +299,18 @@ pub(crate) fn overlay(_window: &mut Window, cx: &mut App) -> Option<AnyElement> 
                 ),
         );
     Some(widgets::modal("tour", 1.4, body).into_any_element())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_heading;
+
+    #[test]
+    fn a_help_page_does_not_say_its_title_twice() {
+        let page = "# Load image\n\nReads a picture.\n\n# More\n";
+        let body = "Reads a picture.\n\n# More\n";
+        assert_eq!(without_heading(page, "Load Image"), body);
+        assert_eq!(without_heading(page, "Another node"), page);
+        assert_eq!(without_heading("No heading", "No heading"), "No heading");
+    }
 }

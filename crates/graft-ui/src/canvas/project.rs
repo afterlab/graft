@@ -257,7 +257,8 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
             Some(prop) => (Some(format!("Choose a subgraph for {}", crate::display::port(prop, None))), Some(PortName::new(prop))),
             None => (plain, port),
         };
-        let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports, &|w| node_title(editor, &doc, scope, w)));
+        let model = (code == "model.missing").then(|| crate::display::missing_model(&message));
+        let message = plain.or(model).unwrap_or_else(|| crate::display::message(&message, &ports, &|w| node_title(editor, &doc, scope, w)));
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
         by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())), install: code == "node.unknown" });
     }

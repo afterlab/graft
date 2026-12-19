@@ -46,6 +46,28 @@ const TERMS: &[(&str, &str)] = &[
     ("mcp", "MCP"),
     ("json", "JSON"),
     ("ffmpeg", "FFmpeg"),
+    ("3d", "3D"),
+    ("abc", "ABC"),
+    ("api", "API"),
+    ("bpm", "BPM"),
+    ("crf", "CRF"),
+    ("db", "dB"),
+    ("dcw", "DCW"),
+    ("dpi", "DPI"),
+    ("fov", "FOV"),
+    ("g2p", "G2P"),
+    ("icc", "ICC"),
+    ("instantid", "InstantID"),
+    ("kv", "KV"),
+    ("lm", "LM"),
+    ("lufs", "LUFS"),
+    ("mmaudio", "MMAudio"),
+    ("prores", "ProRes"),
+    ("pulid", "PuLID"),
+    ("s3", "S3"),
+    ("stg", "STG"),
+    ("stt", "STT"),
+    ("tts", "TTS"),
 ];
 
 fn term(word: &str) -> Option<&'static str> {
@@ -106,6 +128,27 @@ const TAGS: &[(&str, &str)] = &[
     ("hires-fix", "Hires Fix"),
     ("apg", "APG"),
     ("nag", "NAG"),
+    ("2k", "2K"),
+    ("ace_flash", "ACE Music V1 Flash"),
+    ("ace_step", "ACE-Step"),
+    ("birefnet", "BiRefNet"),
+    ("dype", "DyPE"),
+    ("h3_image", "H3 Image"),
+    ("humo", "HuMo"),
+    ("hunyuan3d", "Hunyuan3D"),
+    ("ic-lora", "IC-LoRA"),
+    ("ltx", "LTX"),
+    ("magref", "MAGREF"),
+    ("minimax_music3", "MiniMax Music 3"),
+    ("moss", "MOSS"),
+    ("pixal3d", "Pixal3D"),
+    ("qwen3_tts", "Qwen3-TTS"),
+    ("relayvsr", "RelayVSR"),
+    ("sam3", "SAM 3"),
+    ("seedvr2", "SeedVR2"),
+    ("trellis2", "TRELLIS.2"),
+    ("vace", "VACE"),
+    ("yue2", "YuE2"),
 ];
 
 /// A template or graph tag as a chip shows it: a family or term from the table (`qwen-image-2.1` reads
@@ -121,9 +164,23 @@ pub fn tag(tag: &str) -> String {
     lower
         .split(['_', ' '])
         .filter(|w| !w.is_empty())
-        .map(|w| {
+        .enumerate()
+        .map(|(i, w)| {
+            let part = |(k, p): (usize, &str)| {
+                if i + k > 0 && SMALL.contains(&p) {
+                    p.to_owned()
+                } else {
+                    word(p)
+                }
+            };
             term(w).map_or_else(
-                || w.split('-').map(word).collect::<Vec<_>>().join("-"),
+                || {
+                    w.split('-')
+                        .enumerate()
+                        .map(part)
+                        .collect::<Vec<_>>()
+                        .join("-")
+                },
                 str::to_owned,
             )
         })
@@ -229,7 +286,8 @@ fn concrete_type(t: &graft_types::Type, choices: bool) -> String {
 /// A description with the snake_case port ids it names (`every_nth`, `has_audio`) written as their labels;
 /// plain words that happen to be port names ("audio", "image") stay as written.
 pub fn prose(text: &str, ports: &[(String, Option<String>)]) -> String {
-    replace_words(text, |w| {
+    // The backticks are for the help page, which sets the ids in code type.
+    replace_words(&text.replace('`', ""), |w| {
         w.contains('_')
             .then(|| {
                 ports
@@ -301,6 +359,36 @@ pub fn message(
     })
 }
 
+/// A `model.missing` message with the kind and the architecture in words: "no installed diffusion_model file fits
+/// flux1.dev" reads "needs the FLUX.1 dev diffusion model: no installed diffusion model file fits". The names of
+/// models and files in it stay as they are.
+pub fn missing_model(text: &str) -> String {
+    let in_words = |kind: &str| {
+        let shown = kind.split('_').map(|w| term(w).unwrap_or(w));
+        shown.collect::<Vec<_>>().join(" ")
+    };
+    if let Some((before, rest)) = text.split_once("no installed ")
+        && let Some((kind, after)) = rest.split_once(" file ")
+    {
+        let kind = in_words(kind);
+        if before.is_empty()
+            && let Some(fits) = after.strip_prefix("fits ")
+        {
+            let (arch, named) = fits.split_at(fits.find(' ').unwrap_or(fits.len()));
+            let arch = crate::models::arch_label(arch);
+            return format!("needs the {arch} {kind}: no installed {kind} file fits{named}");
+        }
+        return format!("{before}no installed {kind} file {after}");
+    }
+    if let Some((kind, after)) = text
+        .strip_prefix("choose a ")
+        .and_then(|rest| rest.split_once(" file"))
+    {
+        return format!("choose a {} file{after}", in_words(kind));
+    }
+    text.to_owned()
+}
+
 /// `text` with every whole word (a run of letters, digits, `_` and `-`) that `shown` names replaced by
 /// what it returns: one lookup per word, however many ports and nodes there are.
 fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
@@ -325,7 +413,55 @@ fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::title;
+    use super::{missing_model, prose, tag, title, words};
+
+    #[test]
+    fn a_missing_model_is_named_in_words_and_its_file_as_it_is() {
+        for (text, shown) in [
+            (
+                "no installed diffusion_model file fits flux1.dev",
+                "needs the FLUX.1 dev diffusion model: no installed diffusion model file fits",
+            ),
+            (
+                "no installed diffusion_model file fits wan21.a14b_i2v whose name matches *high_noise*",
+                "needs the Wan 2.2 I2V A14B diffusion model: no installed diffusion model file fits whose name matches *high_noise*",
+            ),
+            (
+                "needs the Qwen-Image VAE (qwen_image_vae.safetensors): no installed vae file fits",
+                "needs the Qwen-Image VAE (qwen_image_vae.safetensors): no installed VAE file fits",
+            ),
+            (
+                "choose a text_encoder file: this slot does not say which model family it is for",
+                "choose a text encoder file: this slot does not say which model family it is for",
+            ),
+            (
+                "clip_l.safetensors is not installed",
+                "clip_l.safetensors is not installed",
+            ),
+        ] {
+            assert_eq!(missing_model(text), shown);
+        }
+    }
+
+    #[test]
+    fn terms_tags_and_descriptions_are_written_as_people_write_them() {
+        assert_eq!(words("bpm"), "BPM");
+        assert_eq!(words("prores_profile"), "ProRes Profile");
+        for (id, shown) in [
+            ("image to 3d", "Image to 3D"),
+            ("audio-to-video", "Audio-to-Video"),
+            ("seedvr2", "SeedVR2"),
+            ("api", "API"),
+            ("text-to-image", "Text to Image"),
+        ] {
+            assert_eq!(tag(id), shown);
+        }
+        let ports = [("every_nth".to_owned(), None)];
+        assert_eq!(
+            prose("Takes `every_nth` frame of `file`.", &ports),
+            "Takes Every Nth frame of file."
+        );
+    }
 
     #[test]
     fn a_lowercase_clip_in_a_title_is_a_media_clip_and_a_capital_one_is_the_encoder() {

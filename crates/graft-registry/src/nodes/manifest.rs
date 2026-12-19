@@ -76,6 +76,13 @@ fn name_of(entry: &Value) -> String {
     }
 }
 
+/// What could not be read, without the list of everything that could ("unknown variant `dial`, expected one of …").
+fn without_choices(why: &serde_json::Error) -> String {
+    let why = why.to_string();
+    let end = why.find(", expected ").unwrap_or(why.len());
+    why[..end].to_owned()
+}
+
 /// An input whose control this build does not have gets the control of its type.
 fn default_controls(node: &mut Value, notes: &mut Vec<Note>) {
     let name = name_of(node);
@@ -87,7 +94,10 @@ fn default_controls(node: &mut Value, notes: &mut Vec<Note>) {
             continue;
         };
         let input = port["name"].as_str().unwrap_or_default();
-        let text = format!("{name}.{input} gets the default control of its type: {why}");
+        let text = format!(
+            "{name}.{input} gets the default control of its type: {}",
+            without_choices(&why)
+        );
         notes.push((Severity::Warning, text));
         if let Some(port) = port.as_object_mut() {
             port.remove("widget");
@@ -109,8 +119,10 @@ fn keep_readable<T: DeserializeOwned>(
         Ok(_) => true,
         Err(why) => {
             let name = name_of(entry);
-            let text =
-                format!("{what} {name} is disabled, because this Graft cannot read it: {why}");
+            let text = format!(
+                "{what} {name} is disabled, because this Graft cannot read it: {}",
+                without_choices(&why)
+            );
             notes.push((Severity::Error, text));
             false
         }

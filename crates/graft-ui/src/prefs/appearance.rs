@@ -154,10 +154,10 @@ impl PrefsWindow {
             .row(
                 "screen-readers",
                 "Screen readers",
-                "Menus, dialogs, settings, sidebars and buttons are exposed to them (AT-SPI on Linux, UI Automation on Windows, VoiceOver on macOS). The node canvas is drawn, not described: use the keyboard to move between nodes.",
+                "Menus, dialogs, settings, sidebars and buttons are exposed to them (AT-SPI on Linux, UI Automation on Windows). The node canvas is drawn, not described: use the keyboard to move between nodes.",
                 cx,
             )
-            .words("accessibility voiceover orca nvda narrator");
+            .words("accessibility orca nvda narrator");
         vec![
             section("Interface", [size, colours]),
             section("Accessibility", [readers]),
