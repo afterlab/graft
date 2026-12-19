@@ -58,7 +58,7 @@ fn stable_runtime() {
         }
     }
 
-    if std::env::var_os("APPIMAGE").is_none() || std::env::var_os("GRAFT_PYTHON_ROOT").is_some() {
+    if std::env::var_os("APPIMAGE").is_none() {
         return;
     }
     let Some(bundle) = std::env::current_exe()
@@ -77,6 +77,9 @@ fn stable_runtime() {
     let Some(base) = data.map(|d| d.join("graft-app")) else {
         return;
     };
+    if std::env::var_os("GRAFT_PYTHON_ROOT").is_some_and(|root| chosen_by_user(&root, &base)) {
+        return;
+    }
     let version = env!("CARGO_PKG_VERSION");
     let dest = base.join(version);
     let mut files = Vec::new();
@@ -112,6 +115,28 @@ fn stable_runtime() {
     }
     // SAFETY: this runs first in `main`, before any thread exists that could read the environment.
     unsafe { std::env::set_var("GRAFT_PYTHON_ROOT", dest.join("python")) };
+}
+
+/// Whether `GRAFT_PYTHON_ROOT` is the user's. A folder under `base` was set by [`stable_runtime`] of the Graft that
+/// started this one: the version before an update, whose updater starts the new one with its environment.
+#[cfg(target_os = "linux")]
+fn chosen_by_user(root: &std::ffi::OsStr, base: &std::path::Path) -> bool {
+    !root.is_empty() && !std::path::Path::new(root).starts_with(base)
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::chosen_by_user;
+    use std::path::Path;
+
+    #[test]
+    fn the_python_folder_of_the_version_before_an_update_is_not_the_users_choice() {
+        let base = Path::new("/data/graft-app");
+        let chosen = |root: &str| chosen_by_user(root.as_ref(), base);
+        assert!(!chosen("/data/graft-app/0.1.0-alpha.7/python"));
+        assert!(!chosen(""));
+        assert!(chosen("/src/graft/python"));
+    }
 }
 
 /// `.graft` opens in Graft: the keys go under HKCU\Software\Classes, so no administrator rights are needed.
