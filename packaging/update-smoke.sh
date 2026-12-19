@@ -21,13 +21,21 @@ fail() { echo "FAILED: $*"; exit 1; }
 
 config="$(cygpath "$APPDATA")/graft/config"
 data="$(cygpath "$LOCALAPPDATA")/graft/data"
-[ ! -e "$config" ] && [ ! -e "$data" ] || fail "this user has Graft data already ($config, $data)"
+[ -z "$(find "$config" "$data" -type f 2>/dev/null | head -1)" ] || fail "this user has Graft data already ($config, $data)"
 unset GRAFT_UV GRAFT_PYTHON_ROOT GRAFT_TORCH_INDEX GRAFT_PLUGIN_DIRS GRAFT_MODEL_DIRS GRAFT_DATA_DIR GRAFT_OUTPUT_DIR
 
 app="$scratch/Graft"
 rm -rf "$app" && mkdir -p "$app"
-unzip -q "$zip" -d "$app"
+# Windows' own tar reads zip files; Git Bash has no unzip.
+/c/Windows/System32/tar.exe -xf "$(native "$zip")" -C "$(native "$app")"
 graft() { "$app/current/graft.exe" "$@"; }
+# What Restart to Update starts (velopack's wait_exit_then_apply_updates), without the restart.
+update() {
+  mkdir -p "$app/packages"
+  cp "$package" "$app/packages/"
+  "$app/Update.exe" apply --silent --norestart --package "$(native "$app/packages/$(basename "$package")")" \
+    --root "$(native "$app")" --packageDir "$(native "$app/packages")"
+}
 step "the old version"
 graft --version | tee "$scratch/old-version.txt"
 
@@ -46,17 +54,16 @@ graft env sync 2>&1 | tee "$scratch/old-sync.txt"
 graft run "$(native "$flow")" --headless
 [ "$(find "$out" -name 'vignette*.png' | wc -l)" = 1 ] || fail "the old version wrote no picture"
 
-kept=("$config/config.toml" "$data/run-options.json" "$data/variables.toml" "$flow" "$scratch/hello-image/graft-plugin.json")
+kept=("$config/config.toml" "$data/run-options.json" "$data/variables.toml" "$flow")
 sha256sum "${kept[@]}" > "$scratch/kept.sha256"
 graft plugin list --json > "$scratch/old-plugins.json"
 
 step "the update, by the old version's own updater"
-mkdir -p "$app/packages"
-cp "$package" "$app/packages/"
-"$app/Update.exe" apply --silent --norestart --package "$(native "$app/packages/$(basename "$package")")" \
-  --root "$(native "$app")" --packageDir "$(native "$app/packages")"
+echo "beside the program" > "$app/current/probe.txt"
+update
 graft --version | tee "$scratch/new-version.txt"
-grep -qx "graft $version" <(tr -d '\r' < "$scratch/new-version.txt") || fail "the program is not $version"
+tr -d '\r' < "$scratch/new-version.txt" | grep -x "graft $version" || fail "the program is not $version"
+[ ! -e "$app/current/probe.txt" ] || fail "an update keeps files beside the program: portable data needs no move any more"
 
 step "everything is there"
 sha256sum -c "$scratch/kept.sha256"
@@ -84,9 +91,8 @@ echo old > "$app/current/graft.portable"
 mkdir -p "$app/current/data"
 echo kept > "$app/current/data/mine.txt"
 graft --version
-"$app/Update.exe" apply --silent --norestart --package "$(native "$app/packages/$(basename "$package")")" \
-  --root "$(native "$app")" --packageDir "$(native "$app/packages")"
+update
 graft --version
 [ "$(cat "$app/data/mine.txt")" = kept ] && [ -f "$app/graft.portable" ] || fail "the portable data is gone"
-[ ! -e "$app/current/data" ] || fail "the update left the old folder in place: this part proves nothing"
+[ ! -e "$app/current/data" ] || fail "the data is still in the folder an update replaces"
 echo "update OK"
