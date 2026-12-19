@@ -1,5 +1,7 @@
 # Contract: worker protocol
 
+**In 0.1.x:** the protocol is version 1.0, between Graft and the worker it ships with; plugins reach it only through the SDK. ([the promise](README.md#compatibility-in-01x))
+
 Code: `crates/graft-protocol` (single definition); generated `protocol/worker.schema.json` and
 `python/graft-worker/src/graft_worker/_protocol.py`.
 

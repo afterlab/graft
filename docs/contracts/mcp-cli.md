@@ -1,5 +1,7 @@
 # Contract: app IPC, MCP tools, CLI
 
+**In 0.1.x:** the commands and MCP tools of 0.1.0 keep their names and meanings and new ones are added; what a command prints for people may change. ([the promise](README.md#compatibility-in-01x))
+
 Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary).
 
 ## 1. App IPC (attach)

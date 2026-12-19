@@ -1,5 +1,7 @@
 # Contract: graph document format
 
+**In 0.1.x:** a workflow saved by any 0.1 release opens in every later one and means the same, and graph version 1 stays readable. ([the promise](README.md#compatibility-in-01x))
+
 Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated).
 
 One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft` (the content is JSON; plain `.json`, `.graft.json` from the first releases still open,
@@ -97,6 +99,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   subgraph call. Resolution picks the installed version with the same major and ≥ minor; an older
   major runs the spec's declarative migration chain on load (Info diagnostic `migration.applied`,
   document marked dirty, inspector shows "Upgraded from …").
+  A node type, input, output or choice that a plugin has renamed (`aliases`, [plugin-manifest.md §5](plugin-manifest.md)) is read as its current name,
+  also in recipe fields (`interface` binds), reroutes and row heights; the document then holds the current names and the same diagnostic is
+  reported. If a node stores both the former and the current name of an input, the current one is used.
 - **`mode`**: `active` (default, omitted) | `bypass` (each output is fed from the first input of an
   assignable type, without a map; error if none and the output is read) | `muted` (the node and
   everything only it feeds are pruned, as is a node that would lose a required input to it; an optional

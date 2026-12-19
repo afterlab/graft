@@ -5,7 +5,7 @@ The runnable examples of [docs/plugins.md](../../docs/plugins.md):
 | Folder | Plugin | Shows |
 |---|---|---|
 | `hello-image/` | `example.image` | worked example 1: an image node (Vignette) |
-| `toy-diffusion/` | `example.toy` | worked examples 2 and 3: a new architecture with a registry rule, a loader, a sampler with progress, previews and cancel, a LoRA, and fp8 / GGUF Q8_0 variants |
+| `toy-diffusion/` | `example.toy` | worked examples 2 and 3: a new architecture with a registry rule, a loader that reads its header with the toolkit, a sampler with progress, previews and cancel, a LoRA, and fp8 / GGUF Q8_0 variants |
 
 From the checkout:
 
@@ -15,3 +15,11 @@ graft plugin add --link --yes examples/plugins/toy-diffusion
 ```
 
 The guide shows how to make the toy model's weight files and run each example.
+
+Both plugins import only `graft` and `graft_core.toolkit`, pass `python -m graft check`, and have tests that run on the CPU, without
+the window and without a model download. From a plugin's folder, with the Python of its environment:
+
+```sh
+PYTHONPATH=src python -m unittest discover -s tests
+python -m graft check .
+```

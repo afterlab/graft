@@ -94,6 +94,3 @@ def loras(module: ToyDenoiser, patches: list[tuple[torch.Tensor, torch.Tensor, f
     finally:
         target.lora = []
 
-
-def device_of(module: nn.Module) -> torch.device:
-    return next(iter(module.state_dict().values())).device

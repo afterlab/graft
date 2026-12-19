@@ -13,9 +13,10 @@ Ground rules for the whole port:
 
 - **Nothing is downloaded behind the user's back.** Use files already on disk. When the port needs weights,
   configs or packages that are not there, stop and ask; Graft's own environment builds go through approvals.
-- **Model code stays Python, behind the SDK.** No changes to the engine, no Python bindings, no private
-  imports from `graft_worker`: node code imports `graft` (and other plugins' public modules when the plugin
-  declares them in `requires`).
+- **Model code stays Python, behind the SDK.** No changes to the engine, no Python bindings. Node code imports only
+  `graft` and `graft_core.toolkit` from Graft ([What a plugin may import](plugins.md#what-a-plugin-may-import)): that is
+  what keeps working in every 0.1.x release. Never `graft_worker`, never another module of `graft_core`. A plugin that uses
+  the toolkit sets `requires = { "graft.core" = "^0.1" }` and the `torch` environment group.
 - **Respect licences.** Read the reference implementation; copy code only when its licence allows it in your
   plugin, and keep its notice. Vendored configs and tokenizers carry their licence files.
 - **Run the real thing.** Each check below is a real command or a real run whose output you look at, not a
@@ -28,10 +29,10 @@ Ground rules for the whole port:
       `unsupported` with the reason.
 - [ ] Read the reference inference code and write down the pipeline as stages (load, encode text, encode
       image, sample, decode, post-process) with the tensors that flow between them.
-- [ ] List what Graft already has for each stage: `graft nodes list`, `search_nodes` over MCP, the core pack's
-      modules (`graft_core.configs` tokenizers and configs, `graft_core.loading` safetensors / GGUF / fp8
-      loaders, samplers and schedulers, LoRA engine). Reuse beats re-implementing.
-- [ ] Decide the node split (step 9) before writing code.
+- [ ] List what Graft already has for each stage: `graft nodes list`, `search_nodes` over MCP, and the toolkit
+      (`weights` for safetensors / GGUF / fp8 loading, `text` for text and image encoders, `family`, `sampling`, `lora`,
+      `video` for tiled VAE runs, ...). Reuse beats re-implementing.
+- [ ] Decide the node split (step 9) before writing code, and the names (step 9, "Names").
 
 Check: a short plan in `PORTING.md`: files, stages, reused pieces, nodes.
 
@@ -74,13 +75,13 @@ the uv cache).
       dotted children for variants: `myfam.v2`), or `g.arch_spec(...)` in its own module. Reuse an existing id when
       the model really is that family.
 - [ ] A family the shared latent, sampling, LoRA and VAE nodes serve registers a `FamilySpec`
-      (docs/contracts/families.md) from its own folder: `family.py` (spec + `register`), `inspect.py` (header-only
+      (docs/contracts/families.md) from its own folder: `family.py` (spec + `toolkit.family.register_family`), `inspect.py` (header-only
       variant, storage, config from shapes), `network.py` (build on meta, key conversion, quantised load), `text.py`,
       `adapter.py`, `lora_keys.py`, `nodes.py`, `configs/<id>/{config.json, LICENSE.md, SOURCE.md}`,
-      `preview_matrices.json`, and `dev/graft_core_dev/families/<family>.py` for the checks. **Config from shapes:** the
-      loader infers hidden size, heads and block counts from the tensors and takes from the vendored config only what
-      shapes cannot give, so tiny files run the real code path. Networks call
-      `graft_core.components.attention.attention()` and wrap their block loop in `graft_core.patches.run_blocks`.
+      `preview_matrices.json`, and, in Graft's own repository, `dev/graft_core_dev/families/<family>.py` for the checks.
+      **Config from shapes:** the loader infers hidden size, heads and block counts from the tensors and takes from the
+      vendored config only what shapes cannot give, so tiny files run the real code path. Networks call
+      `graft_core.toolkit.attention.attention()` and wrap their block loop in `graft_core.toolkit.sampling.run_blocks`.
 - [ ] Model-carrying ports are typed `Model<A>`, `Clip<A>`, `Vae<A>`, `Latent<A>`, `Conditioning<A>`, so a
       wrong-family link is refused while editing. Bind `A` from the file (`g.arch(from_model_file=...)`) in
       loaders and bound it (`g.arch(bound="myfam")`) in nodes that only serve that family.
@@ -118,6 +119,20 @@ Check: `graft models list --kind <kind>` shows the files (`--folders`: the folde
       `g.with_residency(descriptor, residency)`.
 - [ ] `@g.model_loader("<package>.<what>")` registers `descriptor -> module`: memory-mapped reads, build on
       the meta device and assign weights when the module is large, CPU only (the manager places it).
+- [ ] The loader function builds the module without memory and fills it from the file; on the toolkit that is
+      `weights.empty_module` (parameters on the meta device) and `weights.assign_weights`, with `weights.open_state_dict` reading
+      the file (safetensors, GGUF):
+
+      ```python
+      @g.model_loader("acme_tinynet.net")
+      def build(descriptor: dict) -> TinyNet:
+          dim, depth = dims(Path(descriptor["path"]))                   # from the header: see below
+          module = weights.empty_module(lambda: TinyNet(dim, depth))     # no memory yet
+          weights.assign_weights(module, weights.open_state_dict(descriptor["path"], dtype=torch.float32), device="cpu")
+          return module.eval()
+      ```
+
+      A missing or unexpected key is a `weights.LoadError` that names them.
 - [ ] The node registers the entry lazily: `ctx.models.get(key, load=lambda: build(descriptor),
       bytes_hint=..., label=..., arch=..., residency=residency)` and returns `g.ModelHandle(descriptor, key, arch)`.
 
@@ -151,8 +166,9 @@ declared kind and arch, and a workflow that names it runs on a machine that down
 ## 6. Model manager integration and offload
 
 - [ ] Compute nodes take the handle: `entry = ctx.models.materialize(handle)` then `with
-      ctx.models.use(entry, workspace=<activation bytes>):` around the forward pass; read the device from the
-      module's parameters inside the block. Never move modules yourself or keep them past the block.
+      ctx.models.use(entry, workspace=<activation bytes>):` around the forward pass; `g.module_device(module)` inside the
+      block says where the inputs go (not a parameter's device: a streamed model's blocks wait on the CPU). Never move modules
+      yourself or keep them past the block.
 - [ ] Several models in one call: `use(a, b)`. Large activations: pass `workspace`, and when
       `ctx.models.fits(workspace, entry)` is false switch to a tiled path.
 - [ ] Declare `models=[...]` (the ports that carry models), `device`, `chain=True` for GPU chains, `cache`.
@@ -163,8 +179,8 @@ emulated `vram_budget_mb`): same images, and `graft run --logs` shows the memory
 ## 7. Quantised variants (fp8, GGUF)
 
 - [ ] When fp8 or GGUF files of the model exist: keep the storage format (cast or dequantise per call, never
-      expand the whole model). On the core environment reuse `graft_core.loading.quant.load_quantized` and
-      `graft_core.loading.gguf`; GGUF dimensions are reversed against torch.
+      expand the whole model). On the core environment reuse `graft_core.toolkit.weights.load_quantized` (fp8 and GGUF linear
+      layers) and `open_state_dict`, which reads GGUF too; GGUF dimensions are reversed against torch.
 - [ ] The registry shows the dtype (`fp8_e4m3fn`, `Q8_0`, `Q4_K_S`); the loader logs what it kept.
 - [ ] N/A when no quantised file exists or the model is small enough that it would not help (say which).
 
@@ -176,7 +192,7 @@ full-precision file and look at the images side by side.
 - [ ] When LoRAs for the family exist: a LoRA node derives a new descriptor (`patches` / `loras` list with
       file, hash and strength) and keeps the base `key`, so the base weights stay shared and cached. The
       compute node applies the patch set for its own call (side path, or merge with CPU backups) and restores
-      the base afterwards.
+      the base afterwards. For a family the core LoRA engine serves, `graft_core.toolkit.lora.use_model` does this.
 - [ ] A registry rule gives the LoRA files `kind = "lora"` and the arch (step 4).
 - [ ] Families the core LoRA engine maps (SDXL, FLUX) use `graft.core` LoadLoRA as is.
 - [ ] N/A when no LoRA format exists for the model.
@@ -190,6 +206,25 @@ Check: the same seed with and without the LoRA, side by side; strength 0 equals 
 - [ ] Loaders return handles; expensive pure stages use `cache="disk"`; side effects only in output nodes.
 - [ ] Nested categories (`category="mypack/sampling"`), `label=` on acronym ports, `description` on every
       non-obvious input, `advanced=True` for rarely changed ones.
+- [ ] **Names.** The names a plugin picks are in saved workflows for good (changing one later needs `was=`, see
+      [Changing a node](plugins.md#changing-a-node-without-breaking-workflows)), so pick the ones Graft's own nodes use:
+
+| One thing | Name it | Not |
+|---|---|---|
+| how the weights are stored (fp8 is offered) | `weight_dtype` | `storage`, `dtype` |
+| the type the model is loaded and computed in (bf16, fp16, fp32, auto) | `dtype` | `precision` |
+| a loader's one model file, or its one model folder | `file`, `folder` | `ckpt`, `model_path` |
+| a count of frames; the frame rate | `frames`, `fps` | `length`, `frame_rate` |
+| numbered pictures | `image_1`, `image_2`, ... | `image1`, `picture_1` |
+| a reference picture | `reference_image` | `ref_image` |
+| classifier-free guidance; the embedded guidance of a distilled model | `cfg`; `guidance` | `guidance` for the first |
+| a random seed | an input of type `Seed` named `seed` | an `Int` named `noise_seed` |
+| a share of the schedule, 0 to 1 | `start_percent`, `end_percent` | `start`, `end` (those are seconds elsewhere) |
+| spelling | American (`color`, `normalize`) | `colour`, `normalise` |
+| choices | snake_case (`left_right`) | spaces, hyphens |
+
+  A model loader has a node of its own that returns a handle (so several nodes share one load and `residency` is
+  set once); a node that takes a model file and uses it only once may skip the loader and have a `residency` input itself.
 
 Check: `search_nodes` finds each node by what it does; every input has a sensible default.
 
@@ -212,12 +247,15 @@ code 3.
 ```
 
 - [ ] In a Graft checkout, `cargo xtask check-manifest <plugin>/graft-plugin.json` parses it with the engine's
-      types. `<env python>` is the environment's interpreter, the fourth column `graft env status` prints
+      types.
+- [ ] Tests: one per node as in [Testing a plugin](plugins.md#testing-a-plugin-without-grafts-window), and the import test
+      (`examples/plugins/*/tests/test_imports.py`) that fails on `graft_worker` or on `graft_core` outside `toolkit`. `<env python>` is the environment's interpreter, the fourth column `graft env status` prints
       on the plugin's line (`graft env status | grep <name> | cut -f4`).
 
-Check: both commands print ok; `graft plugin reload` reports no manifest errors.
+Check: both commands print ok (what `check` refuses: [plugins.md](plugins.md#what-graft-check-refuses-and-why)); `graft plugin reload` reports no manifest errors.
 
-- [ ] Family checks: `python -m graft_core_dev.check_family <family>` with the family's harness file
+- [ ] Family checks, for a family that lives in Graft's own repository (a plugin outside it has no `graft_core_dev`):
+      `python -m graft_core_dev.check_family <family>` with the family's harness file
       (`dev/graft_core_dev/families/<family>.py`, the toy one is the reference): tiny writers, chains (finite, shapes,
       same seed -> same output, LoRA 0 = none), one worker-process run, the scan of the tiny files and of sparse files
       from captured headers (`$GRAFT_SCRATCH_DIR/headers/<family>/*.header.json`), dry loads, the cross-family
@@ -225,6 +263,8 @@ Check: both commands print ok; `graft plugin reload` reports no manifest errors.
       SDXL and FLUX.1 outputs identical: `python -m graft_core_dev.tiny.legacy --save` before, `--compare` after.
 
 ## 12. Install from git
+
+The steps to publish (version, tag, push) are in [Publishing a plugin](plugins.md#publishing-a-plugin-step-by-step).
 
 ```sh
 git add -A && git commit -m "feat: <model> nodes"
@@ -270,7 +310,7 @@ Check: a transcript of the session and the output images, looked at, in the port
 - [ ] 8 LoRA hooks: descriptor patches, base key shared (or N/A: ...)
 - [ ] 9 reusable nodes: one node per stage, categories, labels
 - [ ] 10 previews and cancel: step_callback / progress, cancel within a step
-- [ ] 11 manifest: build-manifest, check, check-manifest
+- [ ] 11 manifest and tests: build-manifest, check, check-manifest, a test per node, the import test
 - [ ] 12 install: plugin add from git, list shows ready, 0 errors
 - [ ] 13 MCP: search_nodes, edit_graph, validate, run, job_status, get_outputs, images looked at
 - [ ] 14 done: README, example graph, reload clean
