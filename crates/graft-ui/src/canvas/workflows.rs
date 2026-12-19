@@ -610,6 +610,7 @@ impl CanvasView {
             return self.write_uid(uid, path, cx);
         }
         editor.with(|s| s.mark_saved(path.clone()));
+        editor.forget_recovery();
         // Saved here: it is this machine's own workflow now.
         if let Some(engine) = &self.engine {
             engine.publish_trust().saved(&editor.doc().id);

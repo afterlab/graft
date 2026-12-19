@@ -71,6 +71,9 @@ again, also with a card limited to 12 and 8 GB.
 
 **Updates and files**
 
+- **Unsaved work comes back after a crash**, a power cut or the end of the desktop session: the next start opens the unsaved tabs again as they
+  were, with one line that says so and offers Discard. Graft wrote these copies before, but never opened them. When the file of a workflow was
+  saved later, both are kept, and work an agent left unsaved shows the unsaved dot. See [After a crash](docs/workflows.md#after-a-crash).
 - **Restart to Update on Linux** started the new version with the Python nodes of the one before until Graft was started again. 0.1.0 uses
   its own from the first start, also when an alpha updated to it.
 - **Portable mode on Windows** keeps its data in an update: Graft moves `data`, `config.toml` and the marker out of the folder that is replaced.

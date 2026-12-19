@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
 pub(crate) const FORMAT_TAG: &str = "graft.graph";
-pub(crate) const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 1;
 
 pub type NodeMap = imbl::OrdMap<NodeId, Node>;
 

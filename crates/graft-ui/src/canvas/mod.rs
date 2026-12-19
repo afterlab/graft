@@ -20,6 +20,7 @@
 //! | `node_commands`, `frame_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve), frame menu commands (fit, select contents, lock, bypass, mute, convert, remove, delete with contents, colour) and the rename field |
 //! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
+//! | `recovered` | unsaved work of the last session: its tabs, the line that says so, Discard |
 //! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
 //! | `geometry`, `header` | node, row and socket positions from tokens; the header's title and category split |
 //! | `media_slots`, `clearance` | previews, compares and loader files in node bodies; grown nodes push the nodes below them clear |
@@ -115,6 +116,7 @@ mod paste;
 mod probe;
 mod prompt;
 pub mod project;
+mod recovered;
 mod rem_zoom;
 mod rename;
 mod reset;

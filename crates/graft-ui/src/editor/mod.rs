@@ -94,6 +94,11 @@ impl Editor {
         self.store.activate();
     }
 
+    /// The document as it is now was saved, or its changes were given up: a crash does not bring them back.
+    pub fn forget_recovery(&self) {
+        self.store.forget_recovery();
+    }
+
     /// Runs `f` on the session (the engine's or the local one).
     pub fn with<R>(&self, f: impl FnOnce(&mut Session) -> R) -> R {
         self.store.with(f)
