@@ -33,6 +33,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   after the first.
 - **Empty audio latent** can be wired to other nodes: every workflow that used its latent was refused before.
 - Graft plans memory for models it left out before, such as caption, upscale, depth and CLIP vision models.
+- **Tiled upscale** with the seam fix "band" no longer leaves stripes of coloured noise: each strip is drawn in a crop as large as a tile.
+  All seam fixes now fade out on both sides of the seam, so half tiles leave no new edges. Results with a seam fix differ from before;
+  without one they are the same.
 
 ## [0.1.0-alpha.7] - 2026-12-19
 
