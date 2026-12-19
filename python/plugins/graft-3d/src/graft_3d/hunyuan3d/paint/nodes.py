@@ -163,7 +163,8 @@ def hunyuan3d_paint_views(ctx: g.Context, *, mesh: Mesh, views, front, resolutio
         In("seed", "Seed", default=g.seed("fixed", 42), widget=g.w.seed()),
         In("steps", "Int", default=30, min=2, max=100, widget=g.w.slider()),
         In("guidance", "Float", default=3.0, min=1.0, max=10.0, step=0.1, label="CFG",
-           description="Classifier-free guidance on the image prompt (1 = one pass per step)."),
+           description="Classifier-free guidance on the image prompt (1 = one pass per step). 2 keeps the picture's colours; 3 and above make them "
+                       "more saturated and darker."),
     ],
     outputs=[Out("albedo", "Image"), Out("metallic_roughness", "Image")],
     device="gpu", models=["paint", "vae", "encoder"], chain=True,

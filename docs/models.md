@@ -150,10 +150,10 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 - Wan Animate, InfiniteTalk, Wan S2V and Qwen-Image-Layered cannot crop to an exact size. The other models give the size you ask
   for ([exact sizes](workflows.md#exact-sizes)).
 - The 3D models make one object per run, and guess the sides the photo does not show.
-- TRELLIS.2 is weak on fur: it comes out as loose sheets ([#159](https://github.com/afterlab/graft/issues/159)). Pixal3D made a clearly better fox
-  from the same photo.
-- Pixal3D needs the field of view of the photo. With a wrong one, loose parts can float beside the object; about 20 degrees suits product
-  pictures taken from a distance ([#160](https://github.com/afterlab/graft/issues/160)). Its models stand as the camera saw them, so a photo
+- TRELLIS.2 is weak on fur, which is the model's own limit ([#159](https://github.com/afterlab/graft/issues/159)). Its 1024 cascade does much
+  better than the 512 template, and Pixal3D made a clearly better fox from the same photo.
+- Pixal3D needs the field of view of the square around the object, which is narrower than the photo's. With too wide a one, loose parts can
+  float beside the object; the template uses 20 degrees ([#160](https://github.com/afterlab/graft/issues/160)). Its models stand as the camera saw them, so a photo
   taken from above gives a tilted one.
 - GFPGAN and RestoreFormer++ draw a likely face, not the lost one, and tend to smooth freckles away.
 - SeedVR2 is a little softer in the few frames where two batches of a clip join. RelayVSR at 2x leaves a very faint grid on flat areas.

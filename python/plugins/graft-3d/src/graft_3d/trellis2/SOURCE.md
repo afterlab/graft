@@ -35,5 +35,10 @@ Changes from upstream:
   drew, so the same seed on every stage gives the release's noise.
 - Background removal (BiRefNet / RMBG in the release) is not part of the encoder: the prompt node takes the object's mask.
 
+Checked with the release's weights (2026-12-19) on a photo of a fox, against the modules of the commit above: the velocities of the
+sparse-structure, shape (512, 1024) and texture (512, 1024) flows differ by 0.2 to 1.2 % (bf16 rounding), the same on every part of the
+object; the official sampler and networks on the same noise give the same cells (1462 of 1463) and the same picture; both SC-VAE
+decoders give the same 209360 cells with values within 3e-6 (float32, the end of the tail).
+
 Watermark: neither the TRELLIS.2 pipeline nor its example scripts apply a watermark to meshes, renders or textures (checked
 in `pipelines/`, `example.py`, `app.py`, `o-voxel/`), so Graft adds none.

@@ -21,7 +21,7 @@ The release's own one-stage files (`TencentARC/Pixal3D` `ckpts/*`, float32, `_mv
 - **Load Pixal3D model**: one stage (`ss_flow`, `shape_512`, `shape_1024`, `tex_1024`); pick the stage for the all-stages file.
 - **Load Pixal3D encoder**: the DINOv3 + NAF file.
 - **Pixal3D image prompt**: one object image and its mask, cropped square (1.1 x the object's box) on black, with the
-  horizontal field of view (default 49.13 degrees, the release's). Background removal is a separate node.
+  horizontal field of view of that crop (default 49.13 degrees, the release's; 20 in the template). Background removal is a separate node.
 - **Pixal3D multi-view prompt**: posed views (main view first), azimuths and elevations in degrees on one orbit, field of
   view, distance (0 = the object fills the frame). Views are used as framed and premultiplied by their mask.
 - **Pixal3D sparse structure**: 16^3 flow + TRELLIS decoder -> occupied cells at 32^3 (12 steps, CFG 7.5, rescale 0.7,
