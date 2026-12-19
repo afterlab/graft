@@ -33,7 +33,8 @@ decode, VAE decode audio.
 | dev | about 30 | 3 (STG 1, modality 3, audio CFG 7 with LTX guidance) | shift from the token count |
 
 Sizes are multiples of 32, lengths 8n+1 frames (49 and 121 in the examples), 24 fps; audio has 25 latents per second.
-Single pictures given as guides are re-compressed at H.264 CRF 18 first, as the model was trained.
+Single pictures given as guides are re-compressed at H.264 CRF 18 first, as the model was trained. That needs an ffmpeg with
+libx264: without one the node stops and says so, and `crf` 0 uses the pictures as they are.
 
 ## Workflows
 

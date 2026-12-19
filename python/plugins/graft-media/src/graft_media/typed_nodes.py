@@ -79,7 +79,7 @@ def save_audio_clip(ctx: g.Context, *, audio, filename_prefix, folder="", format
     finally:
         tmp.unlink(missing_ok=True)
     mime = audio_io.FORMATS[format][1]
-    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path), mime))}
+    return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path, ctx), mime))}
 
 
 @g.node(
@@ -97,7 +97,7 @@ def save_audio_clip(ctx: g.Context, *, audio, filename_prefix, folder="", format
 )
 def preview_audio_clip(ctx: g.Context, *, audio) -> dict:
     path = _audio_file(ctx, audio)
-    return {"file": ctx.emit_file(path, "audio/flac", meta=ff.file_meta(ff.probe(path), "audio/flac", role="preview"))}
+    return {"file": ctx.emit_file(path, "audio/flac", meta=ff.file_meta(ff.probe(path, ctx), "audio/flac", role="preview"))}
 
 
 @g.node(
@@ -128,12 +128,12 @@ def preview_audio_clip(ctx: g.Context, *, audio) -> dict:
 )
 def load_video_clip(ctx: g.Context, *, file, start_frame, frame_count, every_nth, resize, width, height, force_fps, mode="lazy") -> dict:
     src = Path(file.path)
-    info = ff.probe(src)
+    info = ff.probe(src, ctx)
     req = vio.DecodeRequest(int(start_frame), int(frame_count), int(every_nth), resize, int(width), int(height), float(force_fps))
     if mode not in ("lazy", "memory"):
         raise g.UserError(f"mode must be lazy or memory, got {mode!r}")
     if mode == "lazy":
-        lazy = lv.open_clip(src, info, req)
+        lazy = lv.open_clip(src, info, req, ctx)
         if lazy is not None:
             return {"video": lazy}
         ctx.log.info("the length of %s is unknown without decoding it; loading it into memory", src.name)

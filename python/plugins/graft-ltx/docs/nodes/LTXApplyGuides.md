@@ -9,7 +9,7 @@ Condition an LTX-2.5 video on frame guides (Frame guide nodes): a keyframe guide
 - **VAE** (`Vae<ltx2>`)
 - **latent** (`Latent<ltx2>`): The latent to sample (its size and frame count place the guides).
 - **Frame guides** (`Opaque<graft.core.frame_guides>`)
-- **crf** (`Int`, default 18, advanced): H.264 CRF for picture guides (18 for LTX-2.5; 0 skips).
+- **crf** (`Int`, default 18, advanced): H.264 CRF for picture guides (18 for LTX-2.5). Needs an ffmpeg with libx264; 0 uses the pictures as they are.
 - **downscale** (`Int`, default 1, advanced): Reference / control guides at 1/downscale of the clip's size (the IC-LoRA's reference_downscale_factor). The wired model's IC-LoRA wins when it records one.
 - **model** (`Model<ltx2>`, optional): The model with its IC-LoRA: sets the size of control guides.
 

@@ -298,12 +298,14 @@ def _rotation(stream: dict[str, Any]) -> int:
     return int(_num((stream.get("tags") or {}).get("rotate"))) % 360
 
 
-def probe(path: Path) -> MediaInfo:
-    """ffprobe JSON, bounded; dimensions are checked against `MAX_SIDE`."""
+def probe(path: Path, ctx: g.Context | None = None) -> MediaInfo:
+    """ffprobe JSON, bounded; dimensions are checked against `MAX_SIDE`. A cancel of `ctx` ends ffprobe."""
     check_input(path)
     argv = [find("ffprobe"), "-v", "error", *INPUT_OPTS, "-print_format", "json", "-show_format", "-show_streams", "-i", url(path)]
-    with Proc(argv, capture=True) as proc:
+    with Proc(argv, capture=True, ctx=ctx) as proc:
         raw = proc.read_all(MAX_PROBE_BYTES)
+        if ctx is not None:
+            ctx.check_cancelled()
         if proc.p.returncode != 0:
             raise g.UserError(f"cannot read {path.name!r} as media: {proc.error()}")
     try:
@@ -345,12 +347,14 @@ def probe(path: Path) -> MediaInfo:
     return info
 
 
-def count_frames(path: Path) -> int:
+def count_frames(path: Path, ctx: g.Context | None = None) -> int:
     """The exact number of video frames, by counting packets (demux only, no decode); 0 when ffprobe cannot tell."""
     argv = [find("ffprobe"), "-v", "error", *INPUT_OPTS, "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets",
             "-of", "csv=p=0", "-i", url(check_input(path))]
-    with Proc(argv, capture=True) as proc:
+    with Proc(argv, capture=True, ctx=ctx) as proc:
         raw = proc.read_all(1 << 16)
+    if ctx is not None:
+        ctx.check_cancelled()
     try:
         return max(int(raw.decode("ascii", "replace").strip().split(",")[0].split()[0]), 0)
     except (ValueError, IndexError):
