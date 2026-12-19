@@ -25,8 +25,6 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Chatterbox speak** says in the log when a text helper for Japanese, Hebrew, Chinese or Russian is missing, and **Perth watermark
   detect** refuses a batch of clips instead of reading only the first.
 - The example plugins can be copied out of the repository: they no longer point at the SDK in it.
-### Fixed
-
 - A plugin that fails to load no longer stops Graft's own nodes. It is turned off with the reason, together with the plugins that need
   it, and everything else runs.
 - Plugins keep loading when a newer Graft words one of its own inputs differently, and a plugin made for a newer Graft is turned off with
