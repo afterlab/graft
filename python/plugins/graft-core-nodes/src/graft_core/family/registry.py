@@ -76,7 +76,15 @@ class TextSlot:
 class NetworkAdapter(Protocol):
     """One network call on a batch of conditioning entries (sampling/models.py): `x_in` already scaled by c_in and
     repeated once per entry, model time `t` (a scalar, or per token `[B, N]`), the entries and the merged extension
-    keyword arguments; returns the raw prediction in float32 (a dict of per-part predictions for "av" latents)."""
+    keyword arguments; returns the raw prediction in float32 (a dict of per-part predictions for "av" latents). The sampler calls it
+    with these four arguments and no others.
+
+    Optional attributes tell the sampler what the network can do. Without one it does the safe thing:
+    - `batch_tokens`: "pad" or "repeat", how entries with texts of different lengths share a call (None: a call each);
+    - `token_patch`: `(t, h, w)` latent cells of one token, `(1, 2, 2)` if not given;
+    - `per_token_time`: True when `t` can be one time per token (kept parts of a clip are then given as clean);
+    - `regional_attention`: "cross", "text_first" or "image_first", where picture and text tokens are in an attention call, so that
+      prompts with an area share one picture (None: their predictions are blended)."""
 
     def __call__(self, x_in: Any, t: Any, entries: list[Any], extra: dict | None = None) -> Any: ...
 
@@ -107,6 +115,7 @@ class FamilySpec:
     # 4 entries per call, as before.
     activation: Callable[[tuple[int, ...], int, dict], int] | None = None
     references: bool | None = None  # the network reads what Reference latent adds; None: not said (the node warns)
+    reference_nodes: str = ""  # the family's own nodes for reference pictures: Reference latent then refuses and names them
     # Extras with one row per text token (`[L]`, `[1, L]` or `[1, L, D]`), which Concat conditioning joins as it joins the tokens, and
     # the value of a token whose conditioning has no such extra (None: it adds no rows).
     token_extras: dict[str, Any] = field(default_factory=dict)

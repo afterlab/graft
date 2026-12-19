@@ -93,11 +93,15 @@ class DeepShrinkHook:
             raise g.UserError(f"Deep Shrink methods: downscale one of {list(DOWN_METHODS)}, upscale one of {list(UP_METHODS)}")
         self.top = float(info.ms.percent_to_sigma(float(params.get("start", 0.0))))
         self.bottom = float(info.ms.percent_to_sigma(float(params.get("end", 0.35))))
-        self.active = False
+        self.active = self.shrunk = False
         self.size: tuple[int, int] | None = None
         self.handles: list[Any] = []
 
+    def idle(self) -> str | None:
+        return None if self.shrunk else "no step of this run lies between its start and end. Make the window wider, or use more steps."
+
     def _shrink(self, x: torch.Tensor) -> torch.Tensor:
+        self.shrunk = True
         h, w = x.shape[-2:]
         return resize(x, (max(1, round(h / self.factor)), max(1, round(w / self.factor))), self.down)
 
@@ -205,6 +209,9 @@ class HyperTileHook:
         nh, nw = random_divisor(h, side, self.swap, self.rng), random_divisor(w, side, self.swap, self.rng)
         return (nh, nw, h, w) if nh * nw > 1 else None
 
+    def idle(self) -> str | None:
+        return None if self.tiled else "the picture is too small to be cut into tiles of this size. Make the tiles smaller, or take it out."
+
     def install(self) -> None:
         unet = find_unet(self.info.network, "HyperTile")
         sites = [m for name, m in unet.named_modules() if name.endswith(".attn1")]
@@ -249,7 +256,7 @@ class HyperTileHook:
                 del m._graft_tile
 
 
-extensions.register_hook(SHRINK, lambda info, params: DeepShrinkHook(info, params))
-extensions.register_hook(TILE, lambda info, params: HyperTileHook(info, params))
+extensions.register_hook(SHRINK, lambda info, params: DeepShrinkHook(info, params), title="Deep Shrink")
+extensions.register_hook(TILE, lambda info, params: HyperTileHook(info, params), title="HyperTile")
 
 __all__ = ["SHRINK", "TILE", "DeepShrinkHook", "HyperTileHook", "random_divisor", "skip_sites"]

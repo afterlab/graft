@@ -129,7 +129,7 @@ class Attention(nn.Module):
             v = torch.cat([plan.cache.v[index], v], dim=1)
         if plan.segments is None:  # decode: the target's queries over [cached prefix, target]
             mask = None if plan.key_valid is None else plan.key_valid[:, None, None, :]
-            out = attention(q, k, v, mask=mask, layout="bshd")
+            out = attention(q, k, v, mask=mask, layout="bshd", own=True)
         else:
             out = _prefill(q, k, v, plan)
         out = out.flatten(2, 3).type_as(q)
@@ -150,8 +150,8 @@ def _prefill(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, plan: Pass) -> t
         if valid is not None:
             kv = valid[:, None, None, :end]
             mask = kv if mask is None else (mask & kv)
-        outs.append(attention(q[:, start:end], k[:, :end], v[:, :end], mask=mask, layout="bshd"))
-    outs.append(attention(q[:, plan.prefix:], k, v, mask=None if valid is None else valid[:, None, None, :], layout="bshd"))
+        outs.append(attention(q[:, start:end], k[:, :end], v[:, :end], mask=mask, layout="bshd", own=False))
+    outs.append(attention(q[:, plan.prefix:], k, v, mask=None if valid is None else valid[:, None, None, :], layout="bshd", own=True))
     return torch.cat(outs, dim=1)
 
 

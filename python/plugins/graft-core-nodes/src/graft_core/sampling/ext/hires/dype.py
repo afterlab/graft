@@ -214,6 +214,9 @@ class DyPEHook:
     def active(self) -> bool:
         return max(self.sc.scales) > 1.0
 
+    def idle(self) -> str | None:
+        return None if self.active else "the picture is not larger than the base size. It acts only above that size."
+
     def install(self) -> None:
         if not self.active:
             self.log.info("DyPE: %dx%d is not above the base size, the native embedding is used", *self.size)
@@ -251,6 +254,6 @@ class DyPEHook:
         return call(x_in, t, sigma, rows, extra)
 
 
-extensions.register_hook(HOOK, lambda info, params: DyPEHook(info, params))
+extensions.register_hook(HOOK, lambda info, params: DyPEHook(info, params), title="DyPE")
 
 __all__ = ["HOOK", "METHODS", "DyPEHook", "Scaling", "axis_frequencies", "ids_forward", "qwen_forward", "zimage_rope"]

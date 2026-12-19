@@ -16,6 +16,7 @@ from graft_core.sampling import extensions
 from graft_core.sampling.ext.sigmas import tools
 from graft_core.sampling.model_sampling import SamplingSpec
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
+from graft_core.sampling.state import PartState, main_of
 
 HOOK = "detail_daemon"
 
@@ -138,23 +139,30 @@ class DetailDaemonHook:
         self.sigmas = info.sigmas.detach().float().cpu()
         self.scale = detail_scale(getattr(info, "arch", None), getattr(info, "kind", None))
         self.curve: torch.Tensor | None = None
+        self.changed = False
+
+    def idle(self) -> str | None:
+        return None if self.changed else "its amount is 0 at every step of this run. Make its window wider, or use more steps."
 
     def _adjustment(self, sigma: torch.Tensor) -> float:
         if self.curve is None:
             self.curve = tools.detail_curve(len(self.sigmas) - 1, **self.params) * self.scale
-        index = int((self.sigmas[:-1] - float(sigma)).abs().argmin())
+        index = int((self.sigmas[:-1] - float(main_of(sigma))).abs().argmin())
         return float(self.curve[index])
 
     def model_call(self, call, x_in, t, sigma, rows, extra):
         adjustment = self._adjustment(sigma)
         if adjustment == 0.0:
             return call(x_in, t, sigma, rows, extra)
+        self.changed = True
         new = tools.detailed_sigma(sigma, adjustment)
         c_in = self.ms.c_in(sigma).to(x_in.device, torch.float32)
         ratio = (self.ms.c_in(new).to(c_in) / c_in).to(x_in.dtype)
         t_new = self.ms.model_time(new).to(t.device, t.dtype)
         if t.ndim:
             t_new = torch.full_like(t, float(t_new)) if bool((t == t.flatten()[0]).all()) else t * (t_new / self.ms.model_time(sigma))
+        if isinstance(t, PartState):  # a kept part is given clean, at time 0
+            t_new = PartState({k: t_new[k] if float(t[k].max()) else t[k] for k in t.keys()})
         pred = call(x_in * ratio, t_new, sigma, rows, extra)
         # the network was told `new`: its x0 is read at that sigma (the sampler reads the prediction at the real one, so it is
         # re-expressed there); reading it at the real sigma instead subtracts the extra (sigma - new) * eps, which over-sharpens
@@ -164,7 +172,7 @@ class DetailDaemonHook:
         return self.ms.from_x0(x0, x, sigma_d).to(pred.dtype)
 
 
-extensions.register_hook(HOOK, lambda info, params: DetailDaemonHook(info, params))
+extensions.register_hook(HOOK, lambda info, params: DetailDaemonHook(info, params), title="Detail Daemon")
 
 
 def _preview(curve: torch.Tensor, amount: float, width: int = 512, height: int = 192) -> torch.Tensor:

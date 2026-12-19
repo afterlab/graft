@@ -355,7 +355,7 @@ def control_factory(info: Any, rows: list[Any]) -> Run | None:
     return Run(info, list(found.values()))
 
 
-extensions.register_extension(KEY, control_factory)
+extensions.register_extension(KEY, control_factory, title="Apply control patch")
 
 
 def scaled(hint: torch.Tensor, scales: torch.Tensor) -> torch.Tensor:

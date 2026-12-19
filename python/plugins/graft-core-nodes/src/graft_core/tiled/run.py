@@ -9,6 +9,7 @@ from typing import Any
 import graft as g
 import torch
 
+from graft_core.family.registry import find_family
 from graft_core.image.scale import resize_image
 from graft_core.image.upscale import release_after_use, upscale_image
 from graft_core.latent.nodes import pixel_multiple
@@ -98,6 +99,9 @@ def tiled_upscale(ctx: g.Context, *, image: torch.Tensor, model: g.ModelHandle, 
     """`image` `[B, H, W, 3]` to `[B, H', W', 3]` with `H' = round(H * upscale_by)`."""
     if s.upscale_by <= 0:
         raise g.UserError("upscale_by must be greater than 0")
+    family = find_family(model.arch)
+    if family is not None and family.layout(model.arch).kind != "image":
+        raise g.UserError(f"Tiled upscale works on pictures, and {family.title} makes clips: use an upscale node for video")
     base = scaled_base(ctx, image, s.upscale_by, upscale_model)
     b, height, width, _ = base.shape
     passes = build_passes(width, height, s.tile_width, s.tile_height, s.seam_fix, s.seam_fix_width)

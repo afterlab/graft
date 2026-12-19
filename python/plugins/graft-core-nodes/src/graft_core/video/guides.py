@@ -22,7 +22,7 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.family.registry import find_family
+from graft_core.family.registry import LatentLayout, find_family
 from graft_core.video import frames as vf
 
 FRAME_GUIDES = "graft.core.frame_guides"
@@ -68,12 +68,14 @@ class FrameGuides:
 
 @dataclass(frozen=True)
 class MappedGuide:
+    """One guide placed in a clip, as a family's mapper gets it. Graft makes it; read its fields by name, a later version can have more."""
+
     pixels: torch.Tensor  # the frames of the guide inside the clip
     frame: int  # first pixel frame (resolved, 0-based)
     latent: int  # latent frame of `frame`
     latent_frames: int  # latent frames the media covers
-    strength: float
-    role: str
+    strength: float  # 0..1
+    role: str  # keyframe | reference (frame 0, no frames covered) | control
 
 
 def _layout(arch: str | None):
@@ -103,13 +105,14 @@ def resolve(guides: FrameGuides | None, frames: int, layout=None) -> list[Mapped
 
 @dataclass(frozen=True)
 class GuideMap:
-    """Resolved guides of a clip of `latents` latent frames; `window(frames)` keeps the guides inside a context
-    window with their latent frames renumbered to the window (references always stay)."""
+    """What `map_guides` gives for a family without a mapper: the guides placed in the clip. An extra of a conditioning that has a
+    `window(frames)` method like this one is cut per context window."""
 
     guides: tuple[MappedGuide, ...]
-    latents: int
+    latents: int  # latent frames of the clip
 
     def window(self, frames: list[int]) -> "GuideMap":
+        """The guides inside a context window of these latent frames, renumbered to the window (references always stay)."""
         where = {f: i for i, f in enumerate(frames)}
         kept = []
         for m in self.guides:
@@ -123,12 +126,13 @@ class GuideMap:
         return GuideMap(tuple(kept), len(frames))
 
 
-Mapper = Callable[..., Any]
-_MAPPERS: dict[str, Mapper] = {}
+Mapper = Callable[[list[MappedGuide], "LatentLayout | None", int], Any]  # (guides, layout, frames)
+_MAPPERS: dict[str, Callable[..., Any]] = {}
 
 
 def register_guide_mapper(family: str, fn: Mapper) -> None:
-    """`fn(guides: list[MappedGuide], layout, frames, **kw)` turns resolved guides into the family's conditioning."""
+    """`fn(guides: list[MappedGuide], layout, frames: int)` turns the guides of a clip of `frames` pixel frames into the family's conditioning. `layout` is the
+    family's latent layout (of the picture part for a joint latent). What `map_guides` is given by name comes after these by name."""
     _MAPPERS[str(family)] = fn
 
 

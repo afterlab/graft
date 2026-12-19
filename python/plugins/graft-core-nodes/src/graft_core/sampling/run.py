@@ -20,7 +20,7 @@ noise, inpaint blending, previews and the sampler itself under the model manager
   ignored; start / end step still slice it).
 - N-D latents: the layout's kind fixes the rank (`[B, C, h, w]`, `[B, C, T, h, w]`, `[B, C, L]`); the flow shift sees
   the latent's token count (`family.latent.token_count`); masks of any rank (`latent.masks`). A latent with `parts`
-  (joint audio-video) goes to `graft_core.sampling.state.sample_parts` (the parts sampler).
+  (joint audio-video) is a `joint.Joint` instead of a `Single`; the run around the two is the same.
 - CFG batch: with the family's `activation` estimate, the entries per call (4) are halved until 1.5x the estimate fits
   the free VRAM. The sampled latent is returned on the CPU.
 - CFG modes, truncation, normalization, the unconditional layer skip and output heads come from `GuidanceSpec`
@@ -29,13 +29,14 @@ noise, inpaint blending, previews and the sampler itself under the model manager
   the expert of its model time (high noise first, `until_t` boundaries) with its CFG (`cfg`, `cfg_2`); the samplers'
   history carries over the hand-off. The expert in use is placed through its own `use_model`, the previous one's use is
   left first (extensions are restored and installed again on the new network).
+- After the run every setting that had no effect is named in a warning (`settings.py`), also the Sampler's own inputs (`_report`).
 """
 
 from __future__ import annotations
 
 import hashlib
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import graft as g
@@ -48,7 +49,7 @@ from graft_core.family.latent import token_count
 from graft_core.family.registry import find_family
 from graft_core.latent.masks import mask_for
 from graft_core.loras.engine import use_model
-from graft_core.sampling import extensions
+from graft_core.sampling import extensions, settings
 from graft_core.sampling.ext.compile import regional as regional_compile
 from graft_core.sampling.extensions import Region, SampleInfo
 from graft_core.sampling.guidance import GuidanceSpec, Guided, time_fraction
@@ -165,15 +166,26 @@ class Experts:
             self.switches.append((float(sigma), i))
 
 
-def _experts(guidance: GuidanceSpec, model: g.ModelHandle, model_2: g.ModelHandle | None, req: Request) -> tuple[list, list, list]:
-    """(models, until_t bounds, cfgs) of the run: one model, or the two experts."""
+def _experts(ctx: g.Context, family: Any, guidance: GuidanceSpec, model: g.ModelHandle, model_2: g.ModelHandle | None, req: Request,
+             exts: list[Any]) -> tuple[list, list, list]:
+    """(models, until_t bounds, cfgs) of the run: one model, or the two experts. Hooks and the schedule come from the first model; what only the
+    second one has is named."""
     if model_2 is None:
+        if req.cfg_2 is not None:
+            settings.did_nothing(ctx, "CFG (second expert)", "no second expert is wired", "Set it to -1, or wire the low-noise model.")
         return [model], [0.0], [req.cfg]
     experts = guidance.experts
     if not experts:
-        raise g.UserError(f"a second model was given, but a {model.arch} model has no expert boundary (sampling experts)")
+        settings.did_nothing(ctx, "The second expert", f"{family.title} is one network for every step", "Take the second model out.")
+        return [model], [0.0], [req.cfg]
     if len(experts) != 2:
         raise g.UserError(f"a {model.arch} model has {len(experts)} experts; the Sampler takes two")
+    own, first = settings.on_model(model_2.descriptor), settings.on_model(model.descriptor)
+    for name, (title, value) in own.items():
+        if name in ("attention", "compile") or (first.get(name) == (title, value) and not any(getattr(e, "first_expert", None) == name for e in exts)):
+            continue
+        settings.did_nothing(ctx, f"{title} on the second expert", "one sampler run takes its settings from the first model",
+                             "Put it on the first model: it then holds for the whole run." if name not in first else "")
     cfg_2 = req.cfg if req.cfg_2 is None else float(req.cfg_2)
     return [model, model_2], [float(experts[0].get("until_t", 0.0)), 0.0], [req.cfg, cfg_2]
 
@@ -186,36 +198,31 @@ def _entries(cond: Any, side: str) -> list[Any] | None:
     return list(cond.entries)
 
 
-def _extensions(ctx: g.Context, model: g.ModelHandle, spec: SamplingSpec, ms: ModelSampling, sigmas: torch.Tensor, shape: tuple,
-                rows: list[Any], region: Region | None) -> tuple[SampleInfo | None, list[Any]]:
-    """The run's sampler hooks (from the model descriptor) and extensions (from the entries' extras). Each hook's or
-    extension's `sigmas()` post-processes the schedule as soon as it is built (`info.sigmas` holds the result)."""
-    hooks = extensions.hooks_of(model.descriptor)
-    keys = extensions.keys_in(rows)
+def _extensions(ctx: g.Context, model: g.ModelHandle, run: Any, rows: list[Any], region: Region | None,
+                ledger: settings.Ledger) -> tuple[SampleInfo | None, list[Any]]:
+    """The run's sampler hooks (from the model descriptor) and extensions (from the entries' extras). Each one's `sigmas()` post-processes
+    the schedule as soon as it is built."""
+    hooks, keys = extensions.hooks_of(model.descriptor), extensions.keys_in(rows)
     if not keys and not hooks:
         return None, []
     module = ctx.models.materialize(model).module
-    info = SampleInfo(ctx=ctx, model=model, kind=spec.kind, arch=model.arch, ms=ms, sigmas=sigmas, latent_shape=shape,
-                      device=torch.device(ctx.device), dtype=compute_dtype(spec.kind, module, model.descriptor), network=module,
+    info = SampleInfo(ctx=ctx, model=model, kind=run.spec.kind, arch=model.arch, ms=run.main_ms, sigmas=run.main_sigmas, latent_shape=run.shape,
+                      device=torch.device(ctx.device), dtype=compute_dtype(run.spec.kind, module, model.descriptor), network=module,
                       region=region)
-    built = extensions.build_hooks(info, hooks)
-    _apply_sigmas(info, built)
-    exts = extensions.build(info, rows, keys) if keys else []
-    _apply_sigmas(info, exts)
-    built += exts
+    built: list[Any] = []
+    for make in (lambda: extensions.build_hooks(info, hooks), lambda: extensions.build(info, rows, keys)):  # the second sees the first's schedule
+        for ext, title in make():
+            built.append(ext)
+            ledger.add(ext, title)
+            if callable(getattr(ext, "sigmas", None)):
+                info.sigmas = torch.as_tensor(ext.sigmas(info.sigmas, info.ms), dtype=torch.float32).to(info.sigmas.device)
+                ledger.called([ext])
+    run.main_sigmas = info.sigmas
     if built:
         ctx.log.info("sampler extensions: %s%s", ", ".join(type(e).__name__ for e in built),
                      "" if region is None else f" on region {region.width}x{region.height}+{region.x}+{region.y} of "
                                                f"{region.frame_width}x{region.frame_height}")
     return info, built
-
-
-def _apply_sigmas(info: SampleInfo, built: list[Any]) -> None:
-    for e in built:
-        hook = getattr(e, "sigmas", None)
-        if callable(hook):
-            out = hook(info.sigmas, info.ms)
-            info.sigmas = torch.as_tensor(out, dtype=torch.float32).to(info.sigmas.device)
 
 
 def _rank(layout: Any) -> int | None:
@@ -233,7 +240,8 @@ def _free_vram(device: Any) -> int | None:
 def with_call(descriptor: dict, positive: list[Any] | None, negative: list[Any] | None, cfg: float, masked: bool) -> dict:
     """The descriptor as `FamilySpec.activation` sees it in this run: `call` holds `prompts` (per conditioning entry the network is
     called with: its `text` tokens and the latent sizes [h, w] of its `references`) and `masked` (the latent has a noise mask)."""
-    entries = [*(positive or []), *((negative or []) if cfg != 1.0 else [])]
+    two = not GuidanceSpec.of(descriptor, str(descriptor.get("arch") or "")).one_pass(cfg)
+    entries = [*(positive or []), *((negative or []) if two else [])]
     prompts = [{"text": 0 if e.cross_attn is None else int(e.cross_attn.shape[1]),
                 "references": [[int(n) for n in r.latent.shape[-2:]] for r in references.of(e)]} for e in entries]
     return {**descriptor, "call": {"prompts": prompts, "masked": bool(masked)}}
@@ -291,14 +299,65 @@ def cfg_batch(family: Any, shape: tuple[int, ...], descriptor: dict, device: Any
     return n
 
 
-def _parts_sampler():
-    try:
-        from graft_core.sampling.state import sample_parts
-    except ModuleNotFoundError as exc:
-        if exc.name != "graft_core.sampling.state":
-            raise
-        raise g.Unsupported("joint audio-video latents need the parts sampler (graft_core.sampling.state)") from exc
-    return sample_parts
+class Single:
+    """One run over a latent of one tensor. `joint.Joint` has the same methods for a latent with parts; `sample` knows no difference."""
+
+    def __init__(self, family: Any, model: g.ModelHandle, latent: g.LatentValue, req: Request):
+        layout, samples = family.layout(model.arch), latent.samples
+        rank = _rank(layout)
+        if rank is not None and samples.ndim != rank:
+            raise g.UserError(f"a {model.arch} model samples {layout.kind} latents of rank {rank}, this latent is {tuple(samples.shape)}")
+        if samples.shape[1] != layout.channels:
+            raise g.UserError(f"a {model.arch} model samples {layout.channels}-channel latents, this latent has {samples.shape[1]}")
+        self.latent, self.req = latent, req
+        self.shape = shape = tuple(int(n) for n in samples.shape)
+        h, w = (shape[-2], shape[-1]) if len(shape) >= 4 else (0, 0)
+        self.spec = SamplingSpec.of(model.descriptor, model.arch)
+        self.ms = self.main_ms = self.spec.build(width=w * layout.spatial, height=h * layout.spatial,
+                                                 seq=None if len(shape) == 4 else token_count(layout, shape), steps=req.steps)
+        self.main_sigmas = sliced_sigmas(self.ms, req)
+
+    @property
+    def done(self) -> bool:
+        """Nothing to sample: the latent goes on as it is."""
+        return len(self.main_sigmas) < 2
+
+    @property
+    def schedule(self) -> torch.Tensor:
+        return self.main_sigmas
+
+    def check(self, rows: list[Any]) -> None:
+        """What this latent cannot take (nothing)."""
+
+    def start(self, draw: Any, device: Any) -> torch.Tensor:
+        """The state the sampler starts from; `draw(seed, shape)` is the starting noise."""
+        req, ms, sigmas = self.req, self.ms, self.schedule
+        self.noise = draw(req.seed, self.shape).to(device, torch.float32)
+        self.original = self.latent.samples.to(device, torch.float32)
+        if req.sigmas is None:
+            full = req.add_noise and req.start_step <= 0 and req.denoise >= 1.0
+        else:  # a wired schedule starts from pure noise when it starts at the top of the model's table
+            full = req.add_noise and req.start_step <= 0 and float(sigmas[0]) >= float(ms.sigma_max) * (1.0 - 1e-6)
+        return ms.start(self.original, self.noise, sigmas[0], full=full) if req.add_noise else self.original
+
+    def describe(self) -> str:
+        return f"sigma {float(self.schedule[0]):.4g} -> {float(self.schedule[-1]):.4g}, noise {noise_hash(self.noise)}"
+
+    def network(self, adapter: Any) -> Any:
+        return adapter
+
+    def denoiser(self, guided: Guided) -> Any:
+        mask = self.latent.noise_mask
+        return guided if mask is None else Inpaint(guided, self.ms, mask, self.original, self.noise)
+
+    def step_noise(self, x: torch.Tensor) -> NoiseSource:
+        return NoiseSource(self.req.seed, x, self.schedule)
+
+    def shown(self, x0: torch.Tensor) -> torch.Tensor:
+        return x0
+
+    def result(self, out: torch.Tensor) -> g.LatentValue:
+        return replace(self.latent, samples=out.float().cpu())
 
 
 def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any, latent: g.LatentValue, req: Request,
@@ -309,66 +368,56 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         raise g.UserError(f"scheduler must be one of {list(SCHEDULERS)}, got {req.scheduler!r}")
     if req.denoise <= 0.0 and req.sigmas is None:
         return latent
-    if getattr(latent, "parts", None):
-        return _parts_sampler()(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region)
     family = find_family(model.arch)
     if family is None:
         raise g.Unsupported(f"no model family is registered for the {model.arch} architecture in this worker: the pack that "
                             f"provides it runs in another Python environment (a lock clash splits it off; graft env status names it)")
-    spec = SamplingSpec.of(model.descriptor, model.arch)
-    layout = family.layout(model.arch)
-    samples = latent.samples
-    rank = _rank(layout)
-    if rank is not None and samples.ndim != rank:
-        raise g.UserError(f"a {model.arch} model samples {layout.kind} latents of rank {rank}, this latent is {tuple(samples.shape)}")
-    c = samples.shape[1]
-    if c != layout.channels:
-        raise g.UserError(f"a {model.arch} model samples {layout.channels}-channel latents, this latent has {c}")
-    shape = tuple(int(n) for n in samples.shape)
-    h, w = (shape[-2], shape[-1]) if len(shape) >= 4 else (0, 0)
-    ms = spec.build(width=w * layout.spatial, height=h * layout.spatial, seq=None if len(shape) == 4 else token_count(layout, shape),
-                    steps=req.steps)
-    sigmas = sliced_sigmas(ms, req)
-    if len(sigmas) < 2:
+    if latent.parts:
+        from graft_core.sampling.joint import Joint
+
+        run: Any = Joint(family, model, latent, req)
+    else:
+        run = Single(family, model, latent, req)
+    if run.done:
         return latent
     device = ctx.device
-    sigmas = sigmas.to(device)
-    positive_entries = _entries(positive, "positive")
-    negative_entries = _entries(negative, "negative")
-    info, exts = _extensions(ctx, model, spec, ms, sigmas, shape, [*(positive_entries or []), *(negative_entries or [])], region)
-    if info is not None:
-        sigmas = info.sigmas
-        if len(sigmas) < 2:
-            return latent
-    noise = initial_noise(ctx, req.seed, shape, latent.batch_index)
-    for e in exts:  # the noise hook (variation seed): draw(seed) gives another seed's noise of the same shape and items
-        if callable(getattr(e, "noise", None)):
-            noise = e.noise(noise, lambda s: initial_noise(ctx, int(s), shape, latent.batch_index))
-    noise = noise.to(device, torch.float32)
-    original = samples.to(device, torch.float32)
-    if req.sigmas is None:
-        full = req.add_noise and req.start_step <= 0 and req.denoise >= 1.0
-    else:  # a wired schedule starts from pure noise when it starts at the top of the model's table
-        full = req.add_noise and req.start_step <= 0 and float(sigmas[0]) >= float(ms.sigma_max) * (1.0 - 1e-6)
-    x = ms.start(original, noise, sigmas[0], full=full) if req.add_noise else original
-    ctx.log.info("%s/%s on %s (%s): %d steps, sigma %.4g -> %.4g, cfg %g, noise %s", req.sampler,
-                 "wired sigmas" if req.sigmas is not None else req.scheduler, model.arch,
-                 spec.kind if spec.kind == "flow" else spec.prediction + (" ztsnr" if spec.ztsnr else ""), len(sigmas) - 1,
-                 float(sigmas[0]), float(sigmas[-1]), req.cfg, noise_hash(noise))
-    if req.sigmas is not None or getattr(ms, "saved", None) is not None:  # a supplied schedule: name it in full
-        ctx.log.info("sigma list (%s): [%s]", "wired" if req.sigmas is not None else "saved by the model or its adapter",
-                     ", ".join(f"{float(s):.6g}" for s in sigmas))
-    step = ctx.step_callback(len(sigmas) - 1, arch=model.arch)
-    joined = [e for ext in exts for e in (ext.entries() if hasattr(ext, "entries") else [])]
+    run.main_sigmas = run.main_sigmas.to(device)
+    sides = _entries(positive, "positive"), _entries(negative, "negative")
+    rows = [e for side in sides for e in side or []]
+    ledger = settings.Ledger(ctx)
+    info, exts = _extensions(ctx, model, run, rows, region, ledger)
+    if run.done:
+        return latent
+    run.check(rows)
     guidance = GuidanceSpec.of(model.descriptor, model.arch)
-    models, bounds, cfgs = _experts(guidance, model, model_2, req)
+    models, bounds, cfgs = _experts(ctx, family, guidance, model, model_2, req, exts)
+
+    def draw(seed: int, shape: tuple[int, ...], own: Any = int) -> torch.Tensor:
+        """The starting noise of `seed`, as the extensions change it; `own(seed)` is another seed's for this tensor (a part has its own)."""
+        noise = initial_noise(ctx, seed, shape, latent.batch_index)
+        for e in exts:
+            if callable(getattr(e, "noise", None)):
+                noise = e.noise(noise, lambda s: initial_noise(ctx, own(int(s)), shape, latent.batch_index))
+                ledger.called([e])
+        return noise
+
+    x, spec = run.start(draw, device), run.spec
+    ctx.log.info("%s/%s on %s (%s): %d steps, cfg %g, %s", req.sampler, "wired sigmas" if req.sigmas is not None else req.scheduler, model.arch,
+                 spec.kind if spec.kind == "flow" else spec.prediction + (" ztsnr" if spec.ztsnr else ""), len(run.schedule) - 1, req.cfg,
+                 run.describe())
+    if req.sigmas is not None or getattr(run.main_ms, "saved", None) is not None:  # a supplied schedule: name it in full
+        ctx.log.info("sigma list (%s): [%s]", "wired" if req.sigmas is not None else "saved by the model or its adapter",
+                     ", ".join(f"{float(s):.6g}" for s in run.main_sigmas))
+    step = ctx.step_callback(len(run.schedule) - 1, arch=model.arch)
+    joined = [e for ext in exts for e in (ext.entries() if hasattr(ext, "entries") else [])]
     installed: list[Any] = []
     held = ExitStack()
     described: dict = {}
+    one_pass = all(guidance.one_pass(c) for c in cfgs)
 
     def describe(handle: g.ModelHandle) -> dict:
-        call = with_call(handle.descriptor, positive_entries, negative_entries, req.cfg, latent.noise_mask is not None)
-        return fitting_cache(ctx, family, shape, call)
+        call = with_call(handle.descriptor, *sides, next((c for c in cfgs if not guidance.one_pass(c)), cfgs[0]), latent.noise_mask is not None)
+        return fitting_cache(ctx, family, run.shape, call)
 
     def place(i: int) -> Any:
         """Leave the previous expert's use (extensions restored), enter expert i's, install the extensions on it."""
@@ -382,41 +431,63 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         handle = models[i]
         held.enter_context(attention.using(handle.descriptor.get("attention")))
         described = describe(handle)
-        entry = held.enter_context(use_model(ctx, handle, joined=joined, activation=call_bytes(family, shape, described)))
-        idle_models_leave(ctx, family, shape, described, device)
+        entry = held.enter_context(use_model(ctx, handle, joined=joined, activation=call_bytes(family, run.shape, described)))
+        idle_models_leave(ctx, family, run.shape, described, device)
         held.enter_context(regional_compile.using(entry.module, handle.descriptor))
+        for title, why in (("Model attention", attention.missing(handle.descriptor.get("attention"))),
+                           ("Compile model", regional_compile.idle(entry.module, handle.descriptor))):
+            if why:
+                settings.did_nothing(ctx, title, why)
         if info is not None:
             info.network = entry.module
         for ext in exts:
             if hasattr(ext, "install"):
                 ext.install()
+                ledger.installed(ext)
             installed.append(ext)
         if len(models) > 1:
             ctx.log.info("expert %d of %d (%s) from sigma %.4g", i + 1, len(models), handle.descriptor.get("name") or handle.key,
-                         float(sigmas[0]) if i == 0 else float(bounds[i - 1]))
-        return adapter_for(spec.kind, entry.module, device, described, guidance=spec.guidance)
+                         float(run.main_sigmas[0]) if i == 0 else float(bounds[i - 1]))
+        return run.network(adapter_for(spec.kind, entry.module, device, described, guidance=spec.guidance))
 
     try:
         network = place(0)
-        max_batch = cfg_batch(family, shape, described, device)
+        max_batch = cfg_batch(family, run.shape, described, device)
         if max_batch < 4:
             ctx.log.info("CFG batch: %d entries per network call (activation estimate vs free VRAM)", max_batch)
-        guided = Guided(network, ms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch,
-                        extensions=[e for e in exts if hasattr(e, "kwargs")],
-                        wrappers=[e for e in exts if callable(getattr(e, "model_call", None))], device=device, guidance=guidance,
-                        combiners=[e for e in exts if callable(getattr(e, "entry_weights", None))],
-                        guiders=[e for e in exts if callable(getattr(e, "guide", None))])
+        guided = Guided(network, run.ms, *sides, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch, exts=exts, ledger=ledger, device=device,
+                        guidance=guidance)
         if len(models) > 1:
             guided.on_sigma = Experts(bounds, cfgs, place)
-        denoise = guided if latent.noise_mask is None else Inpaint(guided, ms, latent.noise_mask, original, noise)
-        out = SAMPLERS[req.sampler](denoise, x, sigmas, noise=NoiseSource(req.seed, x, sigmas),
-                                    callback=lambda i, _x, x0: step(i, x0), space=ms.space)
-        if isinstance(denoise, Inpaint):
-            out = denoise.blend(out, sigmas[-1])
+        denoise = run.denoiser(guided)
+        out = SAMPLERS[req.sampler](denoise, x, run.schedule, noise=run.step_noise(x),
+                                    callback=lambda i, _x, x0: step(i, run.shown(x0)), space=run.ms.space)
+        if denoise is not guided:
+            out = denoise.blend(out, run.schedule[len(run.schedule) - 1])
     finally:
         for ext in reversed(installed):
             if hasattr(ext, "restore"):
                 ext.restore()
         held.close()
-    return g.LatentValue(samples=out.float().cpu(), arch=latent.arch, noise_mask=latent.noise_mask, batch_index=latent.batch_index,
-                         fps=getattr(latent, "fps", None), sample_rate=getattr(latent, "sample_rate", None))
+    _report(ctx, family, guidance, req, sides[1], one_pass, ledger)
+    return run.result(out)
+
+
+def _report(ctx: g.Context, family: Any, guidance: GuidanceSpec, req: Request, negative: Any, one_pass: bool, ledger: settings.Ledger) -> None:
+    """Names what was set for this run and had no effect: the Sampler's own inputs here, hooks and extensions by the ledger."""
+    why, off = None, 0 if guidance.one_pass(0.0) else 1  # off: the CFG that runs one pass
+    if guidance.mode == "none":
+        why = f"{family.title} is distilled: it runs one pass, without CFG or a negative prompt"
+        if req.cfg != 1.0 or negative:
+            unused = [f"CFG {req.cfg:g}"] * (req.cfg != 1.0) + ["The negative prompt" if req.cfg == 1.0 else "the negative prompt"] * bool(negative)
+            settings.did_nothing(ctx, " and ".join(unused), why, "Set CFG to 1 and leave the negative prompt out.")
+    elif not negative:
+        why = f"it changes how CFG mixes two prompts, and no negative prompt is wired. Wire one and set CFG above {off}"
+        if not guidance.one_pass(req.cfg):
+            settings.did_nothing(ctx, f"CFG {req.cfg:g}", "it needs a negative prompt, and none is wired", f"Wire one, or set CFG to {off}.")
+    elif one_pass:
+        why = f"it changes how CFG mixes two prompts, and this CFG runs one. Set CFG above {off}"
+        ctx.log.info("CFG %g runs one pass: the negative prompt is not used", req.cfg)
+    if req.cfg_rescale and not ledger.rescaled:
+        settings.did_nothing(ctx, "CFG rescale", why or "no step mixed two prompts")
+    ledger.report(why)

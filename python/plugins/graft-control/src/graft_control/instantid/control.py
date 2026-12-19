@@ -177,7 +177,7 @@ def register() -> bool:
         from graft_core.toolkit import sampling as extensions
     except ImportError:
         return False
-    extensions.register_extension(KEY, identitynet_factory)
+    extensions.register_extension(KEY, identitynet_factory, title="Apply InstantID")
     REGISTERED = True
     return True
 

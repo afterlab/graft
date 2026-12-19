@@ -195,6 +195,9 @@
             "seed": {
               "from": "$in:seed"
             },
+            "cfg": {
+              "value": 1
+            },
             "denoise": {
               "value": 0.45
             }

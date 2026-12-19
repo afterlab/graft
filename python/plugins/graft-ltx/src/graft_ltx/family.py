@@ -1,4 +1,4 @@
-"""The LTX-2.5 family spec (graft_core.family): the audio-video DiT on the shared joint sampler (`sample_parts`), the
+"""The LTX-2.5 family spec (graft_core.family): the audio-video DiT on the shared Sampler (a joint latent), the
 LTV VAEs, the Gemma 4 text encoder (T3) and the shared LoRA engine.
 
 Latent: video 128 channels at /32 and 8n+1 frames, audio 128 values per latent frame at 25 per second; both parts share

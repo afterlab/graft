@@ -153,7 +153,7 @@ def register_ip_adapter() -> bool:
         from graft_core.toolkit import sampling as extensions
     except ImportError:
         return False
-    extensions.register_extension(KEY, ip_adapter_factory)
+    extensions.register_extension(KEY, ip_adapter_factory, title="An IP-Adapter or PuLID")
     REGISTERED = True
     return True
 

@@ -6,6 +6,7 @@ import graft as g
 from graft import In, Out
 
 from graft_core.family import descriptor as d
+from graft_core.sampling import settings
 from graft_core.sampling.ext.compile.regional import MODES
 
 
@@ -35,4 +36,6 @@ from graft_core.sampling.ext.compile.regional import MODES
 def compile_model(ctx: g.Context, *, model: g.ModelHandle, mode: str, dynamic: bool = True) -> dict:
     if mode not in MODES:
         raise g.UserError(f"mode must be one of {list(MODES)}, got {mode!r}")
-    return {"model": d.derive(model, compile={"mode": mode, "dynamic": bool(dynamic)})}
+    spec = {"mode": mode, "dynamic": bool(dynamic)}
+    descriptor = {**model.descriptor, "compile": spec}
+    return {"model": d.handle(descriptor if mode == "off" else settings.note(descriptor, "compile", "Compile model", spec))}

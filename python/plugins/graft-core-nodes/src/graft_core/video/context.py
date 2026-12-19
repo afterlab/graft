@@ -143,10 +143,17 @@ def _time(t: torch.Tensor, idx: torch.Tensor, total: int) -> torch.Tensor:
 class ContextWindowHook:
     """The sampler hook (module docstring); `length` / `overlap` in latent frames."""
 
-    def __init__(self, length: int, overlap: int, schedule: str, fuse: str, anchor: bool, log: Any = None):
+    def __init__(self, length: int, overlap: int, schedule: str, fuse: str, anchor: bool, log: Any = None, *, clip: bool = True):
+        self.clip = clip
         self.length, self.overlap, self.schedule, self.fuse, self.anchor = int(length), int(overlap), schedule, fuse, bool(anchor)
         self.log = log
         self._plans: dict[int, list[Window]] = {}
+        self.cut = False  # whether a clip was longer than one window
+
+    def idle(self) -> str | None:
+        if not self.clip:
+            return "they cut a long clip into pieces, and this model makes no clip (Tiled upscale works on large pictures piece by piece)"
+        return None if self.cut else "the clip is no longer than one window. They act on longer clips."
 
     def windows(self, total: int) -> list[Window]:
         if total not in self._plans:
@@ -166,6 +173,7 @@ class ContextWindowHook:
         windows = self.windows(total)
         if len(windows) == 1:
             return call(x_in, t, sigma, rows, extra)
+        self.cut = True
         acc: torch.Tensor | None = None
         weight = torch.zeros(total)
         out_dtype = None
@@ -202,10 +210,13 @@ def latent_lengths(arch: str, window_frames: int, overlap_frames: int) -> tuple[
 
 
 def _factory(info: extensions.SampleInfo, params: dict) -> ContextWindowHook:
+    family = find_family(info.arch)
+    if family is not None and family.layout(info.arch).kind == "av":
+        raise g.Unsupported(f"Context windows take a clip without sound, and {family.title} makes picture and sound in one latent: take the node out")
     length, overlap = latent_lengths(info.arch, int(params.get("window_frames", 81)), int(params.get("overlap_frames", 16)))
     log = getattr(info.ctx, "log", None)
     return ContextWindowHook(length, overlap, str(params.get("schedule", "uniform")), str(params.get("fuse", "pyramid")),
-                             bool(params.get("causal_anchor", False)), log)
+                             bool(params.get("causal_anchor", False)), log, clip=len(info.latent_shape) == 5)
 
 
-extensions.register_hook(HOOK, _factory)
+extensions.register_hook(HOOK, _factory, title="Context windows")

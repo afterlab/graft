@@ -1,6 +1,6 @@
 """The LTX-2.5 network call (`FamilySpec.adapter`): one forward of the audio-video transformer on a batch of conditioning entries.
 
-The sampler (`graft_core.sampling.state.sample_parts`) hands a joint latent as PartStates: video `[N, 128, F, h, w]` (one token per
+The sampler (`graft_core.sampling.joint`) hands a joint latent as PartStates: video `[N, 128, F, h, w]` (one token per
 latent cell, frame-major) and audio `[N, 128, L]` (one token per latent frame; the 128 values are channel * 16 + mel bin, as
 diffusers packs `[B, 8, L, 16]`). Model time t (flow: sigma) is scaled by 1000 for the timestep embedders; `sigma` (prompt
 AdaLN) and the cross-modal timesteps follow diffusers' `use_cross_timestep=True` (LTX-2.3 and later). RoPE positions are

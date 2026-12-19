@@ -33,23 +33,13 @@ def _with(entries: list[Any], *, drop: tuple[str, ...] = (), **extras: Any) -> l
 
 
 class HuMoGuidance:
+    own_formula = True  # settings that replace the CFG formula give way to it
+
     def __init__(self, info: Any, params: dict[str, Any]):
         self.p = params
         self.big = bool(getattr(info.network, "config", None) is not None and info.network.config.concat_channels)
 
-    def entries(self) -> list[Any]:
-        return []
-
-    def install(self) -> None:
-        pass
-
-    def restore(self) -> None:
-        pass
-
-    def kwargs(self, x_in: Any, t: Any, sigma: Any, rows: list[Any]) -> dict[str, Any]:
-        return {}
-
-    def guide(self, step: Any) -> Any:
+    def mix(self, step: Any) -> Any:
         p = self.p
         pos = [e for e in step.positive if KEY in (e.extras or {})] or list(step.positive)
         neg_side = step.negative
@@ -87,4 +77,4 @@ def _factory(info: Any, rows: list[Any]) -> HuMoGuidance | None:
     return None if params is None else HuMoGuidance(info, params)
 
 
-extensions.register_extension(KEY, _factory)
+extensions.register_extension(KEY, _factory, title="HuMo's text, picture and audio guidance")

@@ -10,8 +10,8 @@ from graft_core.sampling import extensions
 from graft_core.sampling.ext.schedule import lora as lora_schedule
 from graft_core.sampling.ext.schedule import variation
 
-extensions.register_hook(variation.HOOK, variation.factory)
-extensions.register_hook(lora_schedule.HOOK, lora_schedule.factory)
+extensions.register_hook(variation.HOOK, variation.factory, title="Variation seed")
+extensions.register_hook(lora_schedule.HOOK, lora_schedule.factory, title="LoRA strength schedule")
 
 
 @g.node(

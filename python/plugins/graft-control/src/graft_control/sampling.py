@@ -113,7 +113,7 @@ def register_control() -> bool:
         from graft_core.toolkit import sampling as extensions
     except ImportError:
         return False
-    extensions.register_extension(KEY, control_factory)
+    extensions.register_extension(KEY, control_factory, title="Apply ControlNet")
     REGISTERED = True
     return True
 

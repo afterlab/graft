@@ -6,6 +6,7 @@ import graft as g
 from graft import In, Out
 
 from graft_core.mask.crop import KIND as CROP
+from graft_core.sampling import settings
 from graft_core.sampling.extensions import region_of
 from graft_core.family.registry import find_family
 from graft_core.sampling.model_sampling import BASE_SHIFT, MAX_SHIFT
@@ -162,4 +163,5 @@ def set_flow_shift(ctx: g.Context, *, model, mode, base_shift, max_shift, shift)
         shift_block = {"mode": "shift", "shift": float(shift)}
     descriptor = dict(model.descriptor)
     descriptor["sampling"] = {**(descriptor.get("sampling") or {}), "kind": "flow", "shift": shift_block}
+    descriptor = settings.note(descriptor, "flow_shift", "Set flow shift", shift_block)
     return {"model": g.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)}

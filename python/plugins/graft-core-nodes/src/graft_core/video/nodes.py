@@ -218,11 +218,6 @@ def frame_guide(ctx: g.Context, *, image: g.ImageValue, frame_index: int, streng
 )
 def context_windows(ctx: g.Context, *, model, window_frames: int, overlap_frames: int, schedule: str, fuse: str,
                     causal_anchor: bool) -> dict:
-    family = find_family(model.arch)
-    kind = family.layout(model.arch).kind if family is not None else "video"
-    if kind in ("image", "audio"):
-        raise g.UserError(f"Context windows cut a long clip into pieces, and {family.title} makes {'still pictures' if kind == 'image' else 'sound'}: "
-                          "take the node out (Tiled upscale works on large pictures piece by piece)")
     if schedule not in context.SCHEDULES or fuse not in context.FUSES:
         raise g.UserError(f"schedule must be one of {list(context.SCHEDULES)} and fuse one of {list(context.FUSES)}")
     descriptor = extensions.with_hook(model.descriptor, context.HOOK, window_frames=int(window_frames),

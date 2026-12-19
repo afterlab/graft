@@ -18,7 +18,7 @@ from graft import In, Out
 
 from graft_core.toolkit.descriptors import component, file_identity, handle
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
-from graft_core.toolkit.sampling import with_hook
+from graft_core.toolkit.sampling import unread_settings, with_hook
 from graft_core.toolkit.text import encode_with, load_text_encoder, schedulable
 from graft_core.toolkit.video import find_ffmpeg, FRAME_GUIDES, FrameGuides, map_guides, register_guide_mapper, with_samples
 
@@ -620,6 +620,15 @@ def _av(video: torch.Tensor, audio: torch.Tensor, latent: g.LatentValue, fps: fl
     return with_samples(latent, video, noise_mask=None, parts={"video": video, "audio": audio}, part_masks=None, fps=float(fps))
 
 
+def _read(ctx: g.Context, model: g.ModelHandle, positive: g.ConditioningValue, latent: g.LatentValue) -> None:
+    """Names what a DFR node does not read of its inputs: it samples by itself, with one prompt and the model's attention choice."""
+    unread_settings(ctx, model, positive, reads=["attention"])
+    if len(positive.entries) > 1:
+        ctx.log.warning("This node reads one prompt: of the %d that Combine conditioning joined it takes the first", len(positive.entries))
+    if latent.noise_mask is not None or latent.part_masks:
+        ctx.log.warning("This node does not read the latent's noise mask: the whole clip is sampled. Use the Sampler to repaint a part")
+
+
 def _check_keyframes(state: _dfr.DfrKeyframes, h: int, w: int, what: str) -> None:
     if tuple(state.latents.shape[3:]) != (h, w):
         raise g.UserError(f"the DFR keyframes are {state.latents.shape[4] * 32}x{state.latents.shape[3] * 32} and {what} is {w * 32}x{h * 32}: "
@@ -668,6 +677,7 @@ def _check_keyframes(state: _dfr.DfrKeyframes, h: int, w: int, what: str) -> Non
 def ltx_dfr_sample(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, latent: g.LatentValue, seed: int, sigmas: str,
                    mode: str, freeze_audio: bool, frame_tiles: int, keyframes: _dfr.DfrKeyframes | None = None,
                    reference: g.LatentValue | None = None, keyframe_strength: float = _dfr.EPILOGUE_STRENGTH) -> dict:
+    _read(ctx, model, positive, latent)
     if mode not in DFR_MODES:
         raise g.UserError(f"mode must be one of {DFR_MODES}, got {mode!r}")
     video, audio = _joint(latent, "LTX DFR pass")
@@ -764,6 +774,7 @@ def ltx_dfr_temporal(ctx: g.Context, *, model: g.ModelHandle, positive: g.Condit
                      residency: str = "auto") -> dict:
     from graft_core.toolkit.images import compute_device
 
+    _read(ctx, model, positive, latent)
     video, audio = _joint(latent, "LTX DFR temporal refine")
     _, _, f, h, w = video.shape
     _check_keyframes(keyframes, h, w, "this latent")

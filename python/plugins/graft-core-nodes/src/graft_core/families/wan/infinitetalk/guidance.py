@@ -23,6 +23,8 @@ CFG_KEY = "wan_talk_cfg"
 
 
 class TalkGuidance:
+    own_formula = True  # settings that replace the CFG formula give way to it
+
     def __init__(self, info: Any) -> None:
         self.device = info.device
         self.made: dict[tuple, Any] = {}
@@ -33,7 +35,7 @@ class TalkGuidance:
             entry = self.made[key] = g.CondEntry(cross_attn=cross_attn.to(self.device), extras=extras)
         return entry
 
-    def guide(self, step: Any) -> Any:
+    def mix(self, step: Any) -> Any:
         pos = next((e for e in step.positive if CFG_KEY in (e.extras or {})), None)
         if pos is None:
             return None
@@ -54,4 +56,4 @@ class TalkGuidance:
         return step.uncond + (step.cond - d) * s + (d - step.uncond) * a
 
 
-extensions.register_extension(CFG_KEY, lambda info, rows: TalkGuidance(info))
+extensions.register_extension(CFG_KEY, lambda info, rows: TalkGuidance(info), title="InfiniteTalk's text and audio guidance")

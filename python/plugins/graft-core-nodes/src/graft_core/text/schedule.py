@@ -29,6 +29,7 @@ import torch
 from graft_core.conditioning.prompt import is_scheduled, parse_schedule, prompt_at, prompt_choices
 from graft_core.sampling import extensions
 from graft_core.sampling.ext.schedule import step_of
+from graft_core.sampling.state import main_of
 
 KEY = "prompt_schedule"
 
@@ -123,7 +124,7 @@ class PromptSchedule:
     def step_of(self, sigma: torch.Tensor) -> tuple[int, int]:
         if self.sigmas is None:
             self.sigmas = [float(s) for s in self.info.sigmas.detach().cpu()]
-        return step_of(self.sigmas, float(sigma))
+        return step_of(self.sigmas, float(main_of(sigma)))
 
     def index(self, spec: dict, step: int, steps: int) -> int:
         want = {n: prompt_at(self._tree(t), step, steps) for n, t in spec["texts"].items()}
@@ -198,4 +199,4 @@ class PromptSchedule:
         return torch.cat(out)  # type: ignore[arg-type]
 
 
-extensions.register_extension(KEY, lambda info, rows: PromptSchedule(info, rows))
+extensions.register_extension(KEY, lambda info, rows: PromptSchedule(info, rows), title="Prompt schedule")
