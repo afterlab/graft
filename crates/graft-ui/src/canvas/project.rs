@@ -259,7 +259,7 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         };
         let model = (code == "model.missing").then(|| crate::display::missing_model(&message));
         let message = plain.or(model).unwrap_or_else(|| crate::display::message(&message, &ports, &|w| node_title(editor, &doc, scope, w)));
-        let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
+        let fix = fix.map(|tx| (SharedString::from(tx.label.as_deref().map_or_else(|| "Fix".into(), |l| crate::display::message(l, &ports, &|_| None))), Rc::new(tx)));
         by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())), install: code == "node.unknown" });
     }
     for list in by_node.values_mut() {
@@ -407,6 +407,11 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
                 let absent = view.issues.iter().find(|i| i.kind == IssueKind::Unavailable && i.port.as_ref() == Some(&row.port.name));
                 row.unavailable = absent.is_some();
                 row.needs = absent.and_then(|i| needs(&i.message));
+                // A file of another family: the card names the node that loads it and puts it there.
+                let model = matches!(row.widget, Some(WidgetKind::Model { .. }));
+                if model && view.issues.iter().any(|i| i.kind == IssueKind::Validation && i.fix.is_some() && i.port.as_ref() == Some(&row.port.name)) {
+                    row.badge = Some("wrong loader".into());
+                }
             }
             view.dimmed |= view.unavailable();
             view.fold_open = folds.contains(id.as_str());
