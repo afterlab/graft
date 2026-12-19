@@ -4,7 +4,7 @@
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c42",
   "meta": {
     "title": "Qwen-Image 2.1 tiled upscale",
-    "description": "Upscale a picture two times and re-render it tile by tile with Qwen-Image 2.1 at denoise 0.35 (1024 px tiles, Turbo schedule); the Qwen-Image 2.1 VAE encodes and decodes each tile.",
+    "description": "Upscale a picture two times and re-render it tile by tile with Qwen-Image 2.1 at denoise 0.15 (1024 px tiles, Turbo schedule); the Qwen-Image 2.1 VAE encodes and decodes each tile.",
     "tags": [
       "qwen-image-2.1",
       "upscale",
@@ -144,7 +144,7 @@
           "value": "simple"
         },
         "denoise": {
-          "value": 0.35
+          "value": 0.15
         }
       }
     },

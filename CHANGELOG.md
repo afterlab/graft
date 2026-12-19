@@ -41,6 +41,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Templates and examples that showed nothing of what they are for now do: the face detailers draw a person, "fix the faces" starts from a
   photo with a face, the stem examples have a voice, the sound example has sound, and the first and last frame differ. The SDXL
   ControlNet examples use a union file, which works with any SDXL checkpoint, and the v-prediction examples use Euler.
+- The tiled upscale templates of Krea 2 and Qwen-Image 2.1 use denoise 0.15 instead of 0.35, which redrew each tile in colours of its
+  own.
 - **Hunyuan3D paint** keeps the photo's colours (a red robot came out orange), and places none of its six views see take the colour of
   the part they belong to instead of grey patches. The same seed paints another texture than before. The template and the example
   use CFG 2 now; saved workflows keep their own value ([#161](https://github.com/afterlab/graft/issues/161)).
