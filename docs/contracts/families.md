@@ -6,7 +6,7 @@ Short forms: **CN** = `python/plugins/graft-core-nodes/src/graft_core/`.
 
 ## 1. Family registry (`CN/family/registry.py`)
 
-`register(FamilySpec)` at import; `find_family(arch)` / `family_for(arch)` walk the dotted ancestors (`flux1.dev` ->
+`register_family(FamilySpec)` at import; `find_family(arch)` / `family_for(arch)` walk the dotted ancestors (`flux1.dev` ->
 `flux1`); `families()` lists them (built-in first). The first lookup imports the built-in families:
 `graft_core.sdxl.family`, `graft_core.flux.family` and every `CN/families/<family>/family.py` (found by folder, so a new
 built-in family is one new folder). A pack registers from its own modules (its nodes import them).
@@ -54,8 +54,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 ## 4. Quantised weights and text runtime (interfaces)
 
 - `CN/components/quant`: `FORMATS`, `QuantSpec`, `QuantWeight` (plain buffers, never a tensor subclass),
-  `QuantLinear` / `QuantEmbedding` / `QuantExperts`, `detect_scheme(header, meta)`, `read_quant_state`, `load_quantized`,
-  `register_format`. `read_quant_state` returns each quantised layer as one `QuantWeight` under `P.weight` (int8 and
+  `QuantLinear` / `QuantEmbedding` / `QuantExperts`, `detect_scheme(header, meta)`, `read_quant_state`,
+  `register_format`; `CN/loading/quant.py` `load_quantized(module, state, …, ignore_unexpected=())` fills a module built without memory with them. `read_quant_state` returns each quantised layer as one `QuantWeight` under `P.weight` (int8 and
   ConvRot int8, scaled fp8 new-style and legacy, w3a8–w6a8, nvfp4 with AWQ, mxfp8, ConvRot W4A4; GGUF stays GGUF);
   `load_quantized` turns linears into `QuantLinear` and embeddings into `QuantEmbedding`. An unknown format or a
   stray quant tensor raises `UnsupportedFormat` naming the tensors; svdq_int4 (nunchaku) is detected but needs its
@@ -69,8 +69,9 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   Qwen2.5-VL / Qwen3.5 encoder from one file with transformers' text-model class (sizes from the header, the rest
   from `configs/<family>/config.json`), filled through `components.quant`; `spec.max_tap` (0-based layer) builds only
   `max_tap + 1` layers; `lm_head`, the vision tower and Qwen3.5's MTP head are never loaded. `encode(module, recipe,
-  prompts, images=None) -> TextOutput`; `encode_with(ctx, clip, recipe, prompts)` for a LoadTextEncoder handle
-  inside a node (device policy, model manager, patches); `inspect(path) -> EncoderInfo` (family, layout, layers, hidden,
+  prompts, images=None) -> TextOutput`; `encode_with(ctx, clip, recipe, prompts, images=None, videos=None)` for the handle of
+  any text encoder inside a node, whichever runtime it loads with (device policy, model manager, patches); `CN/text/loader.py`
+  `load_text_encoder(ctx, file, arch=…)` makes that handle; `inspect(path) -> EncoderInfo` (family, layout, layers, hidden,
   vocab, heads, storage, quant, final norm present, vision, subtype).
 - **Layouts** read: `model.layers.*` (HF), `model.language_model.*` + `model.visual.*`, `model.layers.*` + `visual.*` /
   `model.visual.*`, no prefix, any prefix before `embed_tokens`. A file without the final norm (MiniMax H3's 50-layer
@@ -198,7 +199,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   T5 and the family's `TextSlot` names; the clip index's keys are the file namespaces it takes. DiT families build
   their index with `vocab.vocab_index(component, weight_shapes(meta_network), vocab.VOCABS[<name>], live="auto")`
   (names of the other world, fused / split / reordered rows, DiffSynth's per-head rows as a `styles` entry);
-  `side_inputs.register(arch_root, reader)` lets a family read what a LoRA file's metadata asks for (LTX IC-LoRA
+  `side_inputs.register_lora_inputs(arch_root, reader)` lets a family read what a LoRA file's metadata asks for (LTX IC-LoRA
   reference inputs) from the patched model's `lora_inputs`.
 - **References (SM3).** `references.add(cond, latent, desc=, src_bbox=, tgt_bbox=)` (node `ReferenceLatent`) appends to
   `extras["references"]` (JSON) with the latent in `extras["reference.<n>"]`; families read `references.of(entry)` /
