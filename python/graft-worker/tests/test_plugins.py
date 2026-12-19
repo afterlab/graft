@@ -286,7 +286,7 @@ def cpu(ctx, **_):
                 report = manifest_check.check(root)
                 self.assertEqual(len(report.problems), 1, report.problems)
                 said = report.problems[0]
-                self.assertTrue(said.startswith(f"{root / 'src' / package / 'nodes.py'}:{line}: {kind}"), said)
+                self.assertTrue(said.startswith(f"{root.resolve() / 'src' / package / 'nodes.py'}:{line}: {kind}"), said)
                 self.assertIn(reason, said)
                 self.assertNotIn("\n", said)
                 err = io.StringIO()
