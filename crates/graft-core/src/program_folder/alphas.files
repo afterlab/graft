@@ -1,0 +1,1746 @@
+graft files 1745
+074e6e32c86a4c0e LICENSE
+c683bfbcc7e087f5 assets/fonts/LICENSE-GeistMono.txt
+262481e844521b32 assets/fonts/LICENSE-Inter.txt
+2787047fe389df3a d1d23cf7fe1a084d 73ebf540026787a2 de8b57381b8a56be 42d3236d7cad9728 506835d321f0b3b6 examples/README.md
+589eb56cdd8889e1 1b8937f01d0c56ec efde9b3659e2f442 examples/anima-lllite.graft
+2e2896c12b541744 07175e730b4572fe examples/anima-turbo.graft
+3c19a0dc3df06c36 e1d29e30a7f39dd0 examples/anima.graft
+de839d01b7ef3fc8 9a45e9eb94f5a5c4 6618f34d2f3c0f88 examples/birefnet-remove-background.graft
+effe305545a93c42 2e0dc4462d15b4be examples/flux-dev-attention-backends.graft
+c97e104854f425b9 a8a42fa5cfdab414 examples/flux-dev-compile-blocks.graft
+1ac2862a1ea3babc f11a419496de4f1f examples/flux-dev-gguf-q4ks.graft
+a149af37cc304488 930641c9c9fccdde examples/flux-dev-gguf-sdxl-detail.graft
+c77a16961f206fdb c1d3fa002cf521bc examples/flux-dev-step-cache.graft
+0c7cb0c31b384525 0ce26321ff14dc49 examples/flux-free-vram-sdxl.graft
+7d8e8204e1faeffd f77cf78b6b00267f examples/flux-inpaint.graft
+6b60cf86a64b618d 60d5f37e93683c88 5751b391f50c9c99 examples/flux-kontext-edit.graft
+8bc6cd5b4ab1bc2d 049eb034f4658254 examples/flux-krea-dev.graft
+00310e404dbd9148 d2a7e06e7f7d3de7 3851aade70260149 examples/flux-pulid.graft
+81595bc2f3bb9169 ec0d348c078b339e examples/flux-redux-variation.graft
+bc0b25aa34e0831d 04cb328813ff618c examples/flux-schnell-fp8-offload.graft
+670494b8ff7c5b62 fc2c705569f8e4ff 13b8561e1f19930a e427e27b6c714934 examples/flux-speed-lora.graft
+3e3457553428921e 0d19897b4a845baf examples/flux2-dev-fun-controlnet.graft
+fd2b61f67dadba6e b8744afd65d8bfcb a3ee768cf6b91c21 examples/flux2-dev.graft
+85aef93bacf0c4fb 2cad58811731c5d4 b921fd0e597e1e79 examples/flux2-klein-4b.graft
+8caaebdab181ab8d 0b9e56e1eb50184c fc44383ec5ed86c7 examples/flux2-klein-9b-gguf.graft
+b87a8b250293ecb8 b5beff3370af1a44 978cef87e5d16447 examples/flux2-klein-edit.graft
+a0cd43adde47aa01 144be43748ae9d57 examples/flux2-vae-roundtrip.graft
+9d443bf26e46e15e b4965681f1324db7 c5d9d1006815e2b5 examples/flux3-klein-base.graft
+44ae33c038890291 6103b99ede1d7574 6094149ae8f9504f examples/flux3-klein-edit.graft
+43660564388b11c5 3466cad67d0ce859 46d861af0ab3108d examples/flux3-klein.graft
+6de004421a9e7ce2 a0768870519a8b44 64f0c257149730e5 examples/flux3-upsampler.graft
+69d994ac4a16d18a bf900c15db77fd52 fa8f311efbe1b19f examples/folder-batch.graft
+7df22b82bcd2ff2d e6e0b7c4ede5621a examples/h3-continue.graft
+a0788e497612dde7 ea90d588cf667a0f examples/h3-fl2va.graft
+2ff419724e843645 cc80bf6752724b0e examples/h3-fun-controlnet.graft
+3654b77049090de2 dcd8a0d4263f7994 examples/h3-image-edit.graft
+be102ddc199a18aa 9e6d5f7356f7ead5 examples/h3-image-vae-roundtrip.graft
+37aac860c766b582 9a97d56fb2fb67a4 examples/h3-image.graft
+f28641b4e161ff9a 31caa971f245d4f9 examples/h3-ref2va-turbo.graft
+28739f4f7ffc7189 7f551f58dca8b50c examples/h3-ref2va.graft
+ea5b589786318247 b3dac0fc939ed19f examples/h3-t2va.graft
+6d4b438aacd8efdc 497622a9da0711a8 6ce8bebd954c1202 examples/image-captions.graft
+3354ee4a37ba0793 e5a6ec0944323cef c438f849ff13a545 examples/image-scale-letterbox.graft
+9080323b5a544c5b ffeb43117d11503e 5e879fc2272b2214 examples/image-scale-megapixels.graft
+9909298373877e00 examples/input/boot.jpg
+9a9f2d8631a008fd examples/input/character-close.jpg
+e8f66daf5a855468 examples/input/character.jpg
+1e223377d5e433ee examples/input/depth.mp4
+15f89528bb965efe examples/input/dog-bark.mp4
+049b23a09db76c68 examples/input/driving-close.mp4
+bfb420eeca05151a examples/input/driving.mp4
+34e594166b6ffbab examples/input/drums.flac
+48123dd1eaa3f90d examples/input/fox-walk.mp4
+7d3698fecd4b563f examples/input/fox.jpg
+d575d8ce60ba9376 examples/input/mask.png
+f9d8d4bd3be71c57 examples/input/pan.mp4
+cf7d54140600b57b examples/input/source.png
+3392099f657b6ea2 examples/input/speaker-degraded.jpg
+d54cc650daa68158 examples/input/speaker-low-res.jpg
+74caafc402376e0e examples/input/speaker.jpg
+20b1977e459e98b2 examples/input/speech.wav
+e43d1579385ea3d6 4781a535f1ea1209 examples/krea-2-edit.graft
+d9b4e65e8a06df45 7852c8ec3088739a c27702ea0b5cbe00 examples/krea-2-raw-apg.graft
+83dacc3ad46310fb 734f9bb36c95d20b b22d6e93f77004bd examples/krea-2-raw-turbo-lora.graft
+0da7cfe5d15f57cb 5fb4f33122009b63 7fd1fbe0188f1e6b examples/krea-2-turbo.graft
+7d356bdb16d54e89 9966b49453916ed3 examples/ltx-2.5-audio-to-video.graft
+43c8e2bc1cbf03cc e15b0a8cd80c215c examples/ltx-2.5-dfr.graft
+aeac2b4017a456af fe46cb645d3fa284 examples/ltx-2.5-i2v-two-stage.graft
+f8c7acbcfb3b5a41 dc8db21635377f38 examples/ltx-2.5-ic-lora-control.graft
+d49255619e41aaf0 be27827770442610 examples/ltx-2.5-t2v-distilled.graft
+1bd65f437ead3155 fe2618766d2a7ec2 examples/ltx-2.5-video-to-audio.graft
+6682cf355717687e examples/model-merge.graft
+6b43736e2f8feaea aac21f51be939a7d 1c4dd22de0bede04 examples/moss-edit.graft
+8a452a7e9d32e05a 6fbd982feff7198d a39077f6f87c8a74 examples/moss.graft
+091063490daf9dbe 7a16e545a319f34f examples/parallax-from-depth.graft
+23db2f81221f65ee examples/plugins/README.md
+b2ff791dc5e9c233 examples/plugins/hello-image/README.md
+fcf1c94e9d040c68 examples/plugins/hello-image/docs/nodes/Vignette.md
+67715f23b56bf846 c2d9d06d70e3ded5 examples/plugins/hello-image/graft-plugin.json
+38e72cc6c68f6ea0 969332c5c817a8ca examples/plugins/hello-image/pyproject.toml
+a16a93510c289900 examples/plugins/hello-image/src/example_image/__init__.py
+6c5a61d293291fce examples/plugins/hello-image/src/example_image/nodes.py
+693ff9739f3859bf examples/plugins/hello-image/uv.lock
+7f62b8bd9b39ae97 ef0f1e24f9d51c11 examples/plugins/hello-image/vignette.graft
+2a37e17dfd9efdc7 examples/plugins/toy-diffusion/README.md
+af41f9f8ef45675d 0589deea8c912bb6 examples/plugins/toy-diffusion/graft-plugin.json
+6d62eee94dd9b3e1 examples/plugins/toy-diffusion/preview_matrices.json
+d701c17239560175 e7c3b7e83e664701 examples/plugins/toy-diffusion/pyproject.toml
+9da3cd307921142e examples/plugins/toy-diffusion/src/example_toy/__init__.py
+26ab9f01bf7dca81 examples/plugins/toy-diffusion/src/example_toy/files.py
+a851e0dbb13a49ee examples/plugins/toy-diffusion/src/example_toy/model.py
+7f6f87b6fca2bdcd examples/plugins/toy-diffusion/src/example_toy/nodes.py
+8f1e7e742ff66759 examples/plugins/toy-diffusion/tools/make_weights.py
+2388783bfcf0b5cc examples/plugins/toy-diffusion/toy-basic.graft
+078e72ca0d6e9868 examples/plugins/toy-diffusion/toy-cancel.graft
+ede7ada2d1bd8217 019acc4304941d3f examples/plugins/toy-diffusion/toy-lora.graft
+8daaa3f0059c39b9 3825ddc5659d268f examples/plugins/toy-diffusion/toy-quant.graft
+af4fe4fe64568f2f examples/plugins/toy-diffusion/uv.lock
+7bf0ef2cf17d43b8 4073d8a6853cf926 11cdc0ce19733675 examples/prompt-enhancer-qwen-image-21.graft
+0c59620ec038492d ec9c72da5aed6f92 c16018304f665c28 examples/qwen-image-21-edit.graft
+465458faf25a33ff 01b3cb22b468903d 4d2713c733cebf8c examples/qwen-image-21-fun-controlnet.graft
+f6b5e08b0b08fea0 db59b00bd99f7453 a9e2ea8cc051c436 ca275604e3913af4 examples/qwen-image-21-turbo-lora.graft
+b74a2f470df58c42 97b21a3c84507f55 87e18a27ad7bba80 e792b166be08d55d examples/qwen-image-21-turbo.graft
+eb9b02183042673d 0199512d6e095a88 e56624533334e577 examples/qwen-image-21-vae-alpha.graft
+fd071e441836a439 7d535547228fe6e4 c94c22e886a037d3 examples/qwen-image-edit-two-images.graft
+79894c76dda6b754 e5b7ded5064084cc f0f4f7289dd61b2d examples/qwen-image-edit.graft
+d57cad1ab63f75c8 8452d672205d5dd0 c5f599158ff1c856 examples/qwen-image-fun-controlnet.graft
+6b1b5ece013d25df 091d2e9adb8daf84 5f25972bfd05059c examples/qwen-image-layered.graft
+b2c61af68c4dc320 1ac839673cf549aa 932ed760cdc76d2b examples/qwen-image-lightning.graft
+8382d28469c6fb61 927f676084ce0c50 examples/qwen-image-vae-round-trip.graft
+a5258c3454d46f9f 42c2bf289402f6b6 examples/qwen-image.graft
+964c48ff5138790a b6f4cdc63981ab3d examples/reframe-follow-person.graft
+651cdd2bfcc6a1e9 76452dc7ce9f2296 2345cce70b13999c examples/regional-flux-schnell.graft
+d57a6d59c7fd1ecf a12e2c64b49400f0 7dcfe73dc69109ec examples/regional-sdxl.graft
+c0dee4c3a58f6693 0e3299445bfaaffa a38a7391f57ca7e7 examples/regional-zimage-area.graft
+15021b1092baf8ef 27eb788b8d25d259 examples/retry-single-face.graft
+8c5e8d8ba9573070 24fd6b7e2e75a1f2 af889f0b915a4cdc examples/sam3-segment.graft
+6aa05e6f06d1a1e0 a6b057a10dbc4036 52af4ed1510c684d examples/sam3-track-video.graft
+ef8f626f71cac2c3 2731a633317d3030 06c3ac10f310dbdd examples/sd15-basic.graft
+0f67d430abc8ca20 242369d7b18005ba examples/sdxl-basic.graft
+dfc1383e6f0b64c3 385e376312933ade f060a9234da47d0f examples/sdxl-detail-daemon.graft
+1acbeb92b7d54b33 83b3db810525cc18 examples/sdxl-detail-pass.graft
+a231960933ed65e9 1aa6efe74b571b05 examples/sdxl-hires-fix.graft
+bbae051cdfda0949 dd6bd338b2738e12 a97f5caa7a9a99e6 examples/sdxl-instantid.graft
+44d87faf6a752abd 0fc2efdb91f47b69 examples/sdxl-lora-stack.graft
+7b33fda8a68fc223 27092824b88ceb36 examples/sdxl-lora.graft
+02b414c8b86070a4 a1b659fc90d895f5 examples/sdxl-named-wires.graft
+e058c96a5c09d1e1 examples/sdxl-pick.graft
+85c589638d11acca 3cba8f87eb97bd02 b96a6b92c0693bff examples/sdxl-prompt-schedule.graft
+50ae7b31e533e7e2 7c021ded6e0beb32 99ddfa623d8db832 examples/sdxl-pulid.graft
+06bc30195a506e87 0e1766f934469549 examples/sdxl-step-cache.graft
+e76a2be353639af0 8fb0565eeb611a6f examples/sdxl-vpred-basic.graft
+26fb59289dfae72b a8866afd74da0837 examples/sdxl-vpred-full.graft
+e42abf85f0f4e66d be5948c76e5ea086 examples/sdxl-vpred-ztsnr.graft
+c805cea91372098d 5addea859e8e6c70 examples/wan-humo-1.7b.graft
+a1d4bb0e9e50f388 26ef6004fc7cd105 examples/wan-humo-17b.graft
+c9d29a29174a8514 8642e2f3b2eb4b6a examples/wan21-flf2v-14b.graft
+39e23f1f295209f0 3ee4b4d01f06c2c2 examples/wan21-i2v-14b-streamed.graft
+d01773d3576a1e21 7cd8d762c102cef0 examples/wan21-infinitetalk-14b.graft
+5c86b799c6cd1578 b1d6e87f54fba634 examples/wan21-magref-references.graft
+4c33fdf154df1f3c 5475c8391cc0d533 examples/wan21-scail2-animate.graft
+46ff67fb13c13fcb 7437de8a78658a09 examples/wan21-scail2-long.graft
+c94a82890ff5ceb5 3968fca7b769b05c examples/wan21-t2v-1.3b.graft
+8455c9dd546dafda 8556d2af5f1b8877 examples/wan21-vace-1.3b.graft
+4acb894d480e5015 92cd95601aae88d4 examples/wan21-video-vae-tiling.graft
+5c31e075552597ba 66073397769e8624 examples/wan22-animate-14b.graft
+4155b509114dd7cd 22d36c2bc2a8600a examples/wan22-fun-control-5b.graft
+6691d5dfe2b5cea9 485d355a07a02207 examples/wan22-fun-vace-a14b.graft
+7313bb177683d77c 3ca947426710ab2e examples/wan22-i2v-a14b-4-step.graft
+b7eadc6e392af20a 482ca550e9f9c2fc examples/wan22-s2v-14b.graft
+ba2d56cc2e901cda a417e9abf091c5b6 examples/wan22-ti2v-5b-image-to-video.graft
+402a05ab60ccb0ad bf3203ccd72b46d2 examples/wan22-vae-round-trip.graft
+180747f646ab61a9 650af4c2d9962275 examples/zimage-turbo-dype-2048.graft
+19c7cfaa2526e607 9f09c4d3357b85c0 847df12da2c166ae examples/zimage-turbo-fun-controlnet.graft
+e10cf2d4c736e153 33c913c3abc5d9b2 examples/zimage-turbo-lora.graft
+408a7378061b8b3e aaefdba2681498cb ad7fb74dc5294c5a examples/zimage-turbo-nag.graft
+4d8a6f846e21701e 23c1629aa324398e examples/zimage-turbo.graft
+a38508d21ee476c2 python/graft-sdk/README.md
+604170fd872115c8 python/graft-sdk/examples/sdk_demo.py
+dcbf7bb6b41f02cf python/graft-sdk/pyproject.toml
+77da67e8be92f774 d47ef03a2fdba535 76bff0fe9af21857 python/graft-sdk/src/graft/__init__.py
+95eb1c62bfa444a7 python/graft-sdk/src/graft/__main__.py
+27580150e2ac7968 python/graft-sdk/src/graft/cli.py
+4b02313ed5383d50 13ce4ae1107be24b 9787e5ba120373b1 python/graft-sdk/src/graft/context.py
+b9ad2dd69e8a6753 7e78f197e9649fc1 77286d01c700df86 860fd235f0da0612 66ef97f6e2b93bae 968530b2d52c0de9 python/graft-sdk/src/graft/decl.py
+32a9d9f7d9e21e7d python/graft-sdk/src/graft/errors.py
+c6b784991b9b4223 python/graft-sdk/src/graft/loaders.py
+b2616933e4313231 fa3c1900cc0a3a23 bdaa89fa431ab955 python/graft-sdk/src/graft/manifest.py
+e06c15e1d63f264b python/graft-sdk/src/graft/manifest_check.py
+9236070f4b095541 a5db7aeac459125e 0d7ddbd4dff0de27 python/graft-sdk/src/graft/memory.py
+8bb7cf1ad07c0303 56158c7de9d544a9 python/graft-sdk/src/graft/model_decl.py
+4e1b208abe2d6d54 python/graft-sdk/src/graft/opaque_registry.py
+d89422e4310f5ae5 c3f2c8268f634885 147d4c4b2e55c215 3c63e39d7f8918ba python/graft-sdk/src/graft/values.py
+4ba9a08c53ef92b0 python/graft-sdk/uv.lock
+cb499bf45ae3fee4 python/graft-worker/README.md
+d1d78daba8cd14a9 python/graft-worker/examples/model_manager_demo.py
+dfb62f9a76785e0d python/graft-worker/examples/protocol_probe.py
+b515eaa0286c8623 python/graft-worker/examples/transfer_codec_demo.py
+4dd02a11476b8901 python/graft-worker/examples/transfer_probe.py
+c43ae19b85ba583a python/graft-worker/plugins/graft-diag/README.md
+1501fa57783396b7 edf49455d72d80f1 python/graft-worker/plugins/graft-diag/graft-plugin.json
+3b3aa9ba125fd554 72a2088887f3d223 python/graft-worker/plugins/graft-diag/pyproject.toml
+b43c2296cb959aae python/graft-worker/plugins/graft-diag/src/graft_diag/__init__.py
+3c221cbbc33b7e2b python/graft-worker/plugins/graft-diag/src/graft_diag/faults.py
+532608006afae855 python/graft-worker/plugins/graft-diag/src/graft_diag/nodes.py
+0b8e3e3349bb3cfc python/graft-worker/plugins/graft-diag/uv.lock
+6d2b4468fcb79da0 python/graft-worker/pyproject.toml
+48b2219d932613ac python/graft-worker/src/graft_worker/__init__.py
+6260f229d58ef731 python/graft-worker/src/graft_worker/__main__.py
+8420113703cfcec6 ef46431b80e60209 d2efe633ae981b75 c2b13e76e75d6ba7 146c8386083a484b python/graft-worker/src/graft_worker/_protocol.py
+1e409d042dc4ede8 bae1291d8cdc9216 e57dc58415068beb python/graft-worker/src/graft_worker/context.py
+074c451b813daa40 d12d9b91dab11aea python/graft-worker/src/graft_worker/errors.py
+5827d9488a3bdd55 98c7901f893f07dd 41332b7d719f6a01 ddec4d56af8335f7 python/graft-worker/src/graft_worker/executor.py
+a32b5d640e35c992 76272ea2b51f1978 python/graft-worker/src/graft_worker/fakehost.py
+9afba9b7039409d5 python/graft-worker/src/graft_worker/io.py
+a4e1abe9ace9667b python/graft-worker/src/graft_worker/logs.py
+b361bfc7233c3705 54fc9a38b28908bd python/graft-worker/src/graft_worker/loop.py
+f1bcedb52a29eeab python/graft-worker/src/graft_worker/models/__init__.py
+b36d5f06a6935d4c 40a035664298f94e e0ce96973661fa9c python/graft-worker/src/graft_worker/models/backend.py
+cbced22dda951be8 python/graft-worker/src/graft_worker/models/entry.py
+3f22ea556b91eb65 dc744f9a08900bdb 9e860c760a2b53d2 400c674ac35ad21c c82e90fd810dfa48 python/graft-worker/src/graft_worker/models/manager.py
+0aae03f0d24e78e7 python/graft-worker/src/graft_worker/models/modes.py
+c934db470e5e0456 97a42cd396196179 d68be6acf31a79e8 b3d1d5c8568d0ec1 7f2391cf482bc3bf python/graft-worker/src/graft_worker/models/offload.py
+0bfba651e7cd0ced python/graft-worker/src/graft_worker/noise.py
+894786785f9b000e python/graft-worker/src/graft_worker/plugins.py
+00b2a51cb21012f3 python/graft-worker/src/graft_worker/png.py
+b5e0c16c6ffec732 6d572e3f8e42ca42 12e468f77939ab97 python/graft-worker/src/graft_worker/preview.py
+c9ddd75a3c4b3fa0 python/graft-worker/src/graft_worker/ram.py
+20c26d262682b6b3 95824ca14f52f7fb python/graft-worker/src/graft_worker/run_node.py
+e8097d50a2cbace2 python/graft-worker/src/graft_worker/sizes.py
+5fc7dc6f35a4e8a2 c4066153d89cde26 python/graft-worker/src/graft_worker/system.py
+846b230ed4b087d3 python/graft-worker/src/graft_worker/taehv.py
+a1040c2a728362df python/graft-worker/src/graft_worker/taesd.py
+e7e89249bc00aaa7 python/graft-worker/src/graft_worker/transfer/__init__.py
+fadedf41aaf89c65 a90dfb48b2eb0fe3 python/graft-worker/src/graft_worker/transfer/bundles.py
+c2e81f526543e066 python/graft-worker/src/graft_worker/transfer/handler.py
+f579360879752fed python/graft-worker/src/graft_worker/transfer/layout.py
+4eac6cf80e09567f python/graft-worker/src/graft_worker/transfer/modes.py
+a42439ce754be521 python/graft-worker/src/graft_worker/transfer/segments.py
+eaafcd6e2126c817 9a1c4b88b715ee26 python/graft-worker/src/graft_worker/values.py
+ceec48ce5cd50c5a python/graft-worker/tests/test_encoder_kinds.py
+e239a7bbc7bcf73d python/graft-worker/tests/test_loading.py
+d8fa5b7f69d9fe3c 20f6a5fdae1ca002 c880fa6d8043943a python/graft-worker/tests/test_memory.py
+e9a28e80576f9e8e python/graft-worker/tests/test_mesh3d.py
+6484d5c2254da867 python/graft-worker/tests/test_model_decl.py
+235bc251ab214f0d python/graft-worker/tests/test_restore.py
+53b8c64907ff6fbd python/graft-worker/tests/test_saves.py
+b35d544dbae0bf47 python/graft-worker/uv.lock
+baafc844c7d46cb4 python/plugins/graft-3d/README.md
+463052dbdc0ef25d python/plugins/graft-3d/dev/graft_3d_dev/__init__.py
+e3b0c44298fc1c14 python/plugins/graft-3d/dev/graft_3d_dev/families/__init__.py
+6f2af96781f78d0a python/plugins/graft-3d/dev/graft_3d_dev/families/hunyuan3d.py
+dfeafe756eeb3dfa python/plugins/graft-3d/dev/graft_3d_dev/families/hunyuan3d_paint.py
+013c54f49aeb3cbc python/plugins/graft-3d/dev/graft_3d_dev/families/pixal3d.py
+fe5b8e7125531fed python/plugins/graft-3d/dev/graft_3d_dev/families/trellis2.py
+ca7a19d3b49ebe0a python/plugins/graft-3d/dev/graft_3d_dev/oracle_trellis2.py
+f896868b7beab73a python/plugins/graft-3d/docs/hunyuan3d.md
+4d872720d2b21116 python/plugins/graft-3d/docs/pixal3d.md
+e301881cfe091835 python/plugins/graft-3d/docs/trellis2.md
+496fe2be16fbdcac python/plugins/graft-3d/examples/hunyuan3d-paint.graft
+e4852bee6cb9ff76 python/plugins/graft-3d/examples/hunyuan3d-shape.graft
+4d4be58c62d17c54 python/plugins/graft-3d/examples/input/mv/README.md
+e306c7dcf4d5caa4 python/plugins/graft-3d/examples/input/mv/view00_azim000.png
+8d6108632554a833 python/plugins/graft-3d/examples/input/mv/view01_azim090.png
+9a8f299db1155f6e python/plugins/graft-3d/examples/input/mv/view02_azim180.png
+29f0971a906bb21b python/plugins/graft-3d/examples/input/mv/view03_azim270.png
+89e12f6223124c64 python/plugins/graft-3d/examples/input/object.png
+970d979fea18e670 python/plugins/graft-3d/examples/pixal3d-image-1024.graft
+b10898a4587a0e4f python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft
+4eaf83938c02c60b python/plugins/graft-3d/examples/trellis2-decode-512.graft
+5161f291a39eef5e python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft
+84ebd8a0067ed53f python/plugins/graft-3d/examples/trellis2-image-to-glb-512.graft
+95130f165bd46c3c python/plugins/graft-3d/examples/trellis2-structure-512.graft
+86d97d226cdffe66 python/plugins/graft-3d/graft-plugin.json
+aa7f74a17c9b78dd python/plugins/graft-3d/pyproject.toml
+787b6555467b7646 python/plugins/graft-3d/src/graft_3d/__init__.py
+688efcf6803816f1 python/plugins/graft-3d/src/graft_3d/bake/__init__.py
+9291fc81d94a68d2 python/plugins/graft-3d/src/graft_3d/bake/_xatlas.py
+d92cf7760bd9bb87 python/plugins/graft-3d/src/graft_3d/bake/camera.py
+90404c90c50c488d python/plugins/graft-3d/src/graft_3d/bake/project.py
+6e6a8d668893c905 python/plugins/graft-3d/src/graft_3d/bake/raster.py
+295bab75081e34fb python/plugins/graft-3d/src/graft_3d/bake/render.py
+4abc0c6900afb8b2 python/plugins/graft-3d/src/graft_3d/bake/selfcheck.py
+2b4f827dea613d16 python/plugins/graft-3d/src/graft_3d/bake/unwrap.py
+cfd7118b80e1603c python/plugins/graft-3d/src/graft_3d/hunyuan3d/SOURCE.md
+bc17788e77991465 python/plugins/graft-3d/src/graft_3d/hunyuan3d/__init__.py
+e638000d6748f8fb python/plugins/graft-3d/src/graft_3d/hunyuan3d/config.py
+5ca9cfd1ddefc738 python/plugins/graft-3d/src/graft_3d/hunyuan3d/dit.py
+e575ea5e28f094e5 python/plugins/graft-3d/src/graft_3d/hunyuan3d/image.py
+0261e8b060d96272 python/plugins/graft-3d/src/graft_3d/hunyuan3d/loaders.py
+9cc777af18de9caa python/plugins/graft-3d/src/graft_3d/hunyuan3d/mcubes.py
+96c4f4f6d700be72 python/plugins/graft-3d/src/graft_3d/hunyuan3d/nodes.py
+f570472382eefcec python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/__init__.py
+4ba6700333c03bfb python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/bake.py
+87cd07e32fffe279 python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/config.py
+0efad7e79a76d653 python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/loaders.py
+8f4e4337017c68fc python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/nodes.py
+1f6321ffb62cb979 python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/pipeline.py
+7d8b8473bed3a63c python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/probe.py
+176cad812899f5ce python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/sampler.py
+20254d6128b26dd3 python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/unet.py
+370c6a10741f9bf4 python/plugins/graft-3d/src/graft_3d/hunyuan3d/paint/views.py
+c59f1fb4ba8fa48d python/plugins/graft-3d/src/graft_3d/hunyuan3d/probe.py
+eea6d10594f8dfc4 python/plugins/graft-3d/src/graft_3d/hunyuan3d/sampler.py
+01d0b542457a978f python/plugins/graft-3d/src/graft_3d/hunyuan3d/vae.py
+9d0eca4dac478d54 python/plugins/graft-3d/src/graft_3d/hunyuan3d/values.py
+10725888d5dc1555 python/plugins/graft-3d/src/graft_3d/mesh/__init__.py
+76e85d9261e46f49 python/plugins/graft-3d/src/graft_3d/mesh/clean.py
+73876962b0fca5df python/plugins/graft-3d/src/graft_3d/mesh/glb.py
+e0ae7e792248d12f python/plugins/graft-3d/src/graft_3d/mesh/mesh.py
+a1c3ea19ebe7e016 python/plugins/graft-3d/src/graft_3d/mesh/nodes.py
+c4bc67d23ccab3f4 python/plugins/graft-3d/src/graft_3d/mesh/obj.py
+5a04e467955dfe12 python/plugins/graft-3d/src/graft_3d/mesh/render.py
+386ed9d410ca9505 python/plugins/graft-3d/src/graft_3d/mesh/simplify.py
+db3607cf4b9939bb python/plugins/graft-3d/src/graft_3d/mesh/voxels.py
+6bdeced781b8e85c python/plugins/graft-3d/src/graft_3d/pixal3d/LICENSE.md
+bed55cf61cc19659 python/plugins/graft-3d/src/graft_3d/pixal3d/README.md
+43b7425d4139f336 python/plugins/graft-3d/src/graft_3d/pixal3d/SOURCE.md
+bebabe4739cdb94e python/plugins/graft-3d/src/graft_3d/pixal3d/__init__.py
+da736dd8098badb4 python/plugins/graft-3d/src/graft_3d/pixal3d/camera.py
+2e3ef1ddc311f37a python/plugins/graft-3d/src/graft_3d/pixal3d/configs/pipeline.json
+889eef2eb1b26d84 python/plugins/graft-3d/src/graft_3d/pixal3d/encoder.py
+0aea111b5a26c346 python/plugins/graft-3d/src/graft_3d/pixal3d/flow.py
+2dd4a81864f22303 python/plugins/graft-3d/src/graft_3d/pixal3d/harness.py
+af6bdd88bee33575 python/plugins/graft-3d/src/graft_3d/pixal3d/loaders.py
+6ca7430be7df8862 python/plugins/graft-3d/src/graft_3d/pixal3d/naf.py
+ff3dfa7f7156fbd2 python/plugins/graft-3d/src/graft_3d/pixal3d/nodes.py
+9a8202375027c5e7 python/plugins/graft-3d/src/graft_3d/pixal3d/oracle.py
+9fb8a79503e40475 python/plugins/graft-3d/src/graft_3d/pixal3d/values.py
+577c2138319433a8 python/plugins/graft-3d/src/graft_3d/trellis2/LICENSE.md
+c422e7fcfdc31319 python/plugins/graft-3d/src/graft_3d/trellis2/SOURCE.md
+452e3413d7637b7b python/plugins/graft-3d/src/graft_3d/trellis2/__init__.py
+e8a7e592dd98d141 python/plugins/graft-3d/src/graft_3d/trellis2/blocks.py
+42756961ecd5084c python/plugins/graft-3d/src/graft_3d/trellis2/configs/pipeline.json
+5dbf35e536962a73 python/plugins/graft-3d/src/graft_3d/trellis2/dino.py
+87084ab9e35f2fe1 python/plugins/graft-3d/src/graft_3d/trellis2/export.py
+4e993fb54df3e574 python/plugins/graft-3d/src/graft_3d/trellis2/flow.py
+b6a226ed0a408ce8 python/plugins/graft-3d/src/graft_3d/trellis2/loaders.py
+4755774b00b727a5 python/plugins/graft-3d/src/graft_3d/trellis2/nodes.py
+6cbeba3596a3ac53 python/plugins/graft-3d/src/graft_3d/trellis2/ovoxel.py
+54c36ced5a6ce48f python/plugins/graft-3d/src/graft_3d/trellis2/sampler.py
+e93cddce3b6a0eb1 python/plugins/graft-3d/src/graft_3d/trellis2/sc_vae.py
+1dc805c1a63d6c4d python/plugins/graft-3d/src/graft_3d/trellis2/sparse.py
+d2104ee83b336f18 python/plugins/graft-3d/src/graft_3d/trellis2/ss_vae.py
+6213f9bdc1de233b python/plugins/graft-3d/src/graft_3d/trellis2/values.py
+00e56ad47376a616 python/plugins/graft-3d/uv.lock
+01dfb089a4a0d7a8 python/plugins/graft-control/dev/graft_control_dev/__init__.py
+61c96d165bc8192b python/plugins/graft-control/dev/graft_control_dev/gate_ct3.py
+39dc15d5bf8b8974 python/plugins/graft-control/dev/graft_control_dev/gate_ct3_more.py
+799d94c500bb4de6 python/plugins/graft-control/dev/graft_control_dev/gate_ct3_support.py
+db69cec12fcf126a python/plugins/graft-control/dev/graft_control_dev/gate_ct4.py
+4c1145fbf9a6f53d python/plugins/graft-control/dev/graft_control_dev/gate_ct4_support.py
+d77a15e6c79811b3 python/plugins/graft-control/dev/graft_control_dev/gate_ct5.py
+3b52936d20c62635 python/plugins/graft-control/dev/graft_control_dev/gate_ct5_diff.py
+d71619c2d0793847 python/plugins/graft-control/dev/graft_control_dev/gate_ct6.py
+4198f0f626fba662 python/plugins/graft-control/dev/graft_control_dev/gate_ct6_diff.py
+4bc52cc7617fb222 python/plugins/graft-control/dev/graft_control_dev/gate_preprocess.py
+a42dd65e0b0ad0da python/plugins/graft-control/dev/graft_control_dev/gate_sdxl.py
+0d07db24aa2e69c0 python/plugins/graft-control/dev/graft_control_dev/gate_support.py
+34882dfb86002472 python/plugins/graft-control/dev/graft_control_dev/normal_check.py
+c49cddb963185b15 python/plugins/graft-control/dev/graft_control_dev/scribble_check.py
+b15ef1c068f0cd42 python/plugins/graft-control/dev/graft_control_dev/sd2_controlnet_check.py
+91b70bd11ddb6504 python/plugins/graft-control/docs/nodes/ApplyControlNet.md
+70e402ae25cec0fb python/plugins/graft-control/docs/nodes/ApplyIPAdapter.md
+448e7c4d0cdf5c5e python/plugins/graft-control/docs/nodes/ApplyInstantID.md
+885f7f743387c41f python/plugins/graft-control/docs/nodes/ApplyPuLID.md
+bb32097f125b46c1 python/plugins/graft-control/docs/nodes/ApplyStyleModel.md
+3bef806ec0cc95e4 python/plugins/graft-control/docs/nodes/Canny.md
+58ca04e807b232ec python/plugins/graft-control/docs/nodes/ClipVisionEncode.md
+1389029664925003 python/plugins/graft-control/docs/nodes/DepthMap.md
+cf784db064d0f6c7 python/plugins/graft-control/docs/nodes/DepthMapDA3.md
+406130e8d09c0ea1 python/plugins/graft-control/docs/nodes/FaceSimilarity.md
+09dd6d174a8e4a5c python/plugins/graft-control/docs/nodes/Lineart.md
+c872e819e7fdcc69 python/plugins/graft-control/docs/nodes/LineartAnime.md
+bbf0f5b9efb52cc6 python/plugins/graft-control/docs/nodes/LoadClipVision.md
+fdd5de1a3df8e321 python/plugins/graft-control/docs/nodes/LoadStyleModel.md
+263473cc3527e40a python/plugins/graft-control/docs/nodes/MLSD.md
+a18588bb3dc44ca4 python/plugins/graft-control/docs/nodes/NormalMap.md
+98e3087c26300ceb python/plugins/graft-control/docs/nodes/OpenPose.md
+8689bed97969cffb python/plugins/graft-control/docs/nodes/PoseEditor.md
+5f1454b86215eb48 python/plugins/graft-control/docs/nodes/Preprocessor.md
+50a7a69864aa0641 python/plugins/graft-control/docs/nodes/RenderPose.md
+e97d2a29deca32c9 python/plugins/graft-control/docs/nodes/Scribble.md
+d427caf5da794c42 python/plugins/graft-control/docs/nodes/Segmentation.md
+5fe5c6b23c8671ba python/plugins/graft-control/docs/nodes/SoftEdge.md
+a21fc54e8cc407cb python/plugins/graft-control/docs/nodes/TileResample.md
+08508f4b464a70bf 5457578ae25d0b90 python/plugins/graft-control/examples/depth-anything-3.graft
+834c5d60706f4604 d9b90f76c72a11f3 683364c2e84253c0 ba3b462dcdd266b6 python/plugins/graft-control/examples/flux-union-ip-adapter-offload.graft
+e8f66daf5a855468 python/plugins/graft-control/examples/input/character.jpg
+cf7d54140600b57b python/plugins/graft-control/examples/input/source.png
+74caafc402376e0e python/plugins/graft-control/examples/input/speaker.jpg
+c306b7a98e903907 d7a2ec2b772cd835 96bc5de912a8801b python/plugins/graft-control/examples/new-preprocessors.graft
+62056e3f32d5aabf b2902e7b4b63e48f 6d93eb54642f174a python/plugins/graft-control/examples/sd15-controlnet.graft
+29c9a0dbd8d03c05 81cfbbc58b8ceae0 39d3713b2ba1ff02 python/plugins/graft-control/examples/sd15-ip-adapter.graft
+8bd53929ec31a962 c2e50c14a23b3d21 e9eaadee280b31bc python/plugins/graft-control/examples/sd15-t2i-adapter.graft
+cdcf7b9de17748a1 a630ec4d3b6ca70f b660adda97156867 7c9b39d4ce28a77f python/plugins/graft-control/examples/sdxl-canny-depth-hires-face.graft
+db37e707e7f27329 168a7c296259da4e 1ec4583dbc85a417 0d6fa45da9506320 python/plugins/graft-control/examples/sdxl-ip-adapter-control.graft
+d1a5a18d8cb7dd07 3077e2a18239aa41 35b6e414d325a506 python/plugins/graft-control/examples/sdxl-union-promax.graft
+2a24ff1ba86358ad cbb3f0a3a3aa7216 a780d0bb4cbbd79f a0e152f7b5205f9b python/plugins/graft-control/graft-plugin.json
+da03741cf430f2c1 022112c99075e8dd 12682d7be330321f python/plugins/graft-control/pyproject.toml
+93df59f7ef283d1f python/plugins/graft-control/src/graft_control/__init__.py
+d6dc81f44978f1cd 597653ce6130b794 python/plugins/graft-control/src/graft_control/apply.py
+568cb4f0f2b4e01f python/plugins/graft-control/src/graft_control/control_base.py
+3787bdbe4e636388 404d302d8f6a1217 python/plugins/graft-control/src/graft_control/controls.py
+56e6ccdbb96fbcfb python/plugins/graft-control/src/graft_control/face/__init__.py
+2a8b32faa7a3381b python/plugins/graft-control/src/graft_control/face/analysis.py
+b40e6b6b024f69b7 6305c569df9357e8 python/plugins/graft-control/src/graft_control/face/models.py
+db44f145dd91b695 8472a0baa2cddb0e python/plugins/graft-control/src/graft_control/face/nodes.py
+f6436db00e18b914 python/plugins/graft-control/src/graft_control/face/parsing.py
+a5687d08220a43fc python/plugins/graft-control/src/graft_control/flux_control.py
+1ccf324224085fd8 python/plugins/graft-control/src/graft_control/hint.py
+b5a73a86dd047043 python/plugins/graft-control/src/graft_control/instantid/__init__.py
+2b4ff778ef540a9d python/plugins/graft-control/src/graft_control/instantid/control.py
+7add1ddda43e6a07 python/plugins/graft-control/src/graft_control/instantid/kps.py
+90c3799aaf9de9ec d72399b46c011fe8 python/plugins/graft-control/src/graft_control/instantid/node.py
+4a45566949dee845 python/plugins/graft-control/src/graft_control/ipadapter/__init__.py
+d279142f4f1f27fb 62fb1035a38e22ca python/plugins/graft-control/src/graft_control/ipadapter/attention.py
+e250b2ea487ea697 1b7b52842c9209ea python/plugins/graft-control/src/graft_control/ipadapter/extension.py
+5c4fef3f47cd212d python/plugins/graft-control/src/graft_control/ipadapter/flux_attention.py
+91333723c9e882f1 python/plugins/graft-control/src/graft_control/ipadapter/flux_regional.py
+cf246b8fc9ca1360 python/plugins/graft-control/src/graft_control/ipadapter/identity.py
+94da2a572f964ce9 4f04fb01fafcad58 python/plugins/graft-control/src/graft_control/ipadapter/node.py
+66d2878c360f9e31 python/plugins/graft-control/src/graft_control/ipadapter/projection.py
+79d9582c227e041c 7a340e68f7dc58d3 python/plugins/graft-control/src/graft_control/ipadapter/records.py
+e5bec7350c2c30da python/plugins/graft-control/src/graft_control/ipadapter/reference.py
+989810387e004782 d47a82e37ebe1484 python/plugins/graft-control/src/graft_control/ipadapter/weights.py
+1f33759e367e2225 python/plugins/graft-control/src/graft_control/keypoints/__init__.py
+36ba2488b809937e python/plugins/graft-control/src/graft_control/keypoints/nodes.py
+f11346d6bd787cc8 python/plugins/graft-control/src/graft_control/keypoints/render.py
+1f743551f84c0b45 python/plugins/graft-control/src/graft_control/keypoints/value.py
+bb3ae339992483a0 c9ad0e96910a93df python/plugins/graft-control/src/graft_control/loaders/__init__.py
+7c7e90062fe0b3d0 python/plugins/graft-control/src/graft_control/loaders/clip_vision.py
+f7c9e94461ee408c 223f1759454ef527 python/plugins/graft-control/src/graft_control/loaders/configs/SOURCE.md
+582d2ed391bf61cf python/plugins/graft-control/src/graft_control/loaders/configs/sd15_controlnet.json
+903f11bb491a683b python/plugins/graft-control/src/graft_control/loaders/configs/sdxl_controlnet.json
+7b1a146ef03eb9b4 python/plugins/graft-control/src/graft_control/loaders/configs/sdxl_union.json
+198c899819c65896 2dd0ebcce87808eb python/plugins/graft-control/src/graft_control/loaders/controlnet.py
+6a497dca91d807cc python/plugins/graft-control/src/graft_control/loaders/flux_controlnet.py
+85488f6f14ddf7d2 python/plugins/graft-control/src/graft_control/loaders/flux_keys.py
+f96d9173bd9c2216 d3cce3b9b6587f4f python/plugins/graft-control/src/graft_control/loaders/ipadapter.py
+7a4d9e31a767eda7 python/plugins/graft-control/src/graft_control/loaders/rules.py
+6064ad7e72837fe0 python/plugins/graft-control/src/graft_control/loaders/siglip.py
+2a4439bf0e223867 python/plugins/graft-control/src/graft_control/loaders/t2i_adapter.py
+7559c7cd4fc20d60 f7436892bd475490 python/plugins/graft-control/src/graft_control/nodes.py
+1f28b91c4cf4caab python/plugins/graft-control/src/graft_control/preprocess/__init__.py
+485cc2fe8c23c501 python/plugins/graft-control/src/graft_control/preprocess/anime.py
+5e971ee9260fac35 python/plugins/graft-control/src/graft_control/preprocess/canny.py
+742a64fc75323eae d22e323254f6443d python/plugins/graft-control/src/graft_control/preprocess/common.py
+7f566495e413cc6a python/plugins/graft-control/src/graft_control/preprocess/da3.py
+5afc39c14986c42f python/plugins/graft-control/src/graft_control/preprocess/depth.py
+b1a313598b3012e7 python/plugins/graft-control/src/graft_control/preprocess/depth3.py
+b87eefe6b06816ef python/plugins/graft-control/src/graft_control/preprocess/dwpose/__init__.py
+5375e1dbc08fee55 python/plugins/graft-control/src/graft_control/preprocess/dwpose/detect.py
+7411475d01991a21 python/plugins/graft-control/src/graft_control/preprocess/dwpose/draw.py
+e266eecf37803a4a python/plugins/graft-control/src/graft_control/preprocess/dwpose/keypoints.py
+bce36e11f2a5c6da python/plugins/graft-control/src/graft_control/preprocess/dwpose/pose.py
+ad46b78e4ac1941c 9625ef07aed6d1c6 python/plugins/graft-control/src/graft_control/preprocess/dwpose/session.py
+e9227e1bd023860e python/plugins/graft-control/src/graft_control/preprocess/edge_nets.py
+8def61e5479f8806 python/plugins/graft-control/src/graft_control/preprocess/lineart.py
+9c76e46f31099e8a python/plugins/graft-control/src/graft_control/preprocess/mlsd.py
+07c46250c882986f python/plugins/graft-control/src/graft_control/preprocess/networks.py
+8dc642fadf518a62 85327d41f3ae8390 python/plugins/graft-control/src/graft_control/preprocess/networks_SOURCE.md
+c3ddeb5d1f61b4a2 python/plugins/graft-control/src/graft_control/preprocess/normal.py
+d203bb8c442b7b81 3e9fb703d908a835 python/plugins/graft-control/src/graft_control/preprocess/openpose.py
+1e3dd03041f71723 python/plugins/graft-control/src/graft_control/preprocess/pidinet.py
+d3ffb8d40d0c360f python/plugins/graft-control/src/graft_control/preprocess/scribble.py
+8bc09df557026c27 python/plugins/graft-control/src/graft_control/preprocess/seg.py
+c87024cf8d37c6c0 python/plugins/graft-control/src/graft_control/preprocess/seg_palette.py
+64b96ef765e027a5 python/plugins/graft-control/src/graft_control/preprocess/softedge.py
+70bfcee421025983 ca102373abf01712 python/plugins/graft-control/src/graft_control/preprocess/switch.py
+129e2fbf051d441d python/plugins/graft-control/src/graft_control/preprocess/tile.py
+5d0997132a1e90c6 python/plugins/graft-control/src/graft_control/pulid/__init__.py
+f8035efa55e87558 python/plugins/graft-control/src/graft_control/pulid/encoders.py
+f271a77d07b10322 python/plugins/graft-control/src/graft_control/pulid/eva.py
+5657c5bec4380b66 python/plugins/graft-control/src/graft_control/pulid/flux.py
+30facadf6f2f852d python/plugins/graft-control/src/graft_control/pulid/models.py
+e947159f28077d50 72056186604681ca python/plugins/graft-control/src/graft_control/pulid/node.py
+dc9f13357c8d6402 2bba33d41596e718 python/plugins/graft-control/src/graft_control/pulid/prepare.py
+a47d71bad3d93d7a python/plugins/graft-control/src/graft_control/redux/__init__.py
+eca5b04b1e14c4f8 python/plugins/graft-control/src/graft_control/redux/extension.py
+25a2be624ab43fff python/plugins/graft-control/src/graft_control/redux/model.py
+12ac059e0830eea0 python/plugins/graft-control/src/graft_control/redux/node.py
+4cdefb929ab5160f 11c968b3fb196e3f python/plugins/graft-control/src/graft_control/sampling.py
+3a14eb39be0d439e python/plugins/graft-control/src/graft_control/sd15_control.py
+47794327ae85ae89 python/plugins/graft-control/src/graft_control/sdxl_control.py
+bf7b0732031d8071 python/plugins/graft-control/src/graft_control/window.py
+bde668323ba1462a 7e8970c50ed9e9e0 50684907e0699531 python/plugins/graft-control/uv.lock
+07cce57ec23ba588 python/plugins/graft-core-nodes/README.md
+397584b58114a1dc python/plugins/graft-core-nodes/dev/graft_core_dev/__init__.py
+f90c464e945a222b 84eb2bbd32230b2f python/plugins/graft-core-nodes/dev/graft_core_dev/check_family.py
+9ea3ba20a38d9171 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/__init__.py
+db2db957b22ca66b 64710e444dfdacd3 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/attention.py
+223f8924fa023352 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/bislerp.py
+9ea287e00e248ff7 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/compile.py
+cb658f4688efe4f4 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/int8_parts.py
+a255087b9df3c5b2 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/onnx_sessions.py
+57b3fb702e0f43f7 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/regional.py
+7e5c22ac51eece8f python/plugins/graft-core-nodes/dev/graft_core_dev/checks/sampler_memory.py
+0462ebeee1ee3e82 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/sizes.py
+a494c648d94d255b e763a4e4f307c06d python/plugins/graft-core-nodes/dev/graft_core_dev/checks/stepcache.py
+9a5688dfd767fc9e python/plugins/graft-core-nodes/dev/graft_core_dev/checks/stream_devices.py
+585b189fe71fa2e2 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/uni_pc_flow.py
+bc46b79c426eb96e python/plugins/graft-core-nodes/dev/graft_core_dev/checks/wan_animate_inputs.py
+9fa01511f75e4c91 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/wan_float32.py
+2f0bc27709711d3b python/plugins/graft-core-nodes/dev/graft_core_dev/checks/wan_s2v_quant.py
+6d9b00611e7489e4 python/plugins/graft-core-nodes/dev/graft_core_dev/checks/wan_scail.py
+cce3fa6ae74f11ca python/plugins/graft-core-nodes/dev/graft_core_dev/checks/wan_vae_memory.py
+906d3846099c4783 python/plugins/graft-core-nodes/dev/graft_core_dev/families/__init__.py
+ec69eaadc1c64e00 python/plugins/graft-core-nodes/dev/graft_core_dev/families/anima.py
+e1d5520328552b4c python/plugins/graft-core-nodes/dev/graft_core_dev/families/h3.py
+84f24a048622bcc4 python/plugins/graft-core-nodes/dev/graft_core_dev/families/h3_adaln.py
+3d8198b8f9b9a85b python/plugins/graft-core-nodes/dev/graft_core_dev/families/h3_image.py
+95d4675a8b145037 python/plugins/graft-core-nodes/dev/graft_core_dev/families/h3_oracle.py
+b745c9e72bb5b76a python/plugins/graft-core-nodes/dev/graft_core_dev/families/h3_text.py
+e2102d77521f4034 f7b659a8ddd13d04 python/plugins/graft-core-nodes/dev/graft_core_dev/families/krea2.py
+84417699fcd45d0f python/plugins/graft-core-nodes/dev/graft_core_dev/families/moss.py
+b8ececfb592b5106 python/plugins/graft-core-nodes/dev/graft_core_dev/families/qwen_image.py
+5e47e9a8b8252a1e python/plugins/graft-core-nodes/dev/graft_core_dev/families/qwen_image21.py
+2d45184f0436c04a python/plugins/graft-core-nodes/dev/graft_core_dev/families/sd15.py
+a879e7ab11665c83 a075cfc7f2516a18 python/plugins/graft-core-nodes/dev/graft_core_dev/families/toy.py
+cafcf028fd3c9f53 python/plugins/graft-core-nodes/dev/graft_core_dev/families/wan.py
+5b19b3593ec9c903 python/plugins/graft-core-nodes/dev/graft_core_dev/families/wan_animate.py
+d7d24a971f143e0a python/plugins/graft-core-nodes/dev/graft_core_dev/families/wan_it.py
+82f68914530bfd98 python/plugins/graft-core-nodes/dev/graft_core_dev/families/wan_mh.py
+c149ee4932688d60 python/plugins/graft-core-nodes/dev/graft_core_dev/families/wan_s2v.py
+15f5f2d9cfa7cb61 python/plugins/graft-core-nodes/dev/graft_core_dev/families/zimage.py
+90bee73a3c22a33f python/plugins/graft-core-nodes/dev/graft_core_dev/image_gate.py
+21730a387dc1b550 python/plugins/graft-core-nodes/dev/graft_core_dev/image_gate_host.py
+1517c0ec0818187f python/plugins/graft-core-nodes/dev/graft_core_dev/text_check.py
+318a1ee5eaf19581 python/plugins/graft-core-nodes/dev/graft_core_dev/tiled_gate.py
+2b61d02acb97ffc0 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/__init__.py
+aa5b97f449a21d41 aec21fe9eaa8d628 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/chain.py
+8ebc038738adb943 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/dry.py
+abc0ecd52b4cf630 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/fake_cuda.py
+19acb734765a6322 83c02551a09df731 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/ggml_check.py
+addf7c82aa19b255 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/kontext.py
+2e1054f1388f0fbc python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/legacy.py
+6f57fb982ff47ca2 c3a3b844d56b7036 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/policy_check.py
+39759fdbc6a02ab8 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/quant_check.py
+de62fe06f050036f python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/quant_gpu_proof.py
+ef6095e558cd391d 128e4a82b542a85b python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/sampler_hooks_check.py
+f5b104fdf7ba2856 be50701861177892 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/sparse.py
+6a7768bb6fe1d0d5 4516847b5a492692 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/stream_check.py
+9db1ac0204d04154 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/stream_gpu_proof.py
+3e4cd4007f4eee41 python/plugins/graft-core-nodes/dev/graft_core_dev/tiny/writers.py
+624108d39a5dfd4e python/plugins/graft-core-nodes/dev/graft_core_dev/tools/__init__.py
+0a8b55c5f248c02a python/plugins/graft-core-nodes/dev/graft_core_dev/tools/attention_bh_probe.py
+3c37602493beef29 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/convert_flux.py
+9f111e4c7b2047fd python/plugins/graft-core-nodes/dev/graft_core_dev/tools/fit_preview.py
+dd7895b178a77162 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/flux_gate.py
+a5f40809fed68ed9 a2524e312abf13d1 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/flux_memory.py
+d18be05e7e9e6fc8 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/flux_nodes_gate.py
+ceaa716069d41308 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/flux_rig.py
+6747abb88128d738 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/gate_models.py
+749c2162b2554f5a python/plugins/graft-core-nodes/dev/graft_core_dev/tools/gate_runner.py
+5c56e64cdac5f5c6 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/helpers.py
+4cfe4ee0d9223e01 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/lora_gate.py
+cd66619c7df5fca6 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/lora_report.py
+ae0cdc6cdb7e0f32 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/make_decoder_only_vae.py
+ee65b2ec063d5fb2 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/make_lora.py
+98d35d772074a921 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/node_harness.py
+6a6ca1f5c881daac python/plugins/graft-core-nodes/dev/graft_core_dev/tools/nodes_gate.py
+34508f30d518ec86 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/parity/__init__.py
+11535815555dafcf python/plugins/graft-core-nodes/dev/graft_core_dev/tools/parity/denoise.py
+7fd9f6d051384d9d python/plugins/graft-core-nodes/dev/graft_core_dev/tools/parity/images.py
+ca24774acfb24ff3 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/parity/rig.py
+283c631086b35df0 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/preview_maps.py
+7c9a98ded39a2e9e python/plugins/graft-core-nodes/dev/graft_core_dev/tools/sampler_oracle.py
+45ca91fe4f54f9eb python/plugins/graft-core-nodes/dev/graft_core_dev/tools/sampling_gate.py
+7a3358816f8498fb python/plugins/graft-core-nodes/dev/graft_core_dev/tools/sampling_gate_flux.py
+c32799c1c4995ae9 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/sdxl_gate.py
+d42f1327e704e870 python/plugins/graft-core-nodes/dev/graft_core_dev/tools/sigma_tables.py
+32b7d393ddcf3efe python/plugins/graft-core-nodes/dev/graft_core_dev/tools/t5_report.py
+e63b52f8cd7c7b03 767adfa301f4197f python/plugins/graft-core-nodes/dev/graft_core_dev/vision_check.py
+bc98fdba20bc8b72 python/plugins/graft-core-nodes/docs/nodes/AdaptiveProjectedGuidance.md
+0e364e3947f31bea python/plugins/graft-core-nodes/docs/nodes/AnimaVAE.md
+92c672f74660792b python/plugins/graft-core-nodes/docs/nodes/ApplyControlPatch.md
+f9f935f522935bfd python/plugins/graft-core-nodes/docs/nodes/ApplyLUT.md
+57976c28d7125d15 python/plugins/graft-core-nodes/docs/nodes/ApplyModelPatch.md
+7b54496b9439a3f1 python/plugins/graft-core-nodes/docs/nodes/AsciiArt.md
+d5b55acdb1f23b7a python/plugins/graft-core-nodes/docs/nodes/BatchToList.md
+de9a8caca2df376b python/plugins/graft-core-nodes/docs/nodes/CFGZeroStar.md
+952188853f66899d python/plugins/graft-core-nodes/docs/nodes/Caption.md
+13fc22265e75158f python/plugins/graft-core-nodes/docs/nodes/ClipSetLastLayer.md
+7f772246caba8321 python/plugins/graft-core-nodes/docs/nodes/ColorAdjust.md
+3a7c80e96548bd30 python/plugins/graft-core-nodes/docs/nodes/ColorMatch.md
+2501b394935dde5c python/plugins/graft-core-nodes/docs/nodes/CompileModel.md
+b31c5b8ee3fb5c42 0853df7bde39f62c python/plugins/graft-core-nodes/docs/nodes/ConditioningCombine.md
+d68baaecac53dcbc python/plugins/graft-core-nodes/docs/nodes/ConditioningConcat.md
+01e31db76042aaaf python/plugins/graft-core-nodes/docs/nodes/ConditioningSetArea.md
+0e2e8bdbb8e835eb python/plugins/graft-core-nodes/docs/nodes/ConditioningSetAreaPercent.md
+faf503185adbe69a python/plugins/graft-core-nodes/docs/nodes/ConditioningSetMask.md
+5ac86df0c41eed1a python/plugins/graft-core-nodes/docs/nodes/CropToMask.md
+6d0ab707f1a18e0e python/plugins/graft-core-nodes/docs/nodes/Curves.md
+d1dc6bd3679d5c8f python/plugins/graft-core-nodes/docs/nodes/CustomSigmas.md
+a02816a56835d3e4 python/plugins/graft-core-nodes/docs/nodes/DeepShrink.md
+377d1474bdc68988 python/plugins/graft-core-nodes/docs/nodes/Describe.md
+49a33ae26584f663 python/plugins/graft-core-nodes/docs/nodes/DetailDaemon.md
+7b532d9b06542d5a python/plugins/graft-core-nodes/docs/nodes/DetailPass.md
+aa0fc6dcf4a18688 python/plugins/graft-core-nodes/docs/nodes/Dissolve.md
+19b008eefea87f6f python/plugins/graft-core-nodes/docs/nodes/DodgeBurn.md
+595687ec85d6a47a python/plugins/graft-core-nodes/docs/nodes/DyPE.md
+b899e95201cec322 python/plugins/graft-core-nodes/docs/nodes/EmptyLatent.md
+9c3e2ac9a8ae7507 python/plugins/graft-core-nodes/docs/nodes/FilterMasks.md
+cda0ee180691eaa9 python/plugins/graft-core-nodes/docs/nodes/FluxGuidance.md
+82007e4e95819b56 python/plugins/graft-core-nodes/docs/nodes/FluxKontextImageScale.md
+c96c3962434f9df5 python/plugins/graft-core-nodes/docs/nodes/FluxKontextReference.md
+537be89a06542445 python/plugins/graft-core-nodes/docs/nodes/FreSca.md
+c615bfea980eae49 python/plugins/graft-core-nodes/docs/nodes/FreeU.md
+2f9ff9071874615d python/plugins/graft-core-nodes/docs/nodes/HyperTile.md
+dbee661e59c021d8 eae0ddf359d6c900 python/plugins/graft-core-nodes/docs/nodes/ImageBatch.md
+fc87dcb9965a7d61 python/plugins/graft-core-nodes/docs/nodes/ImageComposite.md
+fdd3286f9ceb485e python/plugins/graft-core-nodes/docs/nodes/ImageCrop.md
+09e815474633c593 python/plugins/graft-core-nodes/docs/nodes/ImageInfo.md
+3f55bafa109e8a36 python/plugins/graft-core-nodes/docs/nodes/ImageScale.md
+921683d910c0f629 python/plugins/graft-core-nodes/docs/nodes/JoinImageAlpha.md
+709574ecd45fd643 python/plugins/graft-core-nodes/docs/nodes/Krea2EditReference.md
+c5c1979232149b52 python/plugins/graft-core-nodes/docs/nodes/LLMGenerate.md
+bbd278860d66f00b 89a7b80fee0df12c python/plugins/graft-core-nodes/docs/nodes/LatentBatch.md
+1209c6f155385eab python/plugins/graft-core-nodes/docs/nodes/LatentInfo.md
+2346c620e72b726d python/plugins/graft-core-nodes/docs/nodes/LatentUpscale.md
+0d343cb159732147 python/plugins/graft-core-nodes/docs/nodes/ListToBatch.md
+6fea31263672aade python/plugins/graft-core-nodes/docs/nodes/LoadAnimaModel.md
+bd08a1e8d1114010 python/plugins/graft-core-nodes/docs/nodes/LoadCheckpoint.md
+3e1cc07190961bc9 python/plugins/graft-core-nodes/docs/nodes/LoadDiffusionModel.md
+e56d401c867b9e08 python/plugins/graft-core-nodes/docs/nodes/LoadFluxTextEncoders.md
+d80ba89404eef87e python/plugins/graft-core-nodes/docs/nodes/LoadImage.md
+62e54ec64a600d9b 9edbe8fc71a13dfd python/plugins/graft-core-nodes/docs/nodes/LoadImagesFromFolder.md
+e841248eda62c87a python/plugins/graft-core-nodes/docs/nodes/LoadKrea2.md
+865bf5aaef4a068a python/plugins/graft-core-nodes/docs/nodes/LoadLLM.md
+3e8994bfaf5f42f9 python/plugins/graft-core-nodes/docs/nodes/LoadLoRA.md
+5b6ec0393fedafd2 python/plugins/graft-core-nodes/docs/nodes/LoadMossModel.md
+24c7f5bd4b02767b python/plugins/graft-core-nodes/docs/nodes/LoadQwenImage.md
+602264cae629e7d7 python/plugins/graft-core-nodes/docs/nodes/LoadQwenImage21.md
+aaca1ecfd673b76a python/plugins/graft-core-nodes/docs/nodes/LoadTextEncoder.md
+43c31aa2e8b5fad0 python/plugins/graft-core-nodes/docs/nodes/LoadUpscaleModel.md
+6cc74df6f5713a70 python/plugins/graft-core-nodes/docs/nodes/LoadVAE.md
+9f8511a9fd55ded9 python/plugins/graft-core-nodes/docs/nodes/LoadZImageModel.md
+20fab1d37e7b9319 python/plugins/graft-core-nodes/docs/nodes/LoraStack.md
+a81ef8414e0b9b7e python/plugins/graft-core-nodes/docs/nodes/LoraStrengthSchedule.md
+d36b8d690fba9a4a python/plugins/graft-core-nodes/docs/nodes/MahiroGuidance.md
+b1f6017cf7302309 python/plugins/graft-core-nodes/docs/nodes/MaskFeather.md
+00ee8967f138ed8d python/plugins/graft-core-nodes/docs/nodes/MaskGrow.md
+4d1a2511169d7510 python/plugins/graft-core-nodes/docs/nodes/MaskInfo.md
+0476e7b9f70420d5 python/plugins/graft-core-nodes/docs/nodes/ModelAttention.md
+69f6b314eaf3f2cf python/plugins/graft-core-nodes/docs/nodes/ModelSamplingOverride.md
+7531d350148b9be7 python/plugins/graft-core-nodes/docs/nodes/MultiplySigmas.md
+bf0c9caa473ebf6a python/plugins/graft-core-nodes/docs/nodes/NormalizedAttentionGuidance.md
+ff6e1290ec01e165 python/plugins/graft-core-nodes/docs/nodes/PerpNegGuidance.md
+57808937677bd1da python/plugins/graft-core-nodes/docs/nodes/PerturbedAttentionGuidance.md
+90b395caea8c1061 python/plugins/graft-core-nodes/docs/nodes/Premultiply.md
+47d6f68d2d8b2e4d python/plugins/graft-core-nodes/docs/nodes/PreviewImage.md
+38a39ba2f3e9db9d python/plugins/graft-core-nodes/docs/nodes/PromptLoras.md
+3bf400ccaa489163 python/plugins/graft-core-nodes/docs/nodes/QwenImageLayeredDecode.md
+a91ae0db5c0f55c9 python/plugins/graft-core-nodes/docs/nodes/QwenImageLayeredInput.md
+f0b916e81a47a657 python/plugins/graft-core-nodes/docs/nodes/RectangleMask.md
+12c1fb434acba900 python/plugins/graft-core-nodes/docs/nodes/ReferenceLatent.md
+de66ea8dbd0a3a74 python/plugins/graft-core-nodes/docs/nodes/Sampler.md
+73e6d4b4790bbdac python/plugins/graft-core-nodes/docs/nodes/SamplerAdvanced.md
+aa908d76e8ce6a9d python/plugins/graft-core-nodes/docs/nodes/SaveImage.md
+2152bba01fd5ca87 3be31ca25c637edd python/plugins/graft-core-nodes/docs/nodes/SaveText.md
+fee44730fc3f2ca3 python/plugins/graft-core-nodes/docs/nodes/SchedulerSigmas.md
+f895137bb57b6155 python/plugins/graft-core-nodes/docs/nodes/SelfAttentionGuidance.md
+5bd8493fafa6ba42 python/plugins/graft-core-nodes/docs/nodes/SetFlowShift.md
+690cf5add5f9d9c4 python/plugins/graft-core-nodes/docs/nodes/SetLatentNoiseMask.md
+a7e55600b845e1ba python/plugins/graft-core-nodes/docs/nodes/SkipLayerGuidance.md
+890aba8176743d62 python/plugins/graft-core-nodes/docs/nodes/SplitSigmas.md
+8152ebd77ce6eed6 python/plugins/graft-core-nodes/docs/nodes/StepCache.md
+1df7fe1efe446ffd python/plugins/graft-core-nodes/docs/nodes/StitchCrops.md
+00003345b6322f37 python/plugins/graft-core-nodes/docs/nodes/TagImage.md
+ddfd2a665d13b893 python/plugins/graft-core-nodes/docs/nodes/TangentialDampingCFG.md
+b953c7b7162b65b7 python/plugins/graft-core-nodes/docs/nodes/TextEncodeAnima.md
+b63f538d5395ff59 python/plugins/graft-core-nodes/docs/nodes/TextEncodeFlux.md
+f8874ae790a6ace7 python/plugins/graft-core-nodes/docs/nodes/TextEncodeKrea2.md
+239d516067a00e71 python/plugins/graft-core-nodes/docs/nodes/TextEncodeKrea2Edit.md
+d8f6f55c54695bf4 python/plugins/graft-core-nodes/docs/nodes/TextEncodeMoss.md
+db3f021e6d7dca0a python/plugins/graft-core-nodes/docs/nodes/TextEncodeQwenImage.md
+447dfd31548c56ec python/plugins/graft-core-nodes/docs/nodes/TextEncodeQwenImage21.md
+bd1180b2f449c596 python/plugins/graft-core-nodes/docs/nodes/TextEncodeQwenImage21Edit.md
+2811b870f15bba9c python/plugins/graft-core-nodes/docs/nodes/TextEncodeQwenImageEdit.md
+0eda90b11f884f32 python/plugins/graft-core-nodes/docs/nodes/TextEncodeSD15.md
+754ab04e05268464 python/plugins/graft-core-nodes/docs/nodes/TextEncodeSDXL.md
+e151bae60652e8f0 python/plugins/graft-core-nodes/docs/nodes/TextEncodeZImage.md
+e5e4f7db17541411 python/plugins/graft-core-nodes/docs/nodes/TiledUpscale.md
+60201f2958dd8581 python/plugins/graft-core-nodes/docs/nodes/Unpremultiply.md
+b52e19b1b703b59e python/plugins/graft-core-nodes/docs/nodes/UpscaleWithModel.md
+36e8623360132237 python/plugins/graft-core-nodes/docs/nodes/VAEDecode.md
+62b81b60f7ab8412 python/plugins/graft-core-nodes/docs/nodes/VAEDecodeAlpha.md
+feb1f596bd50db96 python/plugins/graft-core-nodes/docs/nodes/VAEEncode.md
+6700e81a17411b2e python/plugins/graft-core-nodes/docs/nodes/VAEEncodeAlpha.md
+00d196e065a34105 python/plugins/graft-core-nodes/docs/nodes/VHS.md
+b8ddf91004aa21fc python/plugins/graft-core-nodes/docs/nodes/VariationSeed.md
+9c99d9fab8ff4eda python/plugins/graft-core-nodes/docs/nodes/WanHuMoToVideo.md
+d2a49969004fbc02 python/plugins/graft-core-nodes/docs/nodes/WanMagrefToVideo.md
+605ebdf2ffa77c79 37a96bdff53f8185 f77511266d9086a6 f1590f10cc881cb6 9b51448211f20814 4d3653bbd500c678 4ff8349f27013fb1 python/plugins/graft-core-nodes/graft-plugin.json
+e1c26ef0c1c5d6e1 python/plugins/graft-core-nodes/preview_matrices.json
+99cdfb10e0f4de73 90d26a61e5a48327 3222e480654d9143 a7ae0ff0cefea5f0 bf46c6b804081c3a python/plugins/graft-core-nodes/pyproject.toml
+bfa3827901f86960 python/plugins/graft-core-nodes/src/graft_core/__init__.py
+0fa42d3d657b1a4a python/plugins/graft-core-nodes/src/graft_core/audio/__init__.py
+dbeb676de4a50223 python/plugins/graft-core-nodes/src/graft_core/audio/dsp.py
+9ac5f3936fa40e35 python/plugins/graft-core-nodes/src/graft_core/audio/latent.py
+ea95bbbd4a1be5d6 python/plugins/graft-core-nodes/src/graft_core/audio/ops.py
+c10320da246a04ce python/plugins/graft-core-nodes/src/graft_core/components/__init__.py
+902735ed395d0e00 2694c53347a19b0e python/plugins/graft-core-nodes/src/graft_core/components/attention.py
+49ec9edc53c93823 python/plugins/graft-core-nodes/src/graft_core/components/onnx.py
+26d8829aea399c5f fa1dcb2d3d778903 python/plugins/graft-core-nodes/src/graft_core/components/quant/__init__.py
+473aef7f5bcbd2e9 python/plugins/graft-core-nodes/src/graft_core/components/quant/detect.py
+ae8c5500b2115289 python/plugins/graft-core-nodes/src/graft_core/components/quant/embedding.py
+6ba7229f9cace3ba python/plugins/graft-core-nodes/src/graft_core/components/quant/experts.py
+4520e183479a10b4 python/plugins/graft-core-nodes/src/graft_core/components/quant/formats/__init__.py
+e3cf6400e168b99b python/plugins/graft-core-nodes/src/graft_core/components/quant/formats/float.py
+914c4aa59f4675ec python/plugins/graft-core-nodes/src/graft_core/components/quant/formats/fp8_scaled.py
+4f6aa1e99b250714 python/plugins/graft-core-nodes/src/graft_core/components/quant/formats/int8.py
+d6f56d1ae962679b python/plugins/graft-core-nodes/src/graft_core/components/quant/formats/mx.py
+0d3814fbc8dd7bd9 python/plugins/graft-core-nodes/src/graft_core/components/quant/formats/w4a4.py
+15eb79ab8cc1d780 e96d3093fb5fb451 5950ed88db5eabef python/plugins/graft-core-nodes/src/graft_core/components/quant/formats/wxa8.py
+f8dabb0ed4b7d0fd 5739e6c710d2d158 python/plugins/graft-core-nodes/src/graft_core/components/quant/ggml.py
+9a83d1c4394b99d0 python/plugins/graft-core-nodes/src/graft_core/components/quant/gguf_linear.py
+3071dd917d66e9b4 47b7cdc61487a956 2cadc55c572f086d python/plugins/graft-core-nodes/src/graft_core/components/quant/linear.py
+1ea6bc000cdd5a02 python/plugins/graft-core-nodes/src/graft_core/components/quant/native.py
+92c8fce851dd3e56 5b60d77f03712273 python/plugins/graft-core-nodes/src/graft_core/components/quant/policy.py
+375e2a1af80aac7b python/plugins/graft-core-nodes/src/graft_core/components/quant/spec.py
+a639898bd3b13479 37bec2528ea3eb4c python/plugins/graft-core-nodes/src/graft_core/components/vae/SOURCE.md
+9c207e8a18965a66 python/plugins/graft-core-nodes/src/graft_core/components/vae/__init__.py
+bfe3554792884209 16e02de17970d37b python/plugins/graft-core-nodes/src/graft_core/components/vae/flux2.py
+df9698324e31f112 5b4dade3e92bac52 92aa31d13d49f865 dc5b0698bb219014 python/plugins/graft-core-nodes/src/graft_core/components/vae/nodes.py
+cfcd3edd4ce7b69b 091f1b3508a570cd 0ee62f1107fee98b python/plugins/graft-core-nodes/src/graft_core/components/vae/registry.py
+1d7a70c4eab4639d f80f1fc12d7743ab python/plugins/graft-core-nodes/src/graft_core/components/vae/wan.py
+823ba85c73d1cf85 python/plugins/graft-core-nodes/src/graft_core/conditioning/__init__.py
+db979425811243d4 706787fd02620f85 aab58fb43b1a1c1e python/plugins/graft-core-nodes/src/graft_core/conditioning/nodes.py
+9709b53c4cd6ec70 956e9607b2dc5448 849a346eb4bd5814 python/plugins/graft-core-nodes/src/graft_core/conditioning/prompt.py
+f76c3dc0cf323d03 python/plugins/graft-core-nodes/src/graft_core/conditioning/references.py
+29b1196e49295e7f 2885319cb83c213b 4d4d4c912b2d3e1d python/plugins/graft-core-nodes/src/graft_core/conditioning/sdxl_text.py
+c71d239df91726fc python/plugins/graft-core-nodes/src/graft_core/configs/LICENSE-Apache-2.0.txt
+a1b063624d0e3ccb 4ecf16d78348f17e python/plugins/graft-core-nodes/src/graft_core/configs/README.md
+e4257618446d31d0 ab4dd13c39e50ba5 python/plugins/graft-core-nodes/src/graft_core/configs/SOURCE.md
+704c9a2e4246376b python/plugins/graft-core-nodes/src/graft_core/configs/__init__.py
+19b6998b569b53ac python/plugins/graft-core-nodes/src/graft_core/configs/clip-g/LICENSE.md
+a892d1c3a69a7e92 python/plugins/graft-core-nodes/src/graft_core/configs/clip-g/config.json
+19b6998b569b53ac python/plugins/graft-core-nodes/src/graft_core/configs/clip-l/LICENSE.md
+39b8b2e4b1949e36 python/plugins/graft-core-nodes/src/graft_core/configs/clip-l/config.json
+987e63b32f6c89ff python/plugins/graft-core-nodes/src/graft_core/configs/clip-l/tokenizer/LICENSE
+9fd691f7c8039210 python/plugins/graft-core-nodes/src/graft_core/configs/clip-l/tokenizer/merges.txt
+c4864a9376a84019 python/plugins/graft-core-nodes/src/graft_core/configs/clip-l/tokenizer/special_tokens_map.json
+19d7b034cb0cc3ce python/plugins/graft-core-nodes/src/graft_core/configs/clip-l/tokenizer/tokenizer_config.json
+e089ad92ba36837a python/plugins/graft-core-nodes/src/graft_core/configs/clip-l/tokenizer/vocab.json
+acaf7e86bec1ac4f python/plugins/graft-core-nodes/src/graft_core/configs/clip-vit-h/LICENSE.md
+e8f874059bfc3b81 python/plugins/graft-core-nodes/src/graft_core/configs/clip-vit-h/config.json
+b832cbb47ae2ad80 python/plugins/graft-core-nodes/src/graft_core/configs/clip-vit-h/preprocessor_config.json
+77aed9ec102d083c python/plugins/graft-core-nodes/src/graft_core/configs/flux-ae/LICENSE.md
+0f3ce6b64f5957cd python/plugins/graft-core-nodes/src/graft_core/configs/flux-ae/config.json
+7c175cd983a984b8 python/plugins/graft-core-nodes/src/graft_core/configs/flux1-dev/LICENSE.md
+798c63fadef3c046 python/plugins/graft-core-nodes/src/graft_core/configs/flux1-dev/config.json
+9b102ddfa062cd23 python/plugins/graft-core-nodes/src/graft_core/configs/flux1-schnell/LICENSE.md
+22c597b6901daaee python/plugins/graft-core-nodes/src/graft_core/configs/flux1-schnell/config.json
+46b0692ea8292ac7 python/plugins/graft-core-nodes/src/graft_core/configs/qwen-tokenizer/LICENSE.md
+8831e4f1a0444713 python/plugins/graft-core-nodes/src/graft_core/configs/qwen-tokenizer/merges.txt
+ca10d7e9fb3ed185 python/plugins/graft-core-nodes/src/graft_core/configs/qwen-tokenizer/vocab.json
+5cad42495d02c58b python/plugins/graft-core-nodes/src/graft_core/configs/qwen2.5-vl/LICENSE.md
+77d9ec7321cc572e python/plugins/graft-core-nodes/src/graft_core/configs/qwen2.5-vl/config.json
+f2058c716eef96cc python/plugins/graft-core-nodes/src/graft_core/configs/qwen2.5-vl/preprocessor_config.json
+4abd3520120e266d python/plugins/graft-core-nodes/src/graft_core/configs/qwen2.5-vl/tokenizer_config.json
+aab8beaad24a9241 python/plugins/graft-core-nodes/src/graft_core/configs/qwen3-vl/LICENSE.md
+edac7703329133ed python/plugins/graft-core-nodes/src/graft_core/configs/qwen3-vl/config.json
+27225450ac9c6529 python/plugins/graft-core-nodes/src/graft_core/configs/qwen3-vl/preprocessor_config.json
+c2da771801886ad9 python/plugins/graft-core-nodes/src/graft_core/configs/qwen3-vl/tokenizer_config.json
+7768af27c1fafa9c python/plugins/graft-core-nodes/src/graft_core/configs/qwen3-vl/video_preprocessor_config.json
+44b8150997b6b29f python/plugins/graft-core-nodes/src/graft_core/configs/qwen3.5/LICENSE.md
+d0883072e01861ed python/plugins/graft-core-nodes/src/graft_core/configs/qwen3.5/config.json
+27225450ac9c6529 python/plugins/graft-core-nodes/src/graft_core/configs/qwen3.5/preprocessor_config.json
+a4aee8afcf2e0711 python/plugins/graft-core-nodes/src/graft_core/configs/qwen3.5/tokenizer/chat_template.jinja
+a9d356d7bdf1ef49 python/plugins/graft-core-nodes/src/graft_core/configs/qwen3.5/tokenizer/merges.txt
+316230d6a809701f python/plugins/graft-core-nodes/src/graft_core/configs/qwen3.5/tokenizer/tokenizer_config.json
+ce99b4cb2983d118 python/plugins/graft-core-nodes/src/graft_core/configs/qwen3.5/tokenizer/vocab.json
+7768af27c1fafa9c python/plugins/graft-core-nodes/src/graft_core/configs/qwen3.5/video_preprocessor_config.json
+91b9a032467fddfe python/plugins/graft-core-nodes/src/graft_core/configs/qwen3/LICENSE.md
+8ba006f74fecfaae python/plugins/graft-core-nodes/src/graft_core/configs/qwen3/config.json
+d5d09f07b48c3086 python/plugins/graft-core-nodes/src/graft_core/configs/qwen3/tokenizer_config.json
+19b6998b569b53ac python/plugins/graft-core-nodes/src/graft_core/configs/sdxl/LICENSE.md
+af3e45a949aff8b8 python/plugins/graft-core-nodes/src/graft_core/configs/sdxl/scheduler/scheduler_config.json
+30ebc70750223e59 python/plugins/graft-core-nodes/src/graft_core/configs/sdxl/unet/config.json
+0b331c8ac22ded5f python/plugins/graft-core-nodes/src/graft_core/configs/sdxl/vae/config.json
+9082c0947725e6a3 python/plugins/graft-core-nodes/src/graft_core/configs/siglip/LICENSE.md
+adc04928d8fd19a6 python/plugins/graft-core-nodes/src/graft_core/configs/siglip/config.json
+f59da2f87c3cd079 python/plugins/graft-core-nodes/src/graft_core/configs/siglip/preprocessor_config.json
+d231383122888f45 python/plugins/graft-core-nodes/src/graft_core/configs/siglip2/LICENSE.md
+c633ddede50ec15d python/plugins/graft-core-nodes/src/graft_core/configs/siglip2/config.json
+1125703e5446d5b6 python/plugins/graft-core-nodes/src/graft_core/configs/siglip2/preprocessor_config.json
+1bacf736547c8be6 python/plugins/graft-core-nodes/src/graft_core/configs/t5-xxl/LICENSE.md
+ba99032e92da3964 python/plugins/graft-core-nodes/src/graft_core/configs/t5-xxl/config.json
+7a1985a994c41886 python/plugins/graft-core-nodes/src/graft_core/configs/t5-xxl/tokenizer/special_tokens_map.json
+6cd1badb7467cdab python/plugins/graft-core-nodes/src/graft_core/configs/t5-xxl/tokenizer/tokenizer.json
+c1aaab7805b1b4df python/plugins/graft-core-nodes/src/graft_core/configs/t5-xxl/tokenizer/tokenizer_config.json
+d43ef2d0fba831e7 python/plugins/graft-core-nodes/src/graft_core/configs/umt5/LICENSE.md
+14ef492a69e59396 python/plugins/graft-core-nodes/src/graft_core/configs/umt5/tokenizer/special_tokens_map.json
+616015e2b6c26f9a python/plugins/graft-core-nodes/src/graft_core/configs/umt5/tokenizer/tokenizer_config.json
+8ad51ef8980dbeab python/plugins/graft-core-nodes/src/graft_core/families/__init__.py
+6901b374da88ef63 python/plugins/graft-core-nodes/src/graft_core/families/anima/SOURCE.md
+4ecede93468c6b9f python/plugins/graft-core-nodes/src/graft_core/families/anima/__init__.py
+c11e2a01d3ab3317 python/plugins/graft-core-nodes/src/graft_core/families/anima/adapter.py
+b0265acf3d223d99 9d88297a14a05290 4582e1b7230fecba python/plugins/graft-core-nodes/src/graft_core/families/anima/family.py
+d4dee732fef2d9a5 python/plugins/graft-core-nodes/src/graft_core/families/anima/inspect.py
+cd41b4ae4e3d1534 python/plugins/graft-core-nodes/src/graft_core/families/anima/loaders.py
+c8fec3930a6b61b1 python/plugins/graft-core-nodes/src/graft_core/families/anima/lora_keys.py
+fbb268c6f61924aa python/plugins/graft-core-nodes/src/graft_core/families/anima/network.py
+568da48782b6cb52 python/plugins/graft-core-nodes/src/graft_core/families/anima/nodes.py
+ed75477973cb389a python/plugins/graft-core-nodes/src/graft_core/families/anima/text.py
+12660233e0864884 python/plugins/graft-core-nodes/src/graft_core/families/h3/__init__.py
+1d7c2fd4c087b201 python/plugins/graft-core-nodes/src/graft_core/families/h3/adapter.py
+4abe3ee23f78e662 python/plugins/graft-core-nodes/src/graft_core/families/h3/audio_vae.py
+929e72ebea7ff8a8 python/plugins/graft-core-nodes/src/graft_core/families/h3/config.py
+cd33a66cf2fe3d61 python/plugins/graft-core-nodes/src/graft_core/families/h3/configs/minimax_h3/SOURCE.md
+a0a9f83ff567fba7 d77328acb50eb0c2 python/plugins/graft-core-nodes/src/graft_core/families/h3/family.py
+ade448a94733350a python/plugins/graft-core-nodes/src/graft_core/families/h3/inspect.py
+afaf8ba6e1414d57 python/plugins/graft-core-nodes/src/graft_core/families/h3/loaders.py
+7a32c6f465af5b0d python/plugins/graft-core-nodes/src/graft_core/families/h3/lora_keys.py
+c0c7f124834c6f21 python/plugins/graft-core-nodes/src/graft_core/families/h3/nodes.py
+849e4e7409d26dee python/plugins/graft-core-nodes/src/graft_core/families/h3/ref2va.py
+1d3d68f7ec0088a3 python/plugins/graft-core-nodes/src/graft_core/families/h3/text.py
+796490e54f96c046 python/plugins/graft-core-nodes/src/graft_core/families/h3/vae_parts.py
+5a7638bc75b28aa8 python/plugins/graft-core-nodes/src/graft_core/families/h3/video_vae.py
+ac36bc80094c401f python/plugins/graft-core-nodes/src/graft_core/families/h3_image/__init__.py
+47a22c045572be48 python/plugins/graft-core-nodes/src/graft_core/families/h3_image/adapter.py
+acc55155bb602c1a python/plugins/graft-core-nodes/src/graft_core/families/h3_image/config.py
+bd5c8ff5398c4177 eb885cdf435ebbaa python/plugins/graft-core-nodes/src/graft_core/families/h3_image/family.py
+7bef26de05fb4352 python/plugins/graft-core-nodes/src/graft_core/families/h3_image/inspect.py
+c9f01a977b1e3d49 python/plugins/graft-core-nodes/src/graft_core/families/h3_image/loaders.py
+7f1f55cd9a54c19c python/plugins/graft-core-nodes/src/graft_core/families/h3_image/lora_keys.py
+2ebddb6f731a7bff python/plugins/graft-core-nodes/src/graft_core/families/h3_image/nodes.py
+6b6347796bc496da python/plugins/graft-core-nodes/src/graft_core/families/h3_image/text.py
+67f0b750b0d47fda python/plugins/graft-core-nodes/src/graft_core/families/h3_image/vae.py
+63ae35f2de66211b d0ba167165f69ee2 python/plugins/graft-core-nodes/src/graft_core/families/krea2/SOURCE.md
+078d7a41adbcc2ba python/plugins/graft-core-nodes/src/graft_core/families/krea2/__init__.py
+30f53438cc5e5779 979a5f6aaf6138dd python/plugins/graft-core-nodes/src/graft_core/families/krea2/adapter.py
+d76bcc7ce9d8352d python/plugins/graft-core-nodes/src/graft_core/families/krea2/config.py
+8c73e541b75e78d1 python/plugins/graft-core-nodes/src/graft_core/families/krea2/edit.py
+356bc71cf4d4b16a ea0c0898faa33915 python/plugins/graft-core-nodes/src/graft_core/families/krea2/family.py
+695ec4bc2abdf425 python/plugins/graft-core-nodes/src/graft_core/families/krea2/inspect.py
+3a218952ba598a7f python/plugins/graft-core-nodes/src/graft_core/families/krea2/loaders.py
+2b8825dc4ff4503c python/plugins/graft-core-nodes/src/graft_core/families/krea2/lora_keys.py
+622c6ea11de693ed 333871366b83ed30 python/plugins/graft-core-nodes/src/graft_core/families/krea2/network.py
+3c6f2a65146a1bfd e72aa68875affab4 python/plugins/graft-core-nodes/src/graft_core/families/krea2/nodes.py
+3cf70156b87a4918 cede3d8692a7a078 python/plugins/graft-core-nodes/src/graft_core/families/krea2/text.py
+ae1495a3e119aa4b python/plugins/graft-core-nodes/src/graft_core/families/minimax_dit/__init__.py
+dc951429f3c0ac0c python/plugins/graft-core-nodes/src/graft_core/families/minimax_dit/adaln.py
+9886d46804b2b4dd python/plugins/graft-core-nodes/src/graft_core/families/minimax_dit/network.py
+209b3c84ee7b1270 python/plugins/graft-core-nodes/src/graft_core/families/moss/SOURCE.md
+5869048cf7467117 python/plugins/graft-core-nodes/src/graft_core/families/moss/__init__.py
+5f3ddbf41da9066e python/plugins/graft-core-nodes/src/graft_core/families/moss/adapter.py
+da022dbdebaadce2 1a63406d7ef4210e python/plugins/graft-core-nodes/src/graft_core/families/moss/family.py
+fa41603f300f18bf python/plugins/graft-core-nodes/src/graft_core/families/moss/inspect.py
+eab37dd0f1e76966 python/plugins/graft-core-nodes/src/graft_core/families/moss/loaders.py
+c9298631d0930190 python/plugins/graft-core-nodes/src/graft_core/families/moss/lora_keys.py
+50dd341c21931e6f python/plugins/graft-core-nodes/src/graft_core/families/moss/network.py
+60ca7b1d08f334c0 python/plugins/graft-core-nodes/src/graft_core/families/moss/nodes.py
+234e958081b9e7f2 python/plugins/graft-core-nodes/src/graft_core/families/moss/text.py
+8090ed9149035f0d python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/__init__.py
+b0ab08a7f87e9cea python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/adapter.py
+d228da86c532a1a4 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/config.py
+edc2874d7ef2c1b1 50d79ff04f71c80e python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/family.py
+d66541b7b196b1ab python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/inspect.py
+9c01ff4532cd82a6 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/layered.py
+4437d0eae17598fa python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/loaders.py
+eb327b7b363bda70 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/lora_keys.py
+f8bd11c308924d75 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/network.py
+7e47afcd4d12a3ea python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/nodes.py
+76298e3f903877ca python/plugins/graft-core-nodes/src/graft_core/families/qwen_image/text.py
+096f8bad403bd93d python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/__init__.py
+838f3d4b51d058f0 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/adapter.py
+db3ba78496a5e553 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/config.py
+f7d7b6a1db4a1a46 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/configs/qwen_image21/SOURCE.md
+04e8934ce3a44c03 fbecd37262026535 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/family.py
+7ab3f811e50e01ff python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/inspect.py
+9638c633bef3e96c python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/loaders.py
+61517af9401d0bb4 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/lora_keys.py
+f339a37bc7498e12 python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/network.py
+a992d9dd2f47e2d6 b56e9371af4f897d python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/nodes.py
+87af8449add0782a python/plugins/graft-core-nodes/src/graft_core/families/qwen_image21/text.py
+c00400ebb97b98f3 python/plugins/graft-core-nodes/src/graft_core/families/sd15/__init__.py
+a40e8d8229189935 24e5d2945e532114 python/plugins/graft-core-nodes/src/graft_core/families/sd15/adapter.py
+767929f4c8b9cc4a python/plugins/graft-core-nodes/src/graft_core/families/sd15/checkpoint.py
+30b603af57af380e python/plugins/graft-core-nodes/src/graft_core/families/sd15/config.py
+2a61919fc26956f7 python/plugins/graft-core-nodes/src/graft_core/families/sd15/descriptors.py
+f594ecf1cd9edf32 2c30b2bcc45edbed python/plugins/graft-core-nodes/src/graft_core/families/sd15/family.py
+7406a4dfbdf0b56a python/plugins/graft-core-nodes/src/graft_core/families/sd15/load.py
+2d91971be5ac8587 python/plugins/graft-core-nodes/src/graft_core/families/sd15/loaders.py
+3fe4f92fc0a9cff5 python/plugins/graft-core-nodes/src/graft_core/families/sd15/lora.py
+c65eadd1ae623cf4 d802ef6c34dcadee python/plugins/graft-core-nodes/src/graft_core/families/sd15/nodes.py
+73d02d17f2f70de0 50a08daec6591ffb python/plugins/graft-core-nodes/src/graft_core/families/sd15/text.py
+a6779c971c93e142 python/plugins/graft-core-nodes/src/graft_core/families/wan/SOURCE.md
+8480ba2029411abf python/plugins/graft-core-nodes/src/graft_core/families/wan/__init__.py
+69f424bb21b1fba9 python/plugins/graft-core-nodes/src/graft_core/families/wan/adapter.py
+bf836d4ff033dde2 python/plugins/graft-core-nodes/src/graft_core/families/wan/animate/SOURCE.md
+d2b5c565967fbceb python/plugins/graft-core-nodes/src/graft_core/families/wan/animate/__init__.py
+fc544656bffa40e6 python/plugins/graft-core-nodes/src/graft_core/families/wan/animate/animate2.py
+ed4ff1b5807b2b64 python/plugins/graft-core-nodes/src/graft_core/families/wan/animate/family.py
+6af7145c302ac6de python/plugins/graft-core-nodes/src/graft_core/families/wan/animate/loaders.py
+6368bd0f711a701f python/plugins/graft-core-nodes/src/graft_core/families/wan/animate/network.py
+109fd9eb51552fad python/plugins/graft-core-nodes/src/graft_core/families/wan/animate/nodes.py
+1aa645f66936b31c python/plugins/graft-core-nodes/src/graft_core/families/wan/animate/preprocess.py
+0ddb102642c061c1 73f734982079cef8 python/plugins/graft-core-nodes/src/graft_core/families/wan/config.py
+39e226b29d871a7b python/plugins/graft-core-nodes/src/graft_core/families/wan/family.py
+9ccc31b42d0460bd python/plugins/graft-core-nodes/src/graft_core/families/wan/fun/SOURCE.md
+a22399f00c70416d python/plugins/graft-core-nodes/src/graft_core/families/wan/fun/__init__.py
+5afab71b16057114 python/plugins/graft-core-nodes/src/graft_core/families/wan/fun/camera.py
+c9fa717cf5b7b34b python/plugins/graft-core-nodes/src/graft_core/families/wan/fun/loaders.py
+2cf15f8953f6a2b6 python/plugins/graft-core-nodes/src/graft_core/families/wan/fun/network.py
+07333d5ae31d60b6 python/plugins/graft-core-nodes/src/graft_core/families/wan/fun/nodes.py
+fe3705d5c9f36fa5 python/plugins/graft-core-nodes/src/graft_core/families/wan/humo/SOURCE.md
+6a1403627b198400 python/plugins/graft-core-nodes/src/graft_core/families/wan/humo/__init__.py
+d71748e043281398 python/plugins/graft-core-nodes/src/graft_core/families/wan/humo/audio.py
+ae91ed09b21688ee python/plugins/graft-core-nodes/src/graft_core/families/wan/humo/config.py
+19eb30fbd879e435 python/plugins/graft-core-nodes/src/graft_core/families/wan/humo/guidance.py
+cff6f6cb37bd812a python/plugins/graft-core-nodes/src/graft_core/families/wan/humo/loaders.py
+b6320e572e009f16 python/plugins/graft-core-nodes/src/graft_core/families/wan/humo/network.py
+406d7f6832670dc3 python/plugins/graft-core-nodes/src/graft_core/families/wan/humo/nodes.py
+16d4c6f09a5f79a0 python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/SOURCE.md
+119b7a679a511079 python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/__init__.py
+4c212a923e688862 python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/adapter.py
+966c0b1761bc43fa python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/audio.py
+720441a2ba689481 python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/family.py
+7c7b6b8ccafb41b3 python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/guidance.py
+962eba0dabab7114 python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/loaders.py
+0a2e37d99fae28ae python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/network.py
+c186d83cb64c1384 python/plugins/graft-core-nodes/src/graft_core/families/wan/infinitetalk/nodes.py
+54ee0eb06deb174c python/plugins/graft-core-nodes/src/graft_core/families/wan/inspect.py
+f27d6eb4b53e9b51 python/plugins/graft-core-nodes/src/graft_core/families/wan/loaders.py
+375a1411d3dd9a16 python/plugins/graft-core-nodes/src/graft_core/families/wan/lora_keys.py
+fb0a9d45393bd385 python/plugins/graft-core-nodes/src/graft_core/families/wan/magref/SOURCE.md
+5cff5f3aad6e7a09 python/plugins/graft-core-nodes/src/graft_core/families/wan/magref/__init__.py
+7e0318fefe5eb3a6 python/plugins/graft-core-nodes/src/graft_core/families/wan/magref/compose.py
+70395d11564f1447 python/plugins/graft-core-nodes/src/graft_core/families/wan/magref/nodes.py
+27c335872d43cd98 python/plugins/graft-core-nodes/src/graft_core/families/wan/network.py
+6844a72d43985353 75445bf8ba438fc1 python/plugins/graft-core-nodes/src/graft_core/families/wan/nodes.py
+0c9b1d8f4e8d6f3a python/plugins/graft-core-nodes/src/graft_core/families/wan/rules.py
+b7b833af0284a805 python/plugins/graft-core-nodes/src/graft_core/families/wan/s2v/SOURCE.md
+17ec6f56e71c76d3 python/plugins/graft-core-nodes/src/graft_core/families/wan/s2v/__init__.py
+ac0e6b7d2e333bdb python/plugins/graft-core-nodes/src/graft_core/families/wan/s2v/adapter.py
+e0f2e4052a0f5087 python/plugins/graft-core-nodes/src/graft_core/families/wan/s2v/audio.py
+48d5eb0884df2040 python/plugins/graft-core-nodes/src/graft_core/families/wan/s2v/family.py
+457e48a0b5937b40 python/plugins/graft-core-nodes/src/graft_core/families/wan/s2v/loaders.py
+3e308a9a426fb87c python/plugins/graft-core-nodes/src/graft_core/families/wan/s2v/network.py
+c3579717e5aea05d python/plugins/graft-core-nodes/src/graft_core/families/wan/s2v/nodes.py
+b3fbb2cacf8a8a90 python/plugins/graft-core-nodes/src/graft_core/families/wan/scail/SOURCE.md
+453c47e336b97372 python/plugins/graft-core-nodes/src/graft_core/families/wan/scail/__init__.py
+48e02e7a37e398e8 python/plugins/graft-core-nodes/src/graft_core/families/wan/scail/loaders.py
+5492b4edd4fe1a75 python/plugins/graft-core-nodes/src/graft_core/families/wan/scail/masks.py
+1a3d05b9153e9361 python/plugins/graft-core-nodes/src/graft_core/families/wan/scail/network.py
+39403066c3ac475b python/plugins/graft-core-nodes/src/graft_core/families/wan/scail/nodes.py
+6955da89e1336149 python/plugins/graft-core-nodes/src/graft_core/families/wan/text.py
+70bcb27ab24d9fd2 python/plugins/graft-core-nodes/src/graft_core/families/wan/vace/SOURCE.md
+3c07aa9e74e46bbe python/plugins/graft-core-nodes/src/graft_core/families/wan/vace/__init__.py
+e44cb69eb3f1a1c1 python/plugins/graft-core-nodes/src/graft_core/families/wan/vace/loaders.py
+4c8dd592dfa3ca06 python/plugins/graft-core-nodes/src/graft_core/families/wan/vace/network.py
+cf2da77af36f2578 python/plugins/graft-core-nodes/src/graft_core/families/wan/vace/nodes.py
+a3e76bcfec256d55 python/plugins/graft-core-nodes/src/graft_core/families/wan/vace/patch.py
+1754d306d26455a4 python/plugins/graft-core-nodes/src/graft_core/families/zimage/__init__.py
+ca74ac48e4fa59ce a6292c0d03438e3a python/plugins/graft-core-nodes/src/graft_core/families/zimage/adapter.py
+da34c2948c7d891d python/plugins/graft-core-nodes/src/graft_core/families/zimage/checkpoint.py
+633c29fb922d2716 python/plugins/graft-core-nodes/src/graft_core/families/zimage/config.py
+4795f962618cc552 13b76a04755e9a8c python/plugins/graft-core-nodes/src/graft_core/families/zimage/family.py
+f3e9c94537a5a6c1 python/plugins/graft-core-nodes/src/graft_core/families/zimage/loaders.py
+2413ce87c9c1eb52 python/plugins/graft-core-nodes/src/graft_core/families/zimage/lora.py
+1ee50367bee46eeb python/plugins/graft-core-nodes/src/graft_core/families/zimage/network.py
+60ef82ead9a19da2 92cd81c4bced0730 python/plugins/graft-core-nodes/src/graft_core/families/zimage/nodes.py
+9e5247e20891e9ce python/plugins/graft-core-nodes/src/graft_core/families/zimage/text.py
+264259d4396c399c python/plugins/graft-core-nodes/src/graft_core/family/__init__.py
+e12a065f4e3e348b python/plugins/graft-core-nodes/src/graft_core/family/descriptor.py
+8358441b29e30799 python/plugins/graft-core-nodes/src/graft_core/family/latent.py
+7f3e0bce87d0596e python/plugins/graft-core-nodes/src/graft_core/family/registry.py
+ce2b11c4f93a1781 python/plugins/graft-core-nodes/src/graft_core/flux/__init__.py
+f9a71b6759002bdd python/plugins/graft-core-nodes/src/graft_core/flux/ae.py
+e452fe2ea691e8e5 python/plugins/graft-core-nodes/src/graft_core/flux/blocks.py
+c00d36d85c0dfd0f python/plugins/graft-core-nodes/src/graft_core/flux/descriptors.py
+7c1759b54e540ac2 4ae04e506969e5ae 7bc516ea9378e307 python/plugins/graft-core-nodes/src/graft_core/flux/encode.py
+4157ed1b99f5eeb1 python/plugins/graft-core-nodes/src/graft_core/flux/family.py
+00da706896faf07b python/plugins/graft-core-nodes/src/graft_core/flux/kontext.py
+92a3dc12e955e491 python/plugins/graft-core-nodes/src/graft_core/flux/loaders.py
+cd762cad844c9907 157231578d81ec88 python/plugins/graft-core-nodes/src/graft_core/flux/nf4.py
+0d1b0bc85a188af5 83dca5726da23fdd c8dc4f6157324051 f8d95d7cc9835969 python/plugins/graft-core-nodes/src/graft_core/flux/nodes.py
+c3c02e862499b686 python/plugins/graft-core-nodes/src/graft_core/flux/sampling.py
+85c01eb5fe85dbd6 python/plugins/graft-core-nodes/src/graft_core/flux/t5.py
+45153bc0cc9fd777 7ea48fb2fac3ce89 dd9182bdc9d522c5 python/plugins/graft-core-nodes/src/graft_core/flux/text.py
+cda42eb90977d668 c7d4b57631c69524 python/plugins/graft-core-nodes/src/graft_core/flux/transformer.py
+a644053e4d05f4d9 python/plugins/graft-core-nodes/src/graft_core/image/__init__.py
+566b6496d83a03e6 python/plugins/graft-core-nodes/src/graft_core/image/alpha.py
+09190d376f32abfa python/plugins/graft-core-nodes/src/graft_core/image/batch.py
+052ef723e5f0816a python/plugins/graft-core-nodes/src/graft_core/image/color.py
+32a64ecf4f77348c python/plugins/graft-core-nodes/src/graft_core/image/color_match.py
+539882fe0028fefb python/plugins/graft-core-nodes/src/graft_core/image/composite.py
+bcab8256392691b3 python/plugins/graft-core-nodes/src/graft_core/image/credentials.py
+226771dd5202a726 2579285c7aa677af python/plugins/graft-core-nodes/src/graft_core/image/crop.py
+96a0514cde05b98e python/plugins/graft-core-nodes/src/graft_core/image/curve.py
+248f360a2873e420 python/plugins/graft-core-nodes/src/graft_core/image/curves.py
+63b45b057c6ca1f9 python/plugins/graft-core-nodes/src/graft_core/image/encode.py
+e1309dd4aa2c66cb 8df2ab704ca3e63b python/plugins/graft-core-nodes/src/graft_core/image/folder.py
+87da29979b24822c python/plugins/graft-core-nodes/src/graft_core/image/info.py
+0b34afae60ac4e87 952a70eb502dbc58 python/plugins/graft-core-nodes/src/graft_core/image/load.py
+311d0ad4be9f2745 python/plugins/graft-core-nodes/src/graft_core/image/lut.py
+1253b598539c1101 23468157a4584e5f b81198fa30c3d02d python/plugins/graft-core-nodes/src/graft_core/image/nodes.py
+b89ffb64ef9468c8 python/plugins/graft-core-nodes/src/graft_core/image/runinfo.py
+4bfe8c75ed82cfe7 24d7a10b94de2695 c3d157defc89644b python/plugins/graft-core-nodes/src/graft_core/image/save.py
+e36d50bcdfec2bdd 1712935a2762a01b python/plugins/graft-core-nodes/src/graft_core/image/scale.py
+fa681b0b72100c74 python/plugins/graft-core-nodes/src/graft_core/image/stylize.py
+4a8603ec268a2835 cf693e5c2cbabd2a python/plugins/graft-core-nodes/src/graft_core/image/tensors.py
+ce29e0606ef6f8de python/plugins/graft-core-nodes/src/graft_core/image/upscale.py
+88889341bcca620e python/plugins/graft-core-nodes/src/graft_core/latent/__init__.py
+e0ca7ce201525b06 python/plugins/graft-core-nodes/src/graft_core/latent/av/__init__.py
+a8947db30cb9c544 python/plugins/graft-core-nodes/src/graft_core/latent/av/nodes.py
+7b817b6b46f9edd8 python/plugins/graft-core-nodes/src/graft_core/latent/bislerp.py
+c80f00971452ca7a python/plugins/graft-core-nodes/src/graft_core/latent/masks.py
+0998c70583f5eb9b 4329649cc70ee6c3 7bf554ff0d4191c5 6b89d15d64adb585 efe6bda7e99dfe7b python/plugins/graft-core-nodes/src/graft_core/latent/nodes.py
+23f09d6091827a87 python/plugins/graft-core-nodes/src/graft_core/latent/size.py
+a3df9cba16c0bde3 52df0c0ed78a6c29 python/plugins/graft-core-nodes/src/graft_core/loading/__init__.py
+9194a734964d023c 7c3c086dffa62574 228d8c107bf53ff0 python/plugins/graft-core-nodes/src/graft_core/loading/gguf.py
+b5cd99a79025a6ca python/plugins/graft-core-nodes/src/graft_core/loading/keymap.py
+385a2f8c6a8f0764 7b217e2cf750feb5 658852d5fdd6c2ac python/plugins/graft-core-nodes/src/graft_core/loading/memory.py
+8747aeb58b549fb9 9d1c243a075aefc3 python/plugins/graft-core-nodes/src/graft_core/loading/meta.py
+644e4d95f9aa807f b2185a581017efb6 b807a5e07020ede3 140362408ed177b2 4457a7ebbaeaeec4 python/plugins/graft-core-nodes/src/graft_core/loading/quant.py
+cdbb4254fe7ba1d2 ed989e6f5ab99025 d0c1973af102f9f0 python/plugins/graft-core-nodes/src/graft_core/loading/sdxl.py
+3ce258d4ae8532a4 06b9b34b1c5518e8 248fe52b9d8dc2f8 python/plugins/graft-core-nodes/src/graft_core/loading/state_dict.py
+bc00bfcbe1b72036 d7ae12987bf4a449 python/plugins/graft-core-nodes/src/graft_core/loading/vae.py
+35345a6c569dd1db python/plugins/graft-core-nodes/src/graft_core/loras/__init__.py
+7e84cb61d06dcfa6 b7724fefaadcadb7 python/plugins/graft-core-nodes/src/graft_core/loras/adapters.py
+9a47166c1ff44a54 24048c5e82c679be python/plugins/graft-core-nodes/src/graft_core/loras/apply.py
+1ed5d3f8e84c8cfe e9b31ac8d4f250a8 798fc267c4ff5e84 python/plugins/graft-core-nodes/src/graft_core/loras/engine.py
+018b959ff6d8a9af cbf82d11e594f73e python/plugins/graft-core-nodes/src/graft_core/loras/files.py
+10e52a65c4512595 713bf585af5d39e4 3788c441d0d1b03e 01e7f58b39097634 python/plugins/graft-core-nodes/src/graft_core/loras/keys.py
+ddf0e7d41b46e584 fec896f2f954acae 4eff24ba4fadf8cf python/plugins/graft-core-nodes/src/graft_core/loras/mapping.py
+39d182502fed3338 5b511e4728303328 python/plugins/graft-core-nodes/src/graft_core/loras/nodes.py
+da3f7be2c1616b37 python/plugins/graft-core-nodes/src/graft_core/loras/side_inputs.py
+ebe7437f51797624 python/plugins/graft-core-nodes/src/graft_core/loras/stack/__init__.py
+c14514f2da8a8d21 python/plugins/graft-core-nodes/src/graft_core/loras/stack/nodes.py
+690b573b86257235 python/plugins/graft-core-nodes/src/graft_core/loras/stack/sidecar.py
+6d9ada2ded1dfd92 python/plugins/graft-core-nodes/src/graft_core/loras/stack/tags.py
+b7fd3eb0b741a424 8178ffbf9be97d71 870ce9fe7474ccb1 python/plugins/graft-core-nodes/src/graft_core/loras/targets.py
+4baa5d0bcbf9bf73 python/plugins/graft-core-nodes/src/graft_core/loras/vocab.py
+ac91be0d65195a4f python/plugins/graft-core-nodes/src/graft_core/mask/__init__.py
+2f33a40f0320b6e2 python/plugins/graft-core-nodes/src/graft_core/mask/crop.py
+96fb6e606c87d600 python/plugins/graft-core-nodes/src/graft_core/mask/filters.py
+83cced488fcd510d python/plugins/graft-core-nodes/src/graft_core/mask/grow.py
+803337b0271ce217 0422e7b5b4f5e422 python/plugins/graft-core-nodes/src/graft_core/mask/nodes.py
+6961260433f5c1a4 c70da6ee9cd8c1a3 python/plugins/graft-core-nodes/src/graft_core/patches/SOURCE.md
+72d6e9d35c8d6016 023f09b3644cd702 python/plugins/graft-core-nodes/src/graft_core/patches/__init__.py
+b1b3eaeb4fe21d20 93367b4e5c5c51dd python/plugins/graft-core-nodes/src/graft_core/patches/control.py
+a88cd0c6656324f0 f753fd52f9c09632 python/plugins/graft-core-nodes/src/graft_core/patches/fun_union.py
+b41c0e97cd7e581b python/plugins/graft-core-nodes/src/graft_core/patches/lllite.py
+f2668649d5993809 c495cfb42070ee0f python/plugins/graft-core-nodes/src/graft_core/patches/model_patch.py
+baf8bbd9d921683b ca5051e9177eaedb 5e3cff370c19796f python/plugins/graft-core-nodes/src/graft_core/patches/nodes.py
+ab3e626f00090e01 python/plugins/graft-core-nodes/src/graft_core/sampling/__init__.py
+0bb65e640094acca python/plugins/graft-core-nodes/src/graft_core/sampling/ext/__init__.py
+e3b0c44298fc1c14 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/attention/__init__.py
+a2031bf91c3f3af9 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/attention/nodes.py
+5083a57ed378d75e python/plugins/graft-core-nodes/src/graft_core/sampling/ext/compile/__init__.py
+3a7b4e9cf1b94bf1 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/compile/nodes.py
+b2d495c807dd0ce8 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/compile/regional.py
+1d60a4697efd17a1 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/guiders/__init__.py
+d823ccc7420e1772 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/guiders/methods.py
+b0a40beb958b9363 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/guiders/nodes.py
+5096a79a235f6734 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/guiders/site.py
+94e3b77fd6242eec python/plugins/graft-core-nodes/src/graft_core/sampling/ext/guiders/solvers.py
+e69f8a2005ee05d3 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/hires/__init__.py
+1fb388bc68009555 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/hires/dype.py
+4622a62d92aa02d1 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/hires/nodes.py
+8a918ccfd21d4da5 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/hires/unet.py
+332b3e9dbc7fa983 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/regional/__init__.py
+21114836cdd0bdcb 0f8a82bb8595836d python/plugins/graft-core-nodes/src/graft_core/sampling/ext/regional/composite.py
+7ed25a016e9a3ffe python/plugins/graft-core-nodes/src/graft_core/sampling/ext/regional/nodes.py
+e9f255b25d0c25da python/plugins/graft-core-nodes/src/graft_core/sampling/ext/schedule/__init__.py
+248263c131e55740 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/schedule/lora.py
+e0223048bd924b0c python/plugins/graft-core-nodes/src/graft_core/sampling/ext/schedule/nodes.py
+db05aad4e332345f python/plugins/graft-core-nodes/src/graft_core/sampling/ext/schedule/variation.py
+e9d8779df599adad python/plugins/graft-core-nodes/src/graft_core/sampling/ext/sigmas/__init__.py
+478bb076177139d8 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/sigmas/nodes.py
+bc7496d65ad18978 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/sigmas/tools.py
+35016abab74761d7 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/stepcache/__init__.py
+4080fad12ab9fbab acc419759929e410 python/plugins/graft-core-nodes/src/graft_core/sampling/ext/stepcache/cache.py
+1b0e2f0cbcb87c3a python/plugins/graft-core-nodes/src/graft_core/sampling/ext/stepcache/nodes.py
+2168167ffc237490 e18cc8766739a228 python/plugins/graft-core-nodes/src/graft_core/sampling/extensions.py
+8cad3fe87bd9064c 1d1374dbe68a0f27 5996557188a6ea43 4851d9fde827b2e9 python/plugins/graft-core-nodes/src/graft_core/sampling/guidance.py
+3a60c6f2992e6277 86c34ee3520428cd python/plugins/graft-core-nodes/src/graft_core/sampling/model_sampling.py
+80c33cfb483b60e5 edb17032ef8ae694 5f654ffd3a3e9130 python/plugins/graft-core-nodes/src/graft_core/sampling/models.py
+3f057716a60d42b2 72443f918991bf3f python/plugins/graft-core-nodes/src/graft_core/sampling/nodes.py
+f114400c31887ea5 d560b693e2a033d8 64a02e43052fbc36 a536e7862be3d491 python/plugins/graft-core-nodes/src/graft_core/sampling/run.py
+b9d5b7eb4e428f09 d4767562922e7c09 3747dcf559c557c6 python/plugins/graft-core-nodes/src/graft_core/sampling/samplers.py
+2e614427f51ecd18 d022347c9a614144 python/plugins/graft-core-nodes/src/graft_core/sampling/schedulers.py
+5ddacf161ab46c7b python/plugins/graft-core-nodes/src/graft_core/sampling/space.py
+cc1c7ae82dd58049 python/plugins/graft-core-nodes/src/graft_core/sampling/state.py
+48bdfe5b0a24ec1c python/plugins/graft-core-nodes/src/graft_core/sdxl/__init__.py
+0a0aeb628d90204f python/plugins/graft-core-nodes/src/graft_core/sdxl/attention.py
+1c0c36b6de8dd27c e0ecec37f16021be python/plugins/graft-core-nodes/src/graft_core/sdxl/descriptors.py
+d4f7547f62b5e769 python/plugins/graft-core-nodes/src/graft_core/sdxl/family.py
+403bfa6c5d1bc0c5 8ff440695eec8259 python/plugins/graft-core-nodes/src/graft_core/sdxl/loaders.py
+db1a5f6daf6c0811 2859f1e96725f090 a77a3dfa75899fe3 python/plugins/graft-core-nodes/src/graft_core/sdxl/nodes.py
+d0236c5ae3658e28 python/plugins/graft-core-nodes/src/graft_core/text/__init__.py
+481e79b036b451b9 625e06c745783791 python/plugins/graft-core-nodes/src/graft_core/text/api.py
+b5a13e7b3a02757b python/plugins/graft-core-nodes/src/graft_core/text/cache/__init__.py
+3f8c7cf48c5da401 python/plugins/graft-core-nodes/src/graft_core/text/cache/key.py
+656f881c254b9e6c python/plugins/graft-core-nodes/src/graft_core/text/cache/store.py
+5f743b667c2bcc9a python/plugins/graft-core-nodes/src/graft_core/text/captioning/__init__.py
+0b236419adf140ed c5dc43f4aafff59c python/plugins/graft-core-nodes/src/graft_core/text/captioning/florence.py
+7639e6f91c4ba258 8fd01d5080fd802d python/plugins/graft-core-nodes/src/graft_core/text/captioning/nodes.py
+87b60eeb9bd94fb2 1f2b68ab159fcf2a python/plugins/graft-core-nodes/src/graft_core/text/captioning/tagger.py
+0eead91e34271fb2 python/plugins/graft-core-nodes/src/graft_core/text/embeddings.py
+1ccfd14db683c107 4bb34eb645be4c42 ddba8e996a90ff0c python/plugins/graft-core-nodes/src/graft_core/text/encoders/__init__.py
+ff176c304e13b472 python/plugins/graft-core-nodes/src/graft_core/text/encoders/byt5.py
+266b28541e614e95 python/plugins/graft-core-nodes/src/graft_core/text/encoders/gemma.py
+61a31aca0391a1a4 python/plugins/graft-core-nodes/src/graft_core/text/encoders/mistral.py
+5b1385a9f65d440f python/plugins/graft-core-nodes/src/graft_core/text/encoders/nodes.py
+727416276af282cb python/plugins/graft-core-nodes/src/graft_core/text/encoders/t5gemma.py
+54d6d989a65b0422 python/plugins/graft-core-nodes/src/graft_core/text/encoders/umt5.py
+050e4822430d4c0e d16163f174006072 ea72c96dff6436c1 python/plugins/graft-core-nodes/src/graft_core/text/generate.py
+0b893912252639e4 python/plugins/graft-core-nodes/src/graft_core/text/generation/__init__.py
+39fc3b59d061e631 python/plugins/graft-core-nodes/src/graft_core/text/generation/nodes.py
+fffd744401a4e269 python/plugins/graft-core-nodes/src/graft_core/text/gguf/__init__.py
+fdac97a881a8a30f python/plugins/graft-core-nodes/src/graft_core/text/gguf/maps.py
+b6c4aa2dcbb8725a python/plugins/graft-core-nodes/src/graft_core/text/kinds.py
+a1e318a2d7ac56c7 f80300af13978ba0 python/plugins/graft-core-nodes/src/graft_core/text/load.py
+a10aed691a93e9b5 90a20bef98f829c4 77ef2a989c1b6212 python/plugins/graft-core-nodes/src/graft_core/text/nodes.py
+751107a589169c78 python/plugins/graft-core-nodes/src/graft_core/text/presets.py
+766e7f846d69752e python/plugins/graft-core-nodes/src/graft_core/text/recipe.py
+a76293d9a6302130 70a3e70ce333af4d python/plugins/graft-core-nodes/src/graft_core/text/registry.py
+f8652159b0949d99 c6cbd4e9514c6095 python/plugins/graft-core-nodes/src/graft_core/text/run.py
+18575955a9134978 python/plugins/graft-core-nodes/src/graft_core/text/schedule.py
+b7cbe4e0fce80517 python/plugins/graft-core-nodes/src/graft_core/text/spec.py
+dffd945c05205af9 python/plugins/graft-core-nodes/src/graft_core/text/tokenize.py
+d07929c63575314c python/plugins/graft-core-nodes/src/graft_core/text/vision/__init__.py
+ebfab24d5bfc5ac9 python/plugins/graft-core-nodes/src/graft_core/text/vision/processing.py
+2eb773019e45008c 755a5b0e7d286236 python/plugins/graft-core-nodes/src/graft_core/text/vision/resize.py
+ae33ca5bacbe45e2 623a5322651296f0 52b0981eae2b82d9 python/plugins/graft-core-nodes/src/graft_core/text/vision/towers.py
+21b3abf7cd907eaa python/plugins/graft-core-nodes/src/graft_core/tiled/__init__.py
+923dfa4d6069b6cc python/plugins/graft-core-nodes/src/graft_core/tiled/blend.py
+247158f4a21b08d1 python/plugins/graft-core-nodes/src/graft_core/tiled/grid.py
+0acef710fcbcdcb3 python/plugins/graft-core-nodes/src/graft_core/tiled/nodes.py
+4f87e8548d92470d 6503c35f6a5b8113 python/plugins/graft-core-nodes/src/graft_core/tiled/run.py
+2b8535f8dc530c72 fde05377ec63ff24 653ebff603fe7c1f e86111ff057df400 python/plugins/graft-core-nodes/src/graft_core/tiled/vae.py
+8f40c15e841f835b python/plugins/graft-core-nodes/src/graft_core/video/__init__.py
+7004364cd31b7cc4 python/plugins/graft-core-nodes/src/graft_core/video/context.py
+2a01061011e3945c python/plugins/graft-core-nodes/src/graft_core/video/frames.py
+8199349eb675c0b9 python/plugins/graft-core-nodes/src/graft_core/video/guides.py
+b5459a9dcce0beb5 b1e32db29214fed0 python/plugins/graft-core-nodes/src/graft_core/video/nodes.py
+3e28099eeb8c8595 python/plugins/graft-core-nodes/src/graft_core/video/segments.py
+1d3c29faa1d115a5 python/plugins/graft-core-nodes/src/graft_core/video/tiling.py
+e3b0c44298fc1c14 python/plugins/graft-core-nodes/src/graft_core/video/v2v/__init__.py
+e37e6a4db9a5266a python/plugins/graft-core-nodes/src/graft_core/video/v2v/nodes.py
+12dde995597016b5 python/plugins/graft-core-nodes/subgraphs/detail_pass.graft.json
+3e5c60131d233850 042b387da8ff65c1 f83e0cfc77f8e709 python/plugins/graft-core-nodes/uv.lock
+c96206da5208649d python/plugins/graft-detect/dev/graft_detect_dev/__init__.py
+c9e3b5dd3973a486 python/plugins/graft-detect/dev/graft_detect_dev/birefnet_check.py
+2e79310924569823 python/plugins/graft-detect/dev/graft_detect_dev/gate.py
+190690254613fd3a python/plugins/graft-detect/dev/graft_detect_dev/gate_graph.py
+237ff1cb43a4252e python/plugins/graft-detect/dev/graft_detect_dev/gate_more.py
+182ccac1c2a2c1eb python/plugins/graft-detect/dev/graft_detect_dev/gate_paths.py
+fa1f9e1b8f36ce02 python/plugins/graft-detect/dev/graft_detect_dev/gate_view.py
+8d8b56c53f28c79c python/plugins/graft-detect/docs/nodes/Detect.md
+4ae6d5c2f163a9ed python/plugins/graft-detect/docs/nodes/FaceDetailer.md
+a70fec4f69c0f10d python/plugins/graft-detect/docs/nodes/RemoveBackground.md
+750afe6aabc7e456 python/plugins/graft-detect/docs/nodes/Sam3Segment.md
+53fb7cf6f0c8f8ef python/plugins/graft-detect/docs/nodes/Sam3TrackVideo.md
+469b13769eb5266d python/plugins/graft-detect/docs/nodes/SamSegment.md
+075251728505f0ce python/plugins/graft-detect/docs/nodes/SplitDetections.md
+1b3acc73484adb88 e902b46694cf6165 e9283c31e4b16381 acd05beb6a8828fd python/plugins/graft-detect/graft-plugin.json
+8ee6f8a4f199b123 030ce68ac450f5fe fa105dbbbf1a9b09 python/plugins/graft-detect/pyproject.toml
+1684606f2ccce977 e3c31ccde33bee56 python/plugins/graft-detect/src/graft_detect/__init__.py
+e4d2177d2c6585bf python/plugins/graft-detect/src/graft_detect/birefnet_model.py
+8fb4409d8af03f7e 8216ce1384875731 python/plugins/graft-detect/src/graft_detect/birefnet_nodes.py
+14743576a812d1b7 python/plugins/graft-detect/src/graft_detect/detections.py
+31ace7e60a12f329 python/plugins/graft-detect/src/graft_detect/nodes.py
+8fc9d617fa31849b python/plugins/graft-detect/src/graft_detect/rules.py
+4ae3ccc5b65d7432 python/plugins/graft-detect/src/graft_detect/safe_load.py
+e7625bf002f56c16 python/plugins/graft-detect/src/graft_detect/sam3_model.py
+604371429de7e9e5 python/plugins/graft-detect/src/graft_detect/sam3_nodes.py
+4b29fe8a22fd353a python/plugins/graft-detect/src/graft_detect/sam_model.py
+c88a3947ce299879 python/plugins/graft-detect/src/graft_detect/yolo.py
+386396c94681ab5c python/plugins/graft-detect/subgraphs/face_detailer.graft.json
+6d5de3712007154b 699155b749d433e1 16deafd95356f291 python/plugins/graft-detect/uv.lock
+3e3c2d26227dfc99 python/plugins/graft-flux2/SOURCE.md
+d9127641de3629f3 python/plugins/graft-flux2/dev/graft_flux2_dev/__init__.py
+cb08f298024527cb python/plugins/graft-flux2/dev/graft_flux2_dev/families/__init__.py
+6adcb71af75271f2 python/plugins/graft-flux2/dev/graft_flux2_dev/families/flux2.py
+555f8eb641906dd4 python/plugins/graft-flux2/dev/graft_flux2_dev/families/flux3.py
+7d96274578f701d7 python/plugins/graft-flux2/docs/nodes/EmptyFlux2Latent.md
+2400e47565242711 python/plugins/graft-flux2/docs/nodes/EmptyFlux3Latent.md
+29d5be11ad3b197a python/plugins/graft-flux2/docs/nodes/Flux2Guidance.md
+e8fd5c832d72be98 python/plugins/graft-flux2/docs/nodes/Flux3LayoutBox.md
+bdddfc55b2783781 python/plugins/graft-flux2/docs/nodes/Flux3PromptUpsample.md
+b5fc5b9c8dbe9df3 python/plugins/graft-flux2/docs/nodes/Flux3ReferenceImage.md
+3995e8202943b74f python/plugins/graft-flux2/docs/nodes/Flux3VAE.md
+39b211fb0f5db62d python/plugins/graft-flux2/docs/nodes/LoadFlux2KleinTextEncoder.md
+398cd0cc65579a79 python/plugins/graft-flux2/docs/nodes/LoadFlux2Model.md
+df53d5d48689c6e1 python/plugins/graft-flux2/docs/nodes/LoadFlux2TextEncoder.md
+e687b6ded6f15af6 python/plugins/graft-flux2/docs/nodes/LoadFlux3Model.md
+db6b846108f1735e python/plugins/graft-flux2/docs/nodes/LoadFlux3TextEncoder.md
+76ede2caa6c9f0fc python/plugins/graft-flux2/docs/nodes/LoadFlux3Upsampler.md
+08a16e7d05ca6a3c python/plugins/graft-flux2/docs/nodes/TextEncodeFlux2.md
+5cee29c2d686adee python/plugins/graft-flux2/docs/nodes/TextEncodeFlux3.md
+0f9a8f80859ad5b5 20bb1acc8dd17a8e python/plugins/graft-flux2/graft-plugin.json
+ba130b1ad61b6294 python/plugins/graft-flux2/preview_matrices.json
+0e66ca0d8dd08add python/plugins/graft-flux2/pyproject.toml
+cebeb5544bdb3fe8 python/plugins/graft-flux2/src/graft_flux2/__init__.py
+cf80ffe927ef8699 python/plugins/graft-flux2/src/graft_flux2/adapter.py
+d8b18fbf6bc33aaa python/plugins/graft-flux2/src/graft_flux2/family.py
+680ae02d1689492a python/plugins/graft-flux2/src/graft_flux2/flux3/__init__.py
+e700c0843843289b python/plugins/graft-flux2/src/graft_flux2/flux3/adapter.py
+a0f739dc84701b42 python/plugins/graft-flux2/src/graft_flux2/flux3/family.py
+04dceb9111a547e1 python/plugins/graft-flux2/src/graft_flux2/flux3/loaders.py
+c4aed5dee27bf8b5 python/plugins/graft-flux2/src/graft_flux2/flux3/lora.py
+7b245a831c8e74fe python/plugins/graft-flux2/src/graft_flux2/flux3/network.py
+a5b07f7faf68b92b 2132a0ebdb90132f python/plugins/graft-flux2/src/graft_flux2/flux3/nodes.py
+fd0bd81886727711 python/plugins/graft-flux2/src/graft_flux2/flux3/rules.py
+2b9ca8fff3d4551a python/plugins/graft-flux2/src/graft_flux2/flux3/text.py
+4dfecc139d4f975e python/plugins/graft-flux2/src/graft_flux2/flux3/upsampler.py
+92e506a2b7d36d5b python/plugins/graft-flux2/src/graft_flux2/loaders.py
+a124211e2527bc47 python/plugins/graft-flux2/src/graft_flux2/lora.py
+239a5bdd46886d8c python/plugins/graft-flux2/src/graft_flux2/network.py
+f319463820840ac6 3356a4c1c6068574 python/plugins/graft-flux2/src/graft_flux2/nodes.py
+2ba2258fa23168cf python/plugins/graft-flux2/src/graft_flux2/rules.py
+5b053c6e6b36930e python/plugins/graft-flux2/src/graft_flux2/text.py
+38fe0832ee885aee 97b43d33dbb48560 python/plugins/graft-flux2/uv.lock
+e27ba9ac11ed0b05 python/plugins/graft-hunyuan-video/README.md
+7504ce2762a8b7c9 python/plugins/graft-hunyuan-video/SOURCE.md
+7ef60b70c74e6d28 python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/__init__.py
+be5bb7a194aebfb1 python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/checks/__init__.py
+e28db9c0f61b10bb python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/checks/encode_chunks.py
+714687446e3f8581 python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/checks/memory_plan.py
+38627f93e6102f26 python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/checks/stream_devices.py
+0e9e6dfbce4c0188 python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/checks/tiny_preview.py
+e3b0c44298fc1c14 python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/families/__init__.py
+4988238f695ccde5 python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/families/hunyuan_video15.py
+26b93852d95a1502 python/plugins/graft-hunyuan-video/dev/graft_hunyuan_video_dev/oracle.py
+43c7ada1cec7c245 7fd0ae9ae0fcdc3d python/plugins/graft-hunyuan-video/examples/hunyuan-video15-i2v.graft
+01a6605f6bc1c186 9332bbb3b96abc38 python/plugins/graft-hunyuan-video/examples/hunyuan-video15-t2v-sr.graft
+089e38b873967bf6 aa7ed702637c0f31 python/plugins/graft-hunyuan-video/examples/hunyuan-video15-t2v.graft
+7d3698fecd4b563f python/plugins/graft-hunyuan-video/examples/input/fox.jpg
+4ebb4ffe75ae1f49 3ee84bb280dbb422 python/plugins/graft-hunyuan-video/graft-plugin.json
+456f5d694edf3f26 python/plugins/graft-hunyuan-video/pyproject.toml
+f88dfca41ac413ce python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/__init__.py
+a54d0d77a2c2299f python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/adapter.py
+e0522678d25df4fb python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/config.py
+79ffc8e2e94d563e python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/family.py
+7ad39c69657ef627 python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/loaders.py
+f6d0114802f8ef56 python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/lora.py
+1b4c5ec1e1c7f16b python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/network.py
+b294b15b121b3632 0e66cead205156a4 python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/nodes.py
+d0ed4cd38171d922 python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/rules.py
+17a532a8b835d0f1 python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/sr.py
+54c83ba5ad02e60c python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/text.py
+3f74e45fe88f1d59 python/plugins/graft-hunyuan-video/src/graft_hunyuan_video/vae.py
+95037b0e5048ec88 python/plugins/graft-hunyuan-video/uv.lock
+18447625198adf81 python/plugins/graft-ltx/README.md
+545b07231735f98f python/plugins/graft-ltx/dev/graft_ltx_dev/__init__.py
+be5bb7a194aebfb1 python/plugins/graft-ltx/dev/graft_ltx_dev/checks/__init__.py
+743eeb3d2fc9ee49 python/plugins/graft-ltx/dev/graft_ltx_dev/checks/audio_latent.py
+df792e18f2b5ac13 python/plugins/graft-ltx/dev/graft_ltx_dev/checks/control_size.py
+4bf0e09ebcdb317f python/plugins/graft-ltx/dev/graft_ltx_dev/checks/stream_devices.py
+4dbc4dd15bc96ed6 python/plugins/graft-ltx/dev/graft_ltx_dev/checks/video_vae.py
+e3b0c44298fc1c14 python/plugins/graft-ltx/dev/graft_ltx_dev/families/__init__.py
+fe7009ffb28c655e python/plugins/graft-ltx/dev/graft_ltx_dev/families/ltx2.py
+bfb420eeca05151a python/plugins/graft-ltx/examples/input/driving.mp4
+34e594166b6ffbab python/plugins/graft-ltx/examples/input/drums.flac
+51677130a4ebd2a3 9425a349ecd62385 python/plugins/graft-ltx/examples/ltx-audio-vae-roundtrip.graft
+4c8ebf488ec7d5a3 bfff1f7617a0588a python/plugins/graft-ltx/examples/ltx-video-vae-roundtrip.graft
+bd9b0b606e8635c6 1f6c75760f91f607 python/plugins/graft-ltx/graft-plugin.json
+0b04434e1a7f916b python/plugins/graft-ltx/pyproject.toml
+7f6cbf67ed5cb918 python/plugins/graft-ltx/src/graft_ltx/SOURCE.md
+340988d6973dc341 python/plugins/graft-ltx/src/graft_ltx/__init__.py
+04eeb0ae4bee7a0e python/plugins/graft-ltx/src/graft_ltx/audio/__init__.py
+8765e2a033f34757 python/plugins/graft-ltx/src/graft_ltx/audio/mel.py
+13cb07b5c6ffb99c python/plugins/graft-ltx/src/graft_ltx/audio/model.py
+29ae39ede9dada36 python/plugins/graft-ltx/src/graft_ltx/audio/vae.py
+89c68f928b2dd819 python/plugins/graft-ltx/src/graft_ltx/audio/vocoder.py
+5486e27412fc3823 python/plugins/graft-ltx/src/graft_ltx/common.py
+fe27c1bd0e35ef7c python/plugins/graft-ltx/src/graft_ltx/dfr.py
+a97b3d827a309f3f python/plugins/graft-ltx/src/graft_ltx/dit/__init__.py
+6969698a91f14ae8 python/plugins/graft-ltx/src/graft_ltx/dit/adapter.py
+2cbe5c87702a85fa python/plugins/graft-ltx/src/graft_ltx/dit/network.py
+5c7f57cbf41a1537 python/plugins/graft-ltx/src/graft_ltx/duration.py
+d3bccf5e37096321 python/plugins/graft-ltx/src/graft_ltx/family.py
+9239ed468c960fa8 python/plugins/graft-ltx/src/graft_ltx/guidance.py
+1fd92542c86ccd4a python/plugins/graft-ltx/src/graft_ltx/loaders.py
+4c0b56c01e000c0d python/plugins/graft-ltx/src/graft_ltx/lora.py
+3c35caf18f84fb16 23abe303381dd4a4 python/plugins/graft-ltx/src/graft_ltx/nodes.py
+0931aedb0b39b992 python/plugins/graft-ltx/src/graft_ltx/text.py
+53a9abe308ac87e1 python/plugins/graft-ltx/src/graft_ltx/upscale/__init__.py
+7faa80fe8f3503f8 python/plugins/graft-ltx/src/graft_ltx/upscale/model.py
+b623e201e4553e19 python/plugins/graft-ltx/src/graft_ltx/vae/conv.py
+b1366004c73e25c8 python/plugins/graft-ltx/src/graft_ltx/vae/diffusion.py
+0815b3dbb003a341 python/plugins/graft-ltx/src/graft_ltx/vae/layout.py
+674547df4d879bae python/plugins/graft-ltx/src/graft_ltx/vae/model.py
+fb50647bdb7cc2b5 python/plugins/graft-ltx/src/graft_ltx/vae/tiling.py
+05e0b75c73e942a8 python/plugins/graft-ltx/uv.lock
+1b4cb4ceb9fafee7 python/plugins/graft-media/dev/graft_media_dev/__init__.py
+5d7452fbf7141793 python/plugins/graft-media/dev/graft_media_dev/edit_devices.py
+0bcfa43b52a50834 python/plugins/graft-media/dev/graft_media_dev/gate.py
+5022bc481f3bc196 python/plugins/graft-media/dev/graft_media_dev/gate_md2.py
+9d6708a587217714 python/plugins/graft-media/docs/nodes/CompareImages.md
+fac9675fcba00500 python/plugins/graft-media/docs/nodes/CompareVideos.md
+7a419e30791530b3 python/plugins/graft-media/docs/nodes/LoadAudio.md
+4925cd2c7755f2a7 python/plugins/graft-media/docs/nodes/LoadText.md
+9dbbd09cef1e57d2 python/plugins/graft-media/docs/nodes/LoadVideo.md
+8875a194d3d94831 python/plugins/graft-media/docs/nodes/PreviewAudio.md
+d423f8cc1a2653f0 python/plugins/graft-media/docs/nodes/PreviewLatent.md
+cb533b2ba422a20d python/plugins/graft-media/docs/nodes/PreviewMask.md
+4dd5b99094176043 python/plugins/graft-media/docs/nodes/PreviewVideo.md
+ad730d0ed21a07e9 python/plugins/graft-media/docs/nodes/SaveAudio.md
+da06e8ff0e7034cf python/plugins/graft-media/docs/nodes/SaveVideo.md
+be928cc337d7c1be 2e03eb79f31b5041 python/plugins/graft-media/examples/audio-trim-save.graft
+0234ccff6a1e5fd3 e562ca2448d2d37b python/plugins/graft-media/examples/detect-mask-preview.graft
+00d19e13dab6165f python/plugins/graft-media/examples/image-sequence-roundtrip.graft
+bfb420eeca05151a python/plugins/graft-media/examples/input/driving.mp4
+9ab4aaeaafdd4409 python/plugins/graft-media/examples/input/shot.0001.png
+8838aaaaab5154b0 python/plugins/graft-media/examples/input/shot.0002.png
+f641f932d9bea974 python/plugins/graft-media/examples/input/shot.0003.png
+3b356d687ee46114 python/plugins/graft-media/examples/input/shot.0004.png
+74caafc402376e0e python/plugins/graft-media/examples/input/speaker.jpg
+20b1977e459e98b2 python/plugins/graft-media/examples/input/speech.wav
+80d192071b710faf c14cf069fccb0775 python/plugins/graft-media/examples/latent-preview.graft
+12ec3e2eff4a4e13 6df6bfa0a355dbca python/plugins/graft-media/examples/loadtext-prompt-map.graft
+bc78d6532eebf3fa python/plugins/graft-media/examples/long-video-chunks.graft
+be5048d25e8ad65c 22843a5d5caed0da python/plugins/graft-media/examples/sdxl-seed-compare.graft
+066d9c2c49a27b32 ebab634be8ddbd4c python/plugins/graft-media/examples/video-compare.graft
+7430142a005c0345 8bd5766335cf4047 python/plugins/graft-media/examples/video-interpolate.graft
+9f64b81b6a14a830 d055932d35fd671e python/plugins/graft-media/examples/video-scale-save.graft
+c013c3eff320c6b3 python/plugins/graft-media/examples/video-titles.graft
+6a192842ef69337a 75d554b3f376ea01 031aed150fa12d2b 32b1524aa4655f50 python/plugins/graft-media/graft-plugin.json
+7f92f3235768653b fa378fc01b66c900 35e3c2a4eec55c1c 9d5fb058dcceef17 python/plugins/graft-media/pyproject.toml
+4365d25043e5c474 python/plugins/graft-media/src/graft_media/__init__.py
+b2c56fb27e7e9f7c c9c38030b862ad35 python/plugins/graft-media/src/graft_media/audio_edit_nodes.py
+4961d45fd74882e4 527a84f9cae56dfa python/plugins/graft-media/src/graft_media/audio_io.py
+88f7d65b38cbb7a9 42085661eb42cd40 python/plugins/graft-media/src/graft_media/audio_nodes.py
+7449ca94ce92c8e5 python/plugins/graft-media/src/graft_media/audio_tensor.py
+82f60e9ea53562d8 python/plugins/graft-media/src/graft_media/chunk_nodes.py
+a8781ad09a1f242a python/plugins/graft-media/src/graft_media/chunks.py
+93324ba25c23d7e7 d1dac3852adeb974 python/plugins/graft-media/src/graft_media/common.py
+19e12508b1600e70 python/plugins/graft-media/src/graft_media/compare_nodes.py
+cd672e6b2d398fe6 python/plugins/graft-media/src/graft_media/edit/__init__.py
+0b8c19e04544514b python/plugins/graft-media/src/graft_media/edit/nodes.py
+0ea7f44731e06443 python/plugins/graft-media/src/graft_media/edit/ops.py
+e5b28dfac24da5f4 python/plugins/graft-media/src/graft_media/edit/timeline.py
+4ca3aeed7d7f3804 62243d358e1b2fe0 python/plugins/graft-media/src/graft_media/ffmpeg.py
+d57bf54e5ff2fadb python/plugins/graft-media/src/graft_media/interp/__init__.py
+0058b9370d69450c python/plugins/graft-media/src/graft_media/interp/film.py
+8cd1fa509fb62177 python/plugins/graft-media/src/graft_media/interp/nodes.py
+ab5b32dcd00e9960 python/plugins/graft-media/src/graft_media/interp/rife.py
+384d13b00ceefd3a python/plugins/graft-media/src/graft_media/lazy_video.py
+80d039d6fffa0a7d 2574f7f5c3612900 python/plugins/graft-media/src/graft_media/nodes.py
+7bf6e6496e2fa562 python/plugins/graft-media/src/graft_media/preview_nodes.py
+f5aa016e4b35d285 python/plugins/graft-media/src/graft_media/sequences/__init__.py
+96922c08aa10c3ad python/plugins/graft-media/src/graft_media/sequences/files.py
+1c4ad0fc1fccd05c python/plugins/graft-media/src/graft_media/sequences/nodes.py
+aa3fe255f02d35aa python/plugins/graft-media/src/graft_media/sequences/timecode.py
+2b7dd2f334a84933 ad7db692eb90eb6d python/plugins/graft-media/src/graft_media/sinks.py
+e3b0c44298fc1c14 python/plugins/graft-media/src/graft_media/subtitles/__init__.py
+6e80cfe6db10e8ae python/plugins/graft-media/src/graft_media/subtitles/formats.py
+a5f90c064fb9292c python/plugins/graft-media/src/graft_media/subtitles/nodes.py
+559a52cd6fb255b4 python/plugins/graft-media/src/graft_media/text/__init__.py
+501b42471e387f7d python/plugins/graft-media/src/graft_media/text/cues.py
+8a578ac7871254f3 python/plugins/graft-media/src/graft_media/text/fonts.py
+a298d2675197066e python/plugins/graft-media/src/graft_media/text/nodes.py
+ab23ab15a3235097 python/plugins/graft-media/src/graft_media/text/render.py
+00894f944c75b459 python/plugins/graft-media/src/graft_media/text_nodes.py
+bba7d10af2c40ddd python/plugins/graft-media/src/graft_media/typed_io.py
+3b0c959a07de71db python/plugins/graft-media/src/graft_media/typed_nodes.py
+6f656518145905d1 python/plugins/graft-media/src/graft_media/video_formats.py
+77cf7b13c51e3084 c888299a7e04d827 python/plugins/graft-media/src/graft_media/video_io.py
+b1819133ef407d6c 6f2f052d3acf371a python/plugins/graft-media/src/graft_media/video_nodes.py
+fcdcfdabff316fb5 cf4eb0771373541a 42aec43a99f63df9 python/plugins/graft-media/uv.lock
+da9858d516047d82 python/plugins/graft-mmaudio/LICENSE-bigvgan
+157b6af8c1bc4eac python/plugins/graft-mmaudio/LICENSE-mmaudio
+4a5b4f13ea4792a8 python/plugins/graft-mmaudio/LICENSE-open-clip
+768c302e92c9c1b9 python/plugins/graft-mmaudio/LICENSE-synchformer
+e3b0c44298fc1c14 python/plugins/graft-mmaudio/dev/graft_mmaudio_dev/__init__.py
+8397c4b6498fa781 python/plugins/graft-mmaudio/dev/graft_mmaudio_dev/check.py
+15f89528bb965efe python/plugins/graft-mmaudio/examples/input/dog-bark.mp4
+989ea3eba9f84632 python/plugins/graft-mmaudio/examples/mmaudio-sound-for-video.graft
+4f1032b299ee3211 python/plugins/graft-mmaudio/graft-plugin.json
+7d73db966f3f38d4 python/plugins/graft-mmaudio/pyproject.toml
+4e52011bc9df90d8 python/plugins/graft-mmaudio/src/graft_mmaudio/SOURCE.md
+da37067c08af6d50 python/plugins/graft-mmaudio/src/graft_mmaudio/__init__.py
+e3b0c44298fc1c14 python/plugins/graft-mmaudio/src/graft_mmaudio/clip/__init__.py
+c147a3a04cdf1b46 python/plugins/graft-mmaudio/src/graft_mmaudio/clip/bpe_simple_vocab_16e6.txt.gz
+a2986b827f8401f9 python/plugins/graft-mmaudio/src/graft_mmaudio/clip/model.py
+ddbab355bfdf83ee python/plugins/graft-mmaudio/src/graft_mmaudio/clip/tokenizer.py
+0b58eba7d69ea1c0 python/plugins/graft-mmaudio/src/graft_mmaudio/load.py
+e3b0c44298fc1c14 python/plugins/graft-mmaudio/src/graft_mmaudio/net/__init__.py
+4781b5981d4268ea python/plugins/graft-mmaudio/src/graft_mmaudio/net/distributions.py
+258cf556c7a13cd1 python/plugins/graft-mmaudio/src/graft_mmaudio/net/embeddings.py
+7f6720816dc54475 python/plugins/graft-mmaudio/src/graft_mmaudio/net/low_level.py
+f31deed62167cf11 python/plugins/graft-mmaudio/src/graft_mmaudio/net/networks.py
+66d2bc397b8d85ec python/plugins/graft-mmaudio/src/graft_mmaudio/net/rotary_embeddings.py
+7618bb604a5500f7 python/plugins/graft-mmaudio/src/graft_mmaudio/net/sequence_config.py
+515b772f1ef662ff python/plugins/graft-mmaudio/src/graft_mmaudio/net/transformer_layers.py
+16b5899f769e3679 python/plugins/graft-mmaudio/src/graft_mmaudio/nodes.py
+05bca105a4d24900 python/plugins/graft-mmaudio/src/graft_mmaudio/pipeline.py
+e3b0c44298fc1c14 python/plugins/graft-mmaudio/src/graft_mmaudio/synchformer/__init__.py
+f6779ecc7b591c8b python/plugins/graft-mmaudio/src/graft_mmaudio/synchformer/motionformer.py
+9e13f4e850bc15e6 python/plugins/graft-mmaudio/src/graft_mmaudio/synchformer/synchformer.py
+47a68f36eecffac3 python/plugins/graft-mmaudio/src/graft_mmaudio/synchformer/video_model_builder.py
+42df3e5b02452d15 python/plugins/graft-mmaudio/src/graft_mmaudio/synchformer/vit_helper.py
+e3b0c44298fc1c14 python/plugins/graft-mmaudio/src/graft_mmaudio/vae/__init__.py
+838e77d4252a4771 python/plugins/graft-mmaudio/src/graft_mmaudio/vae/edm2_utils.py
+63d998c50035cb84 python/plugins/graft-mmaudio/src/graft_mmaudio/vae/vae.py
+657b2b704a833bfb python/plugins/graft-mmaudio/src/graft_mmaudio/vae/vae_modules.py
+51a14b9ecc8f49c9 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/__init__.py
+e3b0c44298fc1c14 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/__init__.py
+3ba94028aebabfc9 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/activations.py
+a520b10a7e52fa81 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/alias_free_torch/__init__.py
+fb2c0ccfda50344e python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/alias_free_torch/act.py
+41890f2dc9ad822e python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/alias_free_torch/filter.py
+f9d28fb23311ecfa python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/alias_free_torch/resample.py
+54ae665797fbb20e python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/env.py
+7cbd44aa7f4a3427 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/models.py
+23c12cd2a92babe4 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan/utils.py
+e3b0c44298fc1c14 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/__init__.py
+ff2562e116399bca python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/activations.py
+e3b0c44298fc1c14 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/alias_free_activation/__init__.py
+2e3138e1052e377b python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/alias_free_activation/torch/__init__.py
+a7346b1acd3363ed python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/alias_free_activation/torch/act.py
+acf2257276e617dd python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/alias_free_activation/torch/filter.py
+018d2c5191c9fbc8 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/alias_free_activation/torch/resample.py
+16bd3b48fefddabd python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/bigvgan.py
+54ae665797fbb20e python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/env.py
+cfd3d2e280120d48 python/plugins/graft-mmaudio/src/graft_mmaudio/vocoder/bigvgan_v2/utils.py
+574825054626a155 e369ee5cb2f2c30e python/plugins/graft-mmaudio/uv.lock
+12d39ced2e0980fb python/plugins/graft-music/dev/graft_music_dev/__init__.py
+905b5836aac6621e python/plugins/graft-music/dev/graft_music_dev/families/__init__.py
+81e9451c858be2ab python/plugins/graft-music/dev/graft_music_dev/families/ace_flash.py
+31a4e974685175f8 python/plugins/graft-music/dev/graft_music_dev/families/ace_flash_oracle.py
+e05dd3cbf466aeba python/plugins/graft-music/dev/graft_music_dev/families/ace_step.py
+56b9ed947e5c07f4 python/plugins/graft-music/dev/graft_music_dev/families/ace_step_oracle.py
+836a215fbcf2e034 python/plugins/graft-music/dev/graft_music_dev/families/minimax_music3.py
+d61628cf8d9fa5bc python/plugins/graft-music/dev/graft_music_dev/families/minimax_music3_oracle.py
+1876343deb700c10 python/plugins/graft-music/dev/graft_music_dev/families/stable_audio3.py
+5c5c4fbb5cc595a7 python/plugins/graft-music/dev/graft_music_dev/families/yue2.py
+bfd8423324cbf468 python/plugins/graft-music/examples/ace-flash-streamed-song.graft
+3a7a6087811278ed python/plugins/graft-music/examples/ace-step-text2music-repaint-extract.graft
+8583a58a74ff9c48 python/plugins/graft-music/examples/minimax-music3-song.graft
+1458c3e1fd52bf72 python/plugins/graft-music/examples/stable-audio-3-proof.graft
+427392ff441211f4 python/plugins/graft-music/examples/yue2-song.graft
+8c227a6eeedbbc91 a603e63027c610b7 python/plugins/graft-music/graft-plugin.json
+72538c20a26b4495 python/plugins/graft-music/pyproject.toml
+262862b5ca125de1 python/plugins/graft-music/src/graft_music/__init__.py
+21dd81f937cd62ca python/plugins/graft-music/src/graft_music/ace_flash/__init__.py
+54587368cc2e0735 python/plugins/graft-music/src/graft_music/ace_flash/configs/SOURCE.md
+f1a440488800691f python/plugins/graft-music/src/graft_music/ace_flash/configs/decoder.json
+4a99c114858753c9 python/plugins/graft-music/src/graft_music/ace_flash/configs/dit.json
+fc4de93e15cbfeda python/plugins/graft-music/src/graft_music/ace_flash/configs/lm.json
+f29204824559f53b python/plugins/graft-music/src/graft_music/ace_flash/configs/loop.json
+6c6f79b787c93fc7 python/plugins/graft-music/src/graft_music/ace_flash/contract.py
+71971cd5e8b1576b python/plugins/graft-music/src/graft_music/ace_flash/decoder.py
+304b1ac5ae01ec92 python/plugins/graft-music/src/graft_music/ace_flash/dit.py
+e7e539e0db4d8ce7 python/plugins/graft-music/src/graft_music/ace_flash/family.py
+693ed3a6b4e66eed python/plugins/graft-music/src/graft_music/ace_flash/lm.py
+0e31501e41e58b25 python/plugins/graft-music/src/graft_music/ace_flash/loader.py
+acf5bf4784c79084 python/plugins/graft-music/src/graft_music/ace_flash/nodes.py
+5f58e131f304602f python/plugins/graft-music/src/graft_music/ace_flash/quant.py
+e5062939ab23bea7 python/plugins/graft-music/src/graft_music/ace_flash/timeline.py
+3397a4fa08e8df45 python/plugins/graft-music/src/graft_music/ace_step/__init__.py
+14abbff566948865 python/plugins/graft-music/src/graft_music/ace_step/configs/SOURCE.md
+873ca63808b74e1e python/plugins/graft-music/src/graft_music/ace_step/configs/acestep_5hz_lm_0.6b.json
+9bb4f832f2e5e6c8 python/plugins/graft-music/src/graft_music/ace_step/configs/acestep_v15_base.json
+74745ff704ea4916 python/plugins/graft-music/src/graft_music/ace_step/configs/acestep_v15_turbo.json
+e3665376d46477cb python/plugins/graft-music/src/graft_music/ace_step/configs/acestep_v15_xl_turbo.json
+bb23c1607cfe059a python/plugins/graft-music/src/graft_music/ace_step/configs/qwen3_embedding_0.6b.json
+01994e8532562d2d python/plugins/graft-music/src/graft_music/ace_step/family.py
+ab518d4407d0c77c python/plugins/graft-music/src/graft_music/ace_step/loader.py
+215ff857e796ef13 python/plugins/graft-music/src/graft_music/ace_step/model.py
+c3bccc001e037a59 python/plugins/graft-music/src/graft_music/ace_step/nodes.py
+3a6a010a3f76f3c7 python/plugins/graft-music/src/graft_music/ace_step/pipeline.py
+469965b403ab12bc 5608616df07d015c python/plugins/graft-music/src/graft_music/ace_step/text.py
+8550c39e88957ab5 python/plugins/graft-music/src/graft_music/ace_step/vae.py
+8537f094d71eccf0 python/plugins/graft-music/src/graft_music/caption.py
+e3dae7e86e4c5cae python/plugins/graft-music/src/graft_music/helpers/__init__.py
+32faf95e0c7cc5ce python/plugins/graft-music/src/graft_music/helpers/dsp.py
+6514eb1964165361 python/plugins/graft-music/src/graft_music/helpers/nodes.py
+301e6bc00518f3d9 python/plugins/graft-music/src/graft_music/minimax_music3/__init__.py
+39203117fd59f323 python/plugins/graft-music/src/graft_music/minimax_music3/configs/minimax_music3/SOURCE.md
+3b65c603f9347f4f python/plugins/graft-music/src/graft_music/minimax_music3/dit.py
+c17393cd1796a878 python/plugins/graft-music/src/graft_music/minimax_music3/family.py
+85e96fcee8e49558 python/plugins/graft-music/src/graft_music/minimax_music3/lm.py
+51c527b923985743 e2d45ccf8501563f python/plugins/graft-music/src/graft_music/minimax_music3/loader.py
+e52f30009cd71711 python/plugins/graft-music/src/graft_music/minimax_music3/nodes.py
+1b2b3a98ee17df45 python/plugins/graft-music/src/graft_music/minimax_music3/pipeline.py
+3387cc3ceec94f93 python/plugins/graft-music/src/graft_music/minimax_music3/protocol.py
+4f5bd0f6aa2e82e0 python/plugins/graft-music/src/graft_music/minimax_music3/tokenizer.py
+68a5dd36a2974568 python/plugins/graft-music/src/graft_music/minimax_music3/vocoder.py
+6020ac57a7678d29 python/plugins/graft-music/src/graft_music/stable_audio3/SOURCE.md
+e3b0c44298fc1c14 python/plugins/graft-music/src/graft_music/stable_audio3/__init__.py
+23afc8157847a0e5 python/plugins/graft-music/src/graft_music/stable_audio3/blocks.py
+76dbc59da18f25f7 python/plugins/graft-music/src/graft_music/stable_audio3/dit.py
+37cbd3047931ff14 python/plugins/graft-music/src/graft_music/stable_audio3/family.py
+bc39ef078c5129cb 5c83d1f19b368b34 python/plugins/graft-music/src/graft_music/stable_audio3/nodes.py
+23c11f346e871f6f python/plugins/graft-music/src/graft_music/stable_audio3/pipeline.py
+e2b5a9be9cca25fd python/plugins/graft-music/src/graft_music/stable_audio3/same.py
+c64787f3b0bbb8bd python/plugins/graft-music/src/graft_music/stable_audio3/vae.py
+0a0fc1c46ea75104 python/plugins/graft-music/src/graft_music/yue2/__init__.py
+b94c91d22b6ec126 python/plugins/graft-music/src/graft_music/yue2/configs/yue2/SOURCE.md
+365319222b40ef01 python/plugins/graft-music/src/graft_music/yue2/family.py
+c9676ffe965b1721 python/plugins/graft-music/src/graft_music/yue2/loader.py
+61d05c317abf31af python/plugins/graft-music/src/graft_music/yue2/nar.py
+6199fe84469f6ce0 python/plugins/graft-music/src/graft_music/yue2/network.py
+59bc92de8eef03a2 python/plugins/graft-music/src/graft_music/yue2/nodes.py
+08a400a4f9a2d462 python/plugins/graft-music/src/graft_music/yue2/protocol.py
+cc6de0d4b51d4aa6 python/plugins/graft-music/src/graft_music/yue2/sampling.py
+705d6c77eeada98a python/plugins/graft-music/src/graft_music/yue2/tokenizer.py
+fcb33d0622694b59 python/plugins/graft-music/src/graft_music/yue2/vae.py
+c08a1a39fa73d70a fe03f6a98f578132 python/plugins/graft-music/uv.lock
+33cd1d4e2d25d96b python/plugins/graft-restore/dev/graft_restore_dev/__init__.py
+f6aaec125e8105e5 python/plugins/graft-restore/dev/graft_restore_dev/cleanup_check.py
+7af787d7dee69c51 python/plugins/graft-restore/dev/graft_restore_dev/families/__init__.py
+e16604f63ef07a4d python/plugins/graft-restore/dev/graft_restore_dev/families/relayvsr.py
+b3acf5fd2a556b47 python/plugins/graft-restore/dev/graft_restore_dev/families/seedvr2.py
+73c881bc296b670c python/plugins/graft-restore/docs/face-restore.md
+14888e80debeff7d python/plugins/graft-restore/docs/relayvsr.md
+fb9abda63841caae python/plugins/graft-restore/docs/seedvr2.md
+65a8ec2a2aeaa878 python/plugins/graft-restore/examples/input/cleanup-clip.mp4
+f9d8d4bd3be71c57 python/plugins/graft-restore/examples/input/clip.mp4
+e4ebe51efa0fe38d python/plugins/graft-restore/examples/input/facade.jpg
+2bad9450dda883ff python/plugins/graft-restore/examples/input/page-photo.jpg
+cf7d54140600b57b python/plugins/graft-restore/examples/input/source.png
+91845668542a081a python/plugins/graft-restore/examples/perspective-correct.graft
+d40654d66125f716 python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft
+e2bc3869f66c5894 python/plugins/graft-restore/examples/sdxl-face-restore.graft
+49d1967152e725f0 python/plugins/graft-restore/examples/seedvr2-upscale-image.graft
+636a07da7c2ea139 python/plugins/graft-restore/examples/seedvr2-upscale-video.graft
+6b5bf0133dbb2364 python/plugins/graft-restore/examples/video-cleanup.graft
+f39008497a08d102 python/plugins/graft-restore/graft-plugin.json
+4b02a90dec6e8140 python/plugins/graft-restore/pyproject.toml
+5f27d62ba4004e9a python/plugins/graft-restore/src/graft_restore/__init__.py
+cddbf4ecab280ca8 python/plugins/graft-restore/src/graft_restore/faces/__init__.py
+05dc729d10862f21 python/plugins/graft-restore/src/graft_restore/faces/align.py
+c059122b98f9caf8 python/plugins/graft-restore/src/graft_restore/faces/network.py
+fd52587a0226f39b python/plugins/graft-restore/src/graft_restore/faces/nodes.py
+5866cf528377e594 python/plugins/graft-restore/src/graft_restore/faces/yunet.py
+f49059575e905f73 python/plugins/graft-restore/src/graft_restore/perspective/__init__.py
+f5045806989d1555 python/plugins/graft-restore/src/graft_restore/perspective/homography.py
+921d557401549f87 python/plugins/graft-restore/src/graft_restore/perspective/nodes.py
+8a20f744eb987bee python/plugins/graft-restore/src/graft_restore/prepass/__init__.py
+929df5676ec85ba1 python/plugins/graft-restore/src/graft_restore/prepass/ffmpeg.py
+11593d1f45b8df8e python/plugins/graft-restore/src/graft_restore/prepass/nodes.py
+3ef9204607578b73 python/plugins/graft-restore/src/graft_restore/relayvsr/SOURCE.md
+e574be088e3d8894 python/plugins/graft-restore/src/graft_restore/relayvsr/__init__.py
+facf85d74ac6f80b python/plugins/graft-restore/src/graft_restore/relayvsr/config.py
+48f38c2f515569f3 python/plugins/graft-restore/src/graft_restore/relayvsr/flash.py
+c2d47028fbfcfc58 python/plugins/graft-restore/src/graft_restore/relayvsr/loaders.py
+96beb83a6c136f26 python/plugins/graft-restore/src/graft_restore/relayvsr/local.py
+f0b61b5c84879b8a python/plugins/graft-restore/src/graft_restore/relayvsr/nodes.py
+fafe95ac84be9cd7 python/plugins/graft-restore/src/graft_restore/relayvsr/pipeline.py
+8cadfc6b1003b1d4 python/plugins/graft-restore/src/graft_restore/relayvsr/wan.py
+8549e8fe281725b6 python/plugins/graft-restore/src/graft_restore/seedvr2/SOURCE.md
+68f66cc3c7c46397 python/plugins/graft-restore/src/graft_restore/seedvr2/__init__.py
+89c3494ab881f90b python/plugins/graft-restore/src/graft_restore/seedvr2/config.py
+2943417ab475ec87 python/plugins/graft-restore/src/graft_restore/seedvr2/dit.py
+f4ce098a13de5d9e python/plugins/graft-restore/src/graft_restore/seedvr2/loaders.py
+d1a62140788d7b70 python/plugins/graft-restore/src/graft_restore/seedvr2/nodes.py
+7dea887b9c3679e9 python/plugins/graft-restore/src/graft_restore/seedvr2/pipeline.py
+028a901acb0fde97 python/plugins/graft-restore/src/graft_restore/seedvr2/vae.py
+45d8763f8fb685a4 python/plugins/graft-restore/uv.lock
+242a377761ef3853 python/plugins/graft-stems/LICENSE-bs-roformer
+cf9b17822d1fcd4f python/plugins/graft-stems/LICENSE-demucs
+3282dc057695ef5b python/plugins/graft-stems/LICENSE-msst
+e3b0c44298fc1c14 python/plugins/graft-stems/dev/graft_stems_dev/__init__.py
+fccc39d42a166114 python/plugins/graft-stems/dev/graft_stems_dev/check.py
+ec309b11eefa634f python/plugins/graft-stems/examples/input/song.flac
+64ae2485b1dbf6df python/plugins/graft-stems/examples/stems-demucs-karaoke.graft
+08cb16fcb5a01f35 python/plugins/graft-stems/examples/stems-vocals.graft
+88af44e8bf639804 python/plugins/graft-stems/graft-plugin.json
+772ea285ebd1f33b python/plugins/graft-stems/pyproject.toml
+f3ac58f73512b7a8 python/plugins/graft-stems/src/graft_stems/__init__.py
+ed110d4addf3fe6f python/plugins/graft-stems/src/graft_stems/audio.py
+62485260a57fd89d python/plugins/graft-stems/src/graft_stems/demucs/SOURCE.md
+d90a7ac96585a032 python/plugins/graft-stems/src/graft_stems/demucs/__init__.py
+3c800d235f2fa5ae python/plugins/graft-stems/src/graft_stems/demucs/apply.py
+27c830d4b0625ebd python/plugins/graft-stems/src/graft_stems/demucs/hdemucs.py
+c66c29d8390c25b7 python/plugins/graft-stems/src/graft_stems/demucs/htdemucs.py
+e9ddd57c28142dfa python/plugins/graft-stems/src/graft_stems/demucs/parts.py
+b9cde97eda415aa0 python/plugins/graft-stems/src/graft_stems/demucs/spec.py
+79056f65d9dcaf74 python/plugins/graft-stems/src/graft_stems/demucs/states.py
+986cd0c4d198eb68 python/plugins/graft-stems/src/graft_stems/demucs/transformer.py
+4cb01d6fdbfedb39 python/plugins/graft-stems/src/graft_stems/demucs/utils.py
+cb362858a2b9a3e6 python/plugins/graft-stems/src/graft_stems/nodes.py
+09e11bb9674e703b python/plugins/graft-stems/src/graft_stems/roformer/SOURCE.md
+35dd79cd195adf14 python/plugins/graft-stems/src/graft_stems/roformer/__init__.py
+d452ba4d82953a15 python/plugins/graft-stems/src/graft_stems/roformer/configs/bs_roformer.yaml
+8eb976a3c94ae7ce python/plugins/graft-stems/src/graft_stems/roformer/configs/mel_band_roformer.yaml
+1b8e23360ecd7407 python/plugins/graft-stems/src/graft_stems/roformer/load.py
+1c30263bdae14fae python/plugins/graft-stems/src/graft_stems/roformer/model.py
+776b8370b9519094 41edac5fb2cea199 python/plugins/graft-stems/uv.lock
+4248e910a928849f python/plugins/graft-tts/LICENSE-chatterbox
+c71d239df91726fc python/plugins/graft-tts/LICENSE-kokoro
+4543f6777abede35 python/plugins/graft-tts/LICENSE-perth
+c71d239df91726fc python/plugins/graft-tts/LICENSE-qwen3tts
+c71d239df91726fc python/plugins/graft-tts/LICENSE-s3tokenizer
+e3b0c44298fc1c14 python/plugins/graft-tts/dev/graft_tts_dev/__init__.py
+6103df2f71ba8c81 python/plugins/graft-tts/dev/graft_tts_dev/chatterbox_check.py
+2dc95511ee6d593c python/plugins/graft-tts/dev/graft_tts_dev/kokoro_check.py
+01036d6b6be6f7df python/plugins/graft-tts/dev/graft_tts_dev/qwen3tts_check.py
+0b537d938daae268 python/plugins/graft-tts/dev/graft_tts_dev/whisper_check.py
+f726d6137d231cce python/plugins/graft-tts/examples/chatterbox-clone.graft
+209f36394f4fe697 python/plugins/graft-tts/examples/kokoro-voices.graft
+8c5ebc7e4211ac5a python/plugins/graft-tts/examples/qwen3-tts-voices.graft
+9192198f0967502d python/plugins/graft-tts/examples/whisper-subtitles.graft
+bbd4ddcd3d4f424a python/plugins/graft-tts/graft-plugin.json
+9b7109a452dd7cff python/plugins/graft-tts/pyproject.toml
+d6221956002d521b python/plugins/graft-tts/src/graft_tts/__init__.py
+47b4cc7941e3bee3 python/plugins/graft-tts/src/graft_tts/chatterbox/SOURCE.md
+adcb3e32670bac42 python/plugins/graft-tts/src/graft_tts/chatterbox/audio.py
+e3b0c44298fc1c14 python/plugins/graft-tts/src/graft_tts/chatterbox/models/__init__.py
+1eb98b785c481502 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/__init__.py
+15a84f5819e0fe13 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/configs.py
+0a3a957453060ca0 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/const.py
+10ac66c24ed346da python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/decoder.py
+917825eec353b960 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/f0_predictor.py
+75913babc8f9596b python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/flow.py
+b278d9d7edae6c97 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/flow_matching.py
+1723edbba4952e1d python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/hifigan.py
+2133408678632595 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/matcha/decoder.py
+3b68e60bc3862611 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/matcha/flow_matching.py
+059c902942e6ad6a python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/matcha/transformer.py
+313963caa2fe2e29 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/s3gen.py
+e3b0c44298fc1c14 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/__init__.py
+a4a96caea9f7b051 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/activation.py
+28c38f1e3ea1aeac python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/attention.py
+eb5f41f324a97225 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/convolution.py
+3646e748783fe6c0 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/embedding.py
+1920582be2c9b7cf python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/encoder_layer.py
+6e8038e3bcc8ca08 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/positionwise_feed_forward.py
+31fc0347a851abc1 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/subsampling.py
+1794ff01b678791a python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/transformer/upsample_encoder.py
+02f3cb3a55ee124c python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/utils/class_utils.py
+df3c73d77244518c python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/utils/intmeanflow.py
+902c85fbbd1e30a0 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/utils/mask.py
+57bff2fa54f3aba6 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/utils/mel.py
+228b3cc46496ac4e python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3gen/xvector.py
+7357ce9a0349bae5 python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3tokenizer/__init__.py
+2aeae6843dcc71bf python/plugins/graft-tts/src/graft_tts/chatterbox/models/s3tokenizer/s3tokenizer.py
+cfecc1c7df7d2239 python/plugins/graft-tts/src/graft_tts/chatterbox/models/t3/__init__.py
+8d348019801dd017 python/plugins/graft-tts/src/graft_tts/chatterbox/models/t3/llama_configs.py
+d812880309142314 python/plugins/graft-tts/src/graft_tts/chatterbox/models/t3/modules/cond_enc.py
+2ec5b09ce94d7126 python/plugins/graft-tts/src/graft_tts/chatterbox/models/t3/modules/learned_pos_emb.py
+0a51ed6c94ded5d3 python/plugins/graft-tts/src/graft_tts/chatterbox/models/t3/modules/perceiver.py
+e07d8c09f85242f0 python/plugins/graft-tts/src/graft_tts/chatterbox/models/t3/modules/t3_config.py
+237e5f30cb7157d4 python/plugins/graft-tts/src/graft_tts/chatterbox/models/t3/t3.py
+6759fb8b4f6d50b8 python/plugins/graft-tts/src/graft_tts/chatterbox/models/tokenizers/__init__.py
+ad3740a553786b81 python/plugins/graft-tts/src/graft_tts/chatterbox/models/tokenizers/tokenizer.py
+c30615629f906acf python/plugins/graft-tts/src/graft_tts/chatterbox/models/utils.py
+adf1bcef74e90dae python/plugins/graft-tts/src/graft_tts/chatterbox/models/voice_encoder/__init__.py
+0b41d794a16fd949 python/plugins/graft-tts/src/graft_tts/chatterbox/models/voice_encoder/config.py
+0b8099eb7eb7dd42 python/plugins/graft-tts/src/graft_tts/chatterbox/models/voice_encoder/melspec.py
+8c1240c3c25828fd python/plugins/graft-tts/src/graft_tts/chatterbox/models/voice_encoder/voice_encoder.py
+4c9a5065c93a6ba4 python/plugins/graft-tts/src/graft_tts/chatterbox/nodes.py
+8b4d22b55e0bee83 python/plugins/graft-tts/src/graft_tts/chatterbox/perth.py
+5a5762c4ecaad8e3 python/plugins/graft-tts/src/graft_tts/chatterbox/pipeline.py
+7c5015a16e7ce522 python/plugins/graft-tts/src/graft_tts/kokoro/SOURCE.md
+c11f788cdbcb34da python/plugins/graft-tts/src/graft_tts/kokoro/__init__.py
+eaabad302aed584c python/plugins/graft-tts/src/graft_tts/kokoro/custom_stft.py
+57ce617f563b7178 python/plugins/graft-tts/src/graft_tts/kokoro/g2p.py
+85ed1c6af563aa5a python/plugins/graft-tts/src/graft_tts/kokoro/istftnet.py
+61f902218f88fb69 python/plugins/graft-tts/src/graft_tts/kokoro/model.py
+569e3caed16147fa python/plugins/graft-tts/src/graft_tts/kokoro/modules.py
+48053449b4102551 python/plugins/graft-tts/src/graft_tts/kokoro/nodes.py
+cdcaa1f00fd00080 python/plugins/graft-tts/src/graft_tts/kokoro/pipeline.py
+1bec2f0d5727660c python/plugins/graft-tts/src/graft_tts/qwen3tts/SOURCE.md
+d423663df9392512 python/plugins/graft-tts/src/graft_tts/qwen3tts/audio.py
+26fe001622e26de5 python/plugins/graft-tts/src/graft_tts/qwen3tts/config.py
+2b0abf0fd6c51839 python/plugins/graft-tts/src/graft_tts/qwen3tts/loader.py
+03d0bbd068813615 python/plugins/graft-tts/src/graft_tts/qwen3tts/net.py
+b637ffeea17d4631 python/plugins/graft-tts/src/graft_tts/qwen3tts/nodes.py
+dee59a96875c6b79 python/plugins/graft-tts/src/graft_tts/qwen3tts/pipeline.py
+e3b0c44298fc1c14 python/plugins/graft-tts/src/graft_tts/whisper/__init__.py
+4f21779e6edbaf93 python/plugins/graft-tts/src/graft_tts/whisper/nodes.py
+da4ab0e9ba5fc783 python/plugins/graft-tts/src/graft_tts/whisper/pipeline.py
+c24266f2fc75fb76 python/plugins/graft-tts/uv.lock
+92bd44aa34c85bce python/plugins/graft-utils/NOTICE
+2f4f68a1e58dd43b 620aaed30158e471 python/plugins/graft-utils/README.md
+e3e621b994e65477 python/plugins/graft-utils/dev/graft_utils_dev/__init__.py
+ecd6df9f825ae9b9 python/plugins/graft-utils/dev/graft_utils_dev/parallax_check.py
+84ebb39ec55b1aee python/plugins/graft-utils/dev/graft_utils_dev/reframe_check.py
+b68ead6e1105c775 python/plugins/graft-utils/docs/nodes/Blend.md
+544c48674712e1af python/plugins/graft-utils/docs/nodes/Blur.md
+1400a516fadf98b9 python/plugins/graft-utils/docs/nodes/ChromaticAberration.md
+3a4bd7941532965f python/plugins/graft-utils/docs/nodes/ColorFilter.md
+900d79776229543b python/plugins/graft-utils/docs/nodes/ColorRamp.md
+a5fc518033a2f11b python/plugins/graft-utils/docs/nodes/CompressAndSave.md
+b9c6d21d3c0ceb4f python/plugins/graft-utils/docs/nodes/DynamicString.md
+c7028c5af2a91170 python/plugins/graft-utils/docs/nodes/EdgeEnhance.md
+b9e39c937a97fcc7 python/plugins/graft-utils/docs/nodes/Flip.md
+13da1f792be25520 python/plugins/graft-utils/docs/nodes/Glare.md
+339cbb4710b9d72f python/plugins/graft-utils/docs/nodes/Grain.md
+a89eb0c40d2aec8f python/plugins/graft-utils/docs/nodes/ImageConcat.md
+bc2458618e24af67 python/plugins/graft-utils/docs/nodes/ImageGrid.md
+b1ae0e6867c06715 python/plugins/graft-utils/docs/nodes/Invert.md
+70aa77ef1569336d python/plugins/graft-utils/docs/nodes/LoadPSD.md
+ec21cd86e78c4db4 python/plugins/graft-utils/docs/nodes/Pixelate.md
+513160cca7c44adc python/plugins/graft-utils/docs/nodes/Posterize.md
+cd80e7392179de6a python/plugins/graft-utils/docs/nodes/RandomLineFromFile.md
+8b67141f9002e80e python/plugins/graft-utils/docs/nodes/ResolutionPreset.md
+67b102bd0a8c5876 python/plugins/graft-utils/docs/nodes/Rotate.md
+42aae63982c8c39a python/plugins/graft-utils/docs/nodes/RoundRobin.md
+88c5080f8c048ed4 python/plugins/graft-utils/docs/nodes/SaveLayersPSD.md
+543f42857b23f689 python/plugins/graft-utils/docs/nodes/Sharpen.md
+f921ca9391739077 python/plugins/graft-utils/docs/nodes/SimpleLevels.md
+5ddc48cea0206c28 python/plugins/graft-utils/docs/nodes/SplitToning.md
+60489b917493920a python/plugins/graft-utils/docs/nodes/StylePreset.md
+c23d517459aba054 python/plugins/graft-utils/docs/nodes/SweepValues.md
+39eb7c4a68e01689 python/plugins/graft-utils/docs/nodes/TagSelector.md
+9a2a6eca10e2eccb python/plugins/graft-utils/docs/nodes/Transform.md
+31d08b2e24897f56 python/plugins/graft-utils/docs/nodes/Translate.md
+43b919233af5f62f python/plugins/graft-utils/docs/nodes/Vignette.md
+488376e86c50e1fa python/plugins/graft-utils/docs/nodes/XYCfg.md
+4c99cc2027d3f42e python/plugins/graft-utils/docs/nodes/XYGrid.md
+065a0ac4632ba8f2 python/plugins/graft-utils/docs/nodes/XYLora.md
+66b0cfba3c66647c python/plugins/graft-utils/docs/nodes/XYSeed.md
+8c99834df7aa2a5e python/plugins/graft-utils/docs/nodes/XYSteps.md
+82c874fad1728d9b b8c28ab4ce8afe48 b000adbab84acc51 847b7a4509b97ba7 20552e38c2f53337 python/plugins/graft-utils/graft-plugin.json
+c4fff8253d9eeba8 785a2e49aab4164c df77ee54d4ac0b41 python/plugins/graft-utils/pyproject.toml
+3a4596cedc236f42 python/plugins/graft-utils/src/graft_utils/__init__.py
+d50462ad60db776e python/plugins/graft-utils/src/graft_utils/blend_nodes.py
+11857f848848f574 python/plugins/graft-utils/src/graft_utils/character/__init__.py
+55b06596eee6026f python/plugins/graft-utils/src/graft_utils/character/card.py
+fe159b7f95bc505a python/plugins/graft-utils/src/graft_utils/character/nodes.py
+1365bb72d98d5974 python/plugins/graft-utils/src/graft_utils/common.py
+b9b0411a04b228f2 python/plugins/graft-utils/src/graft_utils/data/resolution_families.json
+1914f02f41d7390e python/plugins/graft-utils/src/graft_utils/data/styles/3d-render.json
+3ca6313e856afe9b python/plugins/graft-utils/src/graft_utils/data/styles/anime.json
+b62dff0c72f2d9c4 python/plugins/graft-utils/src/graft_utils/data/styles/cinematic.json
+d1f548604e7de875 python/plugins/graft-utils/src/graft_utils/data/styles/comic.json
+08d0a9dcd3f96ac8 python/plugins/graft-utils/src/graft_utils/data/styles/digital-art.json
+462c68d9d8227e5b python/plugins/graft-utils/src/graft_utils/data/styles/isometric.json
+66b4187098e5d4fd python/plugins/graft-utils/src/graft_utils/data/styles/line-art.json
+9bfe8ac11b07d8ff python/plugins/graft-utils/src/graft_utils/data/styles/none.json
+0c4a84dfabef8037 python/plugins/graft-utils/src/graft_utils/data/styles/oil-painting.json
+c5aedc85a6ab79d7 python/plugins/graft-utils/src/graft_utils/data/styles/pencil-sketch.json
+bc932de481b461bc python/plugins/graft-utils/src/graft_utils/data/styles/photographic.json
+ae8e9ea7a98de7a3 python/plugins/graft-utils/src/graft_utils/data/styles/pixel-art.json
+97e2a8d4689f85ac python/plugins/graft-utils/src/graft_utils/data/styles/product.json
+60ee7c7521e8677e python/plugins/graft-utils/src/graft_utils/data/styles/watercolor.json
+d7b0373d87915ac0 python/plugins/graft-utils/src/graft_utils/effect_nodes.py
+86107688fcb9b4bf python/plugins/graft-utils/src/graft_utils/glsl/__init__.py
+49f03a214ed8c412 python/plugins/graft-utils/src/graft_utils/glsl/looks.py
+e03b8a5eb2d4c13e python/plugins/graft-utils/src/graft_utils/glsl/nodes.py
+8a985cc2b6fef6d8 python/plugins/graft-utils/src/graft_utils/glsl/render.py
+8d5faca8cda4107e python/plugins/graft-utils/src/graft_utils/grid_nodes.py
+3e831f30b834354e af58359966a90075 python/plugins/graft-utils/src/graft_utils/io_nodes.py
+063099d2ea842cb9 python/plugins/graft-utils/src/graft_utils/merge/__init__.py
+f95b971386627320 python/plugins/graft-utils/src/graft_utils/merge/nodes.py
+754b03aa12b08eca python/plugins/graft-utils/src/graft_utils/merge/ops.py
+a491e4727cb01347 16f8c3d8288b70db b7d367299a536635 c8978a9ff9992a8e python/plugins/graft-utils/src/graft_utils/nodes.py
+4b7028e34b0cf392 python/plugins/graft-utils/src/graft_utils/parallax/__init__.py
+671593a5b40edf07 python/plugins/graft-utils/src/graft_utils/parallax/camera.py
+430d1119e8c9f58a python/plugins/graft-utils/src/graft_utils/parallax/fill.py
+18805576b5e4ec11 python/plugins/graft-utils/src/graft_utils/parallax/nodes.py
+ab1ed3d8d00e1040 python/plugins/graft-utils/src/graft_utils/preset_nodes.py
+ed3aeabd68cd5261 python/plugins/graft-utils/src/graft_utils/psd.py
+35c3b79ea3a6cd2e 323b278f3ac739d0 python/plugins/graft-utils/src/graft_utils/psd_nodes.py
+8082b6c59be8dee8 python/plugins/graft-utils/src/graft_utils/reframe/__init__.py
+f9cab36484d81a0e python/plugins/graft-utils/src/graft_utils/reframe/nodes.py
+358279d3cfbb087f python/plugins/graft-utils/src/graft_utils/reframe/track.py
+7ef2c7fef7c9be68 python/plugins/graft-utils/src/graft_utils/text_nodes.py
+8d7624ea6340c22f python/plugins/graft-utils/src/graft_utils/transform_nodes.py
+5ab08bd402918232 python/plugins/graft-utils/subgraphs/xy-cfg.graft.json
+111f4f145db8282a python/plugins/graft-utils/subgraphs/xy-lora.graft.json
+6157edd67720daf4 python/plugins/graft-utils/subgraphs/xy-seed.graft.json
+7a30ecfe0c65f603 python/plugins/graft-utils/subgraphs/xy-steps.graft.json
+c160baee6329ff9a f6c3b8b32dde256f fd467150f02d4b82 python/plugins/graft-utils/uv.lock

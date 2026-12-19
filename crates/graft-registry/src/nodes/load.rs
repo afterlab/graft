@@ -2,8 +2,8 @@
 
 use super::{
     DisabledPlugin, LoadedPlugin, NodeRegistry, PluginDiagnostic, PluginManifestFile, Severity,
-    SubgraphNode, builtin_impl_hash, impl_hash, lock_hash, plugin_dirs, read_plugin_manifest,
-    source_tree_hash,
+    SubgraphNode, builtin_impl_hash, impl_hash, lock_hash, plugin_dirs, python_code_hash,
+    read_plugin_manifest, running_hash, source_tree_hash,
 };
 use crate::RegistryError;
 use graft_types::*;
@@ -22,6 +22,9 @@ pub struct LoadOptions {
     /// The folder of rebuilt manifests (see [`super::cached_manifest_path`]): a plugin folder whose own
     /// manifest is out of date loads the current copy from here when there is one.
     pub manifest_cache: Option<PathBuf>,
+    /// The folder of the `graft-sdk` project the workers run: its code is part of what a plugin's results
+    /// depend on.
+    pub sdk_root: Option<PathBuf>,
 }
 
 struct Candidate {
@@ -79,7 +82,7 @@ impl NodeRegistry {
         let valid = reg.validate(cands, opts);
         let mut active = reg.pick_versions(valid);
         reg.enforce_requirements(&mut active);
-        reg.install(active)?;
+        reg.install(active, opts)?;
         reg.index_aliases();
         reg.update_subgraphs();
         reg.attribute_roots();
@@ -254,7 +257,7 @@ impl NodeRegistry {
         reg
     }
 
-    fn install(&mut self, active: Vec<Candidate>) -> Result<(), RegistryError> {
+    fn install(&mut self, active: Vec<Candidate>, opts: &LoadOptions) -> Result<(), RegistryError> {
         let (archs, errors) = ArchRegistry::from_manifests(active.iter().map(|c| &c.manifest));
         self.archs = archs;
         for e in errors {
@@ -265,15 +268,28 @@ impl NodeRegistry {
             );
         }
         let labels = category_labels(&active);
+        let sdk = opts.sdk_root.as_deref().and_then(python_code_hash);
+        // The Python plugins' own hashes: a plugin calls the code of those it requires.
+        let mut own = BTreeMap::new();
+        let mut hashed = Vec::new();
         for c in active {
-            let impl_hash = match &c.root {
-                Some(root) => match self.hash_plugin(root, &c.manifest) {
-                    Ok(h) => h,
+            if let Some(root) = &c.root {
+                match self.hash_plugin(root, &c.manifest) {
+                    Ok(h) => own.insert(c.manifest.name.clone(), (h, c.manifest.requires.clone())),
                     Err(e) => {
                         self.disable(c, format!("cannot hash plugin files: {e}"));
                         continue;
                     }
-                },
+                };
+            }
+            hashed.push(c);
+        }
+        for c in hashed {
+            let impl_hash = match own.get(&c.manifest.name) {
+                Some((hash, _)) => {
+                    let required = required(&c.manifest.name, &own);
+                    running_hash(hash, sdk.as_deref(), required)
+                }
                 None => builtin_impl_hash(&c.manifest),
             };
             self.add_nodes(&c.manifest, &labels);
@@ -540,6 +556,26 @@ fn view_problem(spec: &graft_types::NodeSpec) -> Option<String> {
         }
         _ => None,
     }
+}
+
+/// The plugins `name` requires, directly or through another, with their own hashes, in name order.
+fn required<'a>(
+    name: &PluginName,
+    own: &'a BTreeMap<PluginName, (String, BTreeMap<String, String>)>,
+) -> BTreeMap<&'a PluginName, &'a String> {
+    let mut found = BTreeMap::new();
+    let mut todo = vec![name];
+    while let Some((_, requires)) = todo.pop().and_then(|n| own.get(n)) {
+        for (dep, (hash, _)) in own
+            .iter()
+            .filter(|(n, _)| requires.contains_key(n.as_str()))
+        {
+            if dep != name && found.insert(dep, hash).is_none() {
+                todo.push(dep);
+            }
+        }
+    }
+    found
 }
 
 /// The reason a plugin's requirements are not met by the active set, if they are not. `off`: the plugins that are

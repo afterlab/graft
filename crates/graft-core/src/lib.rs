@@ -20,6 +20,7 @@ pub mod plugin_git;
 pub mod plugin_roots;
 pub mod plugins;
 pub mod policy;
+pub mod program_folder;
 pub mod project;
 pub mod publish_trust;
 pub mod remembered;

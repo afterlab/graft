@@ -16,6 +16,8 @@ mod fingerprint;
 mod hash;
 mod header;
 mod hint;
+#[cfg(test)]
+mod identity_tests;
 mod index;
 mod open_slots;
 mod registry;
@@ -104,18 +106,35 @@ impl ModelEntry {
         self.format == FileFormat::Folder
     }
 
-    /// The entry as each kind it can be used as: itself, then once per other kind its file holds
-    /// (`detected.also`) with that detection. Slots and kind queries see every role; the index keeps one entry.
+    /// The entry as each thing it is offered as: itself, then once per other kind or architecture its file has
+    /// (`detected.also`). Slots and pickers see every role; the index keeps one entry.
     pub fn roles(&self) -> impl Iterator<Item = ModelEntry> + '_ {
-        std::iter::once(self.clone()).chain(self.detected.also.iter().map(|d| {
-            let mut role = self.clone();
-            role.detected = Detected {
-                also: Vec::new(),
-                dtype: d.dtype.clone().or_else(|| self.detected.dtype.clone()),
-                ..d.clone()
-            };
-            role
-        }))
+        std::iter::once(self.clone())
+            .chain(self.detected.offered().skip(1).map(|d| self.as_identity(d)))
+    }
+
+    fn as_identity(&self, d: &Detected) -> ModelEntry {
+        let mut role = self.clone();
+        role.detected = Detected {
+            also: Vec::new(),
+            dtype: d.dtype.clone().or_else(|| self.detected.dtype.clone()),
+            ..d.clone()
+        };
+        role
+    }
+
+    /// The entry as the thing a reference means: of its kind, the architecture the workflow saved when the file
+    /// has it, else the first. `None` when the file is nothing of that kind.
+    pub(crate) fn for_ref(&self, model: &ModelRef) -> Option<ModelEntry> {
+        let of_kind = || self.detected.identities().filter(|d| d.kind == model.kind);
+        let saved = model.arch.as_ref();
+        let d = saved
+            .and_then(|arch| of_kind().find(|d| d.is(arch)))
+            .or_else(|| of_kind().next())?;
+        Some(match std::ptr::eq(d, &self.detected) {
+            true => self.clone(),
+            false => self.as_identity(d),
+        })
     }
 }
 
@@ -180,8 +199,13 @@ pub struct Detected {
     pub unsupported: Option<String>,
     /// The rule that matched, for the "why" tooltip.
     pub rule: String,
-    /// Other kinds the same file is, each found by a plugin's rule (a Stable Audio 3 checkpoint holds its
-    /// autoencoder): the file is offered for those kinds too ([`ModelEntry::roles`]).
+    /// The plugin whose rule or declaration it was; none for Graft's built-in rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<String>")]
+    pub plugin: Option<PluginName>,
+    /// What else the same file is, by other rules: another kind (a Stable Audio 3 checkpoint holds its
+    /// autoencoder) or another architecture. The file is offered as those too ([`ModelEntry::roles`]), and a
+    /// workflow keeps the one it was saved with.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<Detected>,
 }
@@ -198,9 +222,69 @@ impl Detected {
             adapter: None,
             unsupported: None,
             rule: rule.into(),
+            plugin: None,
             also: Vec::new(),
         }
     }
+    /// This, and what another rule says the file is, each kind and architecture once. The first rule names the file,
+    /// unless a plugin's was first and this one names a child architecture (RelayVSR's model has every tensor of
+    /// the Wan 2.2 5B one it is made from).
+    pub(crate) fn and(mut self, mut other: Self) -> Self {
+        if self.identities().any(|d| d.same(&other)) {
+            return self;
+        }
+        if self.plugin.is_some() && other.is_child_of(&self) {
+            other.also = std::mem::take(&mut self.also);
+            std::mem::swap(&mut self, &mut other);
+            self.also.insert(0, other);
+        } else {
+            self.also.push(other);
+        }
+        self
+    }
+
+    /// Everything the file is: this, then `also`.
+    pub fn identities(&self) -> impl Iterator<Item = &Detected> + Clone {
+        std::iter::once(self).chain(&self.also)
+    }
+
+    /// What a new node may take the file as. Not its family beside a child architecture (`wan22` beside
+    /// `wan22.relayvsr`), nor what a later rule of the same source says: Graft and each plugin order their rules so
+    /// that the first one is right. Those stay for the workflows that saved them.
+    pub fn offered(&self) -> impl Iterator<Item = &Detected> {
+        self.identities().enumerate().filter_map(|(n, d)| {
+            let family = self.identities().any(|o| o.is_child_of(d));
+            let mut before = self.identities().take(n);
+            let later =
+                before.any(|o| o.plugin == d.plugin && (o.kind == d.kind || d.plugin.is_none()));
+            (n == 0 || !(family || later)).then_some(d)
+        })
+    }
+
+    /// Whether a reference's `arch` names this: its architecture, or a text encoder's sub-type.
+    fn is(&self, arch: &ArchId) -> bool {
+        match &self.arch {
+            Some(a) => a == arch,
+            None => self.subtype.as_deref() == Some(arch.as_str()),
+        }
+    }
+
+    fn same(&self, o: &Self) -> bool {
+        self.kind == o.kind
+            && self.arch == o.arch
+            && (self.arch.is_some() || self.subtype == o.subtype)
+    }
+
+    fn is_child_of(&self, o: &Self) -> bool {
+        self.kind == o.kind
+            && matches!((&self.arch, &o.arch), (Some(a), Some(b)) if a != b && a.is_within(b))
+    }
+
+    pub(crate) fn of_plugin(mut self, plugin: &PluginName) -> Self {
+        self.plugin = Some(plugin.clone());
+        self
+    }
+
     pub(crate) fn arch(mut self, arch: &str) -> Self {
         self.arch = Some(ArchId::new(arch));
         self

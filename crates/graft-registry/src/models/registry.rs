@@ -1,8 +1,8 @@
 //! The model registry: scan, list, resolve, hash.
 
 use super::{
-    FileFormat, ModelEntry, ModelQuery, ModelRoot, ScanReport,
-    declared::{self, DeclaredEntry, from_declaration},
+    Detected, FileFormat, ModelEntry, ModelQuery, ModelRoot, ScanReport,
+    declared::{self, DeclaredEntry, from_declaration, with_declared},
     detect::{DETECT_VERSION, detect_unreadable, detect_with},
     detect_folder::detect_folder,
     detect_plugin::{PluginModelRule, rules_fingerprint},
@@ -13,7 +13,7 @@ use super::{
     walk::{self, Candidate},
 };
 use crate::{FolderWatcher, RegistryError};
-use graft_graph::{DeclaredModelRef, ModelStatus, ModelTypes};
+use graft_graph::{DeclaredModelRef, Loader, ModelStatus, ModelTypes};
 use graft_types::{ArchId, ModelRef, Sha256};
 use std::{
     collections::BTreeMap,
@@ -251,14 +251,10 @@ impl ModelRegistry {
             Some(Ok(h)) => (detect_with(c.format, Some(&h), &hint, rules), true),
             None => (detect_with(c.format, None, &hint, rules), true),
         };
-        // A downloaded single-file model no rule claims takes what its plugin declares.
-        if readable
-            && d.unsupported.is_some()
-            && !d.rule.starts_with("plugin ")
-            && let Some(mut decl) = from_declaration(&c.name(), false, declared)
-        {
-            decl.dtype = d.dtype.take();
-            d = decl;
+        // A downloaded single-file model is what its plugin declares, too.
+        if readable && let Some(mut said) = from_declaration(&c.name(), false, declared) {
+            said.dtype = d.dtype.clone();
+            d = with_declared(Some(d).filter(|d| d.unsupported.is_none()), said);
         }
         (d, readable, None)
     }
@@ -286,10 +282,10 @@ impl ModelRegistry {
         let needle = q.query.as_ref().map(|s| s.to_lowercase());
         let arch = q.arch.as_ref().map(ArchId::new);
         let s = self.inner.state.read().expect("registry state");
-        // A query for a kind sees every role of a file (a checkpoint that holds its autoencoder is a VAE too);
-        // the full list has each file once.
+        // A query for a kind or an architecture sees every role of a file (a checkpoint that holds its autoencoder
+        // is a VAE too); the full list has each file once.
         let roles = |e: &ModelEntry| -> Vec<ModelEntry> {
-            if q.kind.is_some() {
+            if q.kind.is_some() || q.arch.is_some() {
                 e.roles().collect()
             } else {
                 vec![e.clone()]
@@ -325,24 +321,27 @@ impl ModelRegistry {
         self.lookup(model).map(|(e, _)| e)
     }
 
-    /// The entry and whether it is the exact file the reference names.
+    /// The entry as what the reference means, and whether it is the exact file it names.
     fn lookup(&self, model: &ModelRef) -> Option<(ModelEntry, bool)> {
+        let (e, same) = self.entry(model)?;
+        Some((e.for_ref(model).unwrap_or(e), same))
+    }
+
+    /// The index's entry and whether it is the exact file the reference names.
+    fn entry(&self, model: &ModelRef) -> Option<(ModelEntry, bool)> {
         let s = self.inner.state.read().expect("registry state");
         if let Some(hash) = &model.sha256
             && let Some(e) = s.entries.values().find(|e| e.sha256.as_ref() == Some(hash))
         {
-            // The role the reference asks for, when the file has it (a checkpoint referenced as its autoencoder).
-            let e = e
-                .roles()
-                .find(|r| r.detected.kind == model.kind)
-                .unwrap_or_else(|| e.clone());
-            return Some((e, true));
+            return Some((e.clone(), true));
         }
         let e = s
             .entries
             .values()
-            .flat_map(ModelEntry::roles)
-            .find(|e| e.name == model.name && e.detected.kind == model.kind)?;
+            .find(|e| {
+                e.name == model.name && e.detected.identities().any(|d| d.kind == model.kind)
+            })?
+            .clone();
         let same = match (&model.sha256, &e.sha256) {
             (Some(want), Some(have)) => want == have,
             // Not hashed yet (either side): the name is all there is to go on.
@@ -570,6 +569,30 @@ impl ModelTypes for ModelRegistry {
         self.resolve(model)
             .and_then(|e| e.detected.arch)
             .or_else(|| model.arch.clone())
+    }
+    fn arch_for(&self, model: &ModelRef, loader: &Loader) -> Option<ArchId> {
+        let Some((e, _)) = self.entry(model) else {
+            return model.arch.clone();
+        };
+        let of_kind = || e.detected.identities().filter(|d| d.kind == model.kind);
+        let saved = model.arch.as_ref();
+        let saved = saved.filter(|a| of_kind().any(|d| d.arch.as_ref() == Some(*a)));
+        let fits = |d: &&Detected| {
+            let arch = d.arch.as_ref();
+            loader.archs.is_empty()
+                || arch.is_some_and(|a| loader.archs.iter().any(|l| a.is_within(l)))
+        };
+        // A loader means what its own plugin calls the file; then the order of the rules decides.
+        let mut offered: Vec<&Detected> = e
+            .detected
+            .offered()
+            .filter(|d| d.kind == model.kind)
+            .collect();
+        offered.sort_by_key(|d| (!fits(d), d.plugin != loader.plugin));
+        saved
+            .cloned()
+            .or_else(|| offered.first().and_then(|d| d.arch.clone()))
+            .or_else(|| self.arch_of(model))
     }
     fn status(&self, model: &ModelRef) -> ModelStatus {
         match self.lookup(model) {
