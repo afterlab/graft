@@ -1,7 +1,8 @@
 //! Finding and reading plugin folders.
 
+use super::manifest::{NEWER, Note, Parsed, parse};
 use crate::RegistryError;
-use graft_types::{PluginManifest, interface_hash, nodes_hash};
+use graft_types::{MANIFEST_VERSION, PluginManifest};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -52,6 +53,8 @@ pub struct PluginManifestFile {
     pub current: bool,
     /// The rebuilt copy in the manifest cache, used because the folder's own manifest is out of date.
     pub cached: Option<PathBuf>,
+    /// What this build could not read of it.
+    pub notes: Vec<Note>,
 }
 
 /// Reads the manifest of the plugin folder `dir`: its own `graft-plugin.json`, or, when that one is out
@@ -77,15 +80,23 @@ pub fn read_plugin_manifest(
 }
 
 fn read_manifest_file(dir: &Path, file: &Path) -> Result<PluginManifestFile, RegistryError> {
-    let (manifest, fresh) = read_checked(file)?;
-    let current = fresh
-        && super::python_code_hash(dir).is_none_or(|h| h == manifest.code_hash)
-        && !super::code_hash::pyproject_newer_than(dir, file);
+    let Parsed {
+        manifest,
+        fresh,
+        notes,
+    } = parse(&fs::read_to_string(file)?)?;
+    // Building one from a newer SDK's code here would not make it older.
+    let newer = manifest.manifest_version > MANIFEST_VERSION;
+    let current = newer
+        || fresh
+            && super::python_code_hash(dir).is_none_or(|h| h == manifest.code_hash)
+            && !super::code_hash::pyproject_newer_than(dir, file);
     Ok(PluginManifestFile {
         manifest,
         fresh,
         current,
         cached: None,
+        notes,
     })
 }
 
@@ -101,14 +112,15 @@ pub fn read_manifest_checked(root: &Path) -> Result<(PluginManifest, bool), Regi
 }
 
 fn read_checked(file: &Path) -> Result<(PluginManifest, bool), RegistryError> {
-    let text = fs::read_to_string(file)?;
-    let mut manifest: PluginManifest = serde_json::from_str(&text)?;
-    let raw: serde_json::Value = serde_json::from_str(&text)?;
-    // From the nodes as written, so host and worker agree whatever this build makes of them.
-    manifest.interface_hash = raw.get("nodes").map(interface_hash).unwrap_or_default();
-    let fresh = raw
-        .get("nodes")
-        .is_some_and(|n| nodes_hash(n) == manifest.manifest_hash);
+    let Parsed {
+        manifest, fresh, ..
+    } = parse(&fs::read_to_string(file)?)?;
+    if manifest.manifest_version > MANIFEST_VERSION {
+        let version = manifest.manifest_version;
+        return Err(RegistryError::Invalid(format!(
+            "{NEWER} (manifest version {version}; this one reads {MANIFEST_VERSION})"
+        )));
+    }
     Ok((manifest, fresh))
 }
 

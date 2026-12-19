@@ -120,8 +120,9 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
         WidgetKind::Number { .. } | WidgetKind::Crop { .. } => Value::Int(num.map_or(0, |v| v as i64)),
         WidgetKind::Toggle => Value::Bool(json.and_then(Json::as_bool).unwrap_or(false)),
         WidgetKind::Seed => {
-            let v = json.and_then(|j| j.get("value").and_then(Json::as_f64).or(j.as_f64()));
-            Value::Int(v.map_or(0, |v| v as i64))
+            let v = json.map(|j| j.get("value").unwrap_or(j));
+            // A seed from 2^53 up is exact only as a whole number.
+            Value::Int(v.and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|f| f as i64))).unwrap_or(0))
         }
         WidgetKind::Select { options } => {
             let text = json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str)));
@@ -150,7 +151,7 @@ pub fn to_json(kind: &WidgetKind, value: &Value, previous: Option<&Json>) -> Jso
     match (kind, value) {
         (WidgetKind::Seed, v) => {
             let mode = previous.and_then(|p| p.get("mode")).cloned().unwrap_or_else(|| json!("fixed"));
-            json!({"mode": mode, "value": v.as_f64().max(0.0) as u64})
+            json!({"mode": mode, "value": v.as_seed()})
         }
         (WidgetKind::File { .. } | WidgetKind::Mask { .. }, Value::Text(s)) => {
             let mut file = previous.filter(|p| p.is_object()).cloned().unwrap_or_else(|| json!({}));

@@ -15,8 +15,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **LTX-2.5 picture guides:** without an ffmpeg that has libx264 the node now stops and says so. Before, it used the picture as it was
   and gave another result than on a computer with libx264. `crf` 0 uses the pictures as they are.
 
+### Added
+
+- A plugin can rename a node, an input, an output or a choice without breaking a workflow: `was=` and `choices_were=` in the SDK name
+  what it was called before. Saved workflows, recipe fields, reroutes, edits, paste, `--set` and agents all take the old names, and
+  `graft check` refuses a former name that is still in use or belongs to two.
+- A whole number is a seed wherever one is asked for, up to 9223372036854775807.
+
 ### Fixed
 
+- A workflow saved by a newer Graft keeps the fields this one does not know when it is opened and saved here, and a file of a newer
+  format says so instead of naming a field.
+- A plugin made with a newer SDK loses only the nodes or controls this Graft cannot read, with the reason, not the whole plugin.
+- Upgrading a node whose input was renamed keeps the recipe fields, reroutes and row heights of that input.
+- **Load text encoder** in a Krea 2, Z-Image or Qwen-Image workflow saved without a family gets the family its wires need; the default
+  had changed, and the workflow was refused.
 - **Merge checkpoints** refuses an eps and a v-pred model and names both files; **Bake LoRAs into checkpoint** and merges keep the
   prediction type in the new file ([#162](https://github.com/afterlab/graft/issues/162)).
 - Cancelling Deinterlace, Denoise (video), Stabilize or Detect crop bars ends ffmpeg at once; it could hang until the worker was

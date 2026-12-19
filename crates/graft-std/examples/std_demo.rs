@@ -383,6 +383,7 @@ fn refusals() {
             sha256: Some(Sha256::new("0".repeat(64))),
             name: "poses.txt".into(),
             sources: Vec::new(),
+            extra: Default::default(),
         },
     );
     let folder = folder_for(&doc);

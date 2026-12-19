@@ -23,11 +23,30 @@ pub trait SpecSource: Send + Sync {
         let _ = (plugin, name);
         Vec::new()
     }
+    /// Every installed version of a subgraph-implemented node type, as its manifest declares it.
+    fn subgraph_versions(&self, plugin: &PluginName, name: &str) -> Vec<SubgraphNodeSpec> {
+        let _ = (plugin, name);
+        Vec::new()
+    }
+    /// The id the plugin's node (or subgraph node) that was called `name` before has now (`aliases`).
+    fn renamed(&self, plugin: &PluginName, name: &str) -> Option<String> {
+        let _ = (plugin, name);
+        None
+    }
     /// The graph document of a subgraph-implemented node type (`subgraph_nodes` in a manifest, e.g.
     /// `FaceDetailer`), same major and the highest installed minor at or above the requested one.
     /// Its root `interface` is the node's ports; the compiler inlines its nodes.
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<GraphDoc>> {
         let _ = ty;
+        None
+    }
+}
+
+/// No model registry: an architecture only a model file would give stays open.
+pub(crate) struct NoModels;
+
+impl ModelTypes for NoModels {
+    fn arch_of(&self, _: &ModelRef) -> Option<ArchId> {
         None
     }
 }

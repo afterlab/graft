@@ -256,7 +256,7 @@ impl CanvasView {
             viewport.center = c;
         }
         // A document that saved its view opens there (unless the launcher asked for a zoom or node).
-        let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport);
+        let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport.clone());
         if let Some(v) = saved.filter(|_| centred.is_none() && options.zoom.is_none()) {
             viewport = Viewport { center: point(v.center[0], v.center[1]), zoom: v.zoom.clamp(zoom::MIN, zoom::MAX) };
         }

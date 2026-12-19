@@ -10,6 +10,7 @@ pub fn run(s: &mut Session) {
         color: TokenName::new("label3"),
         locked: false,
         mode: Default::default(),
+        extra: Default::default(),
     };
     let setup = vec![
         EditOp::AddReroute {
@@ -366,6 +367,8 @@ pub fn run(s: &mut Session) {
                     widget: None,
                     constraints: Constraints::default(),
                     group: None,
+                    aliases: Default::default(),
+                    extra: Default::default(),
                 },
                 bind: vec![inp("n_base", "steps")],
             },
@@ -386,6 +389,8 @@ pub fn run(s: &mut Session) {
                 name: PortName::new("latent"),
                 from: out("n_base", "latent"),
                 label: None,
+                aliases: Default::default(),
+                extra: Default::default(),
             },
         }),
     );
@@ -440,6 +445,7 @@ pub fn run(s: &mut Session) {
                 viewport: Viewport {
                     center: [5.0, 5.0],
                     zoom: 0.5,
+                    extra: Default::default(),
                 },
             }],
         ),

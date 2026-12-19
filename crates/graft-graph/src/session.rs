@@ -31,8 +31,8 @@ pub struct ResolvedPorts {
 pub use graft_types::Connectable;
 
 pub struct LoadReport {
-    /// Nodes rewritten by a declarative migration: `(scope, node, type before)`.
-    pub migrated: Vec<(Scope, NodeId, NodeTypeRef)>,
+    /// Nodes rewritten by a declarative migration or because a name of theirs changed.
+    pub migrated: Vec<Migrated>,
     /// Initial validation plus one `migration.applied` info per migrated node.
     pub diagnostics: Diagnostics,
 }
@@ -63,13 +63,25 @@ fn normalize(doc: &mut GraphDoc) {
 }
 
 impl Session {
-    /// Runs declarative migrations and initial validation.
+    /// Brings the document up to date ([`migrate_document`]) and validates it.
     pub fn new(
-        mut doc: GraphDoc,
+        doc: GraphDoc,
         specs: Arc<dyn SpecSource>,
         models: Arc<dyn ModelTypes>,
     ) -> (Session, LoadReport) {
+        Self::open(doc, specs, models, |_| {})
+    }
+
+    /// [`Self::new`], where `fill` completes the document once its nodes have their current names and values
+    /// (open model slots). What it fills in is no unsaved change.
+    pub fn open(
+        mut doc: GraphDoc,
+        specs: Arc<dyn SpecSource>,
+        models: Arc<dyn ModelTypes>,
+        fill: impl FnOnce(&mut GraphDoc),
+    ) -> (Session, LoadReport) {
         let migrated = migrate_document(&mut doc, &*specs);
+        fill(&mut doc);
         let relaid = migrate_layout(&mut doc);
         let session = Session {
             doc: Arc::new(doc),
@@ -82,25 +94,8 @@ impl Session {
             dirty: !migrated.is_empty() || relaid,
         };
         let mut diagnostics = session.validate();
-        for (scope, id, from) in &migrated {
-            let now = session
-                .doc
-                .node(scope, id)
-                .map(|n| n.ty.to_string())
-                .unwrap_or_default();
-            diagnostics.0.push(Diagnostic {
-                severity: Severity::Info,
-                code: "migration.applied".to_owned(),
-                message: format!("{id} was upgraded from {from} to {now}"),
-                scope: scope.clone(),
-                node: Some(id.clone()),
-                port: None,
-                port_label: None,
-                hint: None,
-                fix: None,
-                download: None,
-            });
-        }
+        let notes = migrated.iter().map(Migrated::diagnostic);
+        diagnostics.0.extend(notes);
         (
             session,
             LoadReport {

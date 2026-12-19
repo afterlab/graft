@@ -72,12 +72,11 @@ impl LocalEngine {
     }
 
     /// Examples and templates ask for "any installed file of this kind" (a `*` name): fill those slots.
-    pub(crate) fn fill_open_slots(&self, mut graph: GraphDoc) -> GraphDoc {
+    pub(crate) fn fill_open_slots(&self, graph: &mut GraphDoc) {
         graft_registry::fill_open_slots(
-            &mut graph,
+            graph,
             &self.models.list(&graft_registry::ModelQuery::default()),
         );
-        graph
     }
 
     /// Open documents take the models that arrived since they were opened (a download the node or the Models
@@ -105,11 +104,9 @@ impl LocalEngine {
     }
 
     pub(crate) fn new_session(&self, graph: GraphDoc) -> (Session, graft_graph::LoadReport) {
-        Session::new(
-            self.fill_open_slots(graph),
-            self.specs(),
-            self.model_types(),
-        )
+        Session::open(graph, self.specs(), self.model_types(), |graph| {
+            self.fill_open_slots(graph);
+        })
     }
 
     /// Registers a session as an open document; it becomes the active one.

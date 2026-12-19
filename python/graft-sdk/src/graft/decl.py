@@ -44,6 +44,8 @@ class In:
     variadic: tuple[int, int | None] | None = None
     requires: list[str] | None = None
     arch_defaults: dict[str, Any] | None = None
+    was: list[str] | None = None  # names this input had before: saved values and links under one come here
+    choices_were: dict[str, str] | None = None  # {what a choice was called before: the choice it is now}
 
     def spec(self) -> dict[str, Any]:
         constraints = _drop_empty(
@@ -52,6 +54,7 @@ class In:
                 "max": self.max,
                 "step": self.step,
                 "choices": self.choices or [],
+                "choice_aliases": self.choices_were or {},
                 "multiline": self.multiline,
                 "extensions": self.extensions or [],
             }
@@ -74,6 +77,7 @@ class In:
             "variadic": {"min": self.variadic[0], "max": self.variadic[1]} if self.variadic else None,
             "requires": self.requires or [],
             "arch_defaults": self.arch_defaults or {},
+            "aliases": self.was or [],
         }
         out = _drop_empty(out)
         out["constraints"] = constraints
@@ -90,9 +94,10 @@ class Out:
     ty: str
     label: str | None = None
     caps_from: str | None = None
+    was: list[str] | None = None  # names this output had before
 
     def spec(self) -> dict[str, Any]:
-        return _drop_empty({"name": self.name, "ty": self.ty, "label": self.label, "caps_from": self.caps_from})
+        return _drop_empty({"name": self.name, "ty": self.ty, "label": self.label, "caps_from": self.caps_from, "aliases": self.was or []})
 
 
 class w:
@@ -330,11 +335,13 @@ def node(
     view: dict[str, Any] | None = None,
     category_labels: dict[str, str] | None = None,
     keywords: list[str] | None = None,
+    was: list[str] | None = None,
 ) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
     """Declare a Python node. The entry is `<module>:<function name>`. `view` comes from `views`
     (`views.compare(...)`); `category_labels` gives display labels for this node's category path or its
     segments (the plugin-wide table in `[tool.graft].category_labels` is merged in by the manifest builder);
-    `keywords` are extra search words (synonyms and the names other tools use, e.g. "KSampler")."""
+    `keywords` are extra search words (synonyms and the names other tools use, e.g. "KSampler"). `was` lists the ids
+    this node had before: a rename of a node, port or choice needs `was` (`choices_were`) and a minor version."""
 
     def wrap(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
         spec = {
@@ -362,6 +369,8 @@ def node(
             spec["keywords"] = sorted({k.strip() for k in keywords if k.strip()}, key=lambda k: (k.lower(), k))
         if category_labels:
             spec["category_labels"] = dict(sorted(category_labels.items()))
+        if was:
+            spec["aliases"] = list(was)
         _REGISTRY.append({"spec": spec, "fn": fn})
         fn.__graft_spec__ = spec  # type: ignore[attr-defined]
         return fn

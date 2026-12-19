@@ -361,9 +361,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Qwen-Image-Layered decode | `graft.core@1.0/QwenImageLayeredDecode` | Decode a sampled Qwen-Image-Layered latent into its RGBA layers, top layer first (the release decodes the background first; the list is reversed so it stacks like Save layers as PSD and Load PSD): a list of images and a list of their alphas (1 = opaque). The latent's first row (the recomposed picture) is not part of the output; VAE decode shows every row in RGB. |
-| VAE decode | `graft.core@1.0/VAEDecode` | Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE). |
-| VAE decode video | `graft.core@1.0/VAEDecodeVideo` | Decode a video latent into a clip at the latent's fps (or the one given), with optional audio fitted to the clip's length. Long latents run in time chunks; tiled (or short of memory) in spatial tiles. |
-| VAE decode with alpha | `graft.core@1.0/VAEDecodeAlpha` | Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque). |
+| VAE decode | `graft.core@1.1/VAEDecode` | Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE). |
+| VAE decode video | `graft.core@1.1/VAEDecodeVideo` | Decode a video latent into a clip at the latent's fps (or the one given), with optional audio fitted to the clip's length. Long latents run in time chunks; tiled (or short of memory) in spatial tiles. |
+| VAE decode with alpha | `graft.core@1.1/VAEDecodeAlpha` | Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque). |
 | VAE encode | `graft.core@1.0/VAEEncode` | Encode an image into a latent (the distribution mean, so it is deterministic). Sides are cropped to the VAE's multiple. A decoder-only VAE is a compile-time error (vae.no_encoder). |
 | VAE encode video | `graft.core@1.0/VAEEncodeVideo` | Encode a clip with a video VAE into one video latent [1, C, T, h, w] that keeps the clip's fps. Frames are cut to the VAE's frame rule (e.g. 4n+1) and sides to its multiple. Long clips run in time chunks and, when tiled or short of memory, in spatial tiles. |
 | VAE encode with alpha | `graft.core@1.0/VAEEncodeAlpha` | Encode an image and its alpha with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1). Alpha is a mask with 1 = opaque; without one the image is opaque. Sides are cropped to the VAE's multiple. |

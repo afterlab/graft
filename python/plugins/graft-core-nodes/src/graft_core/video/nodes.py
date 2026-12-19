@@ -328,7 +328,7 @@ def vae_encode_video(ctx: g.Context, *, vae: g.ModelHandle, video: g.VideoValue,
 
 @g.node(
     id="VAEDecodeVideo",
-    version="1.0",
+    version="1.1",
     title="VAE decode video",
     category="latent/vae",
     keywords=["decode video", "latent to video", "video vae decode", "VAEDecode video"],

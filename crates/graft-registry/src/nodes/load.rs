@@ -50,8 +50,12 @@ impl NodeRegistry {
                         manifest,
                         fresh,
                         cached,
+                        notes,
                         ..
                     }) => {
+                        for (severity, text) in notes {
+                            reg.note(severity, Some(&manifest.name), text);
+                        }
                         if !fresh {
                             reg.note(Severity::Warning, Some(&manifest.name), "manifest_hash does not match its nodes: the manifest is stale, rebuild it with the SDK".into());
                         }
@@ -76,6 +80,8 @@ impl NodeRegistry {
         let mut active = reg.pick_versions(valid);
         reg.enforce_requirements(&mut active);
         reg.install(active)?;
+        reg.index_aliases();
+        reg.update_subgraphs();
         reg.attribute_roots();
         Ok(reg)
     }
@@ -130,7 +136,13 @@ impl NodeRegistry {
         let mut ok = Vec::new();
         for c in cands {
             let m = &c.manifest;
-            let problem = if m.manifest_version != MANIFEST_VERSION {
+            let problem = if m.manifest_version > MANIFEST_VERSION {
+                Some(format!(
+                    "{} (manifest version {}; this one reads {MANIFEST_VERSION})",
+                    super::manifest::NEWER,
+                    m.manifest_version
+                ))
+            } else if m.manifest_version != MANIFEST_VERSION {
                 Some(format!(
                     "manifest version {} (this build reads {MANIFEST_VERSION})",
                     m.manifest_version
@@ -219,6 +231,7 @@ impl NodeRegistry {
             };
             reg.nodes.retain(|(plugin, _), _| plugin != &name);
             reg.subgraph_nodes.retain(|s| s.plugin != name);
+            reg.renamed.retain(|(plugin, _), _| plugin != &name);
             let needs = |q: &&LoadedPlugin| q.manifest.requires.contains_key(name.as_str());
             for q in reg.plugins.values().filter(needs) {
                 // A reason the worker gave for this one says more.
@@ -275,6 +288,45 @@ impl NodeRegistry {
             );
         }
         Ok(())
+    }
+
+    /// Former ids, once every node is known: an id in use stays that node's, and of two claims the first holds.
+    fn index_aliases(&mut self) {
+        let nodes = self.nodes.iter().flat_map(|((plugin, id), versions)| {
+            let aliases = versions.iter().rev().flat_map(|s| &s.aliases);
+            aliases.map(move |a| (plugin, a, id))
+        });
+        let graphs = self.subgraph_nodes.iter().flat_map(|s| {
+            let aliases = s.spec.aliases.iter();
+            aliases.map(move |a| (&s.plugin, a, &s.id))
+        });
+        let mut renamed = BTreeMap::new();
+        for (plugin, alias, id) in nodes.chain(graphs) {
+            let key = (plugin.clone(), alias.clone());
+            let used = self.nodes.contains_key(&key)
+                || self
+                    .subgraph_nodes
+                    .iter()
+                    .any(|s| &s.plugin == plugin && &s.id == alias);
+            if !used {
+                renamed.entry(key).or_insert_with(|| id.clone());
+            }
+        }
+        self.renamed = renamed;
+    }
+
+    /// The graphs behind subgraph nodes are documents too: their nodes get current names and versions, once.
+    fn update_subgraphs(&mut self) {
+        let mut docs: Vec<_> = self.subgraph_nodes.iter().map(|s| s.doc.clone()).collect();
+        for doc in &mut docs {
+            let mut now = (**doc).clone();
+            if !graft_graph::migrate_document(&mut now, self).is_empty() {
+                *doc = Arc::new(now);
+            }
+        }
+        for (node, doc) in self.subgraph_nodes.iter_mut().zip(docs) {
+            node.doc = doc;
+        }
     }
 
     fn hash_plugin(&mut self, root: &Path, m: &PluginManifest) -> Result<String, RegistryError> {
@@ -388,6 +440,7 @@ impl NodeRegistry {
                 plugin: m.name.clone(),
                 id: s.id.clone(),
                 version: s.version,
+                spec: s.clone(),
                 file,
                 doc,
             });

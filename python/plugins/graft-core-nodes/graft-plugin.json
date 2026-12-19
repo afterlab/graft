@@ -15997,7 +15997,7 @@
     },
     {
       "id": "VAEDecode",
-      "version": "1.0",
+      "version": "1.1",
       "title": "VAE decode",
       "category": "latent/vae",
       "description": "Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE).",
@@ -16115,7 +16115,7 @@
     },
     {
       "id": "VAEDecodeAlpha",
-      "version": "1.0",
+      "version": "1.1",
       "title": "VAE decode with alpha",
       "category": "latent/vae",
       "description": "Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque).",
@@ -16194,7 +16194,7 @@
     },
     {
       "id": "VAEDecodeVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "VAE decode video",
       "category": "latent/vae",
       "description": "Decode a video latent into a clip at the latent's fps (or the one given), with optional audio fitted to the clip's length. Long latents run in time chunks; tiled (or short of memory) in spatial tiles.",
@@ -23855,6 +23855,6 @@
       }
     }
   ],
-  "manifest_hash": "da2febd8105d2da5f188dfe0dc8502225cc4f609961a43da68897ae6f273bcec",
-  "code_hash": "8b8cf119d16c899350cf0256fd91eb41e0fbd2aa34f8cd91fefc920828f7e7c8"
+  "manifest_hash": "f7455e774db3892a7aea4fac3eeecb66b760fcb032d8b705a0db6a76186e077f",
+  "code_hash": "ea5f9de84646037ed1df22bee779de048687c76f5d881d11f0992c416f5f0440"
 }

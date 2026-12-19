@@ -84,6 +84,8 @@ pub fn run(s: &mut Session) {
                     widget: None,
                     constraints: Constraints::default(),
                     group: None,
+                    aliases: Default::default(),
+                    extra: Default::default(),
                 },
                 bind: vec![inp("n_save", "images")],
             },

@@ -140,6 +140,11 @@ jobs:
             cargo xtask check-manifest "$file"
           done
 
+      # graft.core ^0.1 in a plugin or a document means the app's version.
+      - name: Packs have the app's version
+        if: success() || failure()
+        run: cargo xtask check-packs
+
       - name: Build graft
         if: success() || failure()
         run: cargo build --locked -p graft
