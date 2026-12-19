@@ -546,29 +546,46 @@ impl SetupScreen {
         }
     }
 
-    /// Share of all bytes done (steps without bytes count as one unit each).
+    /// Share of the setup done.
     pub(crate) fn fraction(&self) -> f32 {
-        let (mut done, mut total) = (0f64, 0f64);
-        for key in StepKey::ALL {
-            let v = self.step_view(key);
-            if v.state == StepState::Skipped {
-                continue;
-            }
-            if v.total > 0 {
-                total += v.total as f64;
-                done += v.done.min(v.total) as f64;
-            } else {
-                total += 1.0;
-                if v.state == StepState::Done {
-                    done += 1.0;
-                }
-            }
-        }
-        if total == 0.0 {
-            0.0
+        let planned = |key| {
+            let step = self.plan.as_ref().and_then(|p| p.step(key));
+            step.map_or(0, |s| s.bytes)
+        };
+        let steps = StepKey::ALL.map(|key| (self.step_view(key), planned(key)));
+        let share = share(&steps);
+        // Installing what was downloaded takes a while and reports no bytes.
+        if self.stage == Stage::Running {
+            share.min(0.99)
         } else {
-            (done / total) as f32
+            share
         }
+    }
+}
+
+/// The share of all bytes that the steps have done, each with its planned size until it reports a larger one;
+/// without any bytes, the share of the steps.
+fn share(steps: &[(StepView, u64)]) -> f32 {
+    let steps = steps.iter().filter(|(v, _)| v.state != StepState::Skipped);
+    let (mut done, mut total) = (0f64, 0f64);
+    let (mut finished, mut count) = (0f64, 0f64);
+    for (v, planned) in steps {
+        let size = v.total.max(*planned) as f64;
+        total += size;
+        count += 1.0;
+        if v.state == StepState::Done {
+            done += size;
+            finished += 1.0;
+        } else {
+            done += v.done.min(v.total) as f64;
+        }
+    }
+    if total > 0.0 {
+        (done / total) as f32
+    } else if count > 0.0 {
+        (finished / count) as f32
+    } else {
+        0.0
     }
 }
 
@@ -582,4 +599,28 @@ pub(crate) fn install(_cx: &mut App) {}
 
 pub(crate) fn menu_items(_section: crate::mounts::Section) -> Vec<MenuItem> {
     Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StepState, StepView, share};
+
+    /// The small packages are there first: that is not the whole setup while PyTorch has not reported its size.
+    #[test]
+    fn the_share_counts_what_is_planned() {
+        let step = |state, done, total| StepView {
+            state,
+            done,
+            total,
+            exact: true,
+            current: None,
+        };
+        let packages = (step(StepState::Running, 32_000, 32_000), 56_000_000);
+        let torch = (step(StepState::Running, 0, 0), 1_900_000_000);
+        let install = (step(StepState::Running, 0, 0), 0);
+        assert!(share(&[packages.clone(), torch, install.clone()]) < 0.01);
+        let torch = (step(StepState::Done, 0, 0), 1_900_000_000);
+        assert!(share(&[packages, torch, install.clone()]) > 0.9);
+        assert_eq!(share(&[install]), 0.0);
+    }
 }
