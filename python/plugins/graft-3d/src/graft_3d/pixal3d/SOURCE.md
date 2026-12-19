@@ -22,8 +22,9 @@ Changes from upstream:
   it), and NAF only at the output pixels those cells read; the values are the same (see `oracle.py`).
 - No NATTEN, flash-attention, spconv, flex_gemm, utils3d or torchvision; dense and sparse attention go through
   `graft_core.components.attention` (PyTorch SDPA) as in the TRELLIS.2 port.
-- The camera is a node input (horizontal field of view, the release's 49.13 degree default); the release estimates it
-  with MoGe-2 when none is given, which is not part of this port. Multi-view cameras are given as azimuths and
+- The camera is a node input (horizontal field of view of the cropped image, the release's 49.13 degree default); the release
+  estimates it on the same crop with MoGe-2 when none is given, which is not part of this port (its code is MIT, but its
+  weights are CC BY-NC-SA 4.0, non-commercial). Multi-view cameras are given as azimuths and
   elevations on one orbit instead of a transforms.json.
 - Background removal (BiRefNet in the release) is not part of the prompt node: it takes the object's mask.
 - The release seeds the global generator once per run; here each stage takes its own seed and skips what the stages before it

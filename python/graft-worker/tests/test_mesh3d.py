@@ -4,6 +4,7 @@ Run in a worker environment: `python -m unittest discover -s python/graft-worker
 
 from __future__ import annotations
 
+import math
 import sys
 import tempfile
 import unittest
@@ -57,6 +58,35 @@ def blocks(n: int) -> tuple[torch.Tensor, torch.Tensor]:
 def volume(v: torch.Tensor, f: torch.Tensor) -> float:
     p = v[f].double()
     return float((p[:, 0] * torch.linalg.cross(p[:, 1], p[:, 2])).sum() / 6)
+
+
+class Pixal3DCamera(unittest.TestCase):
+    def test_the_field_of_view_is_that_of_the_crop(self):
+        # A photo of 69 degrees; the object fills the middle 40 % of its width. The crop's own angle puts every point where the photo
+        # shows it, the photo's angle does not.
+        from graft_3d.pixal3d import camera
+
+        share, photo = 0.4, math.radians(69.0)
+        crop = 2 * math.atan(math.tan(photo / 2) * share)
+        c2w = camera.front(camera.distance_for_fov(crop))
+        points = (torch.rand(200, 3, generator=torch.Generator().manual_seed(0)) - 0.5) * 0.8
+        size = 4096  # the pixel centres differ by half a pixel between the two pictures
+        seen = camera.project(points, c2w, photo, size) / share
+        self.assertLess(float((camera.project(points, c2w, crop, size) - seen).abs().max()), 1e-3)
+        self.assertGreater(float((camera.project(points, c2w, photo, size) - seen).abs().max()), 0.3)
+
+    def test_new_workflows_start_at_20_degrees_and_saved_ones_keep_theirs(self):
+        import json
+
+        repo = Path(__file__).resolve().parents[3]
+        for path in ("assets/templates/pixal3d-image-to-3d.graft", "python/plugins/graft-3d/examples/pixal3d-image-1024.graft"):
+            nodes = json.loads((repo / path).read_text(encoding="utf-8"))["nodes"]
+            fov = [n["inputs"]["fov"] for n in nodes.values() if n["type"].endswith("/Pixal3DImagePrompt")]
+            self.assertEqual(fov, [{"value": 20}], path)
+        manifest = json.loads((repo / "python/plugins/graft-3d/graft-plugin.json").read_text(encoding="utf-8"))
+        node = next(n for n in manifest["nodes"] if n["id"] == "Pixal3DImagePrompt")
+        # A workflow that leaves the input unset takes the node's default, so that one may not move.
+        self.assertEqual(next(i for i in node["inputs"] if i["name"] == "fov")["default"], 49.13)
 
 
 class FillHoles(unittest.TestCase):

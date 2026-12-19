@@ -249,9 +249,9 @@ def prepare_single(rgba: np.ndarray, *, margin: float = 1.1) -> np.ndarray:
     category="3d/pixal3d",
     keywords=["pixal3d", "image prompt", "camera", "field of view", "single view"],
     description="One object image as the Pixal3D prompt: cropped square around the object (1.1 x its box), composited on black, "
-                "with the camera Pixal3D projects through. The field of view is the photo's horizontal one; the release's default "
-                "49.13 degrees suits most product shots, a narrow one (about 11 degrees) removes perspective distortion of "
-                "telephoto shots. Remove the background first (a background-removal node gives the mask).",
+                "with the camera Pixal3D projects through. The field of view is that of the cropped square, not of the whole photo, "
+                "and it is not estimated: 20 degrees is a good start, and the template uses it. Remove the background first (a "
+                "background-removal node gives the mask).",
     inputs=[
         In("image", "Image"),
         In("mask", "Mask", optional=True, description="The object's alpha, or its inverse (see mask_is)."),
@@ -259,7 +259,9 @@ def prepare_single(rgba: np.ndarray, *, margin: float = 1.1) -> np.ndarray:
            description="object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. "
                        "background: 1 = background."),
         In("fov", "Float", default=round(math.degrees(camera.DEFAULT_FOV), 2), min=1.0, max=120.0, step=0.1, label="Field of view",
-           description="Horizontal field of view of the photo in degrees."),
+           description="Horizontal field of view in degrees of the square around the object, which is narrower than the photo's. Product "
+                       "pictures and shots from a distance: 10 to 20. A phone photo: about 40 when the object fills half of its width, 25 "
+                       "when it fills a third. Too wide a value bends the object and can leave loose parts beside it."),
         In("mesh_scale", "Float", default=1.0, min=0.25, max=4.0, step=0.05, advanced=True,
            description="Object scale in the unit cube (the release uses 1)."),
     ],
