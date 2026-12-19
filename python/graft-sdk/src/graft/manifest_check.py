@@ -340,6 +340,49 @@ def _check_imports(manifest: dict[str, Any]) -> list[str]:
     return out
 
 
+def _uses_toolkit(manifest: dict[str, Any]) -> bool:
+    """Some module of the plugin imports `graft_core.toolkit`."""
+    for package in _packages(manifest):
+        spec = importlib.util.find_spec(package)
+        for root in (spec and spec.submodule_search_locations) or []:
+            for path in Path(root).rglob("*.py"):
+                try:
+                    tree = ast.parse(path.read_text(encoding="utf-8"), str(path))
+                except (OSError, SyntaxError, UnicodeDecodeError):
+                    continue
+                if any(m == TOOLKIT or m.startswith(TOOLKIT + ".") for _, m in _imports_of(tree)):
+                    return True
+    return False
+
+
+REQUIREMENT = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*\(?([^;)]*)")
+RUNTIME = frozenset({"graft-sdk", "graft-worker"})
+
+
+def _check_dependencies(manifest: dict[str, Any], plugin_dir: Path) -> list[str]:
+    """What `[project].dependencies` should say: the versions the plugin works with. A plugin that requires another one runs
+    with the package versions that one has, and is turned off when its ranges leave them out. Graft's own packs are released
+    together with those versions."""
+    if _in_graft(plugin_dir):
+        return []
+    out = []
+    for req in read_tool_table(plugin_dir)[0].get("dependencies", []):
+        match = REQUIREMENT.match(req)
+        if "@" in req or not match or match[1].lower().replace("_", "-") in RUNTIME:
+            continue
+        name, spec = match[1], match[2].strip()
+        exact = re.search(r"===?\s*([^\s,*]+)\s*(?:,|$)", spec)
+        if exact:
+            out.append(f"dependency {name} {spec!r} allows one version: a later Graft has another one, and then turns off a plugin that requires "
+                       f"graft.core. Give the range that works ('{name}>={exact[1]}'); uv.lock keeps the version you tested with")
+        elif not spec:
+            out.append(f"dependency {name} has no version range: give the oldest version that works ('{name}>=...')")
+    if "graft.core" not in manifest.get("requires", {}) and _uses_toolkit(manifest):
+        out.append("the plugin imports graft_core.toolkit but does not require graft.core, so it may run in an environment without it: "
+                   'add requires = { "graft.core" = "^0.1" } to [tool.graft]')
+    return out
+
+
 def _model_kinds(manifest: dict[str, Any]) -> set[str]:
     """Every model file kind a manifest names: in its rules, its models and its ports."""
     kinds = {r["kind"] for table in ("model_rules", "models") for r in manifest.get(table, []) if r.get("kind")}
@@ -380,4 +423,4 @@ def check(plugin_dir: Path) -> Report:
             problems.append(STALE + " (metadata changed)")
     handles = {t["kind"] for m in [current, *installed] for t in m.get("opaque_types", []) if t.get("handle")}
     unlisted = [line for node in current["nodes"] for line in _unlisted_models(node, handles)]
-    return Report(problems, opaque.warnings + archs.warnings + unlisted + _check_categories(current))
+    return Report(problems, opaque.warnings + archs.warnings + unlisted + _check_dependencies(current, plugin_dir) + _check_categories(current))

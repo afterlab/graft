@@ -107,6 +107,41 @@ class Known(unittest.TestCase):
         self.assertEqual(manifest_check._check_prefixes(manifest, pack, [], []), [])
 
 
+class Dependencies(unittest.TestCase):
+    """A plugin declares the versions it works with."""
+
+    def warnings(self, dependencies: list[str], source: str = "", **manifest) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            name = "dependencyrule" + str(abs(hash(source)))
+            (root / name).mkdir()
+            (root / name / "__init__.py").write_text(source, encoding="utf-8")
+            listed = json.dumps(dependencies)
+            text = f'[project]\nname = "x"\nversion = "1"\ndependencies = {listed}\n[tool.graft]\nname = "a.b"\ntitle = "x"\nmodules = []\nlicense = ""\n'
+            (root / "pyproject.toml").write_text(text, encoding="utf-8")
+            sys.path.insert(0, tmp)
+            try:
+                return manifest_check._check_dependencies({"nodes": [{"implementations": [{"entry": f"{name}:run"}]}], **manifest}, root)
+            finally:
+                sys.path.remove(tmp)
+
+    def test_ranges_are_fine(self):
+        self.assertEqual(self.warnings(["torch>=2.9,<3", "transformers==5.27.*", "graft-sdk", "kornia[x] (>=0.8)", "a @ https://example.org/a.whl",
+                                        "numpy>=2.2; python_version == '3.13'", "pillow~=11.1", "regex!=2024.1"]), [])
+
+    def test_one_version_or_none_is_a_warning(self):
+        exact, local, none, marker = self.warnings(["torch==2.9.1", "torchvision[x] == 0.24.1+cu130", "numpy", "scipy ; python_version >= '3'"])
+        self.assertIn("'torch>=2.9.1'", exact)
+        self.assertIn("allows one version", local)
+        self.assertIn("numpy has no version range", none)
+        self.assertIn("scipy has no version range", marker)
+
+    def test_the_toolkit_needs_graft_core(self):
+        source = "def run():\n    from graft_core.toolkit import weights\n"
+        self.assertIn("does not require graft.core", self.warnings([], source)[0])
+        self.assertEqual(self.warnings([], source, requires={"graft.core": "^0.1"}), [])
+
+
 class Imports(unittest.TestCase):
     """A plugin imports only `graft` and `graft_core.toolkit`."""
 
