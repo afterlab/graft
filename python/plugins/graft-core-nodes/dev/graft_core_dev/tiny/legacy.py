@@ -33,11 +33,13 @@ def _seeded(module: torch.nn.Module, seed: int) -> torch.nn.Module:
 def tiny_unet() -> torch.nn.Module:
     from diffusers import UNet2DConditionModel
 
-    return _seeded(UNet2DConditionModel(
+    from graft_core.sdxl.attention import route_through_attention
+
+    return route_through_attention(_seeded(UNet2DConditionModel(
         sample_size=8, in_channels=4, out_channels=4, down_block_types=("DownBlock2D", "CrossAttnDownBlock2D"),
         up_block_types=("CrossAttnUpBlock2D", "UpBlock2D"), block_out_channels=(32, 64), layers_per_block=1, cross_attention_dim=32,
         attention_head_dim=(2, 4), transformer_layers_per_block=(1, 1), addition_embed_type="text_time", addition_time_embed_dim=8,
-        projection_class_embeddings_input_dim=16 + 6 * 8, norm_num_groups=8, use_linear_projection=True), 1).to(torch.float32)
+        projection_class_embeddings_input_dim=16 + 6 * 8, norm_num_groups=8, use_linear_projection=True), 1).to(torch.float32))
 
 
 def tiny_flux(guidance: bool) -> torch.nn.Module:

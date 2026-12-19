@@ -30,6 +30,7 @@ from graft_core.image.info import latent_info
 from graft_core.latent import nodes as latents
 from graft_core.latent.av import nodes as av
 from graft_core.text.schedule import KEY, PromptSchedule, schedulable
+from graft_core.video import context as context_windows
 from graft_core.video import frames as video_frames
 from graft_core.video import nodes as video
 
@@ -183,14 +184,18 @@ class References(unittest.TestCase):
     def test_every_built_in_family_says_whether_it_reads_them(self):
         self.assertEqual([f.arch for f in BUILT_IN if f.references is None], [])
 
-    def test_a_family_that_does_not_read_them_refuses(self):
+    def test_a_family_that_does_not_read_them_says_so(self):
         for family in BUILT_IN:
             with self.subTest(family=family.arch):
-                if family.references:
-                    self.assertIn("references", self.add(family.arch).entries[0].extras)
-                else:
-                    with self.assertRaisesRegex(g.UserError, "does not read the pictures of Reference latent"):
+                if family.reference_nodes:  # it would misread them: its own nodes say what each picture is
+                    with self.assertRaisesRegex(g.UserError, "takes its reference pictures from"):
                         self.add(family.arch)
+                elif family.references:
+                    self.assertIn("references", self.add(family.arch).entries[0].extras)
+                else:  # the run goes on as before, without the picture
+                    with self.assertLogs("graft.test", "WARNING") as seen:
+                        self.assertNotIn("references", self.add(family.arch).entries[0].extras)
+                    self.assertIn("Reference latent did nothing in this run", seen.output[0])
 
     def test_a_family_that_does_not_say_warns(self):
         family = FamilySpec(arch="silent", title="Silent", latent=LatentLayout(kind="image", channels=4, spatial=8),
@@ -224,10 +229,13 @@ class JoinedPrompts(unittest.TestCase):
 
 
 class ContextWindows(unittest.TestCase):
-    def test_a_picture_model_is_refused(self):
-        options = dict(window_frames=81, overlap_frames=16, schedule="uniform", fuse="pyramid", causal_anchor=False)
-        with self.assertRaisesRegex(g.UserError, "makes still pictures"):
-            video.context_windows(context(), model=g.ModelHandle(descriptor={"arch": "sdxl", "key": "k"}, key="k", arch="sdxl"), **options)
+    def test_a_picture_model_says_why_they_do_nothing(self):
+        info = lambda shape: SimpleNamespace(arch="sdxl", latent_shape=shape, ctx=context())  # noqa: E731
+        self.assertIn("this model makes no clip", context_windows._factory(info((1, 4, 8, 8)), {}).idle())
+        windows = context_windows._factory(info((1, 16, 41, 8, 8)), {})
+        self.assertIn("no longer than one window", windows.idle())  # nothing cut yet
+        windows.model_call(lambda x, *_: x, torch.zeros(1, 16, 41, 8, 8), torch.zeros(1), None, [], {})
+        self.assertIsNone(windows.idle())
 
 
 class Schedules(unittest.TestCase):

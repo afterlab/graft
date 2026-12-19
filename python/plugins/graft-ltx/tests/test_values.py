@@ -136,5 +136,30 @@ class Rules(unittest.TestCase):
         self.assertTrue(hasattr(nodes.text_encode_ltx, "__wrapped__"))
 
 
+class NothingInSilence(unittest.TestCase):
+    def test_the_dfr_nodes_name_what_they_do_not_read(self):
+        import graft_core.sampling.ext.stepcache.nodes  # noqa: F401 - a worker loads the core pack before this one
+        from graft_core.toolkit.sampling import with_hook
+
+        said: list[str] = []
+        ctx = SimpleNamespace(log=SimpleNamespace(warning=lambda text, *args: said.append(text % args)))
+        prompt = g.CondEntry(cross_attn=torch.zeros(1, 2, 4), pooled=None, extras={})
+        model = g.ModelHandle(key="k", arch="ltx2", descriptor=with_hook({"key": "k", "arch": "ltx2", "attention": "sdpa"}, "step_cache"))
+        latent = g.LatentValue(torch.zeros(1, 128, 2, 2, 2), "ltx2", noise_mask=torch.ones(1, 1, 2, 2))
+        nodes._read(ctx, model, g.ConditioningValue("ltx2", [prompt, prompt]), latent)
+        self.assertEqual([any(word in line for line in said) for word in ("Step cache", "one prompt", "noise mask")], [True] * 3, said)
+        said.clear()
+        nodes._read(ctx, g.ModelHandle(key="k", arch="ltx2", descriptor={"key": "k", "arch": "ltx2"}), g.ConditioningValue("ltx2", [prompt]),
+                    g.LatentValue(torch.zeros(1, 128, 2, 2, 2), "ltx2"))
+        self.assertEqual(said, [])
+
+    def test_ltx_guidance_on_another_model_says_so(self):
+        from graft_ltx.guidance import LtxGuidance
+
+        self.assertIsNone(LtxGuidance({}, "ltx2").idle())
+        self.assertIn("LTX-2.5", LtxGuidance({}, "h3").idle())
+        self.assertFalse(LtxGuidance({}, "h3").own_formula)
+
+
 if __name__ == "__main__":
     unittest.main()
