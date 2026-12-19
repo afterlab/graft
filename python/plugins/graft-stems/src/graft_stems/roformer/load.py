@@ -42,10 +42,10 @@ def detect(state: dict[str, tuple], *, arch_hint: str | None = None) -> rm.Confi
     keys = list(state)
     if any(k.endswith(".temperature") for k in keys):
         raise g.Unsupported("this checkpoint uses linear-attention transformers (linear_transformer_depth > 0), which are not ported")
-    if len({m.group(1) for k in keys if (m := re.match(r"mask_estimators\.(\d+)\.", k))}) != 1:
-        raise g.Unsupported("only single-stem RoFormer checkpoints (one mask estimator) are supported")
     if "band_split.to_features.0.1.weight" not in state:
         raise g.UserError("this is not a BS-RoFormer or Mel-Band RoFormer checkpoint (no band_split tensors)")
+    if len({m.group(1) for k in keys if (m := re.match(r"mask_estimators\.(\d+)\.", k))}) != 1:
+        raise g.Unsupported("only single-stem RoFormer checkpoints (one mask estimator) are supported")
     arch = "bs_roformer" if "final_norm.gamma" in state else "mel_band_roformer"
     dim = state["band_split.to_features.0.1.weight"][0]
     depth = 1 + max(int(m.group(1)) for k in keys if (m := re.match(r"layers\.(\d+)\.", k)))
