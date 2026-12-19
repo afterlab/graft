@@ -8,7 +8,7 @@
 //! the family's standard release comes before its variants (see [`rank`]).
 
 use graft_graph::{EditOp, GraphDoc, Input, Node, NodeMap, Scope, for_each_node_mut};
-use graft_types::{ArchId, InPortRef, ModelRef, PortName, needs_family};
+use graft_types::{ArchId, InPortRef, ModelRef, NodeTypeRef, PortName, needs_family};
 use std::path::PathBuf;
 
 use super::{
@@ -365,6 +365,10 @@ fn fill_node(
     used: &mut Vec<PathBuf>,
 ) -> usize {
     let wants_v = v_pred || node.inputs.get(&PortName::new("prediction")).is_some_and(|i| matches!(i, Input::Const { value } if value.as_str().is_some_and(|p| p.starts_with('v'))));
+    let plugin = match &node.ty {
+        NodeTypeRef::Plugin { plugin, .. } => Some(plugin),
+        NodeTypeRef::Subgraph(_) => None,
+    };
     let (mut picks, mut filled) = (Vec::new(), 0);
     for (port, input) in &node.inputs {
         let Input::Const { value } = input else {
@@ -423,7 +427,8 @@ fn fill_node(
                     && (!loras || base.is_none_or(|b| lora_fits(m, b)))
                     && glob(&want.name, &m.name)
             })
-            .min_by_key(|m| rank(m, &wish, used));
+            // One file as two things: what the loader's own plugin calls it.
+            .min_by_key(|m| (rank(m, &wish, used), m.detected.plugin.as_ref() != plugin));
         let Some(model) = best else {
             if named && let Ok(v) = serde_json::to_value(&want) {
                 picks.push((port.clone(), v));

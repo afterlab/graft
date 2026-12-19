@@ -76,9 +76,47 @@ pub struct DeclaredModelRef {
     pub title: String,
 }
 
+/// The loader a model file is chosen on: what decides between the architectures one file has when the workflow
+/// saved none of them.
+#[derive(Clone, Debug, Default)]
+pub struct Loader {
+    pub plugin: Option<PluginName>,
+    /// The architectures its input and its type variable take; empty for any.
+    pub archs: Vec<ArchId>,
+}
+
+impl Loader {
+    /// The loader `ty` whose variable `of` is bound by its model input `port`; `text` gives the text another of its
+    /// inputs holds.
+    pub fn new(
+        ty: &NodeTypeRef,
+        spec: &NodeSpec,
+        of: &TypeParam,
+        port: &PortName,
+        text: impl Fn(&PortName) -> Option<String>,
+    ) -> Self {
+        let widget = spec.input_port(port).and_then(|p| p.widget.as_ref());
+        let archs = match &of.kind {
+            TypeParamKind::Arch { bound: Some(bound) } => vec![bound.clone()],
+            _ => widget.map(|w| w.model_archs(text)).unwrap_or_default(),
+        };
+        let plugin = match ty {
+            NodeTypeRef::Plugin { plugin, .. } => Some(plugin.clone()),
+            NodeTypeRef::Subgraph(_) => None,
+        };
+        Self { plugin, archs }
+    }
+}
+
 /// Read-only view of the model registry: the detected architecture of a referenced file.
 pub trait ModelTypes: Send + Sync {
     fn arch_of(&self, model: &ModelRef) -> Option<ArchId>;
+    /// [`Self::arch_of`] for the file of a loader. A file can be of more than one architecture: the one the
+    /// workflow saved, else the one that fits the loader.
+    fn arch_for(&self, model: &ModelRef, loader: &Loader) -> Option<ArchId> {
+        let _ = loader;
+        self.arch_of(model).or_else(|| model.arch.clone())
+    }
     fn status(&self, model: &ModelRef) -> ModelStatus {
         let _ = model;
         ModelStatus::Present

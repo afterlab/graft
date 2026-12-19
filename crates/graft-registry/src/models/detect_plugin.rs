@@ -43,7 +43,8 @@ impl PluginModelRule {
         } else {
             s.description.clone()
         };
-        let mut d = Detected::new(s.kind.as_str(), format!("plugin {}: {what}", self.plugin));
+        let mut d = Detected::new(s.kind.as_str(), format!("plugin {}: {what}", self.plugin))
+            .of_plugin(&self.plugin);
         if let Some(arch) = &s.arch {
             d = d.arch(arch.as_str());
         }
@@ -95,7 +96,8 @@ impl PluginModelRule {
         } else {
             s.description.clone()
         };
-        let mut d = Detected::new(s.kind.as_str(), format!("plugin {}: {what}", self.plugin));
+        let mut d = Detected::new(s.kind.as_str(), format!("plugin {}: {what}", self.plugin))
+            .of_plugin(&self.plugin);
         if let Some(arch) = &s.arch {
             d = d.arch(arch.as_str());
         }
