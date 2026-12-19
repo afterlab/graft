@@ -112,25 +112,11 @@
         }
       }
     },
-    "n_save_enc": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_save": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_gen:audio"
-        },
-        "format": {
-          "value": "flac"
-        },
-        "quality": {
-          "value": 80
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_save_enc:file"
         },
         "filename_prefix": {
           "value": "stable-audio-3"
@@ -168,15 +154,9 @@
             0
           ]
         },
-        "n_save_enc": {
-          "pos": [
-            750.0,
-            225
-          ]
-        },
         "n_save": {
           "pos": [
-            1125.0,
+            750.0,
             175
           ]
         }

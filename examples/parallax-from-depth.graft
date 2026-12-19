@@ -32,7 +32,7 @@
       }
     },
     "n_depth": {
-      "type": "graft.control@1.0/DepthMapDA3",
+      "type": "graft.control@1.1/DepthMapDA3",
       "inputs": {
         "image": {
           "from": "n_img:image"
@@ -50,7 +50,7 @@
         "mapping": {
           "value": "inverse"
         },
-        "normalise": {
+        "normalize": {
           "value": "percentile"
         },
         "near_white": {

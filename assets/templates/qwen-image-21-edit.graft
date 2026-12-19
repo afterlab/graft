@@ -71,7 +71,7 @@
       "inputs": {}
     },
     "n_edit": {
-      "type": "graft.core@1.0/TextEncodeQwenImage21Edit",
+      "type": "graft.core@1.1/TextEncodeQwenImage21Edit",
       "title": "Edit instruction",
       "inputs": {
         "clip": {
@@ -83,7 +83,7 @@
         "text": {
           "value": "make it a rainy evening, keep everything else the same"
         },
-        "image1": {
+        "image_1": {
           "from": "n_load:image"
         },
         "resolution": {

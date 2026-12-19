@@ -192,7 +192,7 @@
       }
     },
     "n_sc": {
-      "type": "graft.core@1.0/ScailAnimate",
+      "type": "graft.core@1.1/ScailAnimate",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -206,7 +206,7 @@
         "reference_image": {
           "from": "n_ref:image"
         },
-        "pose_video": {
+        "pose_frames": {
           "from": "n_frames:images"
         },
         "clip_vision": {
@@ -231,7 +231,7 @@
         "height": {
           "value": 704
         },
-        "length": {
+        "frames": {
           "value": 33
         },
         "batch": {
@@ -309,7 +309,7 @@
       }
     },
     "n_sc2": {
-      "type": "graft.core@1.0/ScailAnimate",
+      "type": "graft.core@1.1/ScailAnimate",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -323,7 +323,7 @@
         "reference_image": {
           "from": "n_ref:image"
         },
-        "pose_video": {
+        "pose_frames": {
           "from": "n_frames:images"
         },
         "clip_vision": {
@@ -348,7 +348,7 @@
         "height": {
           "value": 704
         },
-        "length": {
+        "frames": {
           "value": 33
         },
         "batch": {

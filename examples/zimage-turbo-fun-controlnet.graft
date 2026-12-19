@@ -44,7 +44,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Qwen3-4B text encoder",
       "inputs": {
         "file": {
@@ -57,7 +57,7 @@
         "family": {
           "value": "zimage"
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {

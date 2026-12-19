@@ -143,7 +143,7 @@
       }
     },
     "n_dd": {
-      "type": "graft.core@1.0/DetailDaemon",
+      "type": "graft.core@1.1/DetailDaemon",
       "inputs": {
         "model": {
           "from": "n_ckpt:model"
@@ -151,10 +151,10 @@
         "detail_amount": {
           "value": 0.3
         },
-        "start": {
+        "start_percent": {
           "value": 0.2
         },
-        "end": {
+        "end_percent": {
           "value": 0.8
         },
         "bias": {

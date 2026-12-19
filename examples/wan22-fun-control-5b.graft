@@ -190,7 +190,7 @@
       }
     },
     "n_fc": {
-      "type": "graft.core@1.0/WanFunControl",
+      "type": "graft.core@1.1/WanFunControl",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -201,7 +201,7 @@
         "vae": {
           "from": "n_vae:vae"
         },
-        "control_video": {
+        "control_frames": {
           "from": "n_depth:map"
         },
         "reference_image": {
@@ -213,7 +213,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 33
         },
         "batch": {

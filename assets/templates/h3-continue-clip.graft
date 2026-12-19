@@ -4,7 +4,7 @@
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c85",
   "meta": {
     "title": "MiniMax H3 continue a clip, from its last frame",
-    "description": "Continuation by FL2VA: the last frame of a clip (Load video clip, Video frames, List index -1) becomes the first keyframe of a new MiniMax H3 clip with sound; the new clip without its first frame is joined after the old one (Concat videos). Run it again on the result for a longer clip. 20 steps at CFG 1 (T2VA / FL2VA transformer file).",
+    "description": "Continuation by FL2VA: the last frame of a clip (Load video, Video frames, List index -1) becomes the first keyframe of a new MiniMax H3 clip with sound; the new clip without its first frame is joined after the old one (Concat videos). Run it again on the result for a longer clip. 20 steps at CFG 1 (T2VA / FL2VA transformer file).",
     "tags": [
       "h3",
       "video",
@@ -41,7 +41,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
       "inputs": {
         "file": {
@@ -54,7 +54,7 @@
         "family": {
           "value": "h3"
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {

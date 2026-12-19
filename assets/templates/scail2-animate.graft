@@ -106,7 +106,7 @@
     "label": "Frames (4n+1)",
     "group": "Video",
     "bind": [
-     "n_sc:length"
+     "n_sc:frames"
     ],
     "default": 81,
     "widget": {
@@ -449,7 +449,7 @@
    }
   },
   "n_sc": {
-   "type": "graft.core@1.0/ScailAnimate",
+   "type": "graft.core@1.1/ScailAnimate",
    "inputs": {
     "positive": {
      "from": "n_pos:conditioning"
@@ -463,7 +463,7 @@
     "reference_image": {
      "from": "n_ref:image"
     },
-    "pose_video": {
+    "pose_frames": {
      "from": "n_frames:images"
     },
     "clip_vision": {
@@ -488,7 +488,7 @@
     "height": {
      "value": 512
     },
-    "length": {
+    "frames": {
      "value": 81
     },
     "batch": {

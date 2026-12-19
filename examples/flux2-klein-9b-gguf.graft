@@ -39,7 +39,7 @@
       }
     },
     "n_te": {
-      "type": "graft.flux2@1.0/LoadFlux2KleinTextEncoder",
+      "type": "graft.flux2@1.1/LoadFlux2KleinTextEncoder",
       "title": "Text encoder",
       "inputs": {
         "file": {
@@ -49,7 +49,7 @@
             "arch": "qwen3_8b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {

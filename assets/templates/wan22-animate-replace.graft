@@ -181,7 +181,7 @@
       }
     },
     "n_anim": {
-      "type": "graft.core@1.0/WanAnimateToVideo",
+      "type": "graft.core@1.1/WanAnimateToVideo",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -199,7 +199,7 @@
             "arch": "vit_h"
           }
         },
-        "ref_image": {
+        "reference_image": {
           "from": "n_char:image"
         },
         "pose_video": {
@@ -226,7 +226,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 77
         }
       }

@@ -37,7 +37,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
       "inputs": {
         "file": {
@@ -50,7 +50,7 @@
         "family": {
           "value": "h3_image"
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -92,7 +92,7 @@
       }
     },
     "n_edit": {
-      "type": "graft.core@1.0/TextEncodeMiniMaxH3ImageEdit",
+      "type": "graft.core@1.1/TextEncodeMiniMaxH3ImageEdit",
       "title": "Prompt with pictures",
       "inputs": {
         "clip": {
@@ -104,7 +104,7 @@
         "text": {
           "value": "Turn Picture 1 into a watercolour painting on textured paper, keep the composition and the colours"
         },
-        "picture_1": {
+        "image_1": {
           "from": "n_load:image"
         }
       }

@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000b21",
   "meta": {
     "title": "MMAudio sound for a video",
-    "description": "Sound for your own clip: Load video clip, then MMAudio writes the sound from the picture and the prompt with the 44.1 kHz model, and the clip is saved as an MP4 with that sound. It starts with input/dog-bark.mp4 (a small dog barking, 5 s at 24 fps) and the prompt \"a small dog barking\"; pick your clip and say what should be heard. The first 8 s of a clip are sounded. The small 16 kHz model can fall silent on still images.",
+    "description": "Sound for your own clip: Load video, then MMAudio writes the sound from the picture and the prompt with the 44.1 kHz model, and the clip is saved as an MP4 with that sound. It starts with input/dog-bark.mp4 (a small dog barking, 5 s at 24 fps) and the prompt \"a small dog barking\"; pick your clip and say what should be heard. The first 8 s of a clip are sounded. The small 16 kHz model can fall silent on still images.",
     "tags": [
       "audio",
       "video",
