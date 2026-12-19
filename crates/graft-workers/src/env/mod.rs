@@ -1,6 +1,7 @@
 //! uv-managed Python and environments. Short paths for MAX_PATH: `<data>/py` (managed Python),
 //! `<data>/e/<8 hex>` (one generated project and its `.venv` per environment), `<data>/uvc` (uv
-//! cache). Environments are grouped by `EnvironmentSpec.group`; one worker per environment.
+//! cache). A plugin shares the environment of the plugins it requires; others are grouped by
+//! `EnvironmentSpec.group` (`plan`). One worker per environment.
 //! Creating or updating an environment runs under a file lock; uv runs offline unless downloads
 //! were approved, so nothing is fetched behind the user's back.
 
@@ -9,6 +10,8 @@ pub mod ffmpeg;
 mod plan;
 mod progress;
 mod project;
+mod ranges;
+mod refit;
 mod roots;
 mod setup;
 mod sizes;
@@ -69,6 +72,9 @@ pub struct EnvInfo {
     /// `3.13`.
     pub python_version: String,
     pub plugins: Vec<EnvPlugin>,
+    /// The package versions it is built with, from the plugins' locks.
+    #[serde(skip)]
+    pub(crate) pins: plan::Pins,
     /// The plugins' PyTorch wheel-set preferences, in order (`cu130`, `cu128`, `cpu`).
     pub torch_indexes: Vec<String>,
     /// The wheel set chosen for this machine when the environment was built.
@@ -120,6 +126,10 @@ pub enum EnvError {
     Conflict { group: String, detail: String },
     #[error("building environment {env} needs downloads ({step}); approve downloads to continue")]
     DownloadRequired { env: EnvId, step: String },
+    /// No versions suited every plugin of the environment. Those that do not fit were turned off or moved, and the
+    /// environments are planned anew: this one is gone, the others run.
+    #[error("{0}")]
+    Replanned(String),
     #[error("unknown environment {0}; plan the plugins first")]
     Unknown(EnvId),
     #[error("environments of kind {0:?} are declared but not supported in this build")]
@@ -149,6 +159,11 @@ pub struct EnvManager {
     /// `ensure` uses the approval up, whether it built or found the environment ready.
     approved: Mutex<BTreeSet<EnvId>>,
     envs: Mutex<BTreeMap<EnvId, EnvInfo>>,
+    /// What the last plan was made of, and the plugins it left out, with the reason.
+    planned: Mutex<(Vec<(PluginManifest, PathBuf)>, Vec<(String, String)>)>,
+    /// What earlier builds found out about plugins that share an environment (`<data>/e/fits.json`).
+    fits: Mutex<plan::Fits>,
+    replanned: Fanout<()>,
     /// Environments disabled after repeated crashes. The source of truth for `EnvState::Disabled`:
     /// it outlives re-plans and builds, so the state never depends on what the disk check finds.
     /// Locked after `envs` when both are needed, never the other way round.
@@ -186,9 +201,12 @@ impl EnvManager {
             uv,
             python_root: default_python_root(),
             cache_dir,
+            fits: Mutex::new(refit::read_fits(&data_dir)),
             data_dir,
             approved: Mutex::default(),
             envs: Mutex::default(),
+            planned: Mutex::default(),
+            replanned: Fanout::default(),
             disabled: Mutex::default(),
             events: Fanout::default(),
             progress: Fanout::default(),
@@ -213,21 +231,37 @@ impl EnvManager {
         self.events.subscribe()
     }
 
-    /// Plan environments for the installed Python plugins (grouping, conflicts split off). An
+    /// Plan environments for the installed plugins (`plan::group`); [`Self::turned_off`] then names the plugins that
+    /// can run in none. Plugins without a Python side may be in the list: they pass on what they require. An
     /// environment already built for the same inputs is reported `Ready`; one built from other
     /// inputs (a plugin's lock or dependencies changed) `Outdated`. A disabled environment stays
     /// `Disabled` across re-plans whatever the disk check finds (`Ready`, `Outdated` or
     /// `Missing`); `set_disabled(env, false)` re-checks it.
     pub fn plan(&self, plugins: &[(PluginManifest, PathBuf)]) -> Vec<EnvInfo> {
-        let planned = plan::group(plugins, &self.data_dir);
+        let planned = plan::group(plugins, &self.data_dir, &crate::lock(&self.fits));
+        for (name, reason) in &planned.off {
+            tracing::warn!("plugin {name} is turned off: {reason}");
+        }
+        *crate::lock(&self.planned) = (plugins.to_vec(), planned.off);
         let mut envs = crate::lock(&self.envs);
         envs.clear();
-        for mut info in planned {
+        for mut info in planned.envs {
             self.check_built(&mut info);
             self.keep_disabled(&mut info);
             envs.insert(info.id.clone(), info);
         }
         envs.values().cloned().collect()
+    }
+
+    /// The plugins the last plan left out because they cannot run beside those they need, with the reason. Plugins that
+    /// build on one of them are left out too and not listed.
+    pub fn turned_off(&self) -> Vec<(String, String)> {
+        crate::lock(&self.planned).1.clone()
+    }
+
+    /// Sent when a build found that plugins do not go together and the environments were planned anew.
+    pub fn subscribe_replanned(&self) -> mpsc::UnboundedReceiver<()> {
+        self.replanned.subscribe()
     }
 
     /// Compare the environment on disk with the current inputs: `Ready` (with the recorded lock
@@ -327,15 +361,29 @@ impl EnvManager {
     /// first (Windows file locks): `WorkerPool::sync_env` does both. A disabled environment stays
     /// disabled through the build, a successful one or a failed one (only `set_disabled(env, false)`
     /// lifts that); a failure is still returned as the error.
+    ///
+    /// When uv finds no versions that suit all its plugins, those that do not fit beside Graft's are found, turned off or
+    /// moved, and the rest goes on ([`EnvError::Replanned`] when this environment is another one after that).
     pub async fn ensure(&self, env: &EnvId) -> Result<EnvInfo, EnvError> {
+        // The approval covers this one call, whatever it finds.
+        let _used = UsedApproval(self, env);
+        match self.ensure_planned(env).await {
+            Err(e @ EnvError::Conflict { .. }) => match self.refit(env).await? {
+                None => Err(e),
+                Some(_) if self.info(env).is_some() => self.ensure_planned(env).await,
+                Some(what) => Err(EnvError::Replanned(what)),
+            },
+            other => other,
+        }
+    }
+
+    async fn ensure_planned(&self, env: &EnvId) -> Result<EnvInfo, EnvError> {
         let info = self
             .info(env)
             .ok_or_else(|| EnvError::Unknown(env.clone()))?;
         if info.kind != WorkerKind::Python {
             return Err(EnvError::Unsupported(info.kind));
         }
-        // The approval covers this one call, whatever it finds.
-        let _used = UsedApproval(self, env);
         let _guard =
             FileLock::acquire(self.data_dir.join("e").join(format!("{}.lock", env.0))).await?;
         let machine = project::Machine::probe().await;
@@ -345,13 +393,15 @@ impl EnvManager {
         if let Some(built) =
             read_state(&info.dir).filter(|b| b.inputs_hash == inputs_hash && info.python.is_file())
         {
-            return Ok(self.update(env, |i| {
+            return Ok(self.update(&info, |i| {
                 i.lock_hash = built.lock_hash;
                 i.torch_index = built.torch_index;
                 i.state = EnvState::Ready;
             }));
         }
-        self.update(env, |i| i.state = EnvState::Syncing);
+        // Whether it was ever built, before the build takes the record away.
+        let never_built = read_state(&info.dir).is_none();
+        self.update(&info, |i| i.state = EnvState::Syncing);
         match self.build(&info, &text, torch_index.as_deref()).await {
             Ok(lock_hash) => {
                 let built = BuiltState {
@@ -364,7 +414,7 @@ impl EnvManager {
                     &serde_json::to_vec_pretty(&built).unwrap_or_default(),
                 )?;
                 self.phase(env, "ready");
-                Ok(self.update(env, |i| {
+                Ok(self.update(&info, |i| {
                     i.lock_hash = lock_hash;
                     i.torch_index = torch_index;
                     i.state = EnvState::Ready;
@@ -377,8 +427,7 @@ impl EnvManager {
                 tracing::error!(target: "graft_workers::setup", "Python setup of environment {env} failed: {e}");
                 // An environment that was never built stays "not set up" (Missing): the failed attempt is
                 // the caller's error to report, not a state of an environment that does not exist yet.
-                let never_built = read_state(&info.dir).is_none();
-                self.update(env, |i| {
+                self.update(&info, |i| {
                     i.state = if never_built {
                         EnvState::Missing
                     } else {
@@ -471,6 +520,12 @@ impl EnvManager {
         track
             .locked(&info.dir.join("uv.lock"), &info.dir, &info.python_version)
             .await;
+        // From here on the packages change: a build that stops half-way must not pass for the one recorded.
+        if let Some(mut built) = read_state(&info.dir) {
+            built.inputs_hash.clear();
+            let text = serde_json::to_vec_pretty(&built).unwrap_or_default();
+            graft_types::fs_util::write_atomic(&info.dir.join(STATE_FILE), &text)?;
+        }
         self.phase(env, "sync");
         track.phase(progress::Phase::Sync);
         self.run_retrying(
@@ -585,10 +640,12 @@ impl EnvManager {
         });
     }
 
-    /// Apply a state change from a build; a disabled environment stays `Disabled` (`keep_disabled`).
-    fn update(&self, env: &EnvId, f: impl FnOnce(&mut EnvInfo)) -> EnvInfo {
+    /// Apply a state change from a build; a disabled environment stays `Disabled` (`keep_disabled`). The plugins may have
+    /// been planned anew meanwhile: an environment that is no longer in the plan is not put back into it.
+    fn update(&self, built: &EnvInfo, f: impl FnOnce(&mut EnvInfo)) -> EnvInfo {
         let mut envs = crate::lock(&self.envs);
-        let info = envs.get_mut(env).expect("planned environment");
+        let mut gone = built.clone();
+        let info = envs.get_mut(&built.id).unwrap_or(&mut gone);
         f(info);
         self.keep_disabled(info);
         info.clone()
@@ -648,7 +705,7 @@ mod retry_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
-    fn fake_uv(dir: &Path, script: &str) -> PathBuf {
+    pub(crate) fn fake_uv(dir: &Path, script: &str) -> PathBuf {
         let path = dir.join("uv");
         let probe = r#"[ "$1" = --probe ] && exit 0"#;
         std::fs::write(&path, format!("#!/bin/sh\n{probe}\n{script}\n")).unwrap();
@@ -675,6 +732,7 @@ mod retry_tests {
             kind: WorkerKind::Python,
             python_version: "3.13".into(),
             plugins: Vec::new(),
+            pins: Default::default(),
             torch_indexes: Vec::new(),
             torch_index: None,
             lock_hash: String::new(),

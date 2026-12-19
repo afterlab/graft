@@ -239,7 +239,7 @@ pub(crate) fn size_map(packages: &[Package]) -> BTreeMap<String, u64> {
         .collect()
 }
 
-fn python_tuple(v: &str) -> (u32, u32) {
+pub(crate) fn python_tuple(v: &str) -> (u32, u32) {
     let mut it = v.split('.').filter_map(|p| p.parse().ok());
     (it.next().unwrap_or(3), it.next().unwrap_or(13))
 }
