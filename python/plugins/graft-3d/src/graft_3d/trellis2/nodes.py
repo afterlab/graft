@@ -29,6 +29,7 @@ from graft_3d.trellis2.sc_vae import shape_fields
 from graft_3d.trellis2.sparse import Sparse
 from graft_3d.trellis2.values import COND_KIND, LATENT_KIND, Trellis2Cond, Trellis2Latent, draw
 from graft_core.toolkit.images import mask_of, rgb_of
+from graft_core.toolkit.sampling import unread_settings
 
 MODEL = "Model<trellis2>"
 ENCODER = "Model<dinov3>"
@@ -147,6 +148,7 @@ def load_dinov3(ctx: g.Context, *, folder, dtype, residency: str = "auto") -> di
     cache="memory",
 )
 def trellis2_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is="object", resolution, crop) -> dict:
+    unread_settings(ctx, encoder)
     frames = rgb_of(image)
     if frames.shape[0] != 1:
         raise g.UserError(f"TRELLIS.2 takes one image prompt, got a batch of {frames.shape[0]}; convert the batch to a list and map over it")
@@ -198,6 +200,7 @@ def _steps(ctx: g.Context, total: int):
 )
 def trellis2_sparse_structure(ctx: g.Context, *, flow, decoder, conditioning, seed, steps, guidance, guidance_rescale, guidance_start,
                               guidance_end, rescale_t, resolution) -> dict:
+    unread_settings(ctx, flow, decoder)
     _stage(flow, "ss_flow", "flow")
     _stage(decoder, "ss_decoder", "decoder")
     grid = int(flow.descriptor["config"]["resolution"])
@@ -275,6 +278,7 @@ def _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, res
 )
 def trellis2_shape_latent(ctx: g.Context, *, flow, conditioning, voxels, seed, steps, guidance, guidance_rescale, guidance_start, guidance_end,
                           rescale_t) -> dict:
+    unread_settings(ctx, flow)
     _stage(flow, "shape_flow", "flow")
     if len(voxels) == 0:
         raise g.UserError("the voxel set is empty")
@@ -307,6 +311,7 @@ def trellis2_shape_latent(ctx: g.Context, *, flow, conditioning, voxels, seed, s
 )
 def trellis2_texture_latent(ctx: g.Context, *, flow, conditioning, shape, seed, steps, guidance, guidance_rescale, guidance_start, guidance_end,
                             rescale_t) -> dict:
+    unread_settings(ctx, flow)
     _stage(flow, "tex_flow", "flow")
     if shape.kind != "shape":
         raise g.UserError("shape must be a shape latent (from TRELLIS.2 shape latent)")
@@ -352,6 +357,7 @@ def _decode(ctx: g.Context, decoder: g.ModelHandle, latent: Trellis2Latent, guid
     cache="memory",
 )
 def trellis2_decode_shape(ctx: g.Context, *, decoder, latent) -> dict:
+    unread_settings(ctx, decoder)
     _stage(decoder, "shape_decoder", "decoder")
     if latent.kind != "shape":
         raise g.UserError("latent must be a shape latent (from TRELLIS.2 shape latent)")
@@ -389,6 +395,7 @@ def trellis2_decode_shape(ctx: g.Context, *, decoder, latent) -> dict:
     cache="memory",
 )
 def trellis2_decode_texture(ctx: g.Context, *, decoder, latent, shape) -> dict:
+    unread_settings(ctx, decoder)
     _stage(decoder, "tex_decoder", "decoder")
     if latent.kind != "texture":
         raise g.UserError("latent must be a texture latent (from TRELLIS.2 texture latent)")
@@ -437,6 +444,7 @@ def _pool(fine: torch.Tensor, lr: int, grid: int, up: str) -> torch.Tensor:
     cache="memory",
 )
 def trellis2_upsample_structure(ctx: g.Context, *, decoder, latent, resolution, max_tokens) -> dict:
+    unread_settings(ctx, decoder)
     _stage(decoder, "shape_decoder", "decoder")
     if latent.kind != "shape":
         raise g.UserError("latent must be a shape latent (from TRELLIS.2 shape latent)")

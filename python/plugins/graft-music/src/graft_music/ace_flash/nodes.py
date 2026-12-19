@@ -16,6 +16,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.sampling import unread_settings
 from graft_music.ace_flash import contract as C
 from graft_music.ace_flash import family as fam
 from graft_music.ace_flash import loader
@@ -261,6 +262,7 @@ def generate(ctx: g.Context, *, lm, model, decoder, caption, lyrics, write_score
              plan_temperature=1.0) -> dict:
     from graft_music.ace_flash import lm as L
 
+    unread_settings(ctx, lm, model)
     if not str(caption).strip():
         raise g.UserError("ACE Flash needs a caption")
     if len(caption) + len(lyrics) > 4096:
@@ -343,6 +345,7 @@ def generate(ctx: g.Context, *, lm, model, decoder, caption, lyrics, write_score
     device="gpu", models=["model", "decoder"],
 )
 def render_song(ctx: g.Context, *, model, decoder, song: FlashSong, seed, steps=16, sampler="midpoint", redo="16", streaming=True) -> dict:
+    unread_settings(ctx, model)
     if not song.music_tokens:
         raise g.UserError("the song has no music tokens")
     entries = ctx.models.materialize(model), ctx.models.materialize(decoder)

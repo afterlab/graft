@@ -10,6 +10,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.sampling import unread_settings
 from graft_music.ace_step import family as fam
 from graft_music.ace_step import loader, pipeline as P, text as T
 from graft_music.ace_step import vae as V
@@ -180,6 +181,7 @@ def _bpm(v: int) -> int | None:
 )
 def ace_step_plan(ctx: g.Context, *, lm, caption, lyrics, bpm, keyscale, time_signature, language, duration, write_codes, rewrite_caption,
                   seed, temperature, cfg, top_k, top_p, negative) -> dict:
+    unread_settings(ctx, lm)
     user = {"bpm": _bpm(bpm), "keyscale": keyscale.strip() or None,
             "timesignature": None if time_signature in ("auto", "") else time_signature,
             "duration": int(duration) if duration else None, "language": language if language and language != "unknown" else None}
@@ -307,6 +309,7 @@ def ace_step_generate(ctx: g.Context, *, model, clip, vae, task, caption, lyrics
                       sampler="euler", dcw="auto", noise="graft", batch=1) -> dict:
     from graft_core.toolkit.family import vae_for
 
+    unread_settings(ctx, model)
     code_ids = T.parse_codes(codes)
     if codes.strip() and not code_ids:
         raise g.UserError("codes holds no <|audio_code_N|> tokens")

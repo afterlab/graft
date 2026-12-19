@@ -29,6 +29,7 @@ from graft_3d.pixal3d.values import PROMPT_KIND, Pixal3DPrompt
 from graft_3d.trellis2.sampler import sample
 from graft_3d.trellis2.values import LATENT_KIND, Trellis2Latent, draw
 from graft_core.toolkit.images import mask_of, rgb_of
+from graft_core.toolkit.sampling import unread_settings
 
 MODEL = "Model<pixal3d>"
 ENCODER = "Model<pixal3d_encoder>"
@@ -367,6 +368,7 @@ def pixal3d_multiview_prompt(ctx: g.Context, *, images, masks=None, mask_is="obj
 )
 def pixal3d_sparse_structure(ctx: g.Context, *, flow, decoder, encoder, prompt, seed, steps, guidance, guidance_rescale, guidance_start,
                              guidance_end, rescale_t, resolution, image_size=0, upsample=0) -> dict:
+    unread_settings(ctx, flow, decoder, encoder)
     _stage(flow, ("ss_flow",), "flow")
     if decoder.descriptor.get("stage") != "ss_decoder":
         raise g.UserError("decoder must be the TRELLIS sparse-structure decoder (ss_dec_conv3d_16l8)")
@@ -437,6 +439,7 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, cond: ProjContext, coords: torch.
 )
 def pixal3d_shape_latent(ctx: g.Context, *, flow, encoder, prompt, voxels, seed, steps, guidance, guidance_rescale, guidance_start, guidance_end,
                          rescale_t, image_size=0, upsample=0) -> dict:
+    unread_settings(ctx, flow, encoder)
     _stage(flow, ("shape_512", "shape_1024"), "flow")
     if len(voxels) == 0:
         raise g.UserError("the voxel set is empty")
@@ -471,6 +474,7 @@ def pixal3d_shape_latent(ctx: g.Context, *, flow, encoder, prompt, voxels, seed,
 )
 def pixal3d_texture_latent(ctx: g.Context, *, flow, encoder, prompt, shape, seed, steps, guidance, guidance_rescale, guidance_start, guidance_end,
                            rescale_t, image_size=0, upsample=0) -> dict:
+    unread_settings(ctx, flow, encoder)
     _stage(flow, ("tex_1024",), "flow")
     if shape.kind != "shape":
         raise g.UserError("shape must be a shape latent (from Pixal3D or TRELLIS.2 shape latent)")
