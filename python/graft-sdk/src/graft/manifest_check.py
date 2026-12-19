@@ -399,7 +399,7 @@ def check(plugin_dir: Path) -> Report:
             return Report([line], [])
         raise
     problems: list[str] = []
-    ids = [n["id"] for n in current["nodes"]]
+    ids = [f"{n['id']}@{n['version'].partition('.')[0]}" for n in current["nodes"]]  # an older major may stay beside the newer one
     problems += [f"duplicate node id {d!r}" for d in _duplicates(ids)]
     for node in current["nodes"]:
         problems += _check_node(node) + _check_entry(node)
