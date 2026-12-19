@@ -78,11 +78,13 @@ T2V 1.3B in bf16, I2V A14B as Q4_K_M GGUF, TI2V 5B as Q8_0 GGUF, umT5-XXL in fp8
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
 |---|---|---|---|---|---|
+| [Wan 2.1 first and last frame to video](../../assets/templates/wan21-first-last-frame.graft) | 1280x720, 33 frames | 566 s (547 s)\* | 21.8 GB | – | – |
 | [Wan 2.1 image to video](../../assets/templates/wan21-image-to-video.graft) | 832x480, 33 frames | 211 s (194 s)\* | 18.5 GB | – | – |
 | [Wan 2.1 text to video](../../assets/templates/wan21-text-to-video.graft) | 832x480, 33 frames | 39 s (31 s)\* | 8.1 GB | 38 s, 4.3 GB\* | 38 s, 4.3 GB\* |
 | [Wan 2.1 video to video](../../assets/templates/wan21-video-to-video.graft) | 832x480, 33 frames | 38 s (31 s)\* | 8.2 GB | – | – |
 | [Wan 2.2 A14B image to video, 4 steps](../../assets/templates/wan22-image-to-video-a14b-4-step.graft) | 832x480, 81 frames | 78 s (63 s)\* | 19.6 GB | 76 s, 11.9 GB, 40 dB\* | – |
 | [Wan 2.2 TI2V 5B image to video](../../assets/templates/wan22-ti2v-image-to-video.graft) | 1280x704, 81 frames | 134 s (116 s)\* | 19.4 GB | 140 s, 11.2 GB, 40 dB\* | – |
+| [Wan 2.1 first and last frame to video, 832x480](../../examples/wan21-flf2v-14b.graft) | 832x480, 33 frames | 192 s (184 s)\* | 18.5 GB | – | – |
 | [Wan 2.1 image to video for small cards](../../examples/wan21-i2v-14b-streamed.graft) | 832x480, 33 frames | 201 s (195 s)\* | 15.7 GB | – | – |
 | [Wan 2.1 text to video, fixed seed](../../examples/wan21-t2v-1.3b.graft) | 832x480, 33 frames | 34 s (31 s)\* | 15.6 GB | – | – |
 | [Wan 2.2 A14B image to video, 4 steps, 2 seconds](../../examples/wan22-i2v-a14b-4-step.graft) | 832x480, 33 frames | 33 s (25 s)\* | 18.3 GB | – | – |
