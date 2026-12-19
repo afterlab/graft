@@ -1,6 +1,6 @@
 # Separate stems (RoFormer)
 
-Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo. Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline.
+Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo (a mono checkpoint runs on each channel by itself). Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline.
 
 ## Inputs
 
