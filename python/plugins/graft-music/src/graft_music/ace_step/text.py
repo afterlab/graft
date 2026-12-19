@@ -149,13 +149,13 @@ def load_text_encoder(descriptor: dict[str, Any]) -> TextEncoder:
     from graft_core.toolkit.attention import hf_impl
     from transformers import Qwen3Model
 
-    from graft_core.toolkit.text import encoder_kind, refuse
+    from graft_core.toolkit.text import encoder_kind, encoder_refused
 
     folder = Path(descriptor["path"])
     first = next(iter(sorted(folder.glob("*.safetensors"))), folder)
     kind = encoder_kind(first)
     if first != folder and (kind is None or not kind.id.startswith("qwen3_")):
-        raise refuse(folder.name, first, "ACE-Step 1.5 needs the Qwen3-Embedding-0.6B folder here", kind)
+        raise encoder_refused(folder.name, first, "ACE-Step 1.5 needs the Qwen3-Embedding-0.6B folder here", kind)
     state, shapes = _read(folder)
     state = {k.removeprefix("model."): v for k, v in state.items()}
     cfg = _qwen3_config(folder, shapes, "qwen3_embedding_0.6b.json")

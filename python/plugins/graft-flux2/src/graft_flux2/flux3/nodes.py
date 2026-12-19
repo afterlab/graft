@@ -349,7 +349,7 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
 )
 def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, mmproj: g.ModelFileRef | None = None,
                          residency: str = "auto") -> dict:
-    from graft_core.toolkit.text import EncoderKind, refuse, subtype_label, NotAnEncoder, inspect_encoder
+    from graft_core.toolkit.text import EncoderKind, encoder_refused, subtype_label, NotAnEncoder, inspect_encoder
 
     if device not in DEVICES:
         raise g.UserError(f"device must be one of {DEVICES}, got {device!r}")
@@ -358,11 +358,11 @@ def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: 
     try:
         info = inspect_encoder(path)
     except NotAnEncoder as err:
-        raise refuse(file.name or path.name, path, needs) from err
+        raise encoder_refused(file.name or path.name, path, needs) from err
     except (WeightsFormatError, ValueError, KeyError) as err:
         raise g.Unsupported(f"{file.name or path.name}: {err}") from err
     if info.family != "qwen3_5":
-        raise refuse(file.name or path.name, path, needs, EncoderKind(info.subtype, subtype_label(info.subtype)))
+        raise encoder_refused(file.name or path.name, path, needs, EncoderKind(info.subtype, subtype_label(info.subtype)))
     vision = vision_projector(ctx.resolve_model(mmproj), mmproj.name) if mmproj is not None else None
     nbytes = encoder_bytes(path, info, info.layers, weight_dtype)
     tag = weight_dtype + (f":mm{file_identity(mmproj, vision)[:16]}" if vision else "")
