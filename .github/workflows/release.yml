@@ -7,10 +7,10 @@
 # Every run also checks a real first start on Windows and Linux (first-run): the staged program, a fresh
 # data folder, `graft env plan`, `graft env sync` (uv, Python and the CPU build of PyTorch downloaded) and a
 # graph with a Python node that must write a PNG, then removing a linked plugin; on Windows also a plan with a
-# stand-in nvidia-smi, which must choose the CUDA build. The tests job runs the downloader tests (first
-# download, resume, a server that ignores the range), the nvidia-smi lookup, the Windows file-handling
-# tests, the graph and built-in node tests and the app's window tests (drawn without a display or a GPU)
-# on both systems. A release is published only when both pass.
+# stand-in nvidia-smi, which must choose the CUDA build, and an update of the published alpha.7 to this build.
+# The tests job runs the downloader tests (first download, resume, a server that ignores the range), the
+# nvidia-smi lookup, the Windows file-handling tests, the graph and built-in node tests and the app's window
+# tests (drawn without a display or a GPU) on both systems. A release is published only when both pass.
 name: Release
 
 on:
@@ -243,6 +243,29 @@ jobs:
             exit 1
           fi
 
+      # An update as a user gets it: the published alpha.7 with settings, a workflow and two plugins, then its own
+      # updater with the package of this build (packaging/update-smoke.sh).
+      - uses: actions/download-artifact@v8
+        if: runner.os == 'Windows'
+        with:
+          name: graft-${{ matrix.channel }}
+          path: Releases
+      - name: Update from 0.1.0-alpha.7
+        if: runner.os == 'Windows'
+        timeout-minutes: 12
+        env:
+          # The packages the first run downloaded are not downloaded again.
+          GRAFT_UV_CACHE_DIR: ${{ runner.temp }}/first-run/data/uvc
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors -o alpha7.zip \
+            "https://github.com/afterlab/graft/releases/download/v0.1.0-alpha.7/graft-app-win-Portable.zip"
+          echo "f3472798f55dd9435893b8cafdaa275229f45122fc911f4cc425b35d87d181c2  alpha7.zip" | sha256sum -c
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$GITHUB_WORKSPACE/Cargo.toml" | head -1)
+          package=$(ls "$GITHUB_WORKSPACE"/Releases/*"-$version-full.nupkg" | head -1)
+          "$GITHUB_WORKSPACE/packaging/update-smoke.sh" alpha7.zip "$package" "$version" "$RUNNER_TEMP/update"
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -252,6 +275,8 @@ jobs:
             ${{ runner.temp }}/first-run/*.txt
             ${{ runner.temp }}/first-run/data/logs/
             ${{ runner.temp }}/first-run/data/*.log
+            ${{ runner.temp }}/update/*.txt
+            ${{ runner.temp }}/update/*.json
           retention-days: 7
           if-no-files-found: ignore
 
