@@ -4,9 +4,18 @@
 #[cfg(not(windows))]
 pub fn attach() {}
 
-/// The app failed before or outside its window. Elsewhere stderr (and the log file) carry it.
+/// The app failed before or outside its window: a window says it when there is a desktop and no terminal
+/// that shows stderr (the app menu, a double-click).
 #[cfg(not(windows))]
-pub fn alert(_message: &str) {}
+pub fn alert(message: &str) {
+    use std::io::IsTerminal;
+    let desktop = ["WAYLAND_DISPLAY", "DISPLAY"]
+        .iter()
+        .any(|v| std::env::var_os(v).is_some_and(|v| !v.is_empty()));
+    if desktop && !std::io::stderr().is_terminal() {
+        graft_ui::show_start_failure(message);
+    }
+}
 
 /// The app failed before or outside its window: a message box, since a double-clicked app has no
 /// console to print to.

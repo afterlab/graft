@@ -38,6 +38,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Portable mode on Windows** (a `graft.portable` file beside the program): an update deleted the data, because it replaces the folder
+  `current` as a whole. Graft now moves `data`, `config.toml` and the marker one folder up, next to `Update.exe`. The alphas do not:
+  with one of them in portable mode, move these three yourself before you update.
+- **Restart to Update on Linux** started the new version with the Python nodes of the one before until Graft was started again. 0.1.0 uses
+  its own from the first start, also when an alpha updated to it.
+- A full disk or a data folder that cannot be written is said with what to do about it. On Linux a small window shows it when Graft was
+  started from the menu; before, nothing happened or a command ended in a panic.
+- A disk that runs full no longer empties the favourites, the run options or the state of the Python environment.
+- Favourite and recent nodes are found again after an update renamed the node.
 - A workflow saved by a newer Graft keeps the fields this one does not know when it is opened and saved here, and a file of a newer
   format says so instead of naming a field.
 - A recipe field with a control this Graft does not know opens with the default control instead of stopping the whole document, and what a

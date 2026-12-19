@@ -117,6 +117,19 @@ bar then shows **Update … · Restart**. Click it, or use Help > Check for Upda
 unsaved work first, and it never touches your models, outputs, plugins or settings. Updates can be turned off in Preferences >
 General. A copy built from source does not update itself.
 
+The Python packages are checked after an update. When they have to be renewed, Graft asks with the **Python setup** window; most of them
+are in its cache already, so this is a small download.
+
+### Going back to an older version
+
+Download the older version from the [releases](https://github.com/afterlab/graft/releases) and start it; on Windows remove the newer
+one first (Settings > Apps), which keeps your data. Turn updates off in Preferences > General, or it updates itself again.
+
+- Your settings, projects, history, outputs, models and plugins stay.
+- The Python packages are renewed for that version, as after an update.
+- A workflow you saved with the newer version opens too. A node or an input the older version does not have is reported as unknown and
+  stays in the file, also when you save it. A file in a format the older version cannot read is refused with a message and not changed.
+
 ## Next
 
 - [The window](window.md): what is where.
