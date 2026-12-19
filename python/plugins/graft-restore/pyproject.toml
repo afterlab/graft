@@ -2,7 +2,7 @@
 name = "graft-restore-nodes"
 version = "0.1.0"
 description = "Graft restoration nodes: video pre-pass, perspective correction, face restoration, SeedVR2 image and video upscaling and RelayVSR streaming video upscaling."
-license = "MIT"
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
