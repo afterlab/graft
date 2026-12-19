@@ -1,0 +1,215 @@
+{
+  "manifest_version": 1,
+  "name": "graftext.diarize",
+  "version": "0.1.0",
+  "title": "Speaker diarization (pyannote)",
+  "license": "Apache-2.0 (plugin code); pyannote.audio MIT; the pipeline weights carry their own licence and gated terms",
+  "sdk": ">=0.1, <0.2",
+  "requires": {},
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "pyannote",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "DiarizeSpeakers",
+      "version": "1.0",
+      "title": "Speaker diarization (pyannote)",
+      "category": "audio/speech",
+      "description": "Find who speaks when with a pyannote.audio pipeline (speaker-diarization-community-1 or 3.1, which you download yourself after accepting its terms on Hugging Face). Turns are exclusive by default (one speaker at a time, the form transcripts need); allow overlaps for every turn. Give Whisper speech to text's cues, or its starts and ends, to get the speaker of each segment (the speaker overlapping it longest): speakers has one entry per segment for a Map node and cues comes back with a speaker field (and the label before the text when label_text is on). Runs offline; pyannote's usage metrics are switched off.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "pipeline",
+          "ty": "File<application/yaml>",
+          "label": "Pipeline config",
+          "description": "config.yaml of the downloaded pyannote pipeline folder (with its segmentation, embedding and plda sub-folders).",
+          "constraints": {
+            "extensions": [
+              ".yaml",
+              ".yml"
+            ]
+          }
+        },
+        {
+          "name": "speakers",
+          "ty": "Int",
+          "description": "Number of speakers when known; 0 = estimate.",
+          "constraints": {
+            "min": 0,
+            "max": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "min_speakers",
+          "ty": "Int",
+          "description": "Lower bound when estimating; 0 = none.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "max_speakers",
+          "ty": "Int",
+          "description": "Upper bound when estimating; 0 = none.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "overlaps",
+          "ty": "Bool",
+          "description": "Keep overlapping speech (several speakers at once) instead of one speaker per moment.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "label_prefix",
+          "ty": "String",
+          "description": "Speakers are named this plus 1, 2, ... in order of first appearance; empty keeps pyannote's SPEAKER_00 labels.",
+          "advanced": true,
+          "constraints": {},
+          "default": "Speaker "
+        },
+        {
+          "name": "cues",
+          "ty": "String",
+          "description": "Whisper's cues JSON ([{start, end, text}, ...]) to label.",
+          "optional": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "starts",
+          "ty": "List<Float>",
+          "description": "Segment starts in seconds (Whisper's starts), with ends.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "ends",
+          "ty": "List<Float>",
+          "description": "Segment ends in seconds (Whisper's ends), with starts.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "label_text",
+          "ty": "Bool",
+          "description": "Put the speaker before each cue's text (\"Speaker 1: ...\").",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "turns",
+          "ty": "String"
+        },
+        {
+          "name": "turn_starts",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "turn_ends",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "turn_speakers",
+          "ty": "List<String>"
+        },
+        {
+          "name": "speakers",
+          "ty": "List<String>"
+        },
+        {
+          "name": "cues",
+          "ty": "String"
+        },
+        {
+          "name": "speaker_count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_diarize.nodes:diarize_speakers",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diarization",
+        "diarize",
+        "dubbing",
+        "pyannote",
+        "speaker labels",
+        "speakers",
+        "transcript speakers",
+        "who spoke"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "audio/speech": "Speech"
+  },
+  "manifest_hash": "2a4fc8a3ddffa6f0054c82b4472b244b705594b215ddd06c7d375c86def62778",
+  "code_hash": "942b02a90de81e17042447a54ba161b5cb0c24a17f59c914b86f22c3e49cdc5d"
+}

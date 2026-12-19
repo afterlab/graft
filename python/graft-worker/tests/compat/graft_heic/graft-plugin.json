@@ -1,0 +1,139 @@
+{
+  "manifest_version": 1,
+  "name": "graftext.heic",
+  "version": "0.1.1",
+  "title": "HEIC image loading",
+  "license": "Apache-2.0 (plugin code); pillow-heif BSD-3-Clause with libheif LGPL-3.0 bundled in its wheels",
+  "sdk": ">=0.1, <0.2",
+  "requires": {},
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "LoadImageHEIC",
+      "version": "2.0",
+      "title": "Load image (HEIC)",
+      "category": "image/io",
+      "description": "Read a HEIC or HEIF photo (the format phones write) as an image and a mask. The pose is applied (EXIF orientation), 10-bit files are read at 8 bits, and the picture is converted from its embedded colour profile (usually Display P3) to sRGB unless icc is set to ignore. mask_from decides the mask, as in Load image: 'alpha' returns the file's alpha (1 = opaque, 1 everywhere when the file has none); 'selection' returns transparent = selected, empty when there is no transparency. Only the primary image is read.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/heic>",
+          "constraints": {
+            "extensions": [
+              ".heic",
+              ".heif",
+              ".hif"
+            ]
+          },
+          "widget": {
+            "image": {}
+          }
+        },
+        {
+          "name": "icc",
+          "ty": "String",
+          "label": "ICC profile",
+          "description": "What to do with the embedded colour profile: convert the pixels to sRGB, or use them as stored.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "convert to sRGB",
+              "ignore"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "convert to sRGB"
+        },
+        {
+          "name": "mask_from",
+          "ty": "String",
+          "description": "alpha: the file's alpha as the mask (1 = opaque). selection: transparent pixels are selected.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "alpha",
+              "selection"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "alpha"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_heic.nodes:load_image_heic",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [
+        {
+          "from": 1,
+          "ops": [
+            {
+              "op": "add_input",
+              "name": "mask_from",
+              "value": "selection"
+            }
+          ]
+        }
+      ],
+      "comfy": null,
+      "keywords": [
+        "heic",
+        "heif",
+        "import image",
+        "iphone",
+        "open image",
+        "photo"
+      ],
+      "category_labels": {
+        "image/io": "I/O"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "image/io": "I/O"
+  },
+  "manifest_hash": "2bd0aac6993a49a92f3c014d810422708e9fb58b12313e3b8804ea883a84f848",
+  "code_hash": "dd234eee2995c46f80ca7cb84261d6d90a9a7712fb42305317a5ecd9e405c692"
+}
