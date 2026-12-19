@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - unreleased
+
 ### Fixed
 
 - A plugin that fails to load no longer stops Graft's own nodes. It is turned off with the reason, together with the plugins that need
@@ -13,7 +15,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   a message instead of failing later.
 - Errors from model files and audio nodes say what is wrong without a Python class name, and a message of several lines is no longer cut
   after the first.
-- Empty audio latent, Audio latent mask and Join audio-video latent have proper latent types, so their wires can be checked.
+- **Empty audio latent** can be wired to other nodes: every workflow that used its latent was refused before.
 - Graft plans memory for models it left out before, such as caption, upscale, depth and CLIP vision models.
 
 ## [0.1.0-alpha.7] - 2026-12-19
