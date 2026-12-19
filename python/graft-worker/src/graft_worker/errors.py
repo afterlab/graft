@@ -1,7 +1,8 @@
 """Exception → protocol `ErrorInfo`. Exceptions map to error kinds: OutOfMemoryError → out_of_memory
 (after emptying the cache), graft.Cancelled → cancelled, graft.UserError → invalid_input,
 ImportError / graft.Dependency → dependency, graft.ModelLoadError → model_load, graft.Unsupported →
-unsupported, anything else → internal with the traceback as detail."""
+unsupported, anything else → internal. The first line of the text is the message (300 characters); the detail holds
+the traceback, or for invalid_input the lines after the first."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import graft as g
 
 from graft_worker import _protocol as p
 
+MESSAGE_LIMIT = 300
 DETAIL_LIMIT = 6000
 HINTS: dict[str, str] = {
     "out_of_memory": "Lower the resolution or batch size, or choose a memory mode that offloads models.",
@@ -86,8 +88,8 @@ def kind_of(exc: BaseException) -> str:
 def error_info(exc: BaseException, *, detail: bool = True, device: Any = None) -> p.ErrorInfo:
     """What the host shows; `device`: the accelerator of the call, for what other programs hold of it."""
     kind, hint = kind_of(exc), None
-    text = str(exc).strip().splitlines()
-    first = text[0] if text else ""
+    text = str(exc).strip()
+    first = text.partition("\n")[0].rstrip()
     if kind in ("internal", "dependency") and not isinstance(exc, g.Dependency):
         message = f"{type(exc).__name__}: {first}" if first else type(exc).__name__
     else:
@@ -96,5 +98,10 @@ def error_info(exc: BaseException, *, detail: bool = True, device: Any = None) -
         free_memory_after_oom()
         if named := out_of_card_memory(exc, first, device):
             message, hint = named
-    trace = "".join(traceback.format_exception(exc))[-DETAIL_LIMIT:] if detail and kind != "invalid_input" else None
-    return p.ErrorInfo(kind=kind, message=message[:300], detail=trace, hint=hint or HINTS.get(kind))
+    if not detail:
+        more = None
+    elif kind == "invalid_input":  # no traceback for what the user can fix: only the rest of what the node said
+        more = (text if len(message) > MESSAGE_LIMIT else text[len(first):].strip())[:DETAIL_LIMIT] or None
+    else:  # ends with the whole text of the error
+        more = "".join(traceback.format_exception(exc))[-DETAIL_LIMIT:]
+    return p.ErrorInfo(kind=kind, message=message[:MESSAGE_LIMIT], detail=more, hint=hint or HINTS.get(kind))

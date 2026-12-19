@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
+import graft as g
 import torch
 
 # A safetensors header larger than this is treated as corrupt rather than read into memory.
@@ -28,7 +29,7 @@ _MAX_HEADER_BYTES = 256 * 1024 * 1024
 V = TypeVar("V")
 
 
-class WeightsFormatError(ValueError):
+class WeightsFormatError(g.ModelLoadError, ValueError):
     """The file is not a readable weights file of a supported format."""
 
 

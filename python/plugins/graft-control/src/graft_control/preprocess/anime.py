@@ -97,7 +97,7 @@ def anime_lines(net: torch.nn.Module, frames: np.ndarray, resolution: int, devic
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def lineart_anime(ctx: g.Context, *, image, model, invert: bool = True, resolution: int = 1024, device: str = "auto",
                   residency: str = "auto") -> dict:

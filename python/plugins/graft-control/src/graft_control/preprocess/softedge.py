@@ -69,7 +69,7 @@ def hed_edge(net: torch.nn.Module, frame: np.ndarray, device: torch.device, safe
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def soft_edge(ctx: g.Context, *, image, model, safe, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)

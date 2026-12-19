@@ -58,7 +58,7 @@ def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, de
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def lineart(ctx: g.Context, *, image, model, invert, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)

@@ -47,7 +47,7 @@ NEEDS = {
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model", "pose_model"],
 )
 def preprocessor(ctx: g.Context, *, image, mode: str = "canny", model=None, pose_model=None, resolution: int = 1024,
                  device: str = "auto", residency: str = "auto") -> dict:

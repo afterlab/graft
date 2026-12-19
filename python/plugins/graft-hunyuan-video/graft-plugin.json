@@ -243,7 +243,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "image_encoder"
         ]
       },
       "cache": "memory",
@@ -343,7 +344,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "upsampler"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -1147,6 +1151,6 @@
       "description": "HunyuanVideo 1.5 LoRA"
     }
   ],
-  "manifest_hash": "1178820b1814c10d0dbd6887080142b8095df72a2547bdada218f3eccc1e752d",
-  "code_hash": "7eac6a84e20a1b18c9e0cd65e647235423f0eb157e4c3731c937c3cce1af5a00"
+  "manifest_hash": "98183e72521189bf0c354e4573fd95ddedc4d45eb0a9f1ac4b0b52bf627691c4",
+  "code_hash": "b7bcb17be4ce62abf2e0b4e95329c8280f0776eab9ea25b2681dbe162869be1c"
 }

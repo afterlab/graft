@@ -536,7 +536,8 @@
         "device": "gpu",
         "models": [
           "model",
-          "vae"
+          "vae",
+          "upscaler"
         ],
         "chain": true
       },
@@ -708,7 +709,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "upscaler"
         ]
       },
       "cache": "memory",
@@ -814,7 +816,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "model"
+          "model",
+          "duration_head"
         ]
       },
       "cache": "memory",
@@ -1030,7 +1033,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "upscaler"
         ]
       },
       "cache": "memory",
@@ -1618,6 +1622,6 @@
       "description": "LTX-2.x LoRA (kohya names)"
     }
   ],
-  "manifest_hash": "55e018bdfc3b07c5d4509b6acd6f16152167f27c65b76ba366500f309fbb7911",
-  "code_hash": "c55b711ed5a0106cb79e8de71275c3ddcde162e2cb1134a20fa986d747aa3fd1"
+  "manifest_hash": "43fc9b86534f3698794f3dd58d9dae8a84d3c497596fecf276c3e34a8d51f1c7",
+  "code_hash": "298c2b3d910bb228f2f4f5652c64740d54c2343d773b9a475eadd870cfdbf0e8"
 }

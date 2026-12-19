@@ -115,7 +115,7 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
         g.residency_input(),
     ],
     outputs=[Out("map", "Image"), Out("confidence", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def depth_map_da3(ctx: g.Context, *, image, model, resolution, mapping: str = "inverse", normalise: str = "percentile",
                   near_white: bool = True, device: str = "auto", residency: str = "auto") -> dict:

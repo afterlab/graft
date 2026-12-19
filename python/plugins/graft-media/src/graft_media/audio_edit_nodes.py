@@ -410,14 +410,14 @@ def latent_frames_to_seconds(ctx: g.Context, *, arch, frames, custom_rate) -> di
 
 
 @g.node(
-    id="EmptyAudioLatent", version="1.0", title="Empty audio latent", category="audio/latent", keywords=["blank audio latent", "audio noise start"],
+    id="EmptyAudioLatent", version="1.1", title="Empty audio latent", category="audio/latent", keywords=["blank audio latent", "audio noise start"],
     description="A zero audio latent of a model family for this many seconds (the sampler adds the noise). Frames per second and the latent layout come from the family.",
     inputs=[In("arch", "String", default=LATENT_ARCHES[0], choices=LATENT_ARCHES), In("seconds", "Float", default=10.0, min=0.01, step=0.01),
             In("batch", "Int", default=1, min=1, max=64, step=1),
             In("custom_rate", "Float", default=0.0, min=0.0, step=0.01, advanced=True, description="Frames per second, for arch custom."),
             In("custom_channels", "Int", default=0, min=0, step=1, advanced=True, description="Latent channels, for arch custom."),
             In("custom_features", "Int", default=0, min=0, step=1, advanced=True, description="Features per frame, for arch custom; 0 = a [B, C, L] latent.")],
-    outputs=[Out("latent", "Latent"), Out("frames", "Int")], device="cpu",
+    outputs=[Out("latent", "Latent<A>"), Out("frames", "Int")], type_params={"A": g.arch(from_input="arch")}, device="cpu",
 )
 def empty_audio_latent(ctx: g.Context, *, arch, seconds, batch, custom_rate, custom_channels, custom_features) -> dict:
     import torch
@@ -431,12 +431,13 @@ def empty_audio_latent(ctx: g.Context, *, arch, seconds, batch, custom_rate, cus
 
 
 @g.node(
-    id="AudioLatentMask", version="1.0", title="Audio latent mask", category="audio/latent", keywords=["repaint region", "audio inpaint mask", "noise mask"],
+    id="AudioLatentMask", version="1.1", title="Audio latent mask", category="audio/latent", keywords=["repaint region", "audio inpaint mask", "noise mask"],
     description="Mark a time range of an audio latent to be regenerated (1) and keep the rest (0): sets the latent's noise mask from start and end seconds "
                 "(end 0 = to the end). Needs the latent's frame rate: the sample rate of its family, or the custom rate.",
-    inputs=[In("latent", "Latent"), In("start", "Float", default=0.0, min=0.0, step=0.01), In("end", "Float", default=0.0, min=0.0, step=0.01),
+    type_params={"A": g.arch()},
+    inputs=[In("latent", "Latent<A>"), In("start", "Float", default=0.0, min=0.0, step=0.01), In("end", "Float", default=0.0, min=0.0, step=0.01),
             In("custom_rate", "Float", default=0.0, min=0.0, step=0.01, advanced=True, description="Frames per second, when the latent's arch is not a known audio family.")],
-    outputs=[Out("latent", "Latent")], device="cpu",
+    outputs=[Out("latent", "Latent<A>")], device="cpu",
 )
 def audio_latent_mask(ctx: g.Context, *, latent, start, end, custom_rate) -> dict:
     import torch

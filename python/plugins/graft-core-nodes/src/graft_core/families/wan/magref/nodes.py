@@ -70,7 +70,7 @@ def region_frame_mask(region: torch.Tensor, frames: int, latents: int) -> torch.
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"),
              Out("canvas", "Image", label="reference canvas")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision"],
 )
 def wan_magref_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                         clip_vision: g.ModelFileRef, references: list[g.ImageValue], width: int, height: int, length: int,

@@ -79,7 +79,7 @@ def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, dev: torch
     ],
     outputs=[Out("texts", "List<String>", label="Texts"), Out("text", "String", label="First text"),
              Out("data", "String", label="JSON (boxes and labels per image)")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def caption(ctx: g.Context, *, model: g.ModelFileRef, images: Any, task: str = "detailed_caption", text: str = "", max_new_tokens: int = 1024,
             num_beams: int = 3, device: str = "auto") -> dict:
@@ -130,7 +130,7 @@ def caption(ctx: g.Context, *, model: g.ModelFileRef, images: Any, task: str = "
     ],
     outputs=[Out("texts", "List<String>", label="Tag lines"), Out("text", "String", label="First tag line"),
              Out("rating", "String", label="Rating of the first image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def tag_image(ctx: g.Context, *, model: g.ModelFileRef, images: Any, general_threshold: float = 0.35, character_threshold: float = 0.85,
               exclude: str = "", underscores: bool = False, prefix: str = "", device: str = "auto") -> dict:

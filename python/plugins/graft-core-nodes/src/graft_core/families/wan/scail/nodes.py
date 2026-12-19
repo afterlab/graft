@@ -142,7 +142,7 @@ def _fit_mask(mask: g.MaskValue, width: int, height: int) -> torch.Tensor:
     ],
     outputs=[Out("positive", "Conditioning<wan21>"), Out("negative", "Conditioning<wan21>"), Out("latent", "Latent<wan21>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision"],
 )
 def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                   reference_image: g.ImageValue, pose_video: g.ImageValue, clip_vision: g.ModelFileRef, replace: bool, width: int, height: int,

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 
+import graft as g
 import numpy as np
 import torch
 from scipy import signal
@@ -13,8 +14,8 @@ LOUDNESS_FLOOR = -70.0  # the BS.1770 absolute gate, also what silence reports
 BLOCK_S = 0.4
 
 
-class AudioError(ValueError):
-    """A request the audio cannot satisfy (the node layer turns it into a user error)."""
+class AudioError(g.UserError, ValueError):
+    """A request the audio cannot satisfy."""
 
 
 def n_samples(seconds: float, rate: int) -> int:

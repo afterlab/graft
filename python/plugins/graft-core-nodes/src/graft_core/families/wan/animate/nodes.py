@@ -158,7 +158,7 @@ def i2v_mask(latents: int, h: int, w: int, keep: int, pixels: torch.Tensor | Non
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"), Out("segments", "Int")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision"],
 )
 def wan_animate_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
                          clip_vision: g.ModelFileRef, ref_image: g.ImageValue, pose_video: g.VideoValue, face_video: g.VideoValue,
@@ -478,7 +478,7 @@ def load_wan_animate2(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"), Out("segments", "Int")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision"],
 )
 def wan_animate2_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, reference: g.ConditioningValue,
                           vae: g.ModelHandle, clip_vision: g.ModelFileRef, ref_image: g.ImageValue, driving_video: g.VideoValue,

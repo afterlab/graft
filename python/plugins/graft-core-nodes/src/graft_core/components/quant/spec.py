@@ -12,16 +12,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, ClassVar, Protocol, runtime_checkable
 
+import graft as g
 import torch
 from torch import nn
-
-from graft_core.loading.meta import LoadError
 
 FORMATS = ("bf16", "fp16", "fp32", "fp8_e4m3fn", "fp8_e5m2", "fp8_scaled", "fp8_scaled_hq", "int8_rowwise", "int8_convrot", "w3a8",
            "w4a8", "w5a8", "w6a8", "convrot_w4a4", "nvfp4", "mxfp8", "gguf:<ggml type>", "nf4", "svdq_int4")
 
 
-class UnsupportedFormat(LoadError, ValueError):
+class UnsupportedFormat(g.Unsupported, ValueError):
     """The file's quantisation format, or one of its tensors, is not understood; the message names the tensors."""
 
 

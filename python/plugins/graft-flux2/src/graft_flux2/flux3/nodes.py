@@ -404,7 +404,7 @@ def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, 
            description="The system prompt; empty reads the release's system_prompts.json beside the model."),
     ],
     outputs=[Out("prompt", "String")],
-    device="gpu",
+    device="gpu", models=["llm"],
 )
 def flux3_prompt_upsample(ctx: g.Context, *, llm: g.ModelHandle, prompt: str = "", images: Any = None, more_images: Any = None,
                           layout: str | None = None, max_new_tokens: int = 0, system: str = "") -> dict:

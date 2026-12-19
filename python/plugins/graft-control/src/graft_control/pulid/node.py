@@ -71,7 +71,7 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("face", "Image")],
     device="gpu",
-    models=["pulid", "eva_clip"],
+    models=["pulid", "eva_clip", "face_detector", "face_recognizer", "face_parser"],
 )
 def apply_pulid(ctx: g.Context, *, positive, negative, pulid: g.ModelFileRef, eva_clip: g.ModelFileRef, image, face_detector,
                 face_recognizer, face_parser, weight, method, start_percent, end_percent, attn_mask, device,

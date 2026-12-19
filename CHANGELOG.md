@@ -5,6 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A plugin that fails to load no longer stops Graft's own nodes. It is turned off with the reason, together with the plugins that need
+  it, and everything else runs.
+- Plugins keep loading when a newer Graft words one of its own inputs differently, and a plugin made for a newer Graft is turned off with
+  a message instead of failing later.
+- Errors from model files and audio nodes say what is wrong without a Python class name, and a message of several lines is no longer cut
+  after the first.
+- Empty audio latent, Audio latent mask and Join audio-video latent have proper latent types, so their wires can be checked.
+- Graft plans memory for models it left out before, such as caption, upscale, depth and CLIP vision models.
+
 ## [0.1.0-alpha.7] - 2026-12-19
 
 The 3D and Restoration release: a photo becomes a textured 3D model you can turn in the window, and pictures, clips and faces

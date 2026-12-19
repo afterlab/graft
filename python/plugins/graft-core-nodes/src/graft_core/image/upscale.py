@@ -256,7 +256,7 @@ def upscale_image(ctx: g.Context, model: UpscaleModel, image: torch.Tensor, tile
         In("overlap", "Int", default=32, min=0, max=512, step=8, description="Overlap between tiles, in input pixels."),
     ],
     outputs=[Out("image", "Image")],
-    device="gpu",
+    device="gpu", models=["upscale_model"],
     cache="disk",
     comfy=g.comfy("ImageUpscaleWithModel", inputs={"upscale_model": "upscale_model"}, outputs=["image"]),
 )

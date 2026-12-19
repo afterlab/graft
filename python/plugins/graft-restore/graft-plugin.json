@@ -1222,7 +1222,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "disk",
       "pure": false,
@@ -2271,6 +2274,6 @@
       }
     }
   ],
-  "manifest_hash": "7bd99db460db4181d8fdfdaf1967ecb60264dce053846c23862c241242ff85cc",
-  "code_hash": "5a11d33377e04a6b0f5fb7552e9a03a242ed829de303209c5f9f5567a08d4be9"
+  "manifest_hash": "252cd444b8a82392fbdf31b0a063de96f907896014271d141f216e736f8bb40f",
+  "code_hash": "4b1b24c21b346b93a69342d8379ebf3bb3e2d9d4e9c6f5b4d9ab0cbf8f8b097e"
 }

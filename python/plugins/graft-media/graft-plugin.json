@@ -624,14 +624,14 @@
     },
     {
       "id": "AudioLatentMask",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Audio latent mask",
       "category": "audio/latent",
       "description": "Mark a time range of an audio latent to be regenerated (1) and keep the rest (0): sets the latent's noise mask from start and end seconds (end 0 = to the end). Needs the latent's frame rate: the sample rate of its family, or the custom rate.",
       "inputs": [
         {
           "name": "latent",
-          "ty": "Latent",
+          "ty": "Latent<A>",
           "constraints": {}
         },
         {
@@ -667,10 +667,20 @@
       "outputs": [
         {
           "name": "latent",
-          "ty": "Latent"
+          "ty": "Latent<A>"
         }
       ],
-      "type_params": [],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
       "implementations": [
         {
           "worker": "python",
@@ -1676,7 +1686,7 @@
     },
     {
       "id": "EmptyAudioLatent",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Empty audio latent",
       "category": "audio/latent",
       "description": "A zero audio latent of a model family for this many seconds (the sampler adds the noise). Frames per second and the latent layout come from the family.",
@@ -1752,14 +1762,26 @@
       "outputs": [
         {
           "name": "latent",
-          "ty": "Latent"
+          "ty": "Latent<A>"
         },
         {
           "name": "frames",
           "ty": "Int"
         }
       ],
-      "type_params": [],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_input": "arch"
+          }
+        }
+      ],
       "implementations": [
         {
           "worker": "python",
@@ -2322,7 +2344,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -7010,6 +7035,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "c0045a2d91f06dc613a9a900462a5cd85035ada90bea3c2aa90163a4c6266e89",
-  "code_hash": "701381b99c4ea96e96d93869cc869841b889be27b80df8114380fe6493b823a0"
+  "manifest_hash": "69ecc068e071999c4ba1145c6da815464aa2497f034c398f906b39ad2358fc87",
+  "code_hash": "96ebeac56371bad62d0049af036288cb9e3e3faf70cba9ebf183bb0a3fcfbd24"
 }

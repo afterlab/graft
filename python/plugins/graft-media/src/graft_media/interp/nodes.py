@@ -114,7 +114,7 @@ def mid_frames(net: torch.nn.Module, a: torch.Tensor, b: torch.Tensor, ts: list[
         g.residency_input(),
     ],
     outputs=[Out("video", "Video")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, scene_change_threshold, residency: str = "auto") -> dict:
     if video.frames is None:

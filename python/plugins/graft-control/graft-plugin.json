@@ -758,7 +758,9 @@
         "device": "gpu",
         "models": [
           "instantid",
-          "control_net"
+          "control_net",
+          "face_detector",
+          "face_recognizer"
         ]
       },
       "cache": "memory",
@@ -1001,7 +1003,10 @@
         "device": "gpu",
         "models": [
           "pulid",
-          "eva_clip"
+          "eva_clip",
+          "face_detector",
+          "face_recognizer",
+          "face_parser"
         ]
       },
       "cache": "memory",
@@ -1093,7 +1098,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "style_model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -1272,7 +1280,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "clip_vision"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -1389,7 +1400,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -1539,7 +1553,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -1775,7 +1792,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -1888,7 +1908,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -2169,7 +2192,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -2658,7 +2684,11 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model",
+          "pose_model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -2893,7 +2923,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -3015,7 +3048,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -3130,7 +3166,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -3525,6 +3564,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "28d983292dd6172103294068b110c05f52b032091bd129aee2f0325f1573c1a4",
-  "code_hash": "740038e0eccbe87084d9bf86c7d01a8db8781301ee76aedc53f7deb677978392"
+  "manifest_hash": "f26a0160cf975facbbce07e20fedc4fd6601bba5a48b08095fbb51e1e0380dc8",
+  "code_hash": "ecf0782f995c1bf92b423fcc3e8c0d4d0911551efa68a934d29768184fe567a9"
 }

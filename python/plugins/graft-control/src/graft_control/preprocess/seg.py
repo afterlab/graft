@@ -79,7 +79,7 @@ def segment_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, 
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def segmentation(ctx: g.Context, *, image, model, model_type: str = MODELS[0], resolution: int = 512, device: str = "auto",
                  residency: str = "auto") -> dict:
