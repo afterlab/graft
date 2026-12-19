@@ -52,6 +52,8 @@ impl CanvasView {
         let details: Vec<String> = errors.iter().map(|d| self.diagnostic_line(d).1).collect();
         // The first error that names a node leads (a click pans to it); else the first error of the graph.
         let first = *errors.iter().find(|d| d.node.is_some()).or(errors.first())?;
+        let known = self.missing_here(first);
+        let first = known.as_ref().unwrap_or(first);
         let (path, text) = self.diagnostic_line(first);
         let more = errors.len() - 1;
         let text = if more > 0 { format!("{text} (+{more} more)") } else { text };
@@ -61,6 +63,16 @@ impl CanvasView {
         }
         let action = self.block_action(first);
         Some(RunBlock { text: text.into(), path, details, action, stamp: (self.editor.uid(), self.editor.revision()) })
+    }
+
+    /// A missing model as the canvas says it: the engine's own line has no model to download and names the
+    /// command line.
+    fn missing_here(&self, d: &Diagnostic) -> Option<Diagnostic> {
+        if d.code != "model.missing" {
+            return None;
+        }
+        let all = self.editor.with(|s| s.validate()).0;
+        all.into_iter().find(|o| o.code == d.code && o.scope == d.scope && o.node == d.node && o.port == d.port)
     }
 
     /// One diagnostic as the user reads it: "Sampler: Latent is not connected", with node titles and port
@@ -74,7 +86,8 @@ impl CanvasView {
         let title = runpaths::title_of(&doc, self.editor.catalog(), &path).unwrap_or_else(|| node.to_string());
         let missing = (d.code == project::MISSING_CODE).then(|| d.port.as_ref().and_then(|p| project::missing_message(&self.editor, &doc, &d.scope, node, p.as_str()))).flatten();
         let ports = self.port_names(&d.scope, node);
-        let message = missing.unwrap_or_else(|| crate::display::message(&d.message, &ports, &titles));
+        let model = (d.code == "model.missing").then(|| crate::display::missing_model(&self.missing_here(d).as_ref().unwrap_or(d).message));
+        let message = missing.or(model).unwrap_or_else(|| crate::display::message(&d.message, &ports, &titles));
         let text = if message.starts_with(&title) { message } else { format!("{title}: {message}") };
         (path, text)
     }
