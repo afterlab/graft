@@ -1,23 +1,24 @@
-# Compatibility fixtures: plugins as an earlier release built them
+# What earlier releases hand to this one
 
-Each folder is a small outside plugin (written for this test, not copied from a published one) with the `graft-plugin.json`
-that the **0.1.0-alpha.7** SDK built for it. The manifest files are frozen: never rebuild them with the current SDK, that
-would defeat the test. `test_compat.py` loads each plugin the way the host does (the worker re-derives the declarations and
-compares their hash with the one the host stored from the manifest).
+Plugins as an earlier release built them, and [snapshots/](snapshots/README.md), the names, types and defaults that 0.1.x keeps. Workflows of the
+alphas are in [crates/graft-std/tests/fixtures/alphas](../../../../crates/graft-std/tests/fixtures/alphas/README.md).
 
-| Folder | Plugin id | Shape it stands for |
-| --- | --- | --- |
-| `alpha7_image` | `graftext.compat_image` | an image loader like graft-heic: one `File<...>` input with an extension list and an image widget, select inputs, `Image` and `Mask` outputs, no `residency` input, a category label |
-| `alpha7_speech` | `graftext.compat_speech` | a speech node like graft-diarize: `Audio`, a YAML `File`, bounded `Int`s, optional `List<Float>`, `residency_input()`, list outputs, a GPU node, a group of its own |
+## Plugins
 
-How the frozen manifests were made: the SDK of tag `v0.1.0-alpha.7` (`git archive v0.1.0-alpha.7 python/graft-sdk/src`) on the
-`PYTHONPATH`, then `python -m graft build-manifest <folder>`.
+Each folder is a plugin with the `graft-plugin.json` that the SDK of its time built. The files are frozen: never rebuild a manifest with the
+current SDK and never follow a change of the SDK in the source, that would defeat the test. `test_compat.py` takes every folder that has a
+manifest. It loads the plugin the way the host does (the worker derives the declarations again and compares their hash with the one in
+the manifest) and, when the folder has `tests/`, runs the plugin's own tests with the current SDK. `cargo xtask check-manifest` reads each
+manifest with the host's types.
 
-## Snapshots
+| Folder | Plugin id | Built with | Shape it stands for |
+| --- | --- | --- | --- |
+| `alpha7_image` | `graftext.compat_image` | 0.1.0-alpha.7 | an image loader like graft-heic: one `File<...>` input with an extension list and an image widget, select inputs, `Image` and `Mask` outputs, no `residency` input, a category label |
+| `alpha7_speech` | `graftext.compat_speech` | 0.1.0-alpha.7 | a speech node like graft-diarize: `Audio`, a YAML `File`, bounded `Int`s, optional `List<Float>`, `residency_input()`, list outputs, a GPU node, a group of its own |
 
-Later in 0.1.0, after the SDK renames, two snapshot tests are added **here**, next to this file:
+Both were written for this test. How their manifests were made: the SDK of tag `v0.1.0-alpha.7` (`git archive v0.1.0-alpha.7
+python/graft-sdk/src`) on the `PYTHONPATH`, then `python -m graft build-manifest <folder>`.
 
-- `snapshots/sdk_signatures.json`: every signature in `graft.__all__` and the toolkit; a removed or changed line fails.
-- `snapshots/nodes/<pack>.json`: every built-in node's ports against the last tag; a changed port without a version bump fails.
-
-The folder `snapshots/` does not exist yet; nothing reads it.
+**To add one** (a published plugin, or a sample plugin of a release): copy its `graft-plugin.json`, `pyproject.toml` and `src/` as they were
+released, and those of its `tests/` that need neither a model file nor a package CI does not install. Nothing else has to change. A plugin
+is imported once, so its id must not be taken by another folder.
