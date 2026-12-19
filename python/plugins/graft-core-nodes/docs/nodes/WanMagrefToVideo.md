@@ -11,7 +11,7 @@ Reference-to-video conditioning for Wan MAGREF (a Wan 2.1 I2V 14B model: load it
 - **references** (`Image`): Subject pictures, at most 8 in all (a batch counts as several); a transparent background is made white. A list, at least 1: the "Add" row under the last one adds another (a click, a wire dropped on it, or Alt+A with the node selected); the x on a row takes it out and the ones below move up.
 - **width** (`Int`, default 832)
 - **height** (`Int`, default 480)
-- **length** (`Int`, default 81): Pixel frames (4n+1).
+- **frames** (`Int`, default 81): Pixel frames (4n+1).
 - **batch** (`Int`, default 1, advanced)
 
 ## Outputs
@@ -21,4 +21,4 @@ Reference-to-video conditioning for Wan MAGREF (a Wan 2.1 I2V 14B model: load it
 - **latent** (`Latent<A>`)
 - **reference canvas** (`Image`)
 
-Node type `graft.core@1.0/WanMagrefToVideo`, category `conditioning/video`.
+Node type `graft.core@1.1/WanMagrefToVideo`, category `conditioning/video`.

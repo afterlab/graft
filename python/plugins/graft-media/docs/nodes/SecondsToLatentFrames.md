@@ -5,7 +5,7 @@ How many latent frames a model family uses for this many seconds of audio (a fam
 ## Inputs
 
 - **arch** (`String`, default ltx2)
-- **seconds** (`Float`, default 10.0)
+- **seconds** (`Float`, default 10.0): Length in seconds.
 - **rounding** (`String`, default round)
 - **custom_rate** (`Float`, default 0.0, advanced): Frames per second, for arch custom.
 

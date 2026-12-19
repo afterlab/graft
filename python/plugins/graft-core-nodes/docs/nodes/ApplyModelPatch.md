@@ -6,7 +6,7 @@ Attach a model patch file (from the model_patches folder: control-union patches,
 
 - **model** (`Model<A>`)
 - **Model patch** (`ModelFile<model_patch>`)
-- **strength** (`Float`, default 1.0)
+- **strength** (`Float`, default 1.0): A factor on what the patch adds (1 = as trained, 0 = nothing).
 - **kind** (`String`, default auto, advanced): auto detects the patch kind from the file.
 
 ## Outputs

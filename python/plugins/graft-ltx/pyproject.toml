@@ -35,6 +35,8 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 opaque_types = [{ kind = "graft.ltx.dfr_keyframes", title = "DFR keyframes" }]
 
 [tool.graft.category_labels]
+"sampling" = "Sampling"
+"sampling/guidance" = "Guidance"
 "video" = "Video"
 "video/ltx" = "LTX"
 

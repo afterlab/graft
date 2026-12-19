@@ -6,7 +6,7 @@ Limit a conditioning to a mask: at sampling its prediction counts only where the
 
 - **conditioning** (`Conditioning<A>`)
 - **mask** (`Mask`)
-- **strength** (`Float`, default 1.0)
+- **strength** (`Float`, default 1.0): Weight of this prompt under its mask (1 = normal).
 - **set_cond_area** (`String`, default default)
 
 ## Outputs

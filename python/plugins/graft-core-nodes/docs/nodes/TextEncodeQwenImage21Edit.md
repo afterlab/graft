@@ -7,18 +7,18 @@ Encode an instruction with one or more condition images for Qwen-Image 2.1 (edit
 - **Text encoder** (`Clip<A>`)
 - **VAE** (`Vae<A>`)
 - **text** (`String`, default "")
-- **image1** (`Image`)
-- **image2** (`Image`, optional)
-- **image3** (`Image`, optional)
-- **image4** (`Image`, optional)
-- **image5** (`Image`, optional)
-- **image6** (`Image`, optional)
-- **alpha1** (`Mask`, optional): Alpha of image1: 1 = opaque (none: opaque).
-- **alpha2** (`Mask`, optional): Alpha of image2: 1 = opaque (none: opaque).
-- **alpha3** (`Mask`, optional): Alpha of image3: 1 = opaque (none: opaque).
-- **alpha4** (`Mask`, optional): Alpha of image4: 1 = opaque (none: opaque).
-- **alpha5** (`Mask`, optional): Alpha of image5: 1 = opaque (none: opaque).
-- **alpha6** (`Mask`, optional): Alpha of image6: 1 = opaque (none: opaque).
+- **image_1** (`Image`)
+- **image_2** (`Image`, optional)
+- **image_3** (`Image`, optional)
+- **image_4** (`Image`, optional)
+- **image_5** (`Image`, optional)
+- **image_6** (`Image`, optional)
+- **alpha1** (`Mask`, optional): Alpha of image_1: 1 = opaque (none: opaque).
+- **alpha2** (`Mask`, optional): Alpha of image_2: 1 = opaque (none: opaque).
+- **alpha3** (`Mask`, optional): Alpha of image_3: 1 = opaque (none: opaque).
+- **alpha4** (`Mask`, optional): Alpha of image_4: 1 = opaque (none: opaque).
+- **alpha5** (`Mask`, optional): Alpha of image_5: 1 = opaque (none: opaque).
+- **alpha6** (`Mask`, optional): Alpha of image_6: 1 = opaque (none: opaque).
 - **resolution** (`Int`, default 1024): Side of the square area each picture and the target latent are sized to (the release uses 1024).
 
 ## Outputs
@@ -26,4 +26,4 @@ Encode an instruction with one or more condition images for Qwen-Image 2.1 (edit
 - **conditioning** (`Conditioning<A>`)
 - **latent** (`Latent<A>`)
 
-Node type `graft.core@1.0/TextEncodeQwenImage21Edit`, category `conditioning/text-encode`.
+Node type `graft.core@1.1/TextEncodeQwenImage21Edit`, category `conditioning/text-encode`.

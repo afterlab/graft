@@ -32,7 +32,7 @@ DEEP = ("png", "tiff")
                 "file); step keeps every n-th number. A missing frame number stops the load with the numbers named, unless gaps is "
                 "skip (the frame is left out) or hold (the previous frame repeats). All frames must have the same size. The mask is "
                 "the files' alpha (1 = opaque, 1 where a file has none). first_number and timecode say where the loaded range "
-                "starts, so a Save image sequence after the edit can keep the numbering.",
+                "starts, so a Save image sequence after the edit can keep the numbering. For pictures that are no sequence, use Load images from folder.",
     inputs=[
         In("file", "File<image/*>", optional=True, description="Any frame of the sequence."),
         In("pattern", "String", default="", description="Alternative to file: a path like /frames/shot.####.png or shot_%04d.tif."),

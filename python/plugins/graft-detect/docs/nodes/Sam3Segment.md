@@ -12,7 +12,7 @@ Segment Anything 3: find every instance that matches a text prompt, exemplar box
 - **points** (`String`, default ""): Points `x,y; ...` on the wanted instances: only instances containing one of them are kept.
 - **negative_points** (`String`, default ""): Points `x,y; ...` on unwanted instances: instances containing one of them are dropped.
 - **exemplar** (`Opaque<graft.detect.detections>`, optional)
-- **threshold** (`Float`, default 0.5)
+- **threshold** (`Float`, default 0.5): Lowest score kept, 0 to 1.
 - **max_instances** (`Int`, default 20)
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 

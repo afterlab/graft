@@ -16,4 +16,4 @@ Upscale a video clip 4x or 2x (as the model files are) with RelayVSR in one stre
 
 - **video** (`Video`)
 
-Node type `graft.restore@1.0/RelayVSRUpscaleVideo`, category `restore/relayvsr`.
+Node type `graft.restore@1.1/RelayVSRUpscaleVideo`, category `restore/relayvsr`.

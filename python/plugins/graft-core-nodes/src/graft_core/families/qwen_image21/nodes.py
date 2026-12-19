@@ -156,7 +156,7 @@ _N = C.MAX_REFERENCES
 
 @g.node(
     id="TextEncodeQwenImage21Edit",
-    version="1.0",
+    version="1.1",
     title="Text encode with images (Qwen-Image 2.1)",
     category="conditioning/text-encode",
     keywords=["TextEncodeQwenImageEditPlus", "qwen image 2.1 edit", "image edit", "reference image", "multi reference",
@@ -172,9 +172,9 @@ _N = C.MAX_REFERENCES
         In("clip", "Clip<A>", label="Text encoder"),
         In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
-        In("image1", "Image"),
-        *[In(f"image{k}", "Image", optional=True) for k in range(2, _N + 1)],
-        *[In(f"alpha{k}", "Mask", optional=True, description=f"Alpha of image{k}: 1 = opaque (none: opaque).") for k in range(1, _N + 1)],
+        In("image_1", "Image", was=["image1"]),
+        *[In(f"image_{k}", "Image", optional=True, was=[f"image{k}"]) for k in range(2, _N + 1)],
+        *[In(f"alpha{k}", "Mask", optional=True, description=f"Alpha of image_{k}: 1 = opaque (none: opaque).") for k in range(1, _N + 1)],
         In("resolution", "Int", default=C.REFERENCE_SIDE, min=256, max=2048, step=32,
            description="Side of the square area each picture and the target latent are sized to (the release uses 1024)."),
     ],
@@ -189,7 +189,7 @@ def text_encode_qwen_image21_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g
     from graft_core.conditioning import references
     from graft_core.text.vision.resize import area_size
 
-    images = [pictures.get(f"image{k}") for k in range(1, _N + 1)]
+    images = [pictures.get(f"image_{k}") for k in range(1, _N + 1)]
     alphas = [pictures.get(f"alpha{k}") for k in range(1, _N + 1)]
     pics = [_resized(rgb, a, int(resolution)) for rgb, a in _pictures(images, alphas)]
     if not pics:

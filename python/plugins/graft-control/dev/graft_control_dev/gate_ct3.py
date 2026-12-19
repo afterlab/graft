@@ -146,7 +146,7 @@ class Gate(MaskAndMemory):
 
     def fp8(self) -> None:
         self.say("== dtype: canny 0.8 with fp8_e4m3fn storage (cast-on-call linears) against fp16")
-        p, n = self.control(self.pos, self.neg, "canny", self.canny, strength=0.8, dtype="fp8_e4m3fn")
+        p, n = self.control(self.pos, self.neg, "canny", self.canny, strength=0.8, weight_dtype="fp8_e4m3fn")
         lat, _ = self.sample(p, n, self.latent, "canny 0.8 fp8")
         image = self.decode(lat, "render-canny-fp8", "canny 0.8, fp8 ControlNet")
         if "render-canny" in self.results:

@@ -125,14 +125,14 @@ def fit_pad(image: torch.Tensor, width: int, height: int) -> torch.Tensor:
 
 @g.node(
     id="WanVace",
-    version="1.0",
+    version="1.1",
     title="Wan VACE",
     category="conditioning/video",
     keywords=["WanVaceToVideo", "vace", "reference to video", "subject reference", "control video", "pose video", "depth video",
               "video to video", "wan vace"],
     description="The VACE context for a Wan VACE model (Load Wan VACE model), on both prompts. reference_image: pictures whose "
                 "subject, character or style the clip takes (every picture of the batch is one reference, up to 4). "
-                "control_video: control frames (pose, depth, lines, gray scale, a layout ... one picture per frame) the clip "
+                "control_frames: control frames (pose, depth, lines, gray scale, a layout ... one picture per frame) the clip "
                 "follows. Either, both or neither. The latent is the clip to sample with one latent frame per reference "
                 "before it: after sampling, Wan VACE trim references drops them. Chain the node to stack contexts.",
     type_params={"A": g.arch()},
@@ -140,12 +140,12 @@ def fit_pad(image: torch.Tensor, width: int, height: int) -> torch.Tensor:
         In("positive", "Conditioning<A>"),
         In("negative", "Conditioning<A>"),
         In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
-        In("control_video", "Image", optional=True,
-           description="Control frames, scaled to cover the size and centre-cropped; fewer than length: the rest is gray (no control)."),
+        In("control_frames", "Image", optional=True,
+           description="Control frames, scaled to cover the size and centre-cropped; fewer than frames: the rest is gray (no control).", was=["control_video"]),
         In("reference_image", "Image", optional=True, description="Reference pictures (a batch: one reference each)."),
         In("width", "Int", default=832, min=32, max=4096, step=16),
         In("height", "Int", default=480, min=32, max=4096, step=16),
-        In("length", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1)."),
+        In("frames", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1).", was=["length"]),
         In("batch", "Int", default=1, min=1, max=16, advanced=True),
         In("strength", "Float", default=1.0, min=0.0, max=4.0, step=0.05, widget=g.w.slider(),
            description="Scale of the VACE hints (the reference's context scale)."),
@@ -157,7 +157,7 @@ def fit_pad(image: torch.Tensor, width: int, height: int) -> torch.Tensor:
     models=["vae"],
 )
 def wan_vace(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle, width: int, height: int,
-             length: int, batch: int, strength: float, reference_fit: str = "pad", control_video: g.ImageValue | None = None,
+             frames: int, batch: int, strength: float, reference_fit: str = "pad", control_frames: g.ImageValue | None = None,
              reference_image: g.ImageValue | None = None) -> dict:
     if vae.arch != ARCH:
         raise g.UserError(f"Wan VACE takes the Wan 2.1 VAE (Load VAE with family wan21), got {vae.arch}")
@@ -167,11 +167,11 @@ def wan_vace(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.Condi
     mult = layout.pixel_multiple
     if width % mult or height % mult:
         raise g.UserError(f"Wan VACE needs sides that are multiples of {mult}, got {width}x{height}")
-    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=length))
+    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    frames = (latents - 1) * 4 + 1
-    if frames != length:
-        ctx.log.info("length %d rounded down to %d frames (4n+1)", length, frames)
+    asked, frames = frames, (latents - 1) * 4 + 1
+    if frames != asked:
+        ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     refs = 0 if reference_image is None else int(reference_image.tensor.shape[0])
     if refs > MAX_REFS:
         raise g.UserError(f"Wan VACE takes up to {MAX_REFS} reference pictures, got {refs}")
@@ -189,10 +189,10 @@ def wan_vace(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.Condi
     # mask = 1 everywhere (no inpainting): the inactive video is gray (0 in the VAE's -1..1 range), the reactive one the control.
     gray = encode(torch.full((frames, height, width, 3), 0.5))[:, :, :latents]
     said = []
-    if control_video is not None:
-        n = int(control_video.tensor.shape[0])
+    if control_frames is not None:
+        n = int(control_frames.tensor.shape[0])
         clip = torch.full((frames, height, width, 3), 0.5)
-        clip[:min(n, frames)] = fit_frames(control_video, width, height, min(n, frames))
+        clip[:min(n, frames)] = fit_frames(control_frames, width, height, min(n, frames))
         reactive = encode(clip)[:, :, :latents]
         del clip
         said.append(f"control video ({n} pictures{', the rest gray' if n < frames else ''})")

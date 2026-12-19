@@ -325,10 +325,10 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": "load", "node": "LoadLTXModel", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
                                                                  "weight_dtype": "auto", "memory_mode": "auto"}}
 
-    te = {"id": "te", "node": "LoadLTXTextEncoder", "inputs": {"file": _file(files["te"], "text_encoder"), "storage": "auto", "device": "auto"}}
+    te = {"id": "te", "node": "LoadLTXTextEncoder", "inputs": {"file": _file(files["te"], "text_encoder"), "weight_dtype": "auto", "device": "auto"}}
     pos = {"id": "pos", "node": "TextEncodeLTX", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox runs through snow with wind",
-                                                            "frame_rate": FPS}}
-    neg = {"id": "neg", "node": "TextEncodeLTX", "inputs": {"clip": {"$from": "te.clip"}, "text": "music", "frame_rate": FPS}}
+                                                            "fps": FPS}}
+    neg = {"id": "neg", "node": "TextEncodeLTX", "inputs": {"clip": {"$from": "te.clip"}, "text": "music", "fps": FPS}}
     vae = {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "ltx2"), "dtype": "fp32"}}
     empty = {"id": "empty", "node": "EmptyLTXLatent", "inputs": {"width": SIZE, "height": SIZE, "frames": FRAMES, "fps": FPS, "batch": 1}}
     prompt = [te, pos, neg, vae, empty]
@@ -417,7 +417,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "loader": [load(), te, pos, empty],
         "duration": [load(), te, pos, {"id": "dur", "node": "LTXDuration", "inputs": {
             "model": {"$from": "load.model"}, "positive": {"$from": "pos.conditioning"},
-            "duration_head": _file(files["duration"], "model_patch"), "frame_rate": FPS, "min_seconds": 1.0, "max_seconds": 20.0}}],
+            "duration_head": _file(files["duration"], "model_patch"), "fps": FPS, "min_seconds": 1.0, "max_seconds": 20.0}}],
         "base": [load(), *prompt, *rest()],
         "gguf": [load("gguf"), *prompt, *rest()],
         "lora0": [load(), lora(0.0), *prompt, *rest("lora.model")],

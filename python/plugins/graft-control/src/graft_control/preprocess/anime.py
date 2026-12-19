@@ -91,7 +91,7 @@ def anime_lines(net: torch.nn.Module, frames: np.ndarray, resolution: int, devic
                 "invert is off. Uses the Anime2Sketch generator; the weights are a safetensors file or a pickle that holds only weights.",
     inputs=[
         c.image_input(),
-        c.model_input("model", "Anime2Sketch generator weights."),
+        c.model_input("model", "Anime2Sketch generator weights.", "lineart_anime"),
         In("invert", "Bool", default=True, description="White lines on black (the ControlNet convention); off = dark lines on white."),
         c.resolution_input(),
         c.device_input(),

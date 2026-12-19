@@ -69,22 +69,11 @@
         }
       }
     },
-    "n_file": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_save": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_dec:audio"
-        },
-        "format": {
-          "value": "flac"
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_file:file"
         },
         "filename_prefix": {
           "value": "ltx-audio-vae-roundtrip"
@@ -105,32 +94,26 @@
       },
       "n_vae": {
         "pos": [
-          375,
-          0
+          0,
+          450
         ]
       },
       "n_enc": {
         "pos": [
-          750,
-          0
+          375.0,
+          300
         ]
       },
       "n_dec": {
         "pos": [
-          1125,
-          0
-        ]
-      },
-      "n_file": {
-        "pos": [
-          0,
-          260
+          750.0,
+          300
         ]
       },
       "n_save": {
         "pos": [
-          375,
-          260
+          1125.0,
+          200
         ]
       }
     }
@@ -162,15 +145,9 @@
             300
           ]
         },
-        "n_file": {
-          "pos": [
-            1125.0,
-            250
-          ]
-        },
         "n_save": {
           "pos": [
-            1500.0,
+            1125.0,
             200
           ]
         }

@@ -72,7 +72,7 @@ def ascii_art(x: torch.Tensor, cell: int, charset: str, color: str, invert: bool
     id="AsciiArt",
     version="1.0",
     title="ASCII art",
-    category="image/stylize",
+    category="image/effects",
     keywords=["ascii", "text art", "terminal", "characters", "matrix"],
     description="Redraw the image in text characters: each cell takes the character whose weight matches the cell's "
                 "brightness, drawn in the cell's own colour (`source`) or in white, green or amber on black. The "
@@ -111,7 +111,7 @@ def dissolve_mix(a: torch.Tensor, b: torch.Tensor, amount: float, grain: int, so
     id="Dissolve",
     version="1.0",
     title="Dissolve",
-    category="image/stylize",
+    category="image/effects",
     keywords=["dissolve", "noise transition", "crossfade", "random fade", "disintegrate"],
     description="Transition from the first image to the second through random pixels (or blocks of `grain` pixels): at "
                 "amount 0 the result is the first image, at 1 the second. `softness` widens the fade of each pixel. A "
@@ -119,7 +119,7 @@ def dissolve_mix(a: torch.Tensor, b: torch.Tensor, amount: float, grain: int, so
     inputs=[
         In("image", "Image"),
         In("other", "Image"),
-        In("amount", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("amount", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="How far the transition is, 0 (first image) to 1 (second image)."),
         In("grain", "Int", default=1, min=1, max=64, description="Size of one dissolving block in pixels."),
         In("softness", "Float", default=0.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
         In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed()),
@@ -175,7 +175,7 @@ def dodge_burn(x: torch.Tensor, mode: str, amount: float, tone: str, mask: torch
         In("image", "Image"),
         In("mask", "Mask", optional=True),
         In("mode", "String", default="dodge", choices=["dodge", "burn"]),
-        In("amount", "Float", default=0.3, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("amount", "Float", default=0.3, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="How strong the move is, 0 to 1."),
         In("range", "String", default="midtones", choices=list(RANGES)),
     ],
     outputs=[Out("image", "Image")],
@@ -267,11 +267,11 @@ def vhs(x: torch.Tensor, *, bleed: int, chroma_shift: float, softness: int, jitt
     id="VHS",
     version="1.0",
     title="VHS",
-    category="image/stylize",
+    category="image/effects",
     keywords=["vhs", "analog video", "tape", "retro", "scanlines", "crt", "glitch", "camcorder"],
     description="A worn video-tape look: colour bleeding and a small colour offset (chroma runs in YIQ), softened luma, "
                 "wobbling lines, a dragged tracking band at the bottom, scanlines, noise and bright dropout streaks. "
-                "Every frame of a batch draws its own noise from the seed.",
+                "Every frame of a batch draws its own noise from the seed. GLSL shader has a lighter VHS look.",
     inputs=[
         In("image", "Image"),
         In("bleed", "Int", default=6, min=0, max=40, description="Horizontal colour smear in pixels."),

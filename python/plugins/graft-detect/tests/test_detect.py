@@ -31,9 +31,9 @@ class Instances(unittest.TestCase):
 
     def test_the_order_is_by_position_area_or_confidence(self):
         d = found()
-        self.assertEqual(d.ordered("left_to_right"), [1, 0, 2])
+        self.assertEqual(d.ordered("left_right"), [1, 0, 2])
         self.assertEqual(d.ordered("area"), [1, 0, 2])
-        self.assertEqual(d.ordered("confidence"), [1, 2, 0])
+        self.assertEqual(d.ordered("score"), [1, 2, 0])
         with self.assertRaisesRegex(g.UserError, "order must be one of"):
             d.ordered("size")
 

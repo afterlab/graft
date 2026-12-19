@@ -40,7 +40,7 @@ def _nbytes(path, prefix: str, weight_dtype: str) -> int:
     version="1.0",
     title="Load Anima model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "anima", "cosmos predict2", "anime model", "diffusion model loader", "load diffusion model"],
+    keywords=["UNETLoader", "LoadAnima", "anima", "cosmos predict2", "anime model", "diffusion model loader", "load diffusion model"],
     description="Load an Anima diffusion model (base, aesthetic, turbo or a Civitai merge; bf16 or fp8 safetensors): the "
                 "Cosmos-Predict2 2B DiT with its LLM adapter. Pair it with Load text encoder (family anima, Qwen3 0.6B) and the "
                 "Qwen-Image VAE through Anima VAE. Turbo files sample at CFG 1 with 8-12 steps.",

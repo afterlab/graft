@@ -6,7 +6,7 @@ A, then B, with the end of A fading into the start of B over the given seconds (
 
 - **a** (`Audio`)
 - **b** (`Audio`)
-- **seconds** (`Float`, default 1.0)
+- **seconds** (`Float`, default 1.0): Length of the overlap in seconds.
 - **curve** (`String`, default equal_power)
 
 ## Outputs

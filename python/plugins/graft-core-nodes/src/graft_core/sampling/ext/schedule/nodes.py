@@ -28,7 +28,7 @@ extensions.register_hook(lora_schedule.HOOK, lora_schedule.factory)
     inputs=[
         In("model", "Model<A>"),
         In("variation_seed", "Seed", default=g.seed("random"), widget=g.w.seed()),
-        In("strength", "Float", default=0.1, min=0.0, max=1.0, step=0.01),
+        In("strength", "Float", default=0.1, min=0.0, max=1.0, step=0.01, description="Share of the second noise, 0 to 1."),
     ],
     outputs=[Out("model", "Model<A>")],
     device="cpu",

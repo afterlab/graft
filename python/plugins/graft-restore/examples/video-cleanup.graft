@@ -15,12 +15,13 @@
   "requires": {
     "plugins": {
       "graft.media": "^0.1",
-      "graft.restore": "^0.1"
+      "graft.restore": "^0.1",
+      "graft.core": "^0.1"
     }
   },
   "nodes": {
     "n_video": {
-      "type": "graft.media@1.0/LoadVideo",
+      "type": "graft.media@1.1/LoadVideoClip",
       "inputs": {
         "file": {
           "value": {
@@ -29,11 +30,19 @@
         }
       }
     },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        }
+      }
+    },
     "n_crop": {
       "type": "graft.restore@1.0/DetectCropBars",
       "inputs": {
         "frames": {
-          "from": "n_video:frames"
+          "from": "n_frames:images"
         },
         "limit": {
           "value": 0.1
@@ -53,7 +62,7 @@
           "from": "n_crop:frames"
         },
         "fps": {
-          "from": "n_video:fps"
+          "from": "n_frames:fps"
         },
         "method": {
           "value": "bwdif"
@@ -111,14 +120,22 @@
         }
       }
     },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
       "inputs": {
-        "frames": {
+        "images": {
           "from": "n_stab:frames"
         },
         "fps": {
           "from": "n_deint:fps"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
         },
         "filename_prefix": {
           "value": "cleanup"
@@ -144,42 +161,56 @@
         },
         "n_crop": {
           "pos": [
-            375,
+            750,
             0
           ],
           "width": 300
         },
         "n_deint": {
           "pos": [
-            750,
+            1125,
             0
           ],
           "width": 300
         },
         "n_denoise": {
           "pos": [
-            1125,
+            1500,
             0
           ],
           "width": 300
         },
         "n_deflicker": {
           "pos": [
-            1500,
+            1875,
             0
           ],
           "width": 300
         },
         "n_stab": {
           "pos": [
-            1875,
+            2250,
             0
           ],
           "width": 300
         },
         "n_save": {
           "pos": [
-            2250,
+            3000,
+            0
+          ],
+          "width": 300
+        },
+        "n_frames": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_clip": {
+          "pos": [
+            2625,
             0
           ],
           "width": 300

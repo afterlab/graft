@@ -43,7 +43,7 @@
       }
     },
     "n_te": {
-      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15TextEncoder",
+      "type": "graft.hunyuan_video@1.1/LoadHunyuanVideo15TextEncoder",
       "inputs": {
         "file": {
           "value": {
@@ -52,7 +52,7 @@
             "arch": "qwen25vl_7b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -132,7 +132,7 @@
       }
     },
     "n_i2v": {
-      "type": "graft.hunyuan_video@1.0/HunyuanVideo15ImageToVideo",
+      "type": "graft.hunyuan_video@1.1/HunyuanVideo15ImageToVideo",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -159,7 +159,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 49
         },
         "batch": {
@@ -222,22 +222,11 @@
         }
       }
     },
-    "n_frames": {
-      "type": "graft.core@1.0/VideoFrames",
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
       "inputs": {
         "video": {
           "from": "n_decode:video"
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
-      "inputs": {
-        "frames": {
-          "from": "n_frames:images"
-        },
-        "fps": {
-          "from": "n_frames:fps"
         },
         "filename_prefix": {
           "value": "hunyuan-video15-i2v"
@@ -255,74 +244,68 @@
     "nodes": {
       "n_model": {
         "pos": [
-          0,
-          0
+          750.0,
+          75
         ]
       },
       "n_te": {
         "pos": [
-          375,
-          0
+          0,
+          750
         ]
       },
       "n_glyph": {
         "pos": [
-          750,
-          0
+          0,
+          550
         ]
       },
       "n_vae": {
         "pos": [
-          1125,
+          375.0,
           0
         ]
       },
       "n_image": {
         "pos": [
-          0,
-          300
+          375.0,
+          250
         ]
       },
       "n_pos": {
         "pos": [
-          375,
-          300
+          375.0,
+          525
         ]
       },
       "n_neg": {
         "pos": [
-          750,
-          300
+          375.0,
+          825
         ]
       },
       "n_i2v": {
         "pos": [
-          1125,
-          300
+          750.0,
+          275
         ]
       },
       "n_sample": {
         "pos": [
-          0,
-          600
+          1125.0,
+          100
         ]
       },
       "n_decode": {
         "pos": [
-          375,
-          600
-        ]
-      },
-      "n_frames": {
-        "pos": [
-          750,
-          600
+          1500.0,
+          200
         ]
       },
       "n_save": {
         "pos": [
-          1125,
-          600
+          1875.0,
+          100
         ]
       }
     }
@@ -390,15 +373,9 @@
             200
           ]
         },
-        "n_frames": {
-          "pos": [
-            1875.0,
-            225
-          ]
-        },
         "n_save": {
           "pos": [
-            2250.0,
+            1875.0,
             100
           ]
         }

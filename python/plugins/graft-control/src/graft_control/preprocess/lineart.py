@@ -18,6 +18,7 @@ from graft_control.preprocess import common as c
 from graft_control.preprocess.networks import LineartGenerator
 
 TAG = "lineart"
+g.model_rule("annotator", subtype="lineart", description="line art generator", tensors=[{"name": "model0.1.weight"}, {"name": "model4.1.weight"}])
 
 
 def build(path: Path) -> torch.nn.Module:
@@ -52,7 +53,7 @@ def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, de
                 "unless invert is off. The weights are a safetensors file or a pickle that holds only weights.",
     inputs=[
         c.image_input(),
-        c.model_input("model", "Line-art generator weights (realistic or coarse)."),
+        c.model_input("model", "Line-art generator weights (realistic or coarse).", ("lineart", "lineart_coarse")),
         In("invert", "Bool", default=True, description="White lines on black (the ControlNet convention); off = dark lines on white."),
         c.resolution_input(),
         c.device_input(),

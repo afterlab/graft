@@ -12,7 +12,7 @@ Keep a person's face in an SDXL or FLUX.1 render with PuLID: the reference face 
 - **Face detector** (`ModelFile<annotator>`): Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.
 - **Face recognizer** (`ModelFile<annotator>`): ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.
 - **Face parser** (`ModelFile<annotator>`, optional): BiSeNet face parsing (the release's mask of the face). Unwired, an ellipse over the aligned face is used.
-- **weight** (`Float`, default 1.0)
+- **weight** (`Float`, default 1.0): How strongly the face guides: a factor on its attention (1 = as trained, below 0 pushes away).
 - **method** (`String`, default fidelity): SDXL only: fidelity or style (FLUX ignores it).
 - **start_percent** (`Float`, default 0.0)
 - **end_percent** (`Float`, default 1.0)

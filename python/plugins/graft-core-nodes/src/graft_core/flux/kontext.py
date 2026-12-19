@@ -78,7 +78,8 @@ def flux_kontext_image_scale(ctx: g.Context, *, image) -> dict:
     category="conditioning/guidance",
     keywords=["ReferenceLatent", "kontext reference", "edit reference", "FluxKontextMultiReferenceLatentMethod"],
     description="Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence "
-                "the transformer attends to; the output keeps the target's size. Use guidance 2.5.",
+                "the transformer attends to; the output keeps the target's size. Use guidance 2.5. "
+                "Other edit models take Reference latent.",
     inputs=[
         In("conditioning", "Conditioning<flux1>"),
         In("latent", "Latent<flux1>", description="The encoded reference image (VAE Encode)."),

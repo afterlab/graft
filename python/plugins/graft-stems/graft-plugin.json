@@ -79,7 +79,7 @@
         {
           "name": "overlap",
           "ty": "Float",
-          "description": "Overlap between segments.",
+          "description": "Share of a segment that the next one covers again, 0 to 0.9.",
           "advanced": true,
           "constraints": {
             "min": 0.0,
@@ -352,7 +352,7 @@
     },
     {
       "id": "SeparateStems",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Separate stems (RoFormer)",
       "category": "audio/stems",
       "description": "Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo (a mono checkpoint runs on each channel by itself). Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline.",
@@ -396,7 +396,7 @@
           "default": 0
         },
         {
-          "name": "precision",
+          "name": "dtype",
           "ty": "String",
           "description": "fp32 matches the reference; fp16 and bf16 are faster and use less memory.",
           "advanced": true,
@@ -410,6 +410,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "precision"
+          ],
           "default": "fp32"
         },
         {
@@ -545,6 +548,6 @@
       "description": "Mel-Band RoFormer stem separation checkpoint"
     }
   ],
-  "manifest_hash": "fc0c23cfcbd9410ddf91b2cf67978cc5968262b94f33eda77db0fede484fd783",
-  "code_hash": "7b82012f875d4b04caf942fbc33e782ffd0c6dc259976a837433b5671f9a50ec"
+  "manifest_hash": "708d299d847dfa84f01136a1d3515fabdca30b8c18d21554069c1e5bbc1870d2",
+  "code_hash": "1d0c1ae5d309e4c776a73eb9a05ab8a8a65fbef633ff05da00343e59bd26d6ea"
 }

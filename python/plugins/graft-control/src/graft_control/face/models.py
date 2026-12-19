@@ -13,12 +13,12 @@ DETECTOR_TAG, RECOGNIZER_TAG = "face_scrfd", "face_arcface"
 
 
 def detector_input() -> In:
-    return In("face_detector", "ModelFile<annotator>", label="Face detector", widget=g.w.model("annotator"),
+    return In("face_detector", "ModelFile<annotator>", label="Face detector", widget=g.w.model("annotator", "scrfd"),
               description="Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.")
 
 
 def recognizer_input() -> In:
-    return In("face_recognizer", "ModelFile<annotator>", label="Face recognizer", widget=g.w.model("annotator"),
+    return In("face_recognizer", "ModelFile<annotator>", label="Face recognizer", widget=g.w.model("annotator", "arcface"),
               description="ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.")
 
 

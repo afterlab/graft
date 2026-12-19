@@ -115,7 +115,8 @@ def conditioning_concat(ctx: g.Context, **ports) -> dict:
     keywords=["reference latent", "edit reference", "multi reference", "image reference", "layout box"],
     description="Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families "
                 "that edit from references (several in a row make a multi-reference list, in order). Optional boxes "
-                "(x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one.",
+                "(x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. "
+                "FLUX.1 Kontext has its own node, Kontext reference.",
     type_params={"A": g.arch()},
     inputs=[
         In("conditioning", "Conditioning<A>"),

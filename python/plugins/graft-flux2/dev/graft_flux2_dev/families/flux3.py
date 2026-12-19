@@ -144,7 +144,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": "load", "node": "LoadFlux3Model", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
                                                                    "memory_mode": "auto"}}
 
-    te = {"id": "te", "node": "LoadFlux3TextEncoder", "inputs": {"file": _file(files["te"], "text_encoder"), "storage": "auto", "device": "auto"}}
+    te = {"id": "te", "node": "LoadFlux3TextEncoder", "inputs": {"file": _file(files["te"], "text_encoder"), "weight_dtype": "auto", "device": "auto"}}
     vae = [{"id": "vae0", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "flux2"), "dtype": "fp32"}},
            {"id": "vae", "node": "Flux3VAE", "inputs": {"vae": {"$from": "vae0.vae"}}}]
     empty = {"id": "empty", "node": "EmptyFlux3Latent", "inputs": {"width": SIZE, "height": SIZE, "batch": 1}}
@@ -178,7 +178,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
            {"id": "enc", "node": "VAEEncode", "inputs": {"vae": {"$from": "vae.vae"}, "image": {"$from": "prep.image"}, "tiled": False}},
            {"id": "ref1", "node": "ReferenceLatent", "inputs": {"conditioning": {"$from": "cond.conditioning"}, "latent": {"$from": "enc.latent"}}},
            {"id": "ref2", "node": "ReferenceLatent", "inputs": {"conditioning": {"$from": "ref1.conditioning"}, "latent": {"$from": "enc.latent"}}}]
-    up = [{"id": "llm", "node": "LoadFlux3Upsampler", "inputs": {"file": _file(files["llm"], "text_encoder"), "storage": "auto", "device": "auto"}},
+    up = [{"id": "llm", "node": "LoadFlux3Upsampler", "inputs": {"file": _file(files["llm"], "text_encoder"), "weight_dtype": "auto", "device": "auto"}},
           *boxes,
           {"id": "up", "node": "Flux3PromptUpsample", "inputs": {"llm": {"$from": "llm.llm"}, "prompt": "a fox", "layout": {"$from": "box2.layout"},
                                                                  "max_new_tokens": 12}}]

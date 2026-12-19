@@ -197,7 +197,7 @@ def yue2_plan(ctx: g.Context, *, model, style: str, lyrics: str, cot: str, abc: 
     inputs=[
         In("model", MODEL), In("plan", PLAN),
         In("max_seconds", "Float", default=360.0, min=1.0, max=360.0, description="Longest song, in seconds (25 tokens each)."),
-        In("cfg", "Float", default=0.0, min=0.0, max=20.0, advanced=True, label="guidance",
+        In("cfg", "Float", default=0.0, min=0.0, max=20.0, advanced=True, label="CFG",
            description="Classifier-free guidance against the bare instruction; 0 = the model default (1.0, or 1.01 with cot off)."),
         In("temperature", "Float", default=protocol.SEMANTIC_SAMPLING.temperature, min=0.0, max=5.0, advanced=True),
         In("top_p", "Float", default=protocol.SEMANTIC_SAMPLING.top_p, min=0.01, max=1.0, advanced=True),

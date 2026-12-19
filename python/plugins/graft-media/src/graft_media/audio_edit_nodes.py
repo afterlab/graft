@@ -62,7 +62,8 @@ def _align(ctx: g.Context, clips: list) -> tuple[list, int]:
     title="Audio from file",
     category="audio",
     keywords=["load audio range", "audio resample on load", "mono", "stereo"],
-    description="Read an audio file (or the sound of a video) as lossless audio: an optional time range, a target sample rate and a mono or stereo layout.",
+    description="Load audio for a path that arrives as text or a file: an optional time range, a target sample rate and a mono or stereo layout, with the "
+                "rate, channels and length as outputs. To pick a file by hand, use Load audio.",
     inputs=[
         In("file", "File<audio/*>", widget=g.w.audio()),
         In("start", "Float", default=0.0, min=0.0, step=0.01, description="Start in seconds."),
@@ -94,7 +95,7 @@ def audio_from_file(ctx: g.Context, *, file, start, duration, sample_rate, chann
     category="audio",
     keywords=["flac", "mp3", "vorbis", "id3", "tags", "metadata", "lyrics"],
     description="Encode an Audio value to FLAC, WAV, MP3, Opus or Ogg Vorbis in the temp folder, with the prompt, lyrics and workflow written as tags "
-                "(Vorbis comments, or ID3 in MP3). The file goes on to Save audio, Preview audio or a video mux.",
+                "(Vorbis comments, or ID3 in MP3). The file goes on to a node that takes an audio file, such as Remux video.",
     inputs=[In("audio", AUDIO), In("format", "String", default="flac", choices=list(audio_io.FORMATS)),
             In("quality", "Int", default=80, min=0, max=100, step=1, description="mp3, opus and vorbis only."), *audio_io.TAG_INPUTS],
     outputs=[Out("file", AUDIO_FILE)],
@@ -213,9 +214,9 @@ def join_channels(ctx: g.Context, *, left, right) -> dict:
 
 
 @g.node(
-    id="Trim", version="1.0", title="Trim audio", category="audio/edit", keywords=["cut", "crop audio", "range"],
+    id="TrimAudio", was=["Trim"], version="1.1", title="Trim audio", category="audio/edit", keywords=["cut", "crop audio", "range"],
     description="Keep the part between start and end (seconds); end 0 = to the end.",
-    inputs=[In("audio", AUDIO), In("start", "Float", default=0.0, min=0.0, step=0.01), In("end", "Float", default=0.0, min=0.0, step=0.01)],
+    inputs=[In("audio", AUDIO), In("start", "Float", default=0.0, min=0.0, step=0.01, description="Start in seconds."), In("end", "Float", default=0.0, min=0.0, step=0.01, description="End in seconds; 0 = to the end.")],
     outputs=[Out("audio", AUDIO), Out("duration", "Float")], device="cpu",
     view=g.views.audio_range("audio", "start", "end"),
 )
@@ -230,7 +231,7 @@ def trim(ctx: g.Context, *, audio, start, end) -> dict:
 @g.node(
     id="Pad", version="1.0", title="Pad audio", category="audio/edit", keywords=["silence", "add silence"],
     description="Add silence before and after.",
-    inputs=[In("audio", AUDIO), In("before", "Float", default=0.0, min=0.0, step=0.01), In("after", "Float", default=0.0, min=0.0, step=0.01)],
+    inputs=[In("audio", AUDIO), In("before", "Float", default=0.0, min=0.0, step=0.01, description="Silence before the sound, in seconds."), In("after", "Float", default=0.0, min=0.0, step=0.01, description="Silence after the sound, in seconds.")],
     outputs=[Out("audio", AUDIO)], device="cpu",
 )
 def pad(ctx: g.Context, *, audio, before, after) -> dict:
@@ -241,7 +242,7 @@ def pad(ctx: g.Context, *, audio, before, after) -> dict:
 @g.node(
     id="FitLength", version="1.0", title="Fit audio length", category="audio/edit", keywords=["exact length", "match duration", "pad or cut"],
     description="Make the clip exactly this long: cut what is over and pad silence where it is short. The align choice says which side is cut or padded.",
-    inputs=[In("audio", AUDIO), In("seconds", "Float", default=10.0, min=0.01, step=0.01), In("align", "String", default="start", choices=["start", "end", "center"],
+    inputs=[In("audio", AUDIO), In("seconds", "Float", default=10.0, min=0.01, step=0.01, description="Length of the result in seconds."), In("align", "String", default="start", choices=["start", "end", "center"],
             description="start keeps the beginning (cuts or pads the end); end keeps the end; center splits it.")],
     outputs=[Out("audio", AUDIO)], device="cpu",
 )
@@ -272,7 +273,7 @@ def concat(ctx: g.Context, *, audios, crossfade, curve) -> dict:
 @g.node(
     id="Crossfade", version="1.0", title="Crossfade audio", category="audio/edit", keywords=["blend", "transition", "overlap"],
     description="A, then B, with the end of A fading into the start of B over the given seconds (clamped to the shorter clip).",
-    inputs=[In("a", AUDIO), In("b", AUDIO), In("seconds", "Float", default=1.0, min=0.0, step=0.01), In("curve", "String", default="equal_power", choices=CURVES)],
+    inputs=[In("a", AUDIO), In("b", AUDIO), In("seconds", "Float", default=1.0, min=0.0, step=0.01, description="Length of the overlap in seconds."), In("curve", "String", default="equal_power", choices=CURVES)],
     outputs=[Out("audio", AUDIO)], device="cpu",
 )
 def crossfade(ctx: g.Context, *, a, b, seconds, curve) -> dict:
@@ -316,7 +317,7 @@ def mix_list(ctx: g.Context, *, audios, gain_db, stagger, prevent_clip) -> dict:
 @g.node(
     id="PlaceAt", version="1.0", title="Place audio at", category="audio/edit", keywords=["offset", "position in time", "delay"],
     description="Put the clip on a silent track at the offset (seconds). Length 0 makes the track just long enough; a set length cuts whatever falls past it.",
-    inputs=[In("audio", AUDIO), In("offset", "Float", default=0.0, min=0.0, step=0.01), In("length", "Float", default=0.0, min=0.0, step=0.01)],
+    inputs=[In("audio", AUDIO), In("offset", "Float", default=0.0, min=0.0, step=0.01, description="Where the sound begins, in seconds."), In("length", "Float", default=0.0, min=0.0, step=0.01, description="Length of the result in seconds; 0 = just long enough.")],
     outputs=[Out("audio", AUDIO)], device="cpu",
 )
 def place_at(ctx: g.Context, *, audio, offset, length) -> dict:
@@ -341,7 +342,7 @@ def gain(ctx: g.Context, *, audio, gain_db) -> dict:
 @g.node(
     id="Fade", version="1.0", title="Fade audio", category="audio/edit", keywords=["fade in", "fade out"],
     description="Fade the start in and the end out (seconds; clamped to the clip length).",
-    inputs=[In("audio", AUDIO), In("fade_in", "Float", default=0.0, min=0.0, step=0.01), In("fade_out", "Float", default=0.0, min=0.0, step=0.01),
+    inputs=[In("audio", AUDIO), In("fade_in", "Float", default=0.0, min=0.0, step=0.01, description="Length of the fade at the start, in seconds (0 = none)."), In("fade_out", "Float", default=0.0, min=0.0, step=0.01, description="Length of the fade at the end, in seconds (0 = none)."),
             In("curve", "String", default="equal_power", choices=CURVES)],
     outputs=[Out("audio", AUDIO)], device="cpu",
 )
@@ -383,7 +384,7 @@ def measure_loudness(ctx: g.Context, *, audio) -> dict:
 @g.node(
     id="SecondsToLatentFrames", version="1.0", title="Seconds to latent frames", category="audio/latent", keywords=["audio latent length", "time to frames"],
     description="How many latent frames a model family uses for this many seconds of audio (a family's latent rate is fixed by its autoencoder).",
-    inputs=[In("arch", "String", default=LATENT_ARCHES[0], choices=LATENT_ARCHES), In("seconds", "Float", default=10.0, min=0.0, step=0.01),
+    inputs=[In("arch", "String", default=LATENT_ARCHES[0], choices=LATENT_ARCHES), In("seconds", "Float", default=10.0, min=0.0, step=0.01, description="Length in seconds."),
             In("rounding", "String", default="round", choices=["round", "ceil", "floor"]),
             In("custom_rate", "Float", default=0.0, min=0.0, step=0.01, advanced=True, description="Frames per second, for arch custom.")],
     outputs=[Out("frames", "Int")], device="cpu",
@@ -412,7 +413,7 @@ def latent_frames_to_seconds(ctx: g.Context, *, arch, frames, custom_rate) -> di
 @g.node(
     id="EmptyAudioLatent", version="1.1", title="Empty audio latent", category="audio/latent", keywords=["blank audio latent", "audio noise start"],
     description="A zero audio latent of a model family for this many seconds (the sampler adds the noise). Frames per second and the latent layout come from the family.",
-    inputs=[In("arch", "String", default=LATENT_ARCHES[0], choices=LATENT_ARCHES), In("seconds", "Float", default=10.0, min=0.01, step=0.01),
+    inputs=[In("arch", "String", default=LATENT_ARCHES[0], choices=LATENT_ARCHES), In("seconds", "Float", default=10.0, min=0.01, step=0.01, description="Length in seconds."),
             In("batch", "Int", default=1, min=1, max=64, step=1),
             In("custom_rate", "Float", default=0.0, min=0.0, step=0.01, advanced=True, description="Frames per second, for arch custom."),
             In("custom_channels", "Int", default=0, min=0, step=1, advanced=True, description="Latent channels, for arch custom."),
@@ -435,7 +436,7 @@ def empty_audio_latent(ctx: g.Context, *, arch, seconds, batch, custom_rate, cus
     description="Mark a time range of an audio latent to be regenerated (1) and keep the rest (0): sets the latent's noise mask from start and end seconds "
                 "(end 0 = to the end). Needs the latent's frame rate: the sample rate of its family, or the custom rate.",
     type_params={"A": g.arch()},
-    inputs=[In("latent", "Latent<A>"), In("start", "Float", default=0.0, min=0.0, step=0.01), In("end", "Float", default=0.0, min=0.0, step=0.01),
+    inputs=[In("latent", "Latent<A>"), In("start", "Float", default=0.0, min=0.0, step=0.01, description="Start of the region in seconds."), In("end", "Float", default=0.0, min=0.0, step=0.01, description="End of the region in seconds; 0 = to the end."),
             In("custom_rate", "Float", default=0.0, min=0.0, step=0.01, advanced=True, description="Frames per second, when the latent's arch is not a known audio family.")],
     outputs=[Out("latent", "Latent<A>")], device="cpu",
 )

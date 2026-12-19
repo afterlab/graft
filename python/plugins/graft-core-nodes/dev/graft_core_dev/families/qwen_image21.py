@@ -120,7 +120,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return [{"id": "load", "node": "LoadQwenImage21", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
                                                                      "weight_dtype": "auto", "kv_cache": kv, "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files[te], "text_encoder", "-"), "family": NAME,
-                                                                   "storage": "auto", "device": "cpu",
+                                                                   "weight_dtype": "auto", "device": "cpu",
                                                                    "vision": "off" if te == "text" else "auto"}},
                 {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae"), "family": "auto", "dtype": "fp32"}},
                 {"id": "cond", "node": "TextEncodeQwenImage21", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox in snow"}},

@@ -40,8 +40,9 @@ def device_input(description: str = "auto uses the GPU when there is one.") -> I
     return In("device", "String", default="auto", choices=DEVICES, advanced=True, description=description)
 
 
-def model_input(name: str, description: str) -> In:
-    return In(name, "ModelFile<annotator>", widget=g.w.model("annotator"), description=description)
+def model_input(name: str, description: str, release: str | tuple[str, ...]) -> In:
+    """An annotator file; `release` is the detected sub-type (or several) whose files the picker offers, beside those nothing is known of."""
+    return In(name, "ModelFile<annotator>", widget=g.w.model("annotator", release), description=description)
 
 
 def check_resolution(resolution: int) -> int:

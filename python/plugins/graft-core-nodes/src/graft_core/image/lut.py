@@ -137,7 +137,7 @@ def apply_lut(lut: Lut, image: torch.Tensor, strength: float) -> torch.Tensor:
     inputs=[
         In("image", "Image"),
         In("lut", "ModelFile<lut>", label="LUT", widget=g.w.model("lut")),
-        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="Share of the result, 0 to 1 (0 = the original)."),
     ],
     outputs=[Out("image", "Image")],
     device="any",

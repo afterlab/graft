@@ -22,7 +22,7 @@ super-resolution stage, on the core pack's sampler, LoRA and video VAE nodes. Po
   flow shift. MeanFlow files (the step-distilled I2V release) get a sampler hook that passes the next sigma.
 - **Load HunyuanVideo 1.5 text encoder** / **glyph encoder**, **Text encode (HunyuanVideo 1.5)**: the release's system turn,
   layer 26 of Qwen2.5-VL, quoted text through byT5.
-- **Empty latent (HunyuanVideo 1.5)**: 32 x (length - 1) / 4 + 1 x H / 16 x W / 16, 24 fps.
+- **Empty latent (HunyuanVideo 1.5)**: 32 x (frames - 1) / 4 + 1 x H / 16 x W / 16, 24 fps.
 - **Image to video (HunyuanVideo 1.5)**: start image into the first condition frame (VAE) and 729 SigLIP tokens.
 - **Latent upsample (HunyuanVideo 1.5)**: resizes a finished latent to the target grid and refines it with the latent
   upsampler (720p file for 1280x720, 1080p file for 1920x1088).

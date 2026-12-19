@@ -5,7 +5,7 @@ Soften the edge of a mask with a Gaussian blur; the radius is in pixels (sigma =
 ## Inputs
 
 - **mask** (`Mask`)
-- **radius** (`Int`, default 8)
+- **radius** (`Int`, default 8): Width of the soft edge in pixels.
 
 ## Outputs
 

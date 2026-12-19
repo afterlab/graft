@@ -6,7 +6,7 @@ Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF;
 
 - **file** (`ModelFile<text_encoder>`)
 - **family** (`String`, default wan21): wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent).
-- **storage** (`String`, default auto, advanced): Storage of the linear weights (auto: as the file). Compute is bf16.
+- **weight_dtype** (`String`, default auto, advanced): Storage of the linear weights (auto: as the file). Compute is bf16.
 - **device** (`String`, default auto, advanced): auto follows the worker's memory mode; stream runs it block by block from RAM; cpu never uses the card.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
@@ -14,4 +14,4 @@ Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF;
 
 - **CLIP** (`Clip<A>`)
 
-Node type `graft.core@1.0/LoadWanTextEncoder`, category `loaders/text-encoders`.
+Node type `graft.core@1.1/LoadWanTextEncoder`, category `loaders/text-encoders`.

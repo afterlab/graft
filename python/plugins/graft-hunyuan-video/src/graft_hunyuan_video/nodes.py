@@ -90,7 +90,7 @@ def load_hunyuan_video15_model(ctx: g.Context, *, file: g.ModelFileRef, variant:
 
 @g.node(
     id="LoadHunyuanVideo15TextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load HunyuanVideo 1.5 text encoder",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "DualCLIPLoader", "qwen2.5-vl", "qwen 2.5 vl 7b", "hunyuan video text encoder", "load clip"],
@@ -100,8 +100,8 @@ def load_hunyuan_video15_model(ctx: g.Context, *, file: g.ModelFileRef, variant:
                 "by layer.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "qwen25vl_7b")),
-        In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=["auto", "gpu", "stream", "cpu"], advanced=True,
            description="auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card."),
         g.residency_input(),
@@ -110,10 +110,10 @@ def load_hunyuan_video15_model(ctx: g.Context, *, file: g.ModelFileRef, variant:
     device="cpu",
     cache="memory",
 )
-def load_hunyuan_video15_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+def load_hunyuan_video15_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
     from graft_core.toolkit.text import load_text_encoder
 
-    return {"clip": load_text_encoder(ctx, file, arch=ARCH, weight_dtype=storage, device=device, vision="off", residency=residency)}
+    return {"clip": load_text_encoder(ctx, file, arch=ARCH, weight_dtype=weight_dtype, device=device, vision="off", residency=residency)}
 
 
 @g.node(
@@ -178,23 +178,23 @@ def _check_size(width: int, height: int, length: int) -> int:
 
 @g.node(
     id="EmptyHunyuanVideo15Latent",
-    version="1.0",
+    version="1.1",
     title="Empty latent (HunyuanVideo 1.5)",
     category="latent/empty",
     keywords=["EmptyHunyuanVideo15Latent", "EmptyHunyuanLatentVideo", "empty video latent", "text to video"],
-    description="A zero HunyuanVideo 1.5 video latent for text to video: 32 channels at 1/16 of the frame size, (length - 1) / 4 + 1 "
-                "latent frames (length 4n+1), 24 fps. 480p is 848x480, 720p 1280x720.",
+    description="A zero HunyuanVideo 1.5 video latent for text to video: 32 channels at 1/16 of the frame size, (frames - 1) / 4 + 1 "
+                "latent frames (frames 4n+1), 24 fps. 480p is 848x480, 720p 1280x720.",
     inputs=[
         In("width", "Int", default=848, min=64, max=4096, step=16),
         In("height", "Int", default=480, min=64, max=4096, step=16),
-        In("length", "Int", default=49, min=1, max=1001, step=4, description="Frames (4n+1)."),
+        In("frames", "Int", default=49, min=1, max=1001, step=4, description="Frames (4n+1).", was=["length"]),
         In("batch", "Int", default=1, min=1, max=16),
     ],
     outputs=[Out("latent", f"Latent<{ARCH}>")],
     device="cpu",
 )
-def empty_hunyuan_video15_latent(ctx: g.Context, *, width: int, height: int, length: int, batch: int) -> dict:
-    t = _check_size(width, height, length)
+def empty_hunyuan_video15_latent(ctx: g.Context, *, width: int, height: int, frames: int, batch: int) -> dict:
+    t = _check_size(width, height, frames)
     shape = (int(batch), family.LATENT.channels, t, height // SPATIAL, width // SPATIAL)
     return {"latent": g.LatentValue(samples=torch.zeros(shape), arch=ARCH, fps=FPS)}
 
@@ -231,14 +231,14 @@ def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningVa
 
 @g.node(
     id="HunyuanVideo15ImageToVideo",
-    version="1.0",
+    version="1.1",
     title="Image to video (HunyuanVideo 1.5)",
     category="conditioning/video",
     keywords=["HunyuanVideo15ImageToVideo", "image to video", "i2v", "start image", "first frame", "siglip"],
     description="Condition a HunyuanVideo 1.5 I2V model on a start image: the image is scaled to cover width x height and centre "
                 "cropped, encoded with the VAE into the first latent frame of the condition the transformer reads, and through "
                 "the SigLIP image encoder into 729 tokens next to the prompt's. Both conditionings get it; the latent is empty "
-                "(length 4n+1, 24 fps). Use an I2V model file.",
+                "(frames 4n+1, 24 fps). Use an I2V model file.",
     inputs=[
         In("positive", f"Conditioning<{ARCH}>"),
         In("negative", f"Conditioning<{ARCH}>"),
@@ -248,7 +248,7 @@ def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningVa
         In("start_image", "Image"),
         In("width", "Int", default=848, min=64, max=4096, step=16),
         In("height", "Int", default=480, min=64, max=4096, step=16),
-        In("length", "Int", default=49, min=1, max=1001, step=4, description="Frames (4n+1)."),
+        In("frames", "Int", default=49, min=1, max=1001, step=4, description="Frames (4n+1).", was=["length"]),
         In("batch", "Int", default=1, min=1, max=16),
         g.residency_input(),
     ],
@@ -257,13 +257,13 @@ def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningVa
     models=["vae", "image_encoder"],
 )
 def hunyuan_video15_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
-                                   image_encoder: g.ModelFileRef, start_image: g.ImageValue, width: int, height: int, length: int,
+                                   image_encoder: g.ModelFileRef, start_image: g.ImageValue, width: int, height: int, frames: int,
                                    batch: int, residency: str = "auto") -> dict:
     from graft_core.toolkit.family import vae_for
     from graft_core.toolkit.images import compute_device, pil_to_tensor, rgb_of
     from graft_core.toolkit.text import encode_images
 
-    t = _check_size(width, height, length)
+    t = _check_size(width, height, frames)
     frame = rgb_of(start_image, "start_image")[0]
     pic = resize_crop(frame, width, height)
     pixels = pil_to_tensor(pic).permute(2, 0, 1)[None, :, None]  # [1, 3, 1, H, W]
@@ -344,7 +344,7 @@ def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, up
 
 @g.node(
     id="HunyuanVideo15SuperResolution",
-    version="1.0",
+    version="1.1",
     title="Super-resolution (HunyuanVideo 1.5)",
     category="conditioning/video",
     keywords=["HunyuanVideo15SuperResolution", "super resolution", "sr", "upscale video", "720p", "1080p", "refine"],
@@ -359,7 +359,8 @@ def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, up
         In("latent", f"Latent<{ARCH}>", description="The upsampled latent."),
         In("noise_augmentation", "Float", default=sr.NOISE_AUGMENTATION, min=0.0, max=1.0, step=0.01,
            description="How much noise covers the upsampled latent: more lets the model redraw more detail, less keeps it closer."),
-        In("noise_seed", "Int", default=0, min=0, max=2**63 - 1, advanced=True),
+        In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True, was=["noise_seed"],
+           description="The noise added to the low-resolution clip."),
         In("vae", f"Vae<{ARCH}>", label="VAE", requires=["encoder"], optional=True),
         In("start_image", "Image", optional=True),
     ],
@@ -368,14 +369,14 @@ def hunyuan_video15_latent_upsample(ctx: g.Context, *, latent: g.LatentValue, up
     models=["vae"],
 )
 def hunyuan_video15_super_resolution(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, latent: g.LatentValue,
-                                     noise_augmentation: float, noise_seed: int, vae: g.ModelHandle | None = None,
+                                     noise_augmentation: float, seed: int, vae: g.ModelHandle | None = None,
                                      start_image: g.ImageValue | None = None) -> dict:
     from graft_core.toolkit.family import vae_for
     from graft_core.toolkit.images import pil_to_tensor, rgb_of
 
     samples = _video_samples(latent).float().cpu()
     b, _, t, h, w = samples.shape
-    low = sr.augment(samples, float(noise_augmentation), int(noise_seed))
+    low = sr.augment(samples, float(noise_augmentation), int(seed))
     extras: dict[str, Any] = {sr.SR_KEY: low}
     if start_image is not None:
         if vae is None:

@@ -62,7 +62,7 @@ def deinterlace(ctx: g.Context, *, frames, fps, method, double_rate, parity, onl
     inputs=[
         In("frames", "Image"),
         In("method", "String", default="hqdn3d", choices=["hqdn3d", "atadenoise", "nlmeans"]),
-        In("strength", "Float", default=0.4, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("strength", "Float", default=0.4, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="0 (unchanged) to 1 (heavy grain)."),
     ],
     outputs=[Out("frames", "Image")],
     device="cpu",

@@ -71,12 +71,12 @@ def face_of(det, rec, frame: np.ndarray, what: str) -> analysis.Face:
 
 @g.node(
     id="ApplyInstantID",
-    version="1.0",
+    version="1.1",
     title="Apply InstantID",
     category="conditioning/identity",
     keywords=["InstantID", "ApplyInstantID", "face id", "identity", "face swap prompt", "IdentityNet"],
     description="Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross "
-                "attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoints "
+                "attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoint_image "
                 "to place the face like another image; lower both weights for more prompt freedom.",
     type_params={"A": g.arch(from_model_file="control_net")},
     inputs=[
@@ -90,7 +90,7 @@ def face_of(det, rec, frame: np.ndarray, what: str) -> analysis.Face:
         In("control_net", "ModelFile<controlnet>", label="IdentityNet", widget=g.w.model("controlnet"),
            description="InstantID's ControlNet (SDXL)."),
         In("image", "Image", description="The reference face; several images are averaged."),
-        In("keypoints", "Image", optional=True, description="Take the face position and pose from this image instead of the reference."),
+        In("keypoint_image", "Image", optional=True, description="Take the face position and pose from this image instead of the reference.", was=["keypoints"]),
         fm.detector_input(),
         fm.recognizer_input(),
         In("ip_weight", "Float", default=0.8, min=0.0, max=3.0, step=0.01, widget=g.w.slider(),
@@ -103,11 +103,11 @@ def face_of(det, rec, frame: np.ndarray, what: str) -> analysis.Face:
         fm.device_input(),
         g.residency_input(),
     ],
-    outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("keypoints", "Image")],
+    outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("keypoint_image", "Image", was=["keypoints"])],
     device="gpu",
     models=["instantid", "control_net", "face_detector", "face_recognizer"],
 )
-def apply_instantid(ctx: g.Context, *, positive, negative, instantid: g.ModelFileRef, control_net: g.ModelFileRef, image, keypoints,
+def apply_instantid(ctx: g.Context, *, positive, negative, instantid: g.ModelFileRef, control_net: g.ModelFileRef, image, keypoint_image,
                     face_detector, face_recognizer, ip_weight, cn_strength, start_percent, end_percent, attn_mask, device,
                     residency: str = "auto") -> dict:
     if not (extension.REGISTERED and idc.REGISTERED):
@@ -132,9 +132,9 @@ def apply_instantid(ctx: g.Context, *, positive, negative, instantid: g.ModelFil
     det, rec, run_on = fm.sessions(ctx, face_detector, face_recognizer, device, residency)
     with ctx.models.use(det, rec, device=run_on):
         faces = [face_of(det.module, rec.module, f, f"image {i}") for i, f in enumerate(refs)]
-        if keypoints is not None:
-            pose = c.frames_u8(keypoints)[0]
-            pose_face = face_of(det.module, None, pose, "keypoints")
+        if keypoint_image is not None:
+            pose = c.frames_u8(keypoint_image)[0]
+            pose_face = face_of(det.module, None, pose, "keypoint_image")
         else:
             pose, pose_face = refs[0], faces[0]
     kmap = kpsmap.draw(pose_face.kps, pose.shape[0], pose.shape[1])
@@ -162,7 +162,7 @@ def apply_instantid(ctx: g.Context, *, positive, negative, instantid: g.ModelFil
 
     ctx.log.info("InstantID %s + %s: %d reference face(s) (score %s), keypoints from %s, ip_weight %g, cn_strength %g, window %g-%g%s",
                  layers_d["name"], cn_d["name"], len(faces), ", ".join(f"{f.score:.2f}" for f in faces),
-                 "the keypoints image" if keypoints is not None else "the first reference", ip_weight, cn_strength, start_percent,
+                 "keypoint_image" if keypoint_image is not None else "the first reference", ip_weight, cn_strength, start_percent,
                  end_percent, "" if mask is None else ", masked")
     return {"positive": side(positive, tokens), "negative": None if negative is None else side(negative, uncond),
-            "keypoints": g.ImageValue(hint.contiguous())}
+            "keypoint_image": g.ImageValue(hint.contiguous())}

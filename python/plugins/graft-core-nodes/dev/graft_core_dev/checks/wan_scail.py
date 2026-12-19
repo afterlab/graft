@@ -35,7 +35,7 @@ def run(family, ctx) -> list[str]:
     picture = g.ImageValue(torch.zeros(5, 32, 32, 3))
     try:
         nodes.scail_animate(SimpleNamespace(device=None), positive=None, negative=None, vae=SimpleNamespace(arch="wan21"),
-                            reference_image=picture, pose_video=picture, clip_vision=None, replace=True, width=64, height=64, length=5,
+                            reference_image=picture, pose_frames=picture, clip_vision=None, replace=True, width=64, height=64, frames=5,
                             batch=1, character_mask=g.MaskValue(person[:1]))
         problems.append("SCAIL-2 replace without the person to replace is accepted")
     except g.UserError as err:

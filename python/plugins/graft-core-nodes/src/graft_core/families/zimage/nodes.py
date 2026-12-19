@@ -25,7 +25,7 @@ _WIDE = ("bfloat16", "float16", "float32")
     version="1.0",
     title="Load Z-Image model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "z-image", "zimage", "z image turbo", "z image base", "lumina2", "diffusion model loader"],
+    keywords=["UNETLoader", "LoadZImage", "z-image", "zimage", "z image turbo", "z image base", "lumina2", "diffusion model loader"],
     description="Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or "
                 "GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples "
                 "in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) "

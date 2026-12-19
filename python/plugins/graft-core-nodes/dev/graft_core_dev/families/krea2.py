@@ -203,7 +203,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return [{"id": "load", "node": "LoadKrea2", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
                                                                "weight_dtype": "auto", "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": NAME,
-                                                                   "storage": "auto", "device": "cpu", "vision": "off"}},
+                                                                   "weight_dtype": "auto", "device": "cpu", "vision": "off"}},
                 {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "qwen_image"), "family": NAME, "dtype": "fp32"}},
                 {"id": "cond", "node": "TextEncodeKrea2", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox in snow"}},
                 {"id": "neg", "node": "TextEncodeKrea2", "inputs": {"clip": {"$from": "te.clip"}, "text": ""}},
@@ -238,14 +238,14 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                    neg_ref: bool = False, text_only: bool = False) -> list[dict]:
         pics = ["decode.image", "big.image"][:max(refs, grounded)]
         nodes = [{"id": "tev", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text_vl"], "text_encoder", "-"), "family": NAME,
-                                                                     "storage": "auto", "device": "cpu", "vision": "auto"}},
+                                                                     "weight_dtype": "auto", "device": "cpu", "vision": "auto"}},
                  {"id": "big", "node": "ImageScale", "inputs": {"image": {"$from": "decode.image"}, "mode": "to_size", "width": 96, "height": 48,
                                                                 "factor": 1.0, "method": "bicubic", "crop": "none"}}]
 
         def grounded_cond(gid: str, text: str) -> dict:
             ins = {"clip": {"$from": "tev.clip"}, "text": text, "image": {"$from": pics[0]}, "grounding_px": 48}
             if grounded > 1:
-                ins["image_b"] = {"$from": pics[1]}
+                ins["image_2"] = {"$from": pics[1]}
             return {"id": gid, "node": "TextEncodeKrea2Edit", "inputs": ins}
 
         def reference(rid: str, cond: str, pic: str, pos: str = "aligned", bst: float = 1.0) -> dict:

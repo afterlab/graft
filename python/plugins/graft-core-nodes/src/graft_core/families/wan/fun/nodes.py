@@ -128,29 +128,29 @@ def fit_frames(images: g.ImageValue, width: int, height: int, frames: int) -> to
 
 @g.node(
     id="WanFunControl",
-    version="1.0",
+    version="1.1",
     title="Wan Fun control",
     category="conditioning/video",
     keywords=["Wan22FunControlToVideo", "WanFunControlToVideo", "WanCameraImageToVideo", "fun control", "control video", "depth video",
               "pose video", "camera", "reference image", "wan fun"],
-    description="Conditioning for the Wan 2.2 Fun networks (Load Wan Fun model), on both prompts. control_video: the control "
+    description="Conditioning for the Wan 2.2 Fun networks (Load Wan Fun model), on both prompts. control_frames: the control "
                 "frames (depth, pose, canny, lines ... from the preprocessors, one picture per frame) for Fun Control. "
                 "start_image / end_image: pictures the clip starts / ends on. reference_image: a picture whose look the clip "
                 "takes (Fun Control). camera: a trajectory from Wan Fun camera (Control-Camera). What the loaded network does "
-                "not read is ignored. The latent is the clip to sample: length pixel frames (4n+1).",
+                "not read is ignored. The latent is the clip to sample; frames counts its pictures (4n+1).",
     type_params={"A": g.arch()},
     inputs=[
         In("positive", "Conditioning<A>"),
         In("negative", "Conditioning<A>"),
         In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
-        In("control_video", "Image", optional=True, description="Control frames; fewer than length: the last one is held."),
+        In("control_frames", "Image", optional=True, description="Control frames; fewer than frames: the last one is held.", was=["control_video"]),
         In("start_image", "Image", optional=True),
         In("end_image", "Image", optional=True),
         In("reference_image", "Image", optional=True, description="Fun Control: the look to follow (a zero latent when absent, as upstream)."),
         In("camera", "String", optional=True, description="Control-Camera: a camera trajectory (Wan Fun camera)."),
         In("width", "Int", default=832, min=32, max=4096, step=16),
         In("height", "Int", default=480, min=32, max=4096, step=16),
-        In("length", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1)."),
+        In("frames", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1).", was=["length"]),
         In("batch", "Int", default=1, min=1, max=16, advanced=True),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>")],
@@ -158,7 +158,7 @@ def fit_frames(images: g.ImageValue, width: int, height: int, frames: int) -> to
     models=["vae"],
 )
 def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle, width: int,
-                    height: int, length: int, batch: int, control_video: g.ImageValue | None = None, start_image: g.ImageValue | None = None,
+                    height: int, frames: int, batch: int, control_frames: g.ImageValue | None = None, start_image: g.ImageValue | None = None,
                     end_image: g.ImageValue | None = None, reference_image: g.ImageValue | None = None, camera: str | None = None) -> dict:
     arch = vae.arch
     if arch not in ARCHS:
@@ -169,11 +169,11 @@ def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: 
         raise g.UserError(f"Wan Fun ({arch}) needs sides that are multiples of {mult}, got {width}x{height}")
     if end_image is not None and start_image is None:
         raise g.UserError("an end picture needs a start picture as well")
-    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=length))
+    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    frames = (latents - 1) * 4 + 1
-    if frames != length:
-        ctx.log.info("length %d rounded down to %d frames (4n+1)", length, frames)
+    asked, frames = frames, (latents - 1) * 4 + 1
+    if frames != asked:
+        ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     if end_image is not None and frames < 5:
         raise g.UserError("a start and an end picture need at least 5 frames")
     codec = vae_for(vae.descriptor)
@@ -185,9 +185,9 @@ def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: 
 
     fun: dict[str, Any] = {"control": None, "ref": None, "camera": None}
     said = []
-    if control_video is not None:
-        n = int(control_video.tensor.shape[0])
-        fun["control"] = encode(fit_frames(control_video, width, height, frames))[:, :, :latents]
+    if control_frames is not None:
+        n = int(control_frames.tensor.shape[0])
+        fun["control"] = encode(fit_frames(control_frames, width, height, frames))[:, :, :latents]
         said.append(f"control video ({n} pictures{', last held' if n < frames else ''})")
     channels = int(layout.channels)
     samples, mask = torch.zeros(shape), None

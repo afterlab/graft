@@ -42,7 +42,7 @@
   "nodes": [
     {
       "id": "Detect",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Detect",
       "category": "detail/detect",
       "description": "Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the score threshold as detections and the union of their masks (filled boxes for a box detector). `labels` keeps only the listed classes (comma separated names). A .pt file may hold weights and ultralytics network layers; one that holds anything else is refused.",
@@ -66,6 +66,7 @@
         {
           "name": "threshold",
           "ty": "Float",
+          "description": "Lowest score kept, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -121,6 +122,21 @@
         {
           "name": "mask",
           "ty": "Mask"
+        },
+        {
+          "name": "labels",
+          "ty": "List<String>",
+          "description": "The class name of every instance, in the order of detections."
+        },
+        {
+          "name": "scores",
+          "ty": "List<Float>",
+          "description": "The score of every instance, 0 to 1."
+        },
+        {
+          "name": "boxes",
+          "ty": "String",
+          "description": "The boxes as x0,y0,x1,y1; ... in pixels, as the boxes input of SAM 3 segment takes them."
         }
       ],
       "type_params": [],
@@ -390,6 +406,7 @@
         {
           "name": "threshold",
           "ty": "Float",
+          "description": "Lowest score kept, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -487,15 +504,18 @@
     },
     {
       "id": "Sam3TrackVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "SAM 3 track video",
       "category": "detail/detect",
       "description": "Follow objects through a clip. The objects are found on `prompt_frame` from a text prompt, exemplar boxes, points or given masks; the clip is then walked forward to the last frame and backward to the first, matching each object to the detection that overlaps its previous mask most. An object with no match on a frame has an empty mask there. Detections per frame carry the object number as their class. Tracking is by detection, so it needs SAM 3 to see the object on every frame.",
       "inputs": [
         {
-          "name": "video",
+          "name": "frames",
           "ty": "Image",
           "description": "The frames of the clip (Load Video's frames).",
+          "aliases": [
+            "video"
+          ],
           "constraints": {}
         },
         {
@@ -532,7 +552,7 @@
           "description": "Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside.",
           "widget": {
             "bbox": {
-              "image_port": "video",
+              "image_port": "frames",
               "single": false
             }
           },
@@ -546,7 +566,7 @@
           "advanced": true,
           "widget": {
             "bbox": {
-              "image_port": "video",
+              "image_port": "frames",
               "single": false
             }
           },
@@ -559,7 +579,7 @@
           "description": "Points `x,y; ...` on the wanted instances: only instances containing one of them are kept.",
           "widget": {
             "points": {
-              "image_port": "video"
+              "image_port": "frames"
             }
           },
           "constraints": {},
@@ -571,7 +591,7 @@
           "description": "Points `x,y; ...` on unwanted instances: instances containing one of them are dropped.",
           "widget": {
             "points": {
-              "image_port": "video"
+              "image_port": "frames"
             }
           },
           "constraints": {},
@@ -587,6 +607,7 @@
         {
           "name": "threshold",
           "ty": "Float",
+          "description": "Lowest score kept, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -779,10 +800,10 @@
     },
     {
       "id": "SplitDetections",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Split detections",
       "category": "mask",
-      "description": "One mask per detected instance, as a list: ordered left to right, by area (largest first) or by confidence, keeping at most `limit` (0 keeps all). The list feeds per-item processing and counting.",
+      "description": "One mask per detected instance, as a list: ordered left to right, by area (largest first) or by score, keeping at most `limit` (0 keeps all). The list feeds per-item processing and counting.",
       "inputs": [
         {
           "name": "detections",
@@ -794,15 +815,19 @@
           "ty": "String",
           "constraints": {
             "choices": [
-              "left_to_right",
+              "left_right",
               "area",
-              "confidence"
-            ]
+              "score"
+            ],
+            "choice_aliases": {
+              "left_to_right": "left_right",
+              "confidence": "score"
+            }
           },
           "widget": {
             "select": {}
           },
-          "default": "left_to_right"
+          "default": "left_right"
         },
         {
           "name": "limit",
@@ -952,6 +977,6 @@
       }
     }
   ],
-  "manifest_hash": "d16e42428c6c69feef2c3ad8d21a3944409eacbcdbc2f612fdadf6907b4ab5f4",
-  "code_hash": "298286935412fcbfc7575d0c52ff23aca234763c67bfe3f0cf0610c26e63974a"
+  "manifest_hash": "67d1fffe4d4da3dc54c305e9a92d18704f7b7c374f9cb8d917dd997bb4c3d2dd",
+  "code_hash": "a5a6c77ccc5b351d73f056bfc88c3b48a3f576ee7efaaf9ffe2b3ff374e6bc3e"
 }

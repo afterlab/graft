@@ -7,7 +7,7 @@ Tint the highlights and the shadows with different colours. Pixels whose luminan
 - **image** (`Image`)
 - **highlight color** (`String`, default warm)
 - **shadow color** (`String`, default cool)
-- **intensity** (`Float`, default 0.3)
+- **intensity** (`Float`, default 0.3): Strength of the tint, 0 to 1.
 - **balance** (`Float`, default 0.5)
 
 ## Outputs

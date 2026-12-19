@@ -6,7 +6,7 @@ Frame count for a duration (or a frame count) rounded to a video family's frames
 
 - **arch** (`String`, default wan21): The video family's architecture id (wan21, wan22, ltx2, h3, ...).
 - **mode** (`String`, default seconds)
-- **seconds** (`Float`, default 5.0)
+- **seconds** (`Float`, default 5.0): Length of the clip in seconds.
 - **frames** (`Int`, default 81)
 - **FPS** (`Float`, default 16.0)
 - **rounding** (`String`, default nearest)

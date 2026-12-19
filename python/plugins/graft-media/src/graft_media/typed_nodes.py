@@ -28,7 +28,7 @@ def _audio_file(ctx: g.Context, audio: g.AudioValue, suffix: str = ".flac") -> P
 @g.node(
     id="LoadAudioClip",
     version="1.0",
-    title="Load audio clip",
+    title="Load audio",
     category="audio",
     keywords=["audio value", "audio file", "decode audio"],
     description="Decode an audio file (or the sound of a video file) into an Audio value: float32 samples [1, channels, samples] in -1..1 at the "
@@ -48,8 +48,8 @@ def load_audio_clip(ctx: g.Context, *, file, start, duration, sample_rate) -> di
 
 @g.node(
     id="SaveAudioClip",
-    version="1.0",
-    title="Save audio clip",
+    version="1.1",
+    title="Save audio",
     category="audio",
     keywords=["write audio value", "export audio", "flac", "wav"],
     description="Encode an Audio value to `<prefix>_NNNNN.<ext>` in the output folder (FLAC and WAV lossless, MP3 and Opus by quality).",
@@ -58,21 +58,22 @@ def load_audio_clip(ctx: g.Context, *, file, start, duration, sample_rate) -> di
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
         sinks.SAVE_FOLDER,
         In("format", "String", default="flac", choices=list(audio_io.FORMATS)),
-        In("quality", "Int", default=80, min=0, max=100, step=1, description="mp3 and opus only."),
+        In("quality", "Int", default=80, min=0, max=100, step=1, description="mp3, opus and vorbis only."),
+        *audio_io.TAG_INPUTS,
     ],
     outputs=[Out("file", AUDIO_FILE)],
     device="cpu",
     cache="none",
     output_node=True,
 )
-def save_audio_clip(ctx: g.Context, *, audio, filename_prefix, folder="", format, quality) -> dict:
+def save_audio_clip(ctx: g.Context, *, audio, filename_prefix, folder="", format, quality, title="", prompt="", lyrics="", workflow="") -> dict:
     if format not in audio_io.FORMATS:
         raise g.UserError(f"format must be one of {list(audio_io.FORMATS)}, got {format!r}")
     audio_io.encode_args(format, int(quality))  # refuse a missing encoder before a file is created
     tmp = _audio_file(ctx, audio)
     path = sinks.output_path(ctx, "SaveAudioClip", filename_prefix, audio_io.FORMATS[format][0])
     try:
-        audio_io.transcode(ctx, tmp, path, format, int(quality))
+        audio_io.transcode(ctx, tmp, path, format, int(quality), tags={"title": title, "prompt": prompt, "lyrics": lyrics, "workflow": workflow})
     except BaseException:
         path.unlink(missing_ok=True)
         raise
@@ -85,7 +86,7 @@ def save_audio_clip(ctx: g.Context, *, audio, filename_prefix, folder="", format
 @g.node(
     id="PreviewAudioClip",
     version="1.0",
-    title="Preview audio clip",
+    title="Preview audio",
     category="preview",
     keywords=["play audio value", "listen"],
     description="Show an Audio value in the viewer: it is written as a FLAC in the temp folder, not in the output folder.",
@@ -103,13 +104,13 @@ def preview_audio_clip(ctx: g.Context, *, audio) -> dict:
 @g.node(
     id="LoadVideoClip",
     version="1.1",
-    title="Load video clip",
+    title="Load video",
     category="video",
     keywords=["video value", "decode video", "movie"],
     description="Open a video file as a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio "
-                "when the file has any. Range, every nth frame and resize are applied while decoding, as in Load video. Mode lazy (the "
-                "default) keeps the frames in the file until a node reads them, so a clip of any length loads at once: Save and Preview "
-                "video clip stream it with bounded memory, and Split video into chunks cuts it for a Map. Mode memory decodes the "
+                "when the file has any. Range, every nth frame and resize are applied while decoding. Mode lazy (the "
+                "default) keeps the frames in the file until a node reads them, so a clip of any length loads at once: Save video "
+                "and Preview video stream it with bounded memory, and Split video into chunks cuts it for a Map. Mode memory decodes the "
                 "range here (it must fit the memory budget).",
     inputs=[
         In("file", VIDEO_FILE, widget=g.w.video()),
@@ -174,12 +175,12 @@ def _track(ctx: g.Context, video: g.VideoValue) -> Path | None:
 @g.node(
     id="SaveVideoClip",
     version="1.0",
-    title="Save video clip",
+    title="Save video",
     category="video",
     keywords=["write video value", "export video", "mp4"],
     description="Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when "
-                "the format carries one, as Save video does. fps 0 writes the clip's own rate. A video still in its file (Load video "
-                "clip in mode lazy) is streamed: decoded and encoded block by block, so its length is not limited by memory "
+                "the format carries one. fps 0 writes the clip's own rate. A video still in its file (Load video "
+                "in mode lazy) is streamed: decoded and encoded block by block, so its length is not limited by memory "
                 "(ping_pong needs every frame in memory).",
     inputs=[
         In("video", "Video"),
@@ -214,7 +215,7 @@ def save_video_clip(ctx: g.Context, *, video, fps, filename_prefix, folder="", f
 @g.node(
     id="PreviewVideoClip",
     version="1.0",
-    title="Preview video clip",
+    title="Preview video",
     category="preview",
     keywords=["play video value", "video preview"],
     description="Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it.",

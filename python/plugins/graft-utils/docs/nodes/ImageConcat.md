@@ -7,7 +7,7 @@ Join a list of images into one, side by side (right) or stacked (down). `resize`
 - **images** (`List<Image>`)
 - **direction** (`String`, default right)
 - **match** (`String`, default resize)
-- **spacing** (`Int`, default 0)
+- **spacing** (`Int`, default 0): Gap between the images in pixels.
 - **background** (`String`, default #000000): Colour name or hex value.
 
 ## Outputs

@@ -183,11 +183,11 @@ def _preview(curve: torch.Tensor, amount: float, width: int = 512, height: int =
 
 @g.node(
     id="DetailDaemon",
-    version="1.0",
+    version="1.1",
     title="Detail Daemon",
     category="sampling/sigmas",
     keywords=["detail", "detail daemon", "sharpness", "more detail", "sigma", "schedule"],
-    description="Adds or removes fine detail: for the sampling progress between start and end the network is told a lower sigma "
+    description="Adds or removes fine detail: for the sampling progress between start_percent and end_percent the network is told a lower sigma "
                 "than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises "
                 "to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent "
                 "shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount "
@@ -196,22 +196,23 @@ def _preview(curve: torch.Tensor, amount: float, width: int = 512, height: int =
     inputs=[
         In("model", "Model<A>"),
         In("detail_amount", "Float", default=0.1, min=-1.0, max=1.0, step=0.01),
-        In("start", "Float", default=0.2, min=0.0, max=1.0, step=0.01),
-        In("end", "Float", default=0.8, min=0.0, max=1.0, step=0.01),
+        In("start_percent", "Float", default=0.2, min=0.0, max=1.0, step=0.01, was=["start"], description="Where it begins, as a fraction of the sampling progress (0 = first step)."),
+        In("end_percent", "Float", default=0.8, min=0.0, max=1.0, step=0.01, was=["end"], description="Where it ends, as a fraction of the sampling progress (1 = last step)."),
         In("bias", "Float", default=0.5, min=0.0, max=1.0, step=0.01),
         In("exponent", "Float", default=1.0, min=0.0, max=10.0, step=0.05, advanced=True),
         In("start_offset", "Float", default=0.0, min=-1.0, max=1.0, step=0.01, advanced=True),
         In("end_offset", "Float", default=0.0, min=-1.0, max=1.0, step=0.01, advanced=True),
-        In("fade", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True),
+        In("fade", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
+           description="Scales the whole effect down: 0 = full, 1 = none."),
         In("smooth", "Bool", default=True, advanced=True),
     ],
     outputs=[Out("model", "Model<A>"), Out("curve", "Image")],
     device="cpu",
     models=["model"],
 )
-def detail_daemon(ctx: g.Context, *, model: g.ModelHandle, detail_amount: float, start: float, end: float, bias: float,
+def detail_daemon(ctx: g.Context, *, model: g.ModelHandle, detail_amount: float, start_percent: float, end_percent: float, bias: float,
                   exponent: float, start_offset: float, end_offset: float, fade: float, smooth: bool) -> dict:
-    params = {"detail_amount": float(detail_amount), "start": float(start), "end": float(end), "bias": float(bias),
+    params = {"detail_amount": float(detail_amount), "start": float(start_percent), "end": float(end_percent), "bias": float(bias),
               "exponent": float(exponent), "start_offset": float(start_offset), "end_offset": float(end_offset),
               "fade": float(fade), "smooth": bool(smooth)}
     curve = _check(tools.detail_curve, 100, **params)

@@ -1,6 +1,6 @@
 # Apply InstantID
 
-Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoints to place the face like another image; lower both weights for more prompt freedom.
+Keep a person's face in an SDXL render: the reference face's identity drives the UNet (IP-Adapter cross attention, ip_weight) and the IdentityNet ControlNet follows the face keypoints (cn_strength). Wire keypoint_image to place the face like another image; lower both weights for more prompt freedom.
 
 ## Inputs
 
@@ -9,7 +9,7 @@ Keep a person's face in an SDXL render: the reference face's identity drives the
 - **InstantID adapter** (`ModelFile<identity_adapter>`): The InstantID adapter file (ip-adapter weights: resampler and attention layers; weights-only pickle or safetensors).
 - **IdentityNet** (`ModelFile<controlnet>`): InstantID's ControlNet (SDXL).
 - **image** (`Image`): The reference face; several images are averaged.
-- **keypoints** (`Image`, optional): Take the face position and pose from this image instead of the reference.
+- **keypoint_image** (`Image`, optional): Take the face position and pose from this image instead of the reference.
 - **Face detector** (`ModelFile<annotator>`): Face detector with five keypoints: SCRFD (ONNX) from the antelopev2 set.
 - **Face recognizer** (`ModelFile<annotator>`): ArcFace face recognizer (ONNX, 112 x 112 input, 512-wide embedding) from the antelopev2 set.
 - **ip_weight** (`Float`, default 0.8): Identity strength in the UNet's cross attention.
@@ -24,6 +24,6 @@ Keep a person's face in an SDXL render: the reference face's identity drives the
 
 - **positive** (`Conditioning<A>`)
 - **negative** (`Conditioning<A>`)
-- **keypoints** (`Image`)
+- **keypoint_image** (`Image`)
 
-Node type `graft.control@1.0/ApplyInstantID`, category `conditioning/identity`.
+Node type `graft.control@1.1/ApplyInstantID`, category `conditioning/identity`.

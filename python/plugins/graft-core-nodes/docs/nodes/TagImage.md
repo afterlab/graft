@@ -12,6 +12,7 @@ Booru-style tags of a picture with the WD EVA02 large tagger v3 (Apache-2.0). Pi
 - **underscores** (`Bool`, default false, advanced): Keep underscores in tags (long_hair, not long hair).
 - **prefix** (`String`, default "", advanced): Text put in front of the tag line (a trigger word).
 - **device** (`String`, default auto, advanced)
+- **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
 ## Outputs
 
@@ -19,4 +20,4 @@ Booru-style tags of a picture with the WD EVA02 large tagger v3 (Apache-2.0). Pi
 - **First tag line** (`String`)
 - **Rating of the first image** (`String`)
 
-Node type `graft.core@1.0/TagImage`, category `text/llm`.
+Node type `graft.core@1.1/TagImage`, category `text/llm`.

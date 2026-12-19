@@ -6,7 +6,7 @@ Gaussian or box blur with a radius in pixels (0 leaves the image unchanged).
 
 - **image** (`Image`)
 - **blur type** (`String`, default gaussian)
-- **radius** (`Float`, default 5.0)
+- **radius** (`Float`, default 5.0): In pixels.
 
 ## Outputs
 

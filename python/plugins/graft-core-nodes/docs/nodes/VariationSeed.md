@@ -6,7 +6,7 @@ Small changes to a picture you like: the sampler's starting noise is blended (sp
 
 - **model** (`Model<A>`)
 - **variation_seed** (`Seed`, default {"mode": "random", "value": 0})
-- **strength** (`Float`, default 0.1)
+- **strength** (`Float`, default 0.1): Share of the second noise, 0 to 1.
 
 ## Outputs
 

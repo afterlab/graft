@@ -24,7 +24,7 @@ from graft_core.sdxl.descriptors import file_identity
     inputs=[
         In("model", "Model<A>"),
         In("patch", "ModelFile<model_patch>", label="Model patch", widget=g.w.model("model_patch")),
-        In("strength", "Float", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
+        In("strength", "Float", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider(), description="A factor on what the patch adds (1 = as trained, 0 = nothing)."),
         In("kind", "String", default="auto", advanced=True, description="auto detects the patch kind from the file."),
     ],
     outputs=[Out("model", "Model<A>")],

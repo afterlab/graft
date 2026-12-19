@@ -20,9 +20,9 @@ LTX-2.x Community License and are never bundled.
 - **Load LTX-2.5 model**: the transformer file; `variant` auto reads "distilled" in the file name (distilled: the 8 saved sigmas,
   8 steps, CFG 1; dev: the token-count shift, about 30 steps, CFG 3). `weight_dtype` re-types plain linear weights (GGUF stays as it is).
 - **Load LTX-2.5 text encoder**: the Gemma 4 file; `device` stream runs it block by block from the memory-mapped file (no RAM copy),
-  gpu with `storage` fp8_e4m3fn casts it to about 13 GB.
+  gpu with `weight_dtype` fp8_e4m3fn casts it to about 13 GB.
 - **Text encode (LTX-2.5)**: the prompt after the BOS token, left-padded to 1024 tokens; all 49 hidden states normalised per token and
-  projected for the video and the audio stream. Describe the picture and the sound together. `frame_rate` is the clip's (positions are
+  projected for the video and the audio stream. Describe the picture and the sound together. `fps` is the clip's (positions are
   timed in seconds).
 - **Empty LTX-2.5 latent**: a joint latent, video of `8n+1` frames with audio of the same length (25 audio latents per second).
 - **LTX frame guides**: frame guides (core **Frame guide** nodes) as conditions: a keyframe at frame 0 replaces the first frames (image
@@ -31,7 +31,7 @@ LTX-2.x Community License and are never bundled.
   Single pictures are re-compressed at H.264 CRF 18 first, as the model was trained. That needs an ffmpeg with
 libx264: without one the node stops and says so, and `crf` 0 uses the pictures as they are.
 - **LTX duration from the prompt**: the duration head (a small file of its own in the release's model patches) predicts the shot's length in seconds from the prompt through the model's text connectors; `frames` is that length
-  at `frame_rate`, within min / max seconds and on the 8n+1 grid, for Empty LTX-2.5 latent.
+  at `fps`, within min / max seconds and on the 8n+1 grid, for Empty LTX-2.5 latent.
 - **LTX guidance**: LTX-2 guidance for dev: STG (block 28, values-only perturbed self-attention), modality guidance (the audio-video
   cross attention off) and the audio's own CFG; release defaults CFG 3, STG 1, modality 3, audio CFG 7.
 - **LTX latent upscale**: latent + upscaler file + the video VAE -> latent doubled in space (spatial file; a joint latent keeps its audio)

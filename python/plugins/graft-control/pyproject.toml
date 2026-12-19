@@ -55,12 +55,14 @@ dev = [
 [tool.graft.category_labels]
 "conditioning" = "Conditioning"
 "conditioning/controlnet" = "ControlNet"
+"conditioning/identity" = "Identity"
 "conditioning/ip-adapter" = "IP-Adapter"
 "conditioning/style" = "Style"
 "control" = "Control"
+"control/pose" = "Pose"
+"control/preprocessors" = "Preprocessors"
 "loaders/clip-vision" = "CLIP Vision"
 "loaders/style-model" = "Style Model"
-"control/preprocessors" = "Preprocessors"
 
 [build-system]
 requires = ["hatchling>=1.27"]

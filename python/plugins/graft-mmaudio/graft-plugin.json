@@ -36,7 +36,7 @@
   "nodes": [
     {
       "id": "MMAudio",
-      "version": "1.0",
+      "version": "1.1",
       "title": "MMAudio (sound for video)",
       "category": "audio/video",
       "description": "Make a soundtrack for a video clip that follows what happens on screen, guided by a text prompt. The clip is read at 8 frames per second by CLIP (what is shown) and at 25 by a Synchformer (when things happen); the model writes up to 8 seconds of mono audio (16 kHz or 44.1 kHz, as the chosen model is). The video output is the input clip with the new audio under it, replacing any audio it had; the audio output is the sound alone. The model file needs its four companion files in the same folder (audio VAE, vocoder, Synchformer, DFN5B CLIP). Runs offline; every file is read without running pickled code.",
@@ -121,7 +121,7 @@
           }
         },
         {
-          "name": "precision",
+          "name": "dtype",
           "ty": "String",
           "description": "auto: bf16 on a GPU, fp32 on the CPU. The audio decoders always run in fp32.",
           "advanced": true,
@@ -136,6 +136,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "precision"
+          ],
           "default": "auto"
         },
         {
@@ -286,6 +289,6 @@
       "description": "MMAudio flow transformer (44.1 kHz, 40-channel latent)"
     }
   ],
-  "manifest_hash": "49e2ec82c5ba7fc37d9ceaff97311f9d5392bfc34a1b209fbdf52a2e09de0a62",
-  "code_hash": "5d437f697ad919644ab07134f94419dc4b82f7822dbf1f2a2253a80bda914f36"
+  "manifest_hash": "eb5c3a2eb00b0562c8d71e822c3b37a2f2bfee10a8d57bf27a49b839e033a72f",
+  "code_hash": "b87d8dbbe5b2e63f824a6ce7dd81185a846c8bb72805508e473b70f6795f4585"
 }

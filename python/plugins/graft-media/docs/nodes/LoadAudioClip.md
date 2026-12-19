@@ -1,4 +1,4 @@
-# Load audio clip
+# Load audio
 
 Decode an audio file (or the sound of a video file) into an Audio value: float32 samples [1, channels, samples] in -1..1 at the file's sample rate, or at the rate given. The time range is applied while decoding.
 

@@ -200,16 +200,16 @@ def upscale_image(ctx: g.Context, model: UpscaleModel, image: torch.Tensor, tile
 
 @g.node(
     id="UpscaleWithModel",
-    version="1.0",
+    version="1.1",
     title="Upscale with model",
     category="image/upscale",
     keywords=["ImageUpscaleWithModel", "upscale image using model", "esrgan"],
-    description="Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile of 0 "
+    description="Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile_size of 0 "
                 "runs the whole image at once; an out-of-memory error halves the tile and retries.",
     inputs=[
         In("upscale_model", "Opaque<graft.core.upscale_model>"),
         In("image", "Image"),
-        In("tile", "Int", default=512, min=0, max=4096, step=8, description="Tile side in input pixels; 0 = no tiling."),
+        In("tile_size", "Int", default=512, min=0, max=4096, step=8, description="Tile side in input pixels; 0 = no tiling.", was=["tile"]),
         In("overlap", "Int", default=32, min=0, max=512, step=8, description="Overlap between tiles, in input pixels."),
     ],
     outputs=[Out("image", "Image")],
@@ -217,7 +217,7 @@ def upscale_image(ctx: g.Context, model: UpscaleModel, image: torch.Tensor, tile
     cache="disk",
     comfy=g.comfy("ImageUpscaleWithModel", inputs={"upscale_model": "upscale_model"}, outputs=["image"]),
 )
-def upscale_with_model(ctx: g.Context, *, upscale_model, image, tile, overlap) -> dict:
-    out = upscale_image(ctx, upscale_model, rgb_of(image), tile, overlap)
+def upscale_with_model(ctx: g.Context, *, upscale_model, image, tile_size, overlap) -> dict:
+    out = upscale_image(ctx, upscale_model, rgb_of(image), tile_size, overlap)
     release_after_use(ctx, upscale_model)
     return {"image": g.ImageValue(out)}

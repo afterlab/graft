@@ -7,7 +7,7 @@ Lighten (dodge) or darken (burn) the image, optionally only where a mask is set 
 - **image** (`Image`)
 - **mask** (`Mask`, optional)
 - **mode** (`String`, default dodge)
-- **amount** (`Float`, default 0.3)
+- **amount** (`Float`, default 0.3): How strong the move is, 0 to 1.
 - **range** (`String`, default midtones)
 
 ## Outputs

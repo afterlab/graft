@@ -5,8 +5,8 @@ Add silence before and after.
 ## Inputs
 
 - **audio** (`Audio`)
-- **before** (`Float`, default 0.0)
-- **after** (`Float`, default 0.0)
+- **before** (`Float`, default 0.0): Silence before the sound, in seconds.
+- **after** (`Float`, default 0.0): Silence after the sound, in seconds.
 
 ## Outputs
 

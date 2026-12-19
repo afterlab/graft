@@ -7,11 +7,11 @@ Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking
 - **Text encoder** (`Clip<A>`)
 - **text** (`String`, default "")
 - **image** (`Image`): The picture to edit (two-picture edits: the scene).
-- **image_b** (`Image`, optional): A second reference (two-picture edits: the subject).
+- **image_2** (`Image`, optional): A second reference (two-picture edits: the subject).
 - **grounding_px** (`Int`, default 768, advanced): Longest side the encoder sees (0: as is). Lower follows the instruction more, higher keeps more likeness; the LoRAs were trained at 384 to 768.
 
 ## Outputs
 
 - **conditioning** (`Conditioning<A>`)
 
-Node type `graft.core@1.0/TextEncodeKrea2Edit`, category `conditioning/text-encode`.
+Node type `graft.core@1.1/TextEncodeKrea2Edit`, category `conditioning/text-encode`.

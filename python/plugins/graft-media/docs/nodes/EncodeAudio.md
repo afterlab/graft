@@ -1,6 +1,6 @@
 # Encode audio
 
-Encode an Audio value to FLAC, WAV, MP3, Opus or Ogg Vorbis in the temp folder, with the prompt, lyrics and workflow written as tags (Vorbis comments, or ID3 in MP3). The file goes on to Save audio, Preview audio or a video mux.
+Encode an Audio value to FLAC, WAV, MP3, Opus or Ogg Vorbis in the temp folder, with the prompt, lyrics and workflow written as tags (Vorbis comments, or ID3 in MP3). The file goes on to a node that takes an audio file, such as Remux video.
 
 ## Inputs
 

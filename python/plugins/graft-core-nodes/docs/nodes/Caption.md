@@ -11,6 +11,7 @@ Caption, detect objects or read text with Microsoft's Florence-2 (MIT). Pick the
 - **max_new_tokens** (`Int`, default 1024, advanced)
 - **num_beams** (`Int`, default 3, advanced): Beam search width; 1 is greedy and faster.
 - **device** (`String`, default auto, advanced)
+- **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
 ## Outputs
 
@@ -18,4 +19,4 @@ Caption, detect objects or read text with Microsoft's Florence-2 (MIT). Pick the
 - **First text** (`String`)
 - **JSON (boxes and labels per image)** (`String`)
 
-Node type `graft.core@1.0/Caption`, category `text/llm`.
+Node type `graft.core@1.1/Caption`, category `text/llm`.

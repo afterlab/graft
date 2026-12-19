@@ -1,6 +1,6 @@
-# Save video clip
+# Save video
 
-Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when the format carries one, as Save video does. fps 0 writes the clip's own rate. A video still in its file (Load video clip in mode lazy) is streamed: decoded and encoded block by block, so its length is not limited by memory (ping_pong needs every frame in memory).
+Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when the format carries one. fps 0 writes the clip's own rate. A video still in its file (Load video in mode lazy) is streamed: decoded and encoded block by block, so its length is not limited by memory (ping_pong needs every frame in memory).
 
 ## Inputs
 

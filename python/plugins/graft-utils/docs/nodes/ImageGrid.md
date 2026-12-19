@@ -6,7 +6,7 @@ Lay a list of images out in rows of `columns`, left to right then top to bottom.
 
 - **images** (`List<Image>`)
 - **columns** (`Int`, default 3)
-- **spacing** (`Int`, default 8)
+- **spacing** (`Int`, default 8): Gap between the images in pixels.
 - **background** (`String`, default #202020): Colour name or hex value.
 
 ## Outputs

@@ -24,7 +24,7 @@ from graft_core.image.tensors import broadcast_batch, mask_of, rgb_of
         In("x", "Int", default=0, min=0, max=16384, widget=g.w.crop(image_port="image"),
            description="Left edge of the box (its centre with from center); the draw button beside it sets x, y, width "
                        "and height on the image."),
-        In("y", "Int", default=0, min=0, max=16384),
+        In("y", "Int", default=0, min=0, max=16384, description="Top edge in pixels."),
         In("width", "Int", default=512, min=1, max=16384, step=8),
         In("height", "Int", default=512, min=1, max=16384, step=8),
         In("from_center", "Bool", default=False, label="from center"),

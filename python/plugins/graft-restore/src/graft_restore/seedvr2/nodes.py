@@ -214,7 +214,7 @@ def _batches(total: int, size: int, overlap: int) -> list[tuple[int, int]]:
 def seedvr2_upscale_video(ctx: g.Context, *, model, vae, video, scale, resolution, seed, color_fix, tile_size, tile_overlap, input_noise,
                           guidance, batch_frames, overlap) -> dict:
     if video.frames is None:
-        raise g.UserError("this video is not loaded into memory; load its frames first (Load video clip)")
+        raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
     frames = video.frames.float()[..., :3]
     total = frames.shape[0]
     overlap = min(int(overlap), max(int(batch_frames) - 1, 0))

@@ -106,7 +106,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     base = [{"id": "load", "node": "LoadWanS2V", "inputs": {"file": _file(files["model"], "diffusion_model", "wan21.s2v"), "weight_dtype": "auto",
                                                            "memory_mode": "auto"}},
             {"id": "te", "node": "LoadWanTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": "wan21",
-                                                                  "storage": "auto", "device": "cpu"}},
+                                                                  "weight_dtype": "auto", "device": "cpu"}},
             {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae"), "family": "wan21", "dtype": "fp32"}},
             {"id": "cond", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "a red fox running in snow"}},
             {"id": "neg", "node": "TextEncodeWan", "inputs": {"clip": fr("te", "clip"), "text": "static, blurry"}},
@@ -116,8 +116,8 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
 
     def s2v(step: str, model: str = "load.model", previous: str | None = None, pose: bool = False, clip: int = 0, suffix: str = "") -> list[dict]:
         inputs = {"positive": fr("cond", "conditioning"), "negative": fr("neg", "conditioning"), "vae": fr("vae", "vae"),
-                  "audio_encoder": _file(files["audio"], "audio_encoder", "-"), "audio": fr("speech", "audio"), "ref_image": fr("img", "image"),
-                  "clip": clip, "width": SIZE, "height": SIZE, "length": LENGTH}
+                  "audio_encoder": _file(files["audio"], "audio_encoder", "-"), "audio": fr("speech", "audio"), "reference_image": fr("img", "image"),
+                  "segment": clip, "width": SIZE, "height": SIZE, "frames": LENGTH}
         if previous:
             inputs["previous_video"] = {"$from": previous}
         if pose:

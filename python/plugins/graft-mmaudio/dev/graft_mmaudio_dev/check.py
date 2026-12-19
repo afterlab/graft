@@ -205,7 +205,7 @@ def node_check(tmp: Path, folder: Path, netfile: Path) -> None:
     video = g.VideoValue(frames=clip_frames, fps=25.0)
     ref = proto.ValueDesc(ty="ModelFile<mmaudio>", repr=proto.ValueReprInline(value={"path": str(netfile), "name": netfile.name, "kind": "mmaudio"}))
     base = {"video": (video, "Video"), "model": ref, "prompt": "rain", "negative_prompt": "", "duration": 0.0,
-            "steps": 2, "cfg": 4.5, "seed": 3, "precision": "fp32"}
+            "steps": 2, "cfg": 4.5, "seed": 3, "dtype": "fp32"}
     out = host.run("MMAudio", base)
     v, a = out.outputs["video"], out.outputs["audio"]
     check(a.sample_rate == 16000 and tuple(a.waveform.shape) == (1, 1, 16000), f"node: 1 s of mono audio at 16 kHz {tuple(a.waveform.shape)}")

@@ -198,7 +198,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return [{"id": "load", "node": "LoadWan", "inputs": {"file": _file(files[role], "diffusion_model", family), "expert": expert,
                                                              "weight_dtype": "auto", "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadWanTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": family,
-                                                                      "storage": "auto", "device": "cpu"}},
+                                                                      "weight_dtype": "auto", "device": "cpu"}},
                 {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files[vae], "vae", family), "family": family, "dtype": "fp32"}},
                 {"id": "cond", "node": "TextEncodeWan", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox running in snow"}},
                 {"id": "neg", "node": "TextEncodeWan", "inputs": {"clip": {"$from": "te.clip"}, "text": "static, blurry"}}]
@@ -210,7 +210,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def i2v(end: bool = False, clip: bool = True) -> list[dict]:
         steps = [{"id": "img", "node": "LoadImage", "inputs": {"file": {"path": image}}}]
         inputs = {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"}, "vae": {"$from": "vae.vae"},
-                  "start_image": {"$from": "img.image"}, "width": SIZE, "height": SIZE, "length": FRAMES, "batch": 1}
+                  "start_image": {"$from": "img.image"}, "width": SIZE, "height": SIZE, "frames": FRAMES, "batch": 1}
         if clip:
             inputs["clip_vision"] = _file(files["clip_vision"], "clip_vision", "-")
         if end:
@@ -245,7 +245,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                 {"id": "i2v", "node": "WanImageToVideo", "inputs": {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"},
                                                                    "vae": {"$from": "vae.vae"}, "guides": {"$from": "g1.guides"},
                                                                    "clip_vision": _file(files["clip_vision"], "clip_vision", "-"), "width": SIZE,
-                                                                   "height": SIZE, "length": FRAMES, "batch": 1}}]
+                                                                   "height": SIZE, "frames": FRAMES, "batch": 1}}]
 
     i2v_sample = [sample(latent="i2v.latent", pos="i2v.positive", neg="i2v.negative"), decode()]
     low = {"id": "low", "node": "LoadWan", "inputs": {"file": _file(files["low"], "diffusion_model"), "expert": "auto", "weight_dtype": "auto",

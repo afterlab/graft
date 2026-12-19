@@ -12,7 +12,7 @@ Make a soundtrack for a video clip that follows what happens on screen, guided b
 - **steps** (`Int`, default 25): Euler steps.
 - **cfg** (`Float`, default 4.5): Guidance strength.
 - **seed** (`Seed`, default {"mode": "fixed", "value": 0})
-- **precision** (`String`, default auto, advanced): auto: bf16 on a GPU, fp32 on the CPU. The audio decoders always run in fp32.
+- **dtype** (`String`, default auto, advanced): auto: bf16 on a GPU, fp32 on the CPU. The audio decoders always run in fp32.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
 ## Outputs
@@ -20,4 +20,4 @@ Make a soundtrack for a video clip that follows what happens on screen, guided b
 - **video** (`Video`)
 - **audio** (`Audio`)
 
-Node type `graft.mmaudio@1.0/MMAudio`, category `audio/video`.
+Node type `graft.mmaudio@1.1/MMAudio`, category `audio/video`.

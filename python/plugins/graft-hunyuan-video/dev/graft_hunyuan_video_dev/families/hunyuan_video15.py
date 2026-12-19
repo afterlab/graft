@@ -179,14 +179,14 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return [{"id": "load", "node": "LoadHunyuanVideo15Model", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": "auto",
                                                                              "weight_dtype": "auto", "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadHunyuanVideo15TextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"),
-                                                                                 "storage": "auto", "device": "cpu"}},
+                                                                                 "weight_dtype": "auto", "device": "cpu"}},
                 {"id": "gl", "node": "LoadHunyuanVideo15GlyphEncoder", "inputs": {"file": _file(files["glyph"], "text_encoder", "-"), "device": "cpu"}},
                 {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae"), "family": "auto", "dtype": "fp32"}},
                 {"id": "cond", "node": "TextEncodeHunyuanVideo15", "inputs": {"clip": {"$from": "te.clip"}, "glyph": {"$from": "gl.glyph"},
                                                                               "text": 'a red fox holding a sign that says "hello"'}},
                 {"id": "neg", "node": "TextEncodeHunyuanVideo15", "inputs": {"clip": {"$from": "te.clip"}, "text": ""}}]
 
-    empty = {"id": "empty", "node": "EmptyHunyuanVideo15Latent", "inputs": {"width": SIZE, "height": SIZE, "length": LENGTH, "batch": 1}}
+    empty = {"id": "empty", "node": "EmptyHunyuanVideo15Latent", "inputs": {"width": SIZE, "height": SIZE, "frames": LENGTH, "batch": 1}}
 
     def sample(model: str = "load.model", *, cfg: float = 2.0, latent: str = "empty.latent", pos: str = "cond.conditioning",
                neg: str = "neg.conditioning", sid: str = "sample", steps: int = 2) -> dict:
@@ -210,7 +210,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         {"id": "i2v", "node": "HunyuanVideo15ImageToVideo", "inputs": {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"},
                                                                        "vae": {"$from": "vae.vae"}, "image_encoder": _file(files["siglip"], "clip_vision", "-"),
                                                                        "start_image": {"$from": "frames.images"}, "width": SIZE, "height": SIZE,
-                                                                       "length": LENGTH, "batch": 1}},
+                                                                       "frames": LENGTH, "batch": 1}},
         sample("load2.model", cfg=1.0, latent="i2v.latent", pos="i2v.positive", neg="i2v.negative", sid="sample2", steps=3),
         decode("decode2", "sample2.latent"),
     ]
@@ -226,7 +226,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                                       "weight_dtype": "auto", "memory_mode": "auto"}},
         {"id": "srcond", "node": "HunyuanVideo15SuperResolution", "inputs": {"positive": {"$from": "cond.conditioning"},
                                                                              "negative": {"$from": "neg.conditioning"}, "latent": {"$from": "up.latent"},
-                                                                             "noise_augmentation": 0.7, "noise_seed": 3, "vae": {"$from": "vae.vae"},
+                                                                             "noise_augmentation": 0.7, "seed": 3, "vae": {"$from": "vae.vae"},
                                                                              "start_image": {"$from": "frames.images"}}},
         sample("load3.model", cfg=1.0, latent="srcond.latent", pos="srcond.positive", neg="srcond.negative", sid="sample3", steps=2),
         decode("decode3", "sample3.latent"),

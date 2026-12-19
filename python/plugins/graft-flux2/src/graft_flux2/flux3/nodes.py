@@ -86,7 +86,7 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
 
 @g.node(
     id="LoadFlux3TextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load FLUX 3 text encoder",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "flux3 text encoder", "qwen3-vl 4b", "qwen3vl_4b", "load clip"],
@@ -94,8 +94,8 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
                 "conditioning reads are built; the vision tower and lm_head are never loaded.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "qwen3vl_4b")),
-        In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
            description="auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card."),
         g.residency_input(),
@@ -104,8 +104,8 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     device="cpu",
     cache="memory",
 )
-def load_flux3_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
-    return {"clip": load_text_encoder(ctx, file, arch=ARCH, weight_dtype=storage, device=device, vision="off", residency=residency)}
+def load_flux3_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
+    return {"clip": load_text_encoder(ctx, file, arch=ARCH, weight_dtype=weight_dtype, device=device, vision="off", residency=residency)}
 
 
 def encode(ctx: g.Context, clip: g.ModelHandle, prompt: str, max_length: int = f3text.MAX_LENGTH) -> Any:
@@ -327,7 +327,7 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
 
 @g.node(
     id="LoadFlux3Upsampler",
-    version="1.0",
+    version="1.1",
     title="Load FLUX 3 prompt upsampler",
     category="loaders/llm",
     keywords=["flux3 pup", "prompt upsampler", "flux 3 prompt enhancer", "qwen3.5", "llm loader"],
@@ -337,8 +337,8 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "qwen35_9b")),
         In("mmproj", "ModelFile<text_encoder>", optional=True, widget=g.w.model("text_encoder", "qwen35_9b_mmproj"), description="The upsampler's GGUF vision file (mmproj), for edits."),
-        In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
-           description="Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
            description="auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card."),
         g.residency_input(),
@@ -347,7 +347,7 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
     device="cpu",
     cache="memory",
 )
-def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, mmproj: g.ModelFileRef | None = None,
+def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, mmproj: g.ModelFileRef | None = None,
                          residency: str = "auto") -> dict:
     from graft_core.toolkit.text import EncoderKind, refuse, subtype_label, NotAnEncoder, inspect_encoder
 
@@ -364,15 +364,15 @@ def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, 
     if info.family != "qwen3_5":
         raise refuse(file.name or path.name, path, needs, EncoderKind(info.subtype, subtype_label(info.subtype)))
     vision = vision_projector(ctx.resolve_model(mmproj), mmproj.name) if mmproj is not None else None
-    nbytes = encoder_bytes(path, info, info.layers, storage)
-    tag = storage + (f":mm{file_identity(mmproj, vision)[:16]}" if vision else "")
+    nbytes = encoder_bytes(path, info, info.layers, weight_dtype)
+    tag = weight_dtype + (f":mm{file_identity(mmproj, vision)[:16]}" if vision else "")
     desc = component(UPSAMPLER_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=tag, arch="", nbytes=nbytes,
-                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=storage, file_storage=info.storage,
+                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=weight_dtype, file_storage=info.storage,
                      quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
                      mmproj=str(vision) if vision else None, memory_mode="sequential_offload" if device == "stream" else None)
     desc = g.with_residency(desc, residency)
     ctx.log.info("FLUX 3 upsampler %s: %s, %d layers, held as %s, about %.2f GB%s", file.name or path.name, info.subtype, info.layers,
-                 storage, nbytes / 1e9, ", vision from " + vision.name if vision else ", no vision file (text to image only)")
+                 weight_dtype, nbytes / 1e9, ", vision from " + vision.name if vision else ", no vision file (text to image only)")
     ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(UPSAMPLER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
                    residency=residency)
     return {"llm": handle(desc)}

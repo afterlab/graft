@@ -9,10 +9,10 @@ Run the self-attention of an SD UNet (SD 1.5, SDXL) on tiles of about tile_size 
 - **swap_size** (`Int`, default 2, advanced): How many of the smallest tile layouts each call picks from at random (seeded).
 - **max_depth** (`Int`, default 1): Deepest UNet level tiled (0: the full-size level only).
 - **scale_depth** (`Bool`, default false, advanced): Halve the tile side per level, so deeper levels get as many tiles as the top one.
-- **seed** (`Int`, default 0, advanced)
+- **seed** (`Seed`, default {"mode": "fixed", "value": 0}, advanced): Which tile layouts are drawn.
 
 ## Outputs
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/HyperTile`, category `sampling/resolution`.
+Node type `graft.core@1.1/HyperTile`, category `sampling/resolution`.

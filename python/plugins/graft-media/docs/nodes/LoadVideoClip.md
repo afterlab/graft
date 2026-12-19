@@ -1,6 +1,6 @@
-# Load video clip
+# Load video
 
-Open a video file as a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio when the file has any. Range, every nth frame and resize are applied while decoding, as in Load video. Mode lazy (the default) keeps the frames in the file until a node reads them, so a clip of any length loads at once: Save and Preview video clip stream it with bounded memory, and Split video into chunks cuts it for a Map. Mode memory decodes the range here (it must fit the memory budget).
+Open a video file as a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio when the file has any. Range, every nth frame and resize are applied while decoding. Mode lazy (the default) keeps the frames in the file until a node reads them, so a clip of any length loads at once: Save video and Preview video stream it with bounded memory, and Split video into chunks cuts it for a Map. Mode memory decodes the range here (it must fit the memory budget).
 
 ## Inputs
 

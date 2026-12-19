@@ -1,6 +1,6 @@
 # Audio from file
 
-Read an audio file (or the sound of a video) as lossless audio: an optional time range, a target sample rate and a mono or stereo layout.
+Load audio for a path that arrives as text or a file: an optional time range, a target sample rate and a mono or stereo layout, with the rate, channels and length as outputs. To pick a file by hand, use Load audio.
 
 ## Inputs
 

@@ -6,7 +6,7 @@ Tone curves. The curve is a list of [x, y] control points in 0..1 (the master cu
 
 - **image** (`Image`)
 - **curve** (`String`, default {"master": [[0, 0], [1, 1]]}): Control points as JSON: [[x, y], ...] or {"master": [...], "r": [...], "g": [...], "b": [...]}.
-- **strength** (`Float`, default 1.0)
+- **strength** (`Float`, default 1.0): Share of the result, 0 to 1 (0 = the original).
 
 ## Outputs
 

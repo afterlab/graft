@@ -5,7 +5,7 @@ Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen
 ## Inputs
 
 - **file** (`ModelFile<text_encoder>`)
-- **storage** (`String`, default auto, advanced): Storage of the linear weights (auto: as the file). Compute is bf16.
+- **weight_dtype** (`String`, default auto, advanced): Storage of the linear weights (auto: as the file). Compute is bf16.
 - **device** (`String`, default auto, advanced): auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
@@ -13,4 +13,4 @@ Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen
 
 - **LLM** (`Opaque<graft.core.llm>`)
 
-Node type `graft.core@1.0/LoadLLM`, category `loaders/llm`.
+Node type `graft.core@1.1/LoadLLM`, category `loaders/llm`.

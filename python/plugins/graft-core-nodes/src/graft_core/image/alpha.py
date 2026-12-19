@@ -77,7 +77,7 @@ def unpremultiply(image: torch.Tensor, alpha: torch.Tensor) -> torch.Tensor:
 
 @g.node(
     id="JoinImageAlpha",
-    version="1.0",
+    version="1.1",
     title="Join image and alpha",
     category="image/blend",
     keywords=["alpha", "transparent", "rgba", "background", "composite on colour", "cut out"],
@@ -88,7 +88,7 @@ def unpremultiply(image: torch.Tensor, alpha: torch.Tensor) -> torch.Tensor:
         In("image", "Image"),
         In("mask", "Mask", description="Alpha: 1 = opaque, 0 = transparent."),
         In("background", "String", default="none", choices=BACKGROUNDS),
-        In("colour", "String", default="#ffffff", description="Hex colour used when background is 'colour'."),
+        In("color", "String", default="#ffffff", description="Hex colour used when background is 'colour'.", was=["colour"]),
         In("background_image", "Image", optional=True, description="Used when background is 'image'; resampled to the image's size."),
         In("decontaminate", "Bool", default=False, advanced=True,
            description="Estimate the foreground colour of soft edges so they carry no halo of the old background."),
@@ -97,7 +97,7 @@ def unpremultiply(image: torch.Tensor, alpha: torch.Tensor) -> torch.Tensor:
     device="cpu",
     comfy=None,
 )
-def join_image_alpha(ctx: g.Context, *, image, mask, background, colour, background_image, decontaminate) -> dict:
+def join_image_alpha(ctx: g.Context, *, image, mask, background, color, background_image, decontaminate) -> dict:
     if background not in BACKGROUNDS:
         raise g.UserError(f"background must be one of {BACKGROUNDS}, got {background!r}")
     img = rgb_of(image)
@@ -108,7 +108,7 @@ def join_image_alpha(ctx: g.Context, *, image, mask, background, colour, backgro
     if background == "none":
         return {"image": g.ImageValue(img), "mask": g.MaskValue(alpha.contiguous())}
     if background == "colour":
-        bg = torch.tensor(parse_colour(colour), dtype=img.dtype).view(1, 1, 1, 3).expand_as(img)
+        bg = torch.tensor(parse_colour(color), dtype=img.dtype).view(1, 1, 1, 3).expand_as(img)
     else:
         if background_image is None:
             raise g.UserError("background 'image' needs the background_image input")

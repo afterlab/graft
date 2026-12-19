@@ -4,7 +4,7 @@ motion frames, as the release does, appended to the previous clip). Text encodin
 shared nodes (Load Wan text encoder, Text encode (Wan), Sampler, Load VAE with family wan21).
 
 A long speech is several clips: clip 0 starts from the reference picture; clip k takes the video so far as
-`previous_video` (its last 73 frames are the motion frames) and its own audio window (`clip`).
+`previous_video` (its last 73 frames are the motion frames) and its own audio window (`segment`).
 """
 
 from __future__ import annotations
@@ -148,16 +148,16 @@ def decode(ctx: g.Context, vae: g.ModelHandle, latent: torch.Tensor) -> torch.Te
 
 @g.node(
     id="WanSoundToVideo",
-    version="1.0",
+    version="1.1",
     title="Wan sound to video",
     category="conditioning/video",
-    keywords=["WanSoundImageToVideo", "WanSoundImageToVideoExtend", "s2v", "speech to video", "talking head", "lip sync", "audio to video",
+    keywords=["WanS2VToVideo", "WanSoundImageToVideo", "WanSoundImageToVideoExtend", "s2v", "speech to video", "talking head", "lip sync", "audio to video",
               "wav2vec2", "wan"],
-    description="Speech-to-video conditioning for Wan 2.2 S2V, one clip of length frames at 16 fps: the reference picture "
+    description="Speech-to-video conditioning for Wan 2.2 S2V, one segment, frames long at 16 fps: the reference picture "
                 "(the person, kept at model time 0), the speech's wav2vec2 features for this clip's time window, an optional pose "
                 "video (16 fps) and, to continue a longer video, the video so far (its last 73 frames are the motion frames). "
-                "The negative side gets the same inputs with silent audio. Decode with Wan S2V decode. clips tells how many "
-                "clips the speech fills.",
+                "The negative side gets the same inputs with silent audio. Decode with Wan S2V decode. segments tells how many "
+                "segments the speech fills.",
     type_params={"A": g.arch()},
     inputs=[
         In("positive", "Conditioning<A>"),
@@ -166,43 +166,43 @@ def decode(ctx: g.Context, vae: g.ModelHandle, latent: torch.Tensor) -> torch.Te
         In("audio_encoder", "ModelFile<audio_encoder>", widget=g.w.model("audio_encoder"),
            description="wav2vec2-large English (wav2vec2_large_english or the release's wav2vec2-large-xlsr-53-english)."),
         In("audio", "Audio"),
-        In("ref_image", "Image", label="Reference image"),
+        In("reference_image", "Image", label="Reference image", was=["ref_image"]),
         In("pose_video", "Video", optional=True, description="Pose frames (for example DWPose) at 16 fps; the clip's window is used."),
         In("previous_video", "Video", optional=True,
            description="The video so far (Wan S2V decode of the previous clip): continue from its last 73 frames."),
-        In("clip", "Int", default=0, min=0, max=999, description="Which clip of the speech: frames clip x length .. (clip + 1) x length."),
+        In("segment", "Int", default=0, min=0, max=999, description="Which segment of the speech: pictures segment x frames .. (segment + 1) x frames.", was=["clip"]),
         In("width", "Int", default=832, min=64, max=4096, step=16),
         In("height", "Int", default=480, min=64, max=4096, step=16),
-        In("length", "Int", default=CLIP_FRAMES, min=4, max=400, step=4, description="Frames per clip (4n; the release uses 80)."),
+        In("frames", "Int", default=CLIP_FRAMES, min=4, max=400, step=4, description="Frames per segment (4n; the release uses 80).", was=["length"]),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"),
-             Out("clips", "Int")],
+             Out("segments", "Int", was=["clips"])],
     device="gpu",
     models=["vae", "audio_encoder"],
 )
 def wan_sound_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
-                       audio_encoder: g.ModelFileRef, audio: g.AudioValue, ref_image: g.ImageValue, clip: int, width: int, height: int,
-                       length: int, pose_video: g.VideoValue | None = None, previous_video: g.VideoValue | None = None) -> dict:
+                       audio_encoder: g.ModelFileRef, audio: g.AudioValue, reference_image: g.ImageValue, segment: int, width: int, height: int,
+                       frames: int, pose_video: g.VideoValue | None = None, previous_video: g.VideoValue | None = None) -> dict:
     if vae.arch.split(".")[0] != "wan21":
         raise g.UserError(f"Wan sound to video takes the Wan 2.1 VAE (Load VAE with family wan21), got {vae.arch}")
     if width % 16 or height % 16:
         raise g.UserError(f"Wan S2V needs sides that are multiples of 16 (the release uses multiples of 64), got {width}x{height}")
-    if length % 4:
-        raise g.UserError(f"length must be a multiple of 4 (the release uses 80), got {length}")
+    if frames % 4:
+        raise g.UserError(f"frames must be a multiple of 4 (the release uses 80), got {frames}")
     fps = F.FPS
-    feats, clips = speech_features(ctx, audio_encoder, delayed(audio, FIRST_DROP / fps), length, fps)
-    if clip >= clips:
-        raise g.UserError(f"the speech fills {clips} clip(s) of {length} frames; clip {clip} is past its end")
-    window = feats[..., clip * length:(clip + 1) * length]
-    latents = length // 4
+    feats, clips = speech_features(ctx, audio_encoder, delayed(audio, FIRST_DROP / fps), frames, fps)
+    if segment >= clips:
+        raise g.UserError(f"the speech fills {clips} segment(s) of {frames} frames; segment {segment} is past its end")
+    window = feats[..., segment * frames:(segment + 1) * frames]
+    latents = frames // 4
 
-    ref = encode(ctx, vae, fit(ref_image, width, height)[None])[:, :, :1]
+    ref = encode(ctx, vae, fit(reference_image, width, height)[None])[:, :, :1]
     if pose_video is not None:
-        late = FIRST_DROP if clip == 0 else 0  # as the speech: the first frame stands in for the dropped ones
-        pose = resized(pick(_frames(pose_video), float(pose_video.fps or fps), fps, clip * length - FIRST_DROP + late, length - late), width, height)
+        late = FIRST_DROP if segment == 0 else 0  # as the speech: the first frame stands in for the dropped ones
+        pose = resized(pick(_frames(pose_video), float(pose_video.fps or fps), fps, segment * frames - FIRST_DROP + late, frames - late), width, height)
         pose = torch.cat([pose[:1].expand(late, -1, -1, -1), pose])
-        if pose.shape[0] < length:  # past the pose video's end: black (-1), as the reference pads
-            pose = torch.cat([pose, torch.zeros(length - pose.shape[0], height, width, 3)])
+        if pose.shape[0] < frames:  # past the pose video's end: black (-1), as the reference pads
+            pose = torch.cat([pose, torch.zeros(frames - pose.shape[0], height, width, 3)])
         cond = encode(ctx, vae, torch.cat([pose[:1], pose]))[:, :, 1:]
     else:
         cond = torch.zeros(1, 16, latents, height // 8, width // 8)
@@ -214,10 +214,10 @@ def wan_sound_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
         motion = encode(ctx, vae, prev)[:, :, :LAT_MOTION_FRAMES]
     if tuple(cond.shape[2:]) != (latents, height // 8, width // 8):
         raise g.UserError(f"the pose latents are {tuple(cond.shape[2:])}, expected {(latents, height // 8, width // 8)}")
-    common = {"ref": ref, "motion": motion, "cond": cond, "drop_motion": motion is None, "length": length}
+    common = {"ref": ref, "motion": motion, "cond": cond, "drop_motion": motion is None, "length": frames}
     pos = {**common, "audio": window}
     neg = {**common, "audio": torch.zeros_like(window)}
-    ctx.log.info("Wan S2V clip %d of %d: %d frames %dx%d (%d latent frames), %s, %s", clip + 1, clips, length, width, height, latents,
+    ctx.log.info("Wan S2V segment %d of %d: %d frames %dx%d (%d latent frames), %s, %s", segment + 1, clips, frames, width, height, latents,
                  "pose video" if pose_video is not None else "no pose video",
                  "continuing from the previous video" if motion is not None else "first clip (no motion frames)")
 
@@ -225,7 +225,7 @@ def wan_sound_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
         return g.ConditioningValue(arch=cond_value.arch, entries=[replace(e, extras={**(e.extras or {}), KEY: extra}) for e in cond_value.entries])
 
     latent = g.LatentValue(samples=torch.zeros(1, 16, latents, height // 8, width // 8), arch=vae.arch, fps=fps)
-    return {"positive": add(positive, pos), "negative": add(negative, neg), "latent": latent, "clips": clips}
+    return {"positive": add(positive, pos), "negative": add(negative, neg), "latent": latent, "segments": clips}
 
 
 @g.node(

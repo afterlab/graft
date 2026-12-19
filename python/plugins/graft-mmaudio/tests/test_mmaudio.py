@@ -48,7 +48,7 @@ class Declaration(unittest.TestCase):
     def test_the_node_is_declared_with_its_ports(self):
         spec = self.spec()
         self.assertEqual([p["name"] for p in spec["inputs"]][:3], ["video", "model", "prompt"])
-        self.assertEqual({p["name"] for p in spec["inputs"]} >= {"steps", "cfg", "seed", "duration", "precision"}, True)
+        self.assertEqual({p["name"] for p in spec["inputs"]} >= {"steps", "cfg", "seed", "duration", "dtype"}, True)
         self.assertEqual([(p["name"], p["ty"]) for p in spec["outputs"]], [("video", "Video"), ("audio", "Audio")])
         self.assertEqual(spec["resources"]["device"], "gpu")
         self.assertEqual(spec["resources"]["models"], ["model"])
@@ -156,7 +156,7 @@ def video(frames, fps=8.0):
 
 def call(**kw):
     args = dict(video=video(torch.rand(16, 8, 8, 3)), model=SimpleNamespace(path="unused", sha256="", name="m"), prompt="", negative_prompt="",
-                duration=0.0, steps=1, cfg=4.5, seed=0, precision="fp32")
+                duration=0.0, steps=1, cfg=4.5, seed=0, dtype="fp32")
     return nodes.mmaudio(SimpleNamespace(device=None), **{**args, **kw})
 
 

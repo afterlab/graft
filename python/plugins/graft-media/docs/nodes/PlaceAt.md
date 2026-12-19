@@ -5,8 +5,8 @@ Put the clip on a silent track at the offset (seconds). Length 0 makes the track
 ## Inputs
 
 - **audio** (`Audio`)
-- **offset** (`Float`, default 0.0)
-- **length** (`Float`, default 0.0)
+- **offset** (`Float`, default 0.0): Where the sound begins, in seconds.
+- **length** (`Float`, default 0.0): Length of the result in seconds; 0 = just long enough.
 
 ## Outputs
 

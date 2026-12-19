@@ -162,7 +162,7 @@ class Gate:
 
     def fp8(self) -> None:
         self.say("== ControlNet dtype fp8_e4m3fn (linears stored in fp8, cast to bf16 per call) vs bf16, XLabs canny 1")
-        self.sample(self.control(self.pos, "canny", self.maps["canny"], strength=1.0, dtype="fp8_e4m3fn"), "render-xlabs-canny-1-fp8",
+        self.sample(self.control(self.pos, "canny", self.maps["canny"], strength=1.0, weight_dtype="fp8_e4m3fn"), "render-xlabs-canny-1-fp8",
                     "XLabs canny 1, fp8 ControlNet")
         if "render-xlabs-canny-1" in self.results:
             self.say(f"  fp8 vs bf16 ControlNet: {self.diff('render-xlabs-canny-1-fp8', 'render-xlabs-canny-1')}")

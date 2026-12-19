@@ -66,7 +66,7 @@ def _unet_only(model: g.ModelHandle, what: str) -> None:
 
 
 @g.node(
-    id="DeepShrink", version="1.0", title="Deep Shrink", category=CATEGORY,
+    id="DeepShrink", version="1.1", title="Deep Shrink", category=CATEGORY,
     keywords=["Deep Shrink", "kohya", "high resolution fix", "downscale", "PatchModelAddDownscale", "hires", "beyond native"],
     description="Render an SD UNet (SD 1.5, SDXL) above its native size in one pass: for the first part of the run the "
                 "features after one input block are downscaled, so the deep blocks lay out one subject at the size they "
@@ -75,27 +75,27 @@ def _unet_only(model: g.ModelHandle, what: str) -> None:
             In("block", "Int", default=3, min=0, max=32,
                description="Input block (skip output) after which to shrink: 0 is conv_in; 3 is the first downsampler of SD 1.5 and SDXL."),
             In("factor", "Float", default=2.0, min=1.0, max=8.0, step=0.05),
-            In("start", "Float", default=0.0, min=0.0, max=1.0, step=0.01, description="Run progress where shrinking starts."),
-            In("end", "Float", default=0.35, min=0.0, max=1.0, step=0.01, description="Run progress where it stops."),
+            In("start_percent", "Float", default=0.0, min=0.0, max=1.0, step=0.01, description="Run progress where shrinking starts.", was=["start"]),
+            In("end_percent", "Float", default=0.35, min=0.0, max=1.0, step=0.01, description="Run progress where it stops.", was=["end"]),
             In("after_skip", "Bool", default=True, advanced=True,
                description="Keep that block's own skip output at full size (only what the next block reads is shrunk)."),
             In("downscale_method", "String", default="bicubic", choices=list(unet.DOWN_METHODS), advanced=True),
             In("upscale_method", "String", default="bicubic", choices=list(unet.UP_METHODS), advanced=True)],
     comfy=g.comfy("PatchModelAddDownscale", inputs={}, outputs=["model"],
-                  widgets=["block", "factor", "start", "end", "after_skip", "downscale_method", "upscale_method"]),
+                  widgets=["block", "factor", "start_percent", "end_percent", "after_skip", "downscale_method", "upscale_method"]),
     **_MODEL,
 )
-def deep_shrink(ctx: g.Context, *, model: g.ModelHandle, block: int, factor: float, start: float, end: float, after_skip: bool,
+def deep_shrink(ctx: g.Context, *, model: g.ModelHandle, block: int, factor: float, start_percent: float, end_percent: float, after_skip: bool,
                 downscale_method: str, upscale_method: str) -> dict:
     _unet_only(model, "Deep Shrink")
-    if float(factor) == 1.0 or float(end) <= float(start):
+    if float(factor) == 1.0 or float(end_percent) <= float(start_percent):
         return {"model": _without(model, unet.SHRINK)}
-    return _hooked(model, unet.SHRINK, block=int(block), factor=float(factor), start=float(start), end=float(end),
+    return _hooked(model, unet.SHRINK, block=int(block), factor=float(factor), start=float(start_percent), end=float(end_percent),
                    after_skip=bool(after_skip), downscale_method=str(downscale_method), upscale_method=str(upscale_method))
 
 
 @g.node(
-    id="HyperTile", version="1.0", title="HyperTile", category=CATEGORY,
+    id="HyperTile", version="1.1", title="HyperTile", category=CATEGORY,
     keywords=["HyperTile", "tiled attention", "speed", "high resolution", "self-attention", "beyond native"],
     description="Run the self-attention of an SD UNet (SD 1.5, SDXL) on tiles of about tile_size pixels at the top UNet "
                 "levels: much faster at large sizes, with the local detail kept. SDXL's first level has no attention, so it "
@@ -107,7 +107,7 @@ def deep_shrink(ctx: g.Context, *, model: g.ModelHandle, block: int, factor: flo
             In("max_depth", "Int", default=1, min=0, max=10, description="Deepest UNet level tiled (0: the full-size level only)."),
             In("scale_depth", "Bool", default=False, advanced=True,
                description="Halve the tile side per level, so deeper levels get as many tiles as the top one."),
-            In("seed", "Int", default=0, min=0, max=2**31 - 1, advanced=True)],
+            In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed(), advanced=True, description="Which tile layouts are drawn.")],
     comfy=g.comfy("HyperTile", inputs={}, outputs=["model"], widgets=["tile_size", "swap_size", "max_depth", "scale_depth"]),
     **_MODEL,
 )

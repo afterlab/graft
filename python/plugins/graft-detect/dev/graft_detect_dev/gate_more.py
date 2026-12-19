@@ -28,16 +28,16 @@ class MoreSections:
     def face_masks(self):
         """One mask per refined face, left to right (SplitDetections)."""
         if self._face_masks is None:
-            self._face_masks = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order="left_to_right", limit=0)["masks"]
+            self._face_masks = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order="left_right", limit=0)["masks"]
         return self._face_masks
 
     def split_section(self) -> None:
         print("== SplitDetections")
-        for order in ("left_to_right", "area", "confidence"):
+        for order in ("left_right", "area", "score"):
             masks = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order=order, limit=0)["masks"]
             centres = [round(float((m.tensor[0].sum(0) * torch.arange(m.tensor.shape[2])).sum() / m.tensor.sum())) for m in masks]
             print(f"  {order}: {len(masks)} mask(s), centre x {centres}, areas {[int(m.tensor.sum()) for m in masks]}")
-        two = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order="confidence", limit=2)["masks"]
+        two = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order="score", limit=2)["masks"]
         none = self.run(self.detect, "SplitDetections", detections=(self.refined.select([]), DET), order="area", limit=0)["masks"]
         print(f"  limit=2 -> {len(two)} mask(s); empty detections -> {len(none)} mask(s)")
         masks = self.face_masks()
