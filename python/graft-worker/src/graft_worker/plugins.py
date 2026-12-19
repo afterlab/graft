@@ -20,6 +20,10 @@ class PluginRefused(Exception):
         self.info = p.ErrorInfo(kind=kind, message=message, detail=None, hint=hint)
 
 
+class PluginImportFailed(PluginRefused):
+    """The plugin could not be imported; no nodes were registered for it."""
+
+
 @dataclass
 class NodeEntry:
     node_type: str
@@ -54,8 +58,8 @@ class PluginSet:
         except manifest.ManifestError as e:
             raise PluginRefused("internal", f"plugin {load.name}: {e}") from e
         except ImportError as e:
-            raise PluginRefused("dependency", f"plugin {load.name} cannot be imported: {e}",
-                                "The plugin's environment lacks a package it imports.") from e
+            raise PluginImportFailed("dependency", f"plugin {load.name} cannot be imported: {e}",
+                                     "The plugin's environment lacks a package it imports.") from e
         if built["name"] != load.name:
             raise PluginRefused("internal", f"plugin at {root.name} declares itself {built['name']}, the host expected {load.name}")
         if built["manifest_hash"] != load.manifest_hash:

@@ -71,8 +71,10 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - `hello` is sent before any plugin is imported (torch is imported first, so `devices` and `runtime.torch`
   are real); plugin imports happen at `init`, and slow ones are visible as stderr lines
   (`graft_worker: importing plugin <name>`) before `ready`. A plugin whose re-derived manifest hash differs
-  from the host's, whose name differs, or that cannot be imported yields `init_failed` (kinds `dependency`,
-  `internal`), with the hint to rebuild the manifest. Node type ids are `<plugin>@<node version>/<id>`.
+  from the host's or whose name differs still yields `init_failed` (kinds `dependency` or `internal`).
+  A plugin that raises `ImportError` is omitted and named in `ready.warnings` if another plugin loads;
+  if no plugin loads, the first such import error yields `init_failed`. Node type ids are
+  `<plugin>@<node version>/<id>`.
 - Error mapping: `graft.UserError` → `invalid_input`; `MemoryError` / torch `OutOfMemoryError` →
   `out_of_memory` (after `gc.collect()` and `torch.cuda.empty_cache()`); `graft.Dependency` / `ImportError` →
   `dependency`; `graft.ModelLoadError` → `model_load`; `graft.Unsupported` → `unsupported`; `Cancelled` →
