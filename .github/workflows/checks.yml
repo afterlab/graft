@@ -58,10 +58,11 @@ jobs:
             tools/ci_python.py
           prune-cache: true
 
-      # The CPU build first, so that nothing below pulls a CUDA one; then what the packs import.
+      # The CPU build of the PyTorch version in Graft's lock first, so that nothing below pulls a CUDA one; then what the packs import.
       - name: Environment
         run: |
-          uv pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          python tools/ci_python.py torch > "$RUNNER_TEMP/torch.txt"
+          uv pip install --index-url https://download.pytorch.org/whl/cpu -r "$RUNNER_TEMP/torch.txt"
           python tools/ci_python.py requirements > "$RUNNER_TEMP/requirements.txt"
           uv pip install -r "$RUNNER_TEMP/requirements.txt"
           python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
