@@ -57,6 +57,8 @@ struct State {
     queue: Vec<Waiting>,
     seq: u64,
     current: Vec<String>,
+    /// The task that runs now has the model set of the one before it.
+    same_models: bool,
     last_done: Option<String>,
     swaps: u64,
     prefetched: BTreeSet<String>,
@@ -257,6 +259,7 @@ impl Scheduler {
             let w = st.queue.swap_remove(best);
             st.busy = true;
             let models = w.info.models.clone();
+            st.same_models = !models.is_empty() && models == st.current;
             if !models.is_empty() && models != st.current {
                 if !st.current.is_empty() {
                     st.swaps += 1;
@@ -406,11 +409,14 @@ impl Scheduler {
         };
         let Some(ms) = h.model_state() else { return };
         let Some(vram) = &ms.vram else { return };
-        let missing = if !keys.is_empty() && keys.iter().all(|k| resident(Some(&ms), k)) {
-            0
+        // Models a node reads from files itself have no key to look up: the task before loaded them, when it
+        // had the same set (one node over many images).
+        let loaded = if keys.is_empty() {
+            crate::lock(&self.state).same_models
         } else {
-            model_bytes
+            keys.iter().all(|k| resident(Some(&ms), k))
         };
+        let missing = if loaded { 0 } else { model_bytes };
         let need = missing + u64::from(hint_mb.unwrap_or(0)) * (1 << 20);
         if need > vram.free {
             (self.log)(
