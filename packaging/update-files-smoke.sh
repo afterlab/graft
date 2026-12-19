@@ -80,7 +80,7 @@ kept() {
   cmp "$dir/examples/input/fox.jpg" "$c/examples/input/fox.jpg"
   grep -q '"edited": 1' "$dir/examples/sdxl-basic.graft"
   if grep -q edited "$c/examples/sdxl-basic.graft" || [ -e "$c/workflows" ]; then fail "the program is not as it was shipped"; fi
-  if ls -d "$(dirname "$c")/previous version"* 2>/dev/null; then fail "the old version is still there"; fi
+  if ls -d "$(dirname "$c")/packages/previous version"* 2>/dev/null; then fail "the old version is still there"; fi
   echo "all there: $(find "$dir" -type f | wc -l) files"
 }
 

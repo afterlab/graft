@@ -285,7 +285,7 @@ jobs:
             echo "$sum  $old.zip" | sha256sum -c
             echo "::group::$old"
             "$GITHUB_WORKSPACE/packaging/update-files-smoke.sh" "$old.zip" "$package" "$setup" "$version" \
-              "$RUNNER_TEMP/update-files/$old" 2>&1 | tee "update-files/$old.txt"
+              "$RUNNER_TEMP/update-files/$old" 2>&1 </dev/null | tee "update-files/$old.txt"
             echo "::endgroup::"
           done <<'OLD'
           alpha.5 842da350993947cd12d15c1b3dc9872de0cee9a2b85951f2cadc2f72affe5b73
@@ -293,6 +293,8 @@ jobs:
           alpha.6 fd6b0b9c3c862b4df4f384491519c8c38c2909746ab58336e8863b0e73ab6dd4
           alpha.7 f3472798f55dd9435893b8cafdaa275229f45122fc911f4cc425b35d87d181c2
           OLD
+          # Each of the four ran to its end.
+          [ "$(grep -lx "files OK" update-files/*.txt | wc -l)" = 4 ]
 
       - name: Keep the logs
         if: always()
