@@ -47,6 +47,7 @@ class Conventions:
     sin_first: bool = True  # sinusoidal time features are [sin, cos] (else [cos, sin])
     noise_at_zero: bool = True  # flow time 0 = noise, 1 = data, velocity = data - noise (else the reverse)
     moe_renorm: bool = False  # top-k expert weights renormalised to sum 1
+    dit_fused_heads: bool = True  # the DiT's to_q/to_k/to_v (cross-attention: to_k/to_v) are slices of one projection split per head
     qkv_per_head: bool = True  # VAE fused projections split per head (shap-e layout) rather than as whole blocks
     fourier_coord_major: bool = True  # Fourier features ordered coordinate-major (x f0..f7, y f0..f7, z f0..f7)
 

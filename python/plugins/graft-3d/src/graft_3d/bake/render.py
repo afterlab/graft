@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import torch
 import torch.nn.functional as F
 
+from graft_3d.mesh.clean import add_at
+
 from .camera import Camera
 from .raster import interpolate, rasterize
 
@@ -29,8 +31,7 @@ def vertex_normals(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     faces = faces.long()
     v = vertices[faces]
     fn = torch.linalg.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
-    n = torch.zeros_like(vertices)
-    n.index_add_(0, faces.reshape(-1), fn.repeat_interleave(3, dim=0))
+    n = add_at(torch.zeros_like(vertices), faces.reshape(-1), fn.repeat_interleave(3, dim=0))
     return F.normalize(n, dim=-1, eps=1e-12)
 
 

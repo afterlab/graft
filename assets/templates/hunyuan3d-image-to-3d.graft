@@ -4,7 +4,7 @@
   "id": "0193e433-78d5-72e0-9721-7139e62b3b0e",
   "meta": {
     "title": "Hunyuan3D 2.1 photo to textured 3D model",
-    "description": "Turns a photo of one object into a textured 3D model in two steps: the shape (DINOv2 image prompt, 50-step flow, marching cubes), then the paint (six rendered views painted as albedo and metallic-roughness, upscaled 4x with Real-ESRGAN and baked into 2048 px textures). BiRefNet cuts the object out of the photo first. The model is under the Tencent Hunyuan 3D 2.1 Community License: not licensed in the EU, the UK and South Korea, and its output may not be used to improve other AI models.",
+    "description": "Turns a photo of one object into a textured 3D model in two steps: the shape (DINOv2 image prompt, 50-step flow, marching cubes, cleaned up to 100 000 faces), then the paint (six rendered views painted as albedo and metallic-roughness, upscaled 4x with Real-ESRGAN and baked into 2048 px textures). BiRefNet cuts the object out of the photo first. The model is under the Tencent Hunyuan 3D 2.1 Community License: not licensed in the EU, the UK and South Korea, and its output may not be used to improve other AI models.",
     "tags": [
       "3d",
       "hunyuan3d",
@@ -25,7 +25,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/fox.jpg"
+            "path": "input/boot.jpg"
           }
         }
       }
@@ -128,6 +128,18 @@
         }
       }
     },
+    "n_clean": {
+      "type": "graft.mesh3d@1.0/CleanMesh",
+      "title": "Clean up mesh",
+      "inputs": {
+        "mesh": {
+          "from": "n_mesh:mesh"
+        },
+        "target_faces": {
+          "value": 100000
+        }
+      }
+    },
     "n_paint_model": {
       "type": "graft.mesh3d@1.0/LoadHunyuan3DPaint",
       "title": "Hunyuan3D 2.1 paint model",
@@ -155,7 +167,7 @@
       "title": "Render views",
       "inputs": {
         "mesh": {
-          "from": "n_mesh:mesh"
+          "from": "n_clean:mesh"
         },
         "views": {
           "value": "0:0, 90:0, 180:0, 270:0, 0:90, 180:-90"
@@ -248,7 +260,7 @@
       "title": "Bake texture",
       "inputs": {
         "mesh": {
-          "from": "n_mesh:mesh"
+          "from": "n_clean:mesh"
         },
         "views": {
           "from": "n_views:views"
@@ -431,58 +443,65 @@
           ],
           "width": 300
         },
-        "n_paint_model": {
-          "pos": [
-            1500,
-            450
-          ],
-          "width": 300
-        },
-        "n_views": {
+        "n_clean": {
           "pos": [
             1875,
             0
           ],
           "width": 300
         },
-        "n_paint": {
+        "n_paint_model": {
+          "pos": [
+            1875,
+            450
+          ],
+          "width": 300
+        },
+        "n_views": {
           "pos": [
             2250,
+            0
+          ],
+          "width": 300
+        },
+        "n_paint": {
+          "pos": [
+            2625,
             0
           ],
           "width": 300
         },
         "n_upscaler": {
           "pos": [
-            2250,
+            2625,
             650
           ],
           "width": 300
         },
         "n_up_albedo": {
           "pos": [
-            2625,
+            3000,
             0
           ],
           "width": 300
         },
         "n_up_mr": {
           "pos": [
-            2625,
+            3000,
             300
           ],
           "width": 300
         },
         "n_bake": {
           "pos": [
-            3000,
+            3375,
             0
           ],
           "width": 300
         },
         "n_save": {
           "pos": [
-            3375,
+            3750,
             0
           ],
           "width": 300

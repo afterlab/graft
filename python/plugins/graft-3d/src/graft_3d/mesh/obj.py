@@ -1,4 +1,5 @@
-"""Wavefront OBJ writer for `Mesh`: `<stem>.obj`, a `<stem>.mtl` material and one PNG per texture slot beside them.
+"""Wavefront OBJ writer for `Mesh`: `<stem>.obj`, a `<stem>.mtl` material and one PNG per texture beside them. A material names
+one picture per property, so glTF's packed metallic-roughness texture becomes two grey ones.
 
 Vertex colours are written as the common `v x y z r g b` extension; UVs flip to OBJ's bottom-left origin. The mesh is
 written y-up. Returns every written path (the OBJ first).
@@ -13,7 +14,7 @@ import numpy as np
 from graft_3d.mesh.glb import png_bytes
 from graft_3d.mesh.mesh import Mesh
 
-_MTL_MAPS = {"base_color": "map_Kd", "metallic_roughness": "map_Pm", "normal": "norm", "emissive": "map_Ke", "occlusion": "map_ao"}
+_MTL_MAPS = {"base_color": "map_Kd", "metallic": "map_Pm", "roughness": "map_Pr", "normal": "norm", "emissive": "map_Ke", "occlusion": "map_ao"}
 
 
 def write_obj(mesh: Mesh, path: Path) -> list[Path]:
@@ -25,7 +26,10 @@ def write_obj(mesh: Mesh, path: Path) -> list[Path]:
     mat = mesh.material
     r, g_, b, a = (float(x) for x in mat["base_color_factor"])
     mtl_lines += [f"Kd {r:.6f} {g_:.6f} {b:.6f}", f"d {a:.6f}", f"Pm {float(mat['metallic_factor']):.6f}", f"Pr {float(mat['roughness_factor']):.6f}"]
-    for slot, tex in mesh.textures.items():
+    textures = dict(mesh.textures)
+    if (packed := textures.pop("metallic_roughness", None)) is not None:
+        textures["metallic"], textures["roughness"] = (packed[..., k : k + 1] for k in (2, 1))
+    for slot, tex in textures.items():
         png = path.with_name(f"{stem}_{slot}.png")
         png.write_bytes(png_bytes(tex))
         written.append(png)

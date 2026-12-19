@@ -253,7 +253,7 @@
       "version": "1.0",
       "title": "Hunyuan3D bake texture",
       "category": "3d/hunyuan3d",
-      "description": "Bake painted views into UV textures on the mesh they were rendered from: xatlas unwrap, depth-tested back-projection of every view (views facing the surface weigh more), unseen texels filled from their neighbours, seams padded. The views may be upscaled first. The result carries a base-colour texture and, when given, a metallic-roughness texture (glTF PBR).",
+      "description": "Bake painted views into UV textures on the mesh they were rendered from: xatlas unwrap, depth-tested back-projection of every view (views facing the surface weigh more), unseen texels filled from the surface around them, seams padded. Put Clean up mesh before the views and this node: a generated mesh of 100 000 faces unwraps in seconds and into far fewer charts than the raw one. The views may be upscaled first. The result carries a base-colour texture and, when given, a metallic-roughness texture (glTF PBR).",
       "inputs": [
         {
           "name": "mesh",
@@ -4280,6 +4280,6 @@
       }
     }
   ],
-  "manifest_hash": "6d671274752a6e974b20f308d86993d87c35782c68c1338ce372923d1575b2df",
-  "code_hash": "d79e31ee19714ee7994ff9a537532998dce51466539b228f64fcaaf72123b4d7"
+  "manifest_hash": "f20a6336e2cb38c6bf7b7ba1eb9747c0d75353f57f9ffc60e87a9def03771af6",
+  "code_hash": "0c5b4554e270c4e83395caef22c5acfabfdb15eb0d8f06ed0992426f482ae874"
 }

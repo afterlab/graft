@@ -17,7 +17,7 @@ from graft import In, Out
 from graft_3d.hunyuan3d.paint import loaders
 from graft_3d.hunyuan3d.paint.bake import bake
 from graft_3d.hunyuan3d.paint.config import ARCH, DINO_ARCH, VAE_ARCH, Conventions, scheduler_config
-from graft_3d.hunyuan3d.paint.pipeline import decode, dino_features, encode, geometry, reference_image
+from graft_3d.hunyuan3d.paint.pipeline import decode, dino_features, encode, geometry, gltf_metallic_roughness, reference_image
 from graft_3d.hunyuan3d.paint.pipeline import paint as run_paint
 from graft_3d.hunyuan3d.paint.views import DEFAULT_VIEWS, FRONT, KIND, PaintViews, parse_views, render
 from graft_3d.mesh.mesh import Mesh
@@ -207,7 +207,7 @@ def hunyuan3d_paint(ctx: g.Context, *, paint: g.ModelHandle, vae: g.ModelHandle,
                     conv, steps=int(steps), guidance=float(guidance), on_step=lambda i, _x: (step(i), ctx.check_cancelled()))
     with ctx.models.use(v_entry):
         images = decode(v_entry.module, lat.flatten(0, 1))
-    albedo, mr = images[:n], images[n:]
+    albedo, mr = images[:n], gltf_metallic_roughness(images[n:])
     ctx.log.info("painted %d views at %d px (%d steps, CFG %.1f); albedo mean %.3f, roughness mean %.3f, metallic mean %.3f", n, views.size, int(steps),
                  float(guidance), float(albedo.mean()), float(mr[..., 1][views.mask].mean()), float(mr[..., 2][views.mask].mean()))
     return {"albedo": g.ImageValue(albedo), "metallic_roughness": g.ImageValue(mr)}
@@ -220,8 +220,9 @@ def hunyuan3d_paint(ctx: g.Context, *, paint: g.ModelHandle, vae: g.ModelHandle,
     category="3d/hunyuan3d",
     keywords=["texture bake", "uv unwrap", "back projection", "pbr glb", "hunyuan3d paint"],
     description="Bake painted views into UV textures on the mesh they were rendered from: xatlas unwrap, depth-tested "
-                "back-projection of every view (views facing the surface weigh more), unseen texels filled from their "
-                "neighbours, seams padded. The views may be upscaled first. The result carries a base-colour texture and, "
+                "back-projection of every view (views facing the surface weigh more), unseen texels filled from the "
+                "surface around them, seams padded. Put Clean up mesh before the views and this node: a generated mesh of "
+                "100 000 faces unwraps in seconds and into far fewer charts than the raw one. The views may be upscaled first. The result carries a base-colour texture and, "
                 "when given, a metallic-roughness texture (glTF PBR).",
     inputs=[
         In("mesh", MESH),

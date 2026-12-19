@@ -17,6 +17,8 @@ from typing import Any
 import graft as g
 import torch
 
+from graft_3d.mesh.clean import add_at
+
 KIND = "graft.mesh3d.mesh"
 
 
@@ -110,7 +112,7 @@ class Mesh:
         fn = torch.linalg.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
         out = torch.zeros_like(self.vertices)
         for i in range(3):
-            out.index_add_(0, self.faces[:, i], fn)
+            add_at(out, self.faces[:, i], fn)
         return torch.nn.functional.normalize(out, dim=1)
 
     def bounds(self) -> tuple[torch.Tensor, torch.Tensor]:

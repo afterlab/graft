@@ -15,6 +15,19 @@ import torch
 Check = Callable[[], None] | None
 
 
+def add_at(total: torch.Tensor, index: torch.Tensor, values: torch.Tensor) -> torch.Tensor:
+    """`total.index_add_(0, index, values)` that adds in the same order every time. A card otherwise does not, and the last bits
+    of a sum decide which edge collapses first: the same seed would give another mesh in every run."""
+    if total.device.type == "cpu":
+        return total.index_add_(0, index, values)
+    before, warn = torch.are_deterministic_algorithms_enabled(), torch.is_deterministic_algorithms_warn_only_enabled()
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    try:
+        return total.index_add_(0, index, values)
+    finally:
+        torch.use_deterministic_algorithms(before, warn_only=warn)
+
+
 def face_areas(vertices: torch.Tensor, faces: torch.Tensor) -> torch.Tensor:
     p = vertices[faces].double()
     return 0.5 * torch.linalg.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]).norm(dim=1)
@@ -217,7 +230,7 @@ def fill_holes(vertices: torch.Tensor, faces: torch.Tensor, max_perimeter: float
     count = torch.bincount(slot, minlength=loops.numel())[:, None]
 
     def mean(t: torch.Tensor) -> torch.Tensor:
-        s = torch.zeros(loops.numel(), t.shape[1], dtype=torch.float64, device=faces.device).index_add_(0, slot, t[half[:, 0]].double())
+        s = add_at(torch.zeros(loops.numel(), t.shape[1], dtype=torch.float64, device=faces.device), slot, t[half[:, 0]].double())
         return (s / count).to(t.dtype)
 
     n = vertices.shape[0]

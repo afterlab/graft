@@ -76,14 +76,20 @@ def decode(vae: nn.Module, latents: torch.Tensor, chunk: int = 4) -> torch.Tenso
     return torch.cat(out)
 
 
+def gltf_metallic_roughness(images: torch.Tensor) -> torch.Tensor:
+    """The model's metallic-roughness views (red metallic, green roughness, blue empty) in glTF packing (green roughness, blue
+    metallic, red unused)."""
+    return torch.stack([torch.zeros_like(images[..., 0]), images[..., 1], images[..., 0]], dim=-1)
+
+
 def geometry(vae: nn.Module, views: PaintViews, conv: Conventions) -> torch.Tensor:
     """[N, 8, h, w] the normal and position latents in the convention's order."""
     normal, position = encode(vae, views.normal), encode(vae, views.position)
     return torch.cat([normal, position] if conv.cond_order == "normal_position" else [position, normal], dim=1)
 
 
-def voxels(views: PaintViews, side: int, levels: int = 4) -> dict[int, torch.Tensor]:
-    return {(side >> k) ** 2: voxel_indices(views.points, views.mask, side >> k) for k in range(levels) if side >> k > 0}
+def voxels(views: PaintViews, side: int, conv: Conventions, levels: int = 4) -> dict[int, torch.Tensor]:
+    return {(side >> k) ** 2: voxel_indices(views.points, views.mask, side >> k, conv.rope_cells) for k in range(levels) if side >> k > 0}
 
 
 class Conditions:
@@ -125,7 +131,7 @@ def paint(net: PaintNet, geo: torch.Tensor, views: PaintViews, ref_latent: torch
           on_step: Callable[[int, torch.Tensor], None] | None = None) -> torch.Tensor:
     """[2, N, 4, h, w] latents of the albedo and metallic-roughness views from the views' geometry latents `geo`."""
     side = geo.shape[-1]
-    vox = {k: v.to(next(net.parameters()).device) for k, v in voxels(views, side).items()}
+    vox = {k: v.to(next(net.parameters()).device) for k, v in voxels(views, side, conv).items()}
     conds = Conditions(net, ref_latent, dino, conv)
     x = sample(model_fn(net, geo, conds, vox), noise, scheduler, steps=steps, guidance=guidance, on_step=on_step)
     return x.view(2, views.count, *x.shape[1:])

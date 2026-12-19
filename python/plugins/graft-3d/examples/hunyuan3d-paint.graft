@@ -4,7 +4,7 @@
   "id": "0193c6a8-7d31-7b52-a4e1-5b7e2c9d4f37",
   "meta": {
     "title": "Hunyuan3D 2.1 image to textured mesh",
-    "description": "The shape graph (DINOv2 image prompt, 50-step shape latent, 256^3 marching cubes) followed by Hunyuan3D 2.1 paint: the mesh is rendered from six orthographic views as normal and position maps, the multi-view PBR model paints albedo and metallic-roughness views (30 DDIM steps, CFG 3), Real-ESRGAN x4 upscales them to 2048 px, and they are baked into 2048 px UV textures saved as a PBR GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
+    "description": "The shape graph (DINOv2 image prompt, 50-step shape latent, 256^3 marching cubes) followed by Hunyuan3D 2.1 paint: the mesh is cleaned up to 100 000 faces, rendered from six orthographic views as normal and position maps, the multi-view PBR model paints albedo and metallic-roughness views (30 DDIM steps, CFG 3), Real-ESRGAN x4 upscales them to 2048 px, and they are baked into 2048 px UV textures saved as a PBR GLB with a poster. The image path and the model files are placeholders that resolve to installed files.",
     "tags": [
       "3d",
       "hunyuan3d",
@@ -95,6 +95,17 @@
         }
       }
     },
+    "n_clean": {
+      "type": "graft.mesh3d@1.0/CleanMesh",
+      "inputs": {
+        "mesh": {
+          "from": "n_mesh:mesh"
+        },
+        "target_faces": {
+          "value": 100000
+        }
+      }
+    },
     "n_paint_model": {
       "type": "graft.mesh3d@1.0/LoadHunyuan3DPaint",
       "inputs": {
@@ -120,7 +131,7 @@
       "type": "graft.mesh3d@1.0/Hunyuan3DPaintViews",
       "inputs": {
         "mesh": {
-          "from": "n_mesh:mesh"
+          "from": "n_clean:mesh"
         },
         "views": {
           "value": "0:0, 90:0, 180:0, 270:0, 0:90, 180:-90"
@@ -208,7 +219,7 @@
       "type": "graft.mesh3d@1.0/Hunyuan3DBakeTexture",
       "inputs": {
         "mesh": {
-          "from": "n_mesh:mesh"
+          "from": "n_clean:mesh"
         },
         "views": {
           "from": "n_views:views"
@@ -275,51 +286,57 @@
             300
           ]
         },
-        "n_paint_model": {
-          "pos": [
-            1400,
-            0
-          ]
-        },
-        "n_views": {
+        "n_clean": {
           "pos": [
             1400,
             300
           ]
         },
-        "n_paint": {
+        "n_paint_model": {
           "pos": [
             1750,
+            0
+          ]
+        },
+        "n_views": {
+          "pos": [
+            1750,
+            300
+          ]
+        },
+        "n_paint": {
+          "pos": [
+            2100,
             25
           ]
         },
         "n_upscaler": {
           "pos": [
-            1750,
+            2100,
             525
           ]
         },
         "n_up_albedo": {
           "pos": [
-            2100,
+            2450,
             175
           ]
         },
         "n_up_mr": {
           "pos": [
-            2100,
+            2450,
             450
           ]
         },
         "n_bake": {
           "pos": [
-            2450,
+            2800,
             275
           ]
         },
         "n_save": {
           "pos": [
-            2800,
+            3150,
             275
           ]
         }
