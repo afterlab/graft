@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
 import graft as g
@@ -30,6 +31,13 @@ ARCH = {"english": "chatterbox", "turbo": "chatterbox_turbo", "multilingual": "c
 PERTH_MISSING = ("the Perth watermark network is not installed: download \"Perth watermark network (Chatterbox)\" "
                  "(graft.tts, perth-implicit) in Models and pick it in Watermark network")
 _watermarkers: dict[str, PerthWatermarker] = {}
+# Text helpers the multilingual model was trained with that Graft does not ship, and what stays undone without them.
+HELPERS = {
+    "ja": ("pykakasi", "kanji are not converted to hiragana"),
+    "he": ("dicta_onnx", "vowel marks are not added"),
+    "zh": ("spacy_pkuseg", "the text is not split into words"),
+    "ru": ("russian_text_stresser", "stress marks are not added"),
+}
 
 
 def _perth(network) -> PerthWatermarker:
@@ -70,7 +78,8 @@ def _device(ctx: g.Context) -> torch.device:
            description="Perth's watermark network (perth-implicit in Models), needed while watermark is on."),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("reference", "Audio", optional=True, description="The voice to clone: a clean clip of 6 s or more (Turbo: over 5 s). Empty: built-in voice."),
-        In("language", "String", default="en", choices=list(pipeline.LANGUAGES), description="Multilingual model only."),
+        In("language", "String", default="en", choices=list(pipeline.LANGUAGES), description="Multilingual model only. Japanese, Hebrew, Chinese and Russian are spoken from the text as it is written (the model's "
+                                                                                       "own text helpers for them are not part of Graft), so they can sound less clean."),
         In("exaggeration", "Float", default=0.5, min=0.0, max=2.0, step=0.05, widget=g.w.slider(),
            description="Emotion intensity. Higher is more expressive and faster; lower cfg_weight with it."),
         In("cfg_weight", "Float", default=0.5, min=0.0, max=1.0, step=0.05, widget=g.w.slider(),
@@ -101,6 +110,8 @@ def chatterbox_speak(ctx: g.Context, *, model, text, reference=None, watermark_m
         variant = pipeline.detect_variant(folder)
     except pipeline.ChatterboxError as exc:
         raise g.UserError(str(exc)) from None
+    if variant == "multilingual" and language in HELPERS and importlib.util.find_spec(HELPERS[language][0]) is None:
+        ctx.log.warning("%s is not installed, so %s: the speech can sound less clean", *HELPERS[language])
     device = _device(ctx)
     entry = ctx.models.get(f"graft.tts.chatterbox:{model.sha256 or folder}", arch=ARCH[variant], label=model.name or folder.name,
                            load=lambda: pipeline.load_bundle(folder), residency=residency)
@@ -147,6 +158,8 @@ def chatterbox_speak(ctx: g.Context, *, model, text, reference=None, watermark_m
     cache="memory",
 )
 def perth_detect(ctx: g.Context, *, audio, model) -> dict:
+    if audio.waveform.ndim == 3 and audio.waveform.shape[0] != 1:
+        raise g.UserError(f"this node takes one audio clip, got a batch of {audio.waveform.shape[0]}; split the batch first")
     wave = audio.waveform[0].float().mean(dim=0).numpy()
     score = _perth(model).detect(wave, int(audio.sample_rate))
     return {"score": score, "watermarked": score >= 0.5}
