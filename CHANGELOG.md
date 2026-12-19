@@ -5,7 +5,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.0-alpha.7] - Unreleased
+## [0.1.0-alpha.7] - 2026-12-19
 
 The 3D and Restoration release: a photo becomes a textured 3D model you can turn in the window, and pictures, clips and faces
 are restored and enlarged. A workflow now names the model it needs and offers the download on the node, every size comes out as
@@ -28,8 +28,11 @@ works out of the box.
 - **Hunyuan3D 2.1** has a licence with limits: it does not cover the EU, the UK and South Korea, needs Tencent's permission when
   your products have more than 1 million monthly users, and forbids using its output to improve other AI models. See
   [Models](docs/models.md#3d).
-- **3D models** take one object per run and guess the sides the picture does not show. Hunyuan3D's mesh is not simplified by itself
-  (Clean up mesh does that).<!-- N2: confirm after card run -->
+- **Hunyuan3D's paint** shifts some colours (a red robot came out orange) and can leave small grey patches where few of its six views
+  see the surface ([#161](https://github.com/afterlab/graft/issues/161)). Like TRELLIS.2, it is weak at fur.
+- **Merge checkpoints** does not refuse two SDXL files of different prediction types (eps and v-pred). Their mix renders noise
+  ([#162](https://github.com/afterlab/graft/issues/162)).
+- **3D models** take one object per run and guess the sides the picture does not show.
 - **Video upscaling** with SeedVR2 and RelayVSR holds the whole clip in memory, so keep long or very large clips to a range.
 - **Exact sizes:** Wan Animate, InfiniteTalk, Wan S2V and Qwen-Image-Layered cannot crop to an exact size. Ask them for a size the
   model can make.
@@ -41,7 +44,8 @@ works out of the box.
 - **3D from a picture.** TRELLIS.2 (512, and the cascade to 1024), Pixal3D (one picture, or several views of the object) and
   Hunyuan3D 2.1 (the shape, then its textures painted from six views). Each has a template that starts from an ordinary photo:
   BiRefNet cuts the object out first. On an RTX 4090 the TRELLIS.2 template took 11 seconds from the picture to a GLB with 500,000 faces and
-  its textures, and the Pixal3D template 23. With a 12 GB memory budget TRELLIS.2 took 15 seconds and 9.7 GB.
+  its textures, the Pixal3D template 23, and the Hunyuan3D template about 50 to 70. With a 12 GB memory budget TRELLIS.2 took 15 seconds and 9.7 GB, and
+  Hunyuan3D 64 seconds and 9.1 GB.
 - **3D tools.** Save mesh writes GLB or OBJ with a poster picture. TRELLIS.2 textured mesh, which also finishes the Pixal3D models, cleans a
   surface, closes small holes, simplifies it, unwraps it and bakes its colour, metal and roughness textures; Clean up mesh does the
   first steps for any mesh without textures. Render mesh preview draws a still or a turntable. No CUDA mesh library has to be installed.

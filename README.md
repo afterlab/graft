@@ -73,7 +73,7 @@ These work out of the box: each one was run with a workflow that ships with Graf
 | **Music** | ACE-Step 1.5 (turbo and base) · ACE Music V1 Flash<sup>R</sup> · Stable Audio 3 (small music, small sfx, medium)<sup>R</sup> · MiniMax Music 3<sup>R</sup> · YuE2<sup>NC</sup> |
 | **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
 | **Sound for video** | MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
-| **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Hunyuan3D 2.1, shape and textures<sup>R</sup><!-- N2: confirm after card run --> |
+| **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Hunyuan3D 2.1, shape and textures<sup>R</sup> |
 | **Restoration** | Pictures and video: SeedVR2 3B and 7B · Video, 2x and 4x: RelayVSR · Faces: GFPGAN v1.4 and RestoreFormer++ |
 
 And around them:
@@ -87,7 +87,7 @@ And around them:
 - **Clean up old footage:** take out interlacing, grain, flicker, camera shake and black bars, and straighten a photographed
   page or a leaning building. These need no model.
 - **Finish:** upscaling, face repair, and smoother video with RIFE or FILM.
-- **Exact sizes:** ask for 1920x1080 and you get 1920x1080, also from a model that only works in other steps<!-- N2: confirm after card run -->
+- **Exact sizes:** ask for 1920x1080 and you get 1920x1080, also from a model that only works in other steps
   ([four exceptions](docs/models.md#known-limits)).
 - **Your own checkpoints:** merge two, or bake LoRAs into one. The new file is in the model list as soon as the run ends.
 
