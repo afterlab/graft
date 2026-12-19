@@ -3,7 +3,7 @@
   "name": "example.image",
   "version": "0.1.0",
   "title": "Example image nodes",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {},
   "environment": {

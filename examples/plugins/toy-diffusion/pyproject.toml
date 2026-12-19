@@ -2,12 +2,14 @@
 name = "graft-example-toy"
 version = "0.1.0"
 description = "Example plugin from docs/plugins.md: a new model architecture (a toy pixel-space denoiser) with a loader, a registry rule, a sampler with progress, previews and cancel, a LoRA and quantised (fp8, GGUF) variants."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
-dependencies = ["graft-sdk", "torch>=2.9", "safetensors>=0.6", "gguf>=0.17", "numpy>=2.2"]
+dependencies = ["torch>=2.9", "safetensors>=0.6", "gguf>=0.17", "numpy>=2.2"]
 
 [tool.graft]
 name = "example.toy"
 title = "Example toy denoiser"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 modules = ["example_toy.nodes"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
@@ -31,7 +33,6 @@ description = "toy denoiser LoRA: mix.out.lora_down / lora_up"
 tensors = [{ name = "mix.out.lora_down.weight" }, { name = "mix.out.lora_up.weight" }]
 
 [tool.uv.sources]
-graft-sdk = { path = "../../../python/graft-sdk", editable = true }
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 
 [[tool.uv.index]]

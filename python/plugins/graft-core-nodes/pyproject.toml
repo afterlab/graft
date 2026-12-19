@@ -2,6 +2,7 @@
 name = "graft-core-nodes"
 version = "0.1.0"
 description = "Graft built-in node pack: SDXL family and FLUX.1 loaders, conditioning, sampling, latent, image, masks, detailing, tiled upscale."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -37,6 +38,7 @@ explicit = true
 [tool.graft]
 name = "graft.core"
 title = "Graft core nodes"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
 # A glob: every `nodes` module under graft_core is imported, so a new folder needs no edit here.
