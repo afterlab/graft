@@ -169,7 +169,7 @@ fn set_selection_schema() -> Value {
 }
 
 /// The static tools, in the order of `STATIC_TOOLS`.
-pub(crate) fn static_tools() -> Vec<Tool> {
+pub fn static_tools() -> Vec<Tool> {
     let graph_arg = json!({"type": "object", "description": "A whole graph document (graft.graph JSON), instead of an open document."});
     vec![
         tool(

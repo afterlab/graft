@@ -134,7 +134,7 @@ pub struct RunArgs {
     #[arg(long = "skip-existing")]
     pub skip_existing: bool,
     /// Cache use: use | refresh | off.
-    #[arg(long, default_value = "use")]
+    #[arg(long, default_value = "use", value_parser = ["use", "refresh", "off"])]
     pub cache: String,
     /// JSON-lines events on stdout.
     #[arg(long)]
