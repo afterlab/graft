@@ -1,11 +1,17 @@
-"""One sampling path for single and joint latents: settings that used to be lost, dropped or crash. Each test fails on the tree before it."""
+"""One sampling path for single and joint latents: settings that used to be lost, dropped or crash."""
 
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
+import graft as g
+
 from graft_core.components import attention
+from graft_core.families.wan.humo.guidance import HuMoGuidance
+from graft_core.families.wan.infinitetalk.guidance import TalkGuidance
+from graft_core.sampling import settings
 from graft_core.sampling.run import with_call
 from graft_core_dev import settings_matrix as matrix
 from graft_core_dev.own_process import own_process
@@ -59,6 +65,31 @@ class JointLatents(unittest.TestCase):
                 self.assertTrue(any("second expert did nothing" in t for t in told), told)
 
 
+class NoFalseAlarm(unittest.TestCase):
+    """A family's own guidance that is the plain CFG for these values is not called idle."""
+
+    def test_infinitetalk_with_both_scales_equal(self):
+        step = SimpleNamespace(cfg=4.0, cond=1.0, uncond=0.0, positive=[g.CondEntry(None, None, {"wan_talk_cfg": {"audio_cfg": 4.0}})])
+        for used, said in ((False, None), (True, "")):
+            talk = TalkGuidance(SimpleNamespace(device="cpu"))
+            if used:
+                self.assertIsNone(talk.mix(step))
+            self.assertEqual(talk.idle(), said)
+
+    def test_humo_with_text_alone(self):
+        info = SimpleNamespace(network=None)
+        self.assertEqual([HuMoGuidance(info, p).idle() for p in ({}, {"image": True}, {"audio": True})], ["", None, None])
+
+    def test_the_ledger_keeps_quiet(self):
+        said = []
+        for idle in ("", "a reason"):
+            ledger = settings.Ledger(SimpleNamespace(log=SimpleNamespace(warning=lambda text, *a: said.append(text % a))))
+            ledger.add(SimpleNamespace(mix=lambda step: None, idle=lambda idle=idle: idle), "X")
+            ledger.report(None)
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("a reason", said[0])
+
+
 class CfgFormulas(unittest.TestCase):
     def both(self, case: matrix.Case, *nodes: tuple[str, dict], **inputs) -> str:
         source = case.inputs["model"]
@@ -106,7 +137,6 @@ class CfgFormulas(unittest.TestCase):
 
 class MemoryEstimate(unittest.TestCase):
     def test_the_estimate_counts_the_prompts_the_run_reads(self):
-        import graft as g
         import torch
 
         side = [g.CondEntry(cross_attn=torch.zeros(1, 4, 8), pooled=None, extras={})]
@@ -118,9 +148,6 @@ class MemoryEstimate(unittest.TestCase):
 
 class OwnSampler(unittest.TestCase):
     def test_what_a_node_with_its_own_sampler_does_not_read_is_named(self):
-        import graft as g
-        from types import SimpleNamespace
-
         from graft_core.sampling.settings import note
         from graft_core.toolkit.sampling import unread_settings, with_hook
 

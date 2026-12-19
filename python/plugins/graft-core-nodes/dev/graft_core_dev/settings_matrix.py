@@ -223,6 +223,8 @@ def answers(arch: str) -> dict[str, tuple[str, str]]:
     with case(arch) as run_up, warnings() as seen:
         base = run_up.sample(id="base")
         usual = set(seen)
+        false = [line for line in seen if not line.startswith("CFG ")]  # the CFG a distilled model is given here
+        out["(nothing set)"] = ("false alarm", " ".join(false)) if false else ("ok", "")
         for setting, run in run_up.settings():
             seen.clear()
             try:
@@ -245,7 +247,7 @@ def main(names: list[str]) -> int:
     silent = 0
     for arch in names or FAMILIES:
         for setting, (answer, text) in answers(arch).items():
-            silent += answer in ("silent", "crashed")
+            silent += answer in ("silent", "crashed", "false alarm")
             print(f"{arch} | {setting} | {answer} | {text}", flush=True)
     return 1 if silent else 0
 

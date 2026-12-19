@@ -39,6 +39,9 @@ class HuMoGuidance:
         self.p = params
         self.big = bool(getattr(info.network, "config", None) is not None and info.network.config.concat_channels)
 
+    def idle(self) -> str | None:
+        return None if self.p.get("image") or self.p.get("audio") else ""  # text only: the plain CFG is its formula
+
     def mix(self, step: Any) -> Any:
         p = self.p
         pos = [e for e in step.positive if KEY in (e.extras or {})] or list(step.positive)

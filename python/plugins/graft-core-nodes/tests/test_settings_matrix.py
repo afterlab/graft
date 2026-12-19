@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import ast
 import json
-import sys
 import unittest
 from pathlib import Path
 
@@ -104,10 +103,6 @@ class NothingIsSilent(unittest.TestCase):
                     self.assertIn(answer, ("ok", "speed", "unseen", "warned", "refused"), text)
                     if answer in ("warned", "refused"):
                         self.assertGreater(len(text.split()), 5, "the reason in words")
-
-
-if __name__ == "__main__":
-    sys.exit(unittest.main())
 
 
 load_tests = own_process(__file__)

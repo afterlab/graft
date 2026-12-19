@@ -180,8 +180,12 @@ class ContextWindowHook:
         for w in windows:
             frames = ([w.anchor] if w.anchor is not None else []) + list(w.frames)
             idx = torch.tensor(frames)
-            pred = call(x_in.index_select(2, idx.to(x_in.device)), _time(t, idx, total), sigma, _rows(rows, idx, frames, total),
-                        None if extra is None else _cut(extra, idx, frames, total))
+            cut = (x_in.index_select(2, idx.to(x_in.device)), _time(t, idx, total), sigma, _rows(rows, idx, frames, total),
+                   None if extra is None else _cut(extra, idx, frames, total))
+            try:
+                pred = call(*cut)
+            except g.UserError as err:  # the whole clip passed the model's own checks before
+                raise g.Unsupported("Context windows cannot cut the other inputs of this model (the sound, the poses) with the clip: take the node out") from err
             if not isinstance(pred, torch.Tensor):
                 raise g.Unsupported("context windows: the network returned per-part predictions")
             if w.anchor is not None:

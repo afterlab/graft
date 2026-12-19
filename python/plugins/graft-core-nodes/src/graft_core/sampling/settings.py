@@ -115,7 +115,7 @@ class Ledger:
         for ext, title in self.built:
             idle = getattr(ext, "idle", None)
             why = idle() if callable(idle) else None
-            if why is None and id(ext) not in self.acted:
+            if why is None and id(ext) not in self.acted:  # "": nothing to say
                 if id(ext) in self.behind:
                     why = f"{self.behind[id(ext)]} sets the CFG formula, and only one can"
                 elif one_pass and any(callable(getattr(ext, m, None)) for m in STEPS):

@@ -117,7 +117,8 @@ class Extension(Protocol):
 
     def idle(self) -> str | None:
         """After the run: why this had no effect, as the end of "X did nothing in this run: ...", or None. End it with a full
-        stop when it says what to do instead. Without `idle` a warning still names an extension that the sampler had no use for."""
+        stop when it says what to do instead. "" when doing nothing was right, so that nothing is said. Without `idle` a warning
+        still names an extension that the sampler had no use for."""
         ...
 
 
