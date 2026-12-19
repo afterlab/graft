@@ -17,6 +17,7 @@ from unittest import mock
 import graft
 from graft import declarations, loaders, manifest, manifest_check, memory, opaque_registry
 from graft_worker import _protocol as p
+from graft_worker.executor import current_choice
 from graft_worker.fakehost import FakeHost, InitRefused
 from graft_worker.plugins import PluginSet
 from graft_worker.rollback import Registrations
@@ -57,6 +58,14 @@ class Plugins(unittest.TestCase):
             f'[project]\nname = "{package}"\nversion = "0.1.0"\n[tool.graft]\nname = "{package.replace("_", ".")}"\ntitle = "{package}"\n'
             f'modules = ["{package}.nodes"]\n[tool.graft.requires]\n{needs}', encoding="utf-8")
         return root
+
+    def host(self, *loads: p.PluginLoad) -> tuple[FakeHost, p.Init]:
+        paths = os.pathsep.join(str(REPO / "python" / d / "src") for d in ("graft-sdk", "graft-worker"))
+        host = FakeHost(self.dir, quiet, isolated=False, extra_env={"PYTHONPATH": paths, "PYTHONDONTWRITEBYTECODE": "1"})
+        self.addCleanup(host.shutdown)
+        dirs = p.WorkerDirs(temp=str(self.dir / "t"), cache=str(self.dir / "c"), outputs=str(self.dir / "o"))
+        settings = p.WorkerSettings(device_index=0, memory_mode="auto", attention="sdpa", deterministic=False, preview_method="none")
+        return host, p.Init(worker_id="w", env_id="e", plugins=list(loads), settings=settings, dirs=dirs, path_map=[], shm_prefix="gt", log_level="info")
 
 
 def load_of(root: Path, name: str | None = None) -> p.PluginLoad:
@@ -147,14 +156,6 @@ raise RuntimeError("boom")
         self.assertEqual(error.message, plugins.failed["b.base"].message)
         self.assertIn("plugin c.needs", error.detail)
         self.assertEqual(said[0], "importing plugin b.base")
-
-    def host(self, *loads: p.PluginLoad) -> tuple[FakeHost, p.Init]:
-        paths = os.pathsep.join(str(REPO / "python" / d / "src") for d in ("graft-sdk", "graft-worker"))
-        host = FakeHost(self.dir, quiet, isolated=False, extra_env={"PYTHONPATH": paths, "PYTHONDONTWRITEBYTECODE": "1"})
-        self.addCleanup(host.shutdown)
-        dirs = p.WorkerDirs(temp=str(self.dir / "t"), cache=str(self.dir / "c"), outputs=str(self.dir / "o"))
-        settings = p.WorkerSettings(device_index=0, memory_mode="auto", attention="sdpa", deterministic=False, preview_method="none")
-        return host, p.Init(worker_id="w", env_id="e", plugins=list(loads), settings=settings, dirs=dirs, path_map=[], shm_prefix="gt", log_level="info")
 
     def test_a_worker_serves_the_good_plugin_beside_the_broken_ones(self):
         half = self.plugin("half_way", node("Half") + "\n@g.node(id='Other', titel='Other')\ndef other(ctx): ...\n")
@@ -268,6 +269,76 @@ def cpu(ctx, **_):
         self.assertEqual(report.problems, [])
         self.assertEqual(len(report.warnings), 1, report.warnings)
         self.assertTrue(report.warnings[0].startswith("Gpu.file (ModelFile<vae>)"), report.warnings[0])
+
+    def test_former_names_are_free_and_claimed_once(self):
+        report = self.check("""
+@g.node(id="Sort", title="Sort", category="demo", was=["Order", "Join"],
+        inputs=[In("frames", "Int", was=["length", "count"]), In("count", "Int", was=["length"]),
+                In("by", "String", choices=["score", "left"], choices_were={"score": "left", "right": "down"})],
+        outputs=[Out("a", "Int", was=["b", "b"]), Out("c", "Int", was=["b", "c"])])
+def sort(ctx, **_):
+    return {}
+@g.node(id="Join", title="Join", category="demo", was=["Order"])
+def join(ctx):
+    return {}
+""")
+        text = "\n".join(report.problems)
+        for line in ("'Order' is a former name of two nodes, 'Join' and 'Sort'",
+                     "node 'Sort' was 'Join', but 'Join' is the name of another node now",
+                     "Sort: output 'a' lists its former name 'b' twice",
+                     "Sort: 'length' is a former name of two inputs, 'frames' and 'count'",
+                     "Sort: input 'frames' was 'count', but 'count' is the name of another input now",
+                     "Sort: 'b' is a former name of two outputs, 'a' and 'c'",
+                     "Sort: output 'c' was 'c', but 'c' is the name of that output now",
+                     "Sort.by: 'score' is a choice now, so it cannot be a former name of 'left'",
+                     "Sort.by: choices_were says 'right' is now 'down', which is not one of its choices"):
+            self.assertIn(line, text)
+        self.assertEqual(len(report.problems), 9, report.problems)
+
+
+class Names(Plugins):
+    """`was` and `choices_were`: what the manifest says, and a choice that arrives over a link."""
+
+    def port(self, *args: object, **named: object) -> dict[str, object]:
+        return graft.In(*args, **named).spec()
+
+    def test_the_manifest_says_them_only_when_there_are_some(self):
+        before = {"name": "n", "ty": "String", "constraints": {"choices": ["a"]}, "widget": {"select": {}}}
+        self.assertEqual(self.port("n", "String", choices=["a"]), before)
+        self.assertEqual(self.port("n", "String", choices=["a"], was=["m"], choices_were={"b": "a"}),
+                         {**before, "aliases": ["m"], "constraints": {"choices": ["a"], "choice_aliases": {"b": "a"}}})
+        self.assertEqual(graft.Out("n", "Int").spec(), {"name": "n", "ty": "Int"})
+        self.assertEqual(graft.Out("n", "Int", was=["m"]).spec(), {"name": "n", "ty": "Int", "aliases": ["m"]})
+        root = self.plugin("acme", node("One") + node("Two", "two").replace("title='Two'", "title='Two', was=['Old']"))
+        one, two = manifest.collect(root)["nodes"]
+        self.assertNotIn("aliases", one)
+        self.assertEqual(two["aliases"], ["Old"])
+        file = root / "pyproject.toml"
+        text = file.read_text(encoding="utf-8")
+        file.write_text(text.replace('title = "acme"', 'title = "acme"\nsubgraph_nodes = [{ id = "Call", version = "1.0", file = "x.json", was = ["Run"] }]'), encoding="utf-8")
+        self.assertEqual(manifest.collect(root)["subgraph_nodes"], [{"id": "Call", "version": "1.0", "file": "x.json", "aliases": ["Run"]}])
+
+    def test_a_former_choice_over_a_link_is_the_current_one(self):
+        port = self.port("order", "String", choices=["score", "left_right"], choices_were={"left_to_right": "left_right"})
+        for given, read in (("left_to_right", "left_right"), ("score", "score"), ("other", "other"), (None, None),
+                            (["left_to_right", "score"], ["left_right", "score"])):
+            self.assertEqual(current_choice(port, given), read)
+        self.assertEqual(current_choice(self.port("order", "String"), "left_to_right"), "left_to_right")
+        root = self.plugin("acme", """
+@g.node(id="Sort", title="Sort", category="demo", outputs=[Out("text", "String")],
+        inputs=[In("order", "String", choices=["score", "left_right"], choices_were={"left_to_right": "left_right"}), In("more", "String", variadic=(0, None),
+                choices=["score", "left_right"], choices_were={"left_to_right": "left_right"})])
+def sort(ctx, *, order, more):
+    return {"text": " ".join([order, *more])}
+""")
+        manifest.build(root)
+        host, init = self.host(load_of(root))
+        host.handshake(init)
+        old = p.ValueDesc(ty="String", repr=p.ValueReprInline(value="left_to_right"))
+        end = host.run_task(p.Execute(task=1, job="j", node_path="n", node_type="acme@1.0/Sort", entry="acme.nodes:sort", want=["text"], hints=p.ExecHints(),
+                                      inputs={"order": old, "more.0": old}, preview=p.PreviewSpec(enabled=False, max_side=64, min_interval_ms=100)), timeout=60)
+        self.assertIsInstance(end, p.WorkerResult, end)
+        self.assertEqual(end.outputs["text"].repr.value, "left_right left_right")
 
 
 if __name__ == "__main__":

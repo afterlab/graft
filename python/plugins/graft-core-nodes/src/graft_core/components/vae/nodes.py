@@ -77,7 +77,7 @@ def vae_encode_alpha(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue,
 
 @g.node(
     id="VAEDecodeAlpha",
-    version="1.0",
+    version="1.1",
     title="VAE decode with alpha",
     category="latent/vae",
     keywords=["decode rgba", "latent to transparent image", "alpha", "layered"],

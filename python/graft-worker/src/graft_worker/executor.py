@@ -78,6 +78,18 @@ def check_scalar(name: str, ty: str, value: Any) -> Any:
     return float(value) if ty == "Float" else value
 
 
+def current_choice(port: dict[str, Any], value: Any) -> Any:
+    """A choice by the name it had before (a link can still bring one) is the one it is called now."""
+    constraints = port.get("constraints") or {}
+    old = constraints.get("choice_aliases")
+    if not old:
+        return value
+    if isinstance(value, list):
+        return [current_choice(port, v) for v in value]
+    known = isinstance(value, str) and value not in constraints.get("choices", ())
+    return old.get(value, value) if known else value
+
+
 def _variadic(name: str, inputs: dict[str, Any]) -> list[str]:
     """The keys of a variadic port's instances (`name.0`, `name.1`, ...) in index order."""
     found = [(int(k[len(name) + 1:]), k) for k in inputs if k.startswith(name + ".") and k[len(name) + 1:].isdigit()]
@@ -144,13 +156,17 @@ class Executor:
 
     def _inputs(self, node: NodeEntry, msg: p.Execute) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
+
+        def read(port: dict[str, Any], key: str) -> Any:
+            return current_choice(port, check_scalar(port["name"], port["ty"], values.decode(msg.inputs[key], self._store)))
+
         for port in node.spec["inputs"]:
             name = port["name"]
             if port.get("variadic") and (items := _variadic(name, msg.inputs)):
                 # The engine sends variadic instances as `name.0`, `name.1`, ...: the node gets one list in index order.
-                kwargs[name] = [check_scalar(name, port["ty"], values.decode(msg.inputs[k], self._store)) for k in items]
+                kwargs[name] = [read(port, k) for k in items]
             elif name in msg.inputs:
-                kwargs[name] = check_scalar(name, port["ty"], values.decode(msg.inputs[name], self._store))
+                kwargs[name] = read(port, name)
             elif "default" in port:
                 default = port["default"]
                 kwargs[name] = default["value"] if port["ty"] == "Seed" and isinstance(default, dict) else default

@@ -196,7 +196,7 @@ def vae_encode(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue, tiled
 
 @g.node(
     id="VAEDecode",
-    version="1.0",
+    version="1.1",
     title="VAE decode",
     category="latent/vae",
     keywords=["VAEDecode", "VAEDecodeTiled", "decode latent", "latent to image"],

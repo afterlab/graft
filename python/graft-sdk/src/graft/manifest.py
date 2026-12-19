@@ -151,13 +151,18 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "archs": tool.get("archs", []),
         "opaque_types": tool.get("opaque_types", []),
         "nodes": nodes,
-        "subgraph_nodes": tool.get("subgraph_nodes", []),
+        "subgraph_nodes": [_subgraph_node(n) for n in tool.get("subgraph_nodes", [])],
         **({"category_labels": labels} if labels else {}),
         **({"model_rules": rules} if (rules := _model_rules(tool, plugin_dir)) else {}),
         **({"models": models} if (models := _models(tool, plugin_dir)) else {}),
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
     }
+
+
+def _subgraph_node(entry: dict[str, Any]) -> dict[str, Any]:
+    """`was` is the author's word, as in `g.node`; the manifest says `aliases`."""
+    return {("aliases" if k == "was" else k): v for k, v in entry.items()}
 
 
 def expand_modules(patterns: list[str], src: Path) -> list[str]:
