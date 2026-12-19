@@ -384,6 +384,48 @@ def sort(ctx, *, order, more):
         self.assertEqual(end.outputs["text"].repr.value, "left_right left_right")
 
 
+class Images(Plugins):
+    """What the worker does with a result that is not the Image of the contract, `[batch, height, width, 3]`."""
+
+    def test_an_image_of_another_form(self):
+        root = self.plugin("pictures", """
+import torch
+
+@g.node(id="Picture", title="Picture", category="demo", inputs=[In("shape", "List<Int>"), In("several", "Bool", default=False)],
+        outputs=[Out("image", "Image"), Out("more", "List<Image>")])
+def picture(ctx, *, shape, several):
+    image = torch.full([int(n) for n in shape], 1.25)
+    return {"image": image, "more": [image] if several else []}
+""")
+        manifest.build(root)
+        host, init = self.host(load_of(root))
+        said: list[str] = []
+        host.say = said.append
+        host.handshake(init)
+
+        def run(task: int, *shape: int, several: bool = False) -> object:
+            def value(v, ty):
+                return p.ValueDesc(ty=ty, repr=p.ValueReprInline(value=v))
+
+            said.clear()
+            return host.run_task(p.Execute(task=task, job="j", node_path="n", node_type="pictures@1.0/Picture", entry="pictures.nodes:picture", want=["image", "more"],
+                                           hints=p.ExecHints(), inputs={"shape": value(list(shape), "List<Int>"), "several": value(several, "Bool")},
+                                           preview=p.PreviewSpec(enabled=False, max_side=64, min_interval_ms=100)), timeout=60)
+
+        self.assertIsInstance(run(1, 1, 4, 4, 3), p.WorkerResult)  # 1.25 is outside 0..1 and nobody is told
+        self.assertFalse([line for line in said if "Image" in line], said)
+        for task, several in ((2, False), (3, True)):
+            end = run(task, 1, 4, 4, 4, several=several)
+            self.assertIsInstance(end, p.WorkerResult)  # workflows with such a node ran, and go on running
+            self.assertEqual(end.outputs["image"].meta.shape, [1, 4, 4, 4])
+            told = " ".join(line for line in said if "not quite an Image" in line)
+            self.assertIn("pictures@1.0/Picture", told)
+            self.assertEqual("'more'" in told, several, told)
+        end = run(4, 4, 4, 3)  # this one never came through
+        self.assertIsInstance(end, p.WorkerFailed)
+        self.assertIn("pictures@1.0/Picture returned an output 'image' that is no Image: it has the shape [4, 4, 3]", end.error.message)
+
+
 class RunNode(unittest.TestCase):
     """`run_node --pythonpath`: a checkout's worker, with graft_worker only on PYTHONPATH (the family checks run this way)."""
 

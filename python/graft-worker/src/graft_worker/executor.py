@@ -141,7 +141,7 @@ class Executor:
             outputs = self._call(node, ctx, kwargs)
             first = self._store.next_id()
             try:
-                described = self._encode(node, msg, outputs)
+                described = self._encode(node, msg, outputs, ctx.log)
                 self._view_previews(node, ctx, outputs, described)
                 self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started, described)))
             except BaseException:
@@ -199,7 +199,7 @@ class Executor:
         finally:
             self._models.end_task()
 
-    def _encode(self, node: NodeEntry, msg: p.Execute, outputs: Any) -> dict[str, p.ValueDesc]:
+    def _encode(self, node: NodeEntry, msg: p.Execute, outputs: Any, log: logging.Logger) -> dict[str, p.ValueDesc]:
         if not isinstance(outputs, dict):
             raise TypeError(f"{node.node_type} returned {type(outputs).__name__}, expected a dict keyed by output port")
         binds = bind_type_vars(node.spec, msg.inputs)
@@ -211,7 +211,14 @@ class Executor:
             if name not in outputs:
                 raise TypeError(f"{node.node_type} did not return its output {name}")
             value = outputs[name]
-            described[name] = values.encode(value, resolve_type(declared[name], binds, value), self.worker_id, self._store)
+            ty = resolve_type(declared[name], binds, value)
+            try:
+                why = values.image_problem(value, ty)
+            except TypeError as e:
+                raise TypeError(f"{node.node_type} returned an output {name!r} that is no Image: {e}") from None
+            if why:
+                log.warning("%s: its output %r is not quite an Image: %s. Other nodes may drop or refuse it", node.node_type, name, why)
+            described[name] = values.encode(value, ty, self.worker_id, self._store)
         return described
 
     def _view_previews(self, node: NodeEntry, ctx: TaskContext, outputs: dict[str, Any], described: dict[str, p.ValueDesc]) -> None:

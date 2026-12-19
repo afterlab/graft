@@ -18,6 +18,7 @@ from graft_core.components.quant import UnsupportedFormat
 from graft_core.components.quant.detect import detect_scheme
 from graft_core.loading.meta import LoadError, assign_weights, empty_module
 from graft_core.loading.state_dict import TensorInfo, WeightsFormatError, read_header
+from graft_core.text.registry import NotAnEncoder
 from graft_worker.errors import HINTS, MESSAGE_LIMIT, error_info
 from torch import nn
 
@@ -34,7 +35,7 @@ def info(exc: type[BaseException], text: str = TEXT):
 class Errors(unittest.TestCase):
     def test_the_kind_message_hint_and_detail_of_each_class(self):
         for exc, kind in {
-            g.ModelLoadError: "model_load", LoadError: "model_load", WeightsFormatError: "model_load",
+            NotAnEncoder: "model_load", g.ModelLoadError: "model_load", LoadError: "model_load", WeightsFormatError: "model_load",
             g.Unsupported: "unsupported", UnsupportedFormat: "unsupported", NotImplementedError: "unsupported",
             g.Dependency: "dependency",
         }.items():
