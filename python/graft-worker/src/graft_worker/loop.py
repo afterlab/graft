@@ -19,7 +19,7 @@ from graft_worker import errors, logs, ram, system
 from graft_worker.executor import Executor
 from graft_worker.io import MAX_FRAME, FrameReader, FrameTooLarge, FrameWriter
 from graft_worker.models import ModelManager
-from graft_worker.plugins import PluginRefused, PluginSet
+from graft_worker.plugins import PluginImportFailed, PluginRefused, PluginSet
 from graft_worker.transfer import Transfers, available_modes
 from graft_worker.values import ValueStore
 
@@ -208,10 +208,21 @@ class Worker:
             return
         logs.install(self.send, lambda: self._current, msg.log_level)
         plugins = PluginSet()
+        import_failure: PluginImportFailed | None = None
+        loaded = False
         try:
             for load in msg.plugins:
                 _note(f"importing plugin {load.name}")
-                plugins.load(load)
+                try:
+                    plugins.load(load)
+                except PluginImportFailed as e:
+                    if import_failure is None:
+                        import_failure = e
+                    plugins.warnings.append(f"skipped {e.info.message}. {e.info.hint}")
+                else:
+                    loaded = True
+            if not loaded and import_failure is not None:
+                raise import_failure
         except PluginRefused as e:
             self.send(p.WorkerInitFailed(error=e.info))
             return
