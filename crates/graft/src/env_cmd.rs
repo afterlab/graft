@@ -35,6 +35,12 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
                     env.python.display(),
                     plugins.join(", ")
                 );
+                for note in &env.notes {
+                    eprintln!("note: {note}");
+                }
+            }
+            for d in local.registry().disabled() {
+                eprintln!("turned off: {} {}: {}", d.name, d.version, d.reason);
             }
             local.shutdown().await;
             Ok(exit::OK)
@@ -220,10 +226,14 @@ async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool)
         Some(p) => match envs.env_of(p) {
             Some(env) => Some(vec![env]),
             None => {
+                let registry = local.registry();
+                let off = registry.disabled().iter().find(|d| d.name.as_str() == p);
+                let message = match off {
+                    Some(d) => format!("plugin {p} is turned off: {}", d.reason),
+                    None => format!("no environment plans plugin {p:?}"),
+                };
                 session.close().await;
-                return Err(CliError::failed(format!(
-                    "no environment plans plugin {p:?}"
-                )));
+                return Err(CliError::failed(message));
             }
         },
         None => None,

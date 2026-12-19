@@ -52,20 +52,23 @@ with code 0.
 ## 2. Dependencies and environment
 
 - [ ] List what the nodes import in `[project].dependencies` (torch, transformers, ...), without `graft-sdk` and
-      `graft-worker`: Graft's environment brings them.
-- [ ] Choose the environment group. `group = "torch"` shares the built-in packs' environment and worker
-      (no second torch, GPU tensors stay in one process); the plugin's pins must then agree with the core
-      pack's. A group of its own isolates a plugin whose pins cannot agree.
-- [ ] For the torch group, mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`
-      and `torch_indexes`), then lock with the core pack's lock as the preference so versions agree:
+      `graft-worker`: Graft's environment brings them. Give each the range of versions that works
+      (`"torch>=2.9"`), never one exact version: a later Graft has newer packages.
+- [ ] Set `requires = { "graft.core" = "^0.1" }` when the plugin imports `graft_core.toolkit` (a model family always does). It
+      then runs in the built-in packs' environment and worker (no second torch, GPU tensors stay in one process), with Graft's
+      package versions. If a range excludes one of them, the plugin is turned off with the reason.
+- [ ] A package that must have another version than Graft's rules the toolkit out: such a plugin requires no other plugin, has an
+      environment group of its own and imports only `graft`.
+- [ ] Mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`
+      and `torch_indexes`), then lock with the core pack's lock as the preference, so that you test with Graft's versions:
       `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock --offline`.
 - [ ] Commit `uv.lock`. Without it Graft warns that the environment cannot be built reproducibly.
-- [ ] After changing the environment group (or any `[tool.graft]` key), `graft plugin reload` rebuilds the
+- [ ] After changing `requires`, the environment group (or any `[tool.graft]` key), `graft plugin reload` rebuilds the
       manifest (it notices a `pyproject.toml` saved after the manifest).
 
-Check: `graft env status` lists the plugin on the same line as `graft.core`. A line of its own means its lock
-disagrees with the core pack's; compare the two `uv.lock` files. `graft env sync <plugin>` ends `Ready`.
-Joining the group changes the shared environment's id, so the next sync rebuilds it once (mostly from
+Check: `graft env status` lists the plugin on the same line as `graft.core`. A line `turned off:` names the package whose version
+your range excludes. A line of its own means `requires` is missing and the locks differ. `graft env sync <plugin>` ends `Ready`.
+Joining the environment changes the shared environment's id, so the next sync rebuilds it once (mostly from
 the uv cache).
 
 ## 3. Architecture id and types

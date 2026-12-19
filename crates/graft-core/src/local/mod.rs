@@ -146,10 +146,6 @@ impl LocalEngine {
             )
             .map_err(|e| crate::util::io_err("model index", e))?,
         );
-        // Plugins may add detection rules for the architectures they load and declare models they
-        // download; set before the first scan.
-        models.set_plugin_rules(nodes.get().model_rules());
-        models.set_declared(nodes.get().declared_models());
         let mut rc = RuntimeConfig::new(&config.data_dir, config.outputs_dir.clone());
         let pool = Arc::new(WorkerPool::new(
             workers_config(&config, &rc.temp_dir)?,
@@ -164,6 +160,10 @@ impl LocalEngine {
         rc.results = config.cache.result_limits(limits::machine_ram());
         rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
+        // Plugins may add detection rules for the architectures they load and declare models they
+        // download; set before the first scan, and after the runtime turned off plugins that cannot run.
+        models.set_plugin_rules(nodes.get().model_rules());
+        models.set_declared(nodes.get().declared_models());
         // The publishing nodes run in this process and read the variables at the moment of sending.
         runtime.set_rust_nodes(graft_publish::node);
         graft_publish::install(Arc::new(crate::Variables::for_config(&config)));
@@ -205,6 +205,7 @@ impl LocalEngine {
         engine.spawn_event_forwarder();
         engine.spawn_memory_forwarder();
         engine.spawn_failed_plugins();
+        engine.spawn_replanned();
         engine.spawn_autosave();
         engine.start_watchers();
         if headless {
@@ -377,6 +378,21 @@ impl LocalEngine {
                     })
                     .collect();
                 engine.nodes.update(|reg| reg.without(&failed));
+                engine.hub.publish(EngineEvent::PluginsChanged);
+            }
+        });
+    }
+
+    /// A build found plugins that cannot run beside those they need: they are turned off, with the reason.
+    fn spawn_replanned(&self) {
+        let mut rx = self.runtime.workers.envs.subscribe_replanned();
+        let me = self.me.clone();
+        self.handle.spawn(async move {
+            while rx.recv().await.is_some() {
+                let Some(engine) = me.upgrade() else { break };
+                let _guard = engine.plugin_ops.lock().await;
+                engine.runtime.plan_environments();
+                engine.use_plugin_models();
                 engine.hub.publish(EngineEvent::PluginsChanged);
             }
         });

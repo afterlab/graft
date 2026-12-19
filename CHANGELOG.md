@@ -28,6 +28,10 @@ again, also with a card limited to 12 and 8 GB.
 - **A stable base for plugins.** `graft_core.toolkit` has what a plugin may build on: model files, text encoders, LoRA, sampling, tiled VAE runs,
   saving and more. Graft's own packs now use nothing else. The [plugin guide](docs/plugins.md) and
   [Porting a model](docs/porting-a-model.md) are written anew for it.
+- **A plugin that builds on Graft's toolkit always runs beside it.** A different package version in its lock file used to move it into an
+  environment without the toolkit, where it could not load. Now Graft's versions win, and a plugin is turned off only when its
+  own version ranges exclude one of them, with the package and both versions named. Plugin authors: declare ranges, not exact versions
+  ([Environments](docs/plugins.md#environments)).
 - **One broken plugin no longer stops Graft.** It is turned off with the reason, together with the plugins that need it, and everything else
   runs.
 - **Large models on small cards.** Running out of memory is no longer taken for something the card cannot do, and more of what a run needs is
@@ -62,7 +66,7 @@ again, also with a card limited to 12 and 8 GB.
   Graft's outputs folder for any node, a latent's small preview picture, the free RAM, and a shared base class of all errors.
 - **`python -m graft check`** finds more before a user does: an import outside `graft` and the toolkit, a former name that is still in use, an
   architecture, model kind, loader or opaque type without the plugin's own name in front, a plugin that cannot be imported (file, line and
-  reason), a model input the node does not list, and a category outside Graft's tree. Graft loads installed plugins as before.
+  reason), a model input the node does not list, a category outside Graft's tree, and a dependency with one exact version or no range. Graft loads installed plugins as before.
 - Both sample plugins have tests that need no window and no graphics card.
 - A whole number is a seed wherever one is asked for, up to 9223372036854775807.
 - A Run that needs a model says which one in plain words and offers **Download** where Graft can get it.

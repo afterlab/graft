@@ -1,11 +1,11 @@
 //! The generated environment project: one `pyproject.toml` per environment whose dependencies are the
-//! group's direct dependencies plus the SDK and worker runtime, constrained to the plugins' locked
-//! pins, with the PyTorch wheel index chosen for this machine as an explicit index for `torch*`.
+//! group's direct dependencies plus the SDK and worker runtime, constrained to the versions the plan
+//! took from the plugins' locks, with the PyTorch wheel index chosen for this machine as an explicit index for `torch*`.
 //! `uv lock` + `uv sync --frozen` then build `.venv` next to it.
 
 use super::{
-    EnvError, EnvInfo,
-    plan::{Pin, locked_pins, normalize},
+    EnvError, EnvInfo, EnvPlugin,
+    plan::{Pin, is_own, locked_pins, normalize},
 };
 use std::{
     collections::BTreeMap,
@@ -172,6 +172,7 @@ pub(crate) fn arch_note(
 
 /// Accumulates one environment project.
 struct Builder<'a> {
+    env: &'a EnvInfo,
     torch_index: Option<&'a str>,
     deps: Vec<String>,
     sources: Table,
@@ -185,11 +186,9 @@ struct Builder<'a> {
 }
 
 impl Builder<'_> {
-    fn add_plugin(&mut self, root: &Path, lock: &Path) -> Result<(), EnvError> {
-        let file = root.join("pyproject.toml");
-        let text = std::fs::read_to_string(&file)?;
-        let doc: Table =
-            toml::from_str(&text).map_err(|e| EnvError::Uv(format!("{}: {e}", file.display())))?;
+    fn add_plugin(&mut self, plugin: &EnvPlugin) -> Result<(), EnvError> {
+        let root = plugin.root.as_path();
+        let doc = read_pyproject(root)?;
         let uv = doc.get("tool").and_then(|t| t.get("uv"));
         let plugin_indexes: BTreeMap<String, String> = uv
             .and_then(|u| u.get("index"))
@@ -220,7 +219,12 @@ impl Builder<'_> {
         }
         let sources = uv.and_then(|u| u.get("sources")).and_then(Value::as_table);
         for (pkg, spec) in sources.into_iter().flatten() {
-            if is_runtime(&normalize(pkg)) || self.sources.contains_key(pkg) {
+            let name = normalize(pkg);
+            if is_runtime(&name) || self.sources.contains_key(pkg) {
+                continue;
+            }
+            // A package Graft locks comes from where Graft takes it.
+            if !is_own(&plugin.name) && self.env.pins.own.contains(&name) {
                 continue;
             }
             let spec = self.remap(spec, root, &plugin_indexes);
@@ -229,12 +233,6 @@ impl Builder<'_> {
             }
             self.sources.insert(pkg.clone(), spec);
         }
-        let pins: Vec<Pin> = locked_pins(lock)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|p| self.keeps(p))
-            .collect();
-        self.add_pins(pins, false);
         Ok(())
     }
 
@@ -292,18 +290,20 @@ impl Builder<'_> {
         }
     }
 
-    /// Plugin pins win; runtime pins only fill names no plugin pinned (`runtime = true`).
-    fn add_pins(&mut self, pins: Vec<Pin>, runtime: bool) {
+    /// The pins of the SDK and the worker only fill names no plugin pinned.
+    fn add_runtime_pins(&mut self, pins: Vec<Pin>) {
         for pin in pins {
-            let taken = self
-                .pins
-                .iter()
-                .any(|p| p.name == pin.name && (runtime || p.marker == pin.marker));
-            if !taken {
+            if self.keeps(&pin) && !self.pins.iter().any(|p| p.name == pin.name) {
                 self.pins.push(pin);
             }
         }
     }
+}
+
+pub(crate) fn read_pyproject(root: &Path) -> Result<Table, EnvError> {
+    let file = root.join("pyproject.toml");
+    let text = std::fs::read_to_string(&file)?;
+    toml::from_str(&text).map_err(|e| EnvError::Uv(format!("{}: {e}", file.display())))
 }
 
 fn is_runtime(name: &str) -> bool {
@@ -352,7 +352,7 @@ fn torch_overrides(packages: &std::collections::BTreeSet<String>, deps: &[String
 }
 
 /// The distribution name at the start of a PEP 508 requirement.
-fn requirement_name(req: &str) -> String {
+pub(crate) fn requirement_name(req: &str) -> String {
     let end = req
         .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
         .unwrap_or(req.len());
@@ -378,6 +378,7 @@ pub(crate) fn generate(
     torch_index: Option<&str>,
 ) -> Result<String, EnvError> {
     let mut b = Builder {
+        env,
         torch_index,
         deps: Vec::new(),
         sources: Table::new(),
@@ -388,8 +389,15 @@ pub(crate) fn generate(
         foreign_torch_set: false,
     };
     for plugin in &env.plugins {
-        b.add_plugin(&plugin.root, &plugin.lock)?;
+        b.add_plugin(plugin)?;
     }
+    b.pins = env
+        .pins
+        .list
+        .iter()
+        .filter(|p| b.keeps(p))
+        .cloned()
+        .collect();
     for name in RUNTIME {
         let dir: PathBuf = python_root.join(name);
         if !dir.join("pyproject.toml").is_file() {
@@ -398,12 +406,7 @@ pub(crate) fn generate(
                 python_root.display()
             )));
         }
-        let runtime_pins: Vec<Pin> = locked_pins(&dir.join("uv.lock"))
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|p| b.keeps(p))
-            .collect();
-        b.add_pins(runtime_pins, true);
+        b.add_runtime_pins(locked_pins(&dir.join("uv.lock")).unwrap_or_default());
         let source = table([
             ("path", Value::String(dir.to_string_lossy().into_owned())),
             ("editable", Value::Boolean(true)),

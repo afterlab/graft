@@ -255,7 +255,7 @@ This is `graft.ModelManager`, what a plugin may use; `graft_worker.models.ModelM
 |---|---|
 | `python -I -X utf8 -m graft_worker` | the worker process (the host launches it) |
 | `python -m graft build-manifest <plugin dir> [--out FILE]` | write `graft-plugin.json` (atomic; same declarations, same bytes) |
-| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning), architecture ids (port types, bounds, model rules, model filters) that neither the plugin nor graft.core declares (detection sub-types such as `clip_l` and `t5xxl` are accepted as a model filter; a warning when graft.core is not installed or the plugin `requires` others), a port type with a type variable that `type_params` does not list, a former name (`was`, `choices_were`) that is a current name or claimed twice, an architecture, model kind, loader or opaque kind without the plugin's name or package name in front (unless in `[tool.graft].unprefixed`) a plugin name that starts with `graft.`, an import of `graft_worker` or of `graft_core` outside `graft_core.toolkit`, and anything the plugin raises while it is imported (one line: file, line, reason); a GPU node's model input that `models=` does not name, and a category or a category label outside the shared tree (plugin-manifest.md 3.1), are warnings. Exit 1 on problems |
+| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning), architecture ids (port types, bounds, model rules, model filters) that neither the plugin nor graft.core declares (detection sub-types such as `clip_l` and `t5xxl` are accepted as a model filter; a warning when graft.core is not installed or the plugin `requires` others), a port type with a type variable that `type_params` does not list, a former name (`was`, `choices_were`) that is a current name or claimed twice, an architecture, model kind, loader or opaque kind without the plugin's name or package name in front (unless in `[tool.graft].unprefixed`) a plugin name that starts with `graft.`, an import of `graft_worker` or of `graft_core` outside `graft_core.toolkit`, and anything the plugin raises while it is imported (one line: file, line, reason); a GPU node's model input that `models=` does not name, and a category or a category label outside the shared tree (plugin-manifest.md 3.1), are warnings, as are a dependency with one exact version or no range and an import of the toolkit without `requires` for `graft.core`. Exit 1 on problems |
 | `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`, `--with <plugin dir>` (another plugin loaded before it in the same worker, for a chain through nodes of both; repeat it), `--pythonpath` (the worker reads `PYTHONPATH` instead of running isolated with `-I`, so `graft_worker` and the packs of a checkout need not be installed). Needs the plugin's built `graft-plugin.json` |
 
 ## 5a. Diagnostic plugin (`graft.diag`)
@@ -291,15 +291,22 @@ Development: each project here is a uv project with its own `uv.lock`
 
 Implemented in `crates/graft-workers/src/env` (`EnvManager`):
 
-- **Planning** (`plan`): Python-side plugins are grouped by (worker kind, `group`, Python version). Each plugin's
-  pins are the registry packages of its `uv.lock` reachable from its runtime dependencies (its own optional extras
-  are not followed). A plugin whose pins clash with the environment it would join (same package, other version,
-  overlapping markers) gets an environment of its own and a note naming the clash. `graft.*` plugins claim a
-  group first, then the rest by name, so the plan is deterministic and a third-party plugin is the one split off.
+- **Planning** (`plan`): a plugin's pins are the registry packages of its `uv.lock` reachable from its runtime
+  dependencies (its own optional extras are not followed). `graft.*` plugins are placed first, then those that require
+  a Python plugin or are required by one, then the rest; each after the ones it requires, else by name.
+  - A plugin that requires Python plugins, directly or through plugins without a Python side, joins their environment
+    with its group and Python (environments of several are joined). Its pins fill only names nobody pinned. It is turned
+    off (`EnvManager::turned_off`, `NodeRegistry::disabled`) when its `[project].dependencies` or `requires-python`
+    exclude a version that is there, or name a source of its own for a package that is pinned; a pin of another plugin
+    outside Graft gives way when the plugin's own pin suits everyone.
+  - Any other plugin is grouped by (worker kind, `group`, Python version). One whose pins clash with the environment it
+    would join (same package, other version, overlapping markers) gets an environment of its own and a note naming the
+    clash.
+
   The environment id is 8 hex of blake3 over kind, group, Python version and plugin names.
 - **Generated project** (`<data>/e/<id>/pyproject.toml`, virtual): dependencies = `graft-sdk`, `graft-worker`
   (editable path sources from the bundled or source `python/` folder) + each plugin's `[project].dependencies`;
-  `constraint-dependencies` = the plugins' pins (runtime pins from `graft-worker`'s lock fill only names no
+  `constraint-dependencies` = the pins of the plan (runtime pins from `graft-worker`'s lock fill only names no
   plugin pinned); plugin path sources made absolute; any index on download.pytorch.org becomes one explicit
   `pytorch` index for the chosen wheel set; other named indexes are carried over. Built from the same inputs,
   the core pack's environment locks exactly the core pack's versions.
@@ -319,7 +326,12 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   outdated environment before a worker uses it, and `ensure` also re-checks the wheel set against the driver. A
   failed build of an environment that was built before leaves it `Failed`; one that was never built stays
   `Missing` ("not set up") and the build's error goes to the caller. Phases and uv output stream as
-  `EnvEvent`s. A resolver failure is `Conflict`; offline, proxy, timeout, disk-full, certificate and checksum
+  `EnvEvent`s. Before `uv sync` the record loses its hash, so a build that stops half-way leaves `Outdated`, never
+  `Ready`. On a resolver failure (`refit`) uv locks the `graft.*` plugins alone, then with one more plugin each time. A
+  plugin that does not go with those before it first loses its pins and, when its ranges do not go either, is turned off (or
+  gets its own environment when it requires nothing there). `<data>/e/fits.json` keeps the answer until the plugin or the
+  versions before it change. The environments are then planned anew: the build goes on, or ends with `Replanned` when
+  its environment is gone. With nobody to blame the failure is `Conflict`; offline, proxy, timeout, disk-full, certificate and checksum
   failures are `EnvError::Setup(SetupFailure)` (kind, title, what to do, uv's error lines). A uv step that fails
   on the network is run again up to four times (5, 15, 30 s apart); uv keeps finished wheels in its cache, so a
   retry continues where the connection dropped.
