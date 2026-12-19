@@ -103,7 +103,7 @@ GPU per `device: auto|gpu|cpu` (advanced). A pre-made map needs no node: wire an
 | `vae` | `Vae<A>` (optional) | required by `flux_diffusers` ControlNets (the hint is VAE-encoded at sampling size); error naming the port otherwise |
 | `mask` | `Mask` (optional, advanced) | spatial weight on the residuals, frame space |
 | `resize` | `String = crop` (`crop`, `fit`, `stretch`; advanced) | how the hint meets a latent of another aspect |
-| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16 for SDXL, bf16 for FLUX; fp8 = linear weights stored in fp8, cast per call to the compute dtype (fp16 SDXL, bf16 FLUX; `loading.quant.CastLinear`) |
+| `weight_dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16 for SDXL, bf16 for FLUX; fp8 = linear weights stored in fp8, cast per call to the compute dtype (fp16 SDXL, bf16 FLUX; `loading.quant.CastLinear`) |
 | out `positive`, `negative` | `Conditioning<A>` | the inputs with one more control appended to every entry |
 
 As built: the node runs on the CPU and loads nothing (it reads the file header into the descriptor); it
@@ -246,9 +246,9 @@ manifest is right. Add Node shows two sections:
 - Every preprocessor has `resolution: Int = 1024` (0–16384, step 8; 0 = input size) and an advanced `device`
   (`auto|gpu|cpu`), also Canny and TileResample, which ignore it. TileResample: `downscale` 1–16 (step 0.1), `blur` 0–64
   (Gaussian sigma in pixels). Canny `low` / `high` 0–255.
-- The annotator pickers filter by kind only (`ModelFile<annotator>`, every annotator file is listed); a file without the layout
+- The annotator pickers leave out files the registry knows to be something else; a file it does not know is still listed (kind `annotator`). One without the layout
   the node needs (checked on its tensors or folder, not on the registry subtype) is a `UserError` naming the file when the node runs.
-- ApplyControlNet: `strength` is a 0–2 slider; `mask`, `resize` and `dtype` are advanced; `vae` is an ordinary optional
+- ApplyControlNet: `strength` is a 0–2 slider; `mask`, `resize` and `weight_dtype` are advanced; `vae` is an ordinary optional
   input. It carries an import mapping from the reference `ControlNetApplyAdvanced` (strength, start, end).
 - ApplyIPAdapter: `weight` is a −1–3 slider; `image_weights`, `weight_composition` (−1–3), `crop` and `noise` (0–1) are
   advanced; `combine`, `weight_type` and `attn_mask` are not. No import mapping.

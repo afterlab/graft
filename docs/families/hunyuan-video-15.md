@@ -56,9 +56,22 @@ video to video.
   into scribble. Keep text large in the frame, or use the 480p clip.
 - Video to video at denoise 0.6 keeps clips photographic: it changes who or what is in them well, but a drawn or painted
   look hardly takes.
-- Peak VRAM and speed per workflow are read from the release's GPU batch runs, not from this page.
 
 ## Licence and watermark
 
 The code is Apache-2.0. The weights are under the Tencent Hunyuan community licence that comes with them (read it before
 use); Graft never bundles them. The diffusers pipelines this pack follows apply no watermark, so Graft adds none.
+
+## Measured for 0.1.0
+
+Transformers and text encoder in fp8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [HunyuanVideo 1.5 image to video](../../assets/templates/hunyuan-video15-image-to-video.graft) | 848x480, 49 frames | 44 s (23 s)\* | 18.1 GB | – |
+| [HunyuanVideo 1.5 text to video](../../assets/templates/hunyuan-video15-text-to-video.graft) | 848x480, 49 frames | 154 s (138 s)\* | 17.2 GB | 159 s, 10.8 GB\* |
+| [HunyuanVideo 1.5 text to video, enlarged to 720p](../../assets/templates/hunyuan-video15-text-to-video-sr.graft) | 1280x720, 49 frames | 231 s (194 s)\* | 17.3 GB | – |
+| [HunyuanVideo 1.5 video to video](../../assets/templates/hunyuan-video15-video-to-video.graft) | 848x480, 49 frames | 163 s (138 s)\* | 17.3 GB | – |
+| [HunyuanVideo 1.5 image to video, fixed seed](../../python/plugins/graft-hunyuan-video/examples/hunyuan-video15-i2v.graft) | 848x480, 49 frames | 39 s (23 s)\* | 18.1 GB | – |
+| [HunyuanVideo 1.5 text to video, 20 steps](../../python/plugins/graft-hunyuan-video/examples/hunyuan-video15-t2v.graft) | 848x480, 49 frames | 72 s (55 s)\* | 17.2 GB | – |
+| [HunyuanVideo 1.5 text to video, enlarged to 720p, 20 steps](../../python/plugins/graft-hunyuan-video/examples/hunyuan-video15-t2v-sr.graft) | 1280x720, 49 frames | 177 s (111 s)\* | 17.3 GB | – |

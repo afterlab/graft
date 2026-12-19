@@ -50,3 +50,12 @@ Any Whisper folder in the transformers layout (with `config.json`, `model.safete
 Run offline on the real files: word timestamps give cues that follow the pauses of the audio; a 5 minute clip (312.8 s) shows its progress in 17 blocks
 and gives 48 cues, the longest 8.0 s, none overlapping, with the text exact; Add soft subtitles gives an `mov_text` track (`eng`, default) that a player
 shows. A run of the 5 minute clip takes about 9.5 s on a 24 GB card.
+
+## Measured for 0.1.0
+
+large-v3 turbo, 7.5 seconds of speech. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [Whisper subtitles](../../assets/templates/whisper-subtitles.graft) | 7.5 s of sound | 3.2 s | – |
+| [Whisper speech in, subtitle file out](../../python/plugins/graft-tts/examples/whisper-subtitles.graft) | 7.5 s of sound | 3.2 s | – |

@@ -100,8 +100,8 @@ LoRAs come with licences of their own.
 ### 3D
 
 Each template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
-opens in [Outputs](window.md#outputs), where you can turn it. On an RTX 4090 the TRELLIS.2 template took 11 seconds and the Pixal3D one 23;
-both models also ran with a 12 GB memory budget. Their family pages have the times and the memory.
+opens in [Outputs](window.md#outputs), where you can turn it. On an RTX 4090 the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
+and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([times and memory](#times-and-memory)).
 
 | Model | Workflows to start with | Licence |
 |---|---|---|
@@ -136,11 +136,59 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 | Smoother video | RIFE, FILM | [interpolate](../python/plugins/graft-media/examples/video-interpolate.graft) |
 | Captions and prompts | Florence-2, WD tagger, Qwen language and vision models | [describe and tag](../examples/image-captions.graft) |
 
+## Times and memory
+
+Before 0.1.0 the shipped workflows ran on one computer with an RTX 4090 (24 GB), with the settings they ship with. One main workflow per
+model is listed here; the [family pages](families/) have the others and say which files ran.
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
+|---|---|---|---|---|---|
+| [SD 1.5 hires fix](../assets/templates/sd15-hires-fix.graft) | 768x768 | 3.2 s (1.5 s) | – | – | 4.3 s |
+| [SDXL hires fix](../assets/templates/sdxl-hires-fix.graft) | 1536x1536 | 12 s (8.7 s) | 13.2 GB | 19 s, 7.8 GB | 19 s, 6.3 GB |
+| [FLUX.1 dev text to image](../assets/templates/flux-dev.graft) | 1024x1024 | 25 s (15 s)\* | 12.3 GB | 26 s, 8.3 GB\* | 27 s, 7.3 GB\* |
+| [FLUX.2 klein text to image](../assets/templates/flux2-klein-text-to-image.graft) | 1024x1024 | 3.2 s (1.2 s)\* | – | 6.3 s, 8.6 GB\* | 6.5 s, 6.0 GB\* |
+| [FLUX.2 dev text to image](../assets/templates/flux2-dev-text-to-image.graft) | 1024x1024 | 197 s (171 s) | 17.2 GB | 200 s, 9.8 GB\* | – |
+| [FLUX 3 Image Klein text to image](../assets/templates/flux3-klein-text-to-image.graft) | 1024x1024 | 9.5 s (8.1 s)\* | 4.7 GB | 14 s, 4.7 GB\* | 14 s, 6.8 GB\* |
+| [Z-Image Turbo text to image](../assets/templates/zimage-turbo.graft) | 1024x1024 | 8.7 s (5.8 s)\* | 9.2 GB | 13 s, 9.2 GB\* | 8.5 s, 7.3 GB, 65 dB\* |
+| [Qwen-Image text to image](../assets/templates/qwen-image-text-to-image.graft) | 1328x1328 | 144 s (140 s)\* | 15.8 GB | 164 s, 11.4 GB\* | – |
+| [Qwen-Image 2.1 text to image](../assets/templates/qwen-image-21-text-to-image.graft) | 1024x1024 | 8.5 s (5.7 s)\* | 12.2 GB | 12 s, 11.7 GB\* | 12 s, 6.3 GB\* |
+| [Krea 2 Turbo text to image](../assets/templates/krea-2-text-to-image.graft) | 1024x1024 | 13 s (8.7 s)\* | 14.4 GB | 19 s, 11.2 GB\* | 13 s, 7.6 GB\* |
+| [Anima text to image](../assets/templates/anima-text-to-image.graft) | 1024x1024 | 12 s (9.2 s) | 5.8 GB | – | 20 s, 7.0 GB, 57 dB |
+| [MOSS-Image text to image](../assets/templates/moss-text-to-image.graft) | 1024x1024 | 66 s (64 s)\* | 6.9 GB | 67 s, 6.9 GB\* | 68 s, 7.7 GB, 65 dB\* |
+| [MiniMax H3-Image text to image](../assets/templates/h3-image-text-to-image.graft) | 2048x2048 | 22 s (17 s)\* | 14.3 GB | 27 s, 11.0 GB\* | – |
+| [FLUX.1 Kontext dev edit a picture](../assets/templates/flux-kontext-edit.graft) | 1024x1024 | 59 s (48 s) | 9.9 GB | – | – |
+| [Qwen-Image-Edit edit a picture](../assets/templates/qwen-image-edit.graft) | 1024x1024 | 153 s (141 s) | 15.0 GB | – | – |
+| [Qwen-Image-Layered split a picture into layers](../assets/templates/qwen-image-layered.graft) | 640x640 | 230 s (199 s)\* | 15.0 GB | – | – |
+| [Wan 2.1 text to video](../assets/templates/wan21-text-to-video.graft) | 832x480, 33 frames | 39 s (31 s)\* | 8.1 GB | 38 s, 4.3 GB\* | 38 s, 4.3 GB\* |
+| [Wan 2.2 TI2V 5B image to video](../assets/templates/wan22-ti2v-image-to-video.graft) | 1280x704, 81 frames | 134 s (116 s)\* | 19.4 GB | 140 s, 11.2 GB, 40 dB\* | – |
+| [Wan 2.2 A14B image to video, 4 steps](../assets/templates/wan22-image-to-video-a14b-4-step.graft) | 832x480, 81 frames | 78 s (63 s)\* | 19.6 GB | 76 s, 11.9 GB, 40 dB\* | – |
+| [HunyuanVideo 1.5 text to video](../assets/templates/hunyuan-video15-text-to-video.graft) | 848x480, 49 frames | 154 s (138 s)\* | 17.2 GB | 159 s, 10.8 GB\* | – |
+| [LTX-2.5 text to video with sound](../assets/templates/ltx-2.5-text-to-video.graft) | 768x512, 121 frames | 38 s (19 s)\* | 19.3 GB | 32 s, 9.6 GB, 35 dB\* | – |
+| [MiniMax H3 text to video with sound](../assets/templates/h3-text-to-video.graft) | 640x384, 124 frames | 94 s (83 s)\* | 17.2 GB | 94 s, 9.6 GB\* | – |
+| [Wan 2.2 Fun Control video to video](../assets/templates/wan22-fun-control.graft) | 1280x704, 81 frames | 242 s (208 s)\* | 20.6 GB | – | – |
+| [Wan 2.2 Animate replace a character](../assets/templates/wan22-animate-replace.graft) | 832x480, 77 frames | 411 s (364 s)\* | 20.7 GB | – | – |
+| [Wan 2.2 S2V picture and speech to video](../assets/templates/wan22-s2v-speech-to-video.graft) | 832x480, 77 frames | 19 min (19 min)\* | 20.0 GB | – | – |
+| [TRELLIS.2 photo to textured 3D model](../assets/templates/trellis2-image-to-3d.graft) | GLB | 14 s (4.5 s) | 12.4 GB | 13 s, 9.9 GB | 19 s, 5.9 GB |
+| [Hunyuan3D 2.1 photo to textured 3D model](../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 68 s (26 s) | 16.3 GB | 71 s, 8.0 GB | – |
+
+- **Time** is the whole run, from Run to the saved file. Behind it, in brackets, is the sampling alone: the rest is loading, decoding and
+  saving, and grows when the files come from a slow disk.
+- **Memory** is the most Graft's worker held on the card, read once a second. "–" in that column means the run was too short to read it.
+- **Card limited to 12 or 8 GB:** the same workflow on the same 24 GB card, with the rest of its memory taken by another program, so that Graft had
+  12 or 8 GB. It was not a real 12 or 8 GB card: that one can be slower, and the desktop takes a part of its memory. "–" means not run.
+- A figure in **dB** says how close the limited result is to the one of the full card (the higher the closer; all here are at about 35 or more). Without
+  one the pictures, or the frames compared of a clip, are equal bit for bit. 3D models were not compared this way.
+- **\*** The prompt was encoded in an earlier run and came from [Graft's cache](text-encoder-cache.md), so the text encoder's time and memory
+  are not in the row. The first run with a new prompt takes longer. A text encoder that does not fit the card is streamed from system
+  memory; on the limited card that step was checked for SD 1.5, SDXL and Anima only.
+
+Speech, music, sound for video, video upscaling, Pixal3D and the other Wan models have their earlier measurements on their family pages.
+
 ## Known limits
 
 - Graft needs an NVIDIA graphics card for these models.
-- The video examples are sized for a card with 24 GB. Smaller cards can run some of them by streaming the model from system
-  memory, which takes longer ([Memory](#memory)).
+- The video workflows are sized for a card with 24 GB. Six of them also ran with the card limited to 12 GB
+  ([Times and memory](#times-and-memory)). What does not fit is streamed from system memory ([Memory](#memory)).
 - Hands and small faces blur in fast movement. VACE 1.3B breaks them most; VACE Fun A14B holds up better.
 - MAGREF and Wan Animate keep a person's face only when it is large in the picture and the clip. Use a close shot.
 - HuMo can leave the mouth open in the last one or two frames, and HuMo 1.7B draws thin black lines at the top and bottom.
@@ -158,7 +206,12 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 - GFPGAN and RestoreFormer++ draw a likely face, not the lost one, and tend to smooth freckles away.
 - SeedVR2 is a little softer in the few frames where two batches of a clip join. RelayVSR at 2x leaves a very faint grid on flat areas.
 - SeedVR2 and RelayVSR hold the whole clip in memory: keep long or very large clips to a range.
-- On Windows this release was tested by the automated tests only.
+- InstantID (SDXL) can give hard contrast; lower its IP-Adapter or ControlNet strength.
+- SAM 3 can leave specks in the mask of a drawing.
+- The prompt upsampler of FLUX 3 needs the `system_prompts.json` of its release beside its file; Graft may not ship it.
+- The words "film grain" make FLUX.1 draw dark film edges at the sides of the picture.
+- v-prediction anime checkpoints made for tags stay very saturated on short prompts in plain language.
+- On Windows this release was tested by automated tests only.
 - MMAudio's 16 kHz model gives about 4 seconds of sound and then silence on a slideshow of still pictures; use the 44.1 kHz
   model there, or a clip with movement. Its sound is mono.
 - Speech and music were measured and read from spectrograms against reference runs; how they sound varies with the voice,

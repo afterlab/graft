@@ -75,7 +75,7 @@ the same projection with the time embedder.
 - Nodes: `LoadMiniMaxH3`, `LoadTextEncoder` (family `h3`, residency `unload_after_use`), `LoadVAE` twice (the H3
   video VAE and the H3 audio VAE), `TextEncodeMiniMaxH3` (T2VA) or `TextEncodeMiniMaxH3Keyframes` (FL2VA),
   `EmptyMiniMaxH3Latent`, then the shared `Sampler`, `SplitAVLatent`, `VAEDecode` (video) and graft.media's
-  `VAEDecodeAudio`, `EncodeAudio` and `SaveVideo` (one MP4 with the stereo 32 kHz sound).
+  `VAEDecodeAudio`, joined by `VideoFromFrames` and saved by `SaveVideoClip` (one MP4 with the stereo 32 kHz sound).
 - Sampling: one sampler run over the joint latent (two parts). Two flow schedules with the same step count: video on a
   sigma shift of 12, sound on 3, each `linspace(1, 0, steps + 1)` through the shift (scheduler `simple`; diffusers'
   `num_inference_steps` is Graft's steps + 1). Guidance-distilled: one forward per step, CFG 1, no negative prompt.
@@ -174,3 +174,27 @@ the same projection with the time embedder.
   from the weights' norms when the file loads.
 - Limits: the release's prompt enhancer is not wired (write the prompt in full).
 
+## Measured for 0.1.0
+
+H3 as Q4 GGUF, H3-Image as w4a8, the text encoder in nvfp4. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [MiniMax H3 continue a clip, from its last frame](../../assets/templates/h3-continue-clip.graft) | 640x384, 204 frames | 113 s (86 s) | 17.9 GB | – |
+| [MiniMax H3 continue a clip, from the whole clip](../../assets/templates/h3-continue-clip-ref2va.graft) | 640x384, 199 frames | 471 s (417 s) | 19.9 GB | – |
+| [MiniMax H3 first and last frame to video with sound](../../assets/templates/h3-first-last-frame.graft) | 640x384, 124 frames | 118 s (90 s) | 18.0 GB | – |
+| [MiniMax H3 reference to video that keeps the person](../../assets/templates/h3-identity-by-editing.graft) | 640x384, 124 frames | 157 s (112 s) | 18.3 GB | – |
+| [MiniMax H3 reference to video with sound](../../assets/templates/h3-reference-to-video.graft) | 640x384, 124 frames | 107 s (88 s) | 18.0 GB | – |
+| [MiniMax H3 text to video with sound](../../assets/templates/h3-text-to-video.graft) | 640x384, 124 frames | 94 s (83 s)\* | 17.2 GB | 94 s, 9.6 GB\* |
+| [MiniMax H3-Image hires fix](../../assets/templates/h3-image-hires-fix.graft) | 3072x3072 | 68 s (48 s) | 16.8 GB | – |
+| [MiniMax H3-Image image to image](../../assets/templates/h3-image-img2img.graft) | 2720x1536 | 30 s (17 s) | 16.8 GB | – |
+| [MiniMax H3-Image text to image](../../assets/templates/h3-image-text-to-image.graft) | 2048x2048 | 22 s (17 s)\* | 14.3 GB | 27 s, 11.0 GB\* |
+| [MiniMax H3 continue a clip](../../examples/h3-continue.graft) | 640x384, 204 frames | 104 s (86 s) | 17.9 GB | – |
+| [MiniMax H3 depth ControlNet](../../examples/h3-fun-controlnet.graft) | 640x384, 124 frames | 150 s (98 s) | 19.5 GB | – |
+| [MiniMax H3 first and last frame to video with sound, 4 steps](../../examples/h3-fl2va.graft) | 448x256, 90 frames | 26 s (7.9 s) | 18.3 GB | – |
+| [MiniMax H3 reference to video with sound, 4 steps](../../examples/h3-ref2va-turbo.graft) | 640x384, 124 frames | 46 s (19 s) | 19.6 GB | – |
+| [MiniMax H3 reference to video with sound, fixed seed](../../examples/h3-ref2va.graft) | 640x384, 124 frames | 110 s (90 s) | 18.0 GB | – |
+| [MiniMax H3 text to video with sound, small and short](../../examples/h3-t2va.graft) | 448x256, 90 frames | 39 s (33 s)\* | 12.3 GB | – |
+| [MiniMax H3-Image VAE round trip](../../examples/h3-image-vae-roundtrip.graft) | 2048x2048 | 4.3 s | – | – |
+| [MiniMax H3-Image edit a picture](../../examples/h3-image-edit.graft) | 2048x2048 | 41 s (23 s) | 18.2 GB | – |
+| [MiniMax H3-Image text to image, fixed seed](../../examples/h3-image.graft) | 2048x2048 | 24 s (17 s)\* | 14.1 GB | – |

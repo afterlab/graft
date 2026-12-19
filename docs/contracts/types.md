@@ -47,7 +47,8 @@ Architecture ids are dotted paths; a descendant is accepted where an ancestor is
 | `flux1` | — | 16 ch, /8 | text encoders, conditioning and latents are family-level; variant-dependent encoding parameters (T5 length 512 dev / 256 schnell) are `auto` inputs resolved at compile time from the variant the value reaches (`PortSpec.arch_defaults`) |
 | `flux1.dev` | `flux1` | inherits | guidance-distilled (guidance embedder present) |
 | `flux1.schnell` | `flux1` | inherits | timestep-distilled, no shift, no guidance |
-| `flux1.fill`, `flux1.depth`, `flux1.canny`, `flux1.kontext` | `flux1` | inherits | registered for product scope; no loader produces them yet |
+| `flux1.krea`, `flux1.kontext` | `flux1` | inherits | guidance-distilled; told from `flux1.dev` by the file name |
+| `flux1.fill`, `flux1.depth`, `flux1.canny` | `flux1` | inherits | registered; no loader produces them |
 
 **Registry** (`ArchRegistry`, `crates/graft-types/src/arch.rs`): built from the plugin manifests'
 `archs`, parents before children. A declared `parent` must equal the id's dotted prefix and must

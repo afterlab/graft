@@ -37,3 +37,12 @@ Run with the shipped example on the real files, offline: the blend `af_heart:0.7
 between the two lines, and `af_heart` and `bm_george` each read the same text; the phonemes read sensibly (American and British forms) with no `❓`.
 `bm_george` itself is band-limited at about 10 kHz (`af_heart` reaches 12 kHz with the same code). The spaCy folder has no `config.json`; Graft lists it
 from its marker files.
+
+## Measured for 0.1.0
+
+Kokoro v1.0. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [Kokoro text to speech](../../assets/templates/kokoro-speech.graft) | 5.0 s of sound | 2.1 s | – |
+| [Kokoro blended voice, two lines](../../python/plugins/graft-tts/examples/kokoro-voices.graft) | 7.5 s of sound | 2.2 s | – |
