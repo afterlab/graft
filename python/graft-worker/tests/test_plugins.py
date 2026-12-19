@@ -220,7 +220,7 @@ def load(ctx, *, residency):
         for change in (lambda s: s["inputs"][0].update(name="number"), lambda s: s["outputs"][0].update(ty="Float"), lambda s: s.update(version="1.1"),
                        lambda s: s["inputs"].append({"name": "more", "ty": "Int"}), lambda s: s["inputs"][0].update(variadic={"min": 0, "max": None})):
             change(spec)
-            self.assertIn("its nodes or their inputs and outputs changed", self.load(sent).failed["acme"].message)
+            self.assertIn("its declarations changed", self.load(sent).failed["acme"].message)
             spec.clear()
             spec.update(copy.deepcopy(original))
         self.assertEqual(self.load(sent).failed, {})

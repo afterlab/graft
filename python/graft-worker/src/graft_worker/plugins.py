@@ -129,7 +129,7 @@ class PluginSet:
         if manifest.interface_hash(built["nodes"]) != load.interface_hash if load.interface_hash else stale:
             raise PluginRefused(
                 "dependency",
-                f"plugin {load.name}: its nodes or their inputs and outputs changed since the manifest was built "
+                f"plugin {load.name}: its declarations changed since the manifest was built "
                 f"(host {load.manifest_hash[:12]}, plugin {built['manifest_hash'][:12]})",
                 "Rebuild the manifest: python -m graft build-manifest <plugin dir>.",
             )
