@@ -70,6 +70,7 @@ jobs:
         run: python tools/run_python_tests.py
 
       - name: graft check, every pack and sample plugin
+        if: success() || failure()
         run: |
           export PYTHONPATH="$(python tools/ci_python.py pythonpath)"
           failed=0
@@ -81,6 +82,7 @@ jobs:
 
       # TP-05: a sample plugin copied anywhere locks by itself (no path into the checkout).
       - name: Sample plugins lock outside the repository
+        if: success() || failure()
         run: |
           for dir in examples/plugins/*/; do
             copy="$RUNNER_TEMP/sample-$(basename "$dir")"
@@ -125,21 +127,25 @@ jobs:
           git diff --exit-code -- protocol || { echo "::error::protocol/*.schema.json are out of date: run cargo xtask schema all"; exit 1; }
 
       - name: Python protocol
+        if: success() || failure()
         run: cargo xtask python-protocol check
 
       # The manifests are built from the code by `python -m graft build-manifest` (checked as `graft check` above); here the host's
       # own types must read every one of them, the packs' and the frozen ones of earlier releases.
       - name: Manifests parse with the Rust types
+        if: success() || failure()
         run: |
           for file in python/plugins/*/graft-plugin.json examples/plugins/*/graft-plugin.json python/graft-worker/tests/compat/*/graft-plugin.json; do
             cargo xtask check-manifest "$file"
           done
 
       - name: Build graft
+        if: success() || failure()
         run: cargo build --locked -p graft
 
       # The node catalog the binary reads from the packs' manifests: docs/nodes.md lists it, every node has a help page.
       - name: docs/nodes.md and node help pages
+        if: success() || failure()
         run: |
           export GRAFT_PLUGIN_DIRS="$(python tools/ci_python.py plugins)"
           export GRAFT_DATA_DIR="$RUNNER_TEMP/graft-data"
