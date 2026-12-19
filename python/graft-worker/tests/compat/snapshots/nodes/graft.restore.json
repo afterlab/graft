@@ -1,0 +1,217 @@
+{
+  "Deflicker@1": {
+    "version": "1.0",
+    "inputs": {
+      "frames": {"type": "Image"},
+      "window": {"type": "Int", "default": 15, "min": 2.0, "max": 129.0},
+      "mode": {"type": "String", "default": "am", "choices": ["am", "gm", "hm", "qm", "cm", "pm", "median"]}
+    },
+    "outputs": {
+      "frames": {"type": "Image"}
+    }
+  },
+  "Deinterlace@1": {
+    "version": "1.0",
+    "inputs": {
+      "frames": {"type": "Image"},
+      "fps": {"type": "Float", "default": 25.0, "min": 0.01, "max": 1000.0},
+      "method": {"type": "String", "default": "bwdif", "choices": ["bwdif", "yadif"]},
+      "double_rate": {"type": "Bool", "default": false},
+      "parity": {"type": "String", "default": "auto", "choices": ["auto", "tff", "bff"]},
+      "only_interlaced": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "frames": {"type": "Image"},
+      "fps": {"type": "Float"}
+    }
+  },
+  "DetectCropBars@1": {
+    "version": "1.0",
+    "inputs": {
+      "frames": {"type": "Image"},
+      "limit": {"type": "Float", "default": 0.1, "min": 0.0, "max": 1.0},
+      "round": {"type": "Int", "default": 2, "min": 1.0, "max": 64.0},
+      "crop": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "frames": {"type": "Image"},
+      "x": {"type": "Int"},
+      "y": {"type": "Int"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"}
+    }
+  },
+  "Keystone@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "vertical": {"type": "Float", "default": 0.0, "min": -0.8, "max": 0.8},
+      "horizontal": {"type": "Float", "default": 0.0, "min": -0.8, "max": 0.8},
+      "method": {"type": "String", "default": "bicubic", "choices": ["bicubic", "bilinear"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "LoadRelayVSRDecoder@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<vae>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "decoder": {"type": "Model<relayvsr_decoder>"}
+    }
+  },
+  "LoadRelayVSRModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<relayvsr>"}
+    }
+  },
+  "LoadSeedVR2Model@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<seedvr2>"}
+    }
+  },
+  "LoadSeedVR2VAE@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<vae>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "vae": {"type": "Model<seedvr2_vae>"}
+    }
+  },
+  "PerspectiveCorrect@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "tl_x": {"type": "Float", "default": 0.1, "min": -1.0, "max": 2.0},
+      "tl_y": {"type": "Float", "default": 0.1, "min": -1.0, "max": 2.0},
+      "tr_x": {"type": "Float", "default": 0.9, "min": -1.0, "max": 2.0},
+      "tr_y": {"type": "Float", "default": 0.1, "min": -1.0, "max": 2.0},
+      "br_x": {"type": "Float", "default": 0.9, "min": -1.0, "max": 2.0},
+      "br_y": {"type": "Float", "default": 0.9, "min": -1.0, "max": 2.0},
+      "bl_x": {"type": "Float", "default": 0.1, "min": -1.0, "max": 2.0},
+      "bl_y": {"type": "Float", "default": 0.9, "min": -1.0, "max": 2.0},
+      "size": {"type": "String", "default": "auto", "choices": ["auto", "custom"]},
+      "width": {"type": "Int", "default": 1024, "min": 1.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 1024, "min": 1.0, "max": 16384.0},
+      "method": {"type": "String", "default": "bicubic", "choices": ["bicubic", "bilinear"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "RelayVSRUpscaleVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "Model<relayvsr>"},
+      "decoder": {"type": "Model<relayvsr_decoder>"},
+      "video": {"type": "Video"},
+      "window": {"type": "Int", "default": 16, "min": 2.0, "max": 128.0},
+      "blend_frames": {"type": "Int", "default": 4, "min": 0.0, "max": 32.0, "aliases": ["blend"]},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "scale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 4.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "RestoreFaces@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<face_restore>"},
+      "face_detector": {"type": "ModelFile<annotator>"},
+      "fidelity": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "upscale": {"type": "Float", "default": 1.0, "min": 0.25, "max": 8.0},
+      "only_center_face": {"type": "Bool", "default": false},
+      "paste_blend": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "SeedVR2Upscale@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<seedvr2>"},
+      "vae": {"type": "Model<seedvr2_vae>"},
+      "image": {"type": "Image"},
+      "scale": {"type": "Float", "default": 2.0, "min": 0.25, "max": 8.0},
+      "resolution": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "color_fix": {"type": "String", "default": "wavelet", "choices": ["wavelet", "adain", "none"]},
+      "tile_size": {"type": "Int", "default": 1024, "min": 0.0, "max": 8192.0},
+      "tile_overlap": {"type": "Int", "default": 128, "min": 0.0, "max": 1024.0},
+      "input_noise": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "guidance": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "SeedVR2UpscaleVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<seedvr2>"},
+      "vae": {"type": "Model<seedvr2_vae>"},
+      "video": {"type": "Video"},
+      "scale": {"type": "Float", "default": 2.0, "min": 0.25, "max": 8.0},
+      "resolution": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "color_fix": {"type": "String", "default": "wavelet", "choices": ["wavelet", "adain", "none"]},
+      "tile_size": {"type": "Int", "default": 1024, "min": 0.0, "max": 8192.0},
+      "tile_overlap": {"type": "Int", "default": 128, "min": 0.0, "max": 1024.0},
+      "input_noise": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "guidance": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0},
+      "batch_frames": {"type": "Int", "default": 33, "min": 1.0, "max": 1025.0},
+      "overlap": {"type": "Int", "default": 4, "min": 0.0, "max": 64.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "Stabilize@1": {
+    "version": "1.0",
+    "inputs": {
+      "frames": {"type": "Image"},
+      "smoothing": {"type": "Int", "default": 10, "min": 1.0, "max": 100.0},
+      "shakiness": {"type": "Int", "default": 5, "min": 1.0, "max": 10.0},
+      "zoom": {"type": "Float", "default": 0.0, "min": -20.0, "max": 50.0}
+    },
+    "outputs": {
+      "frames": {"type": "Image"}
+    }
+  },
+  "TemporalDenoise@1": {
+    "version": "1.0",
+    "inputs": {
+      "frames": {"type": "Image"},
+      "method": {"type": "String", "default": "hqdn3d", "choices": ["hqdn3d", "atadenoise", "nlmeans"]},
+      "strength": {"type": "Float", "default": 0.4, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "frames": {"type": "Image"}
+    }
+  }
+}

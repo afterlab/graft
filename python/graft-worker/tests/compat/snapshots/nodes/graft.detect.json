@@ -1,0 +1,142 @@
+{
+  "Detect@1": {
+    "version": "1.1",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<detector>"},
+      "threshold": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "labels": {"type": "String", "default": ""},
+      "max_detections": {"type": "Int", "default": 20, "min": 1.0, "max": 300.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "detections": {"type": "Opaque<graft.detect.detections>"},
+      "mask": {"type": "Mask"},
+      "labels": {"type": "List<String>"},
+      "scores": {"type": "List<Float>"},
+      "boxes": {"type": "String"}
+    }
+  },
+  "FaceDetailer@1": {
+    "version": "1.1",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "Model<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "vae": {"type": "Vae<A>"},
+      "detector": {"type": "ModelFile<detector>"},
+      "sam": {"type": "ModelFile<sam>", "optional": true},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}, "optional": true},
+      "steps": {"type": "Int", "default": 20, "optional": true, "min": 1.0, "max": 200.0},
+      "cfg": {"type": "Float", "default": 6.0, "optional": true, "min": 0.0, "max": 30.0},
+      "sampler": {
+        "type": "String",
+        "default": "dpmpp_2m",
+        "optional": true,
+        "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc"]
+      },
+      "scheduler": {"type": "String", "default": "karras", "optional": true, "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta"]},
+      "denoise": {"type": "Float", "default": 0.4, "optional": true, "min": 0.0, "max": 1.0},
+      "padding": {"type": "Int", "default": 32, "optional": true, "min": 0.0, "max": 1024.0},
+      "target_side": {"type": "Int", "default": 1024, "optional": true, "min": 0.0, "max": 4096.0},
+      "feather": {"type": "Int", "default": 16, "optional": true, "min": 0.0, "max": 1024.0},
+      "grow": {"type": "Int", "default": 8, "optional": true, "min": -1024.0, "max": 1024.0},
+      "threshold": {"type": "Float", "default": 0.5, "optional": true, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "RemoveBackground@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<matting>"},
+      "mode": {"type": "String", "default": "matte", "choices": ["mask", "matte"]},
+      "threshold": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "refine_foreground": {"type": "Bool", "default": false},
+      "resolution": {"type": "Int", "default": 1024, "min": 256.0, "max": 4096.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "mask": {"type": "Mask"},
+      "image": {"type": "Image"}
+    }
+  },
+  "Sam3Segment@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "sam": {"type": "ModelFile<sam>"},
+      "text": {"type": "String", "default": ""},
+      "boxes": {"type": "String", "default": ""},
+      "negative_boxes": {"type": "String", "default": ""},
+      "points": {"type": "String", "default": ""},
+      "negative_points": {"type": "String", "default": ""},
+      "exemplar": {"type": "Opaque<graft.detect.detections>", "optional": true},
+      "threshold": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "max_instances": {"type": "Int", "default": 20, "min": 1.0, "max": 200.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "masks": {"type": "List<Mask>"},
+      "detections": {"type": "Opaque<graft.detect.detections>"},
+      "scores": {"type": "List<Float>"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "Sam3TrackVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "frames": {"type": "Image", "aliases": ["video"]},
+      "sam": {"type": "ModelFile<sam>"},
+      "prompt_frame": {"type": "Int", "default": 0, "min": 0.0},
+      "text": {"type": "String", "default": ""},
+      "boxes": {"type": "String", "default": ""},
+      "negative_boxes": {"type": "String", "default": ""},
+      "points": {"type": "String", "default": ""},
+      "negative_points": {"type": "String", "default": ""},
+      "masks": {"type": "Mask", "optional": true},
+      "threshold": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "max_instances": {"type": "Int", "default": 20, "min": 1.0, "max": 200.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "masks": {"type": "List<Mask>"},
+      "detections": {"type": "List<Opaque<graft.detect.detections>>"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "SamSegment@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "sam": {"type": "ModelFile<sam>", "optional": true},
+      "detections": {"type": "Opaque<graft.detect.detections>"},
+      "mask_threshold": {"type": "Float", "default": 0.0, "min": -10.0, "max": 10.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "detections": {"type": "Opaque<graft.detect.detections>"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "SplitDetections@1": {
+    "version": "1.1",
+    "inputs": {
+      "detections": {"type": "Opaque<graft.detect.detections>"},
+      "order": {
+        "type": "String",
+        "default": "left_right",
+        "choices": ["left_right", "area", "score"],
+        "choice_aliases": {"confidence": "score", "left_to_right": "left_right"}
+      },
+      "limit": {"type": "Int", "default": 0, "min": 0.0, "max": 300.0}
+    },
+    "outputs": {
+      "masks": {"type": "List<Mask>"}
+    }
+  }
+}

@@ -1,0 +1,538 @@
+{
+  "AceFlashCheckScore@1": {
+    "version": "1.0",
+    "inputs": {
+      "score": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "score": {"type": "String"},
+      "ok": {"type": "Bool"},
+      "report": {"type": "String"}
+    }
+  },
+  "AceFlashGenerate@1": {
+    "version": "1.0",
+    "inputs": {
+      "lm": {"type": "Model<ace_flash_lm>"},
+      "model": {"type": "Model<A>"},
+      "decoder": {"type": "Vae<A>"},
+      "caption": {"type": "String", "default": ""},
+      "lyrics": {"type": "String", "default": ""},
+      "write_score": {"type": "Bool", "default": true},
+      "score": {"type": "String", "default": "", "optional": true},
+      "bpm": {"type": "Int", "default": 0, "min": 0.0, "max": 300.0},
+      "keyscale": {"type": "String", "default": ""},
+      "time_signature": {"type": "String", "default": "auto", "choices": ["auto", "2", "3", "4", "6"]},
+      "duration": {"type": "Float", "default": 0.0, "min": 0.0, "max": 600.0},
+      "max_duration": {"type": "Float", "default": 600.0, "min": 1.0, "max": 600.0},
+      "language": {
+        "type": "String",
+        "default": "en",
+        "choices": ["en", "zh", "ja", "ko", "es", "pt", "fr", "de", "ru", "it", "th", "vi", "id", "sv", "pl", "ms", "uk", "ro", "tl", "hu", "tr", "da", "cs", "hi", "nl", "sr", "af", "bg", "no", "el"]
+      },
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "steps": {"type": "Int", "default": 16, "min": 1.0, "max": 100.0},
+      "sampler": {"type": "String", "default": "midpoint", "choices": ["midpoint", "euler", "ab3"]},
+      "redo": {"type": "String", "default": "16", "choices": ["12", "16", "32"]},
+      "streaming": {"type": "Bool", "default": true},
+      "music_temperature": {"type": "Float", "default": 1.0, "min": 0.05, "max": 2.0},
+      "music_top_k": {"type": "Int", "default": 100, "min": 1.0, "max": 1000.0},
+      "music_top_p": {"type": "Float", "default": 0.95, "min": 0.01, "max": 1.0},
+      "music_penalty": {"type": "Float", "default": 1.2, "min": 1.0, "max": 2.0},
+      "music_window": {"type": "Int", "default": 50, "min": 0.0, "max": 100.0},
+      "score_temperature": {"type": "Float", "default": 0.7, "min": 0.05, "max": 2.0},
+      "plan_temperature": {"type": "Float", "default": 1.0, "min": 0.05, "max": 2.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "abc": {"type": "String"},
+      "plan": {"type": "String"},
+      "song": {"type": "Opaque<graft.music.ace_flash_song>"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "ace_flash"}
+    }
+  },
+  "AceFlashRender@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "decoder": {"type": "Vae<A>"},
+      "song": {"type": "Opaque<graft.music.ace_flash_song>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
+      "steps": {"type": "Int", "default": 16, "min": 1.0, "max": 100.0},
+      "sampler": {"type": "String", "default": "midpoint", "choices": ["midpoint", "euler", "ab3"]},
+      "redo": {"type": "String", "default": "16", "choices": ["12", "16", "32"]},
+      "streaming": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "ace_flash"}
+    }
+  },
+  "AceStepAudioToCodes@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "audio": {"type": "Audio"}
+    },
+    "outputs": {
+      "codes": {"type": "String"}
+    },
+    "type_params": {
+      "A": {"bound": "ace_step"}
+    }
+  },
+  "AceStepGenerate@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "task": {"type": "String", "default": "text2music", "choices": ["text2music", "cover", "repaint", "lego", "extract", "complete"]},
+      "caption": {"type": "String", "default": ""},
+      "lyrics": {"type": "String", "default": ""},
+      "bpm": {"type": "Int", "default": 0, "min": 0.0, "max": 300.0},
+      "keyscale": {"type": "String", "default": ""},
+      "time_signature": {"type": "String", "default": "auto", "choices": ["auto", "2", "3", "4", "6"]},
+      "language": {
+        "type": "String",
+        "default": "en",
+        "choices": ["unknown", "ar", "az", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fr", "he", "hi", "hr", "ht", "hu", "id", "is", "it", "ja", "ko", "la", "lt", "ms", "ne", "nl", "no", "pa", "pl", "pt", "ro", "ru", "sa", "sk", "sr", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "vi", "yue", "zh"]
+      },
+      "duration": {"type": "Float", "default": 30.0, "min": 10.0, "max": 600.0},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "steps": {"type": "Int", "default": 8, "min": 1.0, "max": 200.0},
+      "shift": {"type": "Float", "default": 3.0, "min": 1.0, "max": 5.0},
+      "cfg": {"type": "Float", "default": 7.0, "min": 1.0, "max": 15.0, "aliases": ["guidance"]},
+      "src_audio": {"type": "Audio", "optional": true},
+      "reference_audio": {"type": "Audio", "optional": true},
+      "codes": {"type": "String", "default": ""},
+      "track": {
+        "type": "String",
+        "default": "vocals",
+        "choices": ["woodwinds", "brass", "fx", "synth", "strings", "percussion", "keyboard", "guitar", "bass", "drums", "backing_vocals", "vocals"]
+      },
+      "complete_tracks": {"type": "String", "default": ""},
+      "cover_strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "cover_noise": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "repaint_start": {"type": "Float", "default": 0.0, "min": -600.0, "max": 600.0},
+      "repaint_end": {"type": "Float", "default": -1.0, "min": -1.0, "max": 1200.0},
+      "repaint_mode": {"type": "String", "default": "balanced", "choices": ["balanced", "conservative", "aggressive"]},
+      "repaint_strength": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "chunk_mask_mode": {"type": "String", "default": "auto", "choices": ["auto", "explicit"]},
+      "guidance_mode": {"type": "String", "default": "apg", "choices": ["apg", "adg", "cfg"]},
+      "cfg_start": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "cfg_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "method": {"type": "String", "default": "ode", "choices": ["ode", "sde"]},
+      "sampler": {"type": "String", "default": "euler", "choices": ["euler", "heun"]},
+      "dcw": {"type": "String", "default": "auto", "choices": ["auto", "on", "off"]},
+      "noise": {"type": "String", "default": "graft", "choices": ["graft", "upstream"]},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 8.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "ace_step"}
+    }
+  },
+  "AceStepPlan@1": {
+    "version": "1.0",
+    "inputs": {
+      "lm": {"type": "Model<ace_step_lm>"},
+      "caption": {"type": "String", "default": ""},
+      "lyrics": {"type": "String", "default": ""},
+      "bpm": {"type": "Int", "default": 0, "min": 0.0, "max": 300.0},
+      "keyscale": {"type": "String", "default": ""},
+      "time_signature": {"type": "String", "default": "auto", "choices": ["auto", "2", "3", "4", "6"]},
+      "language": {
+        "type": "String",
+        "default": "en",
+        "choices": ["unknown", "ar", "az", "bg", "bn", "ca", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fr", "he", "hi", "hr", "ht", "hu", "id", "is", "it", "ja", "ko", "la", "lt", "ms", "ne", "nl", "no", "pa", "pl", "pt", "ro", "ru", "sa", "sk", "sr", "sv", "sw", "ta", "te", "th", "tl", "tr", "uk", "ur", "vi", "yue", "zh"]
+      },
+      "duration": {"type": "Float", "default": 0.0, "min": 0.0, "max": 600.0},
+      "write_codes": {"type": "Bool", "default": true},
+      "rewrite_caption": {"type": "Bool", "default": true},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "temperature": {"type": "Float", "default": 0.85, "min": 0.0, "max": 2.0},
+      "cfg": {"type": "Float", "default": 2.0, "min": 1.0, "max": 10.0},
+      "top_k": {"type": "Int", "default": 0, "min": 0.0, "max": 1000.0},
+      "top_p": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0},
+      "negative": {"type": "String", "default": "NO USER INPUT"}
+    },
+    "outputs": {
+      "caption": {"type": "String"},
+      "lyrics": {"type": "String"},
+      "bpm": {"type": "Int"},
+      "keyscale": {"type": "String"},
+      "time_signature": {"type": "String"},
+      "language": {"type": "String"},
+      "duration": {"type": "Float"},
+      "codes": {"type": "String"},
+      "plan": {"type": "String"}
+    }
+  },
+  "BeatConcat@1": {
+    "version": "1.0",
+    "inputs": {
+      "a": {"type": "Audio"},
+      "b": {"type": "Audio"},
+      "bpm": {"type": "Float", "default": 120.0, "min": 30.0, "max": 300.0},
+      "first_beat": {"type": "Float", "default": 0.0, "min": 0.0, "max": 600.0},
+      "align": {"type": "String", "default": "bar", "choices": ["bar", "beat"]},
+      "beats_per_bar": {"type": "Int", "default": 4, "min": 1.0, "max": 12.0},
+      "crossfade_beats": {"type": "Float", "default": 1.0, "min": 0.0, "max": 16.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "join_at": {"type": "Float"}
+    }
+  },
+  "DetectBPM@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "min_bpm": {"type": "Float", "default": 60.0, "min": 30.0, "max": 300.0},
+      "max_bpm": {"type": "Float", "default": 200.0, "min": 30.0, "max": 300.0}
+    },
+    "outputs": {
+      "bpm": {"type": "Float"},
+      "first_beat": {"type": "Float"},
+      "beats": {"type": "String"},
+      "confidence": {"type": "Float"}
+    }
+  },
+  "FormatLyrics@1": {
+    "version": "1.0",
+    "inputs": {
+      "lyrics": {"type": "String", "default": ""},
+      "target": {"type": "String", "default": "ace_step", "choices": ["ace_step", "yue2", "minimax_music3", "plain"]}
+    },
+    "outputs": {
+      "lyrics": {"type": "String"},
+      "sections": {"type": "Int"},
+      "warnings": {"type": "String"}
+    }
+  },
+  "LoadAceFlash@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelDir<diffusion_model>"},
+      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bound": "ace_flash",
+        "bind": {"from_model_file": "model"}
+      }
+    }
+  },
+  "LoadAceFlashDecoder@1": {
+    "version": "1.0",
+    "inputs": {
+      "decoder": {"type": "ModelFile<vae>"},
+      "dtype": {"type": "String", "default": "fp16", "choices": ["fp16", "fp32", "bf16"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "decoder": {"type": "Vae<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bound": "ace_flash",
+        "bind": {"from_model_file": "decoder"}
+      }
+    }
+  },
+  "LoadAceFlashLM@1": {
+    "version": "1.0",
+    "inputs": {
+      "lm": {"type": "ModelDir<llm>"},
+      "loop_depth": {"type": "String", "default": "2", "choices": ["1", "2", "3"]},
+      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "lm": {"type": "Model<ace_flash_lm>"}
+    }
+  },
+  "LoadAceStep@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "base", "sft"]},
+      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "model"}
+      }
+    }
+  },
+  "LoadAceStepLM@1": {
+    "version": "1.0",
+    "inputs": {
+      "lm": {"type": "ModelDir<llm>"},
+      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "lm": {"type": "Model<ace_step_lm>"}
+    }
+  },
+  "LoadAceStepTextEncoder@1": {
+    "version": "1.0",
+    "inputs": {
+      "encoder": {"type": "ModelDir<text_encoder>"},
+      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<ace_step>"}
+    }
+  },
+  "LoadAceStepVAE@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "ModelFile<vae>"},
+      "dtype": {"type": "String", "default": "fp32", "choices": ["fp32", "bf16", "fp16"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "vae": {"type": "Vae<ace_step>"}
+    }
+  },
+  "LoadMiniMaxMusic3@1": {
+    "version": "1.0",
+    "inputs": {
+      "text_encoder": {"type": "ModelFile<text_encoder>"},
+      "dit": {"type": "ModelFile<diffusion_model>"},
+      "vae": {"type": "ModelFile<vae>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "text_encoder": {"type": "Clip<minimax_music3>"},
+      "dit": {"type": "Model<minimax_music3>"},
+      "vae": {"type": "Vae<minimax_music3>"}
+    }
+  },
+  "LoadStableAudio3@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "distilled", "base"]},
+      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "model"}
+      }
+    }
+  },
+  "LoadStableAudio3TextEncoder@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<stable_audio>"}
+    }
+  },
+  "LoadStableAudio3VAE@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "ModelFile<vae>"},
+      "dtype": {"type": "String", "default": "bf16", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "vae": {"type": "Vae<stable_audio>"}
+    }
+  },
+  "LoadYuE2@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelDir<music_model>"},
+      "vae": {"type": "ModelFile<vae>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<yue2>"},
+      "vae": {"type": "Vae<yue2>"}
+    }
+  },
+  "MiniMaxMusic3Decode@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<minimax_music3>"},
+      "latent": {"type": "Latent<minimax_music3>"}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "MiniMaxMusic3Generate@1": {
+    "version": "1.0",
+    "inputs": {
+      "text_encoder": {"type": "Clip<minimax_music3>"},
+      "caption": {"type": "String", "default": ""},
+      "lyrics": {"type": "String", "default": ""},
+      "max_seconds": {"type": "Float", "default": 60.0, "min": 1.0, "max": 360.0},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "cfg": {"type": "Float", "default": 1.5, "min": 0.0, "max": 10.0},
+      "top_k": {"type": "Int", "default": 50, "min": 1.0, "max": 1024.0}
+    },
+    "outputs": {
+      "frames": {"type": "Opaque<graft.music.minimax_music3_frames>"},
+      "seconds": {"type": "Float"}
+    }
+  },
+  "MiniMaxMusic3Synthesize@1": {
+    "version": "1.0",
+    "inputs": {
+      "dit": {"type": "Model<minimax_music3>"},
+      "frames": {"type": "Opaque<graft.music.minimax_music3_frames>"},
+      "steps": {"type": "Int", "default": 30, "min": 1.0, "max": 200.0},
+      "cfg": {"type": "Float", "default": 1.7, "min": 0.0, "max": 10.0},
+      "seed": {"type": "Int", "default": -1, "min": -1.0, "max": 9.223372036854776e+18}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<minimax_music3>"}
+    }
+  },
+  "MusicCaption@1": {
+    "version": "1.0",
+    "inputs": {
+      "caption": {"type": "String", "default": ""},
+      "target": {"type": "String", "default": "ace_step", "choices": ["ace_step", "yue2", "minimax_music3", "plain"]}
+    },
+    "outputs": {
+      "caption": {"type": "String"},
+      "bpm": {"type": "Int"},
+      "keyscale": {"type": "String"},
+      "time_signature": {"type": "String"},
+      "language": {"type": "String"},
+      "duration": {"type": "Float"}
+    }
+  },
+  "StableAudio3Generate@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "prompt": {"type": "String", "default": ""},
+      "negative_prompt": {"type": "String", "default": ""},
+      "mode": {"type": "String", "default": "text2audio", "choices": ["text2audio", "audio2audio", "inpaint", "continue"]},
+      "duration": {"type": "Float", "default": 10.0, "min": 0.0, "max": 384.0},
+      "audio": {"type": "Audio", "optional": true},
+      "init_noise_level": {"type": "Float", "default": 0.8, "min": 0.01, "max": 1.0},
+      "region_start": {"type": "Float", "default": 0.0, "min": 0.0, "max": 384.0},
+      "region_end": {"type": "Float", "default": 0.0, "min": 0.0, "max": 384.0},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "steps": {"type": "Int", "default": 0, "min": 0.0, "max": 200.0},
+      "cfg": {"type": "Float", "default": 0.0, "min": 0.0, "max": 15.0},
+      "logsnr_min": {"type": "Float", "default": -6.2, "min": -20.0, "max": 0.0},
+      "logsnr_max": {"type": "Float", "default": 2.0, "min": 0.0, "max": 20.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 8.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "stable_audio"}
+    }
+  },
+  "TimeStretch@1": {
+    "version": "1.0",
+    "inputs": {
+      "audio": {"type": "Audio"},
+      "speed": {"type": "Float", "default": 1.0, "min": 0.25, "max": 4.0},
+      "source_bpm": {"type": "Float", "default": 0.0, "min": 0.0, "max": 300.0},
+      "target_bpm": {"type": "Float", "default": 0.0, "min": 0.0, "max": 300.0}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "YuE2Decode@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<yue2>"},
+      "latent": {"type": "Latent<yue2>"}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "YuE2Plan@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<yue2>"},
+      "style": {"type": "String", "default": ""},
+      "lyrics": {"type": "String", "default": ""},
+      "cot": {"type": "String", "default": "full", "choices": ["off", "melody", "full"]},
+      "abc": {"type": "String", "default": "", "optional": true},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "temperature": {"type": "Float", "default": 0.7, "min": 0.0, "max": 5.0},
+      "top_p": {"type": "Float", "default": 0.9, "min": 0.01, "max": 1.0},
+      "top_k": {"type": "Int", "default": 30, "min": 1.0, "max": 1000.0},
+      "max_tokens": {"type": "Int", "default": 4096, "min": 1.0, "max": 8192.0}
+    },
+    "outputs": {
+      "plan": {"type": "Opaque<graft.music.yue2_plan>"},
+      "abc": {"type": "String"}
+    }
+  },
+  "YuE2Semantic@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<yue2>"},
+      "plan": {"type": "Opaque<graft.music.yue2_plan>"},
+      "max_seconds": {"type": "Float", "default": 360.0, "min": 1.0, "max": 360.0},
+      "cfg": {"type": "Float", "default": 0.0, "min": 0.0, "max": 20.0},
+      "temperature": {"type": "Float", "default": 1.0, "min": 0.0, "max": 5.0},
+      "top_p": {"type": "Float", "default": 0.95, "min": 0.01, "max": 1.0},
+      "top_k": {"type": "Int", "default": 100, "min": 1.0, "max": 32768.0},
+      "repetition_penalty": {"type": "Float", "default": 1.2, "min": 0.1, "max": 5.0}
+    },
+    "outputs": {
+      "tokens": {"type": "Opaque<graft.music.yue2_tokens>"}
+    }
+  },
+  "YuE2Synthesize@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<yue2>"},
+      "tokens": {"type": "Opaque<graft.music.yue2_tokens>"},
+      "steps": {"type": "Int", "default": 32, "min": 1.0, "max": 128.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<yue2>"}
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "If@1": {
+    "version": "1.0",
+    "inputs": {
+      "cond": {"type": "Bool"}
+    },
+    "ports_from": {
+      "subgraph": {"props": ["then", "else"]}
+    }
+  },
+  "Loop@1": {
+    "version": "1.0",
+    "inputs": {
+      "count": {"type": "Int", "default": 1, "min": 0.0}
+    },
+    "ports_from": {
+      "subgraph": {"props": ["body"]}
+    }
+  },
+  "Map@1": {
+    "version": "1.0",
+    "inputs": {
+      "continue_on_error": {"type": "Bool", "default": false}
+    },
+    "ports_from": {
+      "subgraph": {"props": ["body"]}
+    }
+  },
+  "Retry@1": {
+    "version": "1.0",
+    "inputs": {
+      "max_attempts": {"type": "Int", "default": 3, "min": 1.0, "max": 100.0},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}}
+    },
+    "outputs": {
+      "attempts": {"type": "Int"}
+    },
+    "ports_from": {
+      "subgraph": {"props": ["body"]}
+    }
+  }
+}

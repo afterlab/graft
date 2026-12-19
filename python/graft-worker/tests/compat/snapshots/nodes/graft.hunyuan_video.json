@@ -1,0 +1,120 @@
+{
+  "EmptyHunyuanVideo15Latent@1": {
+    "version": "1.1",
+    "inputs": {
+      "width": {"type": "Int", "default": 848, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 64.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 49, "min": 1.0, "max": 1001.0, "aliases": ["length"]},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<hunyuan_video15>"}
+    }
+  },
+  "HunyuanVideo15ImageToVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<hunyuan_video15>"},
+      "negative": {"type": "Conditioning<hunyuan_video15>"},
+      "vae": {"type": "Vae<hunyuan_video15>", "requires": ["encoder"]},
+      "image_encoder": {"type": "ModelFile<clip_vision>"},
+      "start_image": {"type": "Image"},
+      "width": {"type": "Int", "default": 848, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 64.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 49, "min": 1.0, "max": 1001.0, "aliases": ["length"]},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<hunyuan_video15>"},
+      "negative": {"type": "Conditioning<hunyuan_video15>"},
+      "latent": {"type": "Latent<hunyuan_video15>"}
+    }
+  },
+  "HunyuanVideo15LatentUpsample@1": {
+    "version": "1.0",
+    "inputs": {
+      "latent": {"type": "Latent<hunyuan_video15>"},
+      "upsampler": {"type": "ModelFile<latent_upscaler>"},
+      "width": {"type": "Int", "default": 1280, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 720, "min": 64.0, "max": 4096.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<hunyuan_video15>"}
+    }
+  },
+  "HunyuanVideo15SuperResolution@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<hunyuan_video15>"},
+      "negative": {"type": "Conditioning<hunyuan_video15>"},
+      "latent": {"type": "Latent<hunyuan_video15>"},
+      "noise_augmentation": {"type": "Float", "default": 0.7, "min": 0.0, "max": 1.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}, "aliases": ["noise_seed"]},
+      "vae": {"type": "Vae<hunyuan_video15>", "optional": true, "requires": ["encoder"]},
+      "start_image": {"type": "Image", "optional": true}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<hunyuan_video15>"},
+      "negative": {"type": "Conditioning<hunyuan_video15>"},
+      "latent": {"type": "Latent<hunyuan_video15>"}
+    }
+  },
+  "LoadHunyuanVideo15GlyphEncoder@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "glyph": {"type": "Clip<hunyuan_video15>"}
+    }
+  },
+  "LoadHunyuanVideo15Model@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {
+        "type": "String",
+        "default": "auto",
+        "choices": ["auto", "480p_t2v", "480p_t2v_distilled", "480p_i2v", "480p_i2v_distilled", "480p_i2v_step_distilled", "720p_t2v", "720p_t2v_distilled", "720p_i2v", "720p_i2v_distilled", "720p_sr_distilled", "1080p_sr_distilled"]
+      },
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadHunyuanVideo15TextEncoder@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"], "aliases": ["storage"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<hunyuan_video15>"}
+    }
+  },
+  "TextEncodeHunyuanVideo15@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<hunyuan_video15>"},
+      "text": {"type": "String", "default": ""},
+      "glyph": {"type": "Clip<hunyuan_video15>", "optional": true}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<hunyuan_video15>"}
+    }
+  }
+}

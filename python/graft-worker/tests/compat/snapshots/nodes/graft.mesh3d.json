@@ -1,0 +1,441 @@
+{
+  "CleanMesh@1": {
+    "version": "1.0",
+    "inputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "target_faces": {"type": "Int", "default": 200000, "min": 0.0, "max": 10000000.0},
+      "fill_holes": {"type": "Float", "default": 0.02, "min": 0.0, "max": 1.0},
+      "min_part_area": {"type": "Float", "default": 1e-05, "min": 0.0, "max": 0.5},
+      "fix_winding": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "vertices": {"type": "Int"},
+      "faces": {"type": "Int"}
+    }
+  },
+  "Hunyuan3DBakeTexture@1": {
+    "version": "1.0",
+    "inputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "views": {"type": "Opaque<graft.mesh3d.hunyuan3d_paint_views>"},
+      "albedo": {"type": "Image"},
+      "metallic_roughness": {"type": "Image", "optional": true},
+      "texture_size": {"type": "Int", "default": 2048, "min": 256.0, "max": 8192.0},
+      "front_weight": {"type": "Float", "default": 1.0, "min": 0.1, "max": 10.0}
+    },
+    "outputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "coverage": {"type": "Float"}
+    }
+  },
+  "Hunyuan3DDecodeShape@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Model<hunyuan3d_vae>"},
+      "latent": {"type": "Opaque<graft.mesh3d.hunyuan3d_latent>"},
+      "resolution": {"type": "Int", "default": 256, "min": 16.0, "max": 512.0},
+      "level": {"type": "Float", "default": 0.0, "min": -1.0, "max": 1.0},
+      "chunk": {"type": "Int", "default": 65536, "min": 1024.0, "max": 1048576.0}
+    },
+    "outputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "vertices": {"type": "Int"},
+      "faces": {"type": "Int"}
+    }
+  },
+  "Hunyuan3DEncodeImage@1": {
+    "version": "1.0",
+    "inputs": {
+      "encoder": {"type": "Model<dinov2>"},
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "mask_is": {"type": "String", "default": "object", "choices": ["object", "background"]},
+      "border_ratio": {"type": "Float", "default": 0.15, "min": 0.0, "max": 0.5}
+    },
+    "outputs": {
+      "conditioning": {"type": "Opaque<graft.mesh3d.hunyuan3d_cond>"}
+    }
+  },
+  "Hunyuan3DPaint@1": {
+    "version": "1.0",
+    "inputs": {
+      "paint": {"type": "Model<hunyuan3d_paint>"},
+      "vae": {"type": "Model<hunyuan3d_paint_vae>"},
+      "encoder": {"type": "Model<dinov2>"},
+      "views": {"type": "Opaque<graft.mesh3d.hunyuan3d_paint_views>"},
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "mask_is": {"type": "String", "default": "object", "choices": ["object", "background"]},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "steps": {"type": "Int", "default": 30, "min": 2.0, "max": 100.0},
+      "guidance": {"type": "Float", "default": 3.0, "min": 1.0, "max": 10.0}
+    },
+    "outputs": {
+      "albedo": {"type": "Image"},
+      "metallic_roughness": {"type": "Image"}
+    }
+  },
+  "Hunyuan3DPaintViews@1": {
+    "version": "1.0",
+    "inputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "views": {"type": "String", "default": "0:0, 90:0, 180:0, 270:0, 0:90, 180:-90"},
+      "front": {"type": "String", "default": "+z", "choices": ["+z", "+x", "-z", "-x"]},
+      "resolution": {"type": "Int", "default": 512, "min": 64.0, "max": 1024.0}
+    },
+    "outputs": {
+      "views": {"type": "Opaque<graft.mesh3d.hunyuan3d_paint_views>"},
+      "normals": {"type": "Image"},
+      "positions": {"type": "Image"}
+    }
+  },
+  "Hunyuan3DShapeLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<hunyuan3d>"},
+      "conditioning": {"type": "Opaque<graft.mesh3d.hunyuan3d_cond>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "steps": {"type": "Int", "default": 50, "min": 2.0, "max": 200.0},
+      "guidance": {"type": "Float", "default": 5.0, "min": 1.0, "max": 20.0}
+    },
+    "outputs": {
+      "latent": {"type": "Opaque<graft.mesh3d.hunyuan3d_latent>"}
+    }
+  },
+  "LoadDINOv3@1": {
+    "version": "1.0",
+    "inputs": {
+      "folder": {"type": "ModelDir<image_encoder>"},
+      "dtype": {"type": "String", "default": "fp32", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "encoder": {"type": "Model<dinov3>"}
+    }
+  },
+  "LoadHunyuan3D@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<mesh_model>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp16", "bf16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<hunyuan3d>"},
+      "vae": {"type": "Model<hunyuan3d_vae>"},
+      "encoder": {"type": "Model<dinov2>"}
+    }
+  },
+  "LoadHunyuan3DPaint@1": {
+    "version": "1.0",
+    "inputs": {
+      "folder": {"type": "ModelDir<mesh_model>"},
+      "dino": {"type": "ModelDir<image_encoder>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp16", "bf16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "paint": {"type": "Model<hunyuan3d_paint>"},
+      "vae": {"type": "Model<hunyuan3d_paint_vae>"},
+      "encoder": {"type": "Model<dinov2>"}
+    }
+  },
+  "LoadPixal3DEncoder@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<image_encoder>"},
+      "dtype": {"type": "String", "default": "fp32", "choices": ["bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "encoder": {"type": "Model<pixal3d_encoder>"}
+    }
+  },
+  "LoadPixal3DModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<mesh_model>"},
+      "stage": {"type": "String", "default": "auto", "choices": ["auto", "ss_flow", "shape_512", "shape_1024", "tex_1024"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<pixal3d>"},
+      "stage": {"type": "String"}
+    }
+  },
+  "LoadTrellis2Model@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<mesh_model>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<trellis2>"},
+      "stage": {"type": "String"}
+    }
+  },
+  "Pixal3DImagePrompt@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "mask_is": {"type": "String", "default": "object", "choices": ["object", "background"]},
+      "fov": {"type": "Float", "default": 49.13, "min": 1.0, "max": 120.0},
+      "mesh_scale": {"type": "Float", "default": 1.0, "min": 0.25, "max": 4.0}
+    },
+    "outputs": {
+      "prompt": {"type": "Opaque<graft.mesh3d.pixal3d_prompt>"},
+      "image": {"type": "Image"}
+    }
+  },
+  "Pixal3DMultiViewPrompt@1": {
+    "version": "1.0",
+    "inputs": {
+      "images": {"type": "Image", "variadic": [1, 16]},
+      "masks": {"type": "Mask", "variadic": [0, 16]},
+      "mask_is": {"type": "String", "default": "object", "choices": ["object", "background"]},
+      "azimuths": {"type": "String", "default": "0, 90, 180, 270"},
+      "elevations": {"type": "String", "default": ""},
+      "fov": {"type": "Float", "default": 20.0, "min": 1.0, "max": 120.0},
+      "distance": {"type": "Float", "default": 0.0, "min": 0.0, "max": 100.0},
+      "mesh_scale": {"type": "Float", "default": 1.0, "min": 0.25, "max": 4.0}
+    },
+    "outputs": {
+      "prompt": {"type": "Opaque<graft.mesh3d.pixal3d_prompt>"}
+    }
+  },
+  "Pixal3DShapeLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "flow": {"type": "Model<pixal3d>"},
+      "encoder": {"type": "Model<pixal3d_encoder>"},
+      "prompt": {"type": "Opaque<graft.mesh3d.pixal3d_prompt>"},
+      "voxels": {"type": "Opaque<graft.mesh3d.voxels>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
+      "guidance": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0},
+      "guidance_rescale": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
+      "guidance_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "rescale_t": {"type": "Float", "default": 3.0, "min": 0.1, "max": 20.0},
+      "image_size": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0},
+      "upsample": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0}
+    },
+    "outputs": {
+      "latent": {"type": "Opaque<graft.mesh3d.trellis2_latent>"}
+    }
+  },
+  "Pixal3DSparseStructure@1": {
+    "version": "1.0",
+    "inputs": {
+      "flow": {"type": "Model<pixal3d>"},
+      "decoder": {"type": "Model<trellis2>"},
+      "encoder": {"type": "Model<pixal3d_encoder>"},
+      "prompt": {"type": "Opaque<graft.mesh3d.pixal3d_prompt>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
+      "guidance": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0},
+      "guidance_rescale": {"type": "Float", "default": 0.7, "min": 0.0, "max": 1.0},
+      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
+      "guidance_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "rescale_t": {"type": "Float", "default": 5.0, "min": 0.1, "max": 20.0},
+      "resolution": {"type": "Int", "default": 32, "min": 4.0, "max": 64.0},
+      "image_size": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0},
+      "upsample": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0}
+    },
+    "outputs": {
+      "voxels": {"type": "Opaque<graft.mesh3d.voxels>"},
+      "count": {"type": "Int"}
+    }
+  },
+  "Pixal3DTextureLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "flow": {"type": "Model<pixal3d>"},
+      "encoder": {"type": "Model<pixal3d_encoder>"},
+      "prompt": {"type": "Opaque<graft.mesh3d.pixal3d_prompt>"},
+      "shape": {"type": "Opaque<graft.mesh3d.trellis2_latent>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
+      "guidance": {"type": "Float", "default": 1.0, "min": 0.0, "max": 20.0},
+      "guidance_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
+      "guidance_end": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0},
+      "rescale_t": {"type": "Float", "default": 3.0, "min": 0.1, "max": 20.0},
+      "image_size": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0},
+      "upsample": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0}
+    },
+    "outputs": {
+      "latent": {"type": "Opaque<graft.mesh3d.trellis2_latent>"}
+    }
+  },
+  "RenderMesh@1": {
+    "version": "1.0",
+    "inputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "frames": {"type": "Int", "default": 1, "min": 1.0, "max": 120.0},
+      "width": {"type": "Int", "default": 512, "min": 64.0, "max": 2048.0},
+      "height": {"type": "Int", "default": 512, "min": 64.0, "max": 2048.0},
+      "yaw": {"type": "Float", "default": 30.0, "min": -360.0, "max": 360.0},
+      "pitch": {"type": "Float", "default": 20.0, "min": -89.0, "max": 89.0},
+      "fov": {"type": "Float", "default": 35.0, "min": 5.0, "max": 120.0},
+      "background": {"type": "String", "default": "#212124"}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "SaveMesh@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "glb", "choices": ["glb", "obj"]},
+      "poster": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "file": {"type": "File<model/*>"}
+    }
+  },
+  "Trellis2DecodeShape@1": {
+    "version": "1.0",
+    "inputs": {
+      "decoder": {"type": "Model<trellis2>"},
+      "latent": {"type": "Opaque<graft.mesh3d.trellis2_latent>"}
+    },
+    "outputs": {
+      "ovoxel": {"type": "Opaque<graft.mesh3d.ovoxel>"},
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "vertices": {"type": "Int"},
+      "faces": {"type": "Int"}
+    }
+  },
+  "Trellis2DecodeTexture@1": {
+    "version": "1.0",
+    "inputs": {
+      "decoder": {"type": "Model<trellis2>"},
+      "latent": {"type": "Opaque<graft.mesh3d.trellis2_latent>"},
+      "shape": {"type": "Opaque<graft.mesh3d.ovoxel>"}
+    },
+    "outputs": {
+      "ovoxel": {"type": "Opaque<graft.mesh3d.ovoxel>"},
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"}
+    }
+  },
+  "Trellis2EncodeImage@1": {
+    "version": "1.0",
+    "inputs": {
+      "encoder": {"type": "Model<dinov3>"},
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "mask_is": {"type": "String", "default": "object", "choices": ["object", "background"]},
+      "resolution": {"type": "Int", "default": 512, "min": 512.0, "max": 1024.0},
+      "crop": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "conditioning": {"type": "Opaque<graft.mesh3d.trellis2_cond>"}
+    }
+  },
+  "Trellis2ShapeLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "flow": {"type": "Model<trellis2>"},
+      "conditioning": {"type": "Opaque<graft.mesh3d.trellis2_cond>"},
+      "voxels": {"type": "Opaque<graft.mesh3d.voxels>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
+      "guidance": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0},
+      "guidance_rescale": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
+      "guidance_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "rescale_t": {"type": "Float", "default": 3.0, "min": 0.1, "max": 20.0}
+    },
+    "outputs": {
+      "latent": {"type": "Opaque<graft.mesh3d.trellis2_latent>"}
+    }
+  },
+  "Trellis2SparseStructure@1": {
+    "version": "1.0",
+    "inputs": {
+      "flow": {"type": "Model<trellis2>"},
+      "decoder": {"type": "Model<trellis2>"},
+      "conditioning": {"type": "Opaque<graft.mesh3d.trellis2_cond>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
+      "guidance": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0},
+      "guidance_rescale": {"type": "Float", "default": 0.7, "min": 0.0, "max": 1.0},
+      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
+      "guidance_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "rescale_t": {"type": "Float", "default": 5.0, "min": 0.1, "max": 20.0},
+      "resolution": {"type": "Int", "default": 32, "min": 4.0, "max": 64.0}
+    },
+    "outputs": {
+      "voxels": {"type": "Opaque<graft.mesh3d.voxels>"},
+      "count": {"type": "Int"}
+    }
+  },
+  "Trellis2TextureLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "flow": {"type": "Model<trellis2>"},
+      "conditioning": {"type": "Opaque<graft.mesh3d.trellis2_cond>"},
+      "shape": {"type": "Opaque<graft.mesh3d.trellis2_latent>"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
+      "guidance": {"type": "Float", "default": 1.0, "min": 0.0, "max": 20.0},
+      "guidance_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
+      "guidance_end": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0},
+      "rescale_t": {"type": "Float", "default": 3.0, "min": 0.1, "max": 20.0}
+    },
+    "outputs": {
+      "latent": {"type": "Opaque<graft.mesh3d.trellis2_latent>"}
+    }
+  },
+  "Trellis2TexturedMesh@1": {
+    "version": "1.0",
+    "inputs": {
+      "ovoxel": {"type": "Opaque<graft.mesh3d.ovoxel>"},
+      "target_faces": {"type": "Int", "default": 500000, "min": 100.0, "max": 4000000.0},
+      "texture_size": {"type": "Int", "default": 2048, "min": 256.0, "max": 8192.0},
+      "fill_holes": {"type": "Float", "default": 0.03, "min": 0.0, "max": 1.0},
+      "min_part_area": {"type": "Float", "default": 1e-05, "min": 0.0, "max": 0.1},
+      "double_sided": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "vertices": {"type": "Int"},
+      "faces": {"type": "Int"}
+    }
+  },
+  "Trellis2UpsampleStructure@1": {
+    "version": "1.0",
+    "inputs": {
+      "decoder": {"type": "Model<trellis2>"},
+      "latent": {"type": "Opaque<graft.mesh3d.trellis2_latent>"},
+      "resolution": {"type": "Int", "default": 1024, "min": 1024.0, "max": 1536.0},
+      "max_tokens": {"type": "Int", "default": 49152, "min": 1024.0, "max": 262144.0}
+    },
+    "outputs": {
+      "voxels": {"type": "Opaque<graft.mesh3d.voxels>"},
+      "resolution": {"type": "Int"},
+      "count": {"type": "Int"}
+    }
+  },
+  "VoxelsToMesh@1": {
+    "version": "1.0",
+    "inputs": {
+      "voxels": {"type": "Opaque<graft.mesh3d.voxels>"}
+    },
+    "outputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "faces": {"type": "Int"}
+    }
+  }
+}

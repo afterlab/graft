@@ -1,0 +1,406 @@
+{
+  "ApplyControlNet@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "control_net": {"type": "ModelFile<controlnet>"},
+      "image": {"type": "Image"},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 2.0},
+      "start_percent": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "end_percent": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "control_type": {
+        "type": "String",
+        "default": "auto",
+        "choices": ["auto", "openpose", "depth", "hed", "softedge", "scribble", "pidinet", "canny", "lineart", "lineart_anime", "mlsd", "normal", "segment", "seg", "tile", "repaint"]
+      },
+      "vae": {"type": "Vae<A>", "optional": true},
+      "mask": {"type": "Mask", "optional": true},
+      "resize": {"type": "String", "default": "crop", "choices": ["crop", "fit", "stretch"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp16", "bf16", "fp32", "fp8_e4m3fn"], "aliases": ["dtype"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "control_net"}
+      }
+    }
+  },
+  "ApplyIPAdapter@1": {
+    "version": "1.0",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "ipadapter": {"type": "ModelFile<ipadapter>"},
+      "clip_vision": {"type": "ModelFile<clip_vision>"},
+      "images": {"type": "Image"},
+      "image_weights": {"type": "String", "default": ""},
+      "combine": {"type": "String", "default": "concat", "choices": ["concat", "average", "norm_average"]},
+      "weight": {"type": "Float", "default": 1.0, "min": -1.0, "max": 3.0},
+      "weight_type": {
+        "type": "String",
+        "default": "linear",
+        "choices": ["linear", "ease_in", "ease_out", "ease_in_out", "reverse_in_out", "weak_input", "weak_output", "weak_middle", "strong_middle", "style_transfer", "composition", "strong_style_transfer", "style_and_composition"]
+      },
+      "weight_composition": {"type": "Float", "default": 1.0, "min": -1.0, "max": 3.0},
+      "start_percent": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "end_percent": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "attn_mask": {"type": "Mask", "optional": true},
+      "crop": {"type": "String", "default": "center", "choices": ["center", "pad", "stretch"]},
+      "noise": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "ipadapter"}
+      }
+    }
+  },
+  "ApplyInstantID@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "instantid": {"type": "ModelFile<identity_adapter>"},
+      "control_net": {"type": "ModelFile<controlnet>"},
+      "image": {"type": "Image"},
+      "keypoint_image": {"type": "Image", "optional": true, "aliases": ["keypoints"]},
+      "face_detector": {"type": "ModelFile<annotator>"},
+      "face_recognizer": {"type": "ModelFile<annotator>"},
+      "ip_weight": {"type": "Float", "default": 0.8, "min": 0.0, "max": 3.0},
+      "cn_strength": {"type": "Float", "default": 0.8, "min": 0.0, "max": 3.0},
+      "start_percent": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "end_percent": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "attn_mask": {"type": "Mask", "optional": true},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "keypoint_image": {"type": "Image", "aliases": ["keypoints"]}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "control_net"}
+      }
+    }
+  },
+  "ApplyPuLID@1": {
+    "version": "1.0",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "pulid": {"type": "ModelFile<identity_adapter>"},
+      "eva_clip": {"type": "ModelFile<clip_vision>"},
+      "image": {"type": "Image"},
+      "face_detector": {"type": "ModelFile<annotator>"},
+      "face_recognizer": {"type": "ModelFile<annotator>"},
+      "face_parser": {"type": "ModelFile<annotator>", "optional": true},
+      "weight": {"type": "Float", "default": 1.0, "min": -1.0, "max": 5.0},
+      "method": {"type": "String", "default": "fidelity", "choices": ["fidelity", "style"]},
+      "start_percent": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "end_percent": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "attn_mask": {"type": "Mask", "optional": true},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "face": {"type": "Image"}
+    }
+  },
+  "ApplyStyleModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<flux1>"},
+      "style_model": {"type": "Opaque<graft.control.style_model>"},
+      "clip_vision_output": {"type": "Opaque<graft.control.clip_vision_output>"},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0},
+      "strength_type": {"type": "String", "default": "multiply", "choices": ["multiply", "attn_bias"]}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<flux1>"}
+    }
+  },
+  "Canny@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "low": {"type": "Int", "default": 100, "min": 0.0, "max": 255.0},
+      "high": {"type": "Int", "default": 200, "min": 0.0, "max": 255.0},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "ClipVisionEncode@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip_vision": {"type": "Opaque<graft.control.clip_vision>"},
+      "image": {"type": "Image"},
+      "crop": {"type": "String", "default": "center", "choices": ["center", "none"]}
+    },
+    "outputs": {
+      "clip_vision_output": {"type": "Opaque<graft.control.clip_vision_output>"}
+    }
+  },
+  "DepthMap@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<annotator>"},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "DepthMapDA3@1": {
+    "version": "1.1",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<annotator>"},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "mapping": {"type": "String", "default": "inverse", "choices": ["inverse", "linear"]},
+      "normalize": {"type": "String", "default": "percentile", "choices": ["percentile", "min-max"], "aliases": ["normalise"]},
+      "near_white": {"type": "Bool", "default": true},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"},
+      "confidence": {"type": "Image"}
+    }
+  },
+  "FaceSimilarity@1": {
+    "version": "1.1",
+    "output_node": true,
+    "inputs": {
+      "reference": {"type": "Image"},
+      "images": {"type": "Image"},
+      "face_detector": {"type": "ModelFile<annotator>"},
+      "face_recognizer": {"type": "ModelFile<annotator>"},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "similarity": {"type": "Float"},
+      "scores_text": {"type": "String", "aliases": ["scores"]}
+    }
+  },
+  "Lineart@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<annotator>"},
+      "invert": {"type": "Bool", "default": true},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "LineartAnime@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<annotator>"},
+      "invert": {"type": "Bool", "default": true},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "LoadClipVision@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<clip_vision>"},
+      "dtype": {"type": "String", "default": "fp16", "choices": ["fp16", "bf16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip_vision": {"type": "Opaque<graft.control.clip_vision>"}
+    }
+  },
+  "LoadStyleModel@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<style_model>"},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "style_model": {"type": "Opaque<graft.control.style_model>"}
+    }
+  },
+  "MLSD@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<annotator>"},
+      "score_thr": {"type": "Float", "default": 0.1, "min": 0.01, "max": 0.9},
+      "dist_thr": {"type": "Float", "default": 20.0, "min": 0.01, "max": 400.0},
+      "resolution": {"type": "Int", "default": 512, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "NormalMap@1": {
+    "version": "1.0",
+    "inputs": {
+      "depth": {"type": "Image"},
+      "method": {"type": "String", "default": "sobel", "choices": ["sobel"]},
+      "strength": {"type": "Float", "default": 1.0, "min": -64.0, "max": 64.0},
+      "convention": {"type": "String", "default": "controlnet", "choices": ["controlnet", "opengl", "directx"]},
+      "smooth": {"type": "Float", "default": 6.0, "min": 0.0, "max": 32.0},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "OpenPose@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "detector": {"type": "ModelFile<annotator>"},
+      "pose": {"type": "ModelFile<annotator>"},
+      "body": {"type": "Bool", "default": true},
+      "hands": {"type": "Bool", "default": true},
+      "face": {"type": "Bool", "default": true},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"},
+      "keypoints": {"type": "String"}
+    }
+  },
+  "PoseEditor@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "pose": {"type": "String", "default": ""},
+      "background": {"type": "File<image/*>", "optional": true},
+      "keypoints": {"type": "String", "optional": true, "link_only": true}
+    },
+    "outputs": {
+      "keypoints": {"type": "String"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "file": {"type": "File<application/json>"}
+    }
+  },
+  "Preprocessor@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mode": {
+        "type": "String",
+        "default": "canny",
+        "choices": ["canny", "depth", "lineart", "lineart_anime", "openpose", "softedge", "tile", "normal", "scribble", "mlsd", "seg"]
+      },
+      "model": {"type": "ModelFile<annotator>", "optional": true},
+      "pose_model": {"type": "ModelFile<annotator>", "optional": true},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "RenderPose@1": {
+    "version": "1.0",
+    "inputs": {
+      "keypoints": {"type": "String", "default": ""},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "body": {"type": "Bool", "default": true},
+      "hands": {"type": "Bool", "default": true},
+      "face": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "Scribble@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mode": {"type": "String", "default": "hed", "choices": ["hed", "pidinet", "xdog"]},
+      "model": {"type": "ModelFile<annotator>", "optional": true},
+      "threshold": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "thin": {"type": "Bool", "default": false},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "Segmentation@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model_type": {"type": "String", "default": "upernet_convnext_small", "choices": ["upernet_convnext_small"]},
+      "model": {"type": "ModelFile<annotator>"},
+      "resolution": {"type": "Int", "default": 512, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "SoftEdge@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "ModelFile<annotator>"},
+      "safe": {"type": "Bool", "default": true},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  },
+  "TileResample@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "downscale": {"type": "Float", "default": 1.0, "min": 1.0, "max": 16.0},
+      "blur": {"type": "Float", "default": 0.0, "min": 0.0, "max": 64.0},
+      "resolution": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]}
+    },
+    "outputs": {
+      "map": {"type": "Image"}
+    }
+  }
+}

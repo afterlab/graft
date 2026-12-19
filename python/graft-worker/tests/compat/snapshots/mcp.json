@@ -1,0 +1,115 @@
+{
+  "cancel_job": {
+    "job_id": {"type": "string", "required": true}
+  },
+  "check_plugins": {
+    "doc": {"type": "string"},
+    "path": {"type": "string"},
+    "graph": {"type": "object"}
+  },
+  "close_document": {
+    "doc": {"type": "string"}
+  },
+  "describe_node": {"type": {"type": "string", "required": true}},
+  "download_models": {
+    "plugin": {"type": "string", "required": true},
+    "model": {"type": "string"}
+  },
+  "edit_graph": {
+    "doc": {"type": "string"},
+    "base_revision": {"type": "integer", "min": 0},
+    "label": {"type": "string"},
+    "ops": {"type": "list<EditOp>", "required": true}
+  },
+  "export_workflow": {
+    "doc": {"type": "string"},
+    "path": {"type": "string", "required": true},
+    "vendor_plugins": {"type": "boolean", "default": false}
+  },
+  "get_graph": {
+    "doc": {"type": "string"},
+    "include_layout": {"type": "boolean", "default": false}
+  },
+  "get_outputs": {
+    "job_id": {"type": "string", "required": true},
+    "thumbnails": {"type": "boolean", "default": true},
+    "max_side": {"type": "integer", "min": 16, "max": 2048, "default": 512}
+  },
+  "install_plugin": {
+    "source": {"type": "string", "required": true},
+    "version": {"type": "string"},
+    "replace": {"type": "boolean", "default": false}
+  },
+  "job_status": {
+    "job_id": {"type": "string", "required": true},
+    "wait": {"type": "boolean", "default": false},
+    "timeout_s": {"type": "number", "min": 0}
+  },
+  "list_declared_models": {},
+  "list_documents": {},
+  "list_models": {
+    "kind": {"type": "string"},
+    "arch": {"type": "string"},
+    "query": {"type": "string"},
+    "folder": {"type": "boolean"}
+  },
+  "list_plugins": {},
+  "list_variables": {},
+  "open_graph": {
+    "path": {"type": "string"},
+    "new_title": {"type": "string"},
+    "png": {"type": "string"}
+  },
+  "plugin_capabilities": {
+    "source": {"type": "string", "required": true},
+    "version": {"type": "string"}
+  },
+  "plugin_gc": {
+    "apply": {"type": "boolean", "default": false}
+  },
+  "plugin_versions": {
+    "source": {"type": "string", "required": true}
+  },
+  "reload_plugins": {
+    "plugins": {"type": "list<string>"},
+    "regenerate": {"type": "boolean", "default": true}
+  },
+  "run": {
+    "doc": {"type": "string"},
+    "graph": {"type": "object"},
+    "inputs": {"type": "object"},
+    "targets": {"type": "list<string> | \"interface\" | \"all_outputs\""},
+    "count": {"type": "integer", "min": 1, "max": 9999, "default": 1},
+    "wait": {"type": "boolean", "default": false}
+  },
+  "save_graph": {
+    "doc": {"type": "string"},
+    "path": {"type": "string"}
+  },
+  "search_nodes": {
+    "query": {"type": "string"},
+    "category": {"type": "string"},
+    "accepts": {"type": "string"},
+    "produces": {"type": "string"},
+    "limit": {"type": "integer", "min": 1}
+  },
+  "set_active_document": {
+    "doc": {"type": "string"}
+  },
+  "set_selection": {
+    "doc": {"type": "string"},
+    "op": {"type": "\"set\" | \"add\" | \"remove\" | \"toggle\" | \"clear\" | \"all\" | object", "required": true},
+    "items": {
+      "type": "list<{kind: \"node\", id: [string, string]} | {kind: \"reroute\", id: [string, string]} | {kind: \"frame\", id: [string, string]} | {kind: \"link\", id: [string, string]}> | string"
+    }
+  },
+  "sync_plugins": {
+    "doc": {"type": "string"},
+    "path": {"type": "string"},
+    "graph": {"type": "object"}
+  },
+  "validate_graph": {
+    "doc": {"type": "string"},
+    "graph": {"type": "object"}
+  }
+}

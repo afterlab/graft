@@ -1,0 +1,481 @@
+{
+  "And@1": {
+    "version": "1.0",
+    "inputs": {
+      "values": {"type": "Bool", "variadic": [2, null]}
+    },
+    "outputs": {
+      "result": {"type": "Bool"}
+    }
+  },
+  "Bool@1": {
+    "version": "1.0",
+    "inputs": {
+      "value": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "value": {"type": "Bool"}
+    }
+  },
+  "Case@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"},
+      "mode": {"type": "String", "default": "lower", "choices": ["lower", "upper", "title", "sentence"]}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "Clamp@1": {
+    "version": "1.0",
+    "inputs": {
+      "value": {"type": "Float", "default": 0},
+      "min": {"type": "Float", "default": 0},
+      "max": {"type": "Float", "default": 1}
+    },
+    "outputs": {
+      "float": {"type": "Float"},
+      "int": {"type": "Int"}
+    }
+  },
+  "Compare@1": {
+    "version": "1.0",
+    "inputs": {
+      "op": {"type": "String", "default": "eq", "choices": ["eq", "ne", "lt", "le", "gt", "ge"]},
+      "a": {"type": "T"},
+      "b": {"type": "T"}
+    },
+    "outputs": {
+      "result": {"type": "Bool"}
+    },
+    "type_params": {
+      "T": {"one_of": ["Int", "Float", "String"]}
+    }
+  },
+  "Float@1": {
+    "version": "1.0",
+    "inputs": {
+      "value": {"type": "Float", "default": 0}
+    },
+    "outputs": {
+      "value": {"type": "Float"}
+    }
+  },
+  "FreeVRAM@1": {
+    "version": "1.0",
+    "inputs": {
+      "value": {"type": "T", "link_only": true},
+      "mode": {"type": "String", "default": "offload", "choices": ["offload", "unload", "trim"]},
+      "target_free_gb": {"type": "Float", "default": 8.0, "min": 0.0, "max": 1024.0}
+    },
+    "outputs": {
+      "value": {"type": "T"}
+    }
+  },
+  "Get@1": {
+    "version": "1.0",
+    "inputs": {
+      "name": {"type": "String", "default": "", "const_only": true}
+    },
+    "outputs": {
+      "value": {"type": "T"}
+    }
+  },
+  "HttpRequest@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "url": {"type": "String", "default": ""},
+      "path": {"type": "String", "default": ""},
+      "method": {"type": "String", "default": "POST", "choices": ["GET", "POST", "PUT", "PATCH", "DELETE"]},
+      "auth": {"type": "String", "default": "none", "choices": ["none", "bearer", "header", "basic"]},
+      "key": {"type": "Opaque<graft.secret>", "optional": true, "link_only": true},
+      "auth_header": {"type": "String", "default": ""},
+      "user": {"type": "String", "default": ""},
+      "file": {"type": "File<*/*>", "optional": true},
+      "file_field": {"type": "String", "default": "file"},
+      "fields": {"type": "String", "default": "[]"},
+      "values": {"type": "String", "variadic": [0, null]},
+      "body": {"type": "String", "default": "form", "choices": ["form", "json", "text", "none"]},
+      "template": {"type": "String", "default": ""},
+      "headers": {"type": "String", "default": ""},
+      "timeout": {"type": "Int", "default": 60, "min": 1.0, "max": 3600.0},
+      "strip_metadata": {"type": "Bool", "default": true},
+      "on_error": {"type": "String", "default": "stop", "choices": ["stop", "continue"]}
+    },
+    "outputs": {
+      "ok": {"type": "Bool"},
+      "status": {"type": "Int"},
+      "text": {"type": "String"},
+      "file": {"type": "File<*/*>"}
+    }
+  },
+  "Int@1": {
+    "version": "1.0",
+    "inputs": {
+      "value": {"type": "Int", "default": 0}
+    },
+    "outputs": {
+      "value": {"type": "Int"}
+    }
+  },
+  "Join@1": {
+    "version": "1.0",
+    "inputs": {
+      "list": {"type": "List<String>"},
+      "separator": {"type": "String", "default": ", "}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "JsonValue@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"},
+      "path": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "text": {"type": "String"},
+      "found": {"type": "Bool"}
+    }
+  },
+  "ListIndex@1": {
+    "version": "1.0",
+    "inputs": {
+      "list": {"type": "List<T>"},
+      "index": {"type": "Int", "default": 0}
+    },
+    "outputs": {
+      "item": {"type": "T"}
+    }
+  },
+  "ListLength@1": {
+    "version": "1.0",
+    "inputs": {
+      "list": {"type": "List<T>"}
+    },
+    "outputs": {
+      "length": {"type": "Int"}
+    }
+  },
+  "MakeList@1": {
+    "version": "1.0",
+    "inputs": {
+      "items": {"type": "T", "variadic": [1, null]}
+    },
+    "outputs": {
+      "list": {"type": "List<T>"}
+    }
+  },
+  "Math@1": {
+    "version": "1.0",
+    "inputs": {
+      "op": {
+        "type": "String",
+        "default": "add",
+        "choices": ["add", "sub", "mul", "div", "pow", "min", "max", "mod", "abs", "floor", "ceil", "round", "sin", "cos", "tan", "atan2", "sqrt", "log", "log2", "log10", "hypot", "sign"]
+      },
+      "a": {"type": "Float", "default": 0},
+      "b": {"type": "Float", "default": 0}
+    },
+    "outputs": {
+      "float": {"type": "Float"},
+      "int": {"type": "Int"}
+    }
+  },
+  "Not@1": {
+    "version": "1.0",
+    "inputs": {
+      "value": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "result": {"type": "Bool"}
+    }
+  },
+  "Or@1": {
+    "version": "1.0",
+    "inputs": {
+      "values": {"type": "Bool", "variadic": [2, null]}
+    },
+    "outputs": {
+      "result": {"type": "Bool"}
+    }
+  },
+  "PathExtension@1": {
+    "version": "1.0",
+    "inputs": {
+      "path": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "PathJoin@1": {
+    "version": "1.0",
+    "inputs": {
+      "parts": {"type": "String", "variadic": [1, null]}
+    },
+    "outputs": {
+      "path": {"type": "String"}
+    }
+  },
+  "PathName@1": {
+    "version": "1.0",
+    "inputs": {
+      "path": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "PathParent@1": {
+    "version": "1.0",
+    "inputs": {
+      "path": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "PathStem@1": {
+    "version": "1.0",
+    "inputs": {
+      "path": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "Pick@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "images": {"type": "Image", "link_only": true},
+      "pick": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "candidates": {"type": "List<File<image/png>>"}
+    }
+  },
+  "PreviewAny@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "value": {"type": "T"}
+    },
+    "outputs": {
+      "file": {"type": "File<application/vnd.graft.value+json>"}
+    }
+  },
+  "PreviewText@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "text": {"type": "String"}
+    },
+    "outputs": {
+      "file": {"type": "File<text/plain>"}
+    }
+  },
+  "RandomChoice@1": {
+    "version": "1.0",
+    "inputs": {
+      "bank": {"type": "String", "optional": true},
+      "bank_file": {"type": "File<text/plain>", "optional": true},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "count": {"type": "Int", "default": 1, "min": 1.0, "max": 1024.0},
+      "unique": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "choice": {"type": "String"},
+      "choices": {"type": "List<String>"}
+    },
+    "require_any": [["bank", "bank_file"]]
+  },
+  "RegexExtract@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"},
+      "pattern": {"type": "String", "default": ""},
+      "ignore_case": {"type": "Bool", "default": false},
+      "group": {"type": "Int", "default": 0, "min": 0.0}
+    },
+    "outputs": {
+      "first": {"type": "String"},
+      "found": {"type": "Bool"},
+      "matches": {"type": "List<String>"}
+    }
+  },
+  "RegexMatch@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"},
+      "pattern": {"type": "String", "default": ""},
+      "ignore_case": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "matched": {"type": "Bool"},
+      "groups": {"type": "List<String>"}
+    }
+  },
+  "Seed@1": {
+    "version": "1.0",
+    "inputs": {
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}}
+    },
+    "outputs": {
+      "seed": {"type": "Seed"}
+    }
+  },
+  "Set@1": {
+    "version": "1.0",
+    "inputs": {
+      "name": {"type": "String", "default": "", "const_only": true},
+      "value": {"type": "T"}
+    }
+  },
+  "Split@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"},
+      "separator": {"type": "String", "default": ","},
+      "trim": {"type": "Bool", "default": false},
+      "skip_empty": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "list": {"type": "List<String>"}
+    }
+  },
+  "String@1": {
+    "version": "1.0",
+    "inputs": {
+      "value": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "value": {"type": "String"}
+    }
+  },
+  "StringConcat@1": {
+    "version": "1.0",
+    "inputs": {
+      "parts": {"type": "String", "variadic": [1, null]},
+      "separator": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "StringReplace@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"},
+      "pattern": {"type": "String", "default": ""},
+      "ignore_case": {"type": "Bool", "default": false},
+      "replacement": {"type": "String", "default": ""},
+      "regex": {"type": "Bool", "default": false},
+      "count": {"type": "Int", "default": 0, "min": 0.0}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "StringTemplate@1": {
+    "version": "1.0",
+    "inputs": {
+      "template": {"type": "String"},
+      "values": {"type": "String", "variadic": [0, null]},
+      "names": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "Switch@1": {
+    "version": "1.0",
+    "inputs": {
+      "index": {"type": "Int", "default": 0, "min": 0.0},
+      "values": {"type": "T", "variadic": [1, null]}
+    },
+    "outputs": {
+      "value": {"type": "T"}
+    }
+  },
+  "Trim@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"},
+      "mode": {"type": "String", "default": "both", "choices": ["both", "start", "end"]},
+      "chars": {"type": "String", "optional": true}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "UnloadModel@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "trigger": {"type": "T", "link_only": true},
+      "model": {"type": "M", "optional": true, "link_only": true},
+      "clip": {"type": "C", "optional": true, "link_only": true},
+      "vae": {"type": "V", "optional": true, "link_only": true},
+      "other": {"type": "O", "optional": true, "link_only": true}
+    },
+    "outputs": {
+      "trigger": {"type": "T"}
+    }
+  },
+  "UploadObjectStorage@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "endpoint": {"type": "String", "default": ""},
+      "region": {"type": "String", "default": "auto"},
+      "bucket": {"type": "String", "default": ""},
+      "access_key": {"type": "Opaque<graft.secret>", "link_only": true},
+      "secret_key": {"type": "Opaque<graft.secret>", "link_only": true},
+      "file": {"type": "File<*/*>"},
+      "name": {"type": "String", "default": "{date}/{filename}"},
+      "public_url": {"type": "String", "default": ""},
+      "replace": {"type": "Bool", "default": false},
+      "strip_metadata": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "address": {"type": "String"},
+      "key": {"type": "String"}
+    }
+  },
+  "Variable@1": {
+    "version": "1.0",
+    "inputs": {
+      "name": {"type": "String", "default": "", "const_only": true}
+    },
+    "outputs": {
+      "text": {"type": "String"},
+      "secret": {"type": "Opaque<graft.secret>"}
+    }
+  },
+  "Wildcard@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String"},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "Xor@1": {
+    "version": "1.0",
+    "inputs": {
+      "a": {"type": "Bool", "default": false},
+      "b": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "result": {"type": "Bool"}
+    }
+  }
+}
