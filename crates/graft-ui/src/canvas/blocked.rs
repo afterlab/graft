@@ -88,7 +88,9 @@ impl CanvasView {
         let ports = self.port_names(&d.scope, node);
         let model = (d.code == "model.missing").then(|| crate::display::missing_model(&self.missing_here(d).as_ref().unwrap_or(d).message));
         let message = missing.or(model).unwrap_or_else(|| crate::display::message(&d.message, &ports, &titles));
-        let text = if message.starts_with(&title) { message } else { format!("{title}: {message}") };
+        // A node whose type is unknown goes by its type, which the message names already.
+        let named = message.starts_with(&title) || (d.code == "node.unknown" && message.contains(&title));
+        let text = if named { message } else { format!("{title}: {message}") };
         (path, text)
     }
 
