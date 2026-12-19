@@ -19,6 +19,7 @@ TOOLS = Path(__file__).resolve().parents[3] / "tools"
 sys.path.insert(0, str(TOOLS))
 import freeze  # noqa: E402
 import freeze_rules as rules  # noqa: E402
+import public_api  # noqa: E402
 
 FROZEN = freeze.frozen()
 
@@ -406,6 +407,12 @@ class Api(Case):
         for old, new in [("str | Path", "str"), ("list[int]", "list[str]"), ("Sequence[int]", "list[int]"), ("Any", "int"), ("Callable[[int], int]", "Callable[[int, int], int]")]:
             with self.subTest(old=old, new=new):
                 self.assertFalse(rules.wider(old, new))
+
+
+class Version(unittest.TestCase):
+    def test_the_next_release_has_another_version(self):
+        self.assertEqual(public_api.promised("__version__", "0.1.0"), public_api.promised("__version__", "0.1.1"))
+        self.assertNotEqual(public_api.promised("LIMIT", "0.1.0"), public_api.promised("LIMIT", "0.1.1"))
 
 
 class Formats(Case):
