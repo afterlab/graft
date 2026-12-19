@@ -63,7 +63,7 @@ contract, Apache-2.0):
   scene aligned, person beside), `bag of features` (experimental) gives all its tokens the centre. `boost` adds log(boost)
   to the attention from the output's tokens to the reference (above 1 pulls toward its look; 1 is off). Only the output's
   tokens are read back.
-- Two-picture edits: the scene as `image` and the first reference, the subject as `image_b` and the second (at most two).
+- Two-picture edits: the scene as `image` and the first reference, the subject as `image_2` and the second (at most two).
 - Turbo: 8 steps, guidance 0 (ComfyUI's CFG 1). Removals and other large deletions want Raw at about 20 steps with guidance
   2 (ComfyUI's CFG 3; Graft's guidance is `c + s (c - u)`) and a negative from a second Text encode (Krea 2 edit) with an
   empty instruction and the same pictures; the negative takes the positive's references, so it needs no reference node.

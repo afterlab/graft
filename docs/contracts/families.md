@@ -91,7 +91,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 - **Tokenizers** (`tokenize.tokenizer(name)`): `qwen3`, `qwen3_vl`, `qwen2_5_vl`, `qwen3_5`, `umt5`, vendored, each
   checked against golden ids of the release's tokenizer; Gemma / T5Gemma / H3 tokenizers come from the user's files
   (`tokenize.from_files`).
-- **LoadTextEncoder**`(file, family, mmproj?, storage, device auto|gpu|stream|cpu, vision auto|off) -> Clip<A>` with
+- **LoadTextEncoder**`(file, family, mmproj?, weight_dtype, device auto|gpu|stream|cpu, vision auto|off) -> Clip<A>` with
   `A := from_input(family)`; `family` lists the families with a `decoder_llm` text slot; the file's subtype
   (`qwen3_4b`, `qwen3vl_8b`, `qwen25vl_7b`, `qwen35_9b`, `qwen3vl_32b_h3`, ...; plugin header rules give the registry
   the same subtypes) picks the slot; the slot's recipe decides the layers built. Descriptor: `slot`, `encoder`,
@@ -144,7 +144,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   handle, progress per token (activity `generate`, the text so far as the message), `ctx.check_cancelled` per token.
 - Packs whose LM is not a transformers decoder (audio LMs) subclass `LLM`: `step(ids [1, n], cache) -> logits [1, V]`
   (float32) and `new_cache()`.
-- **LoadLLM**`(file: ModelFile<text_encoder>, storage, device auto|gpu|stream|cpu) -> Opaque<graft.core.llm>` (a model
+- **LoadLLM**`(file: ModelFile<text_encoder>, weight_dtype, device auto|gpu|stream|cpu) -> Opaque<graft.core.llm>` (a model
   handle, loader `graft_core.llm`; the same files as LoadTextEncoder).
 
 ## 5. Shared call sites (seam SM17)

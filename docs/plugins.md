@@ -408,8 +408,8 @@ PY=$(graft env status | grep example.toy | cut -f4)
 ### What graft check refuses, and why
 
 `<env python> -m graft check <plugin dir>` imports the plugin, builds its manifest in memory and compares it with the written
-one. It takes a few seconds (it imports your plugin and so torch), needs no GPU and no model, and runs on every pack and sample plugin of Graft in CI. If importing the plugin fails, you get Python's traceback. It exits 1
-on a problem and prints one line each; a warning does not change the exit code.
+one. It takes a few seconds (it imports your plugin and so torch), needs no GPU and no model, and runs on every pack and sample plugin of Graft in CI. It exits 1
+on a problem and prints one line each, a plugin that cannot be imported included (the file and line, and the reason); a warning does not change the exit code.
 
 | It refuses | Why |
 |---|---|
@@ -421,10 +421,12 @@ on a problem and prints one line each; a warning does not change the exit code.
 | a former name (`was`, `choices_were`) that is still a current name, or claimed by two | an old workflow could not tell what it meant |
 | an architecture, model kind, loader or opaque kind without your plugin's name or package name in front, or a plugin name starting with `graft.` | two plugins would mean different things by one name; list names saved workflows already hold in `unprefixed` |
 | an opaque class that `opaque_types` does not list, or `handle = true` on a kind that has a class | the type could not cross between processes |
+| an import of `graft_worker`, or of `graft_core` outside `graft_core.toolkit` | they may change in any release; only `graft` and the toolkit stay the same |
 | an architecture id that no plugin declares | the type check could not tell its models apart (a warning when the plugin `requires` others, because the check cannot see them all) |
 
 Warnings: a GPU node with a model input that `models=` does not name (Graft then plans its memory without that model; leave it
-out only when the node keeps the model on the CPU), and an opaque type that is declared but has no class yet. The check does not
+out only when the node keeps the model on the CPU), an opaque type that is declared but has no class yet, and a category outside [Graft's tree](contracts/plugin-manifest.md#31-category-tree) or another label for a path in it (Add Node then shows your nodes
+in a group of their own). The check does not
 run your nodes and cannot know whether a rename also raised the version.
 
 `graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code or
@@ -719,7 +721,8 @@ column of `graft env status` on the plugin's line; any Python with torch and the
    inputs.json --out <folder>` starts the real worker, loads the plugin from its manifest, runs the node and writes its results
    as JSON and its previews as PNG ([contracts/python-sdk.md](contracts/python-sdk.md), entry points). It needs a current
    manifest. A result stays in the worker (the JSON only names it): to see a picture, end a chain with core's `SaveImage`, which
-   writes the file under `<folder>/files`. A chain (`--chain chain.json` and `--with <core pack folder>`, to load the core
+   writes the file under `<folder>/files`. The worker runs isolated, so `graft_worker` and your plugin's package must be installed in that
+   environment; with `--pythonpath` it reads `PYTHONPATH` instead, for a checkout whose packages are not installed. A chain (`--chain chain.json` and `--with <core pack folder>`, to load the core
    pack's nodes in the same worker) that loads a picture, runs a plugin's node and saves it:
 
    ```json

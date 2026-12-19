@@ -67,6 +67,10 @@ family-level node must still behave per variant, it takes an input whose constan
 resolves through `PortSpec.arch_defaults` (core-api.md §5, step 6), so typing stays family-level and
 the choice is recorded.
 
+Some packs have a `Model<...>` of an arch only their own nodes read: `Model<seedvr2_vae>` (graft.restore), `Model<hunyuan3d_vae>` and
+`Model<hunyuan3d_paint_vae>` (graft.mesh3d). These are private types: the VAE nodes of graft.core cannot use them, and another plugin
+must not build on them.
+
 ## 3. Assignability and unification
 
 `assignable(src: &Type, dst: &TypeExpr, env: &mut Bindings) -> Result<Coercion, Mismatch>` is the one

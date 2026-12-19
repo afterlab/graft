@@ -1,7 +1,7 @@
 # Frame interpolation (RIFE and FILM)
 
 One node, `InterpolateFrames` (Video category, plugin `graft.media`, code in `graft_media/interp/`): it adds frames between the frames
-of a `Video` and returns a `Video` at the new frame rate, which Save video clip and Save video write as they are. Audio passes through unchanged.
+of a `Video` and returns a `Video` at the new frame rate, which Save video writes as it is. Audio passes through unchanged.
 
 ## Files
 

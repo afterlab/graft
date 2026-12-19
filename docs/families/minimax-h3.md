@@ -118,7 +118,7 @@ the same projection with the time embedder.
   In the prompt, say what the picture shows ("the woman from <Picture 1>"): with the bare label the model may invent another
   subject. The background of a picture tends to come along with its subject. Put spoken words in quotes; without them the
   model may repeat the words of the voice reference.
-- Continuation: FL2VA with the last frame of a clip as the first keyframe (template `h3-continue-clip`: Load video clip,
+- Continuation: FL2VA with the last frame of a clip as the first keyframe (template `h3-continue-clip`: Load video,
   Video frames, Batch to list, List index -1, Frame guide at 0, then Concat videos without the repeated frame), or the
   clip as a Ref2VA video reference with its sound (`h3-continue-clip-ref2va`).
 - Turbo and distillation LoRAs (the FL2V / Ref2V turbo files, Kijai and lightx2v conversions): ai-toolkit
