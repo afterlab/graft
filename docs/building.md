@@ -105,9 +105,9 @@ same version as the `velopack` crate in `Cargo.toml`) and `squashfs-tools` on Li
 ```sh
 cargo build --release -p graft
 packaging/stage.sh target/release/graft dist/graft
-packaging/appdir.sh dist/graft dist/graft.AppDir 0.1.0-alpha.1
-packaging/notes.sh 0.1.0-alpha.1 > dist/notes.md
-vpk pack --packId graft-app --packTitle Graft --packVersion 0.1.0-alpha.1 --runtime linux-x64 \
+packaging/appdir.sh dist/graft dist/graft.AppDir 0.1.0
+packaging/notes.sh 0.1.0 > dist/notes.md
+vpk pack --packId graft-app --packTitle Graft --packVersion 0.1.0 --runtime linux-x64 \
   --packDir dist/graft.AppDir --mainExe graft --icon assets/icon.png --releaseNotes dist/notes.md -o Releases
 ```
 

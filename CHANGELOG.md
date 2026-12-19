@@ -106,6 +106,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Hunyuan3D paint** keeps the photo's colours (a red robot came out orange), and places none of its six views see take the colour of
   the part they belong to instead of grey patches. The same seed paints another texture than before. The template and the example
   use CFG 2 now; saved workflows keep their own value ([#161](https://github.com/afterlab/graft/issues/161)).
+- **Stabilize** gives the same clip every time. Its analysis ran on several threads that finished in any order, so the same input gave one
+  of several camera paths. It takes as long as before.
+- A model file that you put into the default models folder shows up by itself. Before, it took Rescan or a restart.
+- Files dropped on the window open also right after a key press; before, the drop did nothing until the mouse had moved.
+- A Run that needs a model says which one in plain words and offers **Download** where Graft can get it, and model, encoder and tag names
+  read as their makers write them (FLUX.1 dev, TRELLIS.2, LTX-2.5) on templates, in **Models** and on nodes.
+- **Add Node** names each category once; a category of two packs could show its id. An agent's search for "load image" puts that node first.
+- The Log shows the time of day here, as the queue does. Node help, the tour and About close with Escape, and the Plugins window
+  follows a Python setup that ends while it is open.
 - **Pixal3D's field of view** is explained where you set it: it is the angle of the square around the object, not of the whole photo. The
   template and the one-picture example use 20 degrees instead of 49; the node's default and saved workflows stay as they were
   ([#160](https://github.com/afterlab/graft/issues/160)).
