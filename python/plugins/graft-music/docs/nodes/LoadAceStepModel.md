@@ -13,4 +13,4 @@ Load an ACE-Step 1.5 DiT file (turbo, base, sft or XL; the ACE-Music and the Com
 
 - **model** (`Model<A>`)
 
-Node type `graft.music@1.0/LoadAceStep`, category `music/ace_step`.
+Node type `graft.music@1.0/LoadAceStepModel`, category `music/ace_step`.

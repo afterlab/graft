@@ -1,4 +1,4 @@
-"""MiniMax H3-Image nodes: LoadMiniMaxH3Image (the transformer), TextEncodeMiniMaxH3Image (the H3 encoder and recipe,
+"""MiniMax H3-Image nodes: LoadMiniMaxH3ImageModel (the transformer), TextEncodeMiniMaxH3Image (the H3 encoder and recipe,
 families/h3/text.py), TextEncodeMiniMaxH3ImageEdit (pictures as references: vision blocks and VAE latents) and
 MiniMaxH3ImageCanvas (the canvas an image is generated on). The text encoder is LoadTextEncoder (family h3_image, the H3
 Qwen3-VL-32B file), the VAE LoadVAE (the H3-Image VAE); sampling, LoRA and VAE decode are the shared nodes."""
@@ -34,11 +34,12 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadMiniMaxH3Image",
-    version="1.0",
+    id="LoadMiniMaxH3ImageModel",
+    was=["LoadMiniMaxH3Image"],
+    version="1.1",
     title="Load MiniMax H3-Image model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "minimax", "h3-image", "h3 image", "diffusion model loader", "load unet"],
+    keywords=["UNETLoader", "minimax", "h3-image", "h3 image", "diffusion model loader", "load unet", "load diffusion model", "unet"],
     description="Load a MiniMax H3-Image transformer from a single file: bf16, w4a8 / int8 / fp8 and the other quantised formats "
                 "stay as stored, GGUF stays GGUF. The model is step-distilled: it samples its own 6-step grid (one output head per "
                 "step) without guidance, so steps 6 and no negative prompt. Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B "
@@ -88,7 +89,7 @@ def load_minimax_h3_image(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
     description="Encode a prompt for MiniMax H3-Image with its Qwen3-VL-32B encoder (the H3 one): the text as written, no chat "
                 "template, read at layer 50. H3-Image is guidance-distilled: there is no negative prompt.",
     inputs=[
-        In("clip", "Clip<h3_image>", label="CLIP"),
+        In("clip", "Clip<h3_image>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
     ],
     outputs=[Out("conditioning", "Conditioning<h3_image>")],
@@ -113,7 +114,7 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
                 "short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, "
                 "sides a multiple of 32). The output size is the canvas's, not the pictures'.",
     inputs=[
-        In("clip", "Clip<h3_image>", label="CLIP"),
+        In("clip", "Clip<h3_image>", label="Text encoder"),
         In("vae", "Vae<h3_image>", label="VAE", requires=["encoder"]),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("image_1", "Image", was=["picture_1"]),

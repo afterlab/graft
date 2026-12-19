@@ -17,14 +17,20 @@ From 0.1.0 on a name changes only together with such an alias ([the promise](con
 | `alpha1` to `alpha6` | `alpha_1` to `alpha_6` | Text encode with images (Qwen-Image 2.1) |
 | `blend` | `blend_frames` | RelayVSR upscale video |
 | `blend_mode` | `blend` | Blend images |
-| `guidance` | `cfg` | ACE-Step Generate |
+| `guidance_end` | `cfg_end` | Pixal3D shape latent, Pixal3D sparse structure, Pixal3D texture latent, TRELLIS.2 shape latent, TRELLIS.2 sparse structure, TRELLIS.2 texture latent |
+| `guidance_rescale` | `cfg_rescale` | Pixal3D shape latent, Pixal3D sparse structure, Pixal3D texture latent, TRELLIS.2 shape latent, TRELLIS.2 sparse structure, TRELLIS.2 texture latent |
+| `guidance_start` | `cfg_start` | Pixal3D shape latent, Pixal3D sparse structure, Pixal3D texture latent, TRELLIS.2 shape latent, TRELLIS.2 sparse structure, TRELLIS.2 texture latent |
+| `guidance` | `cfg` | ACE-Step generate, Hunyuan3D paint, Hunyuan3D shape latent, Pixal3D shape latent, Pixal3D sparse structure, Pixal3D texture latent, SeedVR2 upscale image, SeedVR2 upscale video, TRELLIS.2 shape latent, TRELLIS.2 sparse structure, TRELLIS.2 texture latent |
+| `image_encoder` | `clip_vision` | Image to video (HunyuanVideo 1.5) |
 | `colour` | `color` | Join image and alpha |
 | `control_video` | `control_frames` | Wan Fun control, Wan VACE |
 | `precision` | `dtype` | MMAudio (sound for video), Separate stems (RoFormer) |
-| `end` | `end_percent` | Deep Shrink, Detail Daemon, SLG (skip layer guidance) |
+| `end` | `end_percent` | Deep shrink, Detail daemon, SLG (skip layer guidance) |
+| `model` | `file` | Load ACE-Step 1.5 model, Load Stable Audio 3 model |
 | `filename` | `filename_prefix` | Bake LoRAs into checkpoint, Compress and save, Merge checkpoints, Save layers as PSD |
+| `model` | `folder` | Load ACE Flash model |
 | `frame_rate` | `fps` | LTX duration from the prompt, Text encode (LTX-2.5) |
-| `length` | `frames` | Empty latent (HunyuanVideo 1.5), Image to video (HunyuanVideo 1.5), SCAIL-2 animate, Wan Fun control, Wan HuMo to video, Wan InfiniteTalk to video, Wan MAGREF reference to video, Wan VACE, Wan animate to video, Wan animate-2 to video, Wan image to video, Wan sound to video |
+| `length` | `frames` | Empty latent (HunyuanVideo 1.5), Image to video (HunyuanVideo 1.5), SCAIL-2 animate, Wan Animate to video, Wan Animate-2 to video, Wan Fun control, Wan HuMo to video, Wan InfiniteTalk to video, Wan MAGREF reference to video, Wan VACE, Wan image to video, Wan sound to video |
 | `video` | `frames` | SAM 3 track video |
 | `picture_1` to `picture_3` | `image_1` to `image_3` | Text encode with pictures (MiniMax H3-Image edit) |
 | `image1` to `image6` | `image_1` to `image_6` | Text encode with images (Qwen-Image 2.1) |
@@ -32,23 +38,27 @@ From 0.1.0 on a name changes only together with such an alias ([the promise](con
 | `keypoints` | `keypoint_image` | Apply InstantID |
 | `keypoints` | `keypoint_image` | output of Apply InstantID |
 | `kv_cache` | `kv_cache_device` | Load Wan Animate-2 model |
+| `negative` | `negative_prompt` | ACE-Step plan and audio codes |
 | `normalise` | `normalize` | Depth map (Depth Anything 3) |
 | `pose_video` | `pose_frames` | SCAIL-2 animate |
-| `ref_image` | `reference_image` | Wan InfiniteTalk to video, Wan animate to video, Wan animate-2 to video, Wan sound to video |
-| `scores` | `scores_text` | output of Face Similarity |
+| `ref_image` | `reference_image` | Wan Animate to video, Wan Animate-2 to video, Wan InfiniteTalk to video, Wan sound to video |
+| `scores` | `scores_text` | output of Face similarity |
 | `noise_seed` | `seed` | Super-resolution (HunyuanVideo 1.5) |
 | `clip` | `segment` | Wan InfiniteTalk to video, Wan sound to video |
 | `clips` | `segments` | output of Wan InfiniteTalk to video, Wan sound to video |
-| `start` | `start_percent` | Deep Shrink, Detail Daemon, SLG (skip layer guidance) |
+| `mode` | `shift_mode` | Set flow shift |
+| `start` | `start_percent` | Deep shrink, Detail daemon, SLG (skip layer guidance) |
 | `text_colour` | `text_color` | XY grid |
 | `tile` | `tile_size` | Upscale with model |
+| `upsampler` | `upscaler` | Latent upsample (HunyuanVideo 1.5) |
 | `dtype` | `weight_dtype` | Apply ControlNet |
-| `storage` | `weight_dtype` | Load FLUX 3 prompt upsampler, Load FLUX 3 text encoder, Load FLUX.2 klein text encoder, Load FLUX.2 text encoder, Load HunyuanVideo 1.5 text encoder, Load LLM, Load LTX-2.5 text encoder, Load Wan text encoder, Load text encoder |
+| `storage` | `weight_dtype` | Load FLUX 3 prompt upsampler, Load FLUX 3 text encoder, Load FLUX.2 klein text encoder, Load FLUX.2 text encoder, Load HunyuanVideo 1.5 text encoder, Load LLM (Qwen), Load LTX-2.5 text encoder, Load Wan text encoder, Load text encoder (Qwen3, Qwen-VL) |
 
 ## Choices
 
 | Node and input | Before | Now |
 |---|---|---|
+| Model sampling override, `shift_mode` | `shift` | `sigma_shift` |
 | Split detections, `order` | `left_to_right` | `left_right` |
 | Split detections, `order` | `confidence` | `score` |
 
@@ -56,7 +66,25 @@ From 0.1.0 on a name changes only together with such an alias ([the promise](con
 
 | Before | Now |
 |---|---|
+| `graft.core/LoadDiffusionModel` | `graft.core/LoadFluxModel` (Load FLUX.1 model) |
+| `graft.core/LoadKrea2` | `graft.core/LoadKrea2Model` (Load Krea 2 model) |
+| `graft.core/LoadMiniMaxH3Image` | `graft.core/LoadMiniMaxH3ImageModel` (Load MiniMax H3-Image model) |
+| `graft.core/LoadMiniMaxH3` | `graft.core/LoadMiniMaxH3Model` (Load MiniMax H3 model) |
+| `graft.core/LoadQwenImage21` | `graft.core/LoadQwenImage21Model` (Load Qwen-Image 2.1 model) |
+| `graft.core/LoadQwenImage` | `graft.core/LoadQwenImageModel` (Load Qwen-Image model) |
+| `graft.core/LoadScail` | `graft.core/LoadScail2Model` (Load SCAIL-2 model) |
+| `graft.core/LoadWanAnimate2` | `graft.core/LoadWanAnimate2Model` (Load Wan Animate-2 model) |
+| `graft.core/LoadWanAnimate` | `graft.core/LoadWanAnimateModel` (Load Wan Animate model) |
+| `graft.core/LoadWanFun` | `graft.core/LoadWanFunModel` (Load Wan Fun model) |
+| `graft.core/LoadWanHuMo` | `graft.core/LoadWanHuMoModel` (Load Wan HuMo model) |
+| `graft.core/LoadWanInfiniteTalk` | `graft.core/LoadWanInfiniteTalkModel` (Load Wan InfiniteTalk model) |
+| `graft.core/LoadWan` | `graft.core/LoadWanModel` (Load Wan model) |
+| `graft.core/LoadWanS2V` | `graft.core/LoadWanS2VModel` (Load Wan S2V model) |
+| `graft.core/LoadWanVace` | `graft.core/LoadWanVaceModel` (Load Wan VACE model) |
 | `graft.media/Trim` | `graft.media/TrimAudio` (Trim audio) |
+| `graft.music/LoadAceFlash` | `graft.music/LoadAceFlashModel` (Load ACE Flash model) |
+| `graft.music/LoadAceStep` | `graft.music/LoadAceStepModel` (Load ACE-Step 1.5 model) |
+| `graft.music/LoadStableAudio3` | `graft.music/LoadStableAudio3Model` (Load Stable Audio 3 model) |
 
 ## Older nodes that still run
 

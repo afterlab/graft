@@ -52,7 +52,7 @@ for _id, _title, _kind, _arch, _path, _size, _sha in (
     version="1.0",
     title="Load RelayVSR model",
     category="loaders/restore",
-    keywords=["relayvsr", "video upscale", "video super resolution", "wan", "streaming", "4x", "2x"],
+    keywords=["relayvsr", "video upscale", "video super resolution", "wan", "streaming", "4x", "2x", "load diffusion model", "UNETLoader"],
     description="Read the RelayVSR reference model (Wan 2.2 TI2V-5B adapted for super-resolution, x4 or x2) from a single file "
                 "that carries its prompt embedding. int8 files keep their storage; auto computes in bf16 on a GPU and fp32 on a "
                 "CPU-only machine.",

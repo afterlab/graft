@@ -1,6 +1,6 @@
-# Wan animate-2 to video
+# Wan Animate-2 to video
 
-Wan 2.2 Animate-2 conditioning for one segment, frames long: the reference character (letterboxed to the size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a longer clip the video so far (its last overlap frames start this segment). Decode with Wan animate decode.
+Wan 2.2 Animate-2 conditioning for one segment, frames long: the reference character (letterboxed to the size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a longer clip the video so far (its last overlap frames start this segment). Decode with Wan Animate decode.
 
 ## Inputs
 
@@ -11,7 +11,7 @@ Wan 2.2 Animate-2 conditioning for one segment, frames long: the reference chara
 - **CLIP vision** (`ModelFile<clip_vision>`): CLIP ViT-H/14 (clip_vision_h).
 - **Reference image** (`Image`)
 - **driving_video** (`Video`): The driving clip, at the model's 24 fps (Video resample).
-- **previous_video** (`Video`, optional): The video so far (Wan animate decode of the previous segment).
+- **previous_video** (`Video`, optional): The video so far (Wan Animate decode of the previous segment).
 - **segment** (`Int`, default 0)
 - **overlap** (`Int`, default 1): Frames a segment takes from the previous one.
 - **width** (`Int`, default 832)

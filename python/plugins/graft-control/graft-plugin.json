@@ -1045,7 +1045,7 @@
     {
       "id": "ApplyStyleModel",
       "version": "1.0",
-      "title": "Apply style model",
+      "title": "Apply style model (FLUX.1 Redux)",
       "category": "conditioning/style",
       "description": "Add the style of a picture to a FLUX.1 conditioning: Redux turns the encoder's 729 SigLIP tokens into 729 text-width tokens appended to every entry's T5 tokens. multiply scales the tokens by strength; attn_bias adds log(strength) to how strongly the image tokens are attended to. Chain to add more pictures.",
       "inputs": [
@@ -1332,7 +1332,7 @@
     {
       "id": "DepthMap",
       "version": "1.0",
-      "title": "Depth map",
+      "title": "Depth map (Depth Anything V2)",
       "category": "control/preprocessors",
       "description": "Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Needs the annotator in Hugging Face layout (config.json next to model.safetensors).",
       "inputs": [
@@ -1600,7 +1600,7 @@
     {
       "id": "FaceSimilarity",
       "version": "1.1",
-      "title": "Face Similarity",
+      "title": "Face similarity",
       "category": "conditioning/identity",
       "description": "How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores_text a JSON list with one score per image (null where no face was found).",
       "inputs": [
@@ -1980,10 +1980,11 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "Compute dtype of the tower.",
+          "description": "Compute dtype of the tower (auto: fp16).",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "fp16",
               "bf16",
               "fp32"
@@ -1992,7 +1993,7 @@
           "widget": {
             "select": {}
           },
-          "default": "fp16"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2064,7 +2065,7 @@
     {
       "id": "LoadStyleModel",
       "version": "1.1",
-      "title": "Load style model",
+      "title": "Load style model (FLUX.1 Redux)",
       "category": "loaders/style-model",
       "description": "Read a FLUX.1 Redux style model (flux1-redux-dev). It turns the tokens of a picture into extra text tokens for FLUX.1 dev, schnell, Krea dev and Kontext dev; see Apply style model.",
       "inputs": [
@@ -2539,7 +2540,7 @@
     {
       "id": "PoseEditor",
       "version": "1.0",
-      "title": "Pose Editor",
+      "title": "Pose editor",
       "category": "control/pose",
       "description": "Body poses as OpenPose keypoints, edited in the pose editor: drag joints over the background image, add, remove and mirror people, or load OpenPose JSON. While the pose is empty the linked keypoints (for example from OpenPose (DWPose)) pass through, and after a run the editor opens on them.",
       "inputs": [
@@ -2787,7 +2788,7 @@
     {
       "id": "RenderPose",
       "version": "1.0",
-      "title": "Render Pose",
+      "title": "Render pose",
       "category": "control/pose",
       "description": "Draw OpenPose keypoints as a control map for OpenPose ControlNets: coloured body limbs, hands and face points on black. A batch of keypoints gives a batch of maps.",
       "inputs": [
@@ -3700,6 +3701,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "06c7d6ad2322181ee9798e928ce55b3c62df8a3d1adb86cbc0beef7ab7dbb7eb",
-  "code_hash": "b41ae90ad83925c564bbccfc4a42d4240c62223a9d494456f37396466d036759"
+  "manifest_hash": "3fb26a7e7c74037c9f16293614b0d32e3be59a32b201091e27fbba68e141304d",
+  "code_hash": "307b89da01905aa30169c979a1fbb190ed0d8ca958ad645992c240410b24f5ca"
 }

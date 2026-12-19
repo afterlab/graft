@@ -1,6 +1,6 @@
 """CPU check of the sampler hooks (alpha.4 X1 and PS, alpha.5 TV): `python -m graft_core_dev.tiny.sampler_hooks_check`.
 
-1. Detail Daemon: at a step inside the window the network gets the input scaled for the lower sigma and its time, and
+1. Detail daemon: at a step inside the window the network gets the input scaled for the lower sigma and its time, and
    the prediction it returns is re-expressed so the sampler's x0 (read at the real sigma) equals the x0 the network meant
    at the sigma it was told; the adjustment is the curve times the family's scale; outside the window the call is the
    plain one. Checked on an eps and a v discrete schedule and on a flow schedule.

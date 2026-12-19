@@ -22,7 +22,7 @@
   },
   "nodes": {
     "n_unet": {
-      "type": "graft.core@1.0/LoadDiffusionModel",
+      "type": "graft.core@1.1/LoadFluxModel",
       "title": "FLUX model",
       "inputs": {
         "file": {
@@ -86,12 +86,12 @@
       }
     },
     "n_shift": {
-      "type": "graft.core@1.0/SetFlowShift",
+      "type": "graft.core@1.2/SetFlowShift",
       "inputs": {
         "model": {
           "from": "n_unet:model"
         },
-        "mode": {
+        "shift_mode": {
           "value": "dynamic"
         }
       }

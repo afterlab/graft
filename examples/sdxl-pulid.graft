@@ -4,7 +4,7 @@
   "id": "0193e1a0-4b10-7c20-9d31-5e6f70819202",
   "meta": {
     "title": "SDXL PuLID, keep a face",
-    "description": "A reference face is rendered first (SDXL, fixed seed); Apply PuLID (v1.1, fidelity, weight 1.0) keeps that face in a new scene. Face Similarity scores the result against the reference (ArcFace cosine). No face parser is wired, so an ellipse over the aligned face stands in for the parse; wire a BiSeNet face parsing file to face_parser for the release mask. Model names are placeholders: pick your own files.",
+    "description": "A reference face is rendered first (SDXL, fixed seed); Apply PuLID (v1.1, fidelity, weight 1.0) keeps that face in a new scene. Face similarity scores the result against the reference (ArcFace cosine). No face parser is wired, so an ellipse over the aligned face stands in for the parse; wire a BiSeNet face parsing file to face_parser for the release mask. Model names are placeholders: pick your own files.",
     "tags": [
       "sdxl",
       "pulid",

@@ -160,7 +160,7 @@
         "vae": {
           "from": "n_vae:vae"
         },
-        "image_encoder": {
+        "clip_vision": {
           "value": {
             "name": "*",
             "kind": "clip_vision",
@@ -471,7 +471,7 @@
         "label": "Image encoder (SigLIP)",
         "group": "Models",
         "bind": [
-          "n_i2v:image_encoder"
+          "n_i2v:clip_vision"
         ],
         "widget": {
           "model": {

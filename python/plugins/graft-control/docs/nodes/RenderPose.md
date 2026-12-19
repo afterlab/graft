@@ -1,4 +1,4 @@
-# Render Pose
+# Render pose
 
 Draw OpenPose keypoints as a control map for OpenPose ControlNets: coloured body limbs, hands and face points on black. A batch of keypoints gives a batch of maps.
 

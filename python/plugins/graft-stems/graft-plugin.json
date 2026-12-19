@@ -398,10 +398,11 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "fp32 matches the reference; fp16 and bf16 are faster and use less memory.",
+          "description": "auto is fp32, which matches the reference; fp16 and bf16 are faster and use less memory.",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "fp32",
               "fp16",
               "bf16"
@@ -413,7 +414,7 @@
           "aliases": [
             "precision"
           ],
-          "default": "fp32"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -548,6 +549,6 @@
       "description": "Mel-Band RoFormer stem separation checkpoint"
     }
   ],
-  "manifest_hash": "708d299d847dfa84f01136a1d3515fabdca30b8c18d21554069c1e5bbc1870d2",
-  "code_hash": "b8376012867c4179efa869c07603f83322226009d95d413b7594aa1535743e2b"
+  "manifest_hash": "5efebc4c951f6e8552e25f5d738f2f8cc108fee16c0a0aad30ca9f9a8f9daacd",
+  "code_hash": "c14a9446deaf1b3ff3203cab5f3d9ff3eaa9900275ac5ed4b6378c467a44fe03"
 }

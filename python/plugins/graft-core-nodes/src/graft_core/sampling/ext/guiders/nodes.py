@@ -239,11 +239,11 @@ def perp_neg(ctx: g.Context, *, positive, empty, neg_scale) -> dict:
 
 
 PREDICTIONS = ["auto", "eps", "v", "v_ztsnr", "flow"]
-SHIFT_MODES = ["auto", "none", "fixed", "dynamic", "shift"]
+SHIFT_MODES = ["auto", "none", "fixed", "dynamic", "sigma_shift"]
 
 
 @g.node(
-    id="ModelSamplingOverride", version="1.0", title="Model sampling override", category="sampling/schedulers",
+    id="ModelSamplingOverride", version="1.1", title="Model sampling override", category="sampling/schedulers",
     keywords=["ModelSamplingDiscrete", "ModelSamplingSD3", "ModelSamplingAuraFlow", "ModelSamplingFlux", "v prediction",
               "zsnr", "ztsnr", "shift"],
     description="Override how a model is sampled: its prediction (eps, v, v with zero terminal SNR, flow) and, for flow "
@@ -252,9 +252,9 @@ SHIFT_MODES = ["auto", "none", "fixed", "dynamic", "shift"]
     type_params={"A": g.arch()},
     inputs=[In("model", "Model<A>"),
             In("prediction", "String", default="auto", choices=PREDICTIONS),
-            In("shift_mode", "String", default="auto", choices=SHIFT_MODES),
+            In("shift_mode", "String", default="auto", choices=SHIFT_MODES, choices_were={"shift": "sigma_shift"}),
             In("shift", "Float", default=3.0, min=-4.0, max=100.0, step=0.01,
-               description="mu when the mode is fixed; the sigma shift s when it is shift."),
+               description="mu when the mode is fixed; the sigma shift s when it is sigma_shift."),
             In("base_shift", "Float", default=BASE_SHIFT, min=-4.0, max=8.0, step=0.01, advanced=True),
             In("max_shift", "Float", default=MAX_SHIFT, min=-4.0, max=8.0, step=0.01, advanced=True)],
     outputs=[Out("model", "Model<A>")],

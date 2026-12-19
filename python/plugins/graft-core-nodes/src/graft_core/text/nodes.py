@@ -19,7 +19,7 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.registry import families
 from graft_core.loading.state_dict import WeightsFormatError
 from graft_core.text import loader
-from graft_core.text.kinds import refuse
+from graft_core.text.kinds import encoder_kind, family_title, refuse
 from graft_core.text.loader import RELEASES, decoder_slots
 from graft_core.text.registry import FAMILIES, NotAnEncoder, inspect
 
@@ -29,6 +29,7 @@ DEVICES = list(loader.DEVICES)
 
 # Families whose text conditioning runs on this runtime, in registration order.
 ARCHS = [f.arch for f in families() if any(s.runtime == "decoder_llm" for s in f.text)]
+SUBTYPES = {a: decoder_slots(a)[0].subtype for a in ARCHS}  # the encoder each reads
 
 
 class TextTowers(nn.Module):
@@ -93,18 +94,19 @@ for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOA
 @g.node(
     id="LoadTextEncoder",
     version="1.1",
-    title="Load text encoder",
+    title="Load text encoder (Qwen3, Qwen-VL)",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "qwen text encoder", "llm text encoder", "qwen3", "qwen3-vl", "qwen2.5-vl", "qwen3.5", "load clip"],
     description="Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. "
                 "Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. "
                 "device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
-    type_params={"A": g.arch(from_input="family")},
+    type_params={"A": g.arch(from_input_or_model_file=("family", "file"))},
     inputs=[
         In("file", "ModelFile<text_encoder>",
-           widget=g.w.model("text_encoder", arch_from=("family", {a: decoder_slots(a)[0].subtype for a in ARCHS}))),
-        In("family", "String", default=ARCHS[0] if ARCHS else "", choices=ARCHS or None, const_only=True,
-           description="The model family this encoder conditions (its text slot decides the recipe and depth)."),
+           widget=g.w.model("text_encoder", tuple(dict.fromkeys(SUBTYPES.values())), arch_from=("family", SUBTYPES))),
+        In("family", "String", default="auto", choices=["auto", *ARCHS], arch_choices="text_encoder", const_only=True,
+           description="The model family this encoder conditions (its text slot decides the recipe and depth). auto: from the file, and from "
+                       "the model it is wired with when one encoder serves several families."),
         In("mmproj", "ModelFile<text_encoder>", optional=True, advanced=True,
            description="Vision tower of a GGUF VL encoder (its mmproj GGUF file), read when pictures are encoded."),
         In("weight_dtype", "String", default="auto", choices=STORAGE, advanced=True,
@@ -115,17 +117,29 @@ for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOA
            description="Load the vision tower of a VL encoder when images are wired (auto); off never loads it."),
         g.residency_input(),
     ],
-    outputs=[Out("clip", "Clip<A>", label="CLIP")],
+    outputs=[Out("clip", "Clip<A>", label="Text encoder")],
     device="cpu",
     cache="memory",
     comfy=g.comfy("CLIPLoader", inputs={"clip_name": "file"}, outputs=["clip"], widgets=["file"]),
 )
 def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, weight_dtype: str, device: str, vision: str,
                       mmproj: g.ModelFileRef | None = None, residency: str = "auto") -> dict:
-    if not family:
-        raise g.UserError("choose the model family this text encoder is for")
+    if family == "auto":  # the app has chosen already when the file or the wires tell; this is a file run by itself
+        family = family_of_file(ctx, file)
     return {"clip": loader.load_text_encoder(ctx, file, arch=family, weight_dtype=weight_dtype, device=device, vision=vision, mmproj=mmproj,
                                              residency=residency)}
+
+
+def family_of_file(ctx: g.Context, file: g.ModelFileRef) -> str:
+    """The one family whose text slot reads this file; a refusal that names the choices when several do."""
+    path = ctx.resolve_model(file)
+    kind = encoder_kind(path)
+    fits = [a for a, subtype in SUBTYPES.items() if kind is not None and kind.id == subtype]
+    if len(fits) == 1:
+        return fits[0]
+    if fits:
+        raise g.UserError(f"{file.name or path.name} serves {' and '.join(family_title(a) for a in fits)}: set family to {' or '.join(fits)}")
+    raise refuse(file.name or path.name, path, "set family to the model it is for", kind)
 
 
 @g.model_loader(loader.LOADER)
@@ -139,7 +153,7 @@ LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
 @g.node(
     id="LoadLLM",
     version="1.1",
-    title="Load LLM",
+    title="Load LLM (Qwen)",
     category="loaders/llm",
     keywords=["llm loader", "language model", "qwen3", "qwen3.5", "qwen3-vl", "prompt enhancer model", "text generation"],
     description="Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen2.5-VL; bf16, fp16 or fp8 safetensors) "

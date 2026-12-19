@@ -30,7 +30,7 @@ without one nothing here runs. No family code: every family's adapter gets ordin
 - A zero-strength regional entry weighs nothing anywhere: its row is left out of the network calls (its prediction is
   zeros under a weight of 0), so the calls, and the picture, are those without it.
 - CFG is mixed after the composite, so every region gets CFG against the unchanged negative side (with weights summing to 1,
-  CFG of the composite is the composite of per-region CFG); guiders, references, FLUX guidance, CFG modes, the expert
+  CFG of the composite is the composite of per-region CFG); guiders, references, FLUX.1 guidance, CFG modes, the expert
   hand-off and the step cache see ordinary calls.
 - On a joint audio-video latent the picture parts are composited per cell and the audio hears each entry by its mean share
   of the frame (areas are weights only there).

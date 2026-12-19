@@ -22,7 +22,7 @@ LAYOUT = LatentLayout(kind="audio", channels=p.LATENT_CHANNELS, spatial=1, audio
 g.arch_spec(ARCH, "MiniMax Music 3", latent={"channels": p.LATENT_CHANNELS, "downscale": 1, "kind": "audio", "audio_rate": p.LATENT_RATE,
                                               "sample_rate": p.SAMPLE_RATE})
 g.category_label("music", "Music")
-g.category_label("music/minimax_music3", "MiniMax Music 3")
+g.category_label("music/minimax-music3", "MiniMax Music 3")
 
 RULES = [
     g.model_rule("text_encoder", arch=ARCH, tensors=[{"name": "model.audio_decoder.projection.weight", "shape": [-1, -1]},

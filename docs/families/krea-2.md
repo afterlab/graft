@@ -16,7 +16,7 @@ diffusers (Apache-2.0) with the original krea-ai/krea-2 parameter names, which t
 
 ## Nodes
 
-- **Load Krea 2 model** (`LoadKrea2`): the transformer; `variant` auto (Turbo when the file name says so) / turbo / raw sets
+- **Load Krea 2 model** (`LoadKrea2Model`): the transformer; `variant` auto (Turbo when the file name says so) / turbo / raw sets
   the schedule.
 - **Load text encoder** with `family: krea2`, **Load VAE** with `family: krea2` (the Qwen-Image VAE file is shared with
   Qwen-Image; the family input binds it to Krea 2 latents).

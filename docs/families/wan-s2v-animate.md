@@ -27,11 +27,11 @@ node; text is umT5-XXL (Load Wan text encoder, Text encode (Wan)), sampling the 
 
 - **Load Wan S2V model**, **Wan sound to video** (reference picture, speech, optional pose video, `segment` index and the
   video so far for longer speech), **Wan S2V decode** (decodes behind the motion frames, appends, muxes the speech).
-- **Load Wan Animate model**, **Wan animate preprocess** (driving clip -> pose video, 512 x 512 face video and,
-  with a SAM2 file, the person mask and background videos), **Wan animate to video** (one segment: character, pose and
+- **Load Wan Animate model**, **Wan Animate preprocess** (driving clip -> pose video, 512 x 512 face video and,
+  with a SAM2 file, the person mask and background videos), **Wan Animate to video** (one segment: character, pose and
   face, optional background and mask for replacement, `segment` and `overlap` with the video so far), **Wan animate
   decode** (drops the reference frame and the overlap, appends).
-- **Load Wan Animate-2 model**, **Wan animate-2 to video** (character, driving clip, reference prompt), decoded with Wan
+- **Load Wan Animate-2 model**, **Wan Animate-2 to video** (character, driving clip, reference prompt), decoded with Wan
   animate decode.
 
 ## Defaults

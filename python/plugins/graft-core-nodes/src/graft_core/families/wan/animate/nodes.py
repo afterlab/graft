@@ -1,7 +1,7 @@
-"""Wan 2.2 Animate nodes: Load Wan Animate model, Wan animate to video (one 77-frame segment: the reference character,
+"""Wan 2.2 Animate nodes: Load Wan Animate model, Wan Animate to video (one 77-frame segment: the reference character,
 the pose and face videos of the driving clip, optional background and person mask for replacement, the previous
-segment's last frames to continue from), Wan animate decode (the reference latent frame dropped, the overlap frames of a
-continuing segment dropped, appended to the video so far) and Wan animate preprocess (`preprocess.py`: pose and face
+segment's last frames to continue from), Wan Animate decode (the reference latent frame dropped, the overlap frames of a
+continuing segment dropped, appended to the video so far) and Wan Animate preprocess (`preprocess.py`: pose and face
 videos from a driving clip). Text, CLIP vision, sampling and the VAE are the Wan and shared nodes.
 
 A long driving video is several segments: segment k starts at frame k x (77 - overlap) of the driving videos and
@@ -37,17 +37,21 @@ NEARLY = 0.05  # share of a side `letterbox` crops rather than adding bars
 
 
 @g.node(
-    id="LoadWanAnimate",
-    version="1.0",
+    id="LoadWanAnimateModel",
+    was=["LoadWanAnimate"],
+    version="1.1",
     title="Load Wan Animate model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "wan", "wan 2.2", "animate", "character animation", "character replacement", "motion transfer", "mocap"],
+    keywords=[
+        "UNETLoader", "wan", "wan 2.2", "animate", "character animation", "character replacement", "motion transfer", "mocap",
+        "load diffusion model", "diffusion model loader", "load unet", "unet",
+    ],
     description="Load the Wan 2.2 Animate 14B DiT from a single file (bf16, fp16, scaled fp8, int8 and the other quantised formats "
                 "and GGUF stay as stored). Its defaults: shift 5, 20 steps, CFG 1 (above 1 only for expression control), 30 fps. "
                 "The relight LoRA (replacement lighting) loads with Load LoRA.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "wan21.animate")),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
            description="Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
@@ -131,14 +135,14 @@ def i2v_mask(latents: int, h: int, w: int, keep: int, pixels: torch.Tensor | Non
 @g.node(
     id="WanAnimateToVideo",
     version="1.1",
-    title="Wan animate to video",
+    title="Wan Animate to video",
     category="conditioning/video",
     keywords=["WanAnimateToVideo", "animate", "character animation", "character replacement", "motion transfer", "pose", "wan"],
     description="Wan 2.2 Animate conditioning for one segment, frames long: the reference character (fitted to "
                 "the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan "
                 "animate preprocess makes both from a driving clip); the clip plays at the pose video's frame rate. Replace mode: with a background video and a person mask "
                 "the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer "
-                "clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode.",
+                "clip, give the video so far: its last overlap frames start this segment. Decode with Wan Animate decode.",
     type_params={"A": g.arch()},
     inputs=[
         In("positive", "Conditioning<A>"),
@@ -150,7 +154,7 @@ def i2v_mask(latents: int, h: int, w: int, keep: int, pixels: torch.Tensor | Non
         In("face_video", "Video", description="512 x 512 face crops, one per pose frame."),
         In("background_video", "Video", optional=True, description="Replace mode: the driving clip with the person removed."),
         In("mask_video", "Video", optional=True, description="Replace mode: the person mask (white) per frame."),
-        In("previous_video", "Video", optional=True, description="The video so far (Wan animate decode of the previous segment)."),
+        In("previous_video", "Video", optional=True, description="The video so far (Wan Animate decode of the previous segment)."),
         In("segment", "Int", default=0, min=0, max=9999, description="Which segment: it starts at frame segment x (frames - overlap)."),
         In("overlap", "Int", default=1, min=1, max=5, description="Frames a segment takes from the previous one (the release uses 1 or 5)."),
         In("width", "Int", default=832, min=64, max=4096, step=16),
@@ -166,7 +170,7 @@ def wan_animate_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negat
                          segment: int, overlap: int, width: int, height: int, frames: int, background_video: g.VideoValue | None = None,
                          mask_video: g.VideoValue | None = None, previous_video: g.VideoValue | None = None) -> dict:
     if vae.arch.split(".")[0] != "wan21":
-        raise g.UserError(f"Wan animate to video takes the Wan 2.1 VAE (Load VAE with family wan21), got {vae.arch}")
+        raise g.UserError(f"Wan Animate to video takes the Wan 2.1 VAE (Load VAE with family wan21), got {vae.arch}")
     if width % 16 or height % 16:
         raise g.UserError(f"Wan Animate needs sides that are multiples of 16, got {width}x{height}")
     if (frames - 1) % 4:
@@ -241,7 +245,7 @@ def wan_animate_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negat
 @g.node(
     id="WanAnimateDecode",
     version="1.0",
-    title="Wan animate decode",
+    title="Wan Animate decode",
     category="latent/vae",
     keywords=["animate", "decode", "wan"],
     description="Decode a Wan Animate or Animate-2 segment: the reference latent frame is dropped, a continuing segment drops its overlap "
@@ -251,7 +255,7 @@ def wan_animate_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negat
     inputs=[
         In("vae", "Vae<A>", label="VAE"),
         In("latent", "Latent<A>"),
-        In("positive", "Conditioning<A>", description="The positive output of the segment's Wan animate to video node."),
+        In("positive", "Conditioning<A>", description="The positive output of the segment's Wan Animate to video node."),
         In("previous_video", "Video", optional=True),
         In("max_frames", "Int", default=0, min=0, max=100000),
         In("audio", "Audio", optional=True),
@@ -268,11 +272,11 @@ def wan_animate_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentVa
 
     info = next(((e.extras or {}).get(k) for e in positive.entries for k in (KEY, KEY2) if k in (e.extras or {})), None)
     if info is None:
-        raise g.UserError("positive is not from Wan animate to video or Wan animate-2 to video")
+        raise g.UserError("positive is not from Wan Animate to video or Wan Animate-2 to video")
     fps = float(latent.fps or (AF.FPS2 if any(KEY2 in (e.extras or {}) for e in positive.entries) else AF.FPS))
     samples = latent.samples.float()
     if samples.ndim != 5 or samples.shape[0] != 1 or samples.shape[2] < 2:
-        raise g.UserError(f"Wan animate decode takes one Animate latent [1, 16, 1 + T, h, w], got {tuple(samples.shape)}")
+        raise g.UserError(f"Wan Animate decode takes one Animate latent [1, 16, 1 + T, h, w], got {tuple(samples.shape)}")
     frames = decode(ctx, vae, samples[:, :, 1:])[int(info.get("drop", 0)):]
     if previous_video is not None:
         frames = torch.cat([letterbox(_frames(previous_video), frames.shape[2], frames.shape[1]), frames])
@@ -325,7 +329,7 @@ def _video(frames: np.ndarray | torch.Tensor, fps: float) -> g.VideoValue:
 @g.node(
     id="WanAnimatePreprocess",
     version="1.0",
-    title="Wan animate preprocess",
+    title="Wan Animate preprocess",
     category="conditioning/video",
     keywords=["animate", "pose", "face", "vitpose", "yolo", "sam2", "character replacement", "mocap", "motion capture", "wan"],
     description="The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at no more than fps, the person found "
@@ -376,7 +380,7 @@ def wan_animate_preprocess(ctx: g.Context, *, video: g.VideoValue, detector: g.M
     pose_frames = np.stack([P.draw_pose(m) for m in poses])
     face_frames = np.stack([P.face_crop(f, P.face_box(m)) for f, m in zip(rgb, poses)])
     missing = sum(P.face_box(m) is None for m in poses)
-    ctx.log.info("Wan animate preprocess: %d frames at %g fps, %dx%d, ONNX on %s%s", n, rate, w, h, provider,
+    ctx.log.info("Wan Animate preprocess: %d frames at %g fps, %dx%d, ONNX on %s%s", n, rate, w, h, provider,
                  f"; no face box in {missing} frame(s) (whole frame used)" if missing else "")
     if sam is None:
         return {"pose_video": _video(pose_frames, rate), "face_video": _video(face_frames, rate), "background_video": _video(frames, rate),
@@ -404,18 +408,22 @@ def wan_animate_preprocess(ctx: g.Context, *, video: g.VideoValue, detector: g.M
 # -- Animate-2 ---------------------------------------------------------------------------------------------------------
 
 @g.node(
-    id="LoadWanAnimate2",
+    id="LoadWanAnimate2Model",
+    was=["LoadWanAnimate2"],
     version="1.1",
     title="Load Wan Animate-2 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "wan", "wan 2.2", "animate 2", "animate-2", "motion transfer", "character animation"],
+    keywords=[
+        "UNETLoader", "wan", "wan 2.2", "animate 2", "animate-2", "motion transfer", "character animation", "load diffusion model",
+        "diffusion model loader", "load unet", "unet",
+    ],
     description="Load the Wan 2.2 Animate-2 14B DiT from a single file (blocks.N.block.* names). Animate-2 copies the motion "
                 "of a driving clip in context (no pose or face videos). Its defaults: shift 5, 40 steps, CFG 3, 81-frame "
                 "segments at 24 fps. Its reference keys and values are large (about 27 GB in bf16 for 81 frames at "
                 "832x480): kv_cache_device cpu keeps them in RAM.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "wan21.animate2")),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
            description="Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
@@ -455,13 +463,13 @@ def load_wan_animate2(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str
 @g.node(
     id="WanAnimate2ToVideo",
     version="1.1",
-    title="Wan animate-2 to video",
+    title="Wan Animate-2 to video",
     category="conditioning/video",
     keywords=["animate 2", "animate-2", "motion transfer", "character animation", "wan"],
     description="Wan 2.2 Animate-2 conditioning for one segment, frames long: the reference character (letterboxed to the "
                 "size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in "
                 "context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a "
-                "longer clip the video so far (its last overlap frames start this segment). Decode with Wan animate decode.",
+                "longer clip the video so far (its last overlap frames start this segment). Decode with Wan Animate decode.",
     type_params={"A": g.arch()},
     inputs=[
         In("positive", "Conditioning<A>"),
@@ -471,7 +479,7 @@ def load_wan_animate2(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str
         In("clip_vision", "ModelFile<clip_vision>", label="CLIP vision", widget=g.w.model("clip_vision"), description="CLIP ViT-H/14 (clip_vision_h)."),
         In("reference_image", "Image", label="Reference image", was=["ref_image"]),
         In("driving_video", "Video", description="The driving clip, at the model's 24 fps (Video resample)."),
-        In("previous_video", "Video", optional=True, description="The video so far (Wan animate decode of the previous segment)."),
+        In("previous_video", "Video", optional=True, description="The video so far (Wan Animate decode of the previous segment)."),
         In("segment", "Int", default=0, min=0, max=9999),
         In("overlap", "Int", default=1, min=0, max=40, description="Frames a segment takes from the previous one."),
         In("width", "Int", default=832, min=64, max=4096, step=16),
@@ -489,7 +497,7 @@ def wan_animate2_to_video(ctx: g.Context, *, positive: g.ConditioningValue, nega
     from graft_core.families.wan.animate.animate2 import KEY as KEY2
 
     if vae.arch.split(".")[0] != "wan21":
-        raise g.UserError(f"Wan animate-2 to video takes the Wan 2.1 VAE (Load VAE with family wan21), got {vae.arch}")
+        raise g.UserError(f"Wan Animate-2 to video takes the Wan 2.1 VAE (Load VAE with family wan21), got {vae.arch}")
     if width % 16 or height % 16 or (frames - 1) % 4:
         raise g.UserError(f"Wan Animate-2 needs sides that are multiples of 16 and 4n+1 frames, got {width}x{height}, {frames}")
     if not 0 <= overlap < frames:

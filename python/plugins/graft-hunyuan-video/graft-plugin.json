@@ -146,7 +146,7 @@
           "constraints": {}
         },
         {
-          "name": "image_encoder",
+          "name": "clip_vision",
           "ty": "ModelFile<clip_vision>",
           "description": "The SigLIP so400m-patch14-384 vision tower of the release.",
           "widget": {
@@ -155,6 +155,9 @@
               "arch": null
             }
           },
+          "aliases": [
+            "image_encoder"
+          ],
           "constraints": {}
         },
         {
@@ -250,7 +253,7 @@
         "device": "gpu",
         "models": [
           "vae",
-          "image_encoder"
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -274,7 +277,7 @@
     },
     {
       "id": "HunyuanVideo15LatentUpsample",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Latent upsample (HunyuanVideo 1.5)",
       "category": "latent/upscale",
       "description": "Bring a finished HunyuanVideo 1.5 latent (480p, or 720p for 1080p) to a larger frame size with the release's latent upsampler: each frame is resized to width x height / 16 and refined by the upsampler file (the 720p one for 1280x720, the 1080p one for 1920x1088). Feed the result to Super-resolution (HunyuanVideo 1.5); decoding it directly gives a soft preview of the upscale.",
@@ -285,7 +288,7 @@
           "constraints": {}
         },
         {
-          "name": "upsampler",
+          "name": "upscaler",
           "ty": "ModelFile<latent_upscaler>",
           "description": "hunyuanvideo15_latent_upsampler_720p or _1080p.",
           "widget": {
@@ -294,6 +297,9 @@
               "arch": null
             }
           },
+          "aliases": [
+            "upsampler"
+          ],
           "constraints": {}
         },
         {
@@ -352,7 +358,7 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "upsampler"
+          "upscaler"
         ]
       },
       "cache": "memory",
@@ -587,7 +593,7 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": null
+              "arch": "hunyuan_video15"
             }
           },
           "constraints": {}
@@ -713,7 +719,10 @@
         "hunyuan video 1.5",
         "hunyuanvideo",
         "image to video",
+        "load diffusion model",
+        "load unet",
         "text to video",
+        "unet",
         "UNETLoader"
       ]
     },
@@ -1167,6 +1176,6 @@
       "description": "HunyuanVideo 1.5 LoRA"
     }
   ],
-  "manifest_hash": "a0029aca6ea32295af79f8db44e9182da9ae59e45d363d0e872f134798605b2a",
-  "code_hash": "8baa6ea412c0c2f198d85cd0d5b4925b655f40db6fa5943807cc5be4d3165fd6"
+  "manifest_hash": "3e61e5e440539cc591c34d57da19a8aa6eed74083f9227f7f8c086585446b09c",
+  "code_hash": "adbe50dc4a9ba2bff6bcad6e35ee99a94ce54e3b6f8263ed757b44f20031b228"
 }

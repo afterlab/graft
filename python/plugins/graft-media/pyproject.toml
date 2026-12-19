@@ -45,8 +45,8 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 "preview" = "Preview and Compare"
 "preview/compare" = "Compare"
 "text" = "Text and Prompts"
-"text/load" = "Load"
-"video/text" = "Titles and subtitles"
+"text/io" = "Load and Save"
+"video/text" = "Titles"
 "video" = "Video"
 "video/subtitles" = "Subtitles"
 

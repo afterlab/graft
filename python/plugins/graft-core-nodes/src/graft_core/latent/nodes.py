@@ -19,7 +19,8 @@ from graft_core.latent.masks import mask_for
 from graft_core.latent.size import DOWNSCALE, crop_input, crop_to as crop_back, layout_of, pixel_multiple
 from graft_core.latent.value import joined_index, main_mask, one_part, with_samples
 
-# EmptyLatent's arch choices: the families with an image latent, in registration order (sdxl, flux1, then the rest).
+# EmptyLatent's arch choices: the families with an image latent, in registration order (sdxl, flux1, then the rest). The app adds the
+# families of installed plugins (arch_choices).
 IMAGE_ARCHS = [f.arch for f in families() if f.layout().kind == "image"]
 # ... and the video families after them (EmptyLatent's frames input).
 LATENT_ARCHS = IMAGE_ARCHS + [f.arch for f in families() if f.layout().kind == "video"]
@@ -49,7 +50,7 @@ def _family(arch: str) -> str:
                 "directly (its sides are multiples of 8, 16 or 32) is sampled at the next valid size and the decoder crops it back.",
     type_params={"A": g.arch(from_input="arch")},
     inputs=[
-        In("arch", "String", default="sdxl", choices=LATENT_ARCHS, const_only=True, advanced=True),
+        In("arch", "String", default="sdxl", choices=LATENT_ARCHS, arch_choices="latent", const_only=True, advanced=True),
         In("preset", "String", default="1024x1024", choices=PRESETS,
            description="The largest size offered per family: 1920x1080 flux1, krea2 and anima; 2560x1440 moss, qwen_image21 and zimage; "
                        "3840x2160 h3_image; the others stop at about 1 megapixel. `custom` takes any size."),
@@ -64,8 +65,9 @@ def _family(arch: str) -> str:
     comfy=g.comfy("EmptyLatentImage", inputs={"batch_size": "batch"}, outputs=["latent"], widgets=["width", "height", "batch"]),
 )
 def empty_latent(ctx: g.Context, *, arch: str, preset: str, width: int, height: int, batch: int, frames: int = 33) -> dict:
-    if arch not in LATENT_ARCHS:
-        raise g.UserError(f"arch must be one of {LATENT_ARCHS}, got {arch!r}")
+    family = find_family(arch)
+    if family is None or family.layout(arch).kind not in ("image", "video"):
+        raise g.UserError(f"{arch!r} is not a family with an image or a video latent; one of {[f.arch for f in families() if f.layout().kind in ('image', 'video')]}")
     if preset != "custom":
         width, height = (int(n) for n in preset.split("x"))
     need = pixel_multiple(arch)

@@ -1,4 +1,4 @@
-"""Beyond-native resolution nodes (HR): DyPE (rotary DiTs), Deep Shrink and HyperTile (SD UNets). Each returns the model
+"""Beyond-native resolution nodes (HR): DyPE (rotary DiTs), Deep shrink and HyperTile (SD UNets). Each returns the model
 with a sampler hook; the settings that change nothing return the model as it is."""
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def _kind(model: g.ModelHandle) -> str | None:
 def dype_node(ctx: g.Context, *, model: g.ModelHandle, method: str, base_size: int, lambda_s: float, lambda_t: float,
               attention_scale: bool) -> dict:
     if _kind(model) == "discrete":
-        raise g.UserError(f"DyPE works on rotary flow DiTs ({dype.KNOWN}); {model.arch} is a UNet model: use Deep Shrink")
+        raise g.UserError(f"DyPE works on rotary flow DiTs ({dype.KNOWN}); {model.arch} is a UNet model: use Deep shrink")
     return _hooked(model, dype.HOOK, method=str(method), base_size=int(base_size), lambda_s=float(lambda_s),
                    lambda_t=float(lambda_t), attention_scale=bool(attention_scale))
 
@@ -66,8 +66,8 @@ def _unet_only(model: g.ModelHandle, what: str) -> None:
 
 
 @g.node(
-    id="DeepShrink", version="1.1", title="Deep Shrink", category=CATEGORY,
-    keywords=["Deep Shrink", "kohya", "high resolution fix", "downscale", "PatchModelAddDownscale", "hires", "beyond native"],
+    id="DeepShrink", version="1.1", title="Deep shrink", category=CATEGORY,
+    keywords=["Deep shrink", "kohya", "high resolution fix", "downscale", "PatchModelAddDownscale", "hires", "beyond native"],
     description="Render an SD UNet (SD 1.5, SDXL) above its native size in one pass: for the first part of the run the "
                 "features after one input block are downscaled, so the deep blocks lay out one subject at the size they "
                 "know, and are scaled back up on the way out. A factor of 1 leaves the model unchanged.",
@@ -87,7 +87,7 @@ def _unet_only(model: g.ModelHandle, what: str) -> None:
 )
 def deep_shrink(ctx: g.Context, *, model: g.ModelHandle, block: int, factor: float, start_percent: float, end_percent: float, after_skip: bool,
                 downscale_method: str, upscale_method: str) -> dict:
-    _unet_only(model, "Deep Shrink")
+    _unet_only(model, "Deep shrink")
     if float(factor) == 1.0 or float(end_percent) <= float(start_percent):
         return {"model": _without(model, unet.SHRINK)}
     return _hooked(model, unet.SHRINK, block=int(block), factor=float(factor), start=float(start_percent), end=float(end_percent),

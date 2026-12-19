@@ -40,10 +40,10 @@
       }
     },
     "n_dit": {
-      "type": "graft.music@1.0/LoadAceFlash",
+      "type": "graft.music@1.1/LoadAceFlashModel",
       "title": "ACE Flash DiT",
       "inputs": {
-        "model": {
+        "folder": {
           "value": {
             "name": "*",
             "kind": "diffusion_model",

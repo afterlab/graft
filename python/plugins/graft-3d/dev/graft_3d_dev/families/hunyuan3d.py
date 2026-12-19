@@ -104,7 +104,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return [load(role),
                 {"id": "cond", "node": "Hunyuan3DEncodeImage", "inputs": {"encoder": {"$from": "load.encoder"}, "image": image, "mask": mask}},
                 {"id": "latent", "node": "Hunyuan3DShapeLatent", "inputs": {"model": {"$from": "load.model"}, "conditioning": {"$from": "cond.conditioning"},
-                                                                         "seed": seed, "steps": 3, "guidance": 5.0}},
+                                                                         "seed": seed, "steps": 3, "cfg": 5.0}},
                 {"id": "mesh", "node": "Hunyuan3DDecodeShape", "inputs": {"vae": {"$from": "load.vae"}, "latent": {"$from": "latent.latent"},
                                                                           "resolution": 16, "chunk": 2048}},
                 {"id": "render", "node": "RenderMesh", "inputs": {"mesh": {"$from": "mesh.mesh"}, "frames": 2, "width": SIZE, "height": SIZE}}]

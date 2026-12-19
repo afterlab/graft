@@ -18,7 +18,7 @@ the file's names are the live names.
 
 ## Nodes
 
-- **Load Qwen-Image model** (`LoadQwenImage`): the transformer. `variant`: auto, base, 2512, edit_2509, edit_2511, layered.
+- **Load Qwen-Image model** (`LoadQwenImageModel`): the transformer. `variant`: auto, base, 2512, edit_2509, edit_2511, layered.
   auto reads layered from the weights and edit_2511 from the `__index_timestep_zero__` marker tensor some conversions carry
   (the 2511 GGUF has it), then edit_2511 (a file name with "edit" and "2511"), edit_2509 (with "edit" and no
   2511, the same Edit-Plus pipeline) and 2512 from the file name; base and 2512 sample the same way, edit_2511 builds the

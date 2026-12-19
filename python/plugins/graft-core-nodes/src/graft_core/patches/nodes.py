@@ -13,7 +13,7 @@ from graft_core.sdxl.descriptors import file_identity
 @g.node(
     id="ApplyModelPatch",
     version="1.0",
-    title="Apply Model Patch",
+    title="Apply model patch",
     category="loaders/patches",
     keywords=["model patch", "ModelPatchLoader", "controlnet union", "patch"],
     description="Attach a model patch file (from the model_patches folder: control-union patches, VACE, LLLite and other "

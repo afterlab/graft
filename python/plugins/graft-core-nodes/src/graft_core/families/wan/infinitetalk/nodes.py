@@ -41,12 +41,16 @@ FACE_SCALE = 0.05  # the release's default regions of two people: the left and r
 
 
 @g.node(
-    id="LoadWanInfiniteTalk",
-    version="1.0",
+    id="LoadWanInfiniteTalkModel",
+    was=["LoadWanInfiniteTalk"],
+    version="1.1",
     title="Load Wan InfiniteTalk model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "wan", "wan 2.1", "infinitetalk", "infinite talk", "multitalk", "multi talk", "talking head", "lip sync",
-              "dubbing", "audio driven", "speech to video", "model patch"],
+    keywords=[
+        "UNETLoader", "wan", "wan 2.1", "infinitetalk", "infinite talk", "multitalk", "multi talk", "talking head", "lip sync",
+        "dubbing", "audio driven", "speech to video", "model patch", "load diffusion model", "diffusion model loader", "load unet",
+        "unet",
+    ],
     description="Load InfiniteTalk or MultiTalk (audio-driven talking video) on Wan 2.1 I2V 14B: the Wan 2.1 I2V 14B DiT (480p or "
                 "720p; bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored) and the InfiniteTalk or MultiTalk "
                 "file from model_patches (single or multi; fp32, fp16 or fp8 as stored), or one Wan file with the audio branch "
@@ -55,7 +59,7 @@ FACE_SCALE = 0.05  # the release's default regions of two people: the left and r
                 "card.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model"), description="Wan 2.1 I2V 14B (480p or 720p)."),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ("wan21.infinitetalk", "wan21.i2v14b", "wan21.magref14b", "wan21.fun14b")), description="Wan 2.1 I2V 14B (480p or 720p)."),
         In("patch", "ModelFile<model_patch>", label="InfiniteTalk file", optional=True, widget=g.w.model("model_patch"),
            description="The InfiniteTalk or MultiTalk audio branch (single for one speaker, multi for two); not needed when the Wan "
                        "file has it merged in."),

@@ -7,7 +7,7 @@ host, as the CT4 / CT5 gates). Run under the GPU lock from the plugin folder:
         --vit-h <clip-vision-vit-h/model.safetensors> --canny-cn <controlnet-flux-xlabs-canny.safetensors> \
         --style <reference 1> --portrait <reference 2> --photo <photo for the canny map> --out <dir> [--only base,sweep,...]
 
-Every step is a real node: LoadDiffusionModel, LoadFluxTextEncoders, TextEncodeFlux, LoadVAE, LoadImage, Canny, ApplyIPAdapter,
+Every step is a real node: LoadFluxModel, LoadFluxTextEncoders, TextEncodeFlux, LoadVAE, LoadImage, Canny, ApplyIPAdapter,
 ApplyControlNet, EmptyLatent, Sampler, VAEDecode, through the core sampler's extension hook.
 """
 
@@ -115,7 +115,7 @@ class Gate:
     def base(self) -> None:
         self.say("== base: FLUX dev (fp8 file), text encoders, VAE, references, plain render")
         self.say(f"  host RAM at start: {ram()}")
-        self.dev = self.node(self.c, "LoadDiffusionModel", file=self.file("dev", "diffusion_model")).outputs["model"]
+        self.dev = self.node(self.c, "LoadFluxModel", file=self.file("dev", "diffusion_model")).outputs["model"]
         self.clip = self.node(self.c, "LoadFluxTextEncoders", clip_l=self.file("clip_l", "text_encoder"),
                               t5=self.file("t5", "text_encoder")).outputs["clip"]
         self.vae = self.node(self.c, "LoadVAE", vae=self.file("ae", "vae")).outputs["vae"]
@@ -275,7 +275,7 @@ class Gate:
         self.say("== GGUF Q8_0 base instead of the fp8 file: plain, IP-Adapter 1, IP-Adapter 1 + canny 0.7")
         self.forget(self.dev)
         self.say(f"  host RAM after unloading the fp8 transformer: RSS {ram()['rss']:.1f} GiB")
-        model = self.node(self.c, "LoadDiffusionModel", file=self.file("gguf", "diffusion_model")).outputs["model"]
+        model = self.node(self.c, "LoadFluxModel", file=self.file("gguf", "diffusion_model")).outputs["model"]
         cells = []
         for name, pos, label in (("render-plain", self.pos, "plain"), ("render-ip-w1", self.adapter(self.pos, self.style, weight=1.0), "IP-Adapter 1"),
                                  ("render-control-ip", getattr(self, "both", None), "canny 0.7 + IP-Adapter 1")):

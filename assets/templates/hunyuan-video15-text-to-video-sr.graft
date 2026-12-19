@@ -183,12 +183,12 @@
       }
     },
     "n_up": {
-      "type": "graft.hunyuan_video@1.0/HunyuanVideo15LatentUpsample",
+      "type": "graft.hunyuan_video@1.1/HunyuanVideo15LatentUpsample",
       "inputs": {
         "latent": {
           "from": "n_sample:latent"
         },
-        "upsampler": {
+        "upscaler": {
           "value": {
             "name": "*upsampler*720p*",
             "kind": "latent_upscaler",
@@ -612,7 +612,7 @@
         "label": "Latent upsampler",
         "group": "Models",
         "bind": [
-          "n_up:upsampler"
+          "n_up:upscaler"
         ],
         "widget": {
           "model": {

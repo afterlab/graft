@@ -14,4 +14,4 @@ Load the Wan 2.2 Animate-2 14B DiT from a single file (blocks.N.block.* names). 
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.1/LoadWanAnimate2`, category `loaders/diffusion-model`.
+Node type `graft.core@1.1/LoadWanAnimate2Model`, category `loaders/diffusion-model`.

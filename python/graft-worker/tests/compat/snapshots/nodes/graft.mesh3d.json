@@ -58,7 +58,7 @@
     }
   },
   "Hunyuan3DPaint@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "paint": {"type": "Model<hunyuan3d_paint>"},
       "vae": {"type": "Model<hunyuan3d_paint_vae>"},
@@ -69,7 +69,7 @@
       "mask_is": {"type": "String", "default": "object", "choices": ["object", "background"]},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
       "steps": {"type": "Int", "default": 30, "min": 2.0, "max": 100.0},
-      "guidance": {"type": "Float", "default": 3.0, "min": 1.0, "max": 10.0}
+      "cfg": {"type": "Float", "default": 3.0, "min": 1.0, "max": 10.0, "aliases": ["guidance"]}
     },
     "outputs": {
       "albedo": {"type": "Image"},
@@ -91,23 +91,23 @@
     }
   },
   "Hunyuan3DShapeLatent@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "model": {"type": "Model<hunyuan3d>"},
       "conditioning": {"type": "Opaque<graft.mesh3d.hunyuan3d_cond>"},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
       "steps": {"type": "Int", "default": 50, "min": 2.0, "max": 200.0},
-      "guidance": {"type": "Float", "default": 5.0, "min": 1.0, "max": 20.0}
+      "cfg": {"type": "Float", "default": 5.0, "min": 1.0, "max": 20.0, "aliases": ["guidance"]}
     },
     "outputs": {
       "latent": {"type": "Opaque<graft.mesh3d.hunyuan3d_latent>"}
     }
   },
   "LoadDINOv3@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "folder": {"type": "ModelDir<image_encoder>"},
-      "dtype": {"type": "String", "default": "fp32", "choices": ["bf16", "fp16", "fp32"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
@@ -142,10 +142,10 @@
     }
   },
   "LoadPixal3DEncoder@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "file": {"type": "ModelFile<image_encoder>"},
-      "dtype": {"type": "String", "default": "fp32", "choices": ["bf16", "fp16", "fp32"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
@@ -208,7 +208,7 @@
     }
   },
   "Pixal3DShapeLatent@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "flow": {"type": "Model<pixal3d>"},
       "encoder": {"type": "Model<pixal3d_encoder>"},
@@ -216,10 +216,10 @@
       "voxels": {"type": "Opaque<graft.mesh3d.voxels>"},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
       "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
-      "guidance": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0},
-      "guidance_rescale": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
-      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
-      "guidance_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "cfg": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0, "aliases": ["guidance"]},
+      "cfg_rescale": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0, "aliases": ["guidance_rescale"]},
+      "cfg_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0, "aliases": ["guidance_start"]},
+      "cfg_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0, "aliases": ["guidance_end"]},
       "rescale_t": {"type": "Float", "default": 3.0, "min": 0.1, "max": 20.0},
       "image_size": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0},
       "upsample": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0}
@@ -229,7 +229,7 @@
     }
   },
   "Pixal3DSparseStructure@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "flow": {"type": "Model<pixal3d>"},
       "decoder": {"type": "Model<trellis2>"},
@@ -237,10 +237,10 @@
       "prompt": {"type": "Opaque<graft.mesh3d.pixal3d_prompt>"},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
       "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
-      "guidance": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0},
-      "guidance_rescale": {"type": "Float", "default": 0.7, "min": 0.0, "max": 1.0},
-      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
-      "guidance_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "cfg": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0, "aliases": ["guidance"]},
+      "cfg_rescale": {"type": "Float", "default": 0.7, "min": 0.0, "max": 1.0, "aliases": ["guidance_rescale"]},
+      "cfg_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0, "aliases": ["guidance_start"]},
+      "cfg_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0, "aliases": ["guidance_end"]},
       "rescale_t": {"type": "Float", "default": 5.0, "min": 0.1, "max": 20.0},
       "resolution": {"type": "Int", "default": 32, "min": 4.0, "max": 64.0},
       "image_size": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0},
@@ -252,7 +252,7 @@
     }
   },
   "Pixal3DTextureLatent@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "flow": {"type": "Model<pixal3d>"},
       "encoder": {"type": "Model<pixal3d_encoder>"},
@@ -260,10 +260,10 @@
       "shape": {"type": "Opaque<graft.mesh3d.trellis2_latent>"},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
       "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
-      "guidance": {"type": "Float", "default": 1.0, "min": 0.0, "max": 20.0},
-      "guidance_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
-      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
-      "guidance_end": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0},
+      "cfg": {"type": "Float", "default": 1.0, "min": 0.0, "max": 20.0, "aliases": ["guidance"]},
+      "cfg_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0, "aliases": ["guidance_rescale"]},
+      "cfg_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0, "aliases": ["guidance_start"]},
+      "cfg_end": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0, "aliases": ["guidance_end"]},
       "rescale_t": {"type": "Float", "default": 3.0, "min": 0.1, "max": 20.0},
       "image_size": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0},
       "upsample": {"type": "Int", "default": 0, "min": 0.0, "max": 2048.0}
@@ -343,17 +343,17 @@
     }
   },
   "Trellis2ShapeLatent@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "flow": {"type": "Model<trellis2>"},
       "conditioning": {"type": "Opaque<graft.mesh3d.trellis2_cond>"},
       "voxels": {"type": "Opaque<graft.mesh3d.voxels>"},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
       "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
-      "guidance": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0},
-      "guidance_rescale": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
-      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
-      "guidance_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "cfg": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0, "aliases": ["guidance"]},
+      "cfg_rescale": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0, "aliases": ["guidance_rescale"]},
+      "cfg_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0, "aliases": ["guidance_start"]},
+      "cfg_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0, "aliases": ["guidance_end"]},
       "rescale_t": {"type": "Float", "default": 3.0, "min": 0.1, "max": 20.0}
     },
     "outputs": {
@@ -361,17 +361,17 @@
     }
   },
   "Trellis2SparseStructure@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "flow": {"type": "Model<trellis2>"},
       "decoder": {"type": "Model<trellis2>"},
       "conditioning": {"type": "Opaque<graft.mesh3d.trellis2_cond>"},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
       "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
-      "guidance": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0},
-      "guidance_rescale": {"type": "Float", "default": 0.7, "min": 0.0, "max": 1.0},
-      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
-      "guidance_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "cfg": {"type": "Float", "default": 7.5, "min": 0.0, "max": 20.0, "aliases": ["guidance"]},
+      "cfg_rescale": {"type": "Float", "default": 0.7, "min": 0.0, "max": 1.0, "aliases": ["guidance_rescale"]},
+      "cfg_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0, "aliases": ["guidance_start"]},
+      "cfg_end": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0, "aliases": ["guidance_end"]},
       "rescale_t": {"type": "Float", "default": 5.0, "min": 0.1, "max": 20.0},
       "resolution": {"type": "Int", "default": 32, "min": 4.0, "max": 64.0}
     },
@@ -381,17 +381,17 @@
     }
   },
   "Trellis2TextureLatent@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "flow": {"type": "Model<trellis2>"},
       "conditioning": {"type": "Opaque<graft.mesh3d.trellis2_cond>"},
       "shape": {"type": "Opaque<graft.mesh3d.trellis2_latent>"},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
       "steps": {"type": "Int", "default": 12, "min": 1.0, "max": 100.0},
-      "guidance": {"type": "Float", "default": 1.0, "min": 0.0, "max": 20.0},
-      "guidance_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
-      "guidance_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0},
-      "guidance_end": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0},
+      "cfg": {"type": "Float", "default": 1.0, "min": 0.0, "max": 20.0, "aliases": ["guidance"]},
+      "cfg_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0, "aliases": ["guidance_rescale"]},
+      "cfg_start": {"type": "Float", "default": 0.6, "min": 0.0, "max": 1.0, "aliases": ["guidance_start"]},
+      "cfg_end": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0, "aliases": ["guidance_end"]},
       "rescale_t": {"type": "Float", "default": 3.0, "min": 0.1, "max": 20.0}
     },
     "outputs": {

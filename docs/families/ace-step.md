@@ -23,7 +23,7 @@ Apache-2.0). Example: `python/plugins/graft-music/examples/ace-step-text2music-r
 
 ## Nodes
 
-- **ACE-Step Generate**: tasks text2music, cover, repaint, lego, extract and complete (the last three are trained into
+- **ACE-Step generate**: tasks text2music, cover, repaint, lego, extract and complete (the last three are trained into
   base and sft). Caption, lyrics, BPM (30 to 300), key, time signature, language and duration (10 to 600 s) build the
   upstream prompts; a source audio drives cover, repaint and the track tasks; a reference audio sets the timbre (30 s
   taken from its front, middle and back); 5 Hz audio codes make text2music a cover of them.
