@@ -36,7 +36,7 @@ class Merge(unittest.TestCase):
         self.log: list[str] = []
         self.ctx = SimpleNamespace(
             log=SimpleNamespace(info=lambda m, *a: self.log.append(m % a if a else m)), check_cancelled=lambda: None,
-            resolve_model=lambda ref: ref, sink=lambda: {"output_dir": str(self.folder), "model_roots": []},
+            resolve_model=lambda ref: ref, sink=lambda: g.Sink(str(self.folder)),
             emit_file=lambda path, mime, meta=None: path)
 
     def checkpoint(self, name: str, shapes=SDXL, *, markers=(), metadata=None) -> Path:

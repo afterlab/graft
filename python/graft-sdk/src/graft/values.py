@@ -18,16 +18,22 @@ if TYPE_CHECKING:
 
 @dataclass
 class ImageValue:
+    """A batch of pictures: `[batch, height, width, channels]` float32 in 0..1."""
+
     tensor: "torch.Tensor"
 
 
 @dataclass
 class MaskValue:
+    """A batch of masks: `[batch, height, width]` float32 in 0..1."""
+
     tensor: "torch.Tensor"
 
 
 @dataclass
 class LatentValue:
+    """Latents of a model architecture, as its sampler takes them, with what belongs to them."""
+
     samples: "torch.Tensor"
     arch: str
     noise_mask: "torch.Tensor | None" = None
@@ -151,6 +157,8 @@ class CondEntry:
 
 @dataclass
 class ConditioningValue:
+    """What a model is told to make: one or more `CondEntry`, for models of `arch`."""
+
     arch: str
     entries: list[CondEntry]
 
@@ -205,6 +213,8 @@ class ModelDirRef:
 
 @dataclass
 class FileValue:
+    """A file a node made (`ctx.emit_file` hands it to Graft)."""
+
     path: Path
     mime: str
     meta: dict[str, Any] = field(default_factory=dict)

@@ -16,6 +16,9 @@ modules = ["example_toy.nodes"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 # A new architecture: `Model<toydiff>` values can only reach nodes generic over the arch or bound to it.
 archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]
+# Both names are from before plugins put their own name first (a new plugin would write `example_toy` and `example_toy.denoiser`).
+# They stay, because saved workflows hold them.
+unprefixed = ["toydiff", "toy_denoiser"]
 category_labels = { "examples/toy" = "Toy denoiser" }
 
 # How the model registry recognises this plugin's files without loading them (header only). Rules run

@@ -35,6 +35,7 @@ def model_loader(name: str) -> Callable[[Callable[[dict[str, Any]], Any]], Calla
 
 
 def lookup(name: str) -> Callable[[dict[str, Any]], Any]:
+    """The function registered under `name` with `@graft.model_loader`."""
     try:
         return _LOADERS[name]
     except KeyError:

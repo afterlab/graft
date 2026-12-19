@@ -67,8 +67,14 @@ acme.hello/
 | `archs` | new architectures: `[{ id, parent?, title, latent? = { channels, downscale } }]` |
 | `opaque_types` | plugin value kinds that cross processes: `[{ kind, title, description }]` |
 | `subgraph_nodes` | `[{ id, version, file }]`: node types whose body is a bundled graph |
+| `unprefixed` | names without your prefix that the plugin had before 0.1.0 and keeps: see below |
 | `category_labels` | display labels where title-casing is wrong: `{ "io" = "I/O" }` |
 | `model_rules` | how the model registry recognises the plugin's weight files: see [Registry rules](#registry-rules) |
+
+Architectures, model kinds, model loaders and opaque kinds of a plugin start with its name or its package name (`acme_hello`,
+`acme_hello.weights`), so that two plugins never mean different things by one name. `graft check` refuses another name, unless
+`unprefixed` lists it: a name that saved workflows hold must not change. An architecture may also be a child of a known one
+(`sdxl.acme_hello`).
 
 ## Node help pages
 
@@ -436,7 +442,7 @@ The weights go to `models/toy` in Graft's data folder (`GRAFT_DATA_DIR` when it 
 see [Troubleshooting](troubleshooting.md#where-things-are)), a model folder Graft always indexes. `models list` shows
 three files of kind `toy_denoiser` with arch `toydiff`.
 
-1. **Architecture id.** `archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]`.
+1. **Architecture id.** (A new plugin would call it `example_toy`; this name is older than the rule.) `archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]`.
    Its nodes type models as `Model<A>`, so a toy model can never reach an SDXL sampler and vice versa.
 2. **Registry rule.** The `[[tool.graft.model_rules]]` above gives the files `kind = "toy_denoiser"` and
    `arch = "toydiff"`; a second rule marks the LoRA files `kind = "lora"` for `toydiff`.

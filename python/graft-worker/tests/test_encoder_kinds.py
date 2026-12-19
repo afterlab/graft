@@ -20,7 +20,7 @@ for pack in ("graft-core-nodes", "graft-flux2", "graft-ltx", "graft-hunyuan-vide
 import graft as g
 from graft_core.families.wan import nodes as wan
 from graft_core.flux import nodes as flux
-from graft_core.text import kinds
+from graft_core.text import kinds, loader
 from graft_core.text import nodes as text
 
 T5 = "encoder.block.{}.layer.0.SelfAttention."
@@ -86,7 +86,7 @@ class Kinds(unittest.TestCase):
         self.assertEqual(str(error.exception), want)
 
     def test_each_file_has_its_name(self):
-        titles = {name: getattr(kinds.describe(self.path(name)), "title", None) for name in FILES}
+        titles = {name: getattr(kinds.encoder_kind(self.path(name)), "title", None) for name in FILES}
         self.assertEqual(titles, {"clip_l": "CLIP-L", "clip_g": "CLIP-G", "t5xxl": "T5-XXL", "umt5_xxl": "umT5", "qwen3_4b": "Qwen3-4B",
                                   "qwen3_8b": "Qwen3-8B", "vae": None})
 
@@ -106,7 +106,7 @@ class Kinds(unittest.TestCase):
     def test_every_family_names_its_encoder(self):
         for family in text.ARCHS:
             with self.subTest(family):
-                want = text._needs(family)
+                want = loader.needed(family)
                 self.assertRegex(want, r"^\S.* needs a Qwen\S+-\S+B text encoder$")
                 self.refused(text.load_text_encoder, f"clip_l.safetensors is a CLIP-L text encoder; {want}", file="clip_l", family=family,
                              storage="auto", device="auto", vision="auto")

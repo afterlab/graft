@@ -23,7 +23,7 @@ class Saves(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         self.ctx = SimpleNamespace(
-            cache_dir=self.dir, sink=lambda: {"output_dir": str(self.dir / "chosen")}, check_cancelled=lambda: None,
+            cache_dir=self.dir, sink=lambda: g.Sink(str(self.dir / "chosen")), check_cancelled=lambda: None,
             emit_file=lambda path, mime, meta: path)
         (self.dir / "chosen").mkdir()
         self.image = SimpleNamespace(path=str(self.dir / "a.png"))

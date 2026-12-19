@@ -18,6 +18,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import graft as g
+import graft.preview
 import numpy as np
 
 from graft_worker import taehv, taesd
@@ -189,6 +191,11 @@ def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
         out = _taesd_rgb(samples, arch, max_side)
         if out is not None:
             return out
+    return _mapped(samples, arch, max_side)
+
+
+def _mapped(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes]:
+    """Batch item 0 of a [B, C, h, w] latent through its architecture's map."""
     layers = _lookup(_LAYERS, arch)
     channels = samples.shape[1]
     if layers is not None and layers[0][0].shape[2] == channels:
@@ -208,6 +215,23 @@ def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
         norm = (sel - lo) / (hi - lo) if hi > lo else np.zeros_like(sel)
         rgb = np.repeat(norm, 3, axis=-1) if k == 1 else np.concatenate([norm, np.zeros((h, w, 3 - k), np.float32)], -1)
     return w, h, _to_u8(rgb)
+
+
+def _pictures(latent: g.LatentValue) -> g.ImageValue:
+    """`graft.latent_rgb`: every batch item through the map, one pixel per latent cell."""
+    import torch
+
+    samples = latent.samples[:, :, 0] if latent.samples.ndim == 5 else latent.samples
+    if samples.ndim != 4:
+        raise g.UserError(f"only image and video latents have a picture, got a latent of shape {tuple(latent.samples.shape)}")
+    out = []
+    for item in samples.split(1):
+        w, h, rgb = _mapped(item, latent.arch, max(item.shape[-2:]))
+        out.append(torch.frombuffer(bytearray(rgb), dtype=torch.uint8).reshape(h, w, 3).float() / 255.0)
+    return g.ImageValue(torch.stack(out))
+
+
+graft.preview.provide(_pictures)
 
 
 def image_rgb(image: Any, max_side: int) -> tuple[int, int, bytes]:

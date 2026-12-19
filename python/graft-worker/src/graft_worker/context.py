@@ -130,12 +130,12 @@ class TaskContext:
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 
-    def sink(self) -> dict[str, Any] | None:
+    def sink(self) -> g.Sink | None:
         s = self._task.sink
         if s is None:
             return None
-        return {"manifest_json": s.manifest_json, "graph_json": s.graph_json, "output_dir": s.output_dir,
-                "filename_prefix": s.filename_prefix, "model_roots": list(s.model_roots)}
+        return g.Sink(output_dir=s.output_dir, filename_prefix=s.filename_prefix, manifest_json=s.manifest_json,
+                      graph_json=s.graph_json, model_roots=tuple(s.model_roots))
 
     def emit_file(self, path: Path, mime: str, *, meta: dict[str, Any] | None = None) -> g.FileValue:
         return g.FileValue(path=Path(path), mime=mime, meta=meta or {})
