@@ -17,10 +17,13 @@ padded copy). Set `GRAFT_VAE_FAST_FRAME=0` to run the padded 3-D path instead (f
 
 `encode` / `decode_all` run through `graft_core.video.tiling`: the input stays on the CPU and each chunk is moved to the
 device just in time; decoded chunks go through one pinned staging buffer into a preallocated CPU output, post-processed
-in place. Chunk length and spatial tile come from an activation estimate against the free memory (the chunk shrinks
-first, then the tile grows from its minimum while it fits; a requested tile size caps it), and an out-of-memory failure
-retries with the next smaller plan after the except block. Spatial tiles are blended with linear ramps; chunking in
-time is exact (the causal cache carries across chunks).
+in place. The spatial tile comes from an activation estimate against the free memory (it grows from its minimum while it fits;
+a requested tile size caps it), and an out-of-memory failure retries with the next smaller plan after the except block.
+Spatial tiles are blended with linear ramps. Chunking in time is exact in the maths (the causal cache carries across
+chunks), but the kernels round differently for another number of frames, and a video codec takes other decisions from there: a
+clip decoded four latent frames at a time was 60 dB from the same clip one at a time, the saved files 34 to 39 dB. So a
+chunk is one latent frame whatever memory is free, and a large card gives the file a small one gives.
+Longer chunks (`chunk`) save at most 5 % of the time and need two to three times the memory.
 """
 
 from __future__ import annotations
@@ -636,18 +639,18 @@ def workspace(shape: tuple[int, ...], module: WanVAE | None = None) -> int:
 
 def _plan(module: WanVAE, *, decode: bool, frames: int, height: int, width: int, tile, overlap: int,
           memory_mode: str | None, chunk: int | None = None) -> tiling.TilePlan:
-    """Chunk length and spatial tile for one item: `frames` latent frames (decode) / pixel frames (encode), a latent of
+    """Chunk length (one latent frame unless `chunk` asks for more) and spatial tile for one item: `frames` latent frames (decode) / pixel frames (encode), a latent of
     `height` x `width`; `tile` / `overlap` in pixels (a requested tile caps the tile side)."""
     cfg, (device, dtype) = module.config, _compute(module)
     s, t = cfg.spatial, cfg.temporal
     clip = frames > 1
     if decode:
-        steps = ((int(chunk),) if chunk else (4, 2, 1)) if clip else (1,)
+        steps = (int(chunk) if chunk and clip else 1,)
         def cost(st, th, tw):
             return _cost(cfg, decode=True, frames=st * t if clip else 1, cached=clip, height=th * s, width=tw * s,
                          itemsize=dtype.itemsize)
     else:
-        steps = ((int(chunk) * t,) if chunk else (4 * t, 2 * t, t)) if clip else (1,)
+        steps = ((int(chunk) if chunk else 1) * t if clip else 1,)
         def cost(st, th, tw):
             return _cost(cfg, decode=False, frames=st if clip else 1, cached=clip, height=th * s, width=tw * s,
                          itemsize=dtype.itemsize)
@@ -701,7 +704,7 @@ def encode(module: WanVAE, pixels: torch.Tensor, *, tile=None, overlap=0, check=
     a clip to 1 + k * temporal frames; the latent is the distribution mean, so encoding is deterministic. The pixels
     stay where they are and each chunk moves to the device just in time; `tile` / `overlap` (pixels) cap the spatial
     tile, `memory_mode` sets the share of free memory the estimate may plan for; `chunk` fixes the chunk length (latent
-    frames per chunk after the first, i.e. `chunk` x temporal pixel frames; None: by memory)."""
+    frames per chunk after the first, i.e. `chunk` x temporal pixel frames; None: one)."""
     if module.encoder is None:
         raise g.UserError("vae.no_encoder: this VAE file has no encoder (a decoder-only VAE decodes only)")
     cfg, (device, dtype) = module.config, _compute(module)

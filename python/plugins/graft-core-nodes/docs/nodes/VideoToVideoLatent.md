@@ -14,7 +14,7 @@ Prepare a clip for video to video and encode it with a video VAE: set its frame 
 - **max_frames** (`Int`, default 0): 0 = to the end; cut down to the frames rule either way.
 - **tiled** (`Bool`, default false): Encode in overlapping spatial tiles.
 - **tile_size** (`Int`, default 512, advanced): Tile side in pixels.
-- **temporal_chunk** (`Int`, default 0, advanced): Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.
+- **temporal_chunk** (`Int`, default 0, advanced): Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.
 
 ## Outputs
 

@@ -177,5 +177,56 @@ class Estimates(unittest.TestCase):
         self.assertEqual(quant.matmul_bytes(torch.nn.Linear(4, 4)), 0)
 
 
+class WanVae(unittest.TestCase):
+    """The same file whatever memory is free: a clip always runs one latent frame at a time."""
+
+    def setUp(self):
+        from graft_core.components.vae import wan
+
+        self.wan = wan
+        torch.manual_seed(0)
+        cfg = wan.WanVaeConfig(z_dim=16, enc_dim=8, dec_dim=8, dim_mult=(1, 2, 4, 4), num_res_blocks=1, temporal_down=(False, True, True),
+                               in_channels=3, out_channels=3, kt=3, residual=False, has_encoder=True)
+        self.vae = wan.WanVAE(cfg).eval()
+
+    def test_the_chunk_does_not_depend_on_the_card(self):
+        for free in (None, 10**12, 10**7):
+            with self.subTest(free), mock.patch.object(self.wan.tiling, "device_budget", lambda *_a, free=free: free):
+                kw = {"height": 60, "width": 104, "tile": None, "overlap": 0, "memory_mode": None}
+                self.assertEqual(self.wan._plan(self.vae, decode=True, frames=9, **kw).step, 1)
+                self.assertEqual(self.wan._plan(self.vae, decode=False, frames=33, **kw).step, 4)
+                self.assertEqual(self.wan._plan(self.vae, decode=True, frames=9, chunk=4, **kw).step, 4)  # when asked for
+
+    def test_the_decode_with_alpha_asks_for_its_room(self):
+        """Without it the sampler's model stayed on an 8 GB card and a 1024x1024 picture was decoded in tiles."""
+        import graft as g
+
+        from graft_core.components.vae import nodes
+
+        asked = []
+
+        def use(*_entries, workspace=0):
+            asked.append(workspace)
+            raise StopIteration
+
+        vae = g.ModelHandle(descriptor={"vae": "qwen21", "image_channels": 4, "latent_channels": 16}, key="vae", arch="qwen_image21")
+        models = SimpleNamespace(materialize=lambda _h: SimpleNamespace(module=self.vae), use=use)
+        latent = g.LatentValue(samples=torch.zeros(1, 16, 64, 64), arch="qwen_image21")
+        with mock.patch.object(nodes, "_rgba_vae"), self.assertRaises(StopIteration):
+            nodes.vae_decode_alpha(SimpleNamespace(models=models), vae=vae, latent=latent)
+        self.assertEqual(asked, [self.wan.workspace((1, 16, 64, 64), self.vae)])
+        self.assertGreater(asked[0], 0)
+
+    def test_chunks_are_exact(self):
+        z, vae = torch.randn(1, 16, 5, 4, 4, dtype=torch.float64), self.vae.double()
+        outs = []
+        for step in (1, 4):
+            cache = self.wan.FeatCache()
+            with torch.inference_mode():
+                outs.append(torch.cat([y for *_, y in self.wan.tiling.causal_run(
+                    lambda a, b, cache=cache: vae.decode_chunk(z[:, :, a:b], cache, a == 0), cache, self.wan.tiling.causal_chunks(5, step))], 2))
+        self.assertLess(float((outs[0] - outs[1]).abs().max()), 1e-12)
+
+
 if __name__ == "__main__":
     unittest.main()

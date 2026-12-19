@@ -56,6 +56,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
   after the first.
 - **Empty audio latent** can be wired to other nodes: every workflow that used its latent was refused before.
 - Graft plans memory for models it left out before, such as caption, upscale, depth and CLIP vision models.
+- **Running out of memory is no longer taken for something the card cannot do.** An int8 layer that did not fit fell back to a slower way
+  (Qwen-Image 2.1 took 19 s instead of 8 s on an 8 GB card, with a slightly different picture); it now works in smaller parts, with the
+  same numbers. Compiled blocks, the fast text decoding, attention backends and cropped regions turned themselves off for the rest of
+  the session in the same way.
+- Graft plans for the pictures and the key and value cache of Qwen-Image 2.1 editing, for the start picture of Wan 2.2 TI2V 5B and for
+  int8 layers: these runs ran out of memory once and started again. **VAE decode with alpha** asks other models to make room for it.
+- Wan VAEs (Wan, Qwen-Image, Krea 2 and Anima) encode and decode one latent frame at a time on every card, so the same workflow gives
+  the same file however much memory is free. Clips can differ from before by rounding; the memory a large card used fell by half.
 - **Tiled upscale** with the seam fix "band" no longer leaves stripes of coloured noise: each strip is drawn in a crop as large as a tile.
   All seam fixes now fade out on both sides of the seam, so half tiles leave no new edges. Results with a seam fix differ from before;
   without one they are the same.

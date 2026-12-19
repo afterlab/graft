@@ -11,7 +11,7 @@ Decode a video latent into a clip at the latent's fps (or the one given), with o
 - **tiled** (`Bool`, default false)
 - **tile_size** (`Int`, default 512, advanced): Tile side in pixels.
 - **overlap** (`Int`, default 64, advanced): Tile overlap in pixels.
-- **temporal_chunk** (`Int`, default 0, advanced): Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.
+- **temporal_chunk** (`Int`, default 0, advanced): Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.
 - **crop_to** (`String`, default "", advanced): WxH: crop the picture (centred) to this size. Leave it empty: a size the family cannot sample directly is cropped back by itself.
 
 ## Outputs
