@@ -6,9 +6,8 @@ Every method works on the x0 estimates of the step, or on the model's native pre
 defined there; the x0 map is affine with the same coefficients for every pass of a step, so differences and projections carry
 over exactly. APG, CFG-Zero*, TCFG, FreSca and Perp-Neg replace the CFG formula (`mix`): one of them acts in a run, CFG rescale and the
 methods that add to the result (`guide`: Mahiro, PAG, SLG, SAG) come after it. They need a negative side (`step.uncond`); without one
-(CFG 1, distilled models) they leave the step alone and the run names them. They use the model's CFG mode, standard u + s (c - u) or
-cond_anchored c + s (c - u) (`mix`), without true_cfg's per-token renorm and CFG normalization; Perp-Neg goes through the model's
-whole formula. On a joint audio-video latent they run part by part (`GuideStep.each`).
+(CFG 1, distilled models) they leave the step alone and the run names them. They mix with u + s (c - u) (`mix`), without true_cfg's
+per-token renorm and CFG normalization; Perp-Neg goes through the model's whole formula. On a joint audio-video latent they run part by part (`GuideStep.each`).
 
 Hooks (descriptor `sampler_hooks` ids):
 
@@ -73,9 +72,9 @@ def _mode(info: Any) -> str:
         return "standard"
 
 
-def mix(mode: str, cfg: float, cond: torch.Tensor, uncond: torch.Tensor) -> torch.Tensor:
-    """The CFG mix of the model's mode: cond_anchored c + s (c - u), else u + s (c - u)."""
-    return cond + (cond - uncond) * (cfg if mode == "cond_anchored" else cfg - 1.0)
+def mix(cfg: float, cond: torch.Tensor, uncond: torch.Tensor) -> torch.Tensor:
+    """u + s (c - u), computed from the conditional side."""
+    return cond + (cond - uncond) * (cfg - 1.0)
 
 
 def _dims(t: torch.Tensor) -> tuple[int, ...]:
@@ -121,8 +120,7 @@ class APG(_Formula):
         unit = cond / _norm(cond).clamp_min(1e-12)
         parallel = _dot(diff, unit) * unit
         update = (diff - parallel) + parallel * self.eta
-        k = step.cfg if self.mode == "cond_anchored" else step.cfg - 1.0
-        return cond + update * k
+        return cond + update * (step.cfg - 1.0)
 
 
 class CFGZeroStar(_Formula):
@@ -143,8 +141,8 @@ class CFGZeroStar(_Formula):
             return ms.to_x0(torch.zeros_like(x), x, sigma)
         pc, pu = ms.from_x0(step.cond, x, sigma).float(), ms.from_x0(step.uncond, x, sigma).float()
         scaled = pu * (_dot(pc, pu) / (_dot(pu, pu) + 1e-8))
-        if self.mode == "cond_anchored":
-            pred = pc + (pc - scaled) * step.cfg
+        if self.mode == "from_cond":  # the same, rounded as the model's own formula
+            pred = pc + (pc - scaled) * (step.cfg - 1.0)
         else:
             pred = scaled + (pc - scaled) * step.cfg
         return ms.to_x0(pred, x, sigma)
@@ -167,7 +165,7 @@ class TCFG(_Formula):
     def remix(self, step, part):
         ms, x, sigma = step.ms, step.x, step.sigma
         pc, pu = ms.from_x0(step.cond, x, sigma).float(), ms.from_x0(step.uncond, x, sigma).float()
-        return mix(self.mode, step.cfg, step.cond, ms.to_x0(tangential(pu, pc), x, sigma))
+        return mix(step.cfg, step.cond, ms.to_x0(tangential(pu, pc), x, sigma))
 
 
 def _signed_sqrt(t: torch.Tensor) -> torch.Tensor:
@@ -179,8 +177,9 @@ class Mahiro(_Hook):
         if step.uncond is None:
             return None
         guided = step.guided.float()
-        leap = step.cond.float() * step.cfg
-        reference = _signed_sqrt(step.uncond.float() * step.cfg)
+        cfg = step.cfg if step._cfg_input is None else step._cfg_input
+        leap = step.cond.float() * cfg
+        reference = _signed_sqrt(step.uncond.float() * cfg)
         merged = _signed_sqrt((leap + guided) / 2)
         sim = F.cosine_similarity(reference, merged, dim=1).mean()
         w = 2.0 * (sim + 1.0)  # [0, 4]
@@ -206,7 +205,7 @@ class FreSca(_Formula):
     def remix(self, step, part):
         diff = frequency_scaled(step.cond - step.uncond, self.p("scale_low", 1.0), self.p("scale_high", 1.25),
                                 int(self.params.get("freq_cutoff", 20)))
-        return mix(self.mode, step.cfg, step.uncond + diff, step.uncond)
+        return mix(step.cfg, step.uncond + diff, step.uncond)
 
 
 class _SiteHook(_Hook):

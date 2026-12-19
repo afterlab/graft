@@ -49,13 +49,24 @@ class JointLatents(unittest.TestCase):
             self.assertEqual(case.on_model("ModelAttention", backend="sage"), plain)
             self.assertTrue(any(t.startswith("Model attention did nothing") for t in told), told)
 
-    def test_a_distilled_model_runs_one_pass_and_says_so(self):
-        for arch in ("h3", "h3_image"):
-            with self.subTest(family=arch), matrix.case(arch) as case, matrix.warnings() as told:
-                plain = case.sample(negative=None, cfg=1.0)
+    def test_a_model_without_cfg_runs_one_pass_and_says_so(self):
+        with matrix.case("h3_image") as case, matrix.warnings() as told:
+            plain = case.sample(negative=None, cfg=1.0)
+            told.clear()
+            self.assertEqual(case.sample(cfg=6.0), plain)
+            self.assertEqual(len([t for t in told if t.startswith("CFG 6 and the negative prompt did nothing")]), 1, told)
+
+    def test_cfg_on_a_distilled_model_acts_and_says_what_it_costs(self):
+        with matrix.case("h3") as case, matrix.warnings() as told:
+            plain = case.sample(negative=None, cfg=1.0)
+            self.assertEqual(told, [])
+            self.assertNotEqual(case.sample(cfg=6.0), plain)
+            self.assertEqual(len(told), 1, told)
+            self.assertTrue(told[0].startswith("CFG 6 with a negative prompt runs two passes a step, and MiniMax H3 is distilled for one"), told)
+            for inputs, named in ((dict(cfg=1.0), "The negative prompt"), (dict(cfg=6.0, negative=None), "CFG 6")):
                 told.clear()
-                self.assertEqual(case.sample(cfg=6.0), plain)
-                self.assertEqual(len([t for t in told if t.startswith("CFG 6 and the negative prompt did nothing")]), 1, told)
+                self.assertEqual(case.sample(**inputs), plain)
+                self.assertEqual([t.startswith(f"{named} did nothing in this run: MiniMax H3 is distilled") for t in told], [True], told)
 
     def test_a_second_model_is_named_not_refused(self):
         for arch in ("h3", "zimage"):
@@ -114,7 +125,7 @@ class CfgFormulas(unittest.TestCase):
                     self.assertNotEqual(case.on_model(node, **matrix.MODEL[node]), plain)
             told.clear()
             self.assertEqual(self.both(case, APG), plain)
-            self.assertTrue(any(t.startswith("APG did nothing") and "InfiniteTalk" in t for t in told), told)
+            self.assertTrue(any(t.startswith("APG (adaptive projected guidance) did nothing") and "InfiniteTalk" in t for t in told), told)
 
     def test_perp_neg_keeps_the_family_formula(self):
         """With the empty prompt equal to the negative one it is plain CFG, whatever the family's formula."""
@@ -132,7 +143,103 @@ class CfgFormulas(unittest.TestCase):
             for node in ("PerturbedAttentionGuidance", "SkipLayerGuidance"):
                 self.assertNotEqual(case.on_model(node, **matrix.MODEL[node]), plain, node)
             self.assertEqual(case.conditioning("NormalizedAttentionGuidance"), plain)
-            self.assertTrue(any(t.startswith("NAG did nothing") for t in told), told)
+            self.assertTrue(any(t.startswith("NAG (normalized attention guidance) did nothing") for t in told), told)
+
+
+class OneScale(unittest.TestCase):
+    """Z-Image and Krea 2 count CFG as every other model. The first major of their loaders counts from 0, as the alphas did."""
+
+    LOADERS = {"zimage": "LoadZImageModel", "krea2": "LoadKrea2Model"}
+
+    def run_both(self, case: matrix.Case, arch: str, old_cfg: float, new_cfg: float, *nodes: tuple[str, dict], positive: str | None = None, **inputs) -> list[str]:
+        """The Sampler's result with the first major at `old_cfg` and with the new loader at `new_cfg`."""
+        out = []
+        load = next(s for s in case.steps if s["node"] == self.LOADERS[arch])
+        for loader, cfg in ((f"{load['node']}@1", old_cfg), (load["node"], new_cfg)):
+            case.step("loader", loader, **load["inputs"])
+            source = {"$from": "loader.model"}
+            for i, (node, values) in enumerate(nodes):
+                case.step(f"on{i}", node, model=source, **values)
+                source = {"$from": f"on{i}.model"}
+            out.append(case.sample(model=source, cfg=cfg, **({"positive": {"$from": positive}} if positive else {}), **inputs))
+        return out
+
+    def test_one_more_on_the_new_loader_is_the_same_picture(self):
+        wired = {"plain": (), "SLG": (("SkipLayerGuidance", matrix.MODEL["SkipLayerGuidance"]),), "PAG": (PAG,),
+                 "PAG and APG": (PAG, APG), **{n: ((n, matrix.MODEL[n]),) for n in ("AdaptiveProjectedGuidance", "CFGZeroStar", "FreSca", "TangentialDampingCFG")}}
+        for arch in self.LOADERS:
+            with matrix.case(arch) as case:
+                seen = set()
+                for name, nodes in wired.items():
+                    for inputs in ({}, {"cfg_rescale": 0.7}):
+                        with self.subTest(family=arch, wired=name, **inputs):
+                            old, new = self.run_both(case, arch, 3.5, 4.5, *nodes, **inputs)
+                            self.assertEqual(old, new)
+                            seen.add(new)
+                self.assertEqual(len(seen), 2 * len(wired))  # every setting acted
+                case.step("nag", "NormalizedAttentionGuidance", positive=case.inputs["positive"], negative=case.inputs["negative"], scale=8.0, tau=2.5, alpha=0.5)
+                for old_cfg in (0.0, 0.1, 1.0, 2.2, 3.3, 7.0):
+                    with self.subTest(family=arch, cfg=old_cfg):
+                        old, new = self.run_both(case, arch, old_cfg, round(old_cfg + 1, 6), positive="nag.positive")
+                        self.assertEqual(old, new)
+
+    def test_cfg_1_is_one_pass(self):
+        for arch in self.LOADERS:
+            with self.subTest(family=arch), matrix.case(arch) as case, matrix.warnings() as told:
+                old, new = self.run_both(case, arch, 0.0, 1.0)
+                self.assertEqual([old, new], [case.sample(cfg=1.0, negative=None)] * 2)
+                self.assertEqual(told, [])
+                old, _ = self.run_both(case, arch, 1.0, 2.0)
+                self.assertNotEqual(old, new)
+                self.run_both(case, arch, 3.0, 3.0, negative=None)
+                self.assertEqual([t.rpartition("set CFG to ")[2] for t in told], ["0.", "1."])  # each in its own numbers
+
+    def test_perp_neg_had_the_common_scale_before(self):
+        for arch in self.LOADERS:
+            with matrix.case(arch) as case:
+                case.step("set", "PerpNegGuidance", positive=case.inputs["positive"], empty=case.inputs["negative"], neg_scale=0.5)
+                for old_cfg, new_cfg in ((0.0, 1.0), (3.5, 3.5)):
+                    with self.subTest(family=arch, cfg=old_cfg):
+                        old, new = self.run_both(case, arch, old_cfg, new_cfg, positive="set.positive")
+                        self.assertEqual(old, new)
+                old, new = self.run_both(case, arch, 1.0, 1.0, positive="set.positive")
+                self.assertNotEqual(old, new)  # two passes before, one now: the migration keeps the first major there
+
+    def test_mahiro_reads_the_number_itself(self):
+        for arch in self.LOADERS:
+            with self.subTest(family=arch), matrix.case(arch) as case:
+                old, new = self.run_both(case, arch, 3.5, 4.5, ("MahiroGuidance", {}))
+                self.assertNotEqual(old, new)  # so the migration keeps the first major behind it
+
+    def test_the_text_in_a_picture_has_the_common_scale(self):
+        import json
+
+        from graft_core.image.runinfo import RunInfo
+
+        def text(version: str, cfg: float, loader: str) -> str:
+            nodes = {"load": {"type": f"graft.core@{version}/{loader}", "inputs": {}},
+                     "lora": {"type": "graft.core@1.0/LoadLoRA", "inputs": {"model": {"from": "load:model"}}},
+                     "s": {"type": "graft.core@1.1/Sampler", "inputs": {"model": {"from": "lora:model"}, "cfg": {"value": cfg}}},
+                     "d": {"type": "graft.core@1.0/VAEDecode", "inputs": {"latent": {"from": "s:latent"}}},
+                     "save": {"type": "graft.core@1.0/SaveImage", "inputs": {"images": {"from": "d:image"}}}}
+            return RunInfo(json.dumps({"nodes": nodes}), None, None, "png").parameters(64, 64)
+
+        for loader in self.LOADERS.values():
+            self.assertIn("CFG scale: 1,", text("2.0", 1.0, loader))
+            self.assertIn("CFG scale: 4.5,", text("2.0", 4.5, loader))
+            self.assertIn("CFG scale: 4.5,", text("1.0", 3.5, loader))
+        self.assertIn("CFG scale: 6,", text("1.0", 6.0, "LoadCheckpoint"))
+
+    def test_the_formula_is_the_release_s_bit_for_bit(self):
+        import torch
+
+        from graft_core.sampling.guidance import GuidanceSpec, Guided
+
+        cond, uncond = torch.randn(2, 1, 16, 8, 8, generator=torch.Generator().manual_seed(1)).unbind()
+        for tenth in range(0, 291):
+            s = tenth / 10
+            guided = Guided(None, None, [], [], cfg=s + 1.0, guidance=GuidanceSpec(mode="from_cond"))
+            self.assertTrue(torch.equal(guided._mix(cond, uncond, None, None), cond + (cond - uncond) * s), s)
 
 
 class MemoryEstimate(unittest.TestCase):
@@ -140,7 +247,7 @@ class MemoryEstimate(unittest.TestCase):
         import torch
 
         side = [g.CondEntry(cross_attn=torch.zeros(1, 4, 8), pooled=None, extras={})]
-        for arch, cfg, prompts in (("zimage", 0.0, 1), ("zimage", 1.0, 2), ("krea2", 0.0, 1), ("h3_image", 6.0, 1), ("h3", 6.0, 1), ("sdxl", 1.0, 1),
+        for arch, cfg, prompts in (("zimage", 1.0, 1), ("zimage", 4.5, 2), ("krea2", 1.0, 1), ("h3_image", 6.0, 1), ("h3", 6.0, 2), ("sdxl", 1.0, 1),
                                    ("sdxl", 6.0, 2)):
             with self.subTest(family=arch, cfg=cfg):
                 self.assertEqual(len(with_call({"arch": arch}, side, side, cfg, False)["call"]["prompts"]), prompts)

@@ -580,6 +580,7 @@
         "sampler": "str = 'euler'",
         "scheduler": "str = 'simple'",
         "cfg_mode": "str = 'standard'",
+        "distilled": "bool = False",
         "per_part": "dict[str, SamplingDefaults] | None = None",
         "experts": "list[dict] | None = None",
         "output_heads": "list[float] | None = None",

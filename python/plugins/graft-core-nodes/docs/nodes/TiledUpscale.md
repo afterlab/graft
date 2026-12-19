@@ -21,7 +21,7 @@ Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Ups
 - **seam_fix_padding** (`Int`, default 32)
 - **seed** (`Seed`, default {"mode": "random", "value": 0})
 - **steps** (`Int`, default 20)
-- **CFG** (`Float`, default 6.0)
+- **CFG** (`Float`, default 6.0): Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt.
 - **sampler** (`String`, default dpmpp_2m)
 - **scheduler** (`String`, default karras)
 - **denoise** (`Float`, default 0.35)

@@ -99,6 +99,7 @@ class Case:
             steps = [{**s, "inputs": {**s["inputs"], "width": 256, "height": 256}} if s["node"] == "EmptyLatent" else s for s in steps]
         self.host = host
         self.values: dict[str, Any] = {}
+        self.steps = steps
         at = next(i for i, s in enumerate(steps) if s["node"] == "Sampler")
         for step in steps[:at]:
             self.step(step["id"], step["node"], **step["inputs"])

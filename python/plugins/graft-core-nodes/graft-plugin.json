@@ -6899,9 +6899,141 @@
     {
       "id": "LoadKrea2Model",
       "version": "1.1",
+      "title": "Load Krea 2 model (older CFG scale)",
+      "category": "loaders/diffusion-model",
+      "description": "Loads a model as Load Krea 2 model does, with the CFG scale of the Graft 0.1.0 alphas: 0 is one pass per step, and every number is one lower than on other models. Workflows saved by an alpha keep it where their CFG cannot be raised by 1 when they are opened, so that their pictures stay the same.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "krea2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "auto: turbo when the file name says so, else raw. Pick turbo for a Raw file with the Turbo LoRA.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "raw"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:load_krea2_1",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": "it counts CFG from 0, so CFG 3.5 here is 4.5 on every other model. A workflow keeps it when its CFG comes over a wire, or when Perp-Neg or Mahiro guidance reads the number. To change, place a new Load Krea 2 model and raise the CFG by 1",
+      "migrations": [],
+      "comfy": null,
+      "aliases": [
+        "LoadKrea2"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadKrea2Model",
+      "version": "2.0",
       "title": "Load Krea 2 model",
       "category": "loaders/diffusion-model",
-      "description": "Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with guidance 3.5 in the templates; Turbo: a fixed shift, 8 steps without guidance); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
+      "description": "Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with CFG 4.5 in the templates; Turbo: a fixed shift, 8 steps at CFG 1, one pass each); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
       "inputs": [
         {
           "name": "file",
@@ -7031,9 +7163,6 @@
         "turbo",
         "unet",
         "UNETLoader"
-      ],
-      "aliases": [
-        "LoadKrea2"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -9956,9 +10085,163 @@
     {
       "id": "LoadZImageModel",
       "version": "1.0",
+      "title": "Load Z-Image model (older CFG scale)",
+      "category": "loaders/diffusion-model",
+      "description": "Loads a model as Load Z-Image model does, with the CFG scale of the Graft 0.1.0 alphas: 0 is one pass per step, and every number is one lower than on other models. Workflows saved by an alpha keep it where their CFG cannot be raised by 1 when they are opened, so that their pictures stay the same.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "zimage"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "Turbo and Base files have the same shapes; auto takes the variant from the file name.",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "base"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of plain linear weights (auto: as the file; quantised and GGUF files stay as they are). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "cfg_normalization",
+          "ty": "Float",
+          "description": "Base: cap the guided prediction's norm at this times the conditional one's (0 = off; the reference pipeline's cfg_normalization).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "cfg_truncation",
+          "ty": "Float",
+          "description": "Base: stop CFG (one pass per step) once the denoising progress 1 - sigma exceeds this (1 = never).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "zimage"
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.zimage.nodes:load_zimage_model_1",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": "it counts CFG from 0, so CFG 3.5 here is 4.5 on every other model. A workflow keeps it when its CFG comes over a wire, or when Perp-Neg or Mahiro guidance reads the number. To change, place a new Load Z-Image model and raise the CFG by 1",
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadZImageModel",
+      "version": "2.0",
       "title": "Load Z-Image model",
       "category": "loaders/diffusion-model",
-      "description": "Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
+      "description": "Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 1 (one pass), Base in 28-50 steps with CFG 4-6. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
       "inputs": [
         {
           "name": "file",
@@ -12113,7 +12396,7 @@
           "name": "cfg",
           "ty": "Float",
           "label": "CFG",
-          "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
+          "description": "Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt, more follows the prompt closer (FLUX takes its guidance from the conditioning).",
           "constraints": {
             "min": 0.0,
             "max": 30.0,
@@ -12353,7 +12636,7 @@
           "name": "cfg",
           "ty": "Float",
           "label": "CFG",
-          "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
+          "description": "Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt, more follows the prompt closer (FLUX takes its guidance from the conditioning).",
           "constraints": {
             "min": 0.0,
             "max": 30.0,
@@ -14388,7 +14671,7 @@
       "version": "1.0",
       "title": "Text encode (Krea 2)",
       "category": "conditioning/text-encode",
-      "description": "Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples without guidance; a negative prompt is read when guidance is above 0 (Raw).",
+      "description": "Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples at CFG 1, without a negative prompt; Raw reads one at a CFG above 1.",
       "inputs": [
         {
           "name": "clip",
@@ -14465,7 +14748,7 @@
       "version": "1.1",
       "title": "Text encode (Krea 2 edit)",
       "category": "conditioning/text-encode",
-      "description": "Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 edit reference (same pictures, same order) and an edit LoRA. With guidance above 0 (Raw) wire a second one with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower (Load text encoder, vision auto).",
+      "description": "Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 edit reference (same pictures, same order) and an edit LoRA. With CFG above 1 (Raw) wire a second one with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower (Load text encoder, vision auto).",
       "inputs": [
         {
           "name": "clip",
@@ -16103,6 +16386,7 @@
           "name": "cfg",
           "ty": "Float",
           "label": "CFG",
+          "description": "Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt.",
           "constraints": {
             "min": 0.0,
             "max": 30.0,
@@ -24305,6 +24589,6 @@
       }
     }
   ],
-  "manifest_hash": "a087c89f45f8a6ae11f23e3c655ddc9e778712f86dec1adc05663f511df6bed0",
-  "code_hash": "75d5c47190b05d12a0f1f108b9ff185fccbcb2fe0c4ceb101b22a4f2089dcaa5"
+  "manifest_hash": "659ea721fdb3ce2f29e967323c1a133f4e198f8df86fbb34a870eb98014e0561",
+  "code_hash": "ff1057f5cbb96513dacc516a9d077330df15f6850ffb6a627c0f32d04a99bd8e"
 }

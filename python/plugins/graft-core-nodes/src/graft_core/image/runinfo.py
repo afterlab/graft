@@ -19,6 +19,7 @@ _DATE_PARTS = re.compile(r"yyyy|yy|MM|dd|HH|mm|ss")
 _STRFTIME = {"yyyy": "%Y", "yy": "%y", "MM": "%m", "dd": "%d", "HH": "%H", "mm": "%M", "ss": "%S"}
 _SEP = re.compile(r"[\\/]+")
 _NOT_BASE = {"lora", "vae", "clip", "text_encoder", "controlnet", "upscale", "detector", "sam", "lut", "embedding"}
+_CFG_FROM_0 = {"LoadZImageModel", "LoadKrea2Model"}
 _SAMPLER_NAMES = {
     "euler": "Euler", "euler_ancestral": "Euler a", "heun": "Heun", "dpm_2": "DPM2", "dpm_2_ancestral": "DPM2 a",
     "lms": "LMS", "dpm_fast": "DPM fast", "dpm_adaptive": "DPM adaptive", "dpmpp_2s_ancestral": "DPM++ 2S a",
@@ -138,12 +139,8 @@ class RunInfo:
     def model_chain(self) -> tuple[dict | None, list[tuple[dict, float | None]]]:
         """The base model reference and the LoRAs (reference, strength) on the sampler's model path."""
         base, loras = None, []
-        nid = self.sampler
-        seen = set()
-        while nid and nid not in seen and nid in self.nodes:
-            seen.add(nid)
-            ins = self.nodes[nid].get("inputs") or {}
-            for spec in ins.values():
+        for nid in self._model_path():
+            for spec in (self.nodes[nid].get("inputs") or {}).values():
                 ref = _ref(spec.get("value")) if isinstance(spec, dict) else None
                 if ref is None:
                     continue
@@ -152,9 +149,26 @@ class RunInfo:
                     loras.append((ref, float(strength) if isinstance(strength, (int, float)) else None))
                 elif ref["kind"] not in _NOT_BASE and base is None:
                     base = ref
-            link = (ins.get("model") or {}).get("from") if isinstance(ins.get("model"), dict) else None
-            nid = link.split(":", 1)[0] if isinstance(link, str) else None
         return base, loras
+
+    def cfg(self) -> float | None:
+        """The sampler's CFG as other programs count it, 1 being one pass: the first major of two loaders counts from 0."""
+        value = self.value(self.sampler, "cfg") if self.sampler else None
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        older = any(str(self.nodes[n].get("type") or "").startswith("graft.core@1.") and _kind(self.nodes[n]) in _CFG_FROM_0
+                    for n in self._model_path())
+        return value + 1 if older else value
+
+    def _model_path(self):
+        """The sampler and the nodes its model comes through."""
+        nid, seen = self.sampler, set()
+        while nid and nid not in seen and nid in self.nodes:
+            seen.add(nid)
+            yield nid
+            link = ((self.nodes[nid].get("inputs") or {}).get("model") or {})
+            src = link.get("from") if isinstance(link, dict) else None
+            nid = src.split(":", 1)[0] if isinstance(src, str) else None
 
     def prompt(self, port: str) -> str:
         spec = ((self.nodes.get(self.sampler or "") or {}).get("inputs") or {}).get(port)
@@ -203,8 +217,8 @@ class RunInfo:
             add("Sampler", _SAMPLER_NAMES.get(sampler, sampler) if isinstance(sampler, str) else None)
             schedule = self.value(s, "scheduler")
             add("Schedule type", _SCHEDULE_NAMES.get(schedule, schedule) if isinstance(schedule, str) else None)
-            cfg = self.value(s, "cfg")
-            add("CFG scale", f"{cfg:g}" if isinstance(cfg, (int, float)) else None)
+            cfg = self.cfg()
+            add("CFG scale", None if cfg is None else f"{cfg:g}")
             add("Seed", self.seed())
         fields.append(f"Size: {width}x{height}")
         if base:

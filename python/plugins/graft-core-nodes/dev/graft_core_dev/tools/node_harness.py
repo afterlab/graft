@@ -58,7 +58,6 @@ class NodeHost:
         self.plugins = PluginSet()
         self.plugins.load(p.PluginLoad(name=manifest["name"], version=manifest["version"], root=str(root),
                                        manifest_hash=manifest["manifest_hash"]))
-        self.nodes = {n.spec["id"]: n for n in self.plugins.by_entry.values()}
         self.store = ValueStore()
         self.store.worker_id = WORKER_ID
         if torch.cuda.is_available():
@@ -78,6 +77,12 @@ class NodeHost:
             logger = logging.getLogger(name)
             logger.setLevel(logging.INFO)
             logger.addHandler(self._capture)
+
+    @property
+    def nodes(self) -> dict[str, Any]:
+        """The nodes of the loaded packs: each id is its newest major, and `Id@1` one of them."""
+        served = sorted(self.plugins.by_entry.values(), key=lambda n: tuple(int(v) for v in n.spec["version"].split(".")))
+        return {n.spec["id"]: n for n in served} | {f"{n.spec['id']}@{n.spec['version'].split('.')[0]}": n for n in served}
 
     def resident(self, value: Any, ty: str) -> p.ValueDesc:
         """Place a value in the worker's store, as an earlier node's output would be."""

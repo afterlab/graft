@@ -79,6 +79,7 @@ class Titles(unittest.TestCase):
     OF_A_FAMILY = {  # set by the family itself, not by a node the user wired
         "Qwen-Image Layered's schedule", "HuMo's text, picture and audio guidance", "InfiniteTalk's text and audio guidance",
         "The area or mask of a prompt", "Prompt schedule", "FLUX 3's schedule", "The MeanFlow schedule",
+        "The CFG scale of an older loader",
     }
 
     def test_a_warning_calls_a_setting_by_the_title_of_its_node(self):

@@ -49,9 +49,11 @@ class SamplingDefaults:
     cfg: float = 1.0
     sampler: str = "euler"
     scheduler: str = "simple"
-    # How CFG mixes the two sides (sampling/guidance.py): standard u + s(c - u); true_cfg the same, rescaled per token to
-    # the conditional prediction's norm (Qwen-Image); cond_anchored c + s(c - u) (Krea 2, Z-Image); none: one pass (distilled).
+    # How CFG mixes the two sides (sampling/guidance.py): standard u + s(c - u); from_cond the same, written from the conditional
+    # side, c + (s - 1)(c - u), as Z-Image and Krea 2 are released (it rounds differently); true_cfg the standard one, rescaled per
+    # token to the conditional prediction's norm (Qwen-Image); none: one pass (distilled). At s = 1 each runs one pass.
     cfg_mode: str = "standard"
+    distilled: bool = False  # made for one pass a step: CFG and a negative prompt act, with a warning that says what they cost
     per_part: dict[str, SamplingDefaults] | None = None  # joint AV: one per latent part
     # Expert switch by model time t (flow: sigma) for two-expert (MoE) models, high noise first: each expert runs while
     # t >= its until_t (Wan 2.2 T2V: [{"role": "high", "from_t": 1.0, "until_t": 0.875, "cfg": 4.0}, {"role": "low", ...}]);

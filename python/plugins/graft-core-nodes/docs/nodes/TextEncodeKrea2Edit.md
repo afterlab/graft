@@ -1,6 +1,6 @@
 # Text encode (Krea 2 edit)
 
-Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 edit reference (same pictures, same order) and an edit LoRA. With guidance above 0 (Raw) wire a second one with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower (Load text encoder, vision auto).
+Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 edit reference (same pictures, same order) and an edit LoRA. With CFG above 1 (Raw) wire a second one with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower (Load text encoder, vision auto).
 
 ## Inputs
 

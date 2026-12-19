@@ -35,6 +35,7 @@ noise, inpaint blending, previews and the sampler itself under the model manager
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from typing import Any
@@ -143,9 +144,9 @@ class Inpaint:
 
 class Experts:
     """`Guided.on_sigma` for two-expert models: the expert of each step's model time (the first whose `until_t` it has
-    not passed; high noise first), placed by `place(i)` (returns the network adapter) when it changes."""
+    not passed; high noise first), placed by `place(i)` (returns the network adapter) when it changes. `cfgs`: (scale, the Sampler's number)."""
 
-    def __init__(self, bounds: list[float], cfgs: list[float], place: Any):
+    def __init__(self, bounds: list[float], cfgs: list[tuple[float, float]], place: Any):
         self.bounds, self.cfgs, self.place = bounds, cfgs, place
         self.current: int | None = None
         self.switches: list[tuple[float, int]] = []
@@ -161,7 +162,7 @@ class Experts:
         if i != self.current:
             if self.current is not None:
                 guided.model = self.place(i)
-            guided.cfg = self.cfgs[i]
+            guided.cfg, guided.cfg_input = self.cfgs[i]
             self.current = i
             self.switches.append((float(sigma), i))
 
@@ -390,7 +391,17 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         return latent
     run.check(rows)
     guidance = GuidanceSpec.of(model.descriptor, model.arch)
-    models, bounds, cfgs = _experts(ctx, family, guidance, model, model_2, req, exts)
+    models, bounds, given = _experts(ctx, family, guidance, model, model_2, req, exts)
+
+    def scale(cfg: float) -> float:
+        """The CFG scale of the formula for a number on the Sampler."""
+        for e in exts:
+            if callable(getattr(e, "_cfg", None)):  # families/alpha_cfg.py
+                cfg = float(e._cfg(cfg, sides[0]))
+                ledger.called([e])
+        return cfg
+
+    cfgs = [scale(c) for c in given]
 
     def draw(seed: int, shape: tuple[int, ...], own: Any = int) -> torch.Tensor:
         """The starting noise of `seed`, as the extensions change it; `own(seed)` is another seed's for this tensor (a part has its own)."""
@@ -455,10 +466,10 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         max_batch = cfg_batch(family, run.shape, described, device)
         if max_batch < 4:
             ctx.log.info("CFG batch: %d entries per network call (activation estimate vs free VRAM)", max_batch)
-        guided = Guided(network, run.ms, *sides, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch, exts=exts, ledger=ledger, device=device,
+        guided = Guided(network, run.ms, *sides, cfg=cfgs[0], cfg_input=given[0], rescale=req.cfg_rescale, max_batch=max_batch, exts=exts, ledger=ledger, device=device,
                         guidance=guidance)
         if len(models) > 1:
-            guided.on_sigma = Experts(bounds, cfgs, place)
+            guided.on_sigma = Experts(bounds, list(zip(cfgs, given)), place)
         denoise = run.denoiser(guided)
         out = SAMPLERS[req.sampler](denoise, x, run.schedule, noise=run.step_noise(x),
                                     callback=lambda i, _x, x0: step(i, run.shown(x0)), space=run.ms.space)
@@ -469,21 +480,26 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
             if hasattr(ext, "restore"):
                 ext.restore()
         held.close()
-    _report(ctx, family, guidance, req, sides[1], one_pass, ledger)
+    _report(ctx, family, guidance, req, sides[1], one_pass, lambda cfg: guidance.one_pass(scale(cfg)), ledger)
     return run.result(out)
 
 
-def _report(ctx: g.Context, family: Any, guidance: GuidanceSpec, req: Request, negative: Any, one_pass: bool, ledger: settings.Ledger) -> None:
-    """Names what was set for this run and had no effect: the Sampler's own inputs here, hooks and extensions by the ledger."""
-    why, off = None, 0 if guidance.one_pass(0.0) else 1  # off: the CFG that runs one pass
-    if guidance.mode == "none":
-        why = f"{family.title} is distilled: it runs one pass, without CFG or a negative prompt"
+def _report(ctx: g.Context, family: Any, guidance: GuidanceSpec, req: Request, negative: Any, one_pass: bool, runs_one: Callable[[float], bool],
+            ledger: settings.Ledger) -> None:
+    """Names what was set for this run and had no effect: the Sampler's own inputs here, hooks and extensions by the ledger. `runs_one`:
+    whether a CFG of the Sampler runs one pass."""
+    why, off = None, 0 if runs_one(0.0) else 1  # off: the CFG that runs one pass
+    if guidance.mode == "none" or (guidance.distilled and (one_pass or not negative)):
+        why = f"{family.title} is distilled: it ran one pass, without CFG or a negative prompt"
         if req.cfg != 1.0 or negative:
             unused = [f"CFG {req.cfg:g}"] * (req.cfg != 1.0) + ["The negative prompt" if req.cfg == 1.0 else "the negative prompt"] * bool(negative)
             settings.did_nothing(ctx, " and ".join(unused), why, "Set CFG to 1 and leave the negative prompt out.")
+    elif guidance.distilled:
+        settings.tell(ctx, f"CFG {req.cfg:g} with a negative prompt runs two passes a step, and {family.title} is distilled for one: the run takes "
+                           "twice as long and can look overdone. Set CFG to 1 and leave the negative prompt out.")
     elif not negative:
         why = f"it changes how CFG mixes two prompts, and no negative prompt is wired. Wire one and set CFG above {off}"
-        if not guidance.one_pass(req.cfg):
+        if not runs_one(req.cfg):
             settings.did_nothing(ctx, f"CFG {req.cfg:g}", "it needs a negative prompt, and none is wired", f"Wire one, or set CFG to {off}.")
     elif one_pass:
         why = f"it changes how CFG mixes two prompts, and this CFG runs one. Set CFG above {off}"

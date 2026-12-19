@@ -66,11 +66,11 @@ RULES = [
 def _sampling(arch: str) -> SamplingDefaults:
     def part(shift: float) -> SamplingDefaults:
         return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": shift}, steps=C.STEPS, cfg=1.0,
-                                sampler="euler", scheduler="simple", cfg_mode="none")
+                                sampler="euler", scheduler="simple", distilled=True)
 
     video = part(C.VIDEO_SHIFT)
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(video.shift), steps=C.STEPS, cfg=1.0, sampler="euler",
-                            scheduler="simple", cfg_mode="none", per_part={"video": video, "audio": part(C.AUDIO_SHIFT)})
+                            scheduler="simple", distilled=True, per_part={"video": video, "audio": part(C.AUDIO_SHIFT)})
 
 
 def _inspect(path: Path) -> Any:

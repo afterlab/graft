@@ -21,9 +21,9 @@
 - CFG rescale (Lin et al. 2023) is computed in the model's native prediction space: the guided
   prediction is rescaled to the conditional prediction's standard deviation (per item) and blended by phi.
 - CFG modes (`GuidanceSpec`, from the descriptor's `sampling` block over the family's `SamplingDefaults`): `standard`
-  u + s (c - u); `true_cfg` the same, then rescaled per token (channels x the adapter's `token_patch`) to the
-  conditional prediction's norm (Qwen-Image); `cond_anchored` c + s (c - u) (Krea 2, Z-Image; s = 0 runs one pass);
-  `none` one pass (distilled). `cfg_normalization` k > 0 caps the guided prediction's norm (per item) at k times the
+  u + s (c - u); `from_cond` the same scale written from the conditional side, c + (s - 1)(c - u), as the releases of Z-Image
+  and Krea 2 compute it (it rounds differently); `true_cfg` the standard one, then rescaled per token (channels x the
+  adapter's `token_patch`) to the conditional prediction's norm (Qwen-Image); `none` one pass (distilled). `cfg_normalization` k > 0 caps the guided prediction's norm (per item) at k times the
   conditional one's; `cfg_truncation` p < 1 runs one pass once 1 - t > p (t = model time in [0, 1], flow: sigma);
   `uncond_skip_layers` runs the unconditional side on its own call with `extra["skip_layers"]` (MOSS); `output_heads`
   (descending sigmas) gives every call `extra["output_head"]` = the head of that sigma (H3-Image PDD). All are off by
@@ -44,7 +44,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 import graft as g
@@ -59,7 +59,7 @@ from graft_core.sampling.space import FLOW
 from graft_core.sampling.state import PartState, main_of, part_of
 
 Model = Callable[[torch.Tensor, torch.Tensor, list[Any]], torch.Tensor]
-CFG_MODES = ("standard", "true_cfg", "cond_anchored", "none")
+CFG_MODES = ("standard", "from_cond", "true_cfg", "none")
 
 
 @dataclass(frozen=True)
@@ -72,6 +72,7 @@ class GuidanceSpec:
     skip_layers: tuple[int, ...] = ()
     output_heads: tuple[float, ...] | None = None
     experts: tuple[dict, ...] | None = None
+    distilled: bool = False
 
     @classmethod
     def of(cls, descriptor: dict[str, Any], arch: str) -> GuidanceSpec:
@@ -90,12 +91,11 @@ class GuidanceSpec:
                    truncation=float(block.get("cfg_truncation", d.cfg_truncation)),
                    skip_layers=tuple(int(i) for i in block.get("uncond_skip_layers", d.uncond_skip_layers) or ()),
                    output_heads=None if not heads else tuple(float(h) for h in heads),
-                   experts=None if not experts else tuple(dict(e) for e in experts))
-
+                   experts=None if not experts else tuple(dict(e) for e in experts), distilled=d.distilled)
 
     def one_pass(self, cfg: float) -> bool:
         """Whether a step at this CFG runs the positive side only (also with a negative wired)."""
-        return self.mode == "none" or (cfg == 0.0 if self.mode == "cond_anchored" else cfg == 1.0)
+        return self.mode == "none" or cfg == 1.0
 
 
 def time_fraction(ms: ModelSampling, sigma: torch.Tensor) -> float:
@@ -136,7 +136,7 @@ class GuideStep:
 
     x: torch.Tensor  # the noised latent
     sigma: torch.Tensor
-    cfg: float  # of the expert in use
+    cfg: float  # the scale of the formula, of the expert in use
     cond: torch.Tensor
     uncond: torch.Tensor | None  # None: one pass
     guided: torch.Tensor  # the result so far (before the CFG mix: cond)
@@ -145,6 +145,7 @@ class GuideStep:
     negative: list[Any] | None
     predict: Callable[..., torch.Tensor]  # (entries, extra=None, x_in=None, uncond=False): one more pass, `uncond` as the negative side runs
     formula: Callable[..., torch.Tensor]  # (cond, uncond, less=None): the model's own CFG formula, with `less` taken off the difference
+    _cfg_input: float | None = field(default=None, init=False, repr=False)  # the number on the Sampler, where an older loader counts another way
 
     def each(self, fn: Callable[[GuideStep, str], torch.Tensor]) -> Any:
         """`fn(step, part)` on this step; of a joint latent once per part, with that part's tensors, sigma and sampling, as one result."""
@@ -233,7 +234,7 @@ class Guided:
 
     def __init__(self, model: Model, ms: ModelSampling, positive: list[Any], negative: list[Any] | None, *,
                  cfg: float, rescale: float = 0.0, max_batch: int = 4, exts: list[Any] | None = None, ledger: Ledger | None = None,
-                 device: Any = None, guidance: GuidanceSpec | None = None):
+                 device: Any = None, guidance: GuidanceSpec | None = None, cfg_input: float | None = None):
         self.model, self.ms, self.ledger = model, ms, ledger
 
         def having(method: str) -> list[Any]:
@@ -249,6 +250,7 @@ class Guided:
         self.positive, self.negative = positive, (negative or None)
         self.spec = guidance or GuidanceSpec()
         self.cfg, self.rescale, self.max_batch = float(cfg), float(rescale), max(1, int(max_batch))
+        self.cfg_input = self.cfg if cfg_input is None else float(cfg_input)
         self.tokens = getattr(model, "batch_tokens", None)
         for hook in {id(h): h for h in (*self.wrappers, *self.combiners)}.values():
             if callable(getattr(hook, "bind_sides", None)):  # regional attention coupling: the adapter and both sides
@@ -343,6 +345,7 @@ class Guided:
                              predict=lambda entries, extra=None, x_in=None, uncond=False: self.predict(
                                  x if x_in is None else x_in, sigma, entries, extra, uncond=uncond),
                              formula=lambda cond, uncond, less=None: self._mix(cond, uncond, x, sigma, less))
+            step._cfg_input = self.cfg_input
         guided = None if step is None else self._mixed(step)
         if guided is None:
             guided = cond if uncond is None else self._mix(cond, uncond, x, sigma)
@@ -376,7 +379,7 @@ class Guided:
         diff = cond - uncond
         if less is not None:
             diff = diff - less
-        guided = (cond if spec.mode == "cond_anchored" else uncond) + diff * self.cfg
+        guided = cond + diff * (self.cfg - 1.0) if spec.mode == "from_cond" and less is None else uncond + diff * self.cfg
         if spec.mode == "true_cfg":
             guided = self._token_renorm(guided, cond, x, sigma)
         if spec.normalization > 0.0:

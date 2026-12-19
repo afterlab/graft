@@ -12,7 +12,9 @@
         "id": {"type": "string", "required": true},
         "latent": {"type": "LatentSpec | null"},
         "parent": {"type": "string | null"},
-        "title": {"type": "string", "required": true}
+        "text_encoder": {"type": "string | null"},
+        "title": {"type": "string", "required": true},
+        "vae": {"type": "boolean"}
       }
     },
     "Bank": {
@@ -52,6 +54,7 @@
     "CompareMedia": {"values": ["image", "video", "audio"]},
     "Constraints": {
       "fields": {
+        "arch_choices": {"type": "string | null"},
         "choice_aliases": {"type": "map<string>"},
         "choices": {"type": "list<string>"},
         "extensions": {"type": "list<string>"},

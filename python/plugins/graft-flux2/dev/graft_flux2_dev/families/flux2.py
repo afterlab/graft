@@ -230,7 +230,6 @@ def _host_for(plugin_dir: Path):
     root = Path(plugin_dir).resolve()
     manifest = json.loads((root / "graft-plugin.json").read_text(encoding="utf-8"))
     host.plugins.load(p.PluginLoad(name=manifest["name"], version=manifest["version"], root=str(root), manifest_hash=manifest["manifest_hash"]))
-    host.nodes = {n.spec["id"]: n for n in host.plugins.by_entry.values()}
     return host
 
 

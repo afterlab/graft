@@ -25,7 +25,8 @@ def _common_inputs() -> list[In]:
         In("seed", "Seed", default=g.seed("random"), widget=g.w.seed()),
         In("steps", "Int", default=28, min=1, max=200, widget=g.w.slider()),
         In("cfg", "Float", label="CFG", default=6.0, min=0.0, max=30.0, step=0.1,
-           description="Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning)."),
+           description="Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt, more follows "
+                       "the prompt closer (FLUX takes its guidance from the conditioning)."),
         In("sampler", "String", default="euler", choices=list(SAMPLERS)),
         In("scheduler", "String", default="normal", choices=list(SCHEDULERS)),
         In("denoise", "Float", default=1.0, min=0.0, max=1.0, step=0.01),

@@ -1,7 +1,7 @@
 """The Krea 2 family spec: a 16-channel latent at /8 packed 2x2 (sides multiples of 16), flow sampling with
-cond-anchored guidance (Raw: resolution-aware dynamic shift, 52 steps, guidance 3.5; Turbo: fixed mu 1.15, 8 steps, no
-guidance), the Qwen3-VL-4B text slot, the Qwen-Image VAE (Wan 2.1 layout), LoRA by the original module names, and
-the header rules of the transformer files."""
+CFG (Raw: resolution-aware dynamic shift, 52 steps, CFG 4.5; Turbo: fixed mu 1.15, 8 steps, CFG 1, one pass), the
+Qwen3-VL-4B text slot, the Qwen-Image VAE (Wan 2.1 layout), LoRA by the original module names, and the header rules of
+the transformer files."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "transformer."],
 
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(C.RAW_SHIFT), steps=C.RAW_STEPS, cfg=C.RAW_CFG, sampler="euler",
-                            scheduler="simple", cfg_mode="cond_anchored")
+                            scheduler="simple", cfg_mode="from_cond")
 
 
 def _inspect(path: Path) -> Any:

@@ -902,6 +902,25 @@
   "LoadKrea2Model@1": {
     "version": "1.1",
     "aliases": ["LoadKrea2"],
+    "deprecated": true,
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "raw"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadKrea2Model@2": {
+    "version": "2.0",
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "raw"]},
@@ -1288,6 +1307,28 @@
   },
   "LoadZImageModel@1": {
     "version": "1.0",
+    "deprecated": true,
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "base"], "const_only": true},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "cfg_normalization": {"type": "Float", "default": 0.0, "min": 0.0, "max": 10.0},
+      "cfg_truncation": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bound": "zimage",
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadZImageModel@2": {
+    "version": "2.0",
     "inputs": {
       "file": {"type": "ModelFile<diffusion_model>"},
       "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "base"], "const_only": true},

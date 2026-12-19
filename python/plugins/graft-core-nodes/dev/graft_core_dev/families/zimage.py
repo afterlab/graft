@@ -135,7 +135,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     vae = {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "flux1"), "family": "zimage"}}
     empty = {"id": "empty", "node": "EmptyLatent", "inputs": {"arch": "zimage", "preset": "custom", "width": SIZE, "height": SIZE, "batch": 1}}
 
-    def rest(model: str, *, cfg: float = 0.0, latent: str = "empty.latent", denoise: float = 1.0) -> list[dict]:
+    def rest(model: str, *, cfg: float = 1.0, latent: str = "empty.latent", denoise: float = 1.0) -> list[dict]:
         return [
             te,
             {"id": "cond", "node": "TextEncodeZImage", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox in the snow, \"FOX\" on a sign"}},
@@ -163,7 +163,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "fp8": [load("fp8"), empty, *rest("load.model")],
         "gguf": [load("gguf"), empty, *rest("load.model")],
         "int8": [load("int8"), empty, *rest("load.model")],
-        "cfg": [load(variant="base", cfg_normalization=1.0, cfg_truncation=0.9), empty, *rest("load.model", cfg=4.0)],
+        "cfg": [load(variant="base", cfg_normalization=1.0, cfg_truncation=0.9), empty, *rest("load.model", cfg=5.0)],
         "img2img": img2img,
     }
 

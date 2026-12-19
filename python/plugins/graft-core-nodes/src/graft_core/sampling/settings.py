@@ -23,7 +23,7 @@ from graft_core.sampling import extensions
 
 KEY = "settings"  # descriptor: {name: {"title": ..., "value": ...}}
 STEPS = ("mix", "guide")  # methods that change the result by what they return
-CALLS = ("kwargs", "entry_weights", "noise", "sigmas", "model_call")  # methods that act when the sampler calls them
+CALLS = ("kwargs", "entry_weights", "noise", "sigmas", "_cfg", "model_call")  # methods that act when the sampler calls them
 _told: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 

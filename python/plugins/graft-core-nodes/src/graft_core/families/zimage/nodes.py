@@ -6,6 +6,7 @@ from __future__ import annotations
 import graft as g
 from graft import In, Out
 
+from graft_core.families.alpha_cfg import first_major, with_alpha_cfg
 from graft_core.families.zimage import loaders  # noqa: F401  (registers the model loader)
 from graft_core.families.zimage.checkpoint import NotZImage, inspect
 from graft_core.families.zimage.config import MAX_TOKENS, VARIANTS
@@ -19,42 +20,25 @@ from graft_core.text.schedule import schedulable
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 _WIDE = ("bfloat16", "float16", "float32")
 
+_INPUTS = [
+    In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
+    In("variant", "String", default="auto", choices=["auto", *VARIANTS], const_only=True,
+       description="Turbo and Base files have the same shapes; auto takes the variant from the file name."),
+    In("weight_dtype", "String", default="auto", choices=list(STORAGE), advanced=True,
+       description="Storage of plain linear weights (auto: as the file; quantised and GGUF files stay as they are). Compute is bf16."),
+    In("cfg_normalization", "Float", default=0.0, min=0.0, max=10.0, step=0.05, advanced=True,
+       description="Base: cap the guided prediction's norm at this times the conditional one's (0 = off; the reference "
+                   "pipeline's cfg_normalization)."),
+    In("cfg_truncation", "Float", default=1.0, min=0.0, max=1.0, step=0.01, advanced=True,
+       description="Base: stop CFG (one pass per step) once the denoising progress 1 - sigma exceeds this (1 = never)."),
+    In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
+       description="auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload."),
+    g.residency_input(),
+]
 
-@g.node(
-    id="LoadZImageModel",
-    version="1.0",
-    title="Load Z-Image model",
-    category="loaders/diffusion-model",
-    keywords=[
-        "UNETLoader", "LoadZImage", "z-image", "zimage", "z image turbo", "z image base", "lumina2", "diffusion model loader",
-        "load diffusion model", "load unet", "unet",
-    ],
-    description="Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or "
-                "GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples "
-                "in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) "
-                "and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
-    type_params={"A": g.arch(ARCH, from_model_file="file")},
-    inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
-        In("variant", "String", default="auto", choices=["auto", *VARIANTS], const_only=True,
-           description="Turbo and Base files have the same shapes; auto takes the variant from the file name."),
-        In("weight_dtype", "String", default="auto", choices=list(STORAGE), advanced=True,
-           description="Storage of plain linear weights (auto: as the file; quantised and GGUF files stay as they are). Compute is bf16."),
-        In("cfg_normalization", "Float", default=0.0, min=0.0, max=10.0, step=0.05, advanced=True,
-           description="Base: cap the guided prediction's norm at this times the conditional one's (0 = off; the reference "
-                       "pipeline's cfg_normalization)."),
-        In("cfg_truncation", "Float", default=1.0, min=0.0, max=1.0, step=0.01, advanced=True,
-           description="Base: stop CFG (one pass per step) once the denoising progress 1 - sigma exceeds this (1 = never)."),
-        In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
-           description="auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload."),
-        g.residency_input(),
-    ],
-    outputs=[Out("model", "Model<A>")],
-    device="cpu",
-    cache="memory",
-)
-def load_zimage_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dtype: str, cfg_normalization: float,
-                      cfg_truncation: float, memory_mode: str, residency: str = "auto") -> dict:
+
+def _load(ctx: g.Context, file: g.ModelFileRef, variant: str, weight_dtype: str, cfg_normalization: float, cfg_truncation: float, memory_mode: str,
+          residency: str) -> dict:
     if variant not in ("auto", *VARIANTS):
         raise g.UserError(f"variant must be auto, {' or '.join(VARIANTS)}, got {variant!r}")
     if weight_dtype not in STORAGE or memory_mode not in MEMORY_MODES:
@@ -83,7 +67,47 @@ def load_zimage_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, wei
                  f", CFG normalization {cfg_normalization:g}" if cfg_normalization > 0 else "")
     ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
-    return {"model": handle(desc)}
+    return desc
+
+
+@g.node(
+    id="LoadZImageModel",
+    version="1.0",
+    category="loaders/diffusion-model",
+    **first_major("Load Z-Image model"),
+    type_params={"A": g.arch(ARCH, from_model_file="file")},
+    inputs=_INPUTS,
+    outputs=[Out("model", "Model<A>")],
+    device="cpu",
+    cache="memory",
+)
+def load_zimage_model_1(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dtype: str, cfg_normalization: float,
+                        cfg_truncation: float, memory_mode: str, residency: str = "auto") -> dict:
+    return {"model": handle(with_alpha_cfg(_load(ctx, file, variant, weight_dtype, cfg_normalization, cfg_truncation, memory_mode, residency)))}
+
+
+@g.node(
+    id="LoadZImageModel",
+    version="2.0",
+    title="Load Z-Image model",
+    category="loaders/diffusion-model",
+    keywords=[
+        "UNETLoader", "LoadZImage", "z-image", "zimage", "z image turbo", "z image base", "lumina2", "diffusion model loader",
+        "load diffusion model", "load unet", "unet",
+    ],
+    description="Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or "
+                "GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples "
+                "in about 9 steps with CFG 1 (one pass), Base in 28-50 steps with CFG 4-6. Use LoadTextEncoder (family zimage, Qwen3-4B) "
+                "and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
+    type_params={"A": g.arch(ARCH, from_model_file="file")},
+    inputs=_INPUTS,
+    outputs=[Out("model", "Model<A>")],
+    device="cpu",
+    cache="memory",
+)
+def load_zimage_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dtype: str, cfg_normalization: float,
+                      cfg_truncation: float, memory_mode: str, residency: str = "auto") -> dict:
+    return {"model": handle(_load(ctx, file, variant, weight_dtype, cfg_normalization, cfg_truncation, memory_mode, residency))}
 
 
 @g.node(
