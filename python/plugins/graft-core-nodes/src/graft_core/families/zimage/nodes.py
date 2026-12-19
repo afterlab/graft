@@ -65,7 +65,7 @@ def _load(ctx: g.Context, file: g.ModelFileRef, variant: str, weight_dtype: str,
                  VARIANTS[chosen]["title"], "(from the file name)" if variant == "auto" else "(set by the node)", info.layout,
                  info.config.layers, info.config.dim, info.storage, weight_dtype, nbytes / 1e9, VARIANTS[chosen]["shift"],
                  f", CFG normalization {cfg_normalization:g}" if cfg_normalization > 0 else "")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return desc
 

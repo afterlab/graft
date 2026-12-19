@@ -1,0 +1,378 @@
+//! What each tool answers, as types. An agent reads these fields, so `tools/freeze.py` holds their schemas to the promise
+//! of 0.1.x: fields are added, never taken away. `tests/agent.rs` compares them with real answers.
+
+use graft_core::{
+    ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, JobId, JobSnapshot, JobStatus,
+    ModelDownloadReport, ModelEntry, NodeSummary, OutputKind, OutputRecord, PluginCapabilities,
+    PluginCheck, PluginGcReport, PluginInfo, PluginVersions, ReloadReport, ResolvedPlugin,
+    SyncReport, VariableName,
+    graph::{ChangeSet, Diagnostic, Diagnostics, GraphDoc, Revision, Selection},
+    types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
+};
+use serde::Serialize;
+use serde_json::{Map, Value};
+use std::{collections::BTreeMap, path::PathBuf};
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct NodeHit {
+    pub r#type: String,
+    pub title: String,
+    pub category: String,
+    pub description: String,
+    pub signature: String,
+}
+
+impl From<NodeSummary> for NodeHit {
+    fn from(n: NodeSummary) -> Self {
+        Self {
+            r#type: n.ty.to_string(),
+            title: n.title,
+            category: n.category,
+            description: n.description,
+            signature: n.signature,
+        }
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct NodeDescription {
+    #[serde(flatten)]
+    pub spec: NodeSpec,
+    pub r#type: String,
+    /// An `add_node` op with the default inputs.
+    pub add_node: Value,
+    /// The inputs the op still needs, each with a placeholder.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub needs: Map<String, Value>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Opened {
+    pub doc: DocId,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct GraphAnswer {
+    pub doc: DocId,
+    pub revision: Revision,
+    pub graph: GraphView,
+}
+
+/// The document, without its layout unless that was asked for.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct GraphView {
+    #[serde(flatten)]
+    pub graph: GraphDoc,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub named_wires: Vec<NamedWire>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub frame_modes: Vec<FrameState>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct NamedWire {
+    pub scope: String,
+    pub name: String,
+    pub sets: Vec<String>,
+    pub gets: Vec<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct FrameState {
+    pub scope: String,
+    pub frame: String,
+    pub title: String,
+    /// `bypassed` or `muted`.
+    pub mode: Value,
+    pub nodes: Vec<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Edited {
+    pub doc: DocId,
+    pub revision: Revision,
+    pub id_map: BTreeMap<String, String>,
+    pub changes: ChangeSet,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Selected {
+    pub selection: Selection,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Validated {
+    pub ok: bool,
+    pub diagnostics: Diagnostics,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Saved {
+    pub path: PathBuf,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Closed {
+    pub closed: DocId,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Activated {
+    pub active: DocId,
+}
+
+/// `run`: the ids alone, or with `wait` how the jobs ended as well.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct RunAnswer {
+    pub job_ids: Vec<JobId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<JobStatus>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jobs: Option<Vec<JobSnapshot>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub approvals: Vec<ApprovalNote>,
+}
+
+/// What became of a question to the user while a run was waited for.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct ApprovalNote {
+    pub id: String,
+    pub kind: ApprovalKind,
+    pub summary: String,
+    /// `requested`, `approved` or `denied`.
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct JobAnswer {
+    #[serde(flatten)]
+    pub job: JobSnapshot,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub approvals: Vec<ApprovalNote>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub timed_out: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Nothing {}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Outputs {
+    pub job_id: JobId,
+    pub max_side: u32,
+    pub outputs: Vec<Output>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Output {
+    pub node: String,
+    pub port: String,
+    pub index: u32,
+    pub kind: OutputKind,
+    pub path: PathBuf,
+    pub manifest: PathBuf,
+    pub mime: String,
+    pub bytes: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    /// Which of the image blocks after this text is its picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_block: Option<usize>,
+    /// Why it has no picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<String>,
+}
+
+impl From<&OutputRecord> for Output {
+    fn from(o: &OutputRecord) -> Self {
+        Self {
+            node: o.node.clone(),
+            port: o.port.clone(),
+            index: o.index,
+            kind: o.kind,
+            path: o.path.clone(),
+            manifest: o.manifest.clone(),
+            mime: o.mime.clone(),
+            bytes: o.bytes,
+            text: o.text.clone(),
+            width: o.width,
+            height: o.height,
+            duration_ms: o.duration_ms,
+            image_block: None,
+            thumbnail: None,
+        }
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ModelRow {
+    pub name: String,
+    pub kind: ModelKind,
+    pub arch: Option<ArchId>,
+    pub prediction: Option<String>,
+    pub dtype: Option<String>,
+    pub adapter: Option<String>,
+    pub unsupported: Option<String>,
+    pub size: u64,
+    pub sha256: Option<Sha256>,
+    pub folder: bool,
+    pub path: PathBuf,
+}
+
+impl From<ModelEntry> for ModelRow {
+    fn from(m: ModelEntry) -> Self {
+        Self {
+            folder: m.is_folder(),
+            name: m.name,
+            kind: m.detected.kind,
+            arch: m.detected.arch,
+            prediction: m.detected.prediction,
+            dtype: m.detected.dtype,
+            adapter: m.detected.adapter,
+            unsupported: m.detected.unsupported,
+            size: m.size,
+            sha256: m.sha256,
+            path: m.path,
+        }
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct DeclaredModelRow {
+    pub plugin: String,
+    pub model: String,
+    pub title: String,
+    pub kind: ModelKind,
+    pub arch: Option<ArchId>,
+    pub folder: bool,
+    pub required: bool,
+    /// The name it has in `list_models` once it is installed.
+    pub name: String,
+    pub sha256: Sha256,
+    pub installed: bool,
+    pub downloading: bool,
+    pub size: u64,
+    pub left_to_download: u64,
+    pub source: String,
+    pub page: Option<String>,
+    pub license: Option<LicenseInfo>,
+    pub gated: bool,
+}
+
+impl From<DeclaredModelInfo> for DeclaredModelRow {
+    fn from(m: DeclaredModelInfo) -> Self {
+        Self {
+            plugin: m.plugin,
+            model: m.model.id,
+            title: m.model.title,
+            kind: m.model.kind,
+            arch: m.model.arch,
+            folder: m.model.folder,
+            required: m.model.required,
+            name: m.name,
+            sha256: m.digest,
+            installed: m.installed.is_some(),
+            downloading: m.downloading,
+            size: m.plan.total_bytes,
+            left_to_download: m.plan.download_bytes,
+            source: m.plan.source,
+            page: m.plan.page,
+            license: m.model.license,
+            gated: m.model.gated,
+        }
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Capabilities {
+    pub resolved: ResolvedPlugin,
+    pub capabilities: PluginCapabilities,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Installed {
+    pub resolved: ResolvedPlugin,
+    pub installed: Option<PluginInfo>,
+    pub report: ReloadReport,
+}
+
+fn schema<T: schemars::JsonSchema>() -> Value {
+    let schema = schemars::generate::SchemaSettings::draft2020_12()
+        .for_serialize()
+        .into_generator()
+        .into_root_schema_for::<T>();
+    let mut schema = schema.to_value();
+    type_fields(&mut schema);
+    schema
+}
+
+/// As [`crate::reply::type_key`] does with the answers.
+fn type_fields(schema: &mut Value) {
+    match schema {
+        Value::Object(o) => {
+            if let Some(Value::Object(fields)) = o.get_mut("properties")
+                && !fields.contains_key("type")
+                && let Some(ty) = fields.remove("ty")
+            {
+                fields.insert("type".into(), ty);
+                for name in o
+                    .get_mut("required")
+                    .and_then(Value::as_array_mut)
+                    .into_iter()
+                    .flatten()
+                {
+                    if name == "ty" {
+                        *name = "type".into();
+                    }
+                }
+            }
+            o.values_mut().for_each(type_fields);
+        }
+        Value::Array(a) => a.iter_mut().for_each(type_fields),
+        _ => {}
+    }
+}
+
+/// Tool → the schema of its answer; `error` → that of the second block of a refusal.
+pub fn schemas() -> BTreeMap<&'static str, Value> {
+    BTreeMap::from([
+        ("search_nodes", schema::<Vec<NodeHit>>()),
+        ("describe_node", schema::<NodeDescription>()),
+        ("list_documents", schema::<Vec<DocInfo>>()),
+        ("open_graph", schema::<Opened>()),
+        ("get_graph", schema::<GraphAnswer>()),
+        ("edit_graph", schema::<Edited>()),
+        ("set_selection", schema::<Selected>()),
+        ("validate_graph", schema::<Validated>()),
+        ("save_graph", schema::<Saved>()),
+        ("run", schema::<RunAnswer>()),
+        ("job_status", schema::<JobAnswer>()),
+        ("cancel_job", schema::<Nothing>()),
+        ("get_outputs", schema::<Outputs>()),
+        ("close_document", schema::<Closed>()),
+        ("set_active_document", schema::<Activated>()),
+        ("export_workflow", schema::<graft_core::BundleReport>()),
+        ("list_plugins", schema::<Vec<PluginInfo>>()),
+        ("reload_plugins", schema::<ReloadReport>()),
+        ("plugin_versions", schema::<PluginVersions>()),
+        ("plugin_capabilities", schema::<Capabilities>()),
+        ("plugin_gc", schema::<PluginGcReport>()),
+        ("check_plugins", schema::<PluginCheck>()),
+        ("install_plugin", schema::<Installed>()),
+        ("sync_plugins", schema::<SyncReport>()),
+        ("list_models", schema::<Vec<ModelRow>>()),
+        ("list_variables", schema::<Vec<VariableName>>()),
+        ("list_declared_models", schema::<Vec<DeclaredModelRow>>()),
+        ("download_models", schema::<ModelDownloadReport>()),
+        ("error", schema::<CoreError>()),
+    ])
+}

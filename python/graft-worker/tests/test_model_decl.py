@@ -54,6 +54,12 @@ class Declarations(unittest.TestCase):
         with self.assertRaisesRegex(model_decl.DeclError, "installed over encoder"):
             build(declared(), declared(id="other", path="elsewhere/TE.safetensors"))
 
+    def test_the_kind_of_a_plugin_starts_with_its_name(self):
+        self.assertEqual(build(declared(kind="acme_thing.encoder"))[0]["kind"], "acme_thing.encoder")
+        for kind in ("acme.", ".encoder", "acme..encoder"):
+            with self.subTest(kind), self.assertRaisesRegex(model_decl.DeclError, "kind must be"):
+                build(declared(kind=kind))
+
     def test_every_committed_declaration_still_builds(self):
         count = 0
         for manifest in sorted(REPO.glob("python/plugins/*/graft-plugin.json")):

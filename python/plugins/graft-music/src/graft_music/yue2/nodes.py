@@ -110,7 +110,7 @@ def load_yue2(ctx: g.Context, *, model: g.ModelDirRef, vae: g.ModelFileRef, dtyp
                        nbytes=loader.nbytes(params, dt),
                        options={"tokenizer": str(folder / "qwen.tiktoken"), "config": {"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden}})
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loader.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loader.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=family.ARCH, residency=residency)
 
     vae_path = ctx.resolve_model(vae)
@@ -127,7 +127,7 @@ def load_yue2(ctx: g.Context, *, model: g.ModelDirRef, vae: g.ModelFileRef, dtyp
                         arch=family.ARCH, nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=yvae.VAE_ID,
                         options=found)
     vdesc = g.with_residency(vdesc, residency)
-    ctx.models.get(vdesc["key"], load=lambda: g.loaders.lookup(yvae.LOADER)(vdesc), bytes_hint=vdesc["bytes"], label=vdesc["name"],
+    ctx.models.get(vdesc["key"], load=lambda: g.lookup_loader(yvae.LOADER)(vdesc), bytes_hint=vdesc["bytes"], label=vdesc["name"],
                    arch=family.ARCH, residency=residency)
     ctx.log.info("YuE2 %s: %d layers, hidden %d, %s", model.name or folder.name, cfg.layers, cfg.hidden, dt)
     return {"model": d.handle(desc), "vae": d.handle(vdesc)}

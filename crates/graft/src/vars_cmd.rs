@@ -5,6 +5,7 @@ use crate::{
     cli::VarsCmd,
     engine,
     exit::{self, CliError, CliResult},
+    json_out,
 };
 use graft_core::Variables;
 use std::io::BufRead;
@@ -19,10 +20,7 @@ pub fn run(cmd: VarsCmd) -> CliResult {
         VarsCmd::List { json } => {
             let list = vars.list().map_err(err)?;
             if json {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&list).unwrap_or_default()
-                );
+                json_out::vars_list(&list);
             } else if list.is_empty() {
                 println!("no variables (graft vars set NAME VALUE)");
             } else {

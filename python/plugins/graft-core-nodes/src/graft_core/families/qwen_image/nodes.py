@@ -100,7 +100,7 @@ def load_qwen_image(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weigh
                  C.VARIANTS[f"{ARCH}.{chosen}"], "set by the node" if variant != "auto" else "from the file name", info.config.num_layers,
                  info.config.inner, info.storage, f" ({info.quant})" if info.quant else "", nbytes / 1e9,
                  f", VRAM budget {budget_gb:g} GB" if extra else "")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

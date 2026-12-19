@@ -14,7 +14,7 @@ GGUF variants) are runnable references.
 
 How to work:
 
-1. Create the plugin outside the Graft checkout with `graft plugin new <publisher>.<name>`, put it under git,
+1. Create the plugin outside the Graft checkout with `graft plugin new <publisher>.<name> --toolkit`, put it under git,
    and copy the checklist block from the end of docs/porting-a-model.md into the plugin's `PORTING.md`.
 2. Do one step at a time. Run the step's check for real (a command, a run, an image you open) and tick it in
    `PORTING.md` with one line of evidence, or mark it `N/A` with the reason (no quantised file exists, the

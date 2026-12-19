@@ -66,7 +66,7 @@ def _register(ctx: g.Context, loader_id: str, part: str, ref, path: Path, dtype:
     if extra.get("depth"):
         desc["key"] += f":loop{extra['depth']}"
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=arch, residency=residency)
     return desc
 

@@ -256,9 +256,17 @@ pub enum TokenCmd {
 #[derive(Subcommand)]
 pub enum EnvCmd {
     /// Each Python environment: id, state, plugins and interpreter path.
-    Status,
+    Status {
+        /// Print the environments, and the plugins that are turned off, as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// What a sync would download, with sizes and the disk check; downloads nothing.
-    Plan,
+    Plan {
+        /// Print the plan as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Build or update the Python environments (this command is the consent for their downloads):
     /// uv when none is found, the managed Python, PyTorch and the plugins' packages.
     Sync {
@@ -277,16 +285,16 @@ pub enum GraphCmd {
         /// The graph file to migrate.
         input: PathBuf,
         /// Write the result here (default: print it on stdout).
-        #[arg(short)]
-        o: Option<PathBuf>,
+        #[arg(long, short)]
+        output: Option<PathBuf>,
     },
     /// Extract the graph embedded in a Graft PNG into a graph file.
     FromPng {
         /// A PNG written by Graft.
         png: PathBuf,
         /// The graph file to write (an existing file is refused).
-        #[arg(short)]
-        o: PathBuf,
+        #[arg(long, short)]
+        output: PathBuf,
     },
     /// Write a graph and every input file it names as a portable bundle (a .zip file or a new folder).
     Export {
@@ -317,6 +325,10 @@ pub enum PluginCmd {
         /// Create the folder inside this directory (default: the working directory).
         #[arg(long)]
         dir: Option<PathBuf>,
+        /// Start in the environment of the built-in packs, with `graft_core.toolkit` and PyTorch: for a model family
+        /// or anything else that works on models.
+        #[arg(long)]
+        toolkit: bool,
         /// Do not build the plugin's environment and manifest (this command is the consent for what building the environment downloads).
         #[arg(long)]
         no_build: bool,

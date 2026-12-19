@@ -229,9 +229,9 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "validate_graph",
-            "Check a document (or a whole graph given inline) without running it. Returns ok and the diagnostics, each with code, message, node, port and an optional one-click fix.",
+            "Check a document (doc), a workflow file (path) or a whole graph given inline, without running it. Returns ok and the diagnostics, each with code, message, node, port and an optional one-click fix.",
             object(
-                json!({"doc": {"type": "string", "description": DOC}, "graph": graph_arg}),
+                json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string"}, "graph": graph_arg}),
                 &[],
             ),
             true,
@@ -247,10 +247,11 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "run",
-            "Queue a run of a document (or an inline graph). Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
+            "Queue a run of a document (doc), a workflow file (path) or an inline graph. Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (environment builds, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
             object(
                 json!({
                     "doc": {"type": "string", "description": DOC},
+                    "path": {"type": "string"},
                     "graph": graph_arg,
                     "inputs": {"type": "object", "description": "Interface input values by name, e.g. {\"prompt\": \"a red fox\"}. A size input takes any \"WxH\" (\"1920x1080\"), not only its presets; the picture comes out at exactly that size."},
                     "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},

@@ -130,7 +130,7 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
                  cfg["audio_num_attention_heads"] * cfg["audio_attention_head_dim"], info.text_width,
                  "+".join(f"{k} {v['num_layers']}" for k, v in info.connector.items()) or "none", info.storage, weight_dtype, nbytes / 1e9,
                  memory_mode)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

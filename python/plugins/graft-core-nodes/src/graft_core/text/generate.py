@@ -27,7 +27,7 @@ from typing import Any
 
 import graft as g
 import torch
-from graft.memory import is_out_of_memory, is_streamed, module_device
+from graft import is_out_of_memory, is_streamed, module_device
 from torch import nn
 
 from graft_core.text.api import NotReady

@@ -8,6 +8,12 @@
     },
     "outputs": {
       "latent": {"type": "Latent<flux2>"}
+    },
+    "comfy": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {"batch_size": "batch"},
+      "outputs": ["latent"],
+      "widgets": ["width", "height", "batch"]
     }
   },
   "EmptyFlux3Latent@1": {
@@ -86,7 +92,7 @@
       "vae": {"type": "Vae<A>"}
     },
     "outputs": {
-      "vae": {"type": "Vae<flux3>"}
+      "vae": {"type": "Vae<flux3>", "caps_from": "vae"}
     }
   },
   "LoadFlux2KleinTextEncoder@1": {

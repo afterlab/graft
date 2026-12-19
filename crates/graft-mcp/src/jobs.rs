@@ -4,11 +4,12 @@ use crate::{
     args::{self, parse},
     call::Call,
     reply::{Reply, ToolResult, bad_args},
+    results::{ApprovalNote, JobAnswer, Nothing, RunAnswer},
     wait::{WaitOutcome, is_terminal, wait_for},
 };
 use graft_core::types::PortName;
 use graft_core::{CacheMode, GraphSource, JobId, JobStatus, RunRequest, RunTargets};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::time::Duration;
 
 type Args = Option<Map<String, Value>>;
@@ -57,7 +58,12 @@ pub(crate) async fn queue_and_report(c: &Call<'_>, req: RunRequest, wait: bool) 
     let events = c.engine.subscribe();
     let jobs = c.engine.run(req).await?;
     if !wait {
-        return Ok(Reply::json(&json!({"job_ids": jobs})));
+        return Ok(Reply::json(&RunAnswer {
+            job_ids: jobs,
+            status: None,
+            jobs: None,
+            approvals: vec![],
+        }));
     }
     let outcome = wait_for(c, events, &jobs, None).await?;
     Ok(report(&jobs, &outcome))
@@ -65,12 +71,7 @@ pub(crate) async fn queue_and_report(c: &Call<'_>, req: RunRequest, wait: bool) 
 
 pub async fn run(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::Run = parse("run", a)?;
-    let source = match a.graph {
-        Some(graph) => GraphSource::Graph { graph },
-        None => GraphSource::Doc {
-            doc: c.doc(a.doc).await?,
-        },
-    };
+    let source = c.source(a.doc, a.path, a.graph).await?;
     let req = mcp_request(
         c,
         source,
@@ -104,20 +105,16 @@ pub async fn job_status(c: &Call<'_>, a: Args) -> ToolResult {
 pub(crate) async fn cancel_job(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::CancelJob = parse("cancel_job", a)?;
     c.engine.cancel(JobId(a.job_id)).await?;
-    Ok(Reply::json(&json!({})))
+    Ok(Reply::json(&Nothing {}))
 }
 
-fn single(snap: &graft_core::JobSnapshot, approvals: &[Value], timed_out: bool) -> Reply {
-    let mut v = serde_json::to_value(snap).unwrap_or(Value::Null);
-    if let Some(o) = v.as_object_mut() {
-        if !approvals.is_empty() {
-            o.insert("approvals".into(), Value::Array(approvals.to_vec()));
-        }
-        if timed_out {
-            o.insert("timed_out".into(), Value::Bool(true));
-        }
-    }
-    Reply::json(&v).flag_error(matches!(
+fn single(snap: &graft_core::JobSnapshot, approvals: &[ApprovalNote], timed_out: bool) -> Reply {
+    Reply::json(&JobAnswer {
+        job: snap.clone(),
+        approvals: approvals.to_vec(),
+        timed_out,
+    })
+    .flag_error(matches!(
         snap.status,
         JobStatus::Failed | JobStatus::Cancelled
     ))
@@ -136,9 +133,11 @@ pub fn report(jobs: &[JobId], o: &WaitOutcome) -> Reply {
         .map(|s| s.status)
         .find(|s| *s != JobStatus::Succeeded)
         .unwrap_or(JobStatus::Succeeded);
-    let mut v = json!({"job_ids": jobs, "status": status, "jobs": o.snapshots});
-    if !o.approvals.is_empty() {
-        v["approvals"] = Value::Array(o.approvals.clone());
-    }
-    Reply::json(&v).flag_error(failed)
+    Reply::json(&RunAnswer {
+        job_ids: jobs.to_vec(),
+        status: Some(status),
+        jobs: Some(o.snapshots.clone()),
+        approvals: o.approvals.clone(),
+    })
+    .flag_error(failed)
 }

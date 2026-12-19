@@ -9,13 +9,13 @@ and loads Video values (Save video muxes the audio at its native rate).
 
 from __future__ import annotations
 
-import inspect
 import math
 
 import graft as g
 import torch
 from graft import In, Out
 
+from graft_core import callbacks
 from graft_core.components.vae.registry import vae_for
 from graft_core.family.registry import families, find_family
 from graft_core.family.descriptor import derive
@@ -229,18 +229,8 @@ def context_windows(ctx: g.Context, *, model, window_frames: int, overlap_frames
 # --- video VAE nodes ---------------------------------------------------------------------------------------------
 
 
-def _accepts(fn, name: str) -> bool:
-    params = inspect.signature(fn).parameters.values()
-    return any(p.name == name or p.kind is inspect.Parameter.VAR_KEYWORD for p in params)
-
-
 def _codec_kwargs(fn, ctx: g.Context, chunk: int) -> dict:
-    kw = {}
-    if _accepts(fn, "memory_mode"):
-        kw["memory_mode"] = ctx.memory_mode
-    if chunk and _accepts(fn, "chunk"):
-        kw["chunk"] = int(chunk)
-    return kw
+    return callbacks.named(fn, memory_mode=ctx.memory_mode, **({"chunk": int(chunk)} if chunk else {}))
 
 
 def _video_vae(vae: g.ModelHandle) -> None:

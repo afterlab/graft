@@ -81,7 +81,7 @@ def load_wan_animate(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     ctx.log.info("transformer %s: %s, %d blocks, width %d, %d face blocks, file storage %s%s, about %.2f GB; defaults: shift %g, %d steps, "
                  "CFG %g, %g fps", name, AF.TITLE, base.num_layers, base.dim, cfg.face_blocks, info.storage,
                  f" ({info.quant})" if info.quant else "", nbytes / 1e9, AF.SHIFT, AF.STEPS, AF.CFG, AF.FPS)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=AF.ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=AF.ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -455,7 +455,7 @@ def load_wan_animate2(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str
     ctx.log.info("transformer %s: %s, %d blocks, width %d, file storage %s%s, about %.2f GB; defaults: shift %g, %d steps, CFG %g, %g fps",
                  name, AF.TITLE2, cfg.num_layers, cfg.dim, info.storage, f" ({info.quant})" if info.quant else "", nbytes / 1e9, AF.SHIFT2,
                  AF.STEPS2, AF.CFG2, AF.FPS2)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER2)(desc), bytes_hint=nbytes, label=desc["name"], arch=AF.ARCH2,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER2)(desc), bytes_hint=nbytes, label=desc["name"], arch=AF.ARCH2,
                    residency=residency)
     return {"model": handle(desc)}
 

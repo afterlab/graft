@@ -121,6 +121,11 @@ def shape(value: Any) -> dict[str, Any]:
     return out | ({"members": found} if found else {})
 
 
+def promised(name: str, value: Any) -> dict[str, Any]:
+    """The shape of a name in `__all__`. Of the version the promise is that it is there: its value changes with every release."""
+    return {"type": type(value).__name__} if name == "__version__" else shape(value)
+
+
 def annotations(value: Any) -> Iterator[tuple[str, dict[str, Any]]]:
     """Each annotation of a function or of the members of a class of ours, with the names it was written with."""
     if isinstance(value, type):
@@ -167,7 +172,7 @@ def common(kinds: list[type]) -> dict[str, Any]:
 
 def surface() -> dict[str, dict[str, Any]]:
     loaded = {name: importlib.import_module(name) for name in modules()}
-    out = {name: {key: shape(getattr(module, key)) for key in public(module)} for name, module in loaded.items()}
+    out = {name: {key: promised(key, getattr(module, key)) for key in public(module)} for name, module in loaded.items()}
     named = {id(v): v for module in loaded.values() for v in (getattr(module, key) for key in public(module))}
     return out | {REACHED: {name: common(kinds) for name, kinds in reached(named).items()}}
 

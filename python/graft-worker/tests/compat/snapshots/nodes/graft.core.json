@@ -21,7 +21,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "APG", "outputs": ["model"], "widgets": ["eta", "norm_threshold", "momentum"]}
   },
   "AnimaVAE@1": {
     "version": "1.0",
@@ -29,7 +30,7 @@
       "vae": {"type": "Vae<A>"}
     },
     "outputs": {
-      "vae": {"type": "Vae<anima>"}
+      "vae": {"type": "Vae<anima>", "caps_from": "vae"}
     }
   },
   "ApplyControlPatch@1": {
@@ -107,7 +108,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "CFGZeroStar", "outputs": ["model"]}
   },
   "Caption@1": {
     "version": "1.1",
@@ -139,6 +141,12 @@
     },
     "outputs": {
       "clip": {"type": "Clip<A>"}
+    },
+    "comfy": {
+      "class_type": "CLIPSetLastLayer",
+      "inputs": {"stop_at_clip_layer": "last_layer"},
+      "outputs": ["clip"],
+      "widgets": ["last_layer"]
     }
   },
   "ColorAdjust@1": {
@@ -200,6 +208,11 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<A>"}
+    },
+    "comfy": {
+      "class_type": "ConditioningConcat",
+      "inputs": {"conditioning_from": "from", "conditioning_to": "to"},
+      "outputs": ["conditioning"]
     }
   },
   "ConditioningSetArea@1": {
@@ -214,7 +227,8 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<A>"}
-    }
+    },
+    "comfy": {"class_type": "ConditioningSetArea", "outputs": ["conditioning"], "widgets": ["width", "height", "x", "y", "strength"]}
   },
   "ConditioningSetAreaPercent@1": {
     "version": "1.0",
@@ -228,7 +242,8 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<A>"}
-    }
+    },
+    "comfy": {"class_type": "ConditioningSetAreaPercent", "outputs": ["conditioning"], "widgets": ["width", "height", "x", "y", "strength"]}
   },
   "ConditioningSetMask@1": {
     "version": "1.0",
@@ -240,7 +255,8 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<A>"}
-    }
+    },
+    "comfy": {"class_type": "ConditioningSetMask", "outputs": ["conditioning"], "widgets": ["strength", "set_cond_area"]}
   },
   "ContextWindows@1": {
     "version": "1.0",
@@ -305,6 +321,11 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
+    },
+    "comfy": {
+      "class_type": "PatchModelAddDownscale",
+      "outputs": ["model"],
+      "widgets": ["block", "factor", "start_percent", "end_percent", "after_skip", "downscale_method", "upscale_method"]
     }
   },
   "Describe@1": {
@@ -481,6 +502,12 @@
       "A": {
         "bind": {"from_input": "arch"}
       }
+    },
+    "comfy": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {"batch_size": "batch"},
+      "outputs": ["latent"],
+      "widgets": ["width", "height", "batch"]
     }
   },
   "EmptyMiniMaxH3Latent@1": {
@@ -524,7 +551,8 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<flux1>"}
-    }
+    },
+    "comfy": {"class_type": "FluxGuidance", "outputs": ["conditioning"], "widgets": ["guidance"]}
   },
   "FluxKontextImageScale@1": {
     "version": "1.0",
@@ -533,7 +561,8 @@
     },
     "outputs": {
       "image": {"type": "Image"}
-    }
+    },
+    "comfy": {"class_type": "FluxKontextImageScale", "outputs": ["image"]}
   },
   "FluxKontextReference@1": {
     "version": "1.0",
@@ -543,7 +572,8 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<flux1>"}
-    }
+    },
+    "comfy": {"class_type": "ReferenceLatent", "outputs": ["conditioning"]}
   },
   "FrameGuide@1": {
     "version": "1.0",
@@ -568,7 +598,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "FreSca", "outputs": ["model"], "widgets": ["scale_low", "scale_high", "freq_cutoff"]}
   },
   "FreeU@1": {
     "version": "1.0",
@@ -581,7 +612,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "FreeU", "outputs": ["model"], "widgets": ["b1", "b2", "s1", "s2"]}
   },
   "HyperTile@1": {
     "version": "1.1",
@@ -595,7 +627,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "HyperTile", "outputs": ["model"], "widgets": ["tile_size", "swap_size", "max_depth", "scale_depth"]}
   },
   "ImageBatch@1": {
     "version": "1.0",
@@ -604,6 +637,11 @@
     },
     "outputs": {
       "image": {"type": "Image"}
+    },
+    "comfy": {
+      "class_type": "ImageBatch",
+      "inputs": {"image1": "items"},
+      "outputs": ["image"]
     }
   },
   "ImageComposite@1": {
@@ -623,6 +661,12 @@
     },
     "outputs": {
       "image": {"type": "Image"}
+    },
+    "comfy": {
+      "class_type": "ImageCompositeMasked",
+      "inputs": {"destination": "destination", "source": "source"},
+      "outputs": ["image"],
+      "widgets": ["x", "y"]
     }
   },
   "ImageCrop@1": {
@@ -639,7 +683,8 @@
     "outputs": {
       "image": {"type": "Image"},
       "mask": {"type": "Mask"}
-    }
+    },
+    "comfy": {"class_type": "ImageCrop", "outputs": ["image"], "widgets": ["width", "height", "x", "y"]}
   },
   "ImageInfo@1": {
     "version": "1.0",
@@ -684,6 +729,12 @@
       "y": {"type": "Int"},
       "content_width": {"type": "Int"},
       "content_height": {"type": "Int"}
+    },
+    "comfy": {
+      "class_type": "ImageScale",
+      "inputs": {"upscale_method": "method"},
+      "outputs": ["image"],
+      "widgets": ["method", "width", "height", "crop"]
     }
   },
   "JoinAVLatent@1": {
@@ -828,12 +879,18 @@
     "outputs": {
       "model": {"type": "Model<A>"},
       "clip": {"type": "Clip<A>"},
-      "vae": {"type": "Vae<A>"}
+      "vae": {"type": "Vae<A>", "caps_from": "ckpt"}
     },
     "type_params": {
       "A": {
         "bind": {"from_model_file": "ckpt"}
       }
+    },
+    "comfy": {
+      "class_type": "CheckpointLoaderSimple",
+      "inputs": {"ckpt_name": "ckpt"},
+      "outputs": ["model", "clip", "vae"],
+      "widgets": ["ckpt"]
     }
   },
   "LoadFluxModel@1": {
@@ -853,6 +910,12 @@
       "A": {
         "bind": {"from_model_file": "file"}
       }
+    },
+    "comfy": {
+      "class_type": "UNETLoader",
+      "inputs": {"unet_name": "file"},
+      "outputs": ["model"],
+      "widgets": ["file", "weight_dtype"]
     }
   },
   "LoadFluxTextEncoders@1": {
@@ -866,6 +929,12 @@
     },
     "outputs": {
       "clip": {"type": "Clip<flux1>"}
+    },
+    "comfy": {
+      "class_type": "DualCLIPLoader",
+      "inputs": {"clip_name1": "clip_l", "clip_name2": "t5"},
+      "outputs": ["clip"],
+      "widgets": ["clip_l", "t5"]
     }
   },
   "LoadImage@1": {
@@ -879,6 +948,12 @@
     "outputs": {
       "image": {"type": "Image"},
       "mask": {"type": "Mask"}
+    },
+    "comfy": {
+      "class_type": "LoadImage",
+      "inputs": {"image": "file"},
+      "outputs": ["image", "mask"],
+      "widgets": ["file", "~upload"]
     }
   },
   "LoadImagesFromFolder@1": {
@@ -963,6 +1038,12 @@
     "outputs": {
       "model": {"type": "Model<A>"},
       "clip": {"type": "Clip<A>"}
+    },
+    "comfy": {
+      "class_type": "LoraLoader",
+      "inputs": {"lora_name": "lora"},
+      "outputs": ["model", "clip"],
+      "widgets": ["lora", "strength_model", "strength_clip"]
     }
   },
   "LoadMiniMaxH3ImageModel@1": {
@@ -1098,6 +1179,12 @@
           "from_input_or_model_file": {"input": "family", "file": "file"}
         }
       }
+    },
+    "comfy": {
+      "class_type": "CLIPLoader",
+      "inputs": {"clip_name": "file"},
+      "outputs": ["clip"],
+      "widgets": ["file"]
     }
   },
   "LoadUpscaleModel@1": {
@@ -1108,6 +1195,12 @@
     },
     "outputs": {
       "upscale_model": {"type": "Opaque<graft.core.upscale_model>"}
+    },
+    "comfy": {
+      "class_type": "UpscaleModelLoader",
+      "inputs": {"model_name": "file"},
+      "outputs": ["upscale_model"],
+      "widgets": ["file"]
     }
   },
   "LoadVAE@1": {
@@ -1124,7 +1217,7 @@
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
     },
     "outputs": {
-      "vae": {"type": "Vae<A>"}
+      "vae": {"type": "Vae<A>", "caps_from": "vae"}
     },
     "type_params": {
       "A": {
@@ -1132,6 +1225,12 @@
           "from_input_or_model_file": {"input": "family", "file": "vae"}
         }
       }
+    },
+    "comfy": {
+      "class_type": "VAELoader",
+      "inputs": {"vae_name": "vae"},
+      "outputs": ["vae"],
+      "widgets": ["vae"]
     }
   },
   "LoadWanAnimate2Model@1": {
@@ -1381,7 +1480,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "Mahiro", "outputs": ["model"]}
   },
   "MaskFeather@1": {
     "version": "1.0",
@@ -1391,7 +1491,8 @@
     },
     "outputs": {
       "mask": {"type": "Mask"}
-    }
+    },
+    "comfy": {"class_type": "FeatherMask", "outputs": ["mask"], "widgets": ["radius"]}
   },
   "MaskGrow@1": {
     "version": "1.0",
@@ -1402,6 +1503,12 @@
     },
     "outputs": {
       "mask": {"type": "Mask"}
+    },
+    "comfy": {
+      "class_type": "GrowMask",
+      "inputs": {"expand": "pixels", "tapered_corners": "tapered"},
+      "outputs": ["mask"],
+      "widgets": ["pixels", "tapered"]
     }
   },
   "MaskInfo@1": {
@@ -1515,7 +1622,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "PerturbedAttentionGuidance", "outputs": ["model"], "widgets": ["scale"]}
   },
   "Premultiply@1": {
     "version": "1.0",
@@ -1536,6 +1644,10 @@
     },
     "outputs": {
       "files": {"type": "List<File<image/png>>"}
+    },
+    "comfy": {
+      "class_type": "PreviewImage",
+      "inputs": {"images": "images"}
     }
   },
   "PromptLoras@1": {
@@ -1652,6 +1764,12 @@
     },
     "outputs": {
       "latent": {"type": "Latent<A>"}
+    },
+    "comfy": {
+      "class_type": "KSampler",
+      "inputs": {"latent_image": "latent", "sampler_name": "sampler"},
+      "outputs": ["latent"],
+      "widgets": ["seed", "~control_after_generate", "steps", "cfg", "sampler", "scheduler", "denoise"]
     }
   },
   "SamplerAdvanced@1": {
@@ -1683,6 +1801,19 @@
     },
     "outputs": {
       "latent": {"type": "Latent<A>"}
+    },
+    "comfy": {
+      "class_type": "KSamplerAdvanced",
+      "inputs": {
+        "end_at_step": "end_step",
+        "latent_image": "latent",
+        "noise_seed": "seed",
+        "return_with_leftover_noise": "return_leftover_noise",
+        "sampler_name": "sampler",
+        "start_at_step": "start_step"
+      },
+      "outputs": ["latent"],
+      "widgets": ["add_noise", "seed", "~control_after_generate", "steps", "cfg", "sampler", "scheduler", "start_step", "end_step", "return_leftover_noise"]
     }
   },
   "SaveImage@1": {
@@ -1706,6 +1837,11 @@
     },
     "outputs": {
       "files": {"type": "List<File<image/*>>"}
+    },
+    "comfy": {
+      "class_type": "SaveImage",
+      "inputs": {"images": "images"},
+      "widgets": ["filename_prefix"]
     }
   },
   "SaveText@1": {
@@ -1777,7 +1913,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "SelfAttentionGuidance", "outputs": ["model"], "widgets": ["scale", "blur_sigma"]}
   },
   "SetFlowShift@1": {
     "version": "1.2",
@@ -1800,6 +1937,11 @@
     },
     "outputs": {
       "latent": {"type": "Latent<A>"}
+    },
+    "comfy": {
+      "class_type": "SetLatentNoiseMask",
+      "inputs": {"samples": "latent"},
+      "outputs": ["latent"]
     }
   },
   "SkipLayerGuidance@1": {
@@ -1813,7 +1955,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "SkipLayerGuidanceSD3", "outputs": ["model"], "widgets": ["layers", "scale", "start_percent", "end_percent"]}
   },
   "SplitAVLatent@1": {
     "version": "1.0",
@@ -1889,7 +2032,8 @@
     },
     "outputs": {
       "model": {"type": "Model<A>"}
-    }
+    },
+    "comfy": {"class_type": "TCFG", "outputs": ["model"]}
   },
   "TextEncodeAnima@1": {
     "version": "1.0",
@@ -1912,7 +2056,8 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<flux1>"}
-    }
+    },
+    "comfy": {"class_type": "CLIPTextEncodeFlux", "outputs": ["conditioning"], "widgets": ["clip_text", "t5_text", "guidance"]}
   },
   "TextEncodeKrea2@1": {
     "version": "1.0",
@@ -2112,7 +2257,8 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<sdxl>"}
-    }
+    },
+    "comfy": {"class_type": "CLIPTextEncode", "outputs": ["conditioning"], "widgets": ["text"]}
   },
   "TextEncodeWan@1": {
     "version": "1.0",
@@ -2188,6 +2334,11 @@
     },
     "outputs": {
       "image": {"type": "Image"}
+    },
+    "comfy": {
+      "class_type": "ImageUpscaleWithModel",
+      "inputs": {"upscale_model": "upscale_model"},
+      "outputs": ["image"]
     }
   },
   "VAEDecode@1": {
@@ -2202,6 +2353,11 @@
     },
     "outputs": {
       "image": {"type": "Image"}
+    },
+    "comfy": {
+      "class_type": "VAEDecode",
+      "inputs": {"samples": "latent"},
+      "outputs": ["image"]
     }
   },
   "VAEDecodeAlpha@1": {
@@ -2243,6 +2399,11 @@
     },
     "outputs": {
       "latent": {"type": "Latent<A>"}
+    },
+    "comfy": {
+      "class_type": "VAEEncode",
+      "inputs": {"pixels": "image"},
+      "outputs": ["latent"]
     }
   },
   "VAEEncodeAlpha@1": {

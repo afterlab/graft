@@ -34,10 +34,9 @@ from typing import Any
 
 KEYS = {"id", "title", "description", "kind", "arch", "folder", "required", "gated", "license", "huggingface", "files"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,95}$")
-_KIND = re.compile(r"^[a-z][a-z0-9_]*$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _REPO = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
-_ARCH = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
+_NAME = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$")
 
 
 class DeclError(Exception):
@@ -85,9 +84,9 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
         if not isinstance(mid, str) or not _ID.match(mid) or mid in seen:
             raise DeclError(f"{at}: id must be unique, lower-case letters, digits, '.', '_' or '-'")
         seen.add(mid)
-        if not isinstance(m.get("kind"), str) or not _KIND.match(m["kind"]):
-            raise DeclError(f"{at}: kind must be a lower-case identifier")
-        if m.get("arch") and (not isinstance(m["arch"], str) or not _ARCH.match(m["arch"])):
+        if not isinstance(m.get("kind"), str) or not _NAME.match(m["kind"]):
+            raise DeclError(f"{at}: kind must be lower-case parts joined by dots (acme_depth, acme_depth.text)")
+        if m.get("arch") and (not isinstance(m["arch"], str) or not _NAME.match(m["arch"])):
             raise DeclError(f"{at}: arch must be a lower-case architecture id")
         folder = bool(m.get("folder", False))
         files = m.get("files")

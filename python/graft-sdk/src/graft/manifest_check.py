@@ -15,9 +15,12 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import graft
+from graft import declaration_check
 from graft.categories import CATEGORIES
+from graft.declaration_check import ARCH_TYPES, TYPE_VAR
 from graft.loaders import loaders
-from graft.manifest import MANIFEST_FILE, ManifestError, collect, import_failure, read_tool_table
+from graft.manifest import MANIFEST_FILE, ManifestError, collect, import_failure, read_tool_table, same_bounds, with_lower_bounds
+from graft.manifest import installed_manifests as _installed_manifests
 from graft.opaque_registry import opaque_classes
 
 OPAQUE_TY = re.compile(r"Opaque<([^<>]+)>")
@@ -34,8 +37,6 @@ DETECTED_SUBTYPES = frozenset({
 # Kinds the registry gives files by their folder (graft-registry models/hint.rs) that no pack declares.
 FOLDER_KINDS = frozenset({"embedding", "vocoder", "audio_vae", "stem_separator", "restoration", "segmenter", "captioner"})
 MODEL_FILE_TY = re.compile(r"Model(?:File|Dir)<([^<>]+)>")
-VALUE_TYPES = frozenset({"Int", "Float", "String", "Bool", "Seed", "Image", "Mask", "Audio", "Video"})
-ARCH_TYPES = frozenset({"Model", "Clip", "Vae", "Conditioning", "Latent"})
 MODEL_TY = re.compile(r"(?:List<)?(?:Model|Clip|Vae|ModelFile|ModelDir)<")
 STALE = "graft-plugin.json is stale: run `python -m graft build-manifest <plugin dir>`"
 
@@ -50,13 +51,13 @@ def _duplicates(names: list[str]) -> list[str]:
 
 
 def type_var(ty: str) -> str | None:
-    """The type variable in a type (`A` in `List<Latent<A>>`), read as the app does: a name in capitals it does not know."""
+    """The type variable in a type: `A` in `List<Latent<A>>`."""
     head, _, inner = ty.strip().partition("<")
     inner = inner.removesuffix(">").strip()
     if head == "List":
         return type_var(inner)
     name = inner.partition(":")[0].strip() if head in ARCH_TYPES and inner else ty.strip()
-    return name if re.fullmatch(r"[A-Z]\w*", name) and name not in VALUE_TYPES else None
+    return name if TYPE_VAR.fullmatch(name) else None
 
 
 def _unlisted_models(node: dict[str, Any], handles: set[str]) -> list[str]:
@@ -97,12 +98,9 @@ def _check_node(node: dict[str, Any]) -> list[str]:
             out.append(f"{nid}.{p['name']}: regex {pattern!r} is not a regular expression ({e})")
     listed = {t["name"] for t in node["type_params"]}
     for p in ins + outs:
-        ty = p["ty"]
-        if ty.count("<") != ty.count(">"):
-            out.append(f"{nid}: port {p['name']!r} has an unbalanced type {ty!r}")
-        elif (var := type_var(ty)) and var not in listed:
-            out.append(f"{nid}.{p['name']} ({ty}): {var} is neither a known type nor in type_params, so the app disables the node")
-    return out
+        if (var := type_var(p["ty"])) and var not in listed:
+            out.append(f"{nid}.{p['name']} ({p['ty']}): the type variable {var} is not in type_params, so the app disables the node")
+    return out + list(declaration_check.node_problems(node))
 
 
 def _check_aliases(where: str, what: str, entries: list[tuple[str, list[str]]]) -> list[str]:
@@ -189,24 +187,6 @@ def _check_opaque(manifest: dict[str, Any]) -> Report:
     return Report(problems, warnings)
 
 
-def _installed_manifests() -> list[dict[str, Any]]:
-    """The manifests of the Graft packs this environment can import: a pack's source folder is `<pack>/src` (or a
-    `dev` folder beside it), and its written manifest sits next to it. Nothing is listed by hand, so a pack added to
-    Graft (or installed by the user) is known as soon as it is importable."""
-    out: list[dict[str, Any]] = []
-    seen: set[Path] = set()
-    for entry in sys.path:
-        try:
-            manifest = Path(entry or ".").resolve().parent / MANIFEST_FILE
-            if manifest in seen or not manifest.is_file():
-                continue
-            seen.add(manifest)
-            out.append(json.loads(manifest.read_text(encoding="utf-8")))
-        except (OSError, ValueError):
-            continue
-    return out
-
-
 def _declared(installed: list[dict[str, Any]]) -> tuple[set[str], set[str]] | None:
     """Arch ids and detection sub-types the installed packs declare; None when graft.core is not among them."""
     if not any(m.get("name") == "graft.core" for m in installed):
@@ -291,20 +271,39 @@ NOT_PUBLIC = ("graft_worker", "graft_core")
 
 
 def _is_public_import(module: str) -> bool:
-    """`module` may be imported by a plugin: `graft`, the SDK's other modules, the toolkit, or anything outside Graft's own packages."""
-    return module == TOOLKIT or module.startswith(TOOLKIT + ".") or module.partition(".")[0] not in NOT_PUBLIC
+    """`module` may be used by a plugin: `graft` with the names of its `__all__`, the toolkit, or anything outside Graft's own packages."""
+    top, _, rest = module.partition(".")
+    if top == "graft":
+        return not rest or rest in graft.__all__
+    return module == TOOLKIT or module.startswith(TOOLKIT + ".") or top not in NOT_PUBLIC
+
+
+def _sdk_names(node: ast.Attribute, sdk: set[str]) -> Iterator[tuple[int, str]]:
+    """What `g.memory.hold_cache` and `g.Bundle` use of the SDK besides its public names, when `g` is it. One name after a `g` that is no name
+    of the SDK's own making (`g.values()`) may be another `g`, so a module counts only with a name of it behind."""
+    inner = node.value
+    if isinstance(inner, ast.Name) and inner.id in sdk and node.attr in ("Bundle", "declarations", "opaque_classes"):
+        yield node.lineno, f"graft.{node.attr}"
+    elif isinstance(inner, ast.Attribute) and isinstance(inner.value, ast.Name) and inner.value.id in sdk and inner.attr not in graft.__all__:
+        if inspect.ismodule(module := getattr(graft, inner.attr, None)) and hasattr(module, node.attr):
+            yield node.lineno, f"graft.{inner.attr}.{node.attr}"
 
 
 def _imports_of(tree: ast.AST) -> Iterator[tuple[int, str]]:
-    """Every module a source imports, with its line: `import a.b`, `from a.b import c` (`a.b.c` when c may be a module of a.b, which only
-    matters for `from graft_core import toolkit`) and `importlib.import_module("a.b")` with a literal name."""
+    """Every module a source imports, with its line: `import a.b`, `from a.b import c` (`a.b.c` when that matters: for `from graft_core import
+    toolkit`, and for a name of the SDK), `importlib.import_module("a.b")` with a literal name, and `g.memory.x` after `import graft as g`."""
+    sdk = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "graft"}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 yield node.lineno, alias.name
+        elif isinstance(node, ast.Attribute):
+            yield from _sdk_names(node, sdk)
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
             if node.module == "graft_core" and all(a.name == "toolkit" for a in node.names):
                 yield node.lineno, TOOLKIT
+            elif node.module.partition(".")[0] == "graft":
+                yield from ((node.lineno, node.module if a.name == "*" else f"{node.module}.{a.name}") for a in node.names)
             else:
                 yield node.lineno, node.module
         elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
@@ -313,9 +312,18 @@ def _imports_of(tree: ast.AST) -> Iterator[tuple[int, str]]:
                 yield node.lineno, node.args[0].value
 
 
+def _why_private(module: str) -> str:
+    if module.partition(".")[0] != "graft":
+        return (f"imports {module}: a plugin imports only 'graft' and 'graft_core.toolkit' "
+                "(graft_worker, and graft_core outside the toolkit, may change in any release)")
+    name = {"graft.loaders.lookup": "lookup_loader"}.get(module, module.rpartition(".")[2])
+    instead = f"use graft.{name}" if name in graft.__all__ else "what is not among them is private"
+    return f"uses {module}: 'graft' means the names that `import graft` gives (graft.__all__), its modules may change in any release: {instead}"
+
+
 def _check_imports(manifest: dict[str, Any]) -> list[str]:
-    """A plugin's code imports Graft only through `graft` and `graft_core.toolkit`: `graft_worker`, and `graft_core` outside the
-    toolkit, may change in any release. The core pack itself is `graft_core`, so it may import its own modules. Looks at the
+    """A plugin's code uses Graft only through the names of `graft` and `graft_core.toolkit`: `graft_worker`, `graft_core` outside the
+    toolkit, and the modules `graft` is made of may change in any release. The core pack itself is `graft_core`, so it may import its own modules. Looks at the
     source files of every package that holds a node, tests and development code beside them not included."""
     packages = _packages(manifest)
     out: list[str] = []
@@ -335,8 +343,7 @@ def _check_imports(manifest: dict[str, Any]) -> list[str]:
                     top = module.partition(".")[0]
                     if top in packages or _is_public_import(module):
                         continue
-                    out.append(f"{where.as_posix()}:{line} imports {module}: a plugin imports only 'graft' and 'graft_core.toolkit' "
-                               "(graft_worker, and graft_core outside the toolkit, may change in any release)")
+                    out.append(f"{where.as_posix()}:{line} {_why_private(module)}")
     return out
 
 
@@ -391,14 +398,23 @@ def _model_kinds(manifest: dict[str, Any]) -> set[str]:
 
 def check(plugin_dir: Path) -> Report:
     try:
-        current = collect(plugin_dir)
+        project, tool = read_tool_table(plugin_dir)
     except ManifestError as e:
         return Report([str(e)], [])
+    if malformed := declaration_check.malformed_entries(tool):
+        return Report(malformed, [])
+    problems = list(declaration_check.table_problems(project, tool))
+    try:
+        current = with_lower_bounds(collect(plugin_dir))
+    except ManifestError as e:
+        return Report([*problems, str(e)], [])
     except Exception as e:
         if line := import_failure(e, plugin_dir):
-            return Report([line], [])
+            return Report([*problems, line], [])
         raise
-    problems: list[str] = []
+    problems += declaration_check.entry_problems(current)
+    if not current["name"].startswith("graft."):
+        problems += declaration_check.secret_problems(current)
     ids = [f"{n['id']}@{n['version'].partition('.')[0]}" for n in current["nodes"]]  # an older major may stay beside the newer one
     problems += [f"duplicate node id {d!r}" for d in _duplicates(ids)]
     for node in current["nodes"]:
@@ -410,17 +426,18 @@ def check(plugin_dir: Path) -> Report:
     archs = _check_archs(current)
     problems += archs.problems
     installed = _installed_manifests()
-    problems += _check_prefixes(current, plugin_dir, installed, read_tool_table(plugin_dir)[1].get("unprefixed", []))
+    problems += _check_prefixes(current, plugin_dir, installed, tool.get("unprefixed", []))
 
     written_path = plugin_dir / MANIFEST_FILE
     if not written_path.is_file():
         problems.append(f"{MANIFEST_FILE} is missing: run `python -m graft build-manifest <plugin dir>`")
     else:
-        written = json.loads(written_path.read_text(encoding="utf-8"))
+        written = same_bounds(json.loads(written_path.read_text(encoding="utf-8")), current, tool)
         if written.get("manifest_hash") != current["manifest_hash"]:
             problems.append(STALE)
         elif {k: v for k, v in written.items() if k != "code_hash"} != {k: v for k, v in current.items() if k != "code_hash"}:
             problems.append(STALE + " (metadata changed)")
     handles = {t["kind"] for m in [current, *installed] for t in m.get("opaque_types", []) if t.get("handle")}
     unlisted = [line for node in current["nodes"] for line in _unlisted_models(node, handles)]
-    return Report(problems, opaque.warnings + archs.warnings + unlisted + _check_dependencies(current, plugin_dir) + _check_categories(current))
+    return Report(problems, opaque.warnings + archs.warnings + unlisted + _check_dependencies(current, plugin_dir) + _check_categories(current)
+                  + list(declaration_check.case_warnings(current)))

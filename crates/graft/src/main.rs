@@ -13,6 +13,7 @@ mod exit;
 mod graph_io;
 mod gui;
 mod install;
+mod json_out;
 mod logfile;
 mod mcp_cmd;
 mod models_cmd;

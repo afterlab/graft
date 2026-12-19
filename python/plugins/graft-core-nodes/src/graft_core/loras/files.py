@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import torch
-from graft.memory import hold_cache
+from graft import hold_cache
 
 from graft_core.loras.mapping import MappingReport, Planned, plan_file
 from graft_core.loras.targets import TargetIndex

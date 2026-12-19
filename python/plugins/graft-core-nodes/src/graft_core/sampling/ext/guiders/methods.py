@@ -54,7 +54,6 @@ from typing import Any
 import graft as g
 import torch
 import torch.nn.functional as F
-from graft.memory import is_out_of_memory
 
 from graft_core.sampling import extensions
 from graft_core.sampling.ext.guiders import site as S
@@ -437,7 +436,7 @@ class NAG:
             with S.setting(pairs=pairs):
                 out = call(x2, t2, sigma, [*rows, *(self._twin(rows[i]) for i in tagged)], extra)
         except (RuntimeError, ValueError) as err:  # a network that takes no prompts of different lengths together (another error comes again)
-            if is_out_of_memory(err) or all(rows[i].cross_attn.shape[1] == rows[i].extras[NAG_KEY]["context"].shape[1] for i in tagged):
+            if g.is_out_of_memory(err) or all(rows[i].cross_attn.shape[1] == rows[i].extras[NAG_KEY]["context"].shape[1] for i in tagged):
                 raise
             self.alone = True
             return call(x_in, t, sigma, rows, extra)

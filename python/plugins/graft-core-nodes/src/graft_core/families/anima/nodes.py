@@ -79,7 +79,7 @@ def load_anima_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
                  f", {len(info.ignored)} training-state tensors ignored" if info.ignored else "")
     if "turbo" in name.lower():
         ctx.log.info("%s looks like a turbo model: sample it at CFG 1 with 8-12 steps", name)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

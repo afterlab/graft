@@ -6,21 +6,23 @@ CI compares them with the code on every push. Do not edit them by hand.
 | File | Holds | Who relies on it |
 | --- | --- | --- |
 | `sdk.json` | every public name of `graft` and `graft_core.toolkit`: arguments in order with type and default, what comes back, bases, members, constants | plugins |
-| `nodes/<pack>.json` | every built-in node, the Rust ones and the subgraph nodes included, by id and major version: inputs and outputs with type, default, choices, limits and former names, whether it is deprecated, its migrations | workflows |
-| `packs.json` | the packs' ids and the architectures, model kinds and opaque types that ports name | workflows, plugins |
+| `nodes/<pack>.json` | every built-in node, the Rust ones and the subgraph nodes included, by id and major version: inputs and outputs with type, default, choices, limits and former names, whether it is deprecated, its migrations, the ComfyUI node it stands for, whether it has an effect that needs approval, which inputs are lazy and where an output's capabilities come from. Inputs and outputs are in order: a bypassed node passes on the first that fits | workflows |
+| `packs.json` | the packs' ids, the architectures with parent and latent, the model kinds and opaque types that ports name, the rules that recognise model files and the models offered for download | workflows, plugins |
 | `categories.json` | the category paths and their labels | plugins |
-| `formats.json` | the fields of workflow files, plugin manifests and the edits an agent writes, and the version of each format. Of the worker protocol only the major version: both ends are Graft's | workflows, plugins, agents |
+| `formats.json` | the fields of workflow files, plugin manifests and the edits an agent writes, and the version of each format, and the stored form of a model, a file and a seed. Of the worker protocol only the major version: both ends are Graft's | workflows, plugins, agents |
 | `mcp.json` | the MCP tools and their arguments | agents |
 | `commands.json` | the subcommands, arguments and flags of `graft` | scripts |
+| `results.json` | the JSON of every command with `--json`, the events of `graft run --json`, the answer of every MCP tool, and the exit codes | scripts, agents |
+| `project.json` | the keys of `[tool.graft]`, and the commands, arguments and exit codes of `python -m graft` | plugins |
 
-Titles, descriptions, labels, widgets and what a command prints are not here: they may change.
+Titles, descriptions, labels, widgets and what a command prints for people are not here: they may change.
 
 ## The check
 
 ```sh
 python tools/freeze.py check        # app and sdk; needs Rust and a Python with PyTorch
 python tools/freeze.py check app    # everything but sdk.json; needs Rust
-python tools/freeze.py check sdk    # sdk.json; needs a Python with PyTorch and the core pack's packages
+python tools/freeze.py check sdk    # sdk.json and project.json; needs a Python with PyTorch and the core pack's packages
 ```
 
 It compares by rule, not for equality (`tools/freeze_rules.py`; `test_freeze.py` breaks each rule once). Something new is fine. Something

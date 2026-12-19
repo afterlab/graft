@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 import torch
-from graft.memory import is_out_of_memory
+from graft import is_out_of_memory
 from torch import nn
 
 from graft_core.components import attention

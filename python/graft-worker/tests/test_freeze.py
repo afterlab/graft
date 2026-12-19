@@ -19,6 +19,7 @@ TOOLS = Path(__file__).resolve().parents[3] / "tools"
 sys.path.insert(0, str(TOOLS))
 import freeze  # noqa: E402
 import freeze_rules as rules  # noqa: E402
+import public_api  # noqa: E402
 
 FROZEN = freeze.frozen()
 
@@ -126,7 +127,7 @@ class Nodes(Case):
         self.breaks(self.port("Sampler", "steps", default=30), "the default changed from 28 to 30", "add_input writes the old default")
         self.breaks(self.port("Sampler", "steps", default=None), "the default changed from 28 to None")
         self.breaks(self.port("Sampler", "negative", optional=None), "it must be given now")
-        self.fine(self.port("Sampler", "negative", optional=None, default=1))
+        self.breaks(self.port("Sampler", "negative", optional=None, default=1), "left out it was nothing, and is 1 now")
 
     def test_choices(self):
         choices = FROZEN["nodes"]["graft.core"]["Sampler@1"]["inputs"]["scheduler"]["choices"]
@@ -246,14 +247,80 @@ class Nodes(Case):
         self.assertIn("the migration from version 0 is gone", found.what)
 
 
+    def test_the_order_of_ports(self):
+        def turned(side, node):
+            return self.on(node, lambda s: s.update({side: dict(reversed(s[side].items()))}))
+
+        self.breaks(turned("inputs", "ColorMatch"), "its inputs come in another order now (reference, image)", "first input that fits")
+        self.fine(turned("inputs", "Sampler"))  # only one of them can stand for its output
+        two = next((p, k) for p, nodes in FROZEN["nodes"].items() for k, n in nodes.items() if len(n.get("outputs", {})) == 2)
+        self.breaks(lambda now: now[two[0]][two[1]].update(outputs=dict(reversed(now[two[0]][two[1]]["outputs"].items()))), "its outputs come in another order now")
+        self.fine(self.on("ColorMatch", lambda s: s.update(inputs={"first": {"type": "Image", "optional": True}, **s["inputs"]})))
+        self.fine(self.on("ColorMatch", lambda s: s.update(inputs={"picture" if k == "image" else k: v | ({"aliases": ["image"]} if k == "image" else {}) for k, v in s["inputs"].items()})))
+
+    def test_a_default_where_there_was_none(self):
+        self.breaks(self.port("PoseEditor", "keypoints", pack="graft.control", default="[]"), "input keypoints: left out it was nothing, and is '[]' now", "None")
+
+    def test_an_effect_and_the_question_before_it(self):
+        ask = {"kind": "network", "requires_approval": True}
+        self.assertEqual(FROZEN["nodes"]["graft.std"]["HttpRequest@1"]["effect"], ask)
+        self.breaks(self.on("HttpRequest", lambda s: s.pop("effect"), pack="graft.std"), "it no longer asks before it runs", "everybody")
+        self.breaks(self.on("HttpRequest", lambda s: s.update(effect=ask | {"requires_approval": False}), pack="graft.std"), "it no longer asks before it runs")
+        self.breaks(self.on("HttpRequest", lambda s: s.update(effect=ask | {"kind": "files"}), pack="graft.std"), "its effect changed from network to files")
+        self.breaks(self.on("Sampler", lambda s: s.update(effect=ask)), "it asks before it runs now")
+
+    def test_what_an_import_from_comfyui_needs(self):
+        def on(change):
+            return self.on("ApplyStyleModel", lambda s: change(s["comfy"]), pack="graft.control")
+
+        self.breaks(self.on("ApplyStyleModel", lambda s: s.pop("comfy"), pack="graft.control"), "an imported StyleModelApply is no longer this node", "ComfyUI")
+        self.breaks(on(lambda c: c.update(class_type="Other")), "an imported StyleModelApply is no longer this node")
+        self.breaks(on(lambda c: c["inputs"].pop("style_model")), "its ComfyUI input style_model went to style_model and goes to nothing now")
+        self.breaks(on(lambda c: c["widgets"].reverse()), "its ComfyUI widgets were")
+        self.breaks(on(lambda c: c["outputs"].clear()), "its ComfyUI outputs were")
+        self.fine(on(lambda c: c["widgets"].append("new")))
+
+        def taken_over(now):
+            now["graft.control"]["Other@1"] = {"version": "1.0", "comfy": now["graft.control"]["ApplyStyleModel@1"].pop("comfy")}
+
+        self.fine(taken_over)
+
+    def test_what_a_port_says_about_its_value(self):
+        self.breaks(self.on("LoadVAE", lambda s: s["outputs"]["vae"].pop("caps_from")), "output vae: what the model file of vae can do is no longer passed on")
+        self.breaks(self.port("Switch", "values", pack="graft.std", lazy=None), "input values: it is always computed now")
+
+
 class Packs(Case):
     part = "packs"
 
     def test_names_that_workflows_and_plugins_hold(self):
-        self.breaks(lambda now: now["graft.core"]["archs"].remove("flux1.dev"), "graft.core architecture flux1.dev: it is gone")
+        self.breaks(lambda now: now["graft.core"]["archs"].pop("flux1.dev"), "graft.core architecture flux1.dev: it is gone")
         self.breaks(lambda now: now["graft.core"]["types"].remove("graft.core.crop"), "type graft.core.crop: it is gone")
         self.breaks(lambda now: [p["model_kinds"].remove("tts") for p in now.values() if "tts" in p["model_kinds"]], "model kind tts")
-        self.fine(lambda now: (now["graft.core"]["archs"].remove("flux1.dev"), now["graft.flux2"]["archs"].append("flux1.dev")))
+        self.fine(lambda now: now["graft.flux2"]["archs"].update({"flux1.dev": now["graft.core"]["archs"].pop("flux1.dev")}))
+
+    def test_the_parent_and_the_latent_of_an_architecture(self):
+        def arch(name, **values):
+            return lambda now: now["graft.core"]["archs"][name].update(values)
+
+        self.breaks(lambda now: now["graft.core"]["archs"]["flux1.dev"].pop("parent"), "architecture flux1.dev: it is no flux1 any more")
+        self.breaks(arch("flux1.dev", parent="sdxl"), "it is no flux1 any more")
+        self.breaks(arch("flux1", latent={"channels": 32, "downscale": 8}), "architecture flux1: its latent changed")
+        self.fine(lambda now: now["graft.core"]["archs"].update({"flux1.new": {"parent": "flux1"}, "flux1.dev": {"parent": "flux1.new"}}))
+
+    def test_model_rules_and_downloads(self):
+        rules_of = FROZEN["packs"]["graft.core"]["model_rules"]
+        alone = next(i for i, r in enumerate(rules_of) if sum(rules.weaker(r, o) for p in FROZEN["packs"].values() for o in p.get("model_rules", [])) == 1 and len(r.get("tensors", [])) > 1)
+
+        def rule(change):
+            return lambda now: change(now["graft.core"]["model_rules"][alone])
+
+        self.breaks(lambda now: now["graft.core"]["model_rules"].pop(alone), "files it recognised are no longer recognised", "workflows")
+        self.breaks(rule(lambda r: r.update(kind="other")), "no longer recognised")
+        self.breaks(rule(lambda r: r["tensors"].append({"name": "one.more"})), "no longer recognised")
+        self.fine(rule(lambda r: r["tensors"].pop()))
+        self.breaks(lambda now: now["graft.detect"]["downloads"].pop("birefnet"), "graft.detect download birefnet: it is gone")
+        self.breaks(lambda now: now["graft.detect"]["downloads"]["birefnet"].update(files="0" * 16), "graft.detect download birefnet: it changed")
 
 
 class Categories(Case):
@@ -342,6 +409,12 @@ class Api(Case):
                 self.assertFalse(rules.wider(old, new))
 
 
+class Version(unittest.TestCase):
+    def test_the_next_release_has_another_version(self):
+        self.assertEqual(public_api.promised("__version__", "0.1.0"), public_api.promised("__version__", "0.1.1"))
+        self.assertNotEqual(public_api.promised("LIMIT", "0.1.0"), public_api.promised("LIMIT", "0.1.1"))
+
+
 class Formats(Case):
     part = "formats"
 
@@ -377,6 +450,59 @@ class Tools(Case):
         self.breaks(lambda now: now["run"].update(seed={"type": "integer", "required": True}), "a new one that must be given")
         self.breaks(lambda now: now["set_selection"]["op"].update(type=now["set_selection"]["op"]["type"].replace('"toggle" | ', "")), "the type changed")
         self.fine(lambda now: now.update(new={"a": {"type": "string", "required": True}}))
+
+
+class Results(Case):
+    part = "results"
+
+    def test_exit_codes(self):
+        self.breaks(lambda now: now["exit_codes"].update(invalid=5), "graft exit code invalid: it changed from 2 to 5", "scripts")
+        self.breaks(lambda now: now["exit_codes"].pop("cancelled"), "it changed from 3 to None")
+        self.fine(lambda now: now["exit_codes"].update(new=9))
+
+    def test_the_lines_of_a_run(self):
+        def event(name, change):
+            return lambda now: change(now["commands"]["types"]["RunEvent"]["variants"][name])
+
+        self.breaks(lambda now: now["commands"]["types"]["RunEvent"]["variants"].pop("job_finished"), "output of: RunEvent job_finished: it is gone", "scripts")
+        self.breaks(event("job_finished", lambda e: e.pop("status")), "job_finished status: it is gone")
+        self.breaks(event("job_finished", lambda e: e["status"].update(type="JobStatus | null")), "the type changed from JobStatus to JobStatus | null")
+        self.breaks(event("job_finished", lambda e: e["status"].pop("required")), "it can be missing now")
+        self.breaks(lambda now: now["commands"]["types"]["JobStatus"]["values"].remove("succeeded"), "the value 'succeeded' is gone")
+        self.breaks(lambda now: now["commands"]["of"].update({"graft vars list --json": "VariableInfo"}), "it gives VariableInfo instead of list<VariableInfo>")
+        self.breaks(lambda now: now["commands"]["types"].pop("EnvStatus"), "output of: EnvStatus: it is gone")
+        self.fine(lambda now: now["commands"]["types"]["RunEvent"]["variants"].update(new={"job": {"type": "string", "required": True}}))
+        self.fine(event("job_finished", lambda e: e.update(new={"type": "string"})))
+
+    def test_the_answers_of_the_tools(self):
+        def field(kind, name, **values):
+            return lambda now: now["tools"]["types"][kind]["fields"].setdefault(name, {}).update(values)
+
+        self.breaks(lambda now: now["tools"]["types"]["RunAnswer"]["fields"].pop("job_ids"), "answer of MCP tool: RunAnswer job_ids: it is gone", "agents")
+        self.breaks(field("NodeHit", "signature", type="object"), "the type changed from string to object")
+        self.breaks(lambda now: now["tools"]["of"].pop("list_models"), "answer of MCP tool list_models: it gives nothing instead of list<ModelRow>")
+        self.breaks(lambda now: now["tools"]["types"]["CoreError"]["variants"].popitem(), "answer of MCP tool: CoreError")
+        self.fine(field("NodeHit", "score", type="number", required=True))
+
+    def test_what_a_reader_can_read(self):
+        for old, new in [("integer | null", "integer"), ("number", "integer"), ("any", "string"), ('"a" | "b"', '"a" | "c"')]:
+            with self.subTest(old=old, new=new):
+                self.assertTrue(rules.narrower(old, new))
+        for old, new in [("integer", "integer | null"), ("integer", "number"), ("string", "any"), ("list<A>", "list<B>")]:
+            with self.subTest(old=old, new=new):
+                self.assertFalse(rules.narrower(old, new))
+
+
+class Project(Case):
+    part = "project"
+
+    def test_what_an_author_writes(self):
+        self.breaks(lambda now: now["tables"]["tool.graft"]["keys"].remove("unprefixed"), "tool.graft unprefixed: it is gone", "pyproject.toml")
+        self.breaks(lambda now: now["tables"]["archs"]["required"].append("parent"), "archs parent: it must be given now")
+        self.breaks(lambda now: now["commands"].pop("python -m graft resolve-models"), "python -m graft resolve-models: the command is gone")
+        self.breaks(lambda now: now["commands"]["python -m graft build-manifest"]["args"].pop("--out"), "build-manifest --out: it is gone")
+        self.breaks(lambda now: now["exit_codes"].update(problems=3), "python -m graft exit code problems: it changed from 1 to 3")
+        self.fine(lambda now: now["tables"]["tool.graft"]["keys"].append("new"))
 
 
 class Commands(Case):

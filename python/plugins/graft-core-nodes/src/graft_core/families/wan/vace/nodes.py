@@ -109,7 +109,7 @@ def load_wan_vace(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_d
                  f" ({base.quant})" if base.quant else "", d["shift"], d["steps"], d["cfg"], d["sampler"], FPS)
     if role == "low":
         ctx.log.info("this is the low-noise expert: wire it to the Sampler's model_2 and the high-noise expert to model")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

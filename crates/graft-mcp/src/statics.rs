@@ -4,9 +4,10 @@ use crate::{
     args::{self, parse},
     call::Call,
     reply::{Reply, ToolResult, bad_args, type_key},
+    results::*,
 };
 use graft_core::{
-    DocSource, GraphSource, ModelQuery, NodeQuery,
+    DocSource, ModelQuery, NodeQuery,
     graph::{EditOp, SelectOp, Transaction},
     types::{NodeSpec, NodeTypeRef, Type, TypeExpr},
 };
@@ -16,17 +17,8 @@ type Args = Option<Map<String, Value>>;
 
 pub async fn search_nodes(c: &Call<'_>, a: Args) -> ToolResult {
     let q: NodeQuery = parse("search_nodes", a)?;
-    let rows: Vec<Value> = c
-        .engine
-        .search_nodes(q)
-        .await?
-        .into_iter()
-        .map(|n| {
-            json!({"type": n.ty, "title": n.title, "category": n.category,
-                "description": n.description, "signature": n.signature})
-        })
-        .collect();
-    Ok(Reply::json(&rows))
+    let found = c.engine.search_nodes(q).await?.into_iter();
+    Ok(Reply::json(&found.map(NodeHit::from).collect::<Vec<_>>()))
 }
 
 pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
@@ -44,17 +36,16 @@ pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
         },
         ty => ty,
     };
-    let (add, needs) = add_node_op(&ty, &spec);
-    let mut v = serde_json::to_value(&spec).map_err(|e| Reply::error(e.to_string()))?;
+    let (add_node, needs) = add_node_op(&ty, &spec);
+    let mut v = serde_json::to_value(NodeDescription {
+        spec,
+        r#type: ty.to_string(),
+        add_node,
+        needs,
+    })
+    .map_err(|e| Reply::error(e.to_string()))?;
     // Types are `type` here, as in graph documents and interface ports (a manifest says `ty`).
     type_key(&mut v);
-    if let Some(o) = v.as_object_mut() {
-        o.insert("type".into(), json!(ty.to_string()));
-        o.insert("add_node".into(), add);
-        if !needs.is_empty() {
-            o.insert("needs".into(), Value::Object(needs));
-        }
-    }
     Ok(Reply::json(&v))
 }
 
@@ -136,39 +127,41 @@ pub async fn open_graph(c: &Call<'_>, a: Args) -> ToolResult {
         }
     };
     let doc = c.engine.open_document(src).await?;
-    Ok(Reply::json(&json!({"doc": doc})))
+    Ok(Reply::json(&Opened { doc }))
 }
 
 pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::GetGraph = parse("get_graph", a)?;
     let doc = c.doc(a.doc).await?;
     let (revision, graph) = c.engine.get_graph(doc.clone()).await?;
-    let frames = frame_modes(&graph);
-    let named = named_wires(&graph);
-    let mut graph = serde_json::to_value(&graph).map_err(|e| Reply::error(e.to_string()))?;
-    // Set/Get pairs are edges the compiler resolves; list them so they read as links.
-    if !named.is_empty()
-        && let Some(o) = graph.as_object_mut()
-    {
-        o.insert("named_wires".into(), json!(named));
-    }
+    // Without the layout, what bypassed and muted frames do to their nodes still changes a run.
+    let frame_modes = if a.include_layout {
+        Vec::new()
+    } else {
+        frame_modes(&graph)
+    };
+    let answer = GraphAnswer {
+        doc,
+        revision,
+        graph: GraphView {
+            // Set/Get pairs are edges the compiler resolves; list them so they read as links.
+            named_wires: named_wires(&graph),
+            frame_modes,
+            graph,
+        },
+    };
+    let mut v = serde_json::to_value(&answer).map_err(|e| Reply::error(e.to_string()))?;
     if !a.include_layout
-        && let Some(o) = graph.as_object_mut()
+        && let Some(graph) = v["graph"].as_object_mut()
     {
-        o.remove("layout");
-        // Layout is left out, but what bypassed and muted frames do to their nodes changes a run.
-        if !frames.is_empty() {
-            o.insert("frame_modes".into(), json!(frames));
-        }
+        graph.remove("layout");
     }
-    Ok(Reply::json(
-        &json!({"doc": doc, "revision": revision, "graph": graph}),
-    ))
+    Ok(Reply::json(&v))
 }
 
 /// Every named wire (graft.std Set and Get): its scope, name, the Sets that give it (more than one is
 /// an error) and the Gets that read it; each Get's `value` stands for what feeds the Set's `value`.
-fn named_wires(graph: &graft_core::graph::GraphDoc) -> Vec<serde_json::Value> {
+fn named_wires(graph: &graft_core::graph::GraphDoc) -> Vec<NamedWire> {
     use graft_core::graph::named::ScopeWires;
     let mut out = Vec::new();
     for scope in graph.scopes() {
@@ -179,16 +172,20 @@ fn named_wires(graph: &graft_core::graph::GraphDoc) -> Vec<serde_json::Value> {
         let names: std::collections::BTreeSet<&String> =
             wires.sets.keys().chain(wires.gets.values()).collect();
         for name in names {
-            let sets = wires.sets.get(name).cloned().unwrap_or_default();
-            let gets: Vec<_> = wires.gets_of(name).collect();
-            out.push(json!({"scope": scope.to_string(), "name": name, "sets": sets, "gets": gets}));
+            let sets = wires.sets.get(name).into_iter().flatten();
+            out.push(NamedWire {
+                scope: scope.to_string(),
+                name: name.clone(),
+                sets: sets.map(ToString::to_string).collect(),
+                gets: wires.gets_of(name).map(ToString::to_string).collect(),
+            });
         }
     }
     out
 }
 
 /// Every bypassed or muted frame: its scope, id, title, mode and the nodes whose mode it sets.
-fn frame_modes(graph: &graft_core::graph::GraphDoc) -> Vec<serde_json::Value> {
+fn frame_modes(graph: &graft_core::graph::GraphDoc) -> Vec<FrameState> {
     let mut out = Vec::new();
     for scope in graph.scopes() {
         let Some(layout) = graph.scope_layout(&scope) else {
@@ -202,7 +199,13 @@ fn frame_modes(graph: &graft_core::graph::GraphDoc) -> Vec<serde_json::Value> {
                 .filter(|n| layout.frame_mode_of(n).is_some_and(|(fid, _)| &fid == id))
                 .map(ToString::to_string)
                 .collect();
-            out.push(json!({"scope": scope.to_string(), "frame": id, "title": f.title, "mode": f.mode, "nodes": nodes}));
+            out.push(FrameState {
+                scope: scope.to_string(),
+                frame: id.to_string(),
+                title: f.title.clone(),
+                mode: json!(f.mode),
+                nodes,
+            });
         }
     }
     out
@@ -227,13 +230,13 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
         .engine
         .edit_graph(doc.clone(), tx, a.base_revision, c.origin())
         .await?;
-    Ok(Reply::json(&json!({
-        "doc": doc,
-        "revision": applied.revision,
-        "id_map": applied.id_map,
-        "changes": applied.changes,
-        "diagnostics": applied.diagnostics,
-    })))
+    Ok(Reply::json(&Edited {
+        doc,
+        revision: applied.revision,
+        id_map: applied.id_map,
+        changes: applied.changes,
+        diagnostics: applied.diagnostics,
+    }))
 }
 
 /// Ops without a scope field: every other op is given `"scope": "root"` when it names none.
@@ -285,28 +288,24 @@ pub async fn set_selection(c: &Call<'_>, a: Args) -> ToolResult {
         serde_json::from_value(op_value).map_err(|e| bad_args("set_selection", e))?;
     let doc = c.doc(a.doc).await?;
     let selection = c.engine.set_selection(doc, op, c.origin()).await?;
-    Ok(Reply::json(&json!({"selection": selection})))
+    Ok(Reply::json(&Selected { selection }))
 }
 
 pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::Validate = parse("validate_graph", a)?;
-    let src = match a.graph {
-        Some(graph) => GraphSource::Graph { graph },
-        None => GraphSource::Doc {
-            doc: c.doc(a.doc).await?,
-        },
-    };
+    let src = c.source(a.doc, a.path, a.graph).await?;
     let diagnostics = c.engine.validate(src).await?;
-    Ok(Reply::json(
-        &json!({"ok": !diagnostics.has_errors(), "diagnostics": diagnostics}),
-    ))
+    Ok(Reply::json(&Validated {
+        ok: !diagnostics.has_errors(),
+        diagnostics,
+    }))
 }
 
 pub(crate) async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::Save = parse("save_graph", a)?;
     let doc = c.doc(a.doc).await?;
     let path = c.engine.save_document(doc, a.path).await?;
-    Ok(Reply::json(&json!({"path": path})))
+    Ok(Reply::json(&Saved { path }))
 }
 
 /// Closes a document without saving (the user is asked about unsaved changes only in the app).
@@ -314,14 +313,14 @@ pub async fn close_document(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::DocOnly = parse("close_document", a)?;
     let doc = c.doc(a.doc).await?;
     c.engine.close_document(doc.clone()).await?;
-    Ok(Reply::json(&json!({"closed": doc})))
+    Ok(Reply::json(&Closed { closed: doc }))
 }
 
 pub async fn set_active_document(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::DocOnly = parse("set_active_document", a)?;
     let doc = c.doc(a.doc).await?;
     c.engine.set_active_document(doc.clone()).await?;
-    Ok(Reply::json(&json!({"active": doc})))
+    Ok(Reply::json(&Activated { active: doc }))
 }
 
 /// Writes the document and every input file it names as a portable bundle.
@@ -370,23 +369,6 @@ pub async fn list_variables(c: &Call<'_>, _: Args) -> ToolResult {
 pub async fn list_models(c: &Call<'_>, a: Args) -> ToolResult {
     let q: ModelQuery = parse("list_models", a)?;
     let models = c.engine.list_models(q).await?;
-    let rows: Vec<Value> = models
-        .iter()
-        .map(|m| {
-            json!({
-                "name": m.name,
-                "kind": m.detected.kind,
-                "arch": m.detected.arch,
-                "prediction": m.detected.prediction,
-                "dtype": m.detected.dtype,
-                "adapter": m.detected.adapter,
-                "unsupported": m.detected.unsupported,
-                "size": m.size,
-                "sha256": m.sha256,
-                "folder": m.is_folder(),
-                "path": m.path,
-            })
-        })
-        .collect();
+    let rows: Vec<ModelRow> = models.into_iter().map(ModelRow::from).collect();
     Ok(Reply::json(&rows))
 }

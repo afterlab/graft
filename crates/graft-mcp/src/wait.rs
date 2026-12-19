@@ -1,12 +1,11 @@
 //! Waiting for jobs: progress notifications, client cancellation and the approvals met on the way.
 
-use crate::{call::Call, reply::Reply};
+use crate::{call::Call, reply::Reply, results::ApprovalNote};
 use graft_core::{
     ApprovalDecision, EngineEvent, EventStream, JobId, JobSnapshot, JobStatus, NodeRunState,
     graph::Origin,
 };
 use graft_engine::RunEvent;
-use serde_json::{Value, json};
 use std::{collections::HashMap, time::Duration};
 use tokio::time::{Instant, interval, sleep_until};
 
@@ -20,7 +19,7 @@ pub fn is_terminal(s: JobStatus) -> bool {
 pub struct WaitOutcome {
     pub snapshots: Vec<JobSnapshot>,
     /// What happened to approval requests while waiting (requested, approved, denied with reason).
-    pub approvals: Vec<Value>,
+    pub approvals: Vec<ApprovalNote>,
     pub timed_out: bool,
 }
 
@@ -235,7 +234,7 @@ async fn on_event(
     call: &Call<'_>,
     jobs: &[JobId],
     p: &mut Progress,
-    approvals: &mut Vec<Value>,
+    approvals: &mut Vec<ApprovalNote>,
     event: EngineEvent,
     wants: bool,
 ) -> bool {
@@ -296,26 +295,26 @@ async fn on_event(
             } else {
                 format!("approval needed: {}", req.summary)
             };
-            approvals.push(json!({"id": req.id, "kind": req.kind, "summary": req.summary, "state": "requested"}));
+            approvals.push(ApprovalNote {
+                id: req.id,
+                kind: req.kind,
+                summary: req.summary,
+                state: "requested".into(),
+                reason: None,
+            });
             if wants {
                 p.send(call, message).await;
             }
             false
         }
         EngineEvent::ApprovalResolved { id, decision } => {
-            if !approvals.iter().any(|a| a["id"] == id.as_str()) {
+            let Some(asked) = approvals.iter_mut().find(|a| a.id == id) else {
                 return false;
-            }
-            let note = match decision {
-                ApprovalDecision::Approved { remember } => {
-                    json!({"state": "approved", "remembered": remember})
-                }
-                ApprovalDecision::Denied { reason } => json!({"state": "denied", "reason": reason}),
             };
-            if let Some(a) = approvals.iter_mut().find(|a| a["id"] == id.as_str()) {
-                a["state"] = note["state"].clone();
-                a["reason"] = note.get("reason").cloned().unwrap_or(Value::Null);
-            }
+            (asked.state, asked.reason) = match decision {
+                ApprovalDecision::Approved { .. } => ("approved".into(), None),
+                ApprovalDecision::Denied { reason } => ("denied".into(), reason),
+            };
             true
         }
         _ => false,

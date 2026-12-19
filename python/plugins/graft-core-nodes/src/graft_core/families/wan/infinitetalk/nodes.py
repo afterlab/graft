@@ -105,7 +105,7 @@ def load_wan_infinitetalk(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
                  name, FAM.TITLE, cfg.base.num_layers, cfg.base.dim, info.storage, f" ({info.quant})" if info.quant else "",
                  "the same file" if files.merged else (patch.name or ppath.name), files.patch_storage or info.storage, cfg.context_tokens,
                  cfg.feature_width, nbytes / 1e9, FAM.SHIFT, FAM.STEPS, FAM.CFG, FAM.AUDIO_CFG, FAM.FPS)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=FAM.ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=FAM.ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
