@@ -161,4 +161,6 @@ def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, 
             result[j] = to_float(frames[i]).to(out_dtype)
     if frames.dtype == torch.uint8:
         result = result.float()
-    return {"video": g.VideoValue(frames=result, fps=float(out_fps), audio=video.audio)}
+    exact = not target_fps and video.fps_num and video.fps_den
+    return {"video": g.VideoValue(frames=result, fps=float(out_fps), audio=video.audio, fps_num=video.fps_num * int(multiplier) if exact else None,
+                                  fps_den=video.fps_den if exact else None)}
