@@ -331,7 +331,7 @@ async fn tool(run: &mut Run<'_>, ask: Ask) {
             u.seconds = began.elapsed().as_secs_f64();
         }
     });
-    run.talk.save(&mut lock(&run.talk.inner));
+    run.talk.save();
 }
 
 /// The lines of the program's own tools in this turn, by its ids.
