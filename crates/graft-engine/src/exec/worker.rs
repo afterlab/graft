@@ -426,9 +426,8 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 let mut message = e.message.clone();
                 if e.kind == ErrorKind::OutOfMemory {
                     if retried {
-                        message.push_str(
-                            " (also after one retry with a more conservative memory mode)",
-                        );
+                        message
+                            .push_str(" (also after a retry with a more conservative memory mode)");
                     }
                     let fix = oom_fix(inst, n);
                     detail.push(match &fix {

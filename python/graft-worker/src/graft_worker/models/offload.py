@@ -788,6 +788,11 @@ class BlockStreamer:
         largest = max((b.size for b in self.blocks), default=0)
         return self.rest_size + sum(b.size for b in self.blocks if b.resident) + len(self.dev_slots) * largest
 
+    @property
+    def least(self) -> bool:
+        """Whether this is the smallest plan: no block stays, one at a time comes in."""
+        return len(self.dev_slots) <= 1 and not any(b.resident for b in self.blocks)
+
     def pinned_bytes(self) -> int:
         return sum(h.nbytes for h in self.host if h.pinned)
 

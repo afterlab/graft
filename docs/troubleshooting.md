@@ -82,8 +82,8 @@ affected. To restore the values:
 - Otherwise use a copy from a backup, an exported bundle or version control, or type the line breaks in again. Files in
   the `recovery` folder do not help: they hold the workflow as it was last open, with the damage.
 
-**Out of GPU memory.** Graft retries a node once more conservatively after an out-of-memory error. If it still
-fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config
+**Out of GPU memory.** After an out-of-memory error Graft runs the node again with less of the model on the card, at the end with one block at a
+time, and plans the same model and size that way until it is closed. If it still fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config
 (Open config.toml at the top of Preferences), use GGUF or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](models.md#memory)).
 
 **Graft uses a lot of system memory.** Click the RAM reading in the status bar: the card shows the RAM in use over the last ten

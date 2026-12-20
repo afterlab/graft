@@ -13,11 +13,13 @@ import time
 from typing import Any, Callable
 
 import graft as g
+from graft.memory import is_out_of_memory
 
 from graft_worker import _protocol as p
 from graft_worker import errors, preview, values
 from graft_worker.context import TaskContext
 from graft_worker.models import ModelManager
+from graft_worker.models.learned import call_size
 from graft_worker.plugins import NodeEntry, PluginSet
 from graft_worker.values import ValueStore
 
@@ -192,9 +194,19 @@ class Executor:
             # A CPU node can be the first task of a GPU worker: the peak reset needs a CUDA context first.
             t.cuda.init()
             t.cuda.reset_peak_memory_stats(ctx.device)
+        self._models.begin_call(call_size(node.node_type, node.spec["inputs"], kwargs))
         self._models.begin_task(ctx.memory_mode, escalate=ctx.oom_retry)
         try:
             with guard:
+                try:
+                    return node.fn(ctx, **kwargs)
+                except Exception as e:
+                    if not (ctx.oom_retry and self._models.gives_more and is_out_of_memory(e)):
+                        raise
+                    ctx.check_cancelled()
+                # The host's retry ran out too and its models can still give up room: one last try. Out here the failed one's tensors are gone.
+                _log.warning("%s: out of memory again, one last try with every block of the model streamed", node.node_type)
+                self._models.begin_task(ctx.memory_mode, escalate=True)
                 return node.fn(ctx, **kwargs)
         finally:
             self._models.end_task()
