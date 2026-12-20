@@ -120,12 +120,16 @@ class Writing:
     def over(self) -> bool:
         return self.stage == "after" and len(self.calls) >= max(MAX_CALLS, len(self.names))
 
-    def forced(self) -> list[int]:
-        """The tokens that have to come next, whatever the model thinks."""
+    def forced(self, *, whole: bool = False) -> list[int]:
+        """The tokens that have to come next, whatever the model thinks. In a call that goes on with a choice the last of them is left to the
+        model (`whole`: not): the model writes it joined with what follows, "=open" and not "=" and "open". After a lone "=" it no longer knows
+        which tool it meant: Qwen3.5 9B said it would open a template and, sampled, called describe_node."""
         if self.stage == "thinking":
             return self.chat.tokens(self.chat.enough) if self.thought >= self.thoughts else []
         if self.stage == "call":
-            return self.chat.tokens(self.chat.format.spelled(self._machine.forced()[0]))
+            text, after = self._machine.forced()
+            tokens = self.chat.tokens(self.chat.format.spelled(text))
+            return tokens if whole or after.complete else tokens[:-1]
         return [self._open] if len(self.calls) < len(self.names) else []
 
     def allows(self, token: int) -> bool:
@@ -169,7 +173,8 @@ class Writing:
         elif token == self._open and self.stage != "thinking":
             tools = self.tools if len(self.calls) >= len(self.names) else [t for t in self.tools if t.name == self.names[len(self.calls)]]
             self._turn("call")
-            self._call, self._machine, self._name = b"", Machine.of(self.chat.format.items(tools)), None
+            self._call, self._machine = b"", Machine.of(self.chat.format.items(tools))
+            self._name = self.names[len(self.calls)] if len(self.calls) < len(self.names) else None  # written before: known before it is spelled out
         elif self.stage == "thinking":
             self.thought += 1
             if token == self._thought:

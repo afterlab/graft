@@ -738,11 +738,30 @@ class Calls(unittest.TestCase):
             w.take(token)
         self.assertEqual((w.calls, w.stage, w.sent["tool"]), ([{"name": "set_mode", "arguments": {"mode": "bypass"}}], "after", "set_mode\n"))
 
+    def test_the_model_writes_the_token_it_joins_with_its_choice(self):
+        """Qwen3.5 writes "<function=open_template>" as "<", "function", "=open", "_template": the "=" is the model's to write, with the name."""
+        for family, mark in (("qwen3_5", "\n<function="), ("qwen3", '\n{"name": "')):
+            with self.subTest(family):
+                chat = Chat(tokenizer(family), None, family)
+                tools = [Tool.of({"name": n, "parameters": {"type": "object", "properties": {}}}) for n in ("describe_node", "open_template")]
+                w = Writing(chat, tools, (0,), thinks=False, thoughts=0)
+                w.take(chat.token("<tool_call>"))
+                steps._force(w)
+                natural = chat.tokens(chat.format.open + mark + "open_template")[1:]
+                self.assertEqual(w.ids[1:], natural[:len(w.ids) - 1])
+                self.assertLess(len(w.ids[1:]), len(chat.tokens(mark)), "the last token of the mark is left to the model")
+                while not chat.tokenizer.decode(w.ids).startswith(chat.format.open + mark + "open_template"):  # the model writes the name as it
+                    token = natural[len(w.ids) - 1]  # would without the machine
+                    self.assertTrue(w.allows(token), chat.tokenizer.decode([token]))
+                    w.take(token)
+                    steps._force(w)
+                self.assertTrue(chat.tokenizer.decode(w.ids).startswith(chat.format.open + mark + "open_template"), chat.tokenizer.decode(w.ids))
+
     def test_the_whole_vocabulary_is_searched_when_no_likely_token_fits(self):
         chat = Chat(tokenizer("qwen3"), None, "qwen3")
         w = Writing(chat, [Tool.of(RUN)], (0,), thinks=False, thoughts=0)
         w.take(chat.token("<tool_call>"))
-        for token in w.forced():
+        for token in w.forced(whole=True):
             w.take(token)
         scores = torch.zeros(len(w.vocab.pieces) + 100)
         scores[w.vocab.by_first[ord("z")][:64]] = 5
