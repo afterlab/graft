@@ -1,6 +1,6 @@
 # Contract: Python SDK surface
 
-**In 0.1.x:** `graft` and `graft_core.toolkit` only gain names and optional arguments, so a plugin that uses only those keeps working. `graft` is the names in `graft.__all__`; its modules (`graft.memory`), `graft_worker` and the rest of `graft_core` are not promised. ([the promise](README.md#compatibility-in-01x))
+**In 0.1.x:** the names in `graft.__all__` and in `__all__` of each module of `graft_core.toolkit` only gain company and optional arguments, so a plugin that uses only those keeps working. The names in `PROVISIONAL` beside them may change. The modules of the SDK (`graft.memory`), `graft_worker` and the rest of `graft_core` are private. ([the promise](README.md#compatibility-in-01x))
 
 Code: `python/graft-sdk` (package `graft`, no runtime dependencies) and `python/graft-worker`
 (package `graft_worker`, the process that runs nodes).
@@ -33,7 +33,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   The entry is `<module>:<function>`.
 - Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`, `g.w.folder()`),
-  `g.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`,
+  `g.comfy(class_type, inputs, outputs, widgets)` (provisional), `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`,
   `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
 - Renaming (plugins.md, "Changing a node"): `node(..., was=[old ids])`, `In(..., was=[old names], choices_were={old choice: current choice})`, `Out(..., was=[old names])`, with a minor version
@@ -109,15 +109,19 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 | `references` | reference images and videos a conditioning carries |
 | `onnx` | ONNX graphs as models of the model manager |
 
-- A plugin that uses only the names of `graft` and `graft_core.toolkit` loads and runs in every 0.1.x release: names and optional arguments are
-  added, none is taken away or changed. `graft_worker` and the rest of `graft_core` may change in any release.
+- Each module lists its promised names in `__all__` and its provisional ones in `PROVISIONAL`; [the plugin guide](../plugins.md#what-a-plugin-may-import) has both
+  by module. In `PROVISIONAL`, `FamilySpec.lora` means that field of the class.
+- A plugin that uses only promised names loads and runs in every 0.1.x release: names and optional arguments are
+  added, none is taken away or changed. A provisional name may change, and the changelog says so. Everything else of `graft_core` may change without a word.
+- `graft_core.packs` is for the packs that ship with Graft (plugins named `graft.*`); `graft check` refuses it in others.
 - A name that gets a better one stays in all of 0.1.x: it logs the new one once per plugin (`graft.deprecated(old, new)`).
-- `python tools/public_api.py` prints every public name of both with its signature, `--check` what lacks a docstring or a type.
+- `python tools/public_api.py` prints every public name of both with its signature and marks the provisional ones; `--check` says what lacks a docstring or a type, and which
+  promised name takes or returns something provisional.
 
-Besides the declarations, values and the context, `graft` has: `module_device`, `is_streamed` (placed models), `hold_cache(key, label, size,
-release)` (a cache of the plugin that the worker may empty when memory is short), `ram_info()` (`RamInfo(total, free)`),
-`latent_rgb(latent)` (a small picture of a latent, as the previews show it), `lookup_loader(name)`, `is_out_of_memory(error)` (whether an error means
-that memory ran out, whatever raised it).
+Besides the declarations, values and the context, `graft` has: `module_device`, `is_streamed` (placed models), `ram_info()` (`RamInfo(total, free)`),
+`latent_rgb(latent)` (a small picture of a latent, as the previews show it) and `is_out_of_memory(error)` (whether an error means
+that memory ran out, whatever raised it). Provisional, beside `g.comfy` and `ctx.audio_chunk`: `hold_cache(key, label, size, release)` (a cache of the plugin that the
+worker may empty when memory is short; the key starts with the plugin's name) and `lookup_loader(name)` (the function behind a loader's name).
 
 **Functions a plugin hands over** (a model loader, `FamilySpec.adapter`, a VAE's `encode`, a guide mapper) are called with the arguments of 0.1.0. One that a
 later 0.1.x adds goes by keyword, and only to a function that names it or takes `**kwargs` (`graft_core.callbacks.named` in the core pack). So name the
@@ -155,7 +159,7 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 | `check_cancelled()` / `cancelled` | raises `g.Cancelled`; call per step, per tile, between load shards |
 | `step_callback(total, arch=...)` | returns `cb(step, x0=None)`, called after finishing step `step` (0-based): reports progress `step + 1` of `total`, a throttled preview of `x0` when given, then checks for cancel |
 | `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
-| `audio_chunk(port, pcm, rate)` | a piece of audio while the node still runs, for an output port that streams |
+| `audio_chunk(port, pcm, rate)` | a piece of audio while the node still runs, for an output port that streams (provisional) |
 | `temp_path(suffix)`, `emit_file(path, mime, meta=None)` | a file for the length of the task; hand a file to Graft |
 | `sink()` | a `g.Sink` for an output node, else None: `output_dir`, `filename_prefix`, `manifest_json`, `graph_json`, `model_roots` |
 | `outputs_dir`, `cache_dir` | Graft's outputs folder; a folder of the plugin's own for what it can make again (`<data>/worker/cache/plugins/<plugin>`). Until alpha.7 all plugins shared one folder: a plugin finds a copy of what was there |
@@ -260,7 +264,7 @@ This is `graft.ModelManager`, what a plugin may use; `graft_worker.models.ModelM
 |---|---|
 | `python -I -X utf8 -m graft_worker` | the worker process (the host launches it) |
 | `python -m graft build-manifest <plugin dir> [--out FILE]` | write `graft-plugin.json` (atomic; same declarations, same bytes) |
-| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning), architecture ids (port types, bounds, model rules, model filters) that neither the plugin nor graft.core declares (detection sub-types such as `clip_l` and `t5xxl` are accepted as a model filter; a warning when graft.core is not installed or the plugin `requires` others), a port type with a type variable that `type_params` does not list, a former name (`was`, `choices_were`) that is a current name or claimed twice, an architecture, model kind, loader or opaque kind without the plugin's name or package name in front (unless in `[tool.graft].unprefixed`) a plugin name that starts with `graft.`, an import of `graft_worker` or of `graft_core` outside `graft_core.toolkit`, and anything the plugin raises while it is imported (one line: file, line, reason); a GPU node's model input that `models=` does not name, and a category or a category label outside the shared tree (plugin-manifest.md 3.1), are warnings, as are a dependency with one exact version or no range and an import of the toolkit without `requires` for `graft.core`. Exit 1 on problems |
+| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning), architecture ids (port types, bounds, model rules, model filters) that neither the plugin nor graft.core declares (detection sub-types such as `clip_l` and `t5xxl` are accepted as a model filter; a warning when graft.core is not installed or the plugin `requires` others), a port type with a type variable that `type_params` does not list, a former name (`was`, `choices_were`) that is a current name or claimed twice, a name the plugin declares or registers (an architecture, model kind, loader, opaque kind, cache, family, VAE, text recipe, sampler hook or extension and the like: plugin-manifest.md, "Names") without the plugin's name or package name in front (unless in `[tool.graft].unprefixed`), a plugin name that starts with `graft.`, an import of `graft_worker`, of `graft_core` outside `graft_core.toolkit` or of a toolkit module's own imports, and anything the plugin raises while it is imported (one line: file, line, reason); a GPU node's model input that `models=` does not name, and a category or a category label outside the shared tree (plugin-manifest.md 3.1), are warnings, as are the provisional names the plugin uses (one line, with their places), a dependency with one exact version or no range and an import of the toolkit without `requires` for `graft.core`. Exit 1 on problems |
 | `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`, `--with <plugin dir>` (another plugin loaded before it in the same worker, for a chain through nodes of both; repeat it), `--pythonpath` (the worker reads `PYTHONPATH` instead of running isolated with `-I`, so `graft_worker` and the packs of a checkout need not be installed). Needs the plugin's built `graft-plugin.json` |
 
 ## 5a. Diagnostic plugin (`graft.diag`)

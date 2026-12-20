@@ -136,7 +136,7 @@ _SHARED = ("Linear", "QuantLinear", "Conv1d", "Qwen3_5RMSNorm", "Qwen3_5RMSNormG
 def finish(model, cfg, state: dict[str, Any], loop_state: dict[str, torch.Tensor] | None, *, dtype: torch.dtype,
            context: int = CONTEXT):
     """Assign the canonical layers' weights, alias the repeated core visits, tie the head and wrap the core entries."""
-    from graft_core.toolkit.weights import hold_quantized
+    from graft_core.packs import hold_quantized
 
     layout = model.loop_layout
     canonical = {p: layout.index(p) for p in layout}

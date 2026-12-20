@@ -145,7 +145,8 @@ Up to now each alpha could change names and formats. From 0.1.0 on, through ever
 
 - **Your workflows open and mean the same**, also those saved by any of the alphas. A node or an input that gets a better name keeps the
   old one as an alias.
-- **Your plugins keep loading**, when they import only `graft` and `graft_core.toolkit`.
+- **Your plugins keep loading**, when they use only the promised names of `graft` and `graft_core.toolkit`. A few more, such as sampler hooks, are
+  marked provisional and may still change; `graft check` tells which of them a plugin uses.
 - **Your scripts and agents keep working:** commands and MCP tools keep their names and meaning. New ones are added beside them.
 - **Updates keep your things:** models, outputs, settings, plugins and workflows stay where they are.
 
@@ -174,9 +175,9 @@ an AI Agent shows the configuration to paste.
 New nodes install from any git repository: `graft plugin add github.com/owner/repo`, or paste the address in Window > Plugins. Graft
 shows what the plugin can do and asks before it installs an exact commit.
 
-- **A frozen SDK.** A plugin that imports only `graft` and `graft_core.toolkit` loads and runs in every 0.1.x release. A node, input, output
+- **A frozen SDK.** A plugin that uses only the promised names of `graft` and `graft_core.toolkit` loads and runs in every 0.1.x release. A node, input, output
   or choice that a plugin renames keeps its old name as an alias, and any other change comes with a migration
-  ([the promise](docs/contracts/README.md#compatibility-in-01x)). Graft's own packs are built on the same two parts. One plugin that fails to load is
+  ([the promise](docs/contracts/README.md#compatibility-in-01x)). Graft's own packs are built on the same two parts, and a few helpers that ship with them. One plugin that fails to load is
   turned off with the reason, and the rest runs.
 - **Write your own.** [Plugins](docs/plugins.md) goes from `graft plugin new` to a published plugin, with tests that need no window;
   [porting a model](docs/porting-a-model.md) is the checklist for a whole model family. `python -m graft check` finds problems before

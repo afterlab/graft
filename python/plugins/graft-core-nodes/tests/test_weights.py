@@ -12,6 +12,7 @@ import torch
 from safetensors.torch import save_file
 from torch import nn
 
+from graft_core import packs
 from graft_core.toolkit import weights
 
 STATE = {"layer.weight": torch.arange(6.0).reshape(2, 3), "norm.bias": torch.ones(2)}
@@ -130,17 +131,17 @@ class Quantised(unittest.TestCase):
             scale = torch.rand(32, 2, generator=generator) * 0.1
             state = {"one.weight_packed": pack_int32(values, bits), "one.weight_scale": scale, "one.weight_shape": torch.tensor([32, 64]),
                      "one.bias": self.net.one.bias.clone()}
-            out = weights.compressed_tensors_state(state, {"format": "pack-quantized", "num_bits": bits, "group_size": 32})
+            out = packs.compressed_tensors_state(state, {"format": "pack-quantized", "num_bits": bits, "group_size": 32})
             self.assertEqual(sorted(out), ["one.bias", "one.weight"])
             want = values.float() * scale.repeat_interleave(32, 1)
             self.assertTrue(torch.allclose(out["one.weight"].dense(torch.float32), want))
             module = nn.ModuleDict({"one": nn.Linear(64, 32)})
-            weights.hold_quantized(module, out, torch.float32)
+            packs.hold_quantized(module, out, torch.float32)
             self.assertEqual(sorted(out), ["one.bias"])
             module.load_state_dict(out, strict=False, assign=True)
             self.assertTrue(torch.allclose(module["one"](self.x), nn.functional.linear(self.x, want, self.net.one.bias), atol=1e-5))
         with self.assertRaisesRegex(weights.UnsupportedFormat, "'sparse' is not supported"):
-            weights.compressed_tensors_state({"one.weight_packed": torch.zeros(1)}, {"format": "sparse"})
+            packs.compressed_tensors_state({"one.weight_packed": torch.zeros(1)}, {"format": "sparse"})
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ class Reference:
     tgt_bbox: Box | None = None  # where it goes in the target (normalised)
 
 
-def box(value: Any) -> Box | None:
+def box(value: Any) -> tuple[float, float, float, float] | None:
     """A normalised box from "x0, y0, x1, y1" text or four numbers; empty text is None."""
     if value is None or (isinstance(value, str) and not value.strip()):
         return None

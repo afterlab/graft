@@ -4,13 +4,16 @@
 
 Run it in an environment with torch and the core pack's dependencies, with the SDK and `graft-core-nodes/src` on PYTHONPATH (the script
 adds this checkout's). The output holds names, parameters, annotations, defaults, fields and methods; it does not depend on the machine,
-so two versions can be compared line by line. `surface()` gives the same as data, for tools/freeze.py. `--check` lists public names without
-a docstring or a full signature."""
+so two versions can be compared line by line. A name that is provisional (the module's `PROVISIONAL`) is marked. `surface()` and
+`provisional_surface()` give the same as data, for tools/freeze.py. `--check` lists public names without a docstring or a full signature."""
 
 from __future__ import annotations
 
 import argparse
+import ast
+import builtins
 import dataclasses
+import functools
 import importlib
 import inspect
 import pkgutil
@@ -126,36 +129,77 @@ def promised(name: str, value: Any) -> dict[str, Any]:
     return {"type": type(value).__name__} if name == "__version__" else shape(value)
 
 
-def annotations(value: Any) -> Iterator[tuple[str, dict[str, Any]]]:
-    """Each annotation of a function or of the members of a class of ours, with the names it was written with."""
+def annotations(value: Any, skip: frozenset[str] = frozenset()) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Each annotation of a function or of the members of a class of ours, but for those in `skip`, with the names it was written with."""
     if isinstance(value, type):
         for base in value.__mro__:
             if ours(base):
                 names = vars(sys.modules[base.__module__])
-                yield from ((annotation(v), names) for k, v in vars(base).get("__annotations__", {}).items() if not k.startswith("_"))
-        for _, member in members(value):
-            yield from annotations(getattr(member, "fget", None) or getattr(member, "__func__", member))
-        if "__init__" in vars(value):
+                yield from ((annotation(v), names) for k, v in vars(base).get("__annotations__", {}).items() if not k.startswith("_") and k not in skip)
+        for key, member in members(value):
+            if key not in skip:
+                yield from annotations(getattr(member, "fget", None) or getattr(member, "__func__", member))
+        if "__init__" in vars(value) and not dataclasses.is_dataclass(value):  # that of a dataclass repeats its fields
             yield from annotations(vars(value)["__init__"])
     elif isinstance(fn := inspect.unwrap(value) if callable(value) else None, types.FunctionType):
         yield from ((annotation(v), fn.__globals__) for v in fn.__annotations__.values())
 
 
-def reached(named: dict[int, Any]) -> dict[str, list[type]]:
-    """Types of ours that the public names take or return without being public names themselves: a plugin gets them and reads them."""
+ELSEWHERE = object()  # a name of another package
+
+
+@functools.cache
+def for_type_checkers(module: str) -> dict[str, Any]:
+    """The names a module imports under `if TYPE_CHECKING:`: they are in its signatures, and not among its globals."""
+    tree = ast.parse(Path(sys.modules[module].__file__).read_text(encoding="utf-8"))
+    blocks = [n for n in tree.body if isinstance(n, ast.If) and isinstance(n.test, ast.Name) and n.test.id == "TYPE_CHECKING"]
+    found = [(getattr(i, "module", ""), a) for block in blocks for i in block.body if isinstance(i, (ast.Import, ast.ImportFrom)) for a in i.names]
+    return {a.asname or a.name: getattr(importlib.import_module(source), a.name) if source.split(".")[0] in ("graft", "graft_core") else ELSEWHERE
+            for source, a in found}
+
+
+def written(text: str, names: dict[str, Any]) -> Iterator[tuple[str, Any]]:
+    """What each name in an annotation stands for."""
+    for word in re.findall(r"[A-Za-z_][\w.]*", text):
+        head, *rest = word.split(".")
+        value = names[head] if head in names else for_type_checkers(names["__name__"]).get(head)
+        for part in rest:
+            value = value if value is ELSEWHERE else getattr(value, part, None)
+        yield word, value
+
+
+def types_of(value: Any, names: dict[str, Any]) -> Iterator[list[type]]:
+    """The types of ours behind a name in an annotation. An alias (`Reader = Callable[[Info], Result]`) stands for what it was made of; those
+    of a union stand for one another."""
+    if ours(value):
+        yield [value]
+    elif isinstance(value, (str, typing.ForwardRef)):
+        for _, meant in written(getattr(value, "__forward_arg__", value), names):
+            yield from types_of(meant, names)
+    elif isinstance(value, list):
+        for part in value:
+            yield from types_of(part, names)
+    elif parts := typing.get_args(value):
+        if isinstance(value, types.UnionType) and (kinds := [p for p in parts if ours(p)]):
+            yield kinds
+            parts = tuple(p for p in parts if not ours(p))
+        for part in parts:
+            yield from types_of(part, names)
+
+
+def reached(roots: list[tuple[Any, frozenset[str]]], named: dict[int, Any]) -> dict[str, list[type]]:
+    """Types of ours that `roots` (each with the members to leave out) take or return without being public names themselves: a plugin gets
+    them and reads them."""
     found: dict[str, list[type]] = {}
-    left = list(named.values())
+    left = list(roots)
     while left:
-        for text, names in annotations(left.pop()):
-            for word in re.findall(r"[A-Za-z_][\w.]*", text):
-                head, *rest = word.split(".")
-                value = names.get(head)
-                for part in rest:
-                    value = getattr(value, part, None)
-                kinds = [t for t in (typing.get_args(value) if isinstance(value, types.UnionType) else [value]) if ours(t) and id(t) not in named]
-                if kinds and kinds[0].__name__ not in found:
-                    found[kinds[0].__name__] = kinds
-                    left += kinds
+        for text, names in annotations(*left.pop()):
+            for _, value in written(text, names):
+                for kinds in types_of(value, names):
+                    kinds = [k for k in kinds if id(k) not in named]
+                    if kinds and kinds[0].__name__ not in found:
+                        found[kinds[0].__name__] = kinds
+                        left += [(k, frozenset()) for k in kinds]
     return dict(sorted(found.items()))
 
 
@@ -170,11 +214,71 @@ def common(kinds: list[type]) -> dict[str, Any]:
     return {part: {k: v for k, v in has.items() if all(k in n for n in names)} if isinstance(has, dict) else has for part, has in first.items()}
 
 
-def surface() -> dict[str, dict[str, Any]]:
-    loaded = {name: importlib.import_module(name) for name in modules()}
-    out = {name: {key: promised(key, getattr(module, key)) for key in public(module)} for name, module in loaded.items()}
-    named = {id(v): v for module in loaded.values() for v in (getattr(module, key) for key in public(module))}
-    return out | {REACHED: {name: common(kinds) for name, kinds in reached(named).items()}}
+class Public:
+    """The public names of every module, sorted into what is promised and what is provisional."""
+
+    def __init__(self) -> None:
+        self.modules = {name: importlib.import_module(name) for name in modules()}
+        self.promised = {(m, key): getattr(module, key) for m, module in self.modules.items() for key in public(module)}
+        self.provisional = {(m, key): getattr(module, key) for m, module in self.modules.items() for key in provisional(module) if "." not in key}
+        self.named = {id(v): v for v in [*self.promised.values(), *self.provisional.values()]}
+
+    def held_back(self, module: str, name: str) -> frozenset[str]:
+        """The members of a promised class that are provisional: `FamilySpec.lora`."""
+        return frozenset(key.partition(".")[2] for key in provisional(self.modules[module]) if key.startswith(name + "."))
+
+    def roots(self) -> list[tuple[Any, frozenset[str]]]:
+        return [(value, self.held_back(m, key)) for (m, key), value in self.promised.items()]
+
+
+def without(shape: dict[str, Any], names: frozenset[str]) -> dict[str, Any]:
+    return {part: {k: v for k, v in has.items() if k not in names} if part in ("new", "members") else has for part, has in shape.items()} if names else shape
+
+
+def surface(api: Public | None = None) -> dict[str, dict[str, Any]]:
+    """What is promised, by module, and the types that those names take and return."""
+    api = api or Public()
+    out: dict[str, dict[str, Any]] = {name: {} for name in api.modules}
+    for (m, key), value in api.promised.items():
+        out[m][key] = without(promised(key, value), api.held_back(m, key))
+    return out | {REACHED: {name: common(kinds) for name, kinds in reached(api.roots(), api.named).items()}}
+
+
+def provisional_surface(api: Public | None = None) -> dict[str, dict[str, Any]]:
+    """The same for what is provisional; a member of a promised class is there as `Class.member`."""
+    api = api or Public()
+    out: dict[str, dict[str, Any]] = {name: {} for name in api.modules}
+    for name, module in api.modules.items():
+        for key in provisional(module):
+            cls, _, member = key.partition(".")
+            if member:
+                whole = shape(getattr(module, cls))
+                out[name][key] = {"type": whole["new"][member]} if member in whole.get("new", {}) else whole["members"][member]
+            else:
+                out[name][key] = shape(getattr(module, key))
+    everything = [(v, frozenset()) for v in api.named.values()]
+    kept = reached(api.roots(), api.named)
+    more = {name: common(kinds) for name, kinds in reached(everything, api.named).items() if name not in kept}
+    return {name: names for name, names in (out | {REACHED: more}).items() if names}
+
+
+def between(api: Public | None = None) -> list[str]:
+    """Promised names that take or return something provisional: the promise would not hold for them."""
+    api = api or Public()
+    loose = {id(v): f"{m}.{key}" for (m, key), v in api.provisional.items() if isinstance(v, type)}
+    out = []
+    for (m, key), value in api.promised.items():
+        seen: set[int] = set()
+        left = [(value, api.held_back(m, key))]
+        while left:
+            for text, names in annotations(*left.pop()):
+                for kind in (k for _, v in written(text, names) for kinds in types_of(v, names) for k in kinds if id(k) not in seen):
+                    seen.add(id(kind))
+                    if id(kind) in loose:
+                        out.append(f"{m}.{key}: promised, but it takes or returns {loose[id(kind)]}, which is provisional")
+                    elif id(kind) not in api.named:
+                        left.append((kind, frozenset()))
+    return out
 
 
 def members(cls: type) -> Iterator[tuple[str, Any]]:
@@ -225,7 +329,23 @@ def describe(name: str, value: Any) -> Iterator[str]:
 
 
 def public(module: types.ModuleType) -> list[str]:
+    """The names that are promised."""
     return sorted(module.__all__)
+
+
+def provisional(module: types.ModuleType) -> list[str]:
+    """The names that work and may change in any release; `Class.member` is one of a promised class."""
+    return sorted(getattr(module, "PROVISIONAL", ()))
+
+
+def unguarded(value: Any) -> Iterator[str]:
+    """Names in the signatures of `value` that the snapshots could not follow: unknown ones, and aliases that hide what they stand for."""
+    for text, names in annotations(value):
+        for word, meant in written(text if "Literal[" not in text else re.sub(r"Literal\[[^\]]*\]", "", text), names):
+            if meant is None and not hasattr(builtins, word):
+                yield f"{word} in a signature is nothing its module knows"
+            elif (parts := typing.get_args(meant)) and not all(ours(p) for p in parts):
+                yield f"{word} in a signature is an alias: write out what it stands for"
 
 
 def unfinished(name: str, value: Any) -> Iterator[str]:
@@ -250,12 +370,13 @@ def unfinished(name: str, value: Any) -> Iterator[str]:
             yield f"{key}: no type for {', '.join(bare)}"
         if sig.return_annotation is sig.empty and not key.endswith(".__init__"):
             yield f"{key}: no return type"
+    yield from (f"{name}: {line}" for line in dict.fromkeys(unguarded(value)))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("modules", nargs="*", help="only these modules")
-    parser.add_argument("--check", action="store_true", help="list names without a docstring or types; exit 1 when there are any")
+    parser.add_argument("--check", action="store_true", help="list names without a docstring or types, and promised ones that rest on provisional ones; exit 1 when there are any")
     args = parser.parse_args()
     sys.path[:0] = [str(p) for p in SOURCES]
     problems = []
@@ -263,14 +384,16 @@ def main() -> int:
         module = importlib.import_module(mod)
         if not args.check:
             print(f"# {mod}")
-        for name in public(module):
+        for name in [*public(module), *(n for n in provisional(module) if "." not in n)]:
             value = getattr(module, name)
             if args.check:
                 problems += [f"{mod}.{line}" for line in unfinished(name, value)]
             else:
-                print("\n".join(describe(name, value)))
+                print("\n".join(describe(name, value)) + ("" if name in module.__all__ else "    # provisional"))
         if not args.check:
-            print()
+            print("".join(f"# provisional: {name}\n" for name in provisional(module) if "." in name))
+    if args.check:
+        problems += between()
     print("\n".join(problems), end="\n" if problems else "")
     return 1 if problems else 0
 

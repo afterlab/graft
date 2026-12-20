@@ -17,7 +17,7 @@ DET_TYPE = f"Opaque<{KIND}>"
 
 def _load(ctx: g.Context, sam: g.ModelFileRef, residency: str):
     """The cached detector (bf16 on a GPU, fp32 on the CPU) with its tokenizer."""
-    from graft_core.toolkit.text import clip_tokenizer
+    from graft_core.packs import clip_tokenizer
     from graft_core.toolkit.weights import open_state_dict
 
     path = Path(ctx.resolve_model(sam))

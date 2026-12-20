@@ -1,7 +1,7 @@
 """Graft plugin SDK. Contract: docs/contracts/python-sdk.md.
 
-What a plugin may use is `__all__`: the names `import graft` gives. The modules they come from (`graft.memory`, `graft.values`, ...)
-are private and may change in any release."""
+What a plugin may use is `__all__`: those names stay as they are in all of 0.1.x. What `PROVISIONAL` lists works too and may change in any
+release. The modules the names come from (`graft.memory`, `graft.values`, ...) are private."""
 
 from graft.context import Context, EffectInfo, ModelEntry, ModelManager, Sink
 from graft.decl import (
@@ -47,6 +47,9 @@ from graft.values import (
 
 __version__ = "0.1.0"
 
+# For every plugin to try, and not promised: the next 0.1.x may change them, and its changelog then says so. `Context.audio_chunk` is a member.
+PROVISIONAL = ("Context.audio_chunk", "comfy", "hold_cache", "lookup_loader")
+
 # `Bundle`, `declarations` and `opaque_classes` can still be imported, but they are plumbing and not promised.
 # `__version__` is promised as a name: the SDK's version, `major.minor.patch`.
 __all__ = [
@@ -83,14 +86,11 @@ __all__ = [
     "arch",
     "arch_spec",
     "category_label",
-    "comfy",
     "declare_model",
     "deprecated",
-    "hold_cache",
     "is_out_of_memory",
     "is_streamed",
     "latent_rgb",
-    "lookup_loader",
     "model_loader",
     "model_rule",
     "module_device",

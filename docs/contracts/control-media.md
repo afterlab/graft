@@ -17,25 +17,26 @@ Both Python plugins share the core pack's environment group so `Image`, `Latent`
 values never cross environments. Removing `graft.control` or `graft.media` removes only their own
 nodes; no core node depends on them.
 
-## 2. Type decisions
+## 2. Types these packs use
 
-- **Video in a graph is an `Image` batch plus `fps: Float`** (frames `[F,H,W,3]`, the existing image
-  layout), optionally with an audio track. **Video and audio on disk are `File<video/*>` and
-  `File<audio/*>`.** The audio track of a loaded video is a `File<audio/*>` too.
-- The declared `Audio` and `Video` value types (types.md §1) stay product scope (in-memory waveforms for
-  TTS and audio processing; streamed long video from video models). Reasons: no node in this group
-  processes samples, so a file is zero-copy and hash-addressable; every image node already works on
-  frames; the plugin model already defines new media as "type + container + viewer" with `File<mime>` previewed by an
-  app viewer; the loader outputs requested for this group are files. No type, socket or ValueMeta change
-  is needed; a later `Audio` value type adds conversion nodes, it does not change these ports.
-- `File<…>` values carry their concrete mime and media metadata in `FileValue.meta` (§5.1), so a port
-  declared `File<video/*>` still records `video/mp4` in outputs.
-- New opaque types: none. ControlNet, IP-Adapter, CLIP-vision and annotator files are `ModelFile<kind>`
-  inputs of the nodes that use them (§3); the worker's model manager loads and keeps them by file hash.
-  Arch safety: `type_params: {A: arch(from_model_file = "<port>")}` binds `A` to the file's detected
-  arch and the node's `Conditioning<A>` inputs then refuse the other family while editing.
-- Constant forms: `File<video/*>`, `File<audio/*>` and `File<text/*>` constants are
-  `{"path", "sha256"?}` as for every `File` (types.md §5), so loader file inputs can be interface inputs.
+- **A clip in a graph is a `Video`**: frames with their rate and, when there is one, the sound, in memory or as a file and a frame range that
+  is read on demand ([types.md §1](types.md#1-types)). `LoadVideoClip` gives one, and the nodes that trim, crop, join, title, preview and save
+  take one. Nodes that work on pictures take the frames as an `Image` batch: `VideoFrames` and `VideoFromFrames` of the core pack go
+  between the two, the rate and the sound beside the frames.
+- **Sound in a graph is an `Audio`**: samples at a sample rate. `LoadAudioClip` gives one; `AudioFromFile` and `EncodeAudio` go between an
+  `Audio` and a file.
+- **A file on disk is a `File<…>`**: what a loader reads, what a saved or previewed clip is, and what a node takes that copies streams or
+  works on the container without decoding it (`RemuxVideo`, `MuxSubtitles`, `SetVideoTimecode`, `JoinVideoChunks`). The value has its concrete mime and media
+  metadata in `FileValue.meta` (§5.1), so a port declared `File<video/*>` still records `video/mp4` in outputs.
+- **The six older nodes** `LoadVideo`, `SaveVideo`, `PreviewVideo`, `LoadAudio`, `SaveAudio` and `PreviewAudio` pass frames or files instead of
+  clips. They are deprecated: saved workflows run them as before, and new graphs use the nodes with `Clip` in their id (§4.4).
+- **Opaque types** of `graft.control`: `graft.control.style_model`, `graft.control.clip_vision` and `graft.control.clip_vision_output`, for the FLUX
+  Redux chain (`LoadStyleModel`, `LoadClipVision`, `ClipVisionEncode`, `ApplyStyleModel`). `graft.media` has none. ControlNet, IP-Adapter, identity and annotator files
+  are `ModelFile<kind>` inputs of the nodes that use them (§3); the worker's model manager loads and keeps them by file hash.
+- **A file of another family is refused while editing.** `type_params: {A: arch(from_model_file = "<port>")}` binds `A` to the file's detected
+  arch, and the node's `Conditioning<A>` inputs then refuse the other family.
+- **Constants.** `File<video/*>`, `File<audio/*>` and `File<text/*>` constants are `{"path", "sha256"?}` as for every `File` (types.md §5), so
+  a loader's file input can be an interface input.
 
 ## 3. Model kinds and detection
 
@@ -361,7 +362,9 @@ the region (or the whole sound): timecodes, integrated loudness (BS.1770, gated)
 
 ## 8. Sampling extension seam and how control uses it
 
-The core pack adds `graft_core/sampling/extensions.py` and threads it through `sample()`:
+The core pack's `graft_core/sampling/extensions.py` lets a pack act inside every sampling run; `sample()` calls it. A plugin gets the same names from
+`graft_core.toolkit.sampling`, where they are **provisional**: a later 0.1.x may change them ([the promise](README.md#compatibility-in-01x)). The key or id it
+registers starts with its own name (`acme_style.look`): names without a prefix are those of Graft's packs, and a name that another package has is refused.
 
 ```python
 @dataclass(frozen=True)
@@ -371,7 +374,7 @@ class Region:                      # where the sampled latent sits in a larger f
 @dataclass
 class SampleInfo:                  # made by Graft; a later version can have more fields
     ctx: g.Context; model: g.ModelHandle; kind: str; arch: str     # kind: "discrete" | "flow"
-    ms: ModelSampling                                               # incl. percent_to_sigma(p)
+    ms: ModelSampling                                              # incl. percent_to_sigma(p)
     sigmas: torch.Tensor; latent_shape: tuple[int, ...]            # of a joint latent: the picture part
     device: torch.device; dtype: torch.dtype; network: torch.nn.Module
     region: Region | None
@@ -390,7 +393,7 @@ class Extension(Protocol):                             # every method is optiona
     def idle(self) -> str | None: ...                  # after the run: why it had no effect
 
 def register_extension(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None], *, title: str | None = None) -> None
-def register_hook(hook_id: str, factory: Callable[[SampleInfo, dict], Extension | None], *, title: str | None = None) -> None
+def register_hook(hook_id: str, factory: Callable[[SampleInfo, dict[str, Any]], Extension | None], *, title: str | None = None) -> None
 ```
 
 - `sample(..., region=None)` builds one extension per registered key present in any entry, keeps their

@@ -12,7 +12,12 @@ names it ([the promise](README.md#compatibility-in-01x)).
 `register_family(FamilySpec)` at import; `find_family(arch)` / `family_for(arch)` walk the dotted ancestors (`flux1.dev` ->
 `flux1`); `families()` lists them (built-in first). The first lookup imports the built-in families:
 `graft_core.sdxl.family`, `graft_core.flux.family` and every `CN/families/<family>/family.py` (found by folder, so a new
-built-in family is one new folder). A pack registers from its own modules (its nodes import them).
+built-in family is one new folder). A pack registers from its own modules (its nodes import them). The ids of a
+plugin's family, VAEs, recipes, hooks, mappers and readers start with its name (plugin-manifest.md §6, "Names"); a name another package has is refused, and the error names both.
+
+Plugins get these functions from `graft_core.toolkit`. **Provisional** there, so that a later 0.1.x may change them: the fields `lora`, `lora_component`, `references`,
+`reference_nodes`, `token_extras`, `preview`, `patch_points`, `tiny` and `activation` of `FamilySpec`, hooks and extensions, what reads LoRA files and references (§6), frame guides
+and `temporal_run` (§6a). The other fields, the adapter, VAEs and text recipes are promised.
 
 | `FamilySpec` field | Meaning |
 |---|---|
@@ -48,7 +53,7 @@ per part of an av layout; `frames_to_latents` / `latents_to_frames` (they ask `v
 
 ## 3. VAE registry (`CN/components/vae/registry.py`)
 
-`register_vae(id, detect=, load=, encode=, decode=, layout=)`. `LoadVAE` asks every registered `detect(shapes)` (VAE
+`register_vae(id, detect=, load=, encode=, decode=, layout=)` (what `encode` and `decode` take: `VaeEncode`, `VaeDecode`). `LoadVAE` asks every registered `detect(shapes)` (VAE
 prefix stripped) for descriptor fields; the first match wins and its `load` id rebuilds the module. `VAEEncode` /
 `VAEDecode` call the `encode` / `decode` of the descriptor's `"vae"` (default `"kl"`, the SD / FLUX KL autoencoder).
 Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
