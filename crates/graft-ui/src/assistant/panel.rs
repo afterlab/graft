@@ -75,9 +75,9 @@ pub struct AssistantPanel {
     /// What was copied a moment ago.
     pub(super) copied: Option<String>,
     /// The message the arrow keys are on.
-    at: Option<String>,
+    pub(super) at: Option<String>,
     /// What a screen reader hears, and whether at once.
-    said: (String, bool),
+    pub(super) said: (String, bool),
     _subscriptions: Vec<Subscription>,
 }
 
@@ -159,12 +159,18 @@ impl AssistantPanel {
     /// Shows the talk of the workflow on screen.
     fn follow(&mut self, cx: &mut Context<Self>) {
         cx.notify();
-        let Some(doc) = self.graph.read(cx).current_doc() else { return };
+        let Some(doc) = self.graph.read(cx).current_doc() else {
+            return;
+        };
         if self.talk.as_ref().is_some_and(|t| t.doc() == doc) || self.opens_a_template() {
             return;
         }
-        let Some(assistant) = self.assistant.clone() else { return };
-        let Some(talk) = assistant.talk(&doc) else { return };
+        let Some(assistant) = self.assistant.clone() else {
+            return;
+        };
+        let Some(talk) = assistant.talk(&doc) else {
+            return;
+        };
         if let Some(old) = &self.talk {
             let draft = match self.composer.editing.is_some() {
                 true => Draft::default(),
@@ -223,12 +229,18 @@ impl AssistantPanel {
 
     /// Asks which model would answer.
     fn look_for_model(&mut self, cx: &mut Context<Self>) {
-        let Some(assistant) = self.assistant.clone() else { return };
+        let Some(assistant) = self.assistant.clone() else {
+            return;
+        };
         self.asked = true;
-        crate::rt::call(cx, async move { assistant.model().await }, |this, model, cx| {
-            this.model = Some(model);
-            cx.notify();
-        });
+        crate::rt::call(
+            cx,
+            async move { assistant.model().await },
+            |this, model, cx| {
+                this.model = Some(model);
+                cx.notify();
+            },
+        );
     }
 
     // ---- what came of it -----------------------------------------------------------------------
@@ -247,7 +259,9 @@ impl AssistantPanel {
             if matches!(now.state, State::Reading { .. }) {
                 // "Thinking" becomes "Reading the workflow" also when no step tells of it.
                 cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(tk::chat::READING_SHOWN_AFTER).await;
+                    cx.background_executor()
+                        .timer(tk::chat::READING_SHOWN_AFTER)
+                        .await;
                     this.update(cx, |_, cx| cx.notify()).ok();
                 })
                 .detach();
@@ -269,7 +283,9 @@ impl AssistantPanel {
         let Some(now) = &self.shown else { return };
         let new = rows::rows(now, &self.open);
         let (gone, come) = rows::difference(&self.rows, &new);
-        let moved: Vec<usize> = (0..gone.start).filter(|ix| self.rows[*ix] != new[*ix]).collect();
+        let moved: Vec<usize> = (0..gone.start)
+            .filter(|ix| self.rows[*ix] != new[*ix])
+            .collect();
         self.rows = new;
         self.scroll.update(cx, |scroll, cx| {
             if !gone.is_empty() || come > 0 {
@@ -289,7 +305,9 @@ impl AssistantPanel {
             let Some(Entry::Turn(turn)) = now.chat.entries.get(row.entry) else {
                 continue;
             };
-            let Some(view) = self.texts.get_mut(&row.key) else { continue };
+            let Some(view) = self.texts.get_mut(&row.key) else {
+                continue;
+            };
             let text = match turn.parts.get(row.key.part) {
                 Some(Part::Text { text } | Part::Thinking { text }) => text,
                 _ => continue,
@@ -342,7 +360,9 @@ impl AssistantPanel {
     }
 
     fn clock_thoughts(&mut self, now: &Snapshot) {
-        let Some(turn) = now.chat.turns().next_back() else { return };
+        let Some(turn) = now.chat.turns().next_back() else {
+            return;
+        };
         let last = turn.parts.len().saturating_sub(1);
         for (part, p) in turn.parts.iter().enumerate() {
             if !matches!(p, Part::Thinking { .. }) {
@@ -407,7 +427,8 @@ impl AssistantPanel {
             });
             tools.collect()
         };
-        let same = was.chat.turns().next_back().map(|t| &t.id) == now.chat.turns().next_back().map(|t| &t.id);
+        let same = was.chat.turns().next_back().map(|t| &t.id)
+            == now.chat.turns().next_back().map(|t| &t.id);
         let heard = if same { tools(was).len() } else { 0 };
         let names = self.names(cx);
         for tool in tools(now).iter().skip(heard) {
@@ -438,6 +459,11 @@ impl AssistantPanel {
         self.graph.read(cx).names()
     }
 
+    #[cfg(test)]
+    pub(super) fn messages_focus(&self) -> FocusHandle {
+        self.focus.clone()
+    }
+
     pub(super) fn turn(&self, id: &str) -> Option<&Turn> {
         self.shown.as_ref()?.chat.turns().find(|t| t.id == id)
     }
@@ -462,7 +488,7 @@ impl AssistantPanel {
         self.focus_box(window, cx);
     }
 
-    fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fresh = self.running();
         if self.fresh {
             self.stop(cx);
@@ -480,18 +506,23 @@ impl AssistantPanel {
         // It reads a file. What was shown gives way at once.
         self.opening = true;
         cx.notify();
-        crate::rt::call(cx, async move { talk.open_chat(&id) }, |this, opened, cx| {
-            if let Err(e) = opened {
-                tracing::warn!("the chat was not opened: {e}");
-            }
-            this.opening = false;
-            this.refresh(cx);
-            this.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
-        });
+        crate::rt::call(
+            cx,
+            async move { talk.open_chat(&id) },
+            |this, opened, cx| {
+                if let Err(e) = opened {
+                    tracing::warn!("the chat was not opened: {e}");
+                }
+                this.opening = false;
+                this.refresh(cx);
+                this.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
+            },
+        );
     }
 
     pub(super) fn show_nodes(&mut self, ids: &[String], cx: &mut Context<Self>) {
-        self.graph.update(cx, |canvas, cx| canvas.show_nodes(ids, cx));
+        self.graph
+            .update(cx, |canvas, cx| canvas.show_nodes(ids, cx));
     }
 
     /// Opens or folds a line. What was clicked stays where it is, also while an answer grows below it.
@@ -538,7 +569,10 @@ impl AssistantPanel {
             turns.map(|t| t.id.clone()).collect()
         };
         let last = turns.len().saturating_sub(1);
-        let at = self.at.as_ref().and_then(|id| turns.iter().position(|t| t == id));
+        let at = self
+            .at
+            .as_ref()
+            .and_then(|id| turns.iter().position(|t| t == id));
         let to = match event.keystroke.key.as_str() {
             "up" => at.map_or(last, |at| at.saturating_sub(1)),
             "down" if at == Some(last) => return self.focus_box(window, cx),
@@ -565,7 +599,7 @@ impl AssistantPanel {
     // ---- drawing -------------------------------------------------------------------------------
 
     /// What fits the moment, for a chat with nothing in it.
-    fn starters(&self, cx: &App) -> Vec<(Icon, &'static str)> {
+    pub(super) fn starters(&self, cx: &App) -> Vec<(Icon, &'static str)> {
         let newest = self.bridge.read(cx).board().jobs().next();
         let failed = newest.is_some_and(|j| j.status == graft_engine::JobStatus::Failed);
         let mut all = Vec::new();
@@ -589,32 +623,36 @@ impl AssistantPanel {
     }
 
     fn empty(&self, cx: &mut Context<Self>) -> Div {
-        let starters = self.starters(cx).into_iter().enumerate().map(|(i, (glyph, text))| {
-            div()
-                .id(("assistant-starter", i))
-                .role(Role::Button)
-                .aria_label(text)
-                .tab_index(1)
-                .w_full()
-                .flex()
-                .items_center()
-                .gap(theme::px_space(tk::Space::S))
-                .py(theme::px_space(tk::Space::S))
-                .px(theme::px_space(tk::Space::M))
-                .rounded(theme::px_radius(tk::Radius::Medium))
-                .border_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .cursor_pointer()
-                .hover(|s| s.bg(theme::color(tk::ColorRole::SurfaceRaised)))
-                .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
-                .type_role(tk::TypeRole::Ui)
-                .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted))
-                .child(div().flex_1().min_w_0().child(text))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.fill(text.into(), window, cx);
-                    this.focus_box(window, cx);
-                }))
-        });
+        let starters = self
+            .starters(cx)
+            .into_iter()
+            .enumerate()
+            .map(|(i, (glyph, text))| {
+                div()
+                    .id(("assistant-starter", i))
+                    .role(Role::Button)
+                    .aria_label(text)
+                    .tab_index(1)
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .py(theme::px_space(tk::Space::S))
+                    .px(theme::px_space(tk::Space::M))
+                    .rounded(theme::px_radius(tk::Radius::Medium))
+                    .border_1()
+                    .border_color(theme::color(tk::ColorRole::Border))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::color(tk::ColorRole::SurfaceRaised)))
+                    .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
+                    .type_role(tk::TypeRole::Ui)
+                    .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted))
+                    .child(div().flex_1().min_w_0().child(text))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.fill(text.into(), window, cx);
+                        this.focus_box(window, cx);
+                    }))
+            });
         div()
             .size_full()
             .flex()
@@ -656,9 +694,11 @@ impl AssistantPanel {
             .size_full()
             .on_key_down(cx.listener(Self::key))
             .child(
-                MessageScroller::new("assistant-list", self.scroll.clone(), move |ix, window, cx| {
-                    me.update(cx, |this, cx| this.row(ix, window, cx))
-                })
+                MessageScroller::new(
+                    "assistant-list",
+                    self.scroll.clone(),
+                    move |ix, window, cx| me.update(cx, |this, cx| this.row(ix, window, cx)),
+                )
                 .with_row_style(flat)
                 .with_list_style(ends)
                 .with_bottom_fade(surface)
@@ -718,7 +758,10 @@ impl Render for AssistantPanel {
             (_, true) => self.empty(cx).into_any_element(),
         };
         let (said, loud) = self.said.clone();
-        let heard = LiveRegion::new("assistant-said", said).absolute().size_0().overflow_hidden();
+        let heard = LiveRegion::new("assistant-said", said)
+            .absolute()
+            .size_0()
+            .overflow_hidden();
         div()
             .id("assistant")
             .key_context(crate::actions::ctx::ASSISTANT)

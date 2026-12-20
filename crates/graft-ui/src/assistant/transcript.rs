@@ -4,7 +4,9 @@
 use gpui_kit::component::bubble::{Bubble, BubbleContent, BubbleVariant};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::collapsible::Collapsible;
-use gpui_kit::component::marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant};
+use gpui_kit::component::marker::{
+    Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant,
+};
 use gpui_kit::component::message::MessageAlignment;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
@@ -85,7 +87,11 @@ pub(super) fn line(glyph: Icon, text: impl Into<SharedString>, live: bool) -> Ma
                 .h(theme::px_size(tk::Size::ChatLine))
                 .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted)),
         )
-        .content(MarkerContent::new().text(text).py(theme::scaled(tk::chat::LINE_PAD)))
+        .content(
+            MarkerContent::new()
+                .text(text)
+                .py(theme::scaled(tk::chat::LINE_PAD)),
+        )
 }
 
 /// A quiet frame in the transcript: what changed, what went wrong.
@@ -140,7 +146,11 @@ pub(super) fn picture_row(pictures: &[PathBuf], of: &str) -> Div {
 }
 
 /// Markdown in the panel's type.
-fn reading(state: &Entity<TextViewState>, live: bool, panel: WeakEntity<AssistantPanel>) -> TextView {
+fn reading(
+    state: &Entity<TextViewState>,
+    live: bool,
+    panel: WeakEntity<AssistantPanel>,
+) -> TextView {
     let heading = |level: u8, _: Pixels| {
         let at = usize::from(level.saturating_sub(1)).min(tk::chat::HEADINGS.len() - 1);
         theme::scaled(tk::chat::HEADINGS[at])
@@ -175,7 +185,13 @@ fn reading(state: &Entity<TextViewState>, live: bool, panel: WeakEntity<Assistan
 
 impl AssistantPanel {
     /// Copies `text`; a check stands in the button's place for a moment.
-    fn copy(&self, of: String, label: &'static str, text: String, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn copy(
+        &self,
+        of: String,
+        label: &'static str,
+        text: String,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let copied = self.copied.as_ref() == Some(&of);
         let glyph = if copied { Icon::Check } else { Icon::Copy };
         press(ElementId::Name(format!("copy-{of}").into()), glyph, label).on_click(cx.listener(
@@ -200,7 +216,12 @@ impl AssistantPanel {
     }
 
     /// Row `ix` of the list, in the reading column.
-    pub(super) fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn row(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let Some(row) = self.rows.get(ix).cloned() else {
             return div().into_any_element();
         };
@@ -213,7 +234,9 @@ impl AssistantPanel {
         let marked = self.marked(window).is_some_and(|t| *t == turn);
         let body = self.row_body(&row, marked, cx);
         div()
-            .id(ElementId::Name(format!("{turn}-{:?}-{}", row.key.kind, row.key.part).into()))
+            .id(ElementId::Name(
+                format!("{turn}-{:?}-{}", row.key.kind, row.key.part).into(),
+            ))
             .w_full()
             .flex()
             .justify_center()
@@ -313,20 +336,18 @@ impl AssistantPanel {
                 m.child(picture_row(&draft.pictures, &turn.id).justify_end())
             })
             .children(text)
-            .child(
-                bar(lit)
-                    .when(lit, |b| {
-                        b.child(self.copy(turn.id.clone(), "Copy", draft.text.clone(), cx)).when(!self.running(), |b| {
-                            b.child(
-                                press(("edit-message", hash(&id)), Icon::Edit, "Edit").on_click(
-                                    cx.listener(move |this, _, window, cx| {
-                                        this.edit_message(&id, window, cx)
-                                    }),
-                                ),
-                            )
-                        })
-                    }),
-            )
+            .child(bar(lit).when(lit, |b| {
+                b.child(self.copy(turn.id.clone(), "Copy", draft.text.clone(), cx))
+                    .when(!self.running(), |b| {
+                        b.child(
+                            press(("edit-message", hash(&id)), Icon::Edit, "Edit").on_click(
+                                cx.listener(move |this, _, window, cx| {
+                                    this.edit_message(&id, window, cx)
+                                }),
+                            ),
+                        )
+                    })
+            }))
             .into_any_element()
     }
 
@@ -339,12 +360,18 @@ impl AssistantPanel {
         let answer = answer(turn);
         let (id, draft) = (turn.id.clone(), turn.draft.clone());
         bar(lit)
-            .when(lit && !answer.is_empty(), |b| b.child(self.copy(format!("{id}-answer"), "Copy", answer, cx)))
+            .when(lit && !answer.is_empty(), |b| {
+                b.child(self.copy(format!("{id}-answer"), "Copy", answer, cx))
+            })
             // A card under a failed answer has the button already.
             .when(lit && !self.running() && !(failed && latest), |b| {
-                b.child(press(("again", hash(&id)), Icon::Repeat, "Try again").on_click(cx.listener(
-                    move |this, _, window, cx| this.ask_again(id.clone(), draft.clone(), window, cx),
-                )))
+                b.child(
+                    press(("again", hash(&id)), Icon::Repeat, "Try again").on_click(cx.listener(
+                        move |this, _, window, cx| {
+                            this.ask_again(id.clone(), draft.clone(), window, cx)
+                        },
+                    )),
+                )
             })
             .into_any_element()
     }
@@ -380,7 +407,11 @@ impl AssistantPanel {
                     .items_center()
                     .when(!lit, |c| c.invisible())
                     .child(icon(
-                        if open { Icon::CaretDown } else { Icon::CaretRight },
+                        if open {
+                            Icon::CaretDown
+                        } else {
+                            Icon::CaretRight
+                        },
                         tk::Size::IconSmall,
                         tk::ColorRole::Muted,
                     )),
@@ -403,20 +434,23 @@ impl AssistantPanel {
             .motion_id("thoughts")
             .w_full()
             .child(head)
-            .content(
-                behind(
-                    div()
-                        .w_full()
-                        .type_role(tk::TypeRole::Ui)
-                        .text_color(theme::color(tk::ColorRole::Muted))
-                        .children(text.map(|t| reading(&t, row.live, cx.entity().downgrade()))),
-                ),
-            )
+            .content(behind(
+                div()
+                    .w_full()
+                    .type_role(tk::TypeRole::Ui)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .children(text.map(|t| reading(&t, row.live, cx.entity().downgrade()))),
+            ))
             .into_any_element()
     }
 
     /// The line of a tool, and behind it what was sent and what came back.
-    pub(super) fn tool_line(&self, row: &Row, tool: &ToolUse, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn tool_line(
+        &self,
+        row: &Row,
+        tool: &ToolUse,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let names = self.names(cx);
         let again = tool.state == ToolState::Failed && self.goes_on(row);
         let glyph = match tool.state {
@@ -447,14 +481,26 @@ impl AssistantPanel {
         };
         let long = self.since.elapsed() >= tk::chat::READING_SHOWN_AFTER;
         let (glyph, text, live) = match state {
-            State::Queued => (Icon::Clock, "Waiting for another chat to finish".to_owned(), false),
-            State::WaitingForRun => (Icon::Clock, "Waiting for the run to finish".to_owned(), false),
-            State::Loading { done, of } => {
-                (Icon::Cube, format!("Loading {model}{}", percent(*done, *of)), true)
-            }
-            State::Reading { done, of } if long => {
-                (Icon::Clock, format!("Reading the workflow{}", percent(*done, *of)), true)
-            }
+            State::Queued => (
+                Icon::Clock,
+                "Waiting for another chat to finish".to_owned(),
+                false,
+            ),
+            State::WaitingForRun => (
+                Icon::Clock,
+                "Waiting for the run to finish".to_owned(),
+                false,
+            ),
+            State::Loading { done, of } => (
+                Icon::Cube,
+                format!("Loading {model}{}", percent(*done, *of)),
+                true,
+            ),
+            State::Reading { done, of } if long => (
+                Icon::Clock,
+                format!("Reading the workflow{}", percent(*done, *of)),
+                true,
+            ),
             State::Stopping => (Icon::Clock, "Stopping".to_owned(), false),
             _ => (Icon::Clock, "Thinking".to_owned(), true),
         };
@@ -479,7 +525,10 @@ impl AssistantPanel {
         let nodes = lines::nodes_of(tools());
         let there = nodes.iter().any(|id| names.node(id).is_some());
         let id = turn.id.clone();
-        let edits = self.talk.as_ref().map_or(TurnEdits::None, |t| t.edits(&turn.id));
+        let edits = self
+            .talk
+            .as_ref()
+            .map_or(TurnEdits::None, |t| t.edits(&turn.id));
         let (label, redo) = match edits {
             TurnEdits::Newest => (Some("Undo"), false),
             TurnEdits::Undone => (Some("Redo"), true),
@@ -573,11 +622,16 @@ pub(super) fn skeleton() -> Div {
         .gap(theme::px_space(tk::Space::M))
         .p(theme::px_space(tk::Space::L))
         .child(
-            div().w_full().flex().justify_end().pb(theme::px_space(tk::Space::S)).child(
-                bone(bubble)
-                    .h(theme::px_size(tk::Size::ControlRoomy))
-                    .rounded(theme::px_radius(tk::Radius::Large)),
-            ),
+            div()
+                .w_full()
+                .flex()
+                .justify_end()
+                .pb(theme::px_space(tk::Space::S))
+                .child(
+                    bone(bubble)
+                        .h(theme::px_size(tk::Size::ControlRoomy))
+                        .rounded(theme::px_radius(tk::Radius::Large)),
+                ),
         )
         .children(lines.map(bone))
 }
@@ -602,7 +656,6 @@ fn bar(lit: bool) -> Div {
         .gap(theme::px_space(tk::Space::Xxs))
         .when(!lit, |b| b.invisible())
 }
-
 
 /// A number for the id of a button, from the turn it belongs to.
 fn hash(of: &str) -> u64 {
@@ -638,58 +691,63 @@ fn behind(inside: impl IntoElement) -> Div {
 
 impl AssistantPanel {
     /// Behind the line of a tool.
-fn details(
-    &self,
-    tool: &ToolUse,
-    sent: &[(String, String)],
-    key: &Key,
-    cx: &mut Context<Self>,
-) -> Div {
-    let pair = |label: &str, text: &str| {
-        div()
+    fn details(
+        &self,
+        tool: &ToolUse,
+        sent: &[(String, String)],
+        key: &Key,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let pair = |label: &str, text: &str| {
+            div()
+                .w_full()
+                .flex()
+                .items_start()
+                .gap(theme::px_space(tk::Space::S))
+                .child(
+                    div()
+                        .w(theme::px_size(tk::Size::ChatDetailLabel))
+                        .flex_none()
+                        .text_color(theme::color(tk::ColorRole::Muted))
+                        .child(label.to_owned()),
+                )
+                .child(div().flex_1().min_w_0().child(text.to_owned()))
+        };
+        let mut answer: Vec<&str> = tool.result.trim().lines().collect();
+        let cut = answer.len() > tk::chat::RESULT_LINES;
+        answer.truncate(tk::chat::RESULT_LINES);
+        let mut answer = answer.join("\n");
+        if cut {
+            answer.push_str("\n…");
+        }
+        let raw = serde_json::json!({
+            "tool": tool.name, "arguments": tool.arguments, "result": tool.result,
+        });
+        let raw = serde_json::to_string_pretty(&raw).unwrap_or_default();
+        let rows = div()
             .w_full()
             .flex()
-            .items_start()
-            .gap(theme::px_space(tk::Space::S))
+            .flex_col()
+            .gap(theme::px_space(tk::Space::Xs))
+            .type_role(tk::TypeRole::Ui)
+            .text_color(theme::color(tk::ColorRole::Foreground))
+            .children(sent.iter().map(|(label, text)| pair(label, text)))
+            .when(!answer.is_empty(), |d| d.child(pair("Answer", &answer)))
             .child(
-                div()
-                    .w(theme::px_size(tk::Size::ChatDetailLabel))
-                    .flex_none()
-                    .text_color(theme::color(tk::ColorRole::Muted))
-                    .child(label.to_owned()),
-            )
-            .child(div().flex_1().min_w_0().child(text.to_owned()))
-    };
-    let mut answer: Vec<&str> = tool.result.trim().lines().collect();
-    let cut = answer.len() > tk::chat::RESULT_LINES;
-    answer.truncate(tk::chat::RESULT_LINES);
-    let mut answer = answer.join("\n");
-    if cut {
-        answer.push_str("\n…");
-    }
-    let raw = serde_json::json!({
-        "tool": tool.name, "arguments": tool.arguments, "result": tool.result,
-    });
-    let raw = serde_json::to_string_pretty(&raw).unwrap_or_default();
-    let rows = div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap(theme::px_space(tk::Space::Xs))
-        .type_role(tk::TypeRole::Ui)
-        .text_color(theme::color(tk::ColorRole::Foreground))
-        .children(sent.iter().map(|(label, text)| pair(label, text)))
-        .when(!answer.is_empty(), |d| d.child(pair("Answer", &answer)))
-        .child(
-            div().flex().child(
-                self.copy(format!("{}-{}", key.turn, key.part), "Copy details", raw, cx)
+                div().flex().child(
+                    self.copy(
+                        format!("{}-{}", key.turn, key.part),
+                        "Copy details",
+                        raw,
+                        cx,
+                    )
                     .w_auto()
                     .pr(theme::px_space(tk::Space::Xs))
                     .gap(theme::px_space(tk::Space::Xs))
                     .text_color(theme::color(tk::ColorRole::Muted))
                     .child("Copy details"),
-            ),
-        );
-    behind(rows)
-}
+                ),
+            );
+        behind(rows)
+    }
 }

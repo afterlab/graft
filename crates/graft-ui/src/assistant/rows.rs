@@ -244,7 +244,7 @@ pub fn difference(old: &[Row], new: &[Row]) -> (std::ops::Range<usize>, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use graft_assistant::chats::{Chat, Failure, Help, ToolUse};
+    use graft_assistant::chats::{Chat, End as Ended, Failure, Help, ToolUse};
 
     fn tool(name: &str, state: ToolState) -> Part {
         Part::Tool(ToolUse {
@@ -305,7 +305,9 @@ mod tests {
         let none = HashSet::new();
         let at = |parts, state| kinds(&snapshot(vec![turn("a", parts, None)], state), &none);
         assert_eq!(at(vec![], State::Queued), [(User, false), (Status, true)]);
-        let thought = Part::Thinking { text: "wider".into() };
+        let thought = Part::Thinking {
+            text: "wider".into(),
+        };
         assert_eq!(
             at(vec![thought.clone()], State::Thinking),
             [(User, false), (Thinking, true)]
@@ -320,8 +322,11 @@ mod tests {
             at(vec![thought, text("It is wider.")], State::Writing),
             [(User, false), (Thinking, false), (Text, true)]
         );
-        let ended = turn("a", vec![text("It is wider.")], Some(End::Answered));
-        let ended = Turn { changes: 1, ..ended };
+        let ended = turn("a", vec![text("It is wider.")], Some(Ended::Answered));
+        let ended = Turn {
+            changes: 1,
+            ..ended
+        };
         assert_eq!(
             kinds(&snapshot(vec![ended], State::Idle), &none),
             [User, Text, Changes, Actions].map(|k| (k, false))
@@ -337,7 +342,12 @@ mod tests {
             all
         };
         let none = HashSet::new();
-        let at = |n| kinds(&snapshot(vec![turn("a", parts(n), None)], State::Tool), &none);
+        let at = |n| {
+            kinds(
+                &snapshot(vec![turn("a", parts(n), None)], State::Tool),
+                &none,
+            )
+        };
         assert_eq!(at(1), [(User, false), (Tool, false), (Tool, true)]);
         // The third one starts: the two before it become one line, so nothing grows from here on.
         assert_eq!(at(2), [(User, false), (Steps, false), (Tool, true)]);
@@ -358,7 +368,7 @@ mod tests {
         parts.push(done("run"));
         parts.push(text("Here it is."));
         parts.extend(vec![done("get_graph"); 2]);
-        let s = snapshot(vec![turn("a", parts, Some(End::Stopped))], State::Idle);
+        let s = snapshot(vec![turn("a", parts, Some(Ended::Stopped))], State::Idle);
         let all: Vec<Kind> = kinds(&s, &HashSet::new()).iter().map(|(k, _)| *k).collect();
         assert_eq!(all, [User, Steps, Run, Text, Tool, Tool, End, Actions]);
     }
@@ -366,14 +376,14 @@ mod tests {
     #[test]
     fn how_a_turn_ended_and_what_is_no_longer_read() {
         use Kind::*;
-        let failed = End::Failed(Failure {
+        let failed = Ended::Failed(Failure {
             help: Help::TryAgain,
             message: "The assistant stopped.".into(),
             detail: None,
         });
         let mut s = snapshot(
             vec![
-                turn("a", vec![text("Yes.")], Some(End::Answered)),
+                turn("a", vec![text("Yes.")], Some(Ended::Answered)),
                 turn("b", vec![], Some(failed)),
             ],
             State::Idle,

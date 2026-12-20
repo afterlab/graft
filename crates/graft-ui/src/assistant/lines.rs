@@ -96,7 +96,10 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
         "set_selection" => {
             let ids = tool.arguments["nodes"].as_array();
             match ids.map_or(&[][..], Vec::as_slice) {
-                [one] => format!("Selected {}", title(one.as_str().unwrap_or_default(), names)),
+                [one] => format!(
+                    "Selected {}",
+                    title(one.as_str().unwrap_or_default(), names)
+                ),
                 all => format!("Selected {}", count(all.len(), "node")),
             }
         }
@@ -149,7 +152,10 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
 }
 
 fn ops(tool: &ToolUse) -> Vec<Value> {
-    tool.arguments["ops"].as_array().cloned().unwrap_or_default()
+    tool.arguments["ops"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// "Added 3 nodes", "Set Steps to 28", "Added 2 nodes, removed 1".
@@ -202,7 +208,13 @@ fn edited(ops: &[Value], names: &dyn Titles) -> String {
 
 /// One step of an edit, done ("Connected Sampler to VAE Decode") or to do ("Connect Sampler to VAE Decode").
 fn step(op: &Value, names: &dyn Titles, past: bool) -> String {
-    let say = |did: &str, does: &str| if past { did.to_owned() } else { does.to_owned() };
+    let say = |did: &str, does: &str| {
+        if past {
+            did.to_owned()
+        } else {
+            does.to_owned()
+        }
+    };
     let text = |name: &str| op[name].as_str().unwrap_or_default();
     let node = |of: &str| title(of.split(':').next().unwrap_or(of), names);
     let ids = || {
@@ -302,7 +314,9 @@ fn short(text: &str) -> String {
         return line;
     }
     let cut: String = line.chars().take(VALUE).collect();
-    let whole = cut.rsplit_once(' ').map_or(cut.as_str(), |(words, _)| words);
+    let whole = cut
+        .rsplit_once(' ')
+        .map_or(cut.as_str(), |(words, _)| words);
     format!("{}…", whole.trim_end_matches([',', '.', ';']))
 }
 
@@ -348,7 +362,9 @@ fn ran(tool: &ToolUse) -> String {
     let made = |line: &str| line.contains(" made \"");
     let picture = |line: &str| {
         let name = quoted(line).unwrap_or_default().to_lowercase();
-        [".png", ".jpg", ".jpeg", ".webp"].iter().any(|e| name.ends_with(e))
+        [".png", ".jpg", ".jpeg", ".webp"]
+            .iter()
+            .any(|e| name.ends_with(e))
     };
     let files: Vec<&str> = tool.result.lines().filter(|l| made(l)).collect();
     let what = match files.len() {
@@ -372,7 +388,10 @@ pub fn seconds(s: f64) -> String {
 /// The rows behind a line: what was sent, in words, then what came back.
 pub fn sent(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
     if tool.name == "edit_graph" {
-        return ops(tool).iter().flat_map(|op| step_rows(op, names)).collect();
+        return ops(tool)
+            .iter()
+            .flat_map(|op| step_rows(op, names))
+            .collect();
     }
     let Some(args) = tool.arguments.as_object() else {
         return Vec::new();
@@ -382,7 +401,9 @@ pub fn sent(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
             ("describe_node", Value::String(ty)) => names.kind(ty),
             (_, Value::Array(ids)) => {
                 let ids = ids.iter().filter_map(Value::as_str);
-                ids.map(|id| title(id, names)).collect::<Vec<_>>().join(", ")
+                ids.map(|id| title(id, names))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             }
             (_, Value::String(s)) => s.clone(),
             (_, v) => value(v),
@@ -404,12 +425,18 @@ fn step_rows(op: &Value, names: &dyn Titles) -> Vec<(String, String)> {
     }
     for (name, v) in op["inputs"].as_object().into_iter().flatten() {
         let label = display::port(name, None);
-        rows.push((String::new(), match v["from"].as_str() {
-            Some(from) => {
-                format!("{label} from {}", title(from.split(':').next().unwrap_or(from), names))
-            }
-            None => format!("{label} {}", value(&v["value"])),
-        }));
+        rows.push((
+            String::new(),
+            match v["from"].as_str() {
+                Some(from) => {
+                    format!(
+                        "{label} from {}",
+                        title(from.split(':').next().unwrap_or(from), names)
+                    )
+                }
+                None => format!("{label} {}", value(&v["value"])),
+            },
+        ));
     }
     rows
 }
@@ -425,7 +452,10 @@ pub fn changed(before: &GraphDoc, after: &GraphDoc, names: &dyn Titles) -> Strin
     let (mut values, mut links) = (Vec::new(), 0);
     for (id, node) in new {
         let Some(was) = old.get(id) else { continue };
-        let ports = node.inputs.keys().chain(was.inputs.keys().filter(|p| !node.inputs.contains_key(*p)));
+        let ports = node
+            .inputs
+            .keys()
+            .chain(was.inputs.keys().filter(|p| !node.inputs.contains_key(*p)));
         for port in ports {
             let (a, b) = (was.inputs.get(port), node.inputs.get(port));
             if a == b {
@@ -438,10 +468,14 @@ pub fn changed(before: &GraphDoc, after: &GraphDoc, names: &dyn Titles) -> Strin
             }
             let label = in_text(&names.port(id.as_str(), port.as_str()));
             values.push(match (a, b) {
-                (Some(Input::Const { value: a }), Some(Input::Const { value: b })) if plain(a) && plain(b) => {
+                (Some(Input::Const { value: a }), Some(Input::Const { value: b }))
+                    if plain(a) && plain(b) =>
+                {
                     format!("{label} {} to {}", value(a), value(b))
                 }
-                (_, Some(Input::Const { value: b })) if plain(b) => format!("{label} set to {}", value(b)),
+                (_, Some(Input::Const { value: b })) if plain(b) => {
+                    format!("{label} set to {}", value(b))
+                }
                 _ => format!("{label} changed"),
             });
         }
@@ -494,7 +528,11 @@ pub fn nodes_of<'a>(tools: impl Iterator<Item = &'a ToolUse>) -> Vec<String> {
     {
         let one = op["to"].as_str().or(op["id"].as_str());
         let one = one.map(|of| of.split(':').next().unwrap_or(of));
-        let many = op["ids"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        let many = op["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
         for id in one.into_iter().chain(many) {
             if !ids.iter().any(|i| i == id) {
                 ids.push(id.to_owned());
@@ -545,7 +583,11 @@ mod tests {
     }
 
     fn edit(ops: Value, state: ToolState) -> String {
-        line(&tool("edit_graph", json!({"ops": ops}), state, ""), &Sdxl, false)
+        line(
+            &tool("edit_graph", json!({"ops": ops}), state, ""),
+            &Sdxl,
+            false,
+        )
     }
 
     #[test]
@@ -554,23 +596,46 @@ mod tests {
         let set = json!({"op": "set_input", "to": "n_base:steps", "value": 28});
         let connect = json!({"op": "connect", "from": "n_base:latent", "to": "n_decode:latent"});
         let done = |ops| edit(ops, ToolState::Done);
-        assert_eq!(edit(json!([set]), ToolState::Running), "Changing the workflow");
+        assert_eq!(
+            edit(json!([set]), ToolState::Running),
+            "Changing the workflow"
+        );
         assert_eq!(done(json!([set])), "Set Steps to 28");
         assert_eq!(done(json!([add("a")])), "Added Scale Image");
-        assert_eq!(done(json!([add("a"), add("b"), add("c"), connect])), "Added 3 nodes");
+        assert_eq!(
+            done(json!([add("a"), add("b"), add("c"), connect])),
+            "Added 3 nodes"
+        );
         assert_eq!(done(json!([connect])), "Connected Sampler to VAE Decode");
         let remove = json!({"op": "remove_nodes", "ids": ["n_pos"]});
-        assert_eq!(done(json!([add("a"), add("b"), remove])), "Added 2 nodes, removed Prompt");
+        assert_eq!(
+            done(json!([add("a"), add("b"), remove])),
+            "Added 2 nodes, removed Prompt"
+        );
         let words = json!({"op": "set_input", "to": "n_pos:text", "value": "a red fox in the snow, soft morning light"});
-        assert_eq!(done(json!([words])), "Set Text to “a red fox in the snow, soft…”");
+        assert_eq!(
+            done(json!([words])),
+            "Set Text to “a red fox in the snow, soft…”"
+        );
     }
 
     #[test]
     fn a_failure_names_the_step_and_says_when_it_goes_on() {
         let op = json!([{"op": "connect", "from": "n_base:latent", "to": "n_decode:samples"}]);
-        let failed = tool("edit_graph", json!({"ops": op}), ToolState::Failed, "no input samples");
-        assert_eq!(line(&failed, &Sdxl, true), "Could not connect Sampler to VAE Decode, trying again");
-        assert_eq!(line(&failed, &Sdxl, false), "Could not connect Sampler to VAE Decode");
+        let failed = tool(
+            "edit_graph",
+            json!({"ops": op}),
+            ToolState::Failed,
+            "no input samples",
+        );
+        assert_eq!(
+            line(&failed, &Sdxl, true),
+            "Could not connect Sampler to VAE Decode, trying again"
+        );
+        assert_eq!(
+            line(&failed, &Sdxl, false),
+            "Could not connect Sampler to VAE Decode"
+        );
     }
 
     #[test]
@@ -578,16 +643,45 @@ mod tests {
         let say = |name: &str, args: Value, result: &str| {
             line(&tool(name, args, ToolState::Done, result), &Sdxl, false)
         };
-        assert_eq!(say("search_nodes", json!({"query": "upscale"}), ""), "Looked for “upscale”");
-        assert_eq!(say("describe_node", json!({"type": "ImageScale"}), ""), "Read about Scale Image");
-        assert_eq!(say("validate_graph", json!({}), "No problems."), "Checked it: no problems");
-        assert_eq!(say("validate_graph", json!({}), "n_decode:latent is missing\nn_save:images is missing"), "Checked it: 2 problems");
-        assert_eq!(say("set_selection", json!({"nodes": ["n_base"]}), ""), "Selected Sampler");
+        assert_eq!(
+            say("search_nodes", json!({"query": "upscale"}), ""),
+            "Looked for “upscale”"
+        );
+        assert_eq!(
+            say("describe_node", json!({"type": "ImageScale"}), ""),
+            "Read about Scale Image"
+        );
+        assert_eq!(
+            say("validate_graph", json!({}), "No problems."),
+            "Checked it: no problems"
+        );
+        assert_eq!(
+            say(
+                "validate_graph",
+                json!({}),
+                "n_decode:latent is missing\nn_save:images is missing"
+            ),
+            "Checked it: 2 problems"
+        );
+        assert_eq!(
+            say("set_selection", json!({"nodes": ["n_base"]}), ""),
+            "Selected Sampler"
+        );
         let made = "The run is done.\nSave Image made \"fox_00001.png\", 1024x1024";
         assert_eq!(say("run", json!({}), made), "Made 1 picture in 8 s");
-        assert_eq!(say("open_template", json!({"name": "sdxl"}), "Opened in a new tab: \"SDXL Text to Image\""), "Opened SDXL Text to Image");
+        assert_eq!(
+            say(
+                "open_template",
+                json!({"name": "sdxl"}),
+                "Opened in a new tab: \"SDXL Text to Image\""
+            ),
+            "Opened SDXL Text to Image"
+        );
         let stopped = tool("run", json!({}), ToolState::Stopped, "");
-        assert_eq!(line(&stopped, &Sdxl, false), "Running the workflow, stopped");
+        assert_eq!(
+            line(&stopped, &Sdxl, false),
+            "Running the workflow, stopped"
+        );
     }
 
     #[test]
@@ -595,7 +689,10 @@ mod tests {
         assert_eq!(value(&json!(7.5)), "7.5");
         assert_eq!(value(&json!(1.0)), "1");
         assert_eq!(value(&json!(true)), "on");
-        assert_eq!(value(&json!({"name": "loras/ink.safetensors", "kind": "lora"})), "ink.safetensors");
+        assert_eq!(
+            value(&json!({"name": "loras/ink.safetensors", "kind": "lora"})),
+            "ink.safetensors"
+        );
         assert_eq!(seconds(0.2), "1 s");
         assert_eq!(seconds(80.0), "1 min 20 s");
     }
@@ -610,8 +707,14 @@ mod tests {
             let doc = json!({"format": "graft.graph", "version": 1, "id": "g", "nodes": nodes});
             serde_json::from_value::<GraphDoc>(doc).unwrap()
         };
-        assert_eq!(changed(&doc(20, false), &doc(28, true), &Sdxl), "1 node added, steps 20 to 28");
-        assert_eq!(changed(&doc(20, true), &doc(20, false), &Sdxl), "1 node removed");
+        assert_eq!(
+            changed(&doc(20, false), &doc(28, true), &Sdxl),
+            "1 node added, steps 20 to 28"
+        );
+        assert_eq!(
+            changed(&doc(20, true), &doc(20, false), &Sdxl),
+            "1 node removed"
+        );
         assert_eq!(changed(&doc(20, true), &doc(20, true), &Sdxl), "");
     }
 }

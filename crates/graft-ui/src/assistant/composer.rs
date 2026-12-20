@@ -61,7 +61,10 @@ fn mention(text: &str, cursor: usize) -> Option<(Range<usize>, &str)> {
     let before = text.get(..cursor)?;
     let at = before.rfind('@')?;
     let query = &before[at + 1..];
-    let starts = before[..at].chars().next_back().is_none_or(char::is_whitespace);
+    let starts = before[..at]
+        .chars()
+        .next_back()
+        .is_none_or(char::is_whitespace);
     (starts && !query.contains(char::is_whitespace)).then_some((at..cursor, query))
 }
 
@@ -81,17 +84,20 @@ impl AssistantPanel {
                 .submit_on_enter(true)
                 .placeholder("Ask for a change or something new")
         });
-        let typed = cx.subscribe_in(&state, window, |this, _, event: &InputEvent, window, cx| {
-            match event {
-                InputEvent::PressEnter { shift: false, .. } => this.submit(window, cx),
-                InputEvent::Change => this.typed(cx),
-                InputEvent::Blur => {
-                    this.composer.at = None;
-                    cx.notify();
-                }
-                _ => {}
-            }
-        });
+        let typed =
+            cx.subscribe_in(
+                &state,
+                window,
+                |this, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::PressEnter { shift: false, .. } => this.submit(window, cx),
+                    InputEvent::Change => this.typed(cx),
+                    InputEvent::Blur => {
+                        this.composer.at = None;
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+            );
         self.composer.typed = Some(typed);
         self.composer.input = Some(state.clone());
         state
@@ -135,7 +141,9 @@ impl AssistantPanel {
         let names = self.names(cx);
         let mut content = InputContent::new(draft.text.clone());
         for id in &draft.nodes {
-            let Some(title) = names.node(id) else { continue };
+            let Some(title) = names.node(id) else {
+                continue;
+            };
             let text = format!("@{title}");
             if let Some(at) = draft.text.find(&text) {
                 let token = InlineToken::new(format!("{NODE}{id}"), text.clone());
@@ -178,7 +186,9 @@ impl AssistantPanel {
     }
 
     pub(super) fn send(&mut self, draft: Draft, cx: &mut Context<Self>) {
-        let Some(talk) = self.talk.clone() else { return };
+        let Some(talk) = self.talk.clone() else {
+            return;
+        };
         self.before_turn(cx);
         talk.send(draft);
         self.refresh(cx);
@@ -198,7 +208,8 @@ impl AssistantPanel {
             return;
         }
         let changed = self.changed_since(&turn);
-        let back = |t: &String| self.talk.as_ref().map(|talk| talk.edits(t)) == Some(TurnEdits::Newest);
+        let back =
+            |t: &String| self.talk.as_ref().map(|talk| talk.edits(t)) == Some(TurnEdits::Newest);
         if changed.first().is_some_and(back) {
             self.composer.asking = Some((turn, draft));
             cx.notify();
@@ -239,7 +250,9 @@ impl AssistantPanel {
     }
 
     fn replace(&mut self, turn: String, draft: Draft, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(talk) = self.talk.clone() else { return };
+        let Some(talk) = self.talk.clone() else {
+            return;
+        };
         self.before_turn(cx);
         if talk.edit(&turn, draft) {
             self.composer.editing = None;
@@ -267,7 +280,7 @@ impl AssistantPanel {
     }
 
     /// The × on "Next": the message comes back into the box, unless something else is written there.
-    fn take_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn take_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let next = self.talk.as_ref().and_then(|t| t.take_next());
         if let (Some(next), true) = (next, self.empty_box(cx)) {
             self.fill(next, window, cx);
@@ -286,7 +299,11 @@ impl AssistantPanel {
 
     /// Escape in the box closes the list, then stops the turn, then leaves the message that is being changed.
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
-        let composing = self.composer.input.as_ref().is_some_and(|i| i.read(cx).is_composing());
+        let composing = self
+            .composer
+            .input
+            .as_ref()
+            .is_some_and(|i| i.read(cx).is_composing());
         if composing {
             return;
         }
@@ -304,7 +321,10 @@ impl AssistantPanel {
 
     fn up(&mut self, _: &MoveUp, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(at) = &mut self.composer.at {
-            at.chosen = at.chosen.checked_sub(1).unwrap_or(at.items.len().saturating_sub(1));
+            at.chosen = at
+                .chosen
+                .checked_sub(1)
+                .unwrap_or(at.items.len().saturating_sub(1));
         } else if self.empty_box(cx) {
             let last = self.shown.as_ref().and_then(|s| s.chat.turns().next_back());
             let Some(draft) = last.map(|t| t.draft.clone()) else {
@@ -319,7 +339,9 @@ impl AssistantPanel {
     }
 
     fn down(&mut self, _: &MoveDown, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(at) = &mut self.composer.at else { return };
+        let Some(at) = &mut self.composer.at else {
+            return;
+        };
         at.chosen = (at.chosen + 1) % at.items.len().max(1);
         cx.stop_propagation();
         cx.notify();
@@ -346,11 +368,16 @@ impl AssistantPanel {
     fn typed(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         let empty = self.empty_box(cx);
-        if !empty && !self.composer.prepared && let Some(talk) = &self.talk {
+        if !empty
+            && !self.composer.prepared
+            && let Some(talk) = &self.talk
+        {
             talk.prepare();
         }
         self.composer.prepared = !empty;
-        let Some(input) = &self.composer.input else { return };
+        let Some(input) = &self.composer.input else {
+            return;
+        };
         let input = input.read(cx);
         let text = input.value();
         let found = mention(&text, input.cursor()).filter(|(range, _)| {
@@ -365,8 +392,13 @@ impl AssistantPanel {
         let fits = |name: &str| name.to_lowercase().contains(&query);
         let nodes = self.names(cx).all().into_iter();
         let nodes = nodes.map(|(id, title)| Named::Node { id, title });
-        let recent = self.outputs.read(cx).recent_pictures(tk::chat::RECENT_RESULTS);
-        let recent = recent.into_iter().map(|(path, name)| Named::Picture { path, name });
+        let recent = self
+            .outputs
+            .read(cx)
+            .recent_pictures(tk::chat::RECENT_RESULTS);
+        let recent = recent
+            .into_iter()
+            .map(|(path, name)| Named::Picture { path, name });
         let items: Vec<Named> = nodes
             .chain(recent)
             .filter(|n| match n {
@@ -383,7 +415,9 @@ impl AssistantPanel {
 
     /// Takes a row of the list: a node becomes a chip in the text, a result a picture over it.
     fn name(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(at) = self.composer.at.take() else { return };
+        let Some(at) = self.composer.at.take() else {
+            return;
+        };
         let (Some(named), Some(input)) = (at.items.get(row), self.composer.input.clone()) else {
             return;
         };
@@ -391,7 +425,10 @@ impl AssistantPanel {
             Named::Node { id, title } => {
                 let token = InlineToken::new(format!("{NODE}{id}"), format!("@{title}"));
                 input.update(cx, |input, cx| {
-                    if input.replace_range_with_token(at.range, token, window, cx).is_ok() {
+                    if input
+                        .replace_range_with_token(at.range, token, window, cx)
+                        .is_ok()
+                    {
                         input.insert(" ", window, cx);
                     }
                 });
@@ -448,7 +485,10 @@ impl AssistantPanel {
                     }
                 }
                 ClipboardEntry::ExternalPaths(files) => {
-                    let pictures = files.paths().iter().filter(|p| crate::import::is_image_path(p));
+                    let pictures = files
+                        .paths()
+                        .iter()
+                        .filter(|p| crate::import::is_image_path(p));
                     paths.extend(pictures.cloned());
                 }
                 _ => {}
@@ -479,7 +519,8 @@ impl AssistantPanel {
             .py(px(0.0))
             .token(|token, _, _| chip(token.token().text().clone()))
             .on_paste(move |item, _, cx| {
-                me.update(cx, |this, cx| this.paste(item, cx)).unwrap_or(false)
+                me.update(cx, |this, cx| this.paste(item, cx))
+                    .unwrap_or(false)
             });
         let boxed = div()
             .id("assistant-box")
@@ -496,7 +537,12 @@ impl AssistantPanel {
             .cursor_text()
             .on_click(cx.listener(|this, _, window, cx| this.focus_box(window, cx)))
             .children(self.pictures(cx))
-            .child(div().w_full().pt(theme::px_space(tk::Space::Xxs)).child(field))
+            .child(
+                div()
+                    .w_full()
+                    .pt(theme::px_space(tk::Space::Xxs))
+                    .child(field),
+            )
             .children(self.cannot_see(cx))
             .child(
                 div()
@@ -505,11 +551,12 @@ impl AssistantPanel {
                     .items_center()
                     .gap(theme::px_space(tk::Space::Xs))
                     .child(
-                        transcript::press("assistant-add", Icon::Plus, "Add a picture")
-                            .on_click(cx.listener(|this, _, window, cx| {
+                        transcript::press("assistant-add", Icon::Plus, "Add a picture").on_click(
+                            cx.listener(|this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.choose_pictures(window, cx)
-                            })),
+                            }),
+                        ),
                     )
                     .child(slots::model_button(self, cx))
                     .child(div().flex_1())
@@ -541,7 +588,11 @@ impl AssistantPanel {
 
     fn send_button(&self, running: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let idle = !running && self.empty_box(cx);
-        let label = if running { "Stop (Esc)" } else { "Send (Enter)" };
+        let label = if running {
+            "Stop (Esc)"
+        } else {
+            "Send (Enter)"
+        };
         let (fill, ink) = match idle {
             true => (tk::ColorRole::Field, tk::ColorRole::Faint),
             false => (tk::ColorRole::Foreground, tk::ColorRole::Canvas),
@@ -621,7 +672,8 @@ impl AssistantPanel {
             return None;
         }
         Some(
-            note(Icon::Info, "This model cannot see pictures.").children(slots::switch_model(self, cx)),
+            note(Icon::Info, "This model cannot see pictures.")
+                .children(slots::switch_model(self, cx)),
         )
     }
 
@@ -638,10 +690,12 @@ impl AssistantPanel {
                 .on_click(cx.listener(|this, _, _, cx| this.send_next(cx)))
         });
         Some(
-            note(Icon::Clock, format!("Next: {text}")).children(send).child(
-                transcript::press("assistant-next-remove", Icon::Close, "Take it back")
-                    .on_click(cx.listener(|this, _, window, cx| this.take_next(window, cx))),
-            ),
+            note(Icon::Clock, format!("Next: {text}"))
+                .children(send)
+                .child(
+                    transcript::press("assistant-next-remove", Icon::Close, "Take it back")
+                        .on_click(cx.listener(|this, _, window, cx| this.take_next(window, cx))),
+                ),
         )
     }
 
@@ -649,11 +703,12 @@ impl AssistantPanel {
         let editing = self.composer.editing.is_some() && self.composer.asking.is_none();
         editing.then(|| {
             note(Icon::Edit, "Sending this replaces what followed").child(
-                transcript::press("assistant-edit-leave", Icon::Close, "Cancel (Esc)")
-                    .on_click(cx.listener(|this, _, window, cx| {
+                transcript::press("assistant-edit-leave", Icon::Close, "Cancel (Esc)").on_click(
+                    cx.listener(|this, _, window, cx| {
                         this.leave_editing(window, cx);
                         this.focus_box(window, cx);
-                    })),
+                    }),
+                ),
             )
         })
     }
@@ -661,13 +716,17 @@ impl AssistantPanel {
     fn keep_or_take_back(&self, cx: &mut Context<Self>) -> Option<Div> {
         self.composer.asking.as_ref()?;
         let choice = |id: &'static str, label: &'static str, keep: bool, cx: &mut Context<Self>| {
-            transcript::words(id, label)
-                .on_click(cx.listener(move |this, _, window, cx| this.answer_keep(keep, window, cx)))
+            transcript::words(id, label).on_click(
+                cx.listener(move |this, _, window, cx| this.answer_keep(keep, window, cx)),
+            )
         };
         Some(
-            note(Icon::Tree, "The answer changed the workflow. Keep the changes?")
-                .child(choice("assistant-take-back", "Take back", false, cx))
-                .child(choice("assistant-keep", "Keep", true, cx)),
+            note(
+                Icon::Tree,
+                "The answer changed the workflow. Keep the changes?",
+            )
+            .child(choice("assistant-take-back", "Take back", false, cx))
+            .child(choice("assistant-keep", "Keep", true, cx)),
         )
     }
 
@@ -730,7 +789,10 @@ impl AssistantPanel {
 }
 
 pub(super) fn name_of(path: &Path) -> String {
-    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// A node named in a message.

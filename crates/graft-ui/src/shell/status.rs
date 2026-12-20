@@ -87,12 +87,14 @@ impl Shell {
                     .children(self.agent_badge(cx))
                     .child(self.approvals_badge(cx)),
             )
-            .child(group().children(RIGHT_PANELS.into_iter().filter(|k| k.enabled()).map(
-                |k| match k {
-                    PanelKind::Models => self.models_button(cx),
-                    _ => self.panel_button(k, cx),
-                },
-            )))
+            .child(
+                group().children(RIGHT_PANELS.into_iter().filter(|k| k.enabled()).map(
+                    |k| match k {
+                        PanelKind::Models => self.models_button(cx),
+                        _ => self.panel_button(k, cx),
+                    },
+                )),
+            )
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.

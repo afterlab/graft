@@ -454,7 +454,9 @@ impl Shell {
         match kind {
             PanelKind::Workflows => panels.workflows().update(cx, |w, cx| w.reload(cx)),
             PanelKind::Outputs => panels.outputs().update(cx, |o, cx| o.refresh(cx)),
-            PanelKind::Assistant => panels.assistant().update(cx, |a, cx| a.focus_box(window, cx)),
+            PanelKind::Assistant => panels
+                .assistant()
+                .update(cx, |a, cx| a.focus_box(window, cx)),
             _ => {}
         }
         self.schedule_save(cx);

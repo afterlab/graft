@@ -4,9 +4,9 @@
 
 use gpui_kit::*;
 
-use crate::panels::PanelKind;
 use crate::actions::*;
 use crate::mounts::Section;
+use crate::panels::PanelKind;
 use crate::prefs::Page;
 use crate::start::Recent;
 

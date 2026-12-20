@@ -85,7 +85,12 @@ pub(super) fn question(_: &AssistantPanel, _: &mut Cx) -> AnyElement {
 }
 
 /// A run the assistant started.
-pub(super) fn run_card(panel: &AssistantPanel, row: &Row, run: &ToolUse, cx: &mut Cx) -> AnyElement {
+pub(super) fn run_card(
+    panel: &AssistantPanel,
+    row: &Row,
+    run: &ToolUse,
+    cx: &mut Cx,
+) -> AnyElement {
     let side = theme::px_size(tk::Size::ChatPicture);
     let pictures = match run.state {
         ToolState::Done => panel.outputs.read(cx).pictures_of(&run.jobs),
@@ -112,22 +117,34 @@ pub(super) fn run_card(panel: &AssistantPanel, row: &Row, run: &ToolUse, cx: &mu
 /// The turn ended with a failure.
 pub(super) fn trouble(_: &AssistantPanel, failure: &Failure, cx: &mut Cx) -> AnyElement {
     let button = match failure.help {
-        Help::SetUp => transcript::words("assistant-set-up", "Set up Python").on_click(|_, window, cx| {
-            window.dispatch_action(Box::new(crate::actions::ShowSetup), cx)
-        }),
+        Help::SetUp => {
+            transcript::words("assistant-set-up", "Set up Python").on_click(|_, window, cx| {
+                window.dispatch_action(Box::new(crate::actions::ShowSetup), cx)
+            })
+        }
         _ => transcript::words("assistant-try-again", "Try again")
             .on_click(cx.listener(|this, _, window, cx| this.go_on(window, cx))),
     };
     transcript::card()
-        .child(icon(Icon::ErrorCircle, tk::Size::ChatIcon, tk::ColorRole::Error))
+        .child(icon(
+            Icon::ErrorCircle,
+            tk::Size::ChatIcon,
+            tk::ColorRole::Error,
+        ))
         .child(transcript::card_text(failure.message.clone()))
         .child(button)
         .into_any_element()
 }
 
 /// The chats of the workflow on screen, at `at`.
-pub(super) fn chats(panel: &mut AssistantPanel, at: Point<Pixels>, window: &mut Window, cx: &mut Cx) {
-    let (Some(assistant), Some(talk), Some(now)) = (&panel.assistant, &panel.talk, &panel.shown) else {
+pub(super) fn chats(
+    panel: &mut AssistantPanel,
+    at: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut Cx,
+) {
+    let (Some(assistant), Some(talk), Some(now)) = (&panel.assistant, &panel.talk, &panel.shown)
+    else {
         return;
     };
     let (assistant, graph) = (assistant.clone(), now.chat.head.graph.clone());
@@ -156,7 +173,8 @@ pub(super) fn chats(panel: &mut AssistantPanel, at: Point<Pixels>, window: &mut 
         if items.is_empty() {
             items.push(Item::new("No earlier chats", |_, _| {}).enabled(false));
         }
-        cx.update(|window, cx| popup::open(items, at, window, cx)).ok();
+        cx.update(|window, cx| popup::open(items, at, window, cx))
+            .ok();
     })
     .detach();
 }

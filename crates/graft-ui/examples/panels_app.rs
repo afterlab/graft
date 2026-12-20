@@ -310,6 +310,7 @@ fn main() {
                 model_picker: value("--picker"),
                 ..Default::default()
             },
+            assistant: None,
         },
         ..Default::default()
     });

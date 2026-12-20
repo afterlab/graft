@@ -246,6 +246,38 @@ fn a_layout_of_alpha_4_opens_without_loss(cx: &mut TestAppContext) {
     assert_eq!(sizes, [342.0, 411.0, 233.0].map(serde_json::Value::from));
 }
 
+/// A layout as 0.1.0 wrote it: sizes, what is open and the shown panels stay, and the Assistant is a tab more.
+#[gpui_kit::test]
+fn a_layout_of_0_1_0_only_gains_the_assistant(cx: &mut TestAppContext) {
+    let dir = Dir::new("v010");
+    let (shell, _events, cx) = open(&dir.0, cx);
+    press(&shell, PanelKind::Templates, cx);
+    press(&shell, PanelKind::Models, cx);
+    shell.update(cx, |s, cx| s.write_layout(cx));
+    let text = std::fs::read_to_string(dir.layout()).expect("the saved layout");
+    let mut old: serde_json::Value = serde_json::from_str(&text).expect("json");
+    old["version"] = 5.into();
+    old["wide"]["version"] = 5.into();
+    old["wide"]["right_dock"]["size"] = 377.0.into();
+    let tabs = &mut old["wide"]["right_dock"]["panel"]["children"];
+    let tabs = tabs.as_array_mut().expect("the tabs");
+    tabs.retain(|t| t["panel_name"] != "graft.assistant");
+    assert_eq!(tabs.len(), 2, "Outputs and Models");
+    std::fs::write(dir.layout(), old.to_string()).expect("written");
+
+    let mut next = cx.cx.clone();
+    let (shell, _events, cx) = open(&dir.0, &mut next);
+    assert_eq!(regions(&shell, cx), [true, true, false]);
+    assert_eq!(shown(&shell, Left, cx), Some(PanelKind::Templates));
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Models));
+    shell.update(cx, |s, cx| s.write_layout(cx));
+    let text = std::fs::read_to_string(dir.layout()).expect("the saved layout");
+    let new: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(new["wide"]["right_dock"]["size"], 377.0);
+    press(&shell, PanelKind::Assistant, cx);
+    assert_eq!(shown(&shell, Right, cx), Some(PanelKind::Assistant));
+}
+
 #[gpui_kit::test]
 fn outputs_opens_by_itself_once(cx: &mut TestAppContext) {
     let dir = Dir::new("outputs");

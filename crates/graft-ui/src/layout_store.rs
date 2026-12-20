@@ -170,7 +170,9 @@ fn holds_its_panels(state: &DockAreaState) -> bool {
     docks.into_iter().flatten().all(|dock| {
         let mut there = Vec::new();
         names(dock.panel(), &mut there);
-        let kinds: Vec<&str> = PanelKind::of(dock.placement()).map(PanelKind::name).collect();
+        let kinds: Vec<&str> = PanelKind::of(dock.placement())
+            .map(PanelKind::name)
+            .collect();
         there.len() == kinds.len() && kinds.iter().all(|k| there.contains(k))
     })
 }
