@@ -341,6 +341,9 @@ class NothingFits(unittest.TestCase):
             def remove(self) -> bool:
                 return True
 
+            def describe(self) -> str:
+                return "half of it"
+
         m.group_offload_hook = lambda *_a, **_k: Hooks()
         with m.use(e, workspace=4 << 30):
             self.assertEqual(m._gpu_used(), 5 << 30)
