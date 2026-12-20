@@ -41,7 +41,10 @@ again, also with a card limited to 12 and 8 GB.
 - **One broken plugin no longer stops Graft.** It is turned off with the reason, together with the plugins that need it, and everything else
   runs.
 - **Large models on small cards.** Running out of memory is no longer taken for something the card cannot do, and more of what a run needs is
-  planned ahead. [Times and memory](docs/models.md#times-and-memory) lists what ran with a card limited to 12 and 8 GB.
+  planned ahead. After an out-of-memory error the retry keeps clearly less of the model on the card, down to one block at a time, and the same
+  model and size starts that way until Graft is closed. [Times and memory](docs/models.md#times-and-memory) lists what ran with a card limited
+  to 12 and 8 GB.
+- **MiniMax H3 at 2560x1440** (template "MiniMax H3 regenerate a clip at 1440p") runs on a 24 GB card. It ran out of memory before.
 
 ### Changed
 

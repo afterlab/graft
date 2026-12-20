@@ -26,6 +26,7 @@ their LoRAs use): `video_patch_proj`, `condition_proj`, `token_refiner.blocks.N`
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -95,6 +96,33 @@ def config_from(shapes: dict[str, tuple[int, ...]]) -> NetConfig:
                      audio_dim=shapes.get("audio_patch_proj.weight", (0, 0))[1])
 
 
+# A block takes about 160 KB per row beside its weights (measured; half as much again with a LoRA beside its layers): 21 GB for 5 s at
+# 2560x1440, 134,000 rows. A sequence longer than LONG_ROWS goes through the wide layers PIECE_ROWS rows at a time (95 KB per row); the attention
+# itself sees every row. The length alone decides, never the free memory, so a result does not depend on the card: in pieces it differs by rounding.
+LONG_ROWS = 102400
+PIECE_ROWS = 16384
+
+
+def pieces(rows: int) -> list[tuple[int, int]]:
+    return [(0, rows)] if rows <= LONG_ROWS else [(a, min(a + PIECE_ROWS, rows)) for a in range(0, rows, PIECE_ROWS)]
+
+
+def by_rows(fn: Callable[..., tuple[torch.Tensor, ...]], rows: int) -> tuple[torch.Tensor, ...]:
+    """`fn(a, b)`, tensors [B, b - a, ...] of the rows a to b, for all rows: in one call, or piece by piece into tensors of the full length."""
+    spans = pieces(rows)
+    if len(spans) == 1:
+        return fn(0, rows)
+    out: list[torch.Tensor] = []
+    for a, b in spans:
+        got = fn(a, b)
+        if not out:
+            out = [t.new_empty((t.shape[0], rows, *t.shape[2:])) for t in got]
+        for whole, t in zip(out, got):
+            whole[:, a:b] = t
+        del got
+    return tuple(out)
+
+
 def rms_norm(norm: nn.RMSNorm, x: torch.Tensor) -> torch.Tensor:
     return F.rms_norm(x, norm.normalized_shape, norm.weight.to(x.dtype), norm.eps)
 
@@ -134,13 +162,19 @@ class Attention(nn.Module):
         self.k_norm = nn.RMSNorm(head_dim, eps=eps)
         self.out_proj = nn.Linear(inner, hidden, bias=False)
 
-    def forward(self, x: torch.Tensor, rope: tuple[torch.Tensor, torch.Tensor] | None) -> torch.Tensor:
+    def _qkv(self, x: torch.Tensor, rope: tuple[torch.Tensor, torch.Tensor] | None) -> tuple[torch.Tensor, ...]:
         q, k, v = (t.unflatten(-1, (-1, self.head_dim)) for t in self.qkv_proj(x).chunk(3, dim=-1))
         q, k = rms_norm(self.q_norm, q), rms_norm(self.k_norm, k)
         if rope is not None:
             q, k = apply_rope(q, *rope), apply_rope(k, *rope)
+        return q, k, v
+
+    def forward(self, x: torch.Tensor, rope: tuple[torch.Tensor, torch.Tensor] | None) -> torch.Tensor:
+        rows = x.shape[1]
+        q, k, v = by_rows(lambda a, b: self._qkv(x[:, a:b], None if rope is None else tuple(r[a:b] for r in rope)), rows)
         out = attention(q, k, v, layout="bshd").flatten(2, 3).type_as(q)
-        return self.out_proj(out)
+        del q, k, v
+        return by_rows(lambda a, b: (self.out_proj(out[:, a:b]),), rows)[0]
 
 
 class SwiGLU(nn.Module):
@@ -152,8 +186,11 @@ class SwiGLU(nn.Module):
         self.fc2 = nn.Linear(inner, hidden, bias=False)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        gate, value = self.fc1(x).chunk(2, dim=-1)
-        return self.fc2(F.silu(gate) * value)
+        def run(a: int, b: int) -> tuple[torch.Tensor]:
+            gate, value = self.fc1(x[:, a:b]).chunk(2, dim=-1)
+            return (self.fc2(F.silu(gate) * value),)
+
+        return by_rows(run, x.shape[1])[0]
 
 
 class RefinerBlock(nn.Module):
@@ -193,12 +230,13 @@ class Block(nn.Module):
 
     def forward(self, x: torch.Tensor, features: torch.Tensor, rows: torch.Tensor, rope: tuple[torch.Tensor, torch.Tensor]) -> torch.Tensor:
         params = adaln.block_params(self.adaln_proj, features, self.hidden)
-        shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = (p.to(device=x.device, dtype=x.dtype).index_select(0, rows)
-                                                                          for p in params)
-        h = rms_norm(self.norm1, x) * (1.0 + scale_msa) + shift_msa
-        x = x + gate_msa * self.attn(h, rope)
-        h = rms_norm(self.norm2, x) * (1.0 + scale_mlp) + shift_mlp
-        return x + gate_mlp * self.mlp(h)
+        shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = (p.to(device=x.device, dtype=x.dtype) for p in params)
+
+        def per_row(p: torch.Tensor) -> torch.Tensor:  # as wide as the sequence: made where it is used, not held through the block
+            return p.index_select(0, rows)
+
+        x = x + per_row(gate_msa) * self.attn(rms_norm(self.norm1, x) * (1.0 + per_row(scale_msa)) + per_row(shift_msa), rope)
+        return x + per_row(gate_mlp) * self.mlp(rms_norm(self.norm2, x) * (1.0 + per_row(scale_mlp)) + per_row(shift_mlp))
 
 
 class FinalLayer(nn.Module):

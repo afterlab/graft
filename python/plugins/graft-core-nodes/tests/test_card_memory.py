@@ -220,6 +220,44 @@ class Estimates(unittest.TestCase):
         self.assertEqual(quant.matmul_bytes(torch.nn.Linear(4, 4)), 0)
 
 
+class MiniMaxLongSequence(unittest.TestCase):
+    """H3 at 2560x1440: 134,000 rows took 21 GB beside the weights, 28 with every row's modulation held through the block."""
+
+    def setUp(self):
+        from graft_core.families.minimax_dit import network
+
+        self.network = network
+        torch.manual_seed(0)
+        cfg = network.NetConfig(layers=2, hidden=32, heads=2, head_dim=128, mlp_hidden=48, refiner_layers=1, text_dim=8, table_points=5, audio_dim=32)
+        self.net = network.MiniMaxDiT(cfg).double().eval()
+        self.net.compute_dtype = torch.float64
+        for p in self.net.parameters():
+            torch.nn.init.normal_(p, std=0.1)
+
+    def call(self):
+        rows, text, audio = torch.randn(1, 40, 96, dtype=torch.float64), torch.randn(1, 3, 8, dtype=torch.float64), torch.randn(1, 4, 32, dtype=torch.float64)
+        n = 3 + 4 + 40
+        tags = torch.tensor([1] * 3 + [2] * 4 + [0] * 40)
+        return lambda: self.net(rows, text, torch.tensor([0.2, 0.7]), (tags == 2).long(), tags, torch.arange(3 * n).reshape(n, 3).double(), out_rows=40, audio=audio)
+
+    def test_pieces_give_the_whole_result(self):
+        run, seen = self.call(), []
+        self.net.blocks[0].mlp.fc1.register_forward_hook(lambda _m, a, _o: seen.append(a[0].shape[1]))
+        with torch.inference_mode():
+            whole = run()
+            with mock.patch.multiple(self.network, LONG_ROWS=20, PIECE_ROWS=15):
+                parts = run()
+        self.assertEqual(seen, [47, 15, 15, 15, 2])
+        for a, b in zip(whole, parts):
+            self.assertTrue(torch.allclose(a, b, rtol=0, atol=1e-5))  # the heads run in float32
+
+    def test_the_estimate_knows_the_pieces(self):
+        family, net = find_family("h3"), {}
+        short, long = family.activation((1, 24, 37, 48, 84), 1, net), family.activation((1, 24, 37, 90, 160), 1, net)
+        self.assertEqual(short, 12534939648)  # as before: a run that fits is planned the same
+        self.assertTrue(12.7 * GB < long < 17 * GB, long)  # 12.7 GB measured
+
+
 class WanVae(unittest.TestCase):
     """The same file whatever memory is free: a clip always runs one latent frame at a time."""
 

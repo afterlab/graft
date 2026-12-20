@@ -129,6 +129,8 @@ the same projection with the time embedder.
   2560 x 1440 (`LatentUpscale` to size between `SplitAVLatent` and `JoinAVLatent`), then 3 steps with the open
   Regenerate-2K refiner LoRA at denoise 0.5 while the sound is kept (`AVPartSampling` audio denoise 0). The refine
   strength is a starting point (not taken from a card); the official Regenerate-2K pipeline is unreleased.
+- Memory of long sequences: 5 s at 2560x1440 is 134,000 rows. Above 102,400 rows (768p: about 14 s) the network's wide layers run 16,384 rows
+  at a time, which needs 95 KB a row beside the model instead of 160. The attention still sees every row. The numbers differ from a run in one piece by rounding only.
 - Templates `h3-text-to-video`, `h3-first-last-frame`, `h3-reference-to-video`, `h3-identity-by-editing` (an H3-Image
   edit of a portrait as Picture 1 of a Ref2VA clip), `h3-continue-clip`, `h3-continue-clip-ref2va`, `h3-regenerate-2k`;
   examples `h3-t2va`, `h3-fl2va`, `h3-ref2va`, `h3-ref2va-turbo`, `h3-continue`.

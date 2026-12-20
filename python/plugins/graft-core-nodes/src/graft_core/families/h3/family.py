@@ -103,6 +103,10 @@ def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
     frames, h, w = (int(shape[2]), int(shape[-2]), int(shape[-1])) if len(shape) == 5 else (1, int(shape[-2]), int(shape[-1]))
     audio = C.STEREO * round(frames * C.FRAMES_PER_CHUNK / C.LATENTS_PER_CHUNK / C.FPS * C.AUDIO_LATENTS_PER_SECOND)
     tokens = frames * (h // C.PATCH) * (w // C.PATCH) + 300 + audio
+    from graft_core.families.minimax_dit.network import LONG_ROWS, PIECE_ROWS
+
+    if tokens > LONG_ROWS:  # the wide layers run in pieces: the states and q, k, v of every row, and one piece of the widest layer
+        return rows * (tokens * (21504 + 4 * 5376) + PIECE_ROWS * 3 * 28672) * 2
     return rows * tokens * (28672 + 21504 + 6 * 5376) * 2 * 2
 
 
