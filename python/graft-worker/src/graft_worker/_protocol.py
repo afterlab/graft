@@ -370,6 +370,9 @@ class Execute:
     hints: ExecHints = field(default_factory=lambda: ExecHints.from_wire(_json.loads("{\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}")))
     inputs: dict[str, ValueDesc]
     job: str
+    # The folders searched for models when the task was sent, for files a node or a preview finds by name. Empty (an
+    # app before 0.1.1): the worker's `GRAFT_MODEL_DIRS`.
+    model_roots: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
     node_path: str
     # Full node type id.
     node_type: str
@@ -392,6 +395,7 @@ class Execute:
             hints=_field_or(d, "hints", ExecHints.from_wire, "Execute", lambda: ExecHints.from_wire(_json.loads("{\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}"))),
             inputs=_field(d, "inputs", _map(ValueDesc.from_wire), "Execute"),
             job=_field(d, "job", _str, "Execute"),
+            model_roots=_field_or(d, "model_roots", _list(_str), "Execute", lambda: _list(_str)(_json.loads("[]"))),
             node_path=_field(d, "node_path", _str, "Execute"),
             node_type=_field(d, "node_type", _str, "Execute"),
             outputs_dir=_field_or(d, "outputs_dir", _opt(_str), "Execute", None),
@@ -409,6 +413,7 @@ class Execute:
             "hints": ExecHints.to_wire(self.hints),
             "inputs": _emap(ValueDesc.to_wire)(self.inputs),
             "job": self.job,
+            "model_roots": self.model_roots,
             "node_path": self.node_path,
             "node_type": self.node_type,
             "outputs_dir": self.outputs_dir,

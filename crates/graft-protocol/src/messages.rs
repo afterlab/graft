@@ -237,6 +237,10 @@ pub struct Execute {
     /// The run's outputs folder (`ctx.outputs_dir` of every node); none: the one of `init`.
     #[serde(default)]
     pub outputs_dir: Option<String>,
+    /// The folders searched for models when the task was sent, for files a node or a preview finds by name. Empty (an
+    /// app before 0.1.1): the worker's `GRAFT_MODEL_DIRS`.
+    #[serde(default)]
+    pub model_roots: Vec<String>,
     /// Output nodes: manifest and graph JSON to embed, output dir, filename prefix.
     #[serde(default)]
     pub sink: Option<SinkCtx>,

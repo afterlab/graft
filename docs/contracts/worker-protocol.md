@@ -41,8 +41,9 @@ worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, device
 host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash, interface_hash?}], settings, dirs,
               path_map, shm_prefix, log_level}
 worker: ready {nodes, warnings, failed[{plugin, error}]}        (or init_failed: no plugin could be loaded)
-host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?}
-        hints: {memory_mode?, device_index?, dtype?, oom_retry}; outputs_dir: the outputs folder of this job
+host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?, model_roots?}
+        hints: {memory_mode?, device_index?, dtype?, oom_retry}; outputs_dir: the outputs folder of this job;
+        model_roots: the folders searched for models when the task was sent (since 0.1.1; without it: GRAFT_MODEL_DIRS of the worker)
 worker: started → progress* / preview* / audio_chunk* / log* → result | failed | cancelled
 worker: model_state
 ```

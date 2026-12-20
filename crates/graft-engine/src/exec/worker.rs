@@ -198,14 +198,18 @@ fn sink(
         graph_json: job.graph_json.clone(),
         output_dir: dir.to_string_lossy().into_owned(),
         filename_prefix: format!("{safe}-{short}"),
-        model_roots: job
-            .rt
-            .models
-            .roots()
-            .iter()
-            .map(|r| r.path.to_string_lossy().into_owned())
-            .collect(),
+        model_roots: model_roots(&job.rt),
     }))
+}
+
+/// Every folder searched for models now (Preferences, downloads, Graft's own, `GRAFT_MODEL_DIRS`). Sent with each
+/// task, so a folder added while Graft runs counts from the next one.
+fn model_roots(rt: &crate::runtime::Inner) -> Vec<String> {
+    rt.models
+        .roots()
+        .iter()
+        .map(|r| r.path.to_string_lossy().into_owned())
+        .collect()
 }
 
 /// The logger of `ctx.log`: its warnings are for the person who runs the node, so they also show on it.
@@ -365,6 +369,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 ..Default::default()
             },
             outputs_dir: Some(job.outputs_dir.to_string_lossy().into_owned()),
+            model_roots: model_roots(&rt),
             sink: sink(inst, n, path, &call.inputs)?,
             effect: call.idem.clone().map(|k| EffectCtx {
                 idempotency_key: k,

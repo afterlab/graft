@@ -262,6 +262,14 @@
         "job": {
           "type": "string"
         },
+        "model_roots": {
+          "description": "The folders searched for models when the task was sent, for files a node or a preview finds by name. Empty (an\napp before 0.1.1): the worker's `GRAFT_MODEL_DIRS`.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
         "node_path": {
           "type": "string"
         },

@@ -121,7 +121,8 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 Besides the declarations, values and the context, `graft` has: `module_device`, `is_streamed` (placed models), `ram_info()` (`RamInfo(total, free)`),
 `latent_rgb(latent)` (a small picture of a latent, as the previews show it) and `is_out_of_memory(error)` (whether an error means
 that memory ran out, whatever raised it). Provisional, beside `g.comfy` and `ctx.audio_chunk`: `hold_cache(key, label, size, release)` (a cache of the plugin that the
-worker may empty when memory is short; the key starts with the plugin's name) and `lookup_loader(name)` (the function behind a loader's name).
+worker may empty when memory is short; the key starts with the plugin's name), `lookup_loader(name)` (the function behind a loader's name) and `model_folders()` (every folder the
+app searches for models, for a small file a node finds by its name; ask in every run).
 
 **Functions a plugin hands over** (a model loader, `FamilySpec.adapter`, a VAE's `encode`, a guide mapper) are called with the arguments of 0.1.0. One that a
 later 0.1.x adds goes by keyword, and only to a function that names it or takes `**kwargs` (`graft_core.callbacks.named` in the core pack). So name the
