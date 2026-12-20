@@ -180,7 +180,10 @@ impl LocalEngine {
     pub(super) async fn know_room(&self) {
         let ask = || async {
             let found = tokio::task::spawn_blocking(|| {
-                room_of(graft_workers::host::cards(), graft_engine::limits::machine_ram())
+                room_of(
+                    graft_workers::host::cards(),
+                    graft_engine::limits::machine_ram(),
+                )
             });
             self.models.set_room(found.await.unwrap_or_default());
         };

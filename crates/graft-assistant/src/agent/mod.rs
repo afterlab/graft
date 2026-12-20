@@ -250,7 +250,11 @@ impl Assistant {
     /// What this PC has, looked up once (the driver is asked: not on the window's thread).
     pub async fn pc(&self) -> Pc {
         let shared = self.0.clone();
-        let asked = self.0.engine.handle().spawn(async move { shared.pc().await });
+        let asked = self
+            .0
+            .engine
+            .handle()
+            .spawn(async move { shared.pc().await });
         asked.await.unwrap_or_default()
     }
 

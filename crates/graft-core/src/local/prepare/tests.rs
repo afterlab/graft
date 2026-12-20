@@ -952,5 +952,8 @@ fn the_room_is_the_card_the_worker_runs_on_not_the_largest() {
     // And the order the driver and `CUDA_VISIBLE_DEVICES` give is the worker's own.
     let smi = "0, Small, 12288\n1, Large, 24576\n";
     assert_eq!(named(parse_cards(smi, None)).as_deref(), Some("Small"));
-    assert_eq!(named(parse_cards(smi, Some("1,0"))).as_deref(), Some("Large"));
+    assert_eq!(
+        named(parse_cards(smi, Some("1,0"))).as_deref(),
+        Some("Large")
+    );
 }

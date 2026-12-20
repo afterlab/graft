@@ -3,80 +3,44 @@
 //!
 //! | Slot | Where | What stands here |
 //! |---|---|---|
-//! | [`model_button`] | under the box, left | the model's name; a skeleton until it is known |
-//! | [`switch_model`] | beside "This model cannot see pictures." | nothing |
-//! | [`first_screen`] | instead of the starters when no model can answer | the sentence that says why |
+//! | [`model_button`] | under the box, left | the model's name and the picker (`models`); a skeleton until it is known |
+//! | [`switch_model`] | beside "This model cannot see pictures." | the button that opens the picker |
+//! | [`first_screen`] | instead of the starters when no model can answer | the recommended model and the Python parts in one card |
 //! | [`question`] | a row of the transcript | a line; the window's dialog asks |
 //! | [`run_card`] | a row of the transcript | the run's line, and its pictures |
-//! | [`trouble`] | a row of the transcript, after a failure | the sentence and one button |
+//! | [`trouble`] | a row of the transcript, after a failure | the sentence and the button that helps (`models`) |
 //! | [`chats`] | the clock button in the header | a menu of the workflow's chats |
 
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_assistant::chats::{Failure, Help, ToolState, ToolUse};
+use graft_assistant::chats::{Failure, ToolState, ToolUse};
 use graft_tokens as tk;
 
+use super::models;
 use super::panel::AssistantPanel;
 use super::rows::Row;
 use super::transcript;
-use crate::icons::{Icon, icon};
+use crate::icons::Icon;
 use crate::popup::{self, Item};
-use crate::theme::{self, StyledExt as _};
+use crate::theme;
 
 type Cx<'a> = Context<'a, AssistantPanel>;
 
-/// The model that answers.
-pub(super) fn model_button(panel: &AssistantPanel, _: &mut Cx) -> AnyElement {
-    let name = match &panel.model {
-        None => {
-            return Skeleton::new()
-                .w(theme::px_size(tk::Size::ChatDetailLabel))
-                .h(theme::px_size(tk::Size::IconSmall))
-                .rounded(theme::px_radius(tk::Radius::Small))
-                .into_any_element();
-        }
-        Some(Ok(model)) => model.title.clone(),
-        Some(Err(_)) => "No model yet".into(),
-    };
-    div()
-        .min_w_0()
-        .truncate()
-        .type_role(tk::TypeRole::UiSmall)
-        .text_color(theme::color(tk::ColorRole::Muted))
-        .child(name)
-        .into_any_element()
+/// The model that answers, and the picker that opens from it (`models`).
+pub(super) fn model_button(panel: &AssistantPanel, cx: &mut Cx) -> AnyElement {
+    models::model_button(panel, cx)
 }
 
 /// Offers a model that can see the pictures in the box.
-pub(super) fn switch_model(_: &AssistantPanel, _: &mut Cx) -> Option<AnyElement> {
-    None
+pub(super) fn switch_model(panel: &AssistantPanel, cx: &mut Cx) -> Option<AnyElement> {
+    models::switch_model(panel, cx)
 }
 
-/// No model can answer: `why` is the sentence of `Assistant::model`.
-pub(super) fn first_screen(_: &AssistantPanel, why: &str, _: &mut Cx) -> AnyElement {
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(theme::px_space(tk::Space::M))
-        .px(theme::px_space(tk::Space::Xl))
-        .text_center()
-        .child(icon(Icon::Chat, tk::Size::IconLarge, tk::ColorRole::Muted))
-        .child(
-            div()
-                .type_role(tk::TypeRole::Title)
-                .child("Ask for a workflow, or a change to this one"),
-        )
-        .child(
-            div()
-                .type_role(tk::TypeRole::Read)
-                .text_color(theme::color(tk::ColorRole::Muted))
-                .child(why.to_owned()),
-        )
-        .into_any_element()
+/// No model can answer: `why` is the sentence of `Assistant::model`. The recommended model and the Python parts in one
+/// card, or what to do on a PC without an NVIDIA card (`models`).
+pub(super) fn first_screen(panel: &AssistantPanel, why: &str, cx: &mut Cx) -> AnyElement {
+    models::first_screen(panel, why, cx)
 }
 
 /// The turn waits for the user's answer (`State::Question`; `Talk::answer`).
@@ -114,26 +78,9 @@ pub(super) fn run_card(
         .into_any_element()
 }
 
-/// The turn ended with a failure.
-pub(super) fn trouble(_: &AssistantPanel, failure: &Failure, cx: &mut Cx) -> AnyElement {
-    let button = match failure.help {
-        Help::SetUp => {
-            transcript::words("assistant-set-up", "Set up Python").on_click(|_, window, cx| {
-                window.dispatch_action(Box::new(crate::actions::ShowSetup), cx)
-            })
-        }
-        _ => transcript::words("assistant-try-again", "Try again")
-            .on_click(cx.listener(|this, _, window, cx| this.go_on(window, cx))),
-    };
-    transcript::card()
-        .child(icon(
-            Icon::ErrorCircle,
-            tk::Size::ChatIcon,
-            tk::ColorRole::Error,
-        ))
-        .child(transcript::card_text(failure.message.clone()))
-        .child(button)
-        .into_any_element()
+/// The turn ended with a failure (`models`).
+pub(super) fn trouble(panel: &AssistantPanel, failure: &Failure, cx: &mut Cx) -> AnyElement {
+    models::trouble(panel, failure, cx)
 }
 
 /// The chats of the workflow on screen, at `at`.

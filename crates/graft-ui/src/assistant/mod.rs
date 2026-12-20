@@ -9,10 +9,12 @@
 //! | `links` | node titles in an answer as links (pure) |
 //! | `composer` | the message box: writing, pictures, "@", sending, changing a message |
 //! | `slots` | the places other parts of the assistant fill: the model's button, the first screen, questions, run cards, chats |
+//! | `models` | the model picker, the first screen, the sentences of a failure, the choice in the config (what the first four slots show) |
 
 mod composer;
 mod lines;
 mod links;
+mod models;
 mod panel;
 mod rows;
 mod slots;

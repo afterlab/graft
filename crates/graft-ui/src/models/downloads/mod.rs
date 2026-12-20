@@ -171,11 +171,11 @@ pub(super) fn count(bridge: &Entity<EngineBridge>, cx: &App) -> usize {
     bridge.read(cx).downloads().items.len() + own
 }
 
-pub(super) fn attach(bridge: &Entity<EngineBridge>, cx: &mut App) {
+pub(crate) fn attach(bridge: &Entity<EngineBridge>, cx: &mut App) {
     get::attach(bridge, cx);
 }
 
-pub(in crate::models) use get::view as get_view;
+pub(crate) use get::view as get_view;
 #[cfg(test)]
 pub(crate) use needs::preset as need;
 pub(in crate::models) use needs::{count as needed, view as needs_view};

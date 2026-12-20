@@ -28,7 +28,10 @@ fn serve(body: Vec<u8>) -> (Arc<Server>, String) {
         starts: Mutex::new(Vec::new()),
     });
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let url = format!("http://{}/model.gguf", listener.local_addr().expect("address"));
+    let url = format!(
+        "http://{}/model.gguf",
+        listener.local_addr().expect("address")
+    );
     let me = server.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -48,19 +51,31 @@ impl Server {
             if reader.read_line(&mut line)? == 0 || line.trim().is_empty() {
                 break;
             }
-            if let Some(v) = line.to_ascii_lowercase().trim().strip_prefix("range: bytes=") {
+            if let Some(v) = line
+                .to_ascii_lowercase()
+                .trim()
+                .strip_prefix("range: bytes=")
+            {
                 from = v.trim_end_matches('-').parse().unwrap_or(0);
             }
         }
         self.starts.lock().unwrap().push(from);
         let rest = &self.body[from..];
-        let status = if from > 0 { "206 Partial Content" } else { "200 OK" };
+        let status = if from > 0 {
+            "206 Partial Content"
+        } else {
+            "200 OK"
+        };
         write!(
             stream,
             "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             rest.len()
         )?;
-        let at = self.stop.lock().unwrap().map_or(rest.len(), |s| s.saturating_sub(from));
+        let at = self
+            .stop
+            .lock()
+            .unwrap()
+            .map_or(rest.len(), |s| s.saturating_sub(from));
         stream.write_all(&rest[..at])?;
         stream.flush()?;
         let mut stop = self.stop.lock().unwrap();
@@ -105,8 +120,9 @@ fn temp(name: &str) -> PathBuf {
     dir
 }
 
+/// The downloader tells how far it is every 1 MiB, and pauses are noticed then: the file is a few MiB.
 fn body() -> Vec<u8> {
-    (0..600_000u32).map(|i| (i * 31 % 251) as u8).collect()
+    (0..3_000_000u32).map(|i| (i * 31 % 251) as u8).collect()
 }
 
 #[test]
@@ -116,10 +132,10 @@ fn a_paused_download_keeps_what_came_and_goes_on_from_there() {
     let model = model(&body, &url);
     let file = &model.files[0];
     let (net, auth) = (NetworkSettings::default(), Auth::default());
-    *server.stop.lock().unwrap() = Some(200_000);
+    *server.stop.lock().unwrap() = Some(1_500_000);
     let pause = AtomicBool::new(false);
     let seen = |p: DownloadProgress| {
-        if p.done_bytes >= 100_000 {
+        if p.done_bytes >= 1 << 20 {
             pause.store(true, Ordering::Relaxed);
             server.release();
         }
@@ -134,7 +150,10 @@ fn a_paused_download_keeps_what_came_and_goes_on_from_there() {
     let done = install(&model, &dir, &auth, &net, &again, &|_| {}).expect("resumed");
     assert_eq!(std::fs::read(&done[0].path).unwrap(), body);
     let starts = server.starts.lock().unwrap().clone();
-    assert!(starts.len() == 2 && starts[1] > 0, "the second request starts late: {starts:?}");
+    assert!(
+        starts.len() == 2 && starts[1] > 0,
+        "the second request starts late: {starts:?}"
+    );
     assert_eq!(partial_bytes(file, &dir), 0, "nothing is left behind");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -146,10 +165,10 @@ fn cancel_removes_the_part_and_a_new_download_starts_from_the_beginning() {
     let model = model(&body, &url);
     let file = &model.files[0];
     let (net, auth) = (NetworkSettings::default(), Auth::default());
-    *server.stop.lock().unwrap() = Some(150_000);
+    *server.stop.lock().unwrap() = Some(1_500_000);
     let stop = AtomicBool::new(false);
     let seen = |p: DownloadProgress| {
-        if p.done_bytes >= 100_000 {
+        if p.done_bytes >= 1 << 20 {
             stop.store(true, Ordering::Relaxed);
             server.release();
         }

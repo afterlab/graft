@@ -63,7 +63,10 @@ fn the_card_of_a_worker_is_its_first_device_not_the_largest() {
     let text = "0, NVIDIA GeForce RTX 3060, 12288\n1, NVIDIA GeForce RTX 4090, 24576\n";
     let name = |visible| worker_card(parse_cards(text, visible)).map(|c| c.name);
     assert_eq!(name(None).as_deref(), Some("NVIDIA GeForce RTX 3060"));
-    assert_eq!(name(Some("1,0")).as_deref(), Some("NVIDIA GeForce RTX 4090"));
+    assert_eq!(
+        name(Some("1,0")).as_deref(),
+        Some("NVIDIA GeForce RTX 4090")
+    );
     assert_eq!(name(Some("1")).as_deref(), Some("NVIDIA GeForce RTX 4090"));
     assert_eq!(name(Some("")), None);
 }

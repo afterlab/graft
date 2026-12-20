@@ -299,6 +299,9 @@ impl AssistantPanel {
 
     /// Escape in the box closes the list, then stops the turn, then leaves the message that is being changed.
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker_open(cx) {
+            return;
+        }
         let composing = self
             .composer
             .input
@@ -320,6 +323,9 @@ impl AssistantPanel {
     }
 
     fn up(&mut self, _: &MoveUp, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker_open(cx) {
+            return;
+        }
         if let Some(at) = &mut self.composer.at {
             at.chosen = at
                 .chosen
@@ -339,6 +345,9 @@ impl AssistantPanel {
     }
 
     fn down(&mut self, _: &MoveDown, _: &mut Window, cx: &mut Context<Self>) {
+        if self.picker_open(cx) {
+            return;
+        }
         let Some(at) = &mut self.composer.at else {
             return;
         };
@@ -348,6 +357,9 @@ impl AssistantPanel {
     }
 
     fn enter(&mut self, enter: &Enter, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker_open(cx) {
+            return;
+        }
         let Some(at) = &self.composer.at else { return };
         if !enter.shift {
             self.name(at.chosen, window, cx);
@@ -356,6 +368,9 @@ impl AssistantPanel {
     }
 
     fn tab(&mut self, _: &IndentInline, window: &mut Window, cx: &mut Context<Self>) {
+        if self.picker_open(cx) {
+            return;
+        }
         match &self.composer.at {
             Some(at) => self.name(at.chosen, window, cx),
             None => window.focus_next(cx),

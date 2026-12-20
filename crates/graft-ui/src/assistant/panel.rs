@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::composer::Composer;
+use super::models::{Hub, HubEvent};
 use super::rows::{self, Key, Kind, Row};
 use super::{lines, links, slots, transcript};
 use crate::bridge::{BridgeEvent, EngineBridge};
@@ -58,6 +59,8 @@ pub struct AssistantPanel {
     restore: Option<Draft>,
     /// The model that would answer, or why there is none. None: not known yet.
     pub(super) model: Option<Result<Arc<Picked>, String>>,
+    /// What this PC has, what downloads, the picker: see `models`.
+    pub(super) hub: Entity<Hub>,
     asked: bool,
     /// New chat was pressed during a turn: it comes when that has stopped.
     fresh: bool,
@@ -106,6 +109,19 @@ impl AssistantPanel {
         let engine = bridge.read(cx).engine().cloned();
         let enabled = |e: &Arc<graft_core::LocalEngine>| e.config.assistant.enabled;
         let assistant = engine.filter(enabled).map(|e| super::shared(&e, cx));
+        let hub = cx.new(|cx| Hub::new(bridge.clone(), assistant.clone(), cx));
+        let mut subscriptions = subscriptions;
+        subscriptions.extend([
+            cx.observe(&hub, |_, _, cx| cx.notify()),
+            cx.subscribe(&hub, |this, _, event: &HubEvent, cx| match event {
+                // Another model: asked again, and the first screen goes when it is here.
+                HubEvent::Chosen => {
+                    this.model = None;
+                    this.asked = false;
+                    cx.notify();
+                }
+            }),
+        ]);
         Self {
             focus: cx.focus_handle().tab_index(2).tab_stop(true),
             bridge,
@@ -123,6 +139,7 @@ impl AssistantPanel {
             drafts: HashMap::new(),
             restore: None,
             model: None,
+            hub,
             asked: false,
             fresh: false,
             opening: false,
@@ -235,6 +252,7 @@ impl AssistantPanel {
             return;
         };
         self.asked = true;
+        self.hub.update(cx, |hub, cx| hub.look(cx));
         crate::rt::call(
             cx,
             async move { assistant.model().await },
@@ -465,6 +483,11 @@ impl AssistantPanel {
     #[cfg(test)]
     pub(super) fn messages_focus(&self) -> FocusHandle {
         self.focus.clone()
+    }
+
+    /// The model picker is open: the keys of the box leave its keys alone.
+    pub(super) fn picker_open(&self, cx: &App) -> bool {
+        self.hub.read(cx).picker.is_some()
     }
 
     pub(super) fn turn(&self, id: &str) -> Option<&Turn> {
