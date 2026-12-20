@@ -76,6 +76,30 @@ def read_gguf_header(path: str | Path) -> tuple[dict[str, tuple[str, tuple[int, 
     return tensors, meta
 
 
+def read_gguf_arrays(path: str | Path, names: Iterable[str]) -> dict[str, list]:
+    """The array fields `names` of the metadata, such as a tokenizer's tables, as lists of strings or numbers; those the file has, in the order asked for."""
+    from gguf import GGUFReader, GGUFValueType
+
+    reader, out = _reader(path), {}
+    data = memoryview(reader.data)
+    for name in names:
+        field = reader.fields.get(name)
+        if field is None or not field.types or field.types[0] != GGUFValueType.ARRAY:
+            continue
+        at = field.offset + 8 + len(name.encode()) + 4  # the length of the name, the name, the type
+        kind, count = struct.unpack_from("<IQ", data, at)
+        at += 12
+        if kind != GGUFValueType.STRING:
+            out[name] = np.frombuffer(data, dtype=GGUFReader.gguf_scalar_to_np[GGUFValueType(kind)], count=count, offset=at).tolist()
+            continue
+        items = out[name] = []
+        for _ in range(count):
+            size = struct.unpack_from("<Q", data, at)[0]
+            items.append(bytes(data[at + 8:at + 8 + size]).decode("utf-8"))
+            at += 8 + size
+    return out
+
+
 def open_gguf(
     path: str | Path,
     *,

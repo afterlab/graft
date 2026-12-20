@@ -22,7 +22,9 @@ What the converter does and what is undone here (by architecture):
 - `t5`, `t5encoder` (T5 / umT5 / byT5): names only; decoder tensors are ignored.
 - `clip` (mmproj vision files, projector qwen2vl_merger / qwen2.5vl_merger / qwen3vl_merger): Conv3d patch embedding
   stored as two Conv2d kernels (`v.patch_embd.weight`, `.weight.1`), Qwen2.5-VL's fused qkv split into q / k / v,
-  deepstack mergers named by their absolute vision layer.
+  deepstack mergers named by their absolute vision layer. Gemma 4's (`gemma4uv`) holds no tower, only the projection of raw patches and
+  its position table, stored [axis, position, width]; the pixels of a patch are in the order [color, row, column]. The
+  projection of sound in the same file is left out.
 """
 
 from __future__ import annotations
@@ -68,6 +70,8 @@ VISION_GLOBAL = {
     "qwen2vl": {"v.post_ln": "merger.ln_q", "mm.0": "merger.mlp.0", "mm.2": "merger.mlp.2"},
 }
 PROJECTORS = {"qwen3vl_merger": "qwen3vl", "qwen2.5vl_merger": "qwen2.5vl", "qwen2vl_merger": "qwen2vl"}
+GEMMA_VISION = {"v.patch_embd": "patch_dense", "v.patch_norm.1": "patch_ln1", "v.patch_norm.2": "patch_ln2", "v.patch_norm.3": "pos_norm",
+                "mm.input_projection": "multimodal_embedder.embedding_projection"}
 DEEPSTACK = {"norm": "norm", "fc1": "linear_fc1", "fc2": "linear_fc2"}
 
 

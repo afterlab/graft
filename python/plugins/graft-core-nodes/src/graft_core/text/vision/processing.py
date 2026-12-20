@@ -30,6 +30,10 @@ def has_vision(family: str) -> bool:
 
 @cache
 def image_processor(family: str) -> Any:
+    if family == "gemma4_unified":  # its class holds the values of the release
+        from transformers.models.gemma4_unified.image_processing_gemma4_unified import Gemma4UnifiedImageProcessor
+
+        return Gemma4UnifiedImageProcessor()
     from transformers import AutoImageProcessor
 
     return AutoImageProcessor.from_pretrained(str(config_dir(_folder(family))), local_files_only=True)
@@ -113,9 +117,9 @@ def _rgb(image: Any) -> Any:
 
 
 def image_inputs(family: str, images: list[Any], **overrides: Any) -> dict[str, Any]:
-    """`pixel_values` and `image_grid_thw` of pictures (one processor call; `overrides` e.g. `min_pixels`)."""
+    """`pixel_values` and `image_grid_thw` (Gemma 4: `image_position_ids`) of pictures (one processor call; `overrides` e.g. `min_pixels`)."""
     out = image_processor(family)(images=[_rgb(i) for i in images], return_tensors="pt", **overrides)
-    return {"pixel_values": out["pixel_values"], "image_grid_thw": out["image_grid_thw"]}
+    return {k: out[k] for k in ("pixel_values", "image_grid_thw", "image_position_ids") if k in out}
 
 
 def video_inputs(family: str, videos: list[Any], *, fps: float | list[float] | None = None, **overrides: Any) -> dict[str, Any]:

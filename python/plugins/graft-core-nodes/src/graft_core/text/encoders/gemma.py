@@ -16,6 +16,10 @@ as `hf_asset__*` U8 tensors, the vision and audio towers and LTX's own text proj
 (`text_embedding_projection.*`, read by the LTX family, not here). Without the metadata the layout is read from the
 shapes (head widths per layer, k = v, shared layers) and the rest is the LTX-2.5 release config. transformers 5.27's
 class has no per-layer input embeddings (the file's `hidden_size_per_layer_input` is 0).
+
+Gemma 4 also writes text (`text.generate.load_llm`): the output layer is the word table, its scores go through a soft limit
+(`final_logit_softcapping`). GGUF files of the release carry the tokenizer and the chat template in their header. Pictures
+need no tower: `attach_vision` loads the small projection of raw patches, from the model's file or a GGUF mmproj file.
 """
 
 from __future__ import annotations
@@ -50,6 +54,8 @@ _G4_KEYS = ("vocab_size", "hidden_size", "intermediate_size", "num_hidden_layers
             "hidden_activation", "max_position_embeddings", "rms_norm_eps", "pad_token_id", "eos_token_id", "bos_token_id",
             "tie_word_embeddings", "rope_parameters", "attention_bias", "attention_dropout", "sliding_window",
             "final_logit_softcapping", "use_bidirectional_attention", "use_double_wide_mlp")
+
+_GGUF_KEYS = {"sliding_window": "attention.sliding_window", "final_logit_softcapping": "final_logit_softcapping"}  # said by a GGUF header
 
 RULES = [
     {"subtype": "gemma3_12b", "prefixes": ["model.", "model.language_model."], "description": "Gemma 3 12B text encoder (LTX-2)",
@@ -101,7 +107,8 @@ def detect(header: dict[str, Any], meta: dict[str, Any]) -> EncoderInfo | None:
     return EncoderInfo(kind=kind, prefix=prefix, layers=layers, hidden=hidden, vocab=vocab, subtype=f"{SHORT[kind]}_{size}",
                        has_norm=f"{prefix}norm.weight" in header, storage=storage_of(header, linears),
                        quant=quant_of(header, False), tokenizer=embedded_tokenizer(header), config=cfg,
-                       ignored=sorted(k for k in header if not (k.startswith(prefix) and rename_ok(k[len(prefix):]))))
+                       ignored=sorted(k for k in header if not (k.startswith(prefix) and rename_ok(k[len(prefix):]))),
+                       vision=kind == "gemma4_unified" and _vision_prefix(header) is not None)
 
 
 def rename_ok(name: str) -> bool:
@@ -126,7 +133,8 @@ def _gemma4_config(header: dict[str, Any], prefix: str, layers: int, meta: dict[
     sliding = next(i for i in producers if types[i] == "sliding_attention")
     k_eq_v = f"{prefix}layers.{first_full}.self_attn.v_proj.weight" not in header
     heads = q(0, "q_proj.weight")[0] // widths[0]
-    return {**GEMMA4, "num_attention_heads": heads, "head_dim": local, "global_head_dim": glob, "layer_types": types,
+    given = {ours: meta[f"gemma4.{theirs}"] for ours, theirs in _GGUF_KEYS.items() if f"gemma4.{theirs}" in meta}
+    return {**GEMMA4, **given, "num_attention_heads": heads, "head_dim": local, "global_head_dim": glob, "layer_types": types,
             "num_key_value_heads": q(sliding, "k_proj.weight")[0] // local,
             "num_global_key_value_heads": q(first_full, "k_proj.weight")[0] // glob, "attention_k_eq_v": k_eq_v,
             "num_kv_shared_layers": layers - (producers[-1] + 1),
@@ -188,7 +196,75 @@ def tokenizer(path: Any, info: EncoderInfo) -> Any:
         return gemma_spm_tokenizer(embedded_bytes(path, "spiece_model"))
     if info.tokenizer == "tokenizer_json":
         return _json_tokenizer(path)
+    if info.gguf and info.kind == "gemma4_unified":
+        return _gguf_tokenizer(path)
     return files_tokenizer(path)
+
+
+def _gguf_tokenizer(path: Any) -> Any:
+    """The tokenizer a GGUF file of Gemma 4 has in its header (transformers does not read it): the vocabulary and merges as they are, the marks
+    (token types 3, control, and 4, defined by the user) matched before anything else, the bytes of what no token covers one by one (type 6)."""
+    from tokenizers import AddedToken
+    from transformers.models.gemma.tokenization_gemma import GemmaTokenizer
+
+    from graft_core.loading.gguf import read_gguf_arrays, read_gguf_header
+    from graft_core.text.tokenize import TokenizerError
+
+    found = read_gguf_arrays(path, ("tokenizer.ggml.tokens", "tokenizer.ggml.token_type", "tokenizer.ggml.merges"))
+    if len(found) != 3:
+        raise TokenizerError(f"{path.name} has no tokenizer in its header")
+    tokens, types, merges = found.values()
+    tok = GemmaTokenizer(vocab={t: i for i, t in enumerate(tokens)}, merges=[tuple(m.split(" ")) for m in merges])
+    tok.add_tokens([AddedToken(t, special=True, normalized=False) for t, kind in zip(tokens, types, strict=True) if kind in (3, 4)], special_tokens=True)
+    tok.chat_template = read_gguf_header(path)[1].get("tokenizer.chat_template")
+    return tok
+
+
+# ---- pictures (Gemma 4) ----
+
+
+def _vision_prefix(header: dict[str, Any]) -> str | None:
+    """What the names of the picture part begin with, None when there is none."""
+    end = "embed_vision.patch_dense.weight"
+    return next((k[:-len("patch_dense.weight")] for k in header if k.endswith(end)), None)
+
+
+def attach_vision(encoder: Any, path: Any) -> None:
+    """Load the part that turns the patches of a picture into tokens of the model, from `path` (the model's file or its mmproj), next to the model, and
+    wrap both in transformers' `Gemma4UnifiedModel`, which puts the pictures in their place and lets their tokens look at each other."""
+    from pathlib import Path
+
+    import torch
+    from transformers.models.gemma4_unified.configuration_gemma4_unified import Gemma4UnifiedConfig
+    from transformers.models.gemma4_unified.modeling_gemma4_unified import Gemma4UnifiedModel
+
+    from graft import module_device
+
+    from graft_core.loading.meta import LoadError, empty_module
+    from graft_core.loading.quant import load_quantized
+    from graft_core.text.gguf import read_header, read_quant_state
+
+    header, _meta = read_header(path)
+    prefix, name = _vision_prefix(header), Path(path).name
+    if prefix is None:
+        raise LoadError(f"{name} has no picture part for Gemma 4")
+    positions, _axes, width = shape(header[prefix + "pos_embedding"])
+    text = encoder.model.config
+    ids = {f"{kind}_token_id": encoder.tokenizer.convert_tokens_to_ids(f"<|{kind}|>") for kind in ("image", "video", "audio")}
+    config = Gemma4UnifiedConfig(text_config=text.to_dict(), audio_config=None, **ids,
+                                 vision_config={"mm_embed_dim": width, "output_proj_dims": width, "mm_posemb_size": positions})
+    for c in (config, config.text_config):
+        c._attn_implementation = text._attn_implementation
+    vl = empty_module(lambda: Gemma4UnifiedModel(config))
+    vl.language_model = encoder.model
+    state = {k[len(prefix):]: v for k, v in read_quant_state(path, prefixes=[prefix]).items()}
+    expected = vl.embed_vision.state_dict()
+    wrong = sorted(expected.keys() ^ state.keys()) or [k for k, v in expected.items() if tuple(state[k].shape) != tuple(v.shape)]
+    if wrong:
+        raise LoadError(f"{name} is not the picture part of this model: {', '.join(wrong[:4])} do not match")
+    load_quantized(vl.embed_vision, state, device=module_device(encoder.model), compute_dtype=torch.float32)  # small, and the pixels are float32
+    encoder.visual = vl.embed_vision.eval().requires_grad_(False)
+    object.__setattr__(encoder, "vl", vl)  # not a submodule: its parts are registered on the encoder already
 
 
 def _json_tokenizer(path: Any) -> Any:

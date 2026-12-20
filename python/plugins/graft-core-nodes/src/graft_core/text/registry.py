@@ -140,6 +140,8 @@ def detect(header: dict[str, Any], meta: dict[str, Any] | None = None, *, prefer
     layers = layer_ids[-1] + 1
     if layer_ids != list(range(layers)):
         raise NotAnEncoder(f"decoder layers under {prefix!r} are not numbered 0..{layers - 1}")
+    if "layers.0.pre_feedforward_layernorm.weight" in text:
+        raise NotAnEncoder("a Gemma model (text.encoders.gemma), whose layers have the names of Qwen3's and more")
     vocab, hidden = _shape(text["embed_tokens.weight"])[:2]
     linear_layers = {i for i in layer_ids if f"layers.{i}.linear_attn.in_proj_qkv.weight" in text}
     if linear_layers:
