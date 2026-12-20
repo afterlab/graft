@@ -1,6 +1,6 @@
 """The sampler extension hook (contract control-media.md section 8): other plugins act inside every sampling path.
 
-A plugin registers a factory for an extras key (`register_extension("control", factory)`). For each sampler run, `sample()` calls the
+A pack registers a factory for an extras key (Graft's own `register_extension("control", factory)`; a plugin's key starts with its name). For each sampler run, `sample()` calls the
 factory of every registered key that appears in the extras of any positive or negative conditioning entry, with the run's
 `SampleInfo` and all of its entries; a factory may return None (nothing would change). For the extensions it got:
 
@@ -29,9 +29,17 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
+import graft as g
 import torch
+
+from graft_core import owners
+from graft_core.sampling.model_sampling import ModelSampling
+from graft_core.sampling.state import PartState
+
+if TYPE_CHECKING:
+    from graft_core.sampling.guidance import GuideStep
 
 DOWN = "down_block_additional_residuals"
 MID = "mid_block_additional_residual"
@@ -55,11 +63,11 @@ class SampleInfo:
     """What a factory knows about the sampler run it builds an extension for. Graft makes it; read its fields by name, a later version can
     have more. Of a joint audio-video latent it describes the main part (the picture)."""
 
-    ctx: Any  # the node's context (log, device, models, cancel)
-    model: Any  # the ModelHandle, its descriptor with the hooks
+    ctx: g.Context  # the node's context (log, device, models, cancel)
+    model: g.ModelHandle  # its descriptor has the hooks
     kind: str  # discrete | flow
     arch: str
-    ms: Any  # ModelSampling, incl. percent_to_sigma(p)
+    ms: ModelSampling  # incl. percent_to_sigma(p)
     sigmas: torch.Tensor  # the run's schedule, after the extensions before this one changed it
     latent_shape: tuple[int, ...]  # [B, C, h, w] image, [B, C, T, h, w] video, [B, C, L] audio
     device: torch.device
@@ -74,7 +82,7 @@ class Extension(Protocol):
     latent is joint audio-video.
     """
 
-    def sigmas(self, sigmas: torch.Tensor, ms: Any) -> torch.Tensor:
+    def sigmas(self, sigmas: torch.Tensor, ms: ModelSampling) -> torch.Tensor:
         """The run's schedule, changed before the first step (descending, same device)."""
         ...
 
@@ -94,24 +102,25 @@ class Extension(Protocol):
         """Undo `install`; always called, in reverse order, also after an error."""
         ...
 
-    def kwargs(self, x_in: Any, t: Any, sigma: Any, rows: list[Any]) -> dict[str, Any]:
+    def kwargs(self, x_in: torch.Tensor | PartState, t: torch.Tensor, sigma: torch.Tensor, rows: list[g.CondEntry]) -> dict[str, Any]:
         """Extra keyword arguments of the network call for these rows (`merge`)."""
         ...
 
-    def model_call(self, call: Callable[..., Any], x_in: Any, t: Any, sigma: Any, rows: list[Any], extra: Any) -> Any:
+    def model_call(self, call: Callable[[Any, Any, Any, list[Any], Any], Any], x_in: torch.Tensor | PartState, t: torch.Tensor, sigma: torch.Tensor,
+                   rows: list[g.CondEntry], extra: dict[str, Any] | None) -> Any:
         """Wraps a network call: `call(x_in, t, sigma, rows, extra)` runs the next wrapper or the network."""
         ...
 
-    def entry_weights(self, entries: list[Any], like: Any, sigma: Any) -> list[Any] | None:
+    def entry_weights(self, entries: list[g.CondEntry], like: torch.Tensor | PartState, sigma: torch.Tensor) -> list[Any] | None:
         """One weight per entry of a side (a number or a tensor that broadcasts to the prediction); None leaves the side to the next."""
         ...
 
-    def mix(self, step: Any) -> Any:
+    def mix(self, step: GuideStep) -> Any:
         """Replaces the model's CFG formula for this step (`GuideStep`): the new estimate, or None to leave it. One `mix` acts in a run: the
         last one wired, unless one has the attribute `own_formula = True`, which says that the model was made with that formula."""
         ...
 
-    def guide(self, step: Any) -> Any:
+    def guide(self, step: GuideStep) -> Any:
         """Changes the guided estimate (`step.guided`) after the CFG mix and CFG rescale: the new one, or None to keep it."""
         ...
 
@@ -122,24 +131,31 @@ class Extension(Protocol):
         ...
 
 
-Factory = Callable[[SampleInfo, list[Any]], "Extension | None"]  # (info, the run's entries)
-HookFactory = Callable[[SampleInfo, dict[str, Any]], "Extension | None"]  # (info, what `with_hook` was given)
-_FACTORIES: dict[str, Factory] = {}
-_HOOKS: dict[str, HookFactory] = {}
-_TITLES: dict[str, str] = {}
+_FACTORIES: dict[str, Callable[[SampleInfo, list[g.CondEntry]], Extension | None]] = {}
+_HOOKS: dict[str, Callable[[SampleInfo, dict[str, Any]], Extension | None]] = {}
+_TITLES: dict[str, str] = {}  # of the extras keys
+_HOOK_TITLES: dict[str, str] = {}
 HOOKS_KEY = "sampler_hooks"
 
 
-def register_extension(extras_key: str, factory: Factory, *, title: str | None = None) -> None:
-    """Build an extension with `factory(info, rows)` for every sampler run whose conditioning entries (`rows`) carry `extras_key`.
+def register_extension(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None], *, title: str | None = None) -> None:
+    """Build an extension with `factory(info, rows)` for every sampler run whose conditioning entries (`rows`) carry `extras_key`, a name that
+    starts with your plugin's or your package's ("my_plugin.style"); None when it has nothing to do in this run.
     `title` is what the user calls it, the title of the node that adds it: warnings name it so (default: the key)."""
-    _FACTORIES[str(extras_key)] = factory
-    _TITLES[str(extras_key)] = title or str(extras_key)
+    key = str(extras_key)
+    owners.claim("sampler extension", key, same=_FACTORIES.get(key) is factory)
+    _FACTORIES[key] = factory
+    _TITLES[key] = title or key
 
 
-def title_of(name: str) -> str:
-    """The title an extras key or a hook id was registered with, else the name itself."""
-    return _TITLES.get(name, name)
+def title_of(extras_key: str) -> str:
+    """The title an extras key was registered with, else the key itself."""
+    return _TITLES.get(extras_key, extras_key)
+
+
+def hook_title(hook_id: str) -> str:
+    """The title a hook was registered with, else its id."""
+    return _HOOK_TITLES.get(hook_id, hook_id)
 
 
 def keys_in(rows: list[Any]) -> list[str]:
@@ -153,11 +169,13 @@ def build(info: SampleInfo, rows: list[Any], keys: list[str]) -> list[tuple[Exte
     return [(e, title) for e, title in built if e is not None]
 
 
-def register_hook(hook_id: str, factory: HookFactory, *, title: str | None = None) -> None:
-    """Build `factory(info, params)` for every sampler run of a model whose descriptor lists `{"id": hook_id, ...}` (`with_hook`).
-    `title` as in `register_extension`."""
-    _HOOKS[str(hook_id)] = factory
-    _TITLES[str(hook_id)] = title or str(hook_id)
+def register_hook(hook_id: str, factory: Callable[[SampleInfo, dict[str, Any]], Extension | None], *, title: str | None = None) -> None:
+    """Build `factory(info, params)` for every sampler run of a model whose descriptor lists `{"id": hook_id, ...}` (`with_hook`); `params` is
+    what `with_hook` was given. The name and `title` as in `register_extension`."""
+    key = str(hook_id)
+    owners.claim("sampler hook", key, same=_HOOKS.get(key) is factory)
+    _HOOKS[key] = factory
+    _HOOK_TITLES[key] = title or key
 
 
 def with_hook(descriptor: dict[str, Any], hook_id: str, **params: Any) -> dict[str, Any]:
@@ -179,7 +197,7 @@ def build_hooks(info: SampleInfo, hooks: list[dict[str, Any]]) -> list[tuple[Ext
             raise LookupError(f"the model has the sampler hook {spec.get('id')!r}, which no loaded plugin registers")
         hook = factory(info, {k: v for k, v in spec.items() if k != "id"})
         if hook is not None:
-            out.append((hook, title_of(str(spec.get("id")))))
+            out.append((hook, hook_title(str(spec.get("id")))))
     return out
 
 

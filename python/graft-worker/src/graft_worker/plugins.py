@@ -51,7 +51,7 @@ def _requires(load: p.PluginLoad) -> list[str]:
 
 
 def _in_order(needs: dict[str, list[str]]) -> list[str]:
-    """Every plugin after those it needs, else as the host sent them."""
+    """Every plugin after those it needs; Graft's own packs first, so that a name two plugins register stays Graft's; else as the host sent them."""
     out: dict[str, None] = {}
     entered: set[str] = set()
 
@@ -62,7 +62,7 @@ def _in_order(needs: dict[str, list[str]]) -> list[str]:
                 add(other)
             out[name] = None
 
-    for name in needs:
+    for name in sorted(needs, key=lambda name: not name.startswith("graft.")):
         add(name)
     return list(out)
 
@@ -133,7 +133,8 @@ class PluginSet:
                 f"(host {load.manifest_hash[:12]}, plugin {built['manifest_hash'][:12]})",
                 "Rebuild the manifest: python -m graft build-manifest <plugin dir>.",
             )
-        preview.load_matrices(root)
+        if taken := preview.load_matrices(root):
+            self.warnings.append(f"plugin {load.name}: its latent previews for {', '.join(taken)} are not used, another plugin that loaded first has some")
         if stale:
             self.warnings.append(f"plugin {load.name}: a text or a default changed since its manifest was built; rebuild it")
         if built["version"] != load.version:

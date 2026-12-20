@@ -65,7 +65,7 @@ class Recipe:
 
     id: str
     version: int
-    render: Callable[..., RenderedPrompt]  # (prompt, images, videos) -> RenderedPrompt
+    render: Callable[[str, list[Any] | None, list[Any] | None], RenderedPrompt]  # (prompt, images, videos)
     taps: TapSpec
     padding: str = "none"  # none | right | left | multiple_of:N | middle
     positions: str = "default"  # default | cumulative_valid | pad_is_1

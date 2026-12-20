@@ -19,6 +19,7 @@ for a downstream node of a cached run) applies it too.
 
 from __future__ import annotations
 
+import sys
 import threading
 import weakref
 from dataclasses import dataclass
@@ -80,6 +81,7 @@ class HeldCache:
     label: str
     size: Callable[[], int]
     release: Callable[[], None]
+    package: str = ""  # whose cache it is
 
 
 _HELD: dict[str, HeldCache] = {}
@@ -91,9 +93,14 @@ def hold_cache(key: str, label: str, size: Callable[[], int], release: Callable[
 
     `size()` is the bytes held now; `release()` drops all of it (the next call rebuilds what it needs). The worker lists
     the cache with its models while it holds anything, so the memory card counts it, and releases it on Unload All Models,
-    Unload model for its key and Free VRAM. Registering a key again replaces it."""
+    Unload model for its key and Free VRAM. `key` starts with your plugin's or your package's name. Registering a key again
+    replaces it; a key of another plugin is refused."""
+    package = str(sys._getframe(1).f_globals.get("__name__", "")).partition(".")[0]
     with _HELD_LOCK:
-        _HELD[key] = HeldCache(key, label, size, release)
+        known = _HELD.get(key)
+        if known is not None and known.package != package:
+            raise ValueError(f"the cache {key!r} is held by both {known.package} and {package}, and the first one keeps the name")
+        _HELD[key] = HeldCache(key, label, size, release, package)
 
 
 def held_caches() -> list[HeldCache]:

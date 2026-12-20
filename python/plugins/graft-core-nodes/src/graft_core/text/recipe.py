@@ -31,7 +31,7 @@ _SPLIT = "\x00graft-prompt\x00"
 
 
 def chat(tokenizer_name: str, *, system: str | None = None, enable_thinking: bool | None = None, generation_prompt: bool = True,
-         image_rule: Callable[[Any], Any] | None = None, fps: float | None = None, **template_kwargs: Any) -> Callable[..., RenderedPrompt]:
+         image_rule: Callable[[Any], Any] | None = None, fps: float | None = None, **template_kwargs: Any) -> Callable[[str, list[Any] | None, list[Any] | None], RenderedPrompt]:
     """Render the prompt as one user turn (after an optional system turn) with the release's chat template.
     `enable_thinking`: None leaves the template's default. Pictures and videos become image / video items of the user
     turn, before the text (`fps`: the frame rate of the videos, for Qwen3-VL's timestamps)."""
@@ -63,7 +63,7 @@ def chat(tokenizer_name: str, *, system: str | None = None, enable_thinking: boo
 
 
 def template(text: str, *, image_block: str | None = None, joiner: str = "", image_text: str | None = None,
-             image_rule: Callable[[Any], Any] | None = None) -> Callable[..., RenderedPrompt]:
+             image_rule: Callable[[Any], Any] | None = None) -> Callable[[str, list[Any] | None, list[Any] | None], RenderedPrompt]:
     """Render with a format string holding one `{}` for the prompt; the text before it is `extras['prefix']`. With
     pictures, `image_text` (default `text`) is used and one `image_block` per picture (`{i}` = 1, 2, ...; joined with
     `joiner`) goes right before the prompt."""

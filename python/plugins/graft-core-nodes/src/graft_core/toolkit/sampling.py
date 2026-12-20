@@ -8,7 +8,6 @@ that samples by itself calls `unread_settings` with its models and conditionings
 
 from __future__ import annotations
 
-from graft_core.flux.sampling import image_ids as flux_image_ids, pack as flux_pack
 from graft_core.patches import PatchContext, point, run_blocks
 from graft_core.sampling.extensions import Extension, Region, SampleInfo, register_extension, register_hook, with_hook
 from graft_core.sampling.guidance import GuideStep
@@ -17,6 +16,6 @@ from graft_core.sampling.models import compute_dtype, expand_batch, size_ids
 from graft_core.sampling.settings import unread as unread_settings
 from graft_core.sampling.state import PartState, main_of
 
-__all__ = ["Extension", "GuideStep", "ModelSampling", "PartState", "PatchContext", "Region", "SampleInfo", "compute_dtype", "expand_batch",
-           "flux_image_ids", "flux_pack", "main_of", "point", "register_extension", "register_hook", "run_blocks", "size_ids", "unread_settings",
-           "with_hook"]
+__all__ = ["PatchContext", "compute_dtype", "expand_batch", "run_blocks", "unread_settings"]
+PROVISIONAL = ("Extension", "GuideStep", "ModelSampling", "PartState", "Region", "SampleInfo", "main_of", "point", "register_extension",
+               "register_hook", "size_ids", "with_hook")

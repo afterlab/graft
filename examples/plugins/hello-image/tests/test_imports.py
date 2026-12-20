@@ -1,5 +1,5 @@
-"""A plugin imports from Graft only what `import graft` gives (`graft.__all__`) and `graft_core.toolkit`: that is what stays the same in
-every 0.1.x release.
+"""A plugin imports from Graft only what `import graft` gives and `graft_core.toolkit`. What these list in `__all__` stays the same in every 0.1.x
+release; what they list in `PROVISIONAL` may change, and `graft check` names what your plugin uses of that.
 
 This test reads the plugin's own source (nothing of it is run) and fails on an import of `graft_worker`, of `graft_core` outside its
 `toolkit`, or of a module of the SDK (`graft.memory`). `graft check` says the same. Copy it into your plugin as it is.
@@ -32,7 +32,7 @@ def private_imports(source: str) -> list[str]:
 def is_private(module: str) -> bool:
     top, _, rest = module.partition(".")
     if top == "graft":
-        return bool(rest) and rest not in graft.__all__
+        return bool(rest) and rest not in graft.__all__ and rest not in graft.PROVISIONAL
     return top == "graft_worker" or (top == "graft_core" and rest.split(".")[0] != "toolkit")
 
 
