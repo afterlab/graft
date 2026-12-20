@@ -178,8 +178,8 @@ mod tests {
         assert_eq!(
             said,
             [
-                "architecture shared is declared by both acme.one and acme.two, and the first one keeps it",
                 "architecture sdxl is declared by both graft.core and acme.one, and the first one keeps it",
+                "architecture shared is declared by both acme.one and acme.two, and the first one keeps it",
             ]
         );
     }
