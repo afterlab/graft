@@ -28,6 +28,17 @@ pub fn begun(plan: &PreparePlan, work: &Preparation) -> String {
     if !work.jobs.is_empty() {
         out.push_str(" The run is queued.");
     }
+    if !work.state.is_over() {
+        for f in &work.files {
+            let mut rows = plan.downloads.iter();
+            let row = rows.find(|d| d.plugin == f.plugin && d.model == f.model);
+            let why = row.map_or("", |d| d.why.as_str());
+            out.push_str(&format!("\n- {}, {}", f.title, size_label(f.bytes)));
+            if !why.is_empty() {
+                out.push_str(&format!(" ({why})"));
+            }
+        }
+    }
     let mut left: Vec<&str> = work.problems.iter().map(String::as_str).collect();
     if left.is_empty() {
         left.extend(plan.unknown.iter().map(|u| u.message.as_str()));

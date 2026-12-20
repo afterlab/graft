@@ -159,7 +159,9 @@ async fn one_question_then_it_goes_on_after_the_answer_and_the_turn_can_be_undon
         (&Some(End::Answered), ToolState::Done)
     );
     assert!(
-        used.result.contains("background") && used.result.contains("do not wait"),
+        used.result.contains("background")
+            && used.result.contains("do not wait")
+            && used.result.contains("\n- The net, "),
         "{}",
         used.result
     );
