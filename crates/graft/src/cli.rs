@@ -276,6 +276,13 @@ pub enum EnvCmd {
         #[arg(long, short)]
         verbose: bool,
     },
+    /// Delete environments nothing uses any more, from an earlier version of Graft or another set of plugins: lists
+    /// them with their size, then asks. Going back to the older version builds its environment again.
+    Gc {
+        /// Do not ask (the command line is the consent).
+        #[arg(long, short)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]

@@ -21,6 +21,7 @@ from graft_worker.io import FrameReader, FrameWriter
 STDERR_RING = 200
 STDERR_SHOWN = 6
 _EXIT = object()
+ENDS = (p.WorkerResult, p.WorkerDone, p.WorkerFailed, p.WorkerCancelled)
 
 
 def describe(msg: Any) -> str:
@@ -37,11 +38,15 @@ def describe(msg: Any) -> str:
         return f"preview task={msg.task} {msg.width}x{msg.height} rgb={len(msg.rgb)} bytes"
     if isinstance(msg, p.AudioChunk):
         return f"audio_chunk task={msg.task} port={msg.port} {msg.sample_rate} Hz x{msg.channels} pcm={len(msg.pcm)} bytes"
+    if isinstance(msg, p.TextChunk):
+        return f"text_chunk task={msg.task} port={msg.port} {msg.text!r}"
     if isinstance(msg, p.LogLine):
         return f"log {msg.level} task={msg.task} {msg.message!r}"
     if isinstance(msg, p.WorkerResult):
         outs = ", ".join(f"{k}: {_desc_text(v)}" for k, v in msg.outputs.items())
         return f"result task={msg.task} ms={msg.stats.ms} peak_vram={msg.stats.peak_vram_bytes} outputs={{ {outs} }}"
+    if isinstance(msg, p.WorkerDone):
+        return f"done task={msg.task} ms={msg.stats.ms} result={msg.result!r}"
     if isinstance(msg, p.WorkerFailed):
         e = msg.error
         return f"failed task={msg.task} kind={e.kind} message={e.message!r}" + (f" hint={e.hint!r}" if e.hint else "") + (f" detail={len(e.detail)} chars" if e.detail else "")
@@ -150,7 +155,7 @@ class FakeHost:
         elif isinstance(msg, p.AudioChunk):
             slot = self._audio.setdefault((msg.task, msg.port), [msg.sample_rate, msg.channels, bytearray()])
             slot[2] += msg.pcm
-        elif isinstance(msg, (p.WorkerResult, p.WorkerFailed, p.WorkerCancelled)):
+        elif isinstance(msg, ENDS):
             self.flush_audio(msg.task)
         return msg
 
@@ -184,9 +189,9 @@ class FakeHost:
         self.ready = reply
         return hello
 
-    def run_task(self, execute: p.Execute, *, cancel_after: float | None = None, grace: float = 5.0, ping_every: float = 0.0,
+    def run_task(self, execute: p.Execute | p.Call, *, cancel_after: float | None = None, grace: float = 5.0, ping_every: float = 0.0,
                  timeout: float = 600.0) -> Any:
-        """Send one execute and follow it to its end. Returns the terminal message (`result`, `failed`,
+        """Send one execute or call and follow it to its end. Returns the terminal message (`result`, `done`, `failed`,
         `cancelled`) or the string `"worker_crashed"` / `"killed_after_grace"`."""
         self.send(execute)
         began = time.monotonic()
@@ -216,7 +221,7 @@ class FakeHost:
                 tail = list(self.stderr_ring)[-5:]
                 self.say(self._stamp(f"host: worker exited (code {code}); task {execute.task} fails with worker_crashed. last stderr: {tail}"))
                 return "worker_crashed"
-            if isinstance(msg, (p.WorkerResult, p.WorkerFailed, p.WorkerCancelled)):
+            if isinstance(msg, ENDS):
                 return msg
 
     def shutdown(self) -> None:

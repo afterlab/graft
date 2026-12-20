@@ -26,6 +26,7 @@ class Entry:
     policy: str | None = None
     hooks: Any = None  # the installed group-offload handle, if any
     residency: str = "auto"  # auto | keep_loaded | unload_after_use (graft.memory)
+    assistant: bool = False  # last used by a `call`, not by a node
 
     def touch(self) -> None:
         self.last_used = time.monotonic()

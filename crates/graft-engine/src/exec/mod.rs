@@ -16,7 +16,7 @@ mod store;
 mod worker;
 
 pub(crate) use body::{BodyData, Instance};
-pub(crate) use job::{JobCtx, JobState};
+pub(crate) use job::{Cancel, JobCtx, JobState};
 
 use crate::value::Value;
 use graft_types::PortName;

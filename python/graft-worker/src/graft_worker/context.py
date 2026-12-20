@@ -17,6 +17,7 @@ from graft_worker import noise, preview
 from graft_worker.models import ModelManager
 
 PROGRESS_MIN_INTERVAL = 0.030  # seconds (worker-protocol.md section 5)
+TEXT_MIN_INTERVAL = 1 / 30
 
 
 def plugin_cache(cache: Path, plugin: str) -> Path:
@@ -62,6 +63,8 @@ class TaskContext:
         self._preview_on = preview_enabled and task.preview.enabled
         self._last_progress = float("-inf")
         self._last_preview = float("-inf")
+        self._last_text = float("-inf")
+        self._text: list[tuple[str, str]] = []  # (port, text) that has not been sent yet
         self._temp_seq = 0
 
     # -- progress, previews, cancel --
@@ -103,12 +106,35 @@ class TaskContext:
         data = x.t().contiguous().numpy().astype("<f4", copy=False).tobytes()
         self._send(p.AudioChunk(task=self.task_id, port=port, sample_rate=int(rate), channels=int(x.shape[0]), pcm=data))
 
+    def stream(self, port: str, part: str) -> None:
+        """Text waits for at most `TEXT_MIN_INTERVAL` before it is sent with what came meanwhile; the end of the task sends the rest."""
+        if not isinstance(part, str):
+            raise g.Unsupported(f"stream takes text, got {type(part).__name__}")
+        if self._text and self._text[-1][0] == port:
+            part = self._text.pop()[1] + part
+        if part:
+            self._text.append((port, part))
+        self._flush_due()
+
+    def _flush_due(self) -> None:
+        if self._text and time.monotonic() - self._last_text >= TEXT_MIN_INTERVAL:
+            self.flush()
+
+    def flush(self) -> None:
+        """Send the text that waits."""
+        self._last_text = time.monotonic()
+        waiting, self._text = self._text, []
+        for port, text in waiting:
+            self._send(p.TextChunk(task=self.task_id, port=port, text=text))
+
     def check_cancelled(self) -> None:
+        self._flush_due()
         if self._cancel.is_set():
             raise g.Cancelled()
 
     @property
     def cancelled(self) -> bool:
+        self._flush_due()
         return self._cancel.is_set()
 
     def step_callback(self, total: int, *, arch: str | None = None) -> Callable[..., None]:

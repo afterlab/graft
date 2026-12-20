@@ -3,7 +3,7 @@
 //! and statistics.
 
 use super::Fail;
-use crate::{jobs::*, manifest::*, runtime::Inner, value::Value};
+use crate::{jobs::*, manifest::*, runtime::Inner, turns::Slot, value::Value};
 use graft_compile::PlanNode;
 use graft_graph::Transaction;
 use graft_protocol::CancelReason;
@@ -138,6 +138,10 @@ pub(crate) struct JobCtx {
     pub started: Instant,
     /// Background work the job waits for before it finishes (disk-cache writes).
     pub background: Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    /// Its place in the queue.
+    pub seq: u64,
+    /// The worker slot, from the start or since `take_turn`.
+    pub slot: tokio::sync::Mutex<Option<Slot>>,
 }
 
 impl JobCtx {
@@ -162,6 +166,24 @@ impl JobCtx {
     /// This job's preview folder, `<session temp>/<job>/` (removed with the session).
     pub fn temp_dir(&self) -> PathBuf {
         self.rt.config.temp_dir.join(&self.id().0)
+    }
+
+    /// Waits for the worker slot when the job started without it: every result it needs was cached, and one has gone since.
+    pub async fn take_turn(&self) {
+        let mut slot = self.slot.lock().await;
+        if slot.is_none() {
+            let turn = self
+                .rt
+                .turns
+                .join(self.id().clone(), self.state.priority, self.seq);
+            *slot = tokio::select! {
+                slot = turn => slot.ok(),
+                () = self.state.cancel.wait() => {
+                    self.rt.turns.leave(self.id());
+                    None
+                }
+            };
+        }
     }
 
     pub fn track(&self, task: tokio::task::JoinHandle<()>) {

@@ -45,6 +45,9 @@ pub struct ServeOptions {
     /// The app's record of attached agents and its switch for them (`None`: every client may attach and
     /// nobody keeps count, as on a headless engine).
     pub agents: Option<Arc<graft_core::AgentPresence>>,
+    /// How long to wait for an engine that is ending to let go of the lock and the endpoint (the app:
+    /// [`handover::START_WAIT`]). Zero: a held lock is an error at once.
+    pub start_wait: Duration,
 }
 
 /// A callback that can sit in `ServeOptions` (which is `Clone` and `Debug`).
@@ -66,6 +69,7 @@ impl Default for ServeOptions {
             reconnect_after: Duration::from_millis(1500),
             before_handover: None,
             agents: None,
+            start_wait: Duration::ZERO,
         }
     }
 }
@@ -108,7 +112,9 @@ impl IpcServer {
             headless: opts.headless,
             client: opts.label.clone(),
         };
-        let lock = match lock::try_acquire(&data_dir, &info)? {
+        let endpoint = endpoint::endpoint(&data_dir);
+        check_endpoint_len(&endpoint)?;
+        let lock = match lock::acquire(&data_dir, &info, &endpoint, opts.start_wait).await? {
             Acquired::Held(lock) => lock,
             Acquired::Busy(holder) => {
                 return Err(io::Error::new(
@@ -120,10 +126,8 @@ impl IpcServer {
                 ));
             }
         };
-        let endpoint = endpoint::endpoint(&data_dir);
-        check_endpoint_len(&endpoint)?;
         let token = token::create(&data_dir)?;
-        let listener = create_listener(&endpoint)?;
+        let listener = listen(&endpoint, opts.start_wait).await?;
         if let Some(path) = endpoint::socket_path(&endpoint) {
             endpoint::restrict_file(&path)?;
         }
@@ -172,11 +176,36 @@ impl IpcServer {
         }
     }
 
+    /// For the app to call when it quits: no new client is let in, so a Graft started now waits for this one to end
+    /// instead of finding it running.
+    pub fn on_quit(&self) -> Box<dyn FnOnce()> {
+        let shared = self.shared.clone();
+        Box::new(move || shared.stop_listening.notify_one())
+    }
+
     /// Stops listening, removes the token and releases the lock.
     pub async fn shutdown(self) {
         self.shared.stop_listening.notify_one();
         let _ = self.accept.await;
         handover::release(&self.shared);
+    }
+}
+
+/// On Windows a pipe cannot be made again while a client of the engine before is still connected to it: waits up to
+/// `wait` for that engine to be gone.
+pub(crate) async fn listen(
+    endpoint: &str,
+    wait: Duration,
+) -> io::Result<interprocess::local_socket::tokio::Listener> {
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        match create_listener(endpoint) {
+            Err(e) if cfg!(windows) && tokio::time::Instant::now() < deadline => {
+                tracing::debug!("ipc: the pipe is still in use: {e}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            done => return done,
+        }
     }
 }
 

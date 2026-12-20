@@ -5,6 +5,7 @@ use super::LocalEngine;
 use crate::config::PreviewSection;
 use crate::sources::NetworkSettings;
 use crate::{AgentPresence, ApprovalsSection, MediaSection, util::lock};
+use graft_workers::{Keep, OldEnv};
 use std::sync::Arc;
 
 impl LocalEngine {
@@ -95,5 +96,35 @@ impl LocalEngine {
             .await
             .map_err(|e| crate::util::other(e.to_string()))?
             .map_err(|e| crate::util::io_err(format!("environment {env}"), e))
+    }
+
+    /// The environments that nothing uses any more, with their sizes: those of an earlier Graft or of another set of
+    /// plugins. One whose plugin is only turned off is not among them.
+    pub async fn old_environments(&self) -> crate::Result<Vec<OldEnv>> {
+        let (envs, keep) = (self.runtime.workers.envs.clone(), self.keep_environments());
+        tokio::task::spawn_blocking(move || envs.old(&keep))
+            .await
+            .map_err(|e| crate::util::other(e.to_string()))
+    }
+
+    /// Removes the old environments `ids` (the user agreed) and gives back those that were still unused.
+    pub async fn remove_old_environments(&self, ids: Vec<String>) -> crate::Result<Vec<OldEnv>> {
+        let _ops = self.plugin_ops.lock().await;
+        let (envs, keep) = (self.runtime.workers.envs.clone(), self.keep_environments());
+        tokio::task::spawn_blocking(move || envs.remove_old(&ids, &keep))
+            .await
+            .map_err(|e| crate::util::other(e.to_string()))?
+            .map_err(|e| crate::util::io_err("old Python environments", e))
+    }
+
+    fn keep_environments(&self) -> Keep {
+        let workers = &self.runtime.workers;
+        let off = self.registry();
+        let off = off.disabled().iter().map(|d| d.name.to_string());
+        let unfit = workers.envs.turned_off().into_iter().map(|(name, _)| name);
+        Keep {
+            plugins: off.chain(unfit).collect(),
+            running: workers.live_envs().into_iter().collect(),
+        }
     }
 }

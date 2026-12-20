@@ -55,7 +55,12 @@ why a file is unsupported.
 sizes and the disk check, without downloading. `graft env sync -v` prints uv's own output. Environments live
 under `~/.local/share/graft/e/`; deleting that folder and syncing again rebuilds them.
 
-**`graft env sync` refuses to run.** The app (or another `graft run` or `graft mcp`) is serving the same data
+**Old Python environments take room.** A new version of Graft, or another set of plugins, can get a new environment beside the
+one before. `graft env gc` (Preferences > Python and Media > Old environments > Remove…) lists those nothing uses and
+deletes them after asking; going back to the older version builds its environment again. The size is "up to" because the files
+an environment shares with Graft's package cache (`~/.local/share/graft/uvc/`) stay there.
+
+**`graft env sync` or `graft env gc` refuses to run.** The app (or another `graft run` or `graft mcp`) is serving the same data
 folder and holds its lock. Use Window > Python Setup in the app, or close the app first. Only one engine serves a
 data folder at a time; `GRAFT_DATA_DIR` gives a command a separate one.
 
