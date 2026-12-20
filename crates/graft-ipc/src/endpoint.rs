@@ -93,9 +93,34 @@ pub(crate) fn side_endpoint(data_dir: &Path, name: &str) -> io::Result<String> {
         return Ok(format!("{engine}-{name}"));
     };
     private_dir(&folder)?;
+    remove_dead(&folder, SETTLED);
     let path = folder.join(format!("{name}.sock"));
     Ok(path.to_string_lossy().into_owned())
 }
+
+/// A socket exists for a moment before anybody can listen on it: a younger one is let be.
+const SETTLED: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The sockets of chats whose app ended without taking them along. One somebody listens on stays.
+#[cfg(unix)]
+pub(crate) fn remove_dead(folder: &Path, settled: std::time::Duration) {
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let made = entry.metadata().and_then(|m| m.modified()).ok();
+        let age = made.and_then(|t| t.elapsed().ok()).unwrap_or_default();
+        let refused = |e: &io::Error| e.kind() == io::ErrorKind::ConnectionRefused;
+        if name.starts_with("chat-")
+            && age >= settled
+            && std::os::unix::net::UnixStream::connect(entry.path()).is_err_and(|e| refused(&e))
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// A pipe is gone with its program.
+#[cfg(not(unix))]
+fn remove_dead(_folder: &Path, _settled: std::time::Duration) {}
 
 /// Creates the directories the endpoint, token and info file live in, readable by this user only.
 pub(crate) fn prepare_dirs(data_dir: &Path) -> io::Result<()> {

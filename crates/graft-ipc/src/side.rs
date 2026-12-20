@@ -109,6 +109,20 @@ mod tests {
         stream.write_all(b"ok").await.unwrap();
         clients.await.unwrap();
         let socket = socket_path(side.endpoint());
+        // One that an app left behind goes; this one is in use and stays.
+        #[cfg(unix)]
+        {
+            let folder = dir.join("dead");
+            std::fs::create_dir_all(&folder).unwrap();
+            let [dead, used] = ["chat-1.sock", "chat-2.sock"].map(|n| folder.join(n));
+            let listen = |at| std::os::unix::net::UnixListener::bind(at).unwrap();
+            drop(listen(&dead));
+            let _used = listen(&used);
+            crate::endpoint::remove_dead(&folder, HELLO);
+            assert!(dead.exists(), "too young");
+            crate::endpoint::remove_dead(&folder, Duration::ZERO);
+            assert!(!dead.exists() && used.exists());
+        }
         drop(side);
         assert!(socket.is_none_or(|s| !s.exists()));
         let _ = std::fs::remove_dir_all(&dir);
