@@ -361,6 +361,11 @@
       ]
     }
   ],
+  "samplers": [
+    {
+      "name": "example.toy/midpoint"
+    }
+  ],
   "manifest_hash": "e496495769a522fcb203ab7d155999f78667f24a7860e0f69c0b512b6e5dc7c6",
-  "code_hash": "0172692844aa51428c5f52fba0385b4ac86d86f8a549fef7266bb2d91a8edcb7"
+  "code_hash": "ceace4d431fa753d2cb9fa01d0fad7a835c3f326c47225058b397da623a8e24b"
 }

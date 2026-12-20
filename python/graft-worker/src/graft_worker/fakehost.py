@@ -40,6 +40,8 @@ def describe(msg: Any) -> str:
         return f"audio_chunk task={msg.task} port={msg.port} {msg.sample_rate} Hz x{msg.channels} pcm={len(msg.pcm)} bytes"
     if isinstance(msg, p.TextChunk):
         return f"text_chunk task={msg.task} port={msg.port} {msg.text!r}"
+    if isinstance(msg, p.ImageChunk):
+        return f"image_chunk task={msg.task} port={msg.port} picture {msg.index} {msg.width}x{msg.height} rgb={len(msg.rgb)} bytes"
     if isinstance(msg, p.LogLine):
         return f"log {msg.level} task={msg.task} {msg.message!r}"
     if isinstance(msg, p.WorkerResult):

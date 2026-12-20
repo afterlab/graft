@@ -367,6 +367,7 @@ impl Conn {
             WorkerMsg::Preview(p) => Self::emit(&st, p.task, TaskEvent::Preview(p)),
             WorkerMsg::AudioChunk(c) => Self::emit(&st, c.task, TaskEvent::AudioChunk(c)),
             WorkerMsg::TextChunk(c) => Self::emit(&st, c.task, TaskEvent::TextChunk(c)),
+            WorkerMsg::ImageChunk(c) => Self::emit(&st, c.task, TaskEvent::ImageChunk(c)),
             WorkerMsg::Log(line) => {
                 if let Some(task) = line.task {
                     Self::emit(&st, task, TaskEvent::Log(line.clone()));

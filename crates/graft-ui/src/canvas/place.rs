@@ -38,7 +38,7 @@ pub fn estimate(spec: &NodeSpec) -> gpui_kit::Size<f32> {
             }
         })
         .sum();
-    size(width, rows::body_top() + spec.outputs.len() as f32 * rows::row() + inputs + tk::space(Space::S))
+    size(width, rows::body_top() + spec.fresh_outputs().count() as f32 * rows::row() + inputs + tk::space(Space::S))
 }
 
 impl CanvasView {

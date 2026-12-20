@@ -56,7 +56,7 @@ from graft_core.sampling.extensions import Region, SampleInfo
 from graft_core.sampling.guidance import GuidanceSpec, Guided, time_fraction
 from graft_core.sampling.model_sampling import ModelSampling, SamplingSpec
 from graft_core.sampling.models import adapter_for, compute_dtype
-from graft_core.sampling.samplers import SAMPLERS, NoiseSource, drops_penultimate
+from graft_core.sampling.samplers import NoiseSource, drops_penultimate, find_sampler
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
 from graft_core.sampling.state import PartAdapter, PartNoise, PartSampling, PartSigmas, PartState, part_seed
 
@@ -425,8 +425,7 @@ class Run:
 
 def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any, latent: g.LatentValue, req: Request,
            region: Region | None = None, model_2: g.ModelHandle | None = None) -> g.LatentValue:
-    if req.sampler not in SAMPLERS:
-        raise g.UserError(f"sampler must be one of {list(SAMPLERS)}, got {req.sampler!r}")
+    solver = find_sampler(req.sampler)
     if req.scheduler not in SCHEDULERS:
         raise g.UserError(f"scheduler must be one of {list(SCHEDULERS)}, got {req.scheduler!r}")
     if req.denoise <= 0.0 and req.sigmas is None:
@@ -530,8 +529,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         if len(models) > 1:
             guided.on_sigma = Experts(bounds, list(zip(cfgs, given)), place)
         denoise = run.denoiser(guided)
-        out = SAMPLERS[req.sampler](denoise, x, run.schedule, noise=run.step_noise(x),
-                                    callback=lambda i, _x, x0: step(i, run.shown(x0)), space=run.ms.space)
+        out = solver(denoise, x, run.schedule, noise=run.step_noise(x), callback=lambda i, _x, x0: step(i, run.shown(x0)), space=run.ms.space)
         if denoise is not guided:
             out = denoise.blend(out, run.schedule[len(run.schedule) - 1])
     except BaseException as e:

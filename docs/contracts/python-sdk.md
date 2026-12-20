@@ -33,7 +33,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   The entry is `<module>:<function>`.
 - Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`, `g.w.folder()`),
-  `g.comfy(class_type, inputs, outputs, widgets)` (provisional), `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`,
+  `g.comfy(class_type, inputs, outputs, widgets)` (provisional), `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`, `Out(..., when={"keep": ["both", "shadows"]})` (provisional: the output is there only with these choices of the input),
   `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
 - Renaming (plugins.md, "Changing a node"): `node(..., was=[old ids])`, `In(..., was=[old names], choices_were={old choice: current choice})`, `Out(..., was=[old names])`, with a minor version
@@ -104,8 +104,8 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 | `family` | registering a model family and its VAE, so the shared nodes serve it |
 | `text` | text encoders, image encoders and language models |
 | `lora` | which module each name of a LoRA file means, and running a patched model |
-| `sampling` | what a network adapter and a sampler extension are written with |
-| `video` | frame guides, a latent made from another (`with_samples`: sound, frame rate and masks stay), tiled and chunked VAE runs, the ffmpeg program |
+| `sampling` | what a network adapter and a sampler extension are written with; a sampler of the plugin's own in the Sampler's list (`register_sampler`, provisional, since 0.1.1) |
+| `video` | reading a video of any length piece by piece (`open_video`, provisional, since 0.1.1), frame guides, a latent made from another (`with_samples`: sound, frame rate and masks stay), tiled and chunked VAE runs, the ffmpeg program |
 | `references` | reference images and videos a conditioning carries |
 | `onnx` | ONNX graphs as models of the model manager |
 
@@ -160,8 +160,8 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 | `check_cancelled()` / `cancelled` | raises `g.Cancelled`; call per step, per tile, between load shards |
 | `step_callback(total, arch=...)` | returns `cb(step, x0=None)`, called after finishing step `step` (0-based): reports progress `step + 1` of `total`, a throttled preview of `x0` when given, then checks for cancel |
 | `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
-| `stream(port, part)` | a piece of output `port` while the node still runs; text adds to what came before, in whole characters, and the full text still comes with the result (provisional, since 0.1.1) |
-| `audio_chunk(port, pcm, rate)` | a piece of audio while the node still runs, for an output port that streams (provisional) |
+| `stream(port, part)` | a piece of output `port` shows on the node while it still runs; the full value still comes with the result, and only that is cached. `str`: adds to what came before, in whole characters. `AudioValue`: follows what came before. `ImageValue`: finished pictures, the newest shows (provisional, since 0.1.1) |
+| `audio_chunk(port, pcm, rate)` | the older form of `stream` for sound, from a tensor (provisional) |
 | `temp_path(suffix)`, `emit_file(path, mime, meta=None)` | a file for the length of the task; hand a file to Graft |
 | `sink()` | a `g.Sink` for an output node, else None: `output_dir`, `filename_prefix`, `manifest_json`, `graph_json`, `model_roots` |
 | `outputs_dir`, `cache_dir` | Graft's outputs folder; a folder of the plugin's own for what it can make again (`<data>/worker/cache/plugins/<plugin>`). Until alpha.7 all plugins shared one folder: a plugin finds a copy of what was there |

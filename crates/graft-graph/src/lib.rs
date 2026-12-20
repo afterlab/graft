@@ -46,10 +46,12 @@ pub use parts::Parts;
 pub use selection::*;
 pub use session::*;
 pub use sources::*;
-pub use typer::resolve_spec;
+pub use typer::{resolve_spec, with_settings};
 pub use validate::model_archs;
 
 #[cfg(test)]
 mod doc_tests;
 #[cfg(test)]
 mod history_tests;
+#[cfg(test)]
+mod settings_tests;

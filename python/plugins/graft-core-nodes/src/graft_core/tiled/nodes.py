@@ -45,7 +45,7 @@ from graft_core.tiled.run import Settings, tiled_upscale
         In("steps", "Int", default=20, min=1, max=200, widget=g.w.slider()),
         In("cfg", "Float", label="CFG", default=6.0, min=0.0, max=30.0, step=0.1,
            description="Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt."),
-        In("sampler", "String", default="dpmpp_2m", choices=list(SAMPLERS)),
+        In("sampler", "String", default="dpmpp_2m", choices=list(SAMPLERS), plugin_choices="samplers"),
         In("scheduler", "String", default="karras", choices=list(SCHEDULERS)),
         In("denoise", "Float", default=0.35, min=0.0, max=1.0, step=0.01),
         In("tiled_decode", "Bool", default=False, widget=g.w.toggle(), advanced=True, description="Decode each tile with the VAE's own tiling (less memory)."),

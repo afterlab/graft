@@ -50,7 +50,7 @@ def port(spec: Json) -> Json:
         optional=spec.get("optional"), min=c.get("min"), max=c.get("max"), choices=c.get("choices"), choice_aliases=c.get("choice_aliases"),
         regex=c.get("regex"), extensions=c.get("extensions"), variadic=variadic and [variadic["min"], variadic.get("max")],
         link_only=spec.get("link_only"), const_only=spec.get("const_only"), lazy=spec.get("lazy"), requires=spec.get("requires"), caps_from=spec.get("caps_from"),
-        arch_defaults=spec.get("arch_defaults"), aliases=spec.get("aliases"))
+        arch_defaults=spec.get("arch_defaults"), when=spec.get("when"), aliases=spec.get("aliases"))
 
 
 def type_param(spec: Json) -> Json:
@@ -176,7 +176,7 @@ def answers(schemas: Json, skip: dict[str, set[str]] | None = None) -> Json:
 NOT_PRINTED = {
     "EngineEvent": {"doc_changed", "doc_opened", "doc_closed", "selection_changed", "models_changed", "folders_changed", "plugins_changed",
                     "recipes_changed", "model_download"},
-    "RunEvent": {"node_preview", "node_audio", "node_text"},
+    "RunEvent": {"node_preview", "node_audio", "node_text", "node_image"},
 }
 
 

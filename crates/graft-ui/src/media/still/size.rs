@@ -39,15 +39,7 @@ fn text_height(item: &Item, layout: &StillLayout, width: f32) -> f32 {
     let cap = layout.view_rows();
     let (rows, more) = match &item.full {
         Full::Text(t) => {
-            let per_line = chars_per_line(width - pad() * 2.0, tk::TypeRole::Value, tk::canvas::MONO_ADVANCE);
-            let mut rows = 0;
-            for line in &t.lines {
-                rows += wrapped_lines(line, per_line);
-                if rows >= cap {
-                    break;
-                }
-            }
-            (rows, t.more > 0)
+            (rows_of(&t.lines, width, cap), t.more > 0)
         }
         _ => {
             let est = text::estimate_lines(item.bytes);
@@ -59,6 +51,25 @@ fn text_height(item: &Item, layout: &StillLayout, width: f32) -> f32 {
     pad() * 2.0
         + shown as f32 * line(tk::TypeRole::Value)
         + if footer { caption_height() } else { 0.0 }
+}
+
+/// Rows of the value font `lines` take when they wrap at `width`, counted up to `cap`.
+fn rows_of(lines: &[String], width: f32, cap: usize) -> usize {
+    let per_line = chars_per_line(width - pad() * 2.0, tk::TypeRole::Value, tk::canvas::MONO_ADVANCE);
+    let mut rows = 0;
+    for line in lines {
+        rows += wrapped_lines(line, per_line);
+        if rows >= cap {
+            break;
+        }
+    }
+    rows
+}
+
+/// The text a node is writing: as tall as its lines, up to the rows the view shows before it scrolls.
+pub fn writing_height(lines: &[String], layout: &StillLayout, width: f32) -> f32 {
+    let cap = layout.view_rows();
+    pad() * 2.0 + rows_of(lines, width, cap).clamp(1, cap) as f32 * line(tk::TypeRole::Value)
 }
 
 fn json_height(item: &Item, layout: &StillLayout) -> f32 {

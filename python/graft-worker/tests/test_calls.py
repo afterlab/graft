@@ -143,9 +143,36 @@ class Stream(unittest.TestCase):
         self.ctx.flush()
         self.assertEqual(len(self.sent), 5)
 
-    def test_what_is_not_text_is_refused(self):
-        with self.assertRaises(g.Unsupported):
-            self.ctx.stream("image", torch.zeros(1))
+    def test_only_the_newest_picture_waits(self):
+        def pictures(*greys: float) -> g.ImageValue:
+            return g.ImageValue(torch.tensor(greys).reshape(-1, 1, 1, 1).expand(-1, 600, 1200, 3))
+
+        self.ctx.stream("pictures", pictures(0.0))
+        self.ctx.stream("pictures", pictures(0.2, 0.4))
+        self.ctx.stream("pictures", pictures(0.6))
+        self.ctx.stream("other", pictures(1.0))
+        self.ctx.stream("pictures", pictures())
+        self.assertEqual(len(self.sent), 1)
+        self.ctx.flush()  # as the end of the task does
+        self.assertEqual([(c.port, c.index, c.width, c.height, c.rgb[0]) for c in self.sent],
+                         [("pictures", 0, 400, 200, 0), ("pictures", 3, 400, 200, 153), ("other", 0, 400, 200, 255)])
+        self.assertEqual(len(self.sent[-1].rgb), 400 * 200 * 3)  # whole pixels are left out: at most 512 a side
+        self.ctx.flush()
+        self.assertEqual(len(self.sent), 3)
+
+    def test_sound_is_an_audio_chunk(self):
+        self.ctx._torch = torch
+        wave = torch.tensor([[[0.5, -0.5], [0.25, 2.0]], [[1.0, 1.0], [1.0, 1.0]]])
+        self.ctx.stream("sound", g.AudioValue(wave, 8000))
+        self.ctx.audio_chunk("sound", wave, 8000)
+        self.assertEqual(self.sent[0], self.sent[1])
+        self.assertEqual((self.sent[0].port, self.sent[0].sample_rate, self.sent[0].channels), ("sound", 8000, 2))
+        self.assertEqual(torch.frombuffer(bytearray(self.sent[0].pcm), dtype=torch.float32).tolist(), [0.5, 0.25, -0.5, 1.0])
+
+    def test_anything_else_is_refused(self):
+        for part in (torch.zeros(1), b"bytes", None):
+            with self.assertRaisesRegex(g.Unsupported, "stream takes text, an AudioValue or an ImageValue"):
+                self.ctx.stream("image", part)
 
 
 class MakeWay(unittest.TestCase):

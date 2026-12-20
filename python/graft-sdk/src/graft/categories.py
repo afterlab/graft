@@ -38,6 +38,7 @@ CATEGORIES: dict[str, str] = {
     "examples": "Examples",
     "examples/image": "Image",
     "examples/toy": "Toy denoiser",
+    "examples/video": "Video",
     "image": "Image",
     "image/adjust": "Adjust",
     "image/batch": "Batch and List",

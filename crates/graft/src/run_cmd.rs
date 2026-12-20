@@ -562,7 +562,8 @@ impl Printer {
             EngineEvent::Run { run } => match run {
                 RunEvent::NodePreview { .. }
                 | RunEvent::NodeAudio { .. }
-                | RunEvent::NodeText { .. } => false,
+                | RunEvent::NodeText { .. }
+                | RunEvent::NodeImage { .. } => false,
                 RunEvent::Log { .. } | RunEvent::WorkerState { .. } => self.logs,
                 RunEvent::JobQueued { job, .. }
                 | RunEvent::JobStarted { job }

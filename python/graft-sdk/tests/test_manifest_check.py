@@ -16,7 +16,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from graft import manifest_check, memory
+import graft as g
+from graft import manifest, manifest_check, memory
 
 
 def installed_pack(root: Path, name: str, *, archs=(), subtypes=()) -> str:
@@ -300,6 +301,15 @@ class Majors(unittest.TestCase):
         self.assertEqual(self.duplicates("1.0", "1.1"), ["duplicate node id 'Load@1'"])
 
 
+class Samplers(unittest.TestCase):
+    def test_a_sampler_is_called_by_the_plugins_own_name(self):
+        taken = {("sampler", "acme.fast/two"): "acme_fast", ("sampler", "acme.fast/one"): "acme_fast", ("sampler", "other/one"): "other", ("cache", "x"): "acme_fast"}
+        with mock.patch.dict(sys.modules, {"graft_core.owners": types.SimpleNamespace(taken=lambda: taken)}):
+            self.assertEqual(manifest._samplers("acme.fast", ("acme_fast",), Path("p")), [{"name": "acme.fast/one"}, {"name": "acme.fast/two"}])
+            with self.assertRaisesRegex(manifest.ManifestError, "'acme.other/one'"):
+                manifest._samplers("acme.other", ("acme_fast",), Path("p"))
+
+
 class Nodes(unittest.TestCase):
     def node(self, **keys) -> dict:
         return {"id": "N", "type_params": [], "inputs": [], "outputs": [], **keys}
@@ -307,6 +317,21 @@ class Nodes(unittest.TestCase):
     def test_require_any_names_inputs(self):
         node = self.node(inputs=[{"name": "a", "ty": "Int"}], require_any=[["a", "b"]])
         self.assertEqual(manifest_check._check_node(node), ["N: require_any names 'b', which is not an input"])
+
+    def test_an_output_depends_on_choices_that_are_there(self):
+        choice = g.In("mode", "String", default="a", choices=["a", "b"]).spec()
+        plain = g.In("text", "String").spec()
+
+        def lines(**when):
+            return manifest_check._check_node(self.node(inputs=[choice, plain], outputs=[g.Out("x", "Int", when=when).spec()]))
+
+        self.assertEqual(lines(mode="b"), [])
+        self.assertEqual(lines(mode=["a", "b"]), [])
+        self.assertEqual(lines(), [])
+        self.assertEqual(lines(mode="c"), ["N: output 'x' depends on mode being 'c', which is not one of its choices"])
+        self.assertEqual(lines(text="a"), ["N: output 'x' depends on 'text', which has no choices"])
+        self.assertEqual(lines(other="a"), ["N: output 'x' depends on 'other', which is not an input"])
+        self.assertEqual(lines(mode=[]), ["N: output 'x' depends on 'mode' and names no value, so the node never gives it"])
 
     def test_a_regex_must_compile(self):
         node = self.node(inputs=[{"name": "a", "ty": "String", "constraints": {"regex": "("}}, {"name": "b", "ty": "String", "constraints": {"regex": "x+"}}])

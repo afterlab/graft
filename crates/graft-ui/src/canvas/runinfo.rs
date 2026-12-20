@@ -63,10 +63,23 @@ pub struct NodeFiles {
     pub records: Vec<OutputRecord>,
 }
 
-/// The sound a node streamed while it ran: interleaved samples, `channels` wide at `rate`.
+/// What a node streamed while it ran (`ctx.stream`), kept until the next run.
+#[derive(Debug)]
+pub struct Live {
+    pub job: JobId,
+    /// Counts what came: a view has the latest when its number is the same.
+    pub pieces: usize,
+    /// The newest picture, and how many there were.
+    pub picture: Option<Preview>,
+    pub pictures: u32,
+    /// The text of each output port, in the order they started.
+    pub texts: Vec<(String, String)>,
+    pub sound: Option<AudioStream>,
+}
+
+/// A streamed sound: interleaved samples, `channels` wide at `rate`.
 #[derive(Clone, Debug)]
 pub struct AudioStream {
-    pub job: JobId,
     pub rate: u32,
     pub channels: u16,
     pub samples: Vec<f32>,
@@ -95,8 +108,8 @@ pub struct Visual {
 pub struct RunLog {
     nodes: HashMap<String, NodeRun>,
     previews: HashMap<String, Preview>,
-    /// The sound each node streamed in the latest run (`node_audio` chunks), for streamed playback.
-    streams: HashMap<String, AudioStream>,
+    /// What each node streamed in the latest run.
+    live: HashMap<String, Live>,
     /// The output files per node path (the media slots read them).
     files: HashMap<String, NodeFiles>,
     failures: HashMap<String, Failure>,
@@ -126,20 +139,52 @@ impl RunLog {
         self.previews.len()
     }
 
-    /// The streamed sound of the first of `paths` that has one.
-    pub fn stream_any(&self, paths: &[String]) -> Option<&AudioStream> {
-        paths.iter().find_map(|p| self.streams.get(p))
+    /// What the first of `paths` that streamed something has streamed.
+    pub fn live_any(&self, paths: &[String]) -> Option<&Live> {
+        paths.iter().find_map(|p| self.live.get(p))
+    }
+
+    /// The stream of a node in `job`, for one more piece.
+    fn stream_of(&mut self, job: &JobId, node: &str) -> &mut Live {
+        if self.live.get(node).is_some_and(|l| l.job != *job) {
+            self.end_stream(node);
+        }
+        let live = self.live.entry(node.to_owned()).or_insert_with(|| Live { job: job.clone(), pieces: 0, picture: None, pictures: 0, texts: Vec::new(), sound: None });
+        live.pieces += 1;
+        live
+    }
+
+    fn end_stream(&mut self, node: &str) {
+        self.retired.extend(self.live.remove(node).and_then(|l| l.picture).map(|p| p.image));
     }
 
     /// A chunk of a node's streamed sound: little-endian f32 samples appended in order (a new job
-    /// starts the node's stream over).
+    /// or another form starts the sound over).
     fn add_audio(&mut self, job: &JobId, node: &str, rate: u32, channels: u32, pcm: &[u8]) {
         let channels = channels.clamp(1, u32::from(u16::MAX)) as u16;
-        let entry = self.streams.entry(node.to_owned()).or_insert_with(|| AudioStream { job: job.clone(), rate, channels, samples: Vec::new() });
-        if entry.job != *job || entry.rate != rate || entry.channels != channels {
-            *entry = AudioStream { job: job.clone(), rate, channels, samples: Vec::new() };
+        let sound = &mut self.stream_of(job, node).sound;
+        if sound.as_ref().is_none_or(|s| s.rate != rate || s.channels != channels) {
+            *sound = Some(AudioStream { rate, channels, samples: Vec::new() });
         }
-        entry.samples.extend(pcm.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)));
+        let samples = pcm.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b));
+        sound.iter_mut().for_each(|s| s.samples.extend(samples.clone()));
+    }
+
+    /// More text of output `port`.
+    fn add_text(&mut self, job: &JobId, node: &str, port: &str, text: &str) {
+        let texts = &mut self.stream_of(job, node).texts;
+        match texts.iter_mut().find(|(p, _)| p == port) {
+            Some((_, so_far)) => so_far.push_str(text),
+            None => texts.push((port.to_owned(), text.to_owned())),
+        }
+    }
+
+    /// Picture `index` of an output: it takes the place of the one before.
+    fn add_picture(&mut self, job: &JobId, node: &str, index: u32, image: Arc<RenderImage>, (width, height): (u32, u32)) {
+        let live = self.stream_of(job, node);
+        live.pictures = index + 1;
+        let old = live.picture.replace(Preview { image, width, height, step: index });
+        self.retired.extend(old.map(|p| p.image));
     }
 
     /// The latest output files of the first of `paths` that has some.
@@ -186,7 +231,12 @@ impl RunLog {
 
     /// Releases every preview image (the workflow's tab closed).
     pub fn release_all(&mut self) {
+        self.release_images();
+    }
+
+    fn release_images(&mut self) {
         self.retired.extend(self.previews.drain().map(|(_, p)| p.image));
+        self.retired.extend(self.live.drain().filter_map(|(_, l)| l.picture).map(|p| p.image));
     }
 
     /// The most telling look among `paths`: one node id can run under several paths when its
@@ -278,6 +328,10 @@ impl RunLog {
                 if matches!(state, NodeRunState::Running { .. } | NodeRunState::Cached) {
                     self.warnings.remove(node);
                 }
+                // It starts, or starts over: after it ran out of memory, or in the next round of a loop.
+                if matches!(state, NodeRunState::Running { activity, .. } if activity.is_empty()) {
+                    self.end_stream(node);
+                }
                 let run = self.nodes.entry(node.clone()).or_default();
                 match state {
                     NodeRunState::Cached => run.cache_hits += 1,
@@ -310,6 +364,12 @@ impl RunLog {
             }
             RunEvent::NodeOutputs { job, node, outputs } => self.add_files(job, node, outputs),
             RunEvent::NodeAudio { job, node, sample_rate, channels, pcm, .. } => self.add_audio(job, node, *sample_rate, *channels, pcm),
+            RunEvent::NodeText { job, node, port, text } => self.add_text(job, node, port, text),
+            RunEvent::NodeImage { job, node, index, width, height, rgb, .. } => {
+                if let Some(image) = render_rgb(*width, *height, rgb) {
+                    self.add_picture(job, node, *index, image, (*width, *height));
+                }
+            }
             RunEvent::JobFinished { job, error, status, outputs } => {
                 // Nodes the job reported no `node_outputs` for (an older engine): their files from the final list.
                 let mut by_node: HashMap<&str, Vec<OutputRecord>> = HashMap::new();
@@ -359,9 +419,8 @@ impl RunLog {
         for run in self.nodes.values_mut() {
             run.state = None;
         }
-        self.retired.extend(self.previews.drain().map(|(_, p)| p.image));
+        self.release_images();
         self.failures.clear();
-        self.streams.clear();
         self.active = None;
     }
 

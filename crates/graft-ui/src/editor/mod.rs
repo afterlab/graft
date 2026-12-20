@@ -213,7 +213,7 @@ impl Editor {
     pub fn instance_spec(&self, doc: &GraphDoc, node: &Node) -> Option<Arc<NodeSpec>> {
         match &node.ty {
             NodeTypeRef::Plugin { .. } => {
-                let spec = self.catalog.resolve(&node.ty)?;
+                let spec = graft_graph::with_settings(self.catalog.resolve(&node.ty)?, node);
                 if spec.ports_from.is_some() {
                     return Some(
                         flow_ports(&spec, &node.props, &doc.subgraphs)

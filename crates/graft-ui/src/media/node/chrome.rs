@@ -88,6 +88,7 @@ impl MediaHost {
             Body::Video(_) => self.video_still(width, cx),
             Body::Audio(p) if live => p.clone().into_any_element(),
             Body::Audio(_) => self.audio_still(width, cx),
+            Body::Live(l) => l.element(self.size, width, self.lod, cx),
             Body::Empty => self.empty(width, cx),
         }
     }

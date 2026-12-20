@@ -255,6 +255,15 @@ fn forward(
                     port: c.port.to_string(),
                     text: c.text,
                 }),
+                TaskEvent::ImageChunk(c) => job.emit(RunEvent::NodeImage {
+                    job: job.id().clone(),
+                    node: path.clone(),
+                    port: c.port.to_string(),
+                    index: c.index,
+                    width: c.width,
+                    height: c.height,
+                    rgb: c.rgb,
+                }),
                 TaskEvent::Log(l) => {
                     if for_the_user(&l) && !warned.contains(&l.message) {
                         warned.push(l.message.clone());

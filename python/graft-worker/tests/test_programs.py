@@ -22,6 +22,7 @@ sys.path[:0] = [str(PLUGINS / p / "src") for p in ("graft-core-nodes", "graft-re
 import graft as g
 import torch
 
+from graft_core.video import process
 from graft_media import ffmpeg as media
 from graft_restore.prepass import ffmpeg as prepass
 
@@ -110,7 +111,7 @@ class SilentProgram(unittest.TestCase):
             self.cancelled_soon(lambda ctx: prepass.run_discard(ctx, torch.zeros(20, 360, 640, 3), "null", what="test"))
 
     def test_probe_and_frame_count(self):
-        with mock.patch.object(media, "find", lambda tool: self.exe):
+        with mock.patch.object(process, "find", lambda tool: self.exe):
             self.cancelled_soon(lambda ctx: media.probe(self.file, ctx))
             self.cancelled_soon(lambda ctx: media.count_frames(self.file, ctx))
 

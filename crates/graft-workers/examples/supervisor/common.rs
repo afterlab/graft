@@ -210,6 +210,9 @@ pub async fn run(handle: &WorkerHandle, req: Execute) -> Result<TaskOutcome, Wor
                     c.port, c.sample_rate, c.channels
                 )),
                 TaskEvent::TextChunk(c) => say(format!("task {task}: {} {:?}", c.port, c.text)),
+                TaskEvent::ImageChunk(c) => {
+                    say(format!("task {task}: {} picture {}", c.port, c.index))
+                }
                 TaskEvent::Log(l) => say(format!("task {task}: log {} {}", l.level, l.message)),
             }
         }

@@ -152,6 +152,16 @@ fn print_run(run: graft_engine::RunEvent) {
         NodeText {
             node, port, text, ..
         } => say(format!("event text {node}.{port}: {text:?}")),
+        NodeImage {
+            node,
+            port,
+            index,
+            width,
+            height,
+            ..
+        } => say(format!(
+            "event image {node}.{port}: picture {index}, {width}x{height}"
+        )),
         WorkerState { env, state } => say(format!("event worker {env}: {state}")),
         NodeWarning { node, message, .. } => say(format!("event warning {node}: {message}")),
         NodeOutputs { node, outputs, .. } => say(format!(

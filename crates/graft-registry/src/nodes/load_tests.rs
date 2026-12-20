@@ -680,3 +680,44 @@ fn a_text_encoder_without_a_stored_family_gets_the_one_its_wires_take() {
     assert_eq!(graft_graph::migrate_document(&mut new, &*reg), []);
     assert_eq!(new, current(text_encoder(None, &[krea])));
 }
+
+/// A sampler is offered to the nodes of its own environment, under its plugin's name; an output's setting has to exist.
+#[test]
+fn samplers_of_plugins_join_the_lists_that_take_them() {
+    let python = |group: &str| json!({"kind": "python", "group": group});
+    let list = json!({"name": "sampler", "ty": "String", "default": "euler",
+                      "constraints": {"choices": ["euler"], "plugin_choices": "samplers"}});
+    let dir = Folder::new("samplers");
+    dir.plugin("acme.base", |m| {
+        m["environment"] = python("torch");
+        m["nodes"][0]["inputs"] =
+            json!([list, {"name": "mode", "ty": "String", "constraints": {"choices": ["a"]}}]);
+        m["nodes"][0]["outputs"][0]["when"] = json!({"sampler": ["euler"]});
+    })
+    .plugin("acme.fast", |m| {
+        m["environment"] = python("torch");
+        m["samplers"] = json!([{"name": "acme.fast/one"}, {"name": "acme.base/not_its_own"}]);
+        m["nodes"][0]["outputs"][0]["when"] = json!({"nothing": ["a"]});
+    })
+    .plugin("acme.apart", |m| {
+        m["environment"] = python("its-own");
+        m["samplers"] = json!([{"name": "acme.apart/one"}]);
+    });
+    let reg = dir.load();
+    let spec = |plugin: &str| {
+        let ty = format!("{plugin}@1.0/Blur").parse().expect("a type");
+        reg.spec(&ty).expect("the node is there")
+    };
+    let base = spec("acme.base");
+    assert_eq!(
+        base.inputs[0].constraints.choices,
+        ["euler", "acme.fast/one"]
+    );
+    assert_eq!(base.inputs[1].constraints.choices, ["a"]);
+    assert_eq!(base.outputs[0].when.len(), 1);
+    assert!(spec("acme.fast").outputs[0].when.is_empty());
+    let warned = said(&reg, Severity::Warning);
+    let why =
+        "every output is always shown: output value depends on nothing, which is not an input";
+    assert!(warned.iter().any(|w| w.ends_with(why)), "{warned:?}");
+}

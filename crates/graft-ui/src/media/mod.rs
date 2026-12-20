@@ -22,7 +22,7 @@ pub use clock::PlaybackClock;
 pub use compare::{CompareMedia, CompareMode, CompareView};
 pub use event::MediaEvent;
 pub use ffmpeg::{MediaConfig, ffmpeg};
-pub use node::{FrameRange, MediaViewer, NodeMedia};
+pub use node::{FrameRange, LiveParts, MediaViewer, NodeMedia};
 #[cfg(feature = "dev")]
 pub use node::MediaHost;
 pub use kind::{MediaKind, MediaSource};

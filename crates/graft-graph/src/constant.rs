@@ -137,6 +137,11 @@ fn string(port: &PortSpec, value: &Value) -> Result<(), ConstProblem> {
     let choices = &port.constraints.choices;
     let auto = s == "auto" && !port.arch_defaults.is_empty();
     if !choices.is_empty() && !auto && !choices.iter().any(|c| c == s) {
+        if let Some(plugin) = port.constraints.plugin_of(s) {
+            return Err(ConstProblem::Choice(format!(
+                "{s} comes from the plugin {plugin}, which is not installed or is turned off"
+            )));
+        }
         return Err(ConstProblem::Choice(format!(
             "{s:?} is not one of {}",
             choices.join(", ")

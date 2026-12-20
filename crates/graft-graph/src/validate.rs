@@ -4,7 +4,7 @@
 
 use crate::constant::{ConstProblem, check_const};
 use crate::topology::{call_cycle, cyclic_nodes};
-use crate::typer::Typer;
+use crate::typer::{HiddenOutput, Typer};
 use crate::*;
 use graft_types::*;
 use serde_json::{Value, json};
@@ -34,6 +34,32 @@ impl Out {
             download: None,
         });
         self.0.last_mut().expect("just pushed")
+    }
+
+    /// Something reads an output that is not there with the settings its node has now; the fix brings it back.
+    fn hidden(
+        &mut self,
+        message: String,
+        hidden: HiddenOutput,
+        scope: &Scope,
+        node: Option<&NodeId>,
+        port: &PortName,
+    ) {
+        let label = match &hidden.bring {
+            EditOp::SetInput { to, value, .. } => {
+                format!("Set {} to {}", to.port, value.as_str().unwrap_or_default())
+            }
+            _ => "Bring the output back".to_owned(),
+        };
+        self.push(
+            Severity::Error,
+            "output.hidden",
+            message,
+            scope,
+            node,
+            Some(port),
+        )
+        .fix = Some(fix(label, hidden.bring));
     }
 }
 
@@ -336,7 +362,18 @@ fn check_links(
                 Err(_) => false,
             }
         };
-        if !exists {
+        if !exists && let Some(hidden) = typer.hidden_output(scope, from) {
+            out.hidden(
+                format!(
+                    "{port} is linked from {} of {}, which is there only when {}",
+                    from.port, from.node, hidden.setting
+                ),
+                hidden,
+                scope,
+                Some(id),
+                port,
+            );
+        } else if !exists {
             out.push(
                 Severity::Error,
                 "node.unknown",
@@ -709,7 +746,13 @@ fn check_subgraph_outputs(out: &mut Out, typer: &Typer) {
                     .node_spec(&scope, &from.node)
                     .is_ok_and(|(_, s)| s.outputs.iter().any(|p| p.name == from.port))
             };
-            if !ok {
+            if !ok && let Some(hidden) = typer.hidden_output(&scope, from) {
+                let why = format!(
+                    "output {} of {} comes from {} of {}, which is there only when {}",
+                    o.name, sg.title, from.port, from.node, hidden.setting
+                );
+                out.hidden(why, hidden, &scope, None, &o.name);
+            } else if !ok {
                 out.push(
                     Severity::Error,
                     "interface.bind",
@@ -781,7 +824,13 @@ fn check_interface(out: &mut Out, typer: &Typer) {
             .map_or(typer.doc.node(&root, &o.from.node).is_some(), |(_, s)| {
                 s.outputs.iter().any(|p| p.name == o.from.port)
             });
-        if !ok {
+        if !ok && let Some(hidden) = typer.hidden_output(&root, &o.from) {
+            let why = format!(
+                "interface output {} comes from {} of {}, which is there only when {}",
+                o.name, o.from.port, o.from.node, hidden.setting
+            );
+            out.hidden(why, hidden, &root, Some(&o.from.node), &o.from.port);
+        } else if !ok {
             out.push(
                 Severity::Error,
                 "interface.bind",

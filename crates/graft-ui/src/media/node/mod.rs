@@ -7,17 +7,18 @@
 
 mod body;
 mod chrome;
+mod live;
 mod loader;
 
 use std::path::PathBuf;
 
 use gpui_kit::*;
 
-use self::{body::Body, loader::Loader};
-pub use self::loader::FrameRange;
+use self::{body::Body, live::Live, loader::Loader};
+pub use self::{live::LiveParts, loader::FrameRange};
 use super::{
     CompareMedia, CompareMode, MediaEvent, MediaKind, MediaSource, RowExtra,
-    audio::AudioLayout,
+    audio::{AudioLayout, AudioPlayer},
     stems::{PlacedClip, StemLane},
     video::{self, PlayerLayout},
 };
@@ -178,7 +179,7 @@ impl MediaHost {
             }, cx)),
             Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
             Body::Mesh(v) => v.update(cx, |v, cx| v.set_layout(MeshLayout { width: w, max_height: stage, dock: true, fill: None }, cx)),
-            Body::Empty => return,
+            Body::Live(_) | Body::Empty => return,
         }
         self.dock_fit = Some((width, height));
     }
@@ -218,7 +219,7 @@ impl MediaHost {
             Body::Audio(p) => p.read(cx).overhead(),
             Body::Compare(v) => v.read(cx).overhead(),
             Body::Mesh(v) => v.read(cx).overhead(),
-            Body::Empty => 0.0,
+            Body::Live(_) | Body::Empty => 0.0,
         };
         self.chrome_height() + self.strip_height() + body
     }
@@ -241,6 +242,11 @@ impl MediaHost {
             Body::Audio(p) => p.update(cx, |p, cx| p.set_frame(width, fill, cx)),
             Body::Compare(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Mesh(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
+            Body::Live(l) => {
+                if let Some(p) = &l.player {
+                    p.update(cx, |p, cx| p.set_frame(width, None, cx));
+                }
+            }
             Body::Empty => {}
         }
     }
@@ -349,25 +355,54 @@ impl MediaHost {
     /// samples received so far (`channels` wide at `rate`); only the part past what the player has is
     /// appended. A file that arrives later replaces the stream at the same position.
     pub fn set_stream(&mut self, rate: u32, channels: u16, samples: &[f32], cx: &mut Context<Self>) {
-        let player = match &self.body {
-            Body::Audio(p) if p.read(cx).is_streaming() => p.clone(),
-            _ => {
-                self.sources.clear();
-                self.loader = None;
-                let player = cx.new(|cx| super::audio::AudioPlayer::new(self.size.audio(), cx));
-                player.update(cx, |p, cx| p.begin_stream(rate, channels, cx));
-                self.body = Body::Audio(player.clone());
-                self._forward = Some(cx.subscribe(&player, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
-                self.apply(cx);
-                player
-            }
-        };
-        let have = player.read(cx).pcm().map_or(0, |p| p.frames()) * usize::from(channels.max(1));
-        if samples.len() > have {
-            let channels = usize::from(channels.max(1));
-            player.update(cx, |p, cx| p.push_stream(&samples[have - have % channels..], channels, cx));
+        let player = self.stream_player(rate, channels, samples, cx);
+        if !matches!(self.body, Body::Audio(_)) {
+            self.body = Body::Audio(player);
+            self.apply(cx);
         }
         cx.notify();
+    }
+
+    /// What the node has streamed by now, when that is more than a sound. Files that arrive later replace it.
+    pub fn set_live(&mut self, parts: &LiveParts, cx: &mut Context<Self>) {
+        let player = parts.sound.map(|(rate, channels, samples)| self.stream_player(rate, channels, samples, cx));
+        if !matches!(self.body, Body::Live(_)) {
+            self.sources.clear();
+            self.loader = None;
+            self.body = Body::Live(Live::default());
+        }
+        if let Body::Live(live) = &mut self.body {
+            live.set(parts);
+            live.player = player;
+        }
+        self.apply(cx);
+        cx.notify();
+    }
+
+    /// The player that shows a streamed sound, a new one unless the body has it, filled up to `samples`.
+    fn stream_player(&mut self, rate: u32, channels: u16, samples: &[f32], cx: &mut Context<Self>) -> Entity<AudioPlayer> {
+        let shown = match &self.body {
+            Body::Audio(p) if p.read(cx).is_streaming() => Some(p.clone()),
+            Body::Live(l) => l.player.clone(),
+            _ => None,
+        };
+        let channels = channels.max(1);
+        let held = |p: &Entity<AudioPlayer>, cx: &App| p.read(cx).pcm().map_or(0, |p| p.frames()) * usize::from(channels);
+        // Fewer samples than it has: the node started over.
+        let player = shown.filter(|p| held(p, cx) <= samples.len()).unwrap_or_else(|| {
+            self.sources.clear();
+            self.loader = None;
+            self.body = Body::Empty;
+            let player = cx.new(|cx| AudioPlayer::new(self.size.audio(), cx));
+            player.update(cx, |p, cx| p.begin_stream(rate, channels, cx));
+            self._forward = Some(cx.subscribe(&player, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+            player
+        });
+        let have = held(&player, cx);
+        if samples.len() > have {
+            player.update(cx, |p, cx| p.push_stream(&samples[have..], usize::from(channels), cx));
+        }
+        player
     }
 
     /// A stems view: one lane per sound (the node's audio outputs that have a file), on one clock,
@@ -517,6 +552,11 @@ impl MediaHost {
                 v.set_lod(lod, cx);
                 v.set_visible(visible, cx);
             }),
+            Body::Live(l) => {
+                if let Some(p) = &l.player {
+                    p.update(cx, |p, cx| p.set_visible(live, cx));
+                }
+            }
             Body::Empty => {}
         }
     }

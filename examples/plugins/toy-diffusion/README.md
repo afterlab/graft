@@ -7,6 +7,7 @@ the `example.toy` plugin brings the toy architecture `toydiff` (a pixel-space de
 - `LoadToyModel`: a `ModelFile<toy_denoiser>` loader with a registered model loader and the residency input,
 - `ToySample`: the model manager's `use()`, `step_callback` progress, live previews (`preview_matrices.json`) and cancel,
 - `LoadToyLoRA`: a LoRA carried in the model descriptor and applied as a side path for one call,
+- `example.toy/midpoint`: a sampler for the list of Graft's Sampler node, which works with every model ([docs](../../../docs/plugins.md#a-sampler-of-your-own)),
 - bf16, fp8 e4m3fn and GGUF Q8_0 weight files, kept in their storage format by the loader.
 
 From the checkout (`tools/make_weights.py` writes the four files; nothing is downloaded):

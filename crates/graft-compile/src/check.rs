@@ -4,6 +4,7 @@
 
 use crate::diags::Diags;
 use crate::flat::{Asked, FIn, FNode, Facts, Flat, Idx};
+use crate::prune::Tgt;
 use crate::{Ctx, State, modes};
 use graft_graph::{ConstProblem, Loader, NodeMode, Parts, check_const, loaders};
 use graft_types::*;
@@ -138,6 +139,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
         }
         drop_unknown_ports(&mut st.diags, flat, i);
         current_choices(flat, i);
+        hide_outputs(flat, i);
         let typing = type_one(cx, flat, &t, i);
         if flat.nodes[i].mode == NodeMode::Bypass {
             let read: Vec<PortName> = consumers[i].iter().map(|(_, _, out)| out.clone()).collect();
@@ -170,6 +172,42 @@ fn current_choices(flat: &mut Flat, i: Idx) {
             && let Some(now) = p.constraints.current_choice(value)
         {
             *value = now;
+        }
+    }
+}
+
+/// The outputs the node has with its settings (`OutPortSpec::when`), as the editor shows them. Here a value that came
+/// through a subgraph's socket is known; only one another node makes is not, and then every output stands.
+fn hide_outputs(flat: &mut Flat, i: Idx) {
+    let node = &mut flat.nodes[i];
+    let set = |port: &PortName| match node.inputs.get(port) {
+        None => Setting::Unset,
+        Some(FIn::Const(value)) => Setting::Value(value),
+        Some(_) => Setting::Linked,
+    };
+    let missing = |o: &OutPortSpec| {
+        let setting = node.spec.missing_setting(o, &set)?;
+        Some((o.name.clone(), NodeSpec::setting_words(setting)))
+    };
+    let hidden: BTreeMap<_, _> = node.spec.outputs.iter().filter_map(missing).collect();
+    if let Some(spec) = node.spec.with_settings(&set) {
+        node.spec = std::sync::Arc::new(spec);
+        node.hidden = hidden;
+    }
+}
+
+/// Outputs of the run, or of a body, that read one its node does not give.
+pub(crate) fn hidden_targets(diags: &mut Diags, flat: &Flat, tgts: &[Tgt]) {
+    for tgt in tgts {
+        let Tgt::Out { src, .. } = tgt else {
+            continue;
+        };
+        if let FIn::Link(j, out) = flat.chase(src)
+            && let Some(setting) = flat.nodes[j].hidden.get(&out)
+        {
+            let node = &flat.nodes[j];
+            let msg = format!("{} gives its output {out} only when {setting}", node.path);
+            diags.error("output.hidden", msg, &node.origin, &node.path, Some(&out));
         }
     }
 }
@@ -290,6 +328,15 @@ fn check_untyped_links(
         let FIn::Link(j, out) = v else { continue };
         let src = &flat.nodes[*j];
         if caused.contains(j) || diags.has_error_at(&src.origin) {
+            caused.insert(i);
+            continue;
+        }
+        if let Some(setting) = src.hidden.get(out) {
+            let msg = format!(
+                "{port} is linked from {out} of {}, which is there only when {setting}",
+                src.path
+            );
+            diags.error("output.hidden", msg, &node.origin, &node.path, Some(port));
             caused.insert(i);
             continue;
         }

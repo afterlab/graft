@@ -503,6 +503,14 @@ fn worker_messages() -> Vec<WorkerMsg> {
             port: "answer".into(),
             text: "Žluť 猫".into(),
         }),
+        WorkerMsg::ImageChunk(ImageChunk {
+            task: 42,
+            port: "pictures".into(),
+            index: 3,
+            width: 2,
+            height: 1,
+            rgb: vec![0, 1, 2, 253, 254, 255],
+        }),
         WorkerMsg::Done {
             task: 42,
             result: serde_json::json!({"stop": "end", "tokens": [1, 2], "nothing": null}),

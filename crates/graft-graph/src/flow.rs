@@ -259,5 +259,6 @@ pub fn out_port(o: &SubgraphOutput, ty: TypeExpr) -> OutPortSpec {
         description: None,
         caps_from: None,
         aliases: Vec::new(),
+        when: BTreeMap::new(),
     }
 }

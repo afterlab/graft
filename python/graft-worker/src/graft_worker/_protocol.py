@@ -501,6 +501,41 @@ class Hello:
 
 
 @dataclass(kw_only=True, slots=True)
+class ImageChunk:
+    """A picture of output `port` that is finished while the task still runs, small: RGB8, at most 512 px a side. `index`
+    counts the pictures of the port from 0; of several that come at once only the last is sent."""
+
+    height: int
+    index: int
+    port: str
+    rgb: bytes
+    task: int
+    width: int
+
+    @classmethod
+    def from_wire(cls, d: Any) -> ImageChunk:
+        d = _map_of(d)
+        return cls(
+            height=_field(d, "height", _int, "ImageChunk"),
+            index=_field(d, "index", _int, "ImageChunk"),
+            port=_field(d, "port", _str, "ImageChunk"),
+            rgb=_field(d, "rgb", _bytes, "ImageChunk"),
+            task=_field(d, "task", _int, "ImageChunk"),
+            width=_field(d, "width", _int, "ImageChunk"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "height": self.height,
+            "index": self.index,
+            "port": self.port,
+            "rgb": self.rgb,
+            "task": self.task,
+            "width": self.width,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
 class Init:
     dirs: WorkerDirs
     env_id: str
@@ -2221,7 +2256,7 @@ _enc_ValueRepr = _union_enc("ValueRepr", "repr", {
 })
 _TAGS_ValueRepr = {ValueReprInline: "inline", ValueReprResident: "resident", ShmRef: "shm", ValueReprChunked: "chunked", ValueReprFile: "file", ValueReprBytes: "bytes", ValueReprList: "list"}
 
-WorkerMsg = Hello | Ready | WorkerInitFailed | WorkerStarted | Progress | Preview | AudioChunk | TextChunk | LogLine | WorkerResult | WorkerDone | WorkerFailed | WorkerCancelled | WorkerExported | WorkerImported | Chunk | WorkerTransferDone | ModelState | WorkerReqError | WorkerPong | WorkerBye
+WorkerMsg = Hello | Ready | WorkerInitFailed | WorkerStarted | Progress | Preview | AudioChunk | TextChunk | ImageChunk | LogLine | WorkerResult | WorkerDone | WorkerFailed | WorkerCancelled | WorkerExported | WorkerImported | Chunk | WorkerTransferDone | ModelState | WorkerReqError | WorkerPong | WorkerBye
 _dec_WorkerMsg = _union_dec("WorkerMsg", "type", {
     "hello": Hello.from_wire,
     "ready": Ready.from_wire,
@@ -2231,6 +2266,7 @@ _dec_WorkerMsg = _union_dec("WorkerMsg", "type", {
     "preview": Preview.from_wire,
     "audio_chunk": AudioChunk.from_wire,
     "text_chunk": TextChunk.from_wire,
+    "image_chunk": ImageChunk.from_wire,
     "log": LogLine.from_wire,
     "result": WorkerResult.from_wire,
     "done": WorkerDone.from_wire,
@@ -2254,6 +2290,7 @@ _enc_WorkerMsg = _union_enc("WorkerMsg", "type", {
     Preview: "preview",
     AudioChunk: "audio_chunk",
     TextChunk: "text_chunk",
+    ImageChunk: "image_chunk",
     LogLine: "log",
     WorkerResult: "result",
     WorkerDone: "done",
@@ -2268,7 +2305,7 @@ _enc_WorkerMsg = _union_enc("WorkerMsg", "type", {
     WorkerPong: "pong",
     WorkerBye: "bye",
 })
-_TAGS_WorkerMsg = {Hello: "hello", Ready: "ready", WorkerInitFailed: "init_failed", WorkerStarted: "started", Progress: "progress", Preview: "preview", AudioChunk: "audio_chunk", TextChunk: "text_chunk", LogLine: "log", WorkerResult: "result", WorkerDone: "done", WorkerFailed: "failed", WorkerCancelled: "cancelled", WorkerExported: "exported", WorkerImported: "imported", Chunk: "chunk", WorkerTransferDone: "transfer_done", ModelState: "model_state", WorkerReqError: "req_error", WorkerPong: "pong", WorkerBye: "bye"}
+_TAGS_WorkerMsg = {Hello: "hello", Ready: "ready", WorkerInitFailed: "init_failed", WorkerStarted: "started", Progress: "progress", Preview: "preview", AudioChunk: "audio_chunk", TextChunk: "text_chunk", ImageChunk: "image_chunk", LogLine: "log", WorkerResult: "result", WorkerDone: "done", WorkerFailed: "failed", WorkerCancelled: "cancelled", WorkerExported: "exported", WorkerImported: "imported", Chunk: "chunk", WorkerTransferDone: "transfer_done", ModelState: "model_state", WorkerReqError: "req_error", WorkerPong: "pong", WorkerBye: "bye"}
 
 
 def decode_host_msg(d: Any) -> HostMsg:

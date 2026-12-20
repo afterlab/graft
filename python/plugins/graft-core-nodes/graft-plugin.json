@@ -5574,7 +5574,7 @@
       "version": "1.0",
       "title": "LLM generate",
       "category": "text/llm",
-      "description": "Generate text with a loaded LLM: write or rewrite a prompt, caption pictures. Pick a preset for a known recipe (prompt enhancers read their system text from a file beside the model: <model name>.<preset>.txt), or give your own system text and prompt. Tokens appear in the progress as they are made. Pictures need a VL model file.",
+      "description": "Generate text with a loaded LLM: write or rewrite a prompt, caption pictures. Pick a preset for a known recipe (prompt enhancers read their system text from a file beside the model: <model name>.<preset>.txt), or give your own system text and prompt. The text shows on the node while it is written. Pictures need a VL model file.",
       "inputs": [
         {
           "name": "llm",
@@ -12422,7 +12422,8 @@
               "er_sde",
               "heun",
               "lcm"
-            ]
+            ],
+            "plugin_choices": "samplers"
           },
           "widget": {
             "select": {}
@@ -12662,7 +12663,8 @@
               "er_sde",
               "heun",
               "lcm"
-            ]
+            ],
+            "plugin_choices": "samplers"
           },
           "widget": {
             "select": {}
@@ -16412,7 +16414,8 @@
               "er_sde",
               "heun",
               "lcm"
-            ]
+            ],
+            "plugin_choices": "samplers"
           },
           "widget": {
             "select": {}
@@ -24705,6 +24708,6 @@
       }
     }
   ],
-  "manifest_hash": "e68752100ade76a3f4e3b00b21985e67fef6bd7db444b5fa26a76d9f5a9cbea8",
-  "code_hash": "e21a91b022bc72e388cb03551f2f563a5a135b96f4cf4cb58e4f4f581d4c425e"
+  "manifest_hash": "cd925da65844f1b3e66ace4db946ad01cfd4c2e34360c086abcb2f30eb24991e",
+  "code_hash": "ae9ecbfbf72452810f95b85b3eb4c18506ca4806abd50f73f17675bf2644ab38"
 }

@@ -390,6 +390,12 @@ pub enum EditError {
     UnknownNodeType { ty: NodeTypeRef },
     #[error("node {node} has no port {port}")]
     UnknownPort { node: NodeId, port: PortName },
+    #[error("node {node} gives its output {port} only when {setting}; set that first")]
+    HiddenOutput {
+        node: NodeId,
+        port: PortName,
+        setting: String,
+    },
     #[error("cannot connect {from} to {to}: {reason}")]
     TypeMismatch {
         from: OutPortRef,

@@ -9,6 +9,8 @@ A node that samples by itself calls `unread_settings` with its models and condit
 the Sampler's own update rules (`SAMPLERS`: name -> `sample(denoise, x, sigmas, *, noise, callback, space)`, `space=FLOW` for a flow model) and
 its CFG formula (`cfg_mix`).
 
+A plugin adds an update rule of its own to the Sampler's list with `register_sampler`.
+
 `SampleInfo`, `Region` and `GuideStep` are made by Graft and can gain fields; read them by name and do not build them."""
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from graft_core.sampling.extensions import Extension, Region, SampleInfo, regist
 from graft_core.sampling.guidance import GuideStep
 from graft_core.sampling.model_sampling import ModelSampling
 from graft_core.sampling.models import compute_dtype, expand_batch, size_ids
-from graft_core.sampling.samplers import SAMPLERS
+from graft_core.sampling.samplers import SAMPLERS, register_sampler
 from graft_core.sampling.settings import unread as unread_settings
 from graft_core.sampling.settings import with_inputs
 from graft_core.sampling.space import FLOW
@@ -27,4 +29,4 @@ from graft_core.sampling.state import PartState, main_of
 
 __all__ = ["PatchContext", "compute_dtype", "expand_batch", "run_blocks", "unread_settings"]
 PROVISIONAL = ("Extension", "FLOW", "GuideStep", "ModelSampling", "PartState", "Region", "SAMPLERS", "SampleInfo", "cfg_mix", "main_of", "point",
-               "register_extension", "register_hook", "size_ids", "with_hook", "with_inputs")
+               "register_extension", "register_hook", "register_sampler", "size_ids", "with_hook", "with_inputs")

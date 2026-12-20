@@ -94,6 +94,15 @@ def current_choice(port: dict[str, Any], value: Any) -> Any:
     return old.get(value, value) if known else value
 
 
+def is_given(output: dict[str, Any], inputs: list[dict[str, Any]], kwargs: dict[str, Any]) -> bool:
+    """Whether the node gives this output with these settings (`g.Out(when=...)`). A value the input does not offer hides nothing."""
+    for name, values in (output.get("when") or {}).items():
+        port = next((i for i in inputs if i["name"] == name), {})
+        if kwargs.get(name) in (port.get("constraints") or {}).get("choices", ()) and kwargs[name] not in values:
+            return False
+    return True
+
+
 def _variadic(name: str, inputs: dict[str, Any]) -> list[str]:
     """The keys of a variadic port's instances (`name.0`, `name.1`, ...) in index order."""
     found = [(int(k[len(name) + 1:]), k) for k in inputs if k.startswith(name + ".") and k[len(name) + 1:].isdigit()]
@@ -158,7 +167,7 @@ class Executor:
             outputs = self._guarded(ctx, node.node_type, call_size(node.node_type, node.spec["inputs"], kwargs), lambda: node.fn(ctx, **kwargs))
             first = self._store.next_id()
             try:
-                described = self._encode(node, msg, outputs, ctx.log)
+                described = self._encode(node, msg, kwargs, outputs, ctx.log)
                 self._view_previews(node, ctx, outputs, described)
                 self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started, described)))
             except BaseException:
@@ -243,15 +252,20 @@ class Executor:
             ctx.flush()
             self._models.end_task()
 
-    def _encode(self, node: NodeEntry, msg: p.Execute, outputs: Any, log: logging.Logger) -> dict[str, p.ValueDesc]:
+    def _encode(self, node: NodeEntry, msg: p.Execute, kwargs: dict[str, Any], outputs: Any, log: logging.Logger) -> dict[str, p.ValueDesc]:
+        """The outputs the host asked for. It asks for all of them when a link brings the setting they depend on: those that the value
+        keeps away are left out, and the host tells whoever reads one."""
         if not isinstance(outputs, dict):
             raise TypeError(f"{node.node_type} returned {type(outputs).__name__}, expected a dict keyed by output port")
         binds = bind_type_vars(node.spec, msg.inputs)
         declared = {o["name"]: o["ty"] for o in node.spec["outputs"]}
+        absent = {o["name"] for o in node.spec["outputs"] if not is_given(o, node.spec["inputs"], kwargs)}
         described: dict[str, p.ValueDesc] = {}
         for name in msg.want:
             if name not in declared:
                 raise g.UserError(f"{node.node_type} has no output {name}")
+            if name in absent:
+                continue
             if name not in outputs:
                 raise TypeError(f"{node.node_type} did not return its output {name}")
             value = outputs[name]

@@ -60,7 +60,10 @@ impl EngineEvent {
         match self {
             Self::Run { run } => matches!(
                 run,
-                RunEvent::NodeProgress { .. } | RunEvent::NodePreview { .. } | RunEvent::Log { .. }
+                RunEvent::NodeProgress { .. }
+                    | RunEvent::NodePreview { .. }
+                    | RunEvent::NodeImage { .. }
+                    | RunEvent::Log { .. }
             ),
             Self::Memory { .. } => true,
             Self::ModelDownload { progress } => {

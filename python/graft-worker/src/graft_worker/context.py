@@ -18,6 +18,7 @@ from graft_worker.models import ModelManager
 
 PROGRESS_MIN_INTERVAL = 0.030  # seconds (worker-protocol.md section 5)
 TEXT_MIN_INTERVAL = 1 / 30
+STREAM_SIDE = 512  # the longer side of a streamed picture, as the host is told it
 
 
 def plugin_cache(cache: Path, plugin: str) -> Path:
@@ -66,6 +67,8 @@ class TaskContext:
         self._last_preview = float("-inf")
         self._last_text = float("-inf")
         self._text: list[tuple[str, str]] = []  # (port, text) that has not been sent yet
+        self._picture: dict[str, p.ImageChunk] = {}  # the newest picture of a port that has not been sent yet
+        self._pictures: dict[str, int] = {}  # how many each port has streamed
         self._temp_seq = 0
 
     # -- progress, previews, cancel --
@@ -109,26 +112,40 @@ class TaskContext:
         data = x.t().contiguous().numpy().astype("<f4", copy=False).tobytes()
         self._send(p.AudioChunk(task=self.task_id, port=port, sample_rate=int(rate), channels=int(x.shape[0]), pcm=data))
 
-    def stream(self, port: str, part: str) -> None:
-        """Text waits for at most `TEXT_MIN_INTERVAL` before it is sent with what came meanwhile; the end of the task sends the rest."""
-        if not isinstance(part, str):
-            raise g.Unsupported(f"stream takes text, got {type(part).__name__}")
-        if self._text and self._text[-1][0] == port:
-            part = self._text.pop()[1] + part
-        if part:
-            self._text.append((port, part))
+    def stream(self, port: str, part: str | g.AudioValue | g.ImageValue) -> None:
+        """Text and pictures wait for at most `TEXT_MIN_INTERVAL`, so that text is sent with what came meanwhile and only the newest picture is
+        sent; the end of the task sends the rest. Sound is sent at once."""
+        if isinstance(part, g.AudioValue):
+            self.audio_chunk(port, part.waveform, part.sample_rate)
+            return
+        if isinstance(part, g.ImageValue):
+            before = self._pictures.get(port, 0)
+            self._pictures[port] = count = before + int(part.tensor.shape[0])
+            if count > before:
+                width, height, rgb = preview.image_rgb(part.tensor[-1:], STREAM_SIDE)
+                self._picture[port] = p.ImageChunk(task=self.task_id, port=port, index=count - 1, width=width, height=height, rgb=rgb)
+        elif isinstance(part, str):
+            if self._text and self._text[-1][0] == port:
+                part = self._text.pop()[1] + part
+            if part:
+                self._text.append((port, part))
+        else:
+            raise g.Unsupported(f"stream takes text, an AudioValue or an ImageValue, got {type(part).__name__}")
         self._flush_due()
 
     def _flush_due(self) -> None:
-        if self._text and time.monotonic() - self._last_text >= TEXT_MIN_INTERVAL:
+        if (self._text or self._picture) and time.monotonic() - self._last_text >= TEXT_MIN_INTERVAL:
             self.flush()
 
     def flush(self) -> None:
-        """Send the text that waits."""
+        """Send the text and the pictures that wait."""
         self._last_text = time.monotonic()
         waiting, self._text = self._text, []
         for port, text in waiting:
             self._send(p.TextChunk(task=self.task_id, port=port, text=text))
+        pictures, self._picture = self._picture, {}
+        for chunk in pictures.values():
+            self._send(chunk)
 
     def check_cancelled(self) -> None:
         self._flush_due()

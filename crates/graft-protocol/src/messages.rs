@@ -75,6 +75,8 @@ pub enum WorkerMsg {
     AudioChunk(AudioChunk),
     /// A piece of text a task writes while it runs (`ctx.stream`).
     TextChunk(TextChunk),
+    /// A picture a node finished while it still runs (`ctx.stream`).
+    ImageChunk(ImageChunk),
     Log(LogLine),
     Result {
         task: TaskId,
@@ -364,6 +366,20 @@ pub struct TextChunk {
     pub task: TaskId,
     pub port: PortName,
     pub text: String,
+}
+
+/// A picture of output `port` that is finished while the task still runs, small: RGB8, at most 512 px a side. `index`
+/// counts the pictures of the port from 0; of several that come at once only the last is sent.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ImageChunk {
+    pub task: TaskId,
+    pub port: PortName,
+    pub index: u32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(with = "serde_bytes")]
+    #[schemars(with = "BinaryData")]
+    pub rgb: Vec<u8>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

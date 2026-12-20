@@ -325,6 +325,28 @@ impl<'b, 'a> Level<'b, 'a> {
         }
     }
 
+    /// The hashes of the plugins whose code a choice of this node runs (`Constraints::plugin_choices`): that of the
+    /// sampler it names, or of every one offered when only the run knows the choice. Empty for any other node.
+    fn chosen_code(&self, i: Idx) -> String {
+        let n = &self.flat.nodes[i];
+        let mut code = String::new();
+        for p in &n.spec.inputs {
+            let of = |choice: &str| p.constraints.plugin_of(choice).map(PluginName::new);
+            let plugins: BTreeSet<PluginName> = match n.inputs.get(&p.name) {
+                Some(FIn::Link(..) | FIn::Param(_)) => {
+                    p.constraints.choices.iter().filter_map(|c| of(c)).collect()
+                }
+                Some(FIn::Const(v)) => v.as_str().and_then(of).into_iter().collect(),
+                None => continue,
+            };
+            for plugin in plugins {
+                let hash = self.cx.opts.impl_hashes.get(&plugin);
+                code += &format!("+{plugin}:{}", hash.map_or("", String::as_str));
+            }
+        }
+        code
+    }
+
     /// Output types as this body sees them: one element of a mapped node inside a group.
     fn out_types(&self, i: Idx) -> BTreeMap<PortName, Type> {
         let element = self.ext.is_some();
@@ -346,7 +368,8 @@ impl<'b, 'a> Level<'b, 'a> {
             return self.flow(st, i);
         }
         let (inputs, keys, coercions, models, ok) = self.inputs(i);
-        let hash = node_key(&n.ty.to_string(), &self.impl_hash(st, i), &keys, &models);
+        let code = self.impl_hash(st, i) + &self.chosen_code(i);
+        let hash = node_key(&n.ty.to_string(), &code, &keys, &models);
         let cacheable = ok && n.spec.cache != CachePolicy::None && n.spec.effect.is_none();
         let exec = place::target(self.cx, n).unwrap_or_else(|why| {
             st.diags
