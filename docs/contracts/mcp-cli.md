@@ -138,6 +138,8 @@ not protocol errors.
 
   So a graph with a pickle detector runs headless with no `--approve` at all.
 - Agents get no live remote-API calls through Graft (no such nodes exist).
+- **`graft mcp --chat`** (hidden) is started by the program that answers in the assistant's chat ([outside-agents.md](../outside-agents.md)), never by hand: it
+  passes stdin and stdout on to the app's socket in `GRAFT_CHAT`, with the session's key in `GRAFT_CHAT_KEY`. The app serves the assistant's ten tools there.
 - **In the app.** The built-in assistant calls the same tools in the process: `graft_mcp::call_tool` with a `Call` whose
   `Caller` gives the name (`graft_core::ASSISTANT`, "Graft Assistant"), takes the progress and says when to stop. With
   `Call.doc` set every tool works on that document, and a `path` or inline `graph` is refused; `Call.turn` makes its edits

@@ -32,6 +32,7 @@ New here? [Getting started](getting-started.md) takes you from the download to a
 | Page | What is in it |
 |---|---|
 | [AI agents (MCP)](mcp.md) | Let an agent such as Claude Code or Codex build and run workflows |
+| [Claude Agent and Codex in the chat](outside-agents.md) | Let your own Claude Code or Codex answer in Graft's assistant |
 | [Plugins](plugins.md) | Install nodes from git, or write your own |
 | [Porting a model](porting-a-model.md) | Bring a new model family to Graft, step by step |
 | [Building](building.md) | Build Graft from source, checks, packages and releases |

@@ -548,7 +548,8 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of
   Preferences > Agents and Approvals) and `[agents] allow_attach` (default `true`; the switch in Preferences > Agents and Approvals),
   `[assistant] model` (an id of `crates/graft-assistant/src/models/models.toml`) or `file` (a model file of the user's own, wins over `model`; neither:
-  the one recommended for the card) and `enabled` (default `true`; `false`: no button, no panel, no entry points).
+  the one recommended for the card), `agent` (`"claude"` or `"codex"`: the user's own program answers instead, wins over both;
+  [outside-agents.md](../outside-agents.md); another value is as if it were not there) and `enabled` (default `true`; `false`: no button, no panel, no entry points).
 - **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open
@@ -566,7 +567,10 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   Agents and Approvals) and `sync_environment` per
   environment that is not ready (an approval lets that environment's next build download;
   a disabled environment is refused with the way out). Model files, pickle formats included, need no approval. A denial is `CoreError::Denied` with the explanation.
-- **Approvals.** Order: remembered (`<data>/approvals.json`, read on every check, written only by
+- **Approvals.** Two kinds are for the user alone: `agent_tool {agent, wants, detail}` (a program of another vendor in the assistant's
+  chat wants to use a tool of its own) is asked every time, `agent_account {agent, notice}` (where the messages go) once, and every yes to it is
+  remembered. No `[approvals]` row, no grant and, for the first, no remembered answer decides them; a headless engine denies them. All others in this
+  order: remembered (`<data>/approvals.json`, read on every check, written only by
   `resolve_approval` with "remember") → the `[approvals]` row that decides the request set to `allow` (an
   MCP-origin request follows `agent_actions` alone, whatever its kind) → headless: the grants of the requesting run, valid only when run and
   request have origin `cli` → denied with an explanation naming the way to approve; the app engine queues the
