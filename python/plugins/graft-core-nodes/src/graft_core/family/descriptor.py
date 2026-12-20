@@ -8,6 +8,7 @@ Descriptor keys every family uses the same way: `DESCRIPTOR_KEYS`.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,28 @@ _DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}
 def torch_dtype(label: str) -> torch.dtype:
     """The dtype of a `dtype` choice: `fp16`, `bf16` or `fp32`."""
     return _DTYPES[label]
+
+
+def auto_dtype(choice: str, allowed: Iterable[str] = _DTYPES, *, gpu: str = "bf16", cuda: bool | None = None) -> str:
+    """The label of a `dtype` choice: `auto` is `gpu` (bf16) where a CUDA device runs the model, else fp32 (CPU bf16
+    kernels round differently from one another, and fp32 is the faster path on most CPUs); `cuda` says whether one
+    does (default: whether this process sees one); any other choice must be one of `allowed`."""
+    if choice == "auto":
+        return gpu if (torch.cuda.is_available() if cuda is None else cuda) else "fp32"
+    if choice not in allowed:
+        raise g.UserError(f"dtype must be auto or one of {list(allowed)}, got {choice!r}")
+    return choice
+
+
+def compute_dtype(choice: str, *, cuda: bool | None = None) -> torch.dtype:
+    """The compute dtype of a bf16 / fp16 / fp32 / auto choice (`auto_dtype`)."""
+    return torch_dtype(auto_dtype(choice, ("bf16", "fp16", "fp32"), cuda=cuda))
+
+
+# What a safetensors header calls its tensor types, as torch's names and as the labels of `dtype` choices. A family that also meets
+# integers adds them (`{**FILE_DTYPES, "I8": "int8"}`), as the ones that do not would otherwise show them as they are.
+FILE_DTYPES = {"F8_E4M3": "float8_e4m3fn", "F8_E5M2": "float8_e5m2", "BF16": "bfloat16", "F16": "float16", "F32": "float32"}
+FILE_LABELS = {"F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "BF16": "bf16", "F16": "fp16", "F32": "fp32"}
 
 
 def file_identity(ref: g.ModelFileRef, path: Path) -> str:

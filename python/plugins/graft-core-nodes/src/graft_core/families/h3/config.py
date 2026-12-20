@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from graft_core.video import frames as video_frames
+
 LATENT_CHANNELS = 24
 AUDIO_CHANNELS = 32  # latent channels of one stereo channel (the audio VAE is mono; Graft's latent holds both, 64)
 STEREO = 2
@@ -11,7 +13,9 @@ PATCH = 2  # video latents patchified (1, 2, 2) into 96-wide rows
 CANVAS_MULTIPLE = SPATIAL * PATCH  # 32
 FPS = 24
 AUDIO_LATENTS_PER_SECOND = 40  # 800 samples at 32 kHz: one rotary unit per audio latent = 24 fps x 5/3
-FRAMES_PER_CHUNK, LATENTS_PER_CHUNK = 17, 5  # 17n+5 pixel frames -> 5n+2 latent frames
+FRAMES_PER_CHUNK, LATENTS_PER_CHUNK = 17, 5
+FRAMES_RULE = f"{FRAMES_PER_CHUNK}n+{LATENTS_PER_CHUNK}->{LATENTS_PER_CHUNK}n+2"  # 17n+5 pixel frames -> 5n+2 latent frames
+RULE = video_frames.parse_rule(FRAMES_RULE)
 
 # Rotary time: one latent frame spans 5/3 x (1, 4, 4, 4, 4) units; the spatial axes are centred on the unit interval over
 # the square root of the latent area and scaled by 32 (as H3-Image).
@@ -40,15 +44,12 @@ MAX_FRAMES = 345  # the longest 17n+5 within 15 s
 
 def align_frames(frames: int) -> int:
     """Up to the next 17n+5 (n >= 1)."""
-    frames = max(int(frames), MIN_FRAMES)
-    while frames % FRAMES_PER_CHUNK != LATENTS_PER_CHUNK:
-        frames += 1
-    return frames
+    return video_frames.valid_frames(RULE, max(int(frames), MIN_FRAMES), "up")
 
 
 def latent_frames(frames: int) -> int:
     """5n+2 latent frames of an aligned 17n+5 frame count."""
-    return (frames - LATENTS_PER_CHUNK) // FRAMES_PER_CHUNK * LATENTS_PER_CHUNK + 2
+    return video_frames.latent_frames(RULE, frames)
 
 
 def audio_latents(frames: int) -> int:

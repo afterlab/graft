@@ -13,7 +13,7 @@ from graft_core.families.anima import loaders
 from graft_core.families.anima import text as anima_text
 from graft_core.families.anima.family import ARCH
 from graft_core.families.anima.inspect import NotAnima, inspect_file
-from graft_core.family.descriptor import component, derive, file_identity, handle
+from graft_core.family.descriptor import FILE_LABELS, component, derive, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError, read_header
 from graft_core.text.schedule import schedulable
 
@@ -28,7 +28,7 @@ def _nbytes(path, prefix: str, weight_dtype: str) -> int:
     for key, info in header.items():
         if not key.startswith(prefix):
             continue
-        size = _ITEMSIZE.get({"F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "BF16": "bf16", "F16": "fp16", "F32": "fp32"}.get(info.dtype, ""), 2)
+        size = _ITEMSIZE.get(FILE_LABELS.get(info.dtype, ""), 2)
         if weight_dtype != "auto" and len(info.shape) == 2:
             size = _ITEMSIZE[weight_dtype]
         total += math.prod(info.shape) * size

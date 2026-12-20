@@ -20,7 +20,7 @@ import torch.nn as nn
 from graft_3d.pixal3d.flow import build
 from graft_3d.trellis2 import loaders as t2
 from graft_3d.trellis2.flow import FlowConfig
-from graft_core.toolkit.descriptors import file_identity
+from graft_core.toolkit.descriptors import auto_dtype, file_identity
 from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 LOADER = "graft_3d.pixal3d"
@@ -92,10 +92,7 @@ def describe(path: Path, *, ref: g.ModelFileRef | None = None, stage: str = "aut
     found = stage if combined else _stage_of_file(base, path.name, sibling)
     if stage not in ("auto", found):
         raise g.UserError(f"{path.name} is the Pixal3D {found} stage, not {stage}")
-    if dtype == "auto":
-        dtype = "bf16" if torch.cuda.is_available() else "fp32"  # the release computes the blocks in bf16
-    if dtype not in DTYPES:
-        raise g.UserError(f"dtype must be auto or one of {list(DTYPES)}, got {dtype!r}")
+    dtype = auto_dtype(dtype, DTYPES)
     flow = t2.flow_config(_renamed(shapes), base, sibling if base == "ss_flow" else {})
     proj_in = int(getattr(shapes[_PROJ], "shape", shapes[_PROJ])[1])
     identity = file_identity(ref, path) if ref is not None else str(path)

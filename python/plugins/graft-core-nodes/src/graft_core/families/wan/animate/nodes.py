@@ -22,6 +22,7 @@ import torch.nn.functional as F
 from graft import In, Out
 
 from graft_core.components import onnx
+from graft_core.families.wan import config as wan_config
 from graft_core.families.wan.adapter import CLIP_KEY, CONCAT_KEY
 from graft_core.families.wan.animate import family as AF
 from graft_core.families.wan.animate import loaders
@@ -29,9 +30,12 @@ from graft_core.families.wan.animate.network import FACE_SIZE, KEY
 from graft_core.families.wan.nodes import MEMORY_MODES, WEIGHT_DTYPES, _clip_descriptor, _nbytes, clip_features
 from graft_core.families.wan.s2v.nodes import _frames, decode, encode
 from graft_core.family.descriptor import component, file_identity, handle
+from graft_core.image.scale import cover_crop
 from graft_core.loading.state_dict import WeightsFormatError
 from graft_core.sampling.settings import with_inputs
+from graft_core.video.frames import latent_frames, parse_rule, pixel_frames
 
+RULE = parse_rule(wan_config.FRAMES_RULE)
 OVERLAPS = [1, 5]
 DEVICES = ["auto", "gpu", "cpu"]
 NEARLY = 0.05  # share of a side `letterbox` crops rather than adding bars
@@ -87,6 +91,7 @@ def load_wan_animate(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     return {"model": handle(desc)}
 
 
+# Stays apart from `cover_crop`: the bars branch cuts sizes with int() and fills a colour, where the shared fit rounds.
 def letterbox(frames: torch.Tensor, width: int, height: int, fill: float = 0.0) -> torch.Tensor:
     """`[F, H, W, C]` scaled to fit width x height and centred on `fill` (the release's padding_resize). A shape that nearly
     fits (16:9 at 832x480) is scaled to cover it and cropped instead: the bars would be a few lines in every frame."""
@@ -95,10 +100,8 @@ def letterbox(frames: torch.Tensor, width: int, height: int, fill: float = 0.0) 
         return frames
     ratio = (h / w) / (height / width)
     if 1 - min(ratio, 1 / ratio) <= NEARLY:
-        nh, nw = max(height, round(width / w * h)), max(width, round(height / h * w))
-        top, left = (nh - height) // 2, (nw - width) // 2
-        x = F.interpolate(frames.permute(0, 3, 1, 2).float(), size=(nh, nw), mode="bilinear", align_corners=False, antialias=True)
-        return x[:, :, top:top + height, left:left + width].permute(0, 2, 3, 1).clamp(0, 1)
+        x = cover_crop(frames.permute(0, 3, 1, 2).float(), width, height, "bilinear", resize_same=True)
+        return x.permute(0, 2, 3, 1).clamp(0, 1)
     if h / w > height / width:
         nh, nw = height, int(height / h * w)
     else:
@@ -126,7 +129,7 @@ def pingpong(n: int, start: int, count: int) -> list[int]:
 def i2v_mask(latents: int, h: int, w: int, keep: int, pixels: torch.Tensor | None = None) -> torch.Tensor:
     """`get_i2v_mask` of the release: `[4, latents, h, w]` from a per-pixel-frame mask `[(latents - 1) 4 + 1, h, w]`
     (zeros when None), its first `keep` frames set to 1, frame 0 repeated 4 times."""
-    frames = (latents - 1) * 4 + 1
+    frames = pixel_frames(RULE, latents)
     m = torch.zeros(frames, h, w) if pixels is None else pixels.clone().float()
     m[:keep] = 1.0
     m = torch.cat([m[:1].repeat(4, 1, 1), m[1:]])
@@ -189,7 +192,7 @@ def wan_animate_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negat
     start = segment * stride
     idx = pingpong(n, start, frames)
     keep = overlap if segment > 0 else 0
-    latents = (frames - 1) // 4 + 1
+    latents = latent_frames(RULE, frames)
     lh, lw = height // 8, width // 8
 
     pose = letterbox(pose_all[idx], width, height)
@@ -513,7 +516,7 @@ def wan_animate2_to_video(ctx: g.Context, *, positive: g.ConditioningValue, nega
     segments = 1 if n <= frames else 1 + -(-(n - frames) // stride)
     start = segment * stride
     keep = overlap if segment > 0 else 0
-    latents = (frames - 1) // 4 + 1
+    latents = latent_frames(RULE, frames)
     lh, lw = height // 8, width // 8
 
     seg = letterbox(drive[pingpong(n, start, frames)], width, height)

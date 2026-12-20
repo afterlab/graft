@@ -17,7 +17,7 @@ from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFor
 from graft_core.toolkit import sampling as extensions
 from graft_core.toolkit.sampling import with_inputs
 from graft_core.toolkit.text import schedulable
-from graft_core.toolkit.video import with_samples
+from graft_core.toolkit.video import latent_frames, with_samples
 
 from graft_hunyuan_video import family, rules, sr, vae  # noqa: F401  (arch id, family spec, header rules, VAE registration)
 from graft_hunyuan_video.adapter import COND_KEY, VISION_KEY
@@ -180,7 +180,7 @@ def _check_size(width: int, height: int, length: int) -> int:
         raise g.UserError(f"HunyuanVideo 1.5 latents need sides that are multiples of {SPATIAL}, got {width}x{height}")
     if (length - 1) % TEMPORAL:
         raise g.UserError(f"HunyuanVideo 1.5 takes {FRAMES_RULE} frames (1, 5, ..., 49, ..., 121), got {length}")
-    return (length - 1) // TEMPORAL + 1
+    return latent_frames(family.LATENT, length)
 
 
 @g.node(
@@ -206,6 +206,7 @@ def empty_hunyuan_video15_latent(ctx: g.Context, *, width: int, height: int, fra
     return {"latent": g.LatentValue(samples=torch.zeros(shape), arch=ARCH, fps=FPS)}
 
 
+# Stays: a Pillow picture, whole-number sizes and 8-bit rounding, as diffusers' video processor (`cover_crop` works on floats).
 def resize_crop(frame: torch.Tensor, width: int, height: int) -> Any:
     """diffusers' `VideoProcessor.resize(resize_mode="crop")`: scale to cover `width` x `height` (Lanczos), centre crop. A PIL picture."""
     from PIL import Image

@@ -142,6 +142,7 @@ def _read(folder: Path) -> tuple[dict[str, torch.Tensor], dict[str, tuple[int, .
 
 
 def _dtype(descriptor: dict[str, Any]) -> torch.dtype:
+    # Stays: any other label (also a choice outside the node's list) is bf16, where `torch_dtype` raises.
     return {"fp32": torch.float32, "fp16": torch.float16}.get(str(descriptor.get("dtype")), torch.bfloat16)
 
 

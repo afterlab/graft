@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
-from graft_core.family.descriptor import component, derive, file_identity, handle, torch_dtype
+from graft_core.family.descriptor import auto_dtype, component, compute_dtype, derive, file_identity, handle, torch_dtype
 
 __all__ = ["component", "derive", "file_identity", "handle", "torch_dtype"]
+PROVISIONAL = ("auto_dtype", "compute_dtype")

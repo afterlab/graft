@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from graft_core.families.qwen_image.network import NetConfig, config_from
+from graft_core.family.descriptor import FILE_LABELS
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.", "transformer.")
 MARKERS = ("txt_norm.weight", "transformer_blocks.0.txt_mod.1.weight")  # Qwen-Image 1.x / 2512 / Edit / Layered
@@ -15,7 +16,7 @@ NOT_OURS = "txt_in.text_norm.weight"  # Qwen-Image 2.1 (families/qwen_image21)
 # Keys of a file that are not weights of the network (ComfyUI's per-layer attention hint; the Edit 2511 marker).
 ZERO_COND_MARKER = "__index_timestep_zero__"  # Edit 2511 files (zero_cond_t: the reference tokens modulated at t = 0)
 SKIPPED = (".comfy_attention.config", ZERO_COND_MARKER)
-_DTYPES = {"BF16": "bf16", "F16": "fp16", "F32": "fp32", "F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "I8": "int8"}
+_DTYPES = {**FILE_LABELS, "I8": "int8"}
 
 
 class NotQwenImage(ValueError):

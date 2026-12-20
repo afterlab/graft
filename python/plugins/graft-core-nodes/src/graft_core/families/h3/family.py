@@ -20,7 +20,7 @@ from graft_core.families.h3 import audio_vae, video_vae
 from graft_core.families.h3 import config as C
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
-FRAMES_RULE = "17n+5->5n+2"
+FRAMES_RULE = C.FRAMES_RULE
 # Qwen3-VL-32B read at layer 50 (recipe "minimax_h3" in text.py, registered with the H3 nodes; kept out of this module so
 # the family registers without importing the text runtime). H3-Image uses the same slot.
 TEXT_SLOT = TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3vl_32b_h3", options={"recipe": "minimax_h3"})

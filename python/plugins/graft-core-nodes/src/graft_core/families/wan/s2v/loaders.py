@@ -17,12 +17,13 @@ from torch import nn
 from graft_core.families.wan.inspect import SCALE_MARKER, SKIPPED, FileInfo, NotWan, find_prefix, network_name
 from graft_core.families.wan.network import STORED, float32_regions
 from graft_core.families.wan.s2v.network import S2VConfig, WanS2VModel, s2v_config_from
+from graft_core.family.descriptor import FILE_LABELS
 
 LOADER = "graft_core.wan_s2v"
 MARKERS = ("casual_audio_encoder.weights", "audio_injector.injector.0.q.weight", "frame_packer.proj.weight")
 STORAGE = {"auto": None, "bf16": torch.bfloat16, "fp8_e4m3fn": torch.float8_e4m3fn}
 COMPUTE = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
-_DTYPES = {"BF16": "bf16", "F16": "fp16", "F32": "fp32", "F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "I8": "int8"}
+_DTYPES = {**FILE_LABELS, "I8": "int8"}
 
 
 def names_of(header: dict[str, Any], markers: tuple[str, ...], what: str) -> tuple[str, dict[str, Any]]:

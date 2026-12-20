@@ -11,18 +11,10 @@ from torch import nn
 
 from graft_core.families.anima.inspect import inspect_header, is_ignored
 from graft_core.families.anima.network import AnimaDiT
+from graft_core.family.descriptor import compute_dtype
 
 LOADER = "graft_core.anima_dit"
 STORAGE = {"auto": None, "bf16": torch.bfloat16, "fp8_e4m3fn": torch.float8_e4m3fn}
-COMPUTE = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
-
-
-def compute_dtype(label: str) -> torch.dtype:
-    """`auto`: bf16 where a CUDA device runs the model, float32 on a CPU-only worker (CPU bf16 attention kernels round
-    differently from one another, and float32 is the faster path on most CPUs)."""
-    if label == "auto":
-        return torch.bfloat16 if torch.cuda.is_available() else torch.float32
-    return COMPUTE[label]
 
 
 def build(path, *, storage: torch.dtype | None = None, compute: torch.dtype = torch.bfloat16, device: str = "cpu") -> tuple[AnimaDiT, Any]:

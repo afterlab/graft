@@ -30,6 +30,7 @@ from torch import nn
 
 from graft_core.toolkit.attention import attention
 from graft_core.toolkit.sampling import PatchContext, point, run_blocks
+from graft_core.toolkit.weights import FILE_DTYPES
 
 from graft_hunyuan_video.config import PREFIXES
 
@@ -422,8 +423,7 @@ class HunyuanVideo15DiT(nn.Module):
 
 # --- files ---------------------------------------------------------------------------------------------------------------
 
-_FORMATS = {"F8_E4M3": "float8_e4m3fn", "F8_E5M2": "float8_e5m2", "BF16": "bfloat16", "F16": "float16", "F32": "float32", "I8": "int8",
-            "U8": "uint8"}
+_FORMATS = {**FILE_DTYPES, "I8": "int8", "U8": "uint8"}
 
 
 @dataclass(frozen=True)

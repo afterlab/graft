@@ -25,7 +25,7 @@ from graft_core.families.wan.nodes import _clip_descriptor, clip_features, fit
 from graft_core.families.wan.scail import loaders, masks
 from graft_core.families.wan.scail.network import KEY
 from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.family.latent import shape_for
+from graft_core.family.latent import latents_to_frames, shape_for
 from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError
 from graft_core.sampling.settings import with_inputs
@@ -165,7 +165,7 @@ def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.
     layout = find_family(ARCH).layout(ARCH)
     shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents = int(shape[2])
-    frames = (latents - 1) * 4 + 1
+    frames = latents_to_frames(layout, latents)
     n = int(pose_frames.tensor.shape[0])
     if pose_start >= n:
         raise g.UserError(f"pose_start {pose_start} is past the pose video's {n} pictures")

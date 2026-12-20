@@ -18,7 +18,7 @@ import torch.nn as nn
 from graft_3d.hunyuan3d.paint.config import ARCH, DINO_ARCH, VAE_ARCH, is_paint_folder, read_json, unet_config, weight_file
 from graft_3d.hunyuan3d.paint.unet import PaintNet
 from graft_core.toolkit.attention import hf_impl
-from graft_core.toolkit.descriptors import component, file_identity
+from graft_core.toolkit.descriptors import auto_dtype, component, file_identity
 from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 LOADERS = {"paint": "graft_3d.hunyuan3d.paint.unet", "vae": "graft_3d.hunyuan3d.paint.vae", "dino": "graft_3d.hunyuan3d.paint.dinov2"}
@@ -59,14 +59,6 @@ def configs(folder: Path, shapes: dict[str, tuple[int, ...]]) -> dict[str, Any]:
             "text_tokens": int(shapes["unet.learned_text_clip_albedo"][0])}
 
 
-def _dtype(dtype: str) -> str:
-    if dtype == "auto":
-        dtype = "fp16" if torch.cuda.is_available() else "fp32"
-    if dtype not in DTYPES:
-        raise g.UserError(f"dtype must be auto or one of {list(DTYPES)}, got {dtype!r}")
-    return dtype
-
-
 def describe(folder: Path, *, ref: g.ModelFileRef | None = None, dtype: str = "auto") -> dict[str, dict[str, Any]]:
     """Descriptors of the paint UNets and the VAE of one release folder (nothing is loaded)."""
     folder = Path(folder)
@@ -74,7 +66,7 @@ def describe(folder: Path, *, ref: g.ModelFileRef | None = None, dtype: str = "a
         raise g.UserError(f"{folder.name}: pick the Hunyuan3D 2.1 paint folder (hunyuan3d-paintpbr-v2-1), not a file")
     if not is_paint_folder(folder):
         raise g.ModelLoadError(f"{folder.name}: not a Hunyuan3D 2.1 paint folder (model_index.json is missing or names another pipeline)")
-    dtype = _dtype(dtype)
+    dtype = auto_dtype(dtype, DTYPES, gpu="fp16")
     unet_path, vae_path = weight_file(folder, "unet"), weight_file(folder, "vae")
     shapes = shapes_of(unet_path)
     if not is_paint_unet(shapes):
@@ -100,7 +92,7 @@ def describe_dino(folder: Path, *, ref: g.ModelFileRef | None = None, dtype: str
     weights = sorted(folder.glob("*.safetensors"))
     if not weights:
         raise g.ModelLoadError(f"{folder.name}: no .safetensors weights (the folder's model.safetensors)")
-    dtype = _dtype(dtype)
+    dtype = auto_dtype(dtype, DTYPES, gpu="fp16")
     n = sum(torch.Size(v.shape).numel() for w in weights for v in read_header(w)[0].values())
     identity = file_identity(ref, folder) if ref is not None and ref.sha256 else str(folder)
     ref = ref or g.ModelFileRef(path=folder, sha256=None, name=folder.name, kind="image_encoder", arch=DINO_ARCH)

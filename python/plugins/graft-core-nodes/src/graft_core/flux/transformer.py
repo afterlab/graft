@@ -18,6 +18,7 @@ from pathlib import Path
 import torch
 
 from graft_core.configs import load_config
+from graft_core.family.descriptor import FILE_DTYPES
 from graft_core.loading.meta import empty_module
 from graft_core.loading.quant import QuantReport, load_quantized
 from graft_core.loading.state_dict import open_state_dict, read_header, strip_prefixes
@@ -101,8 +102,5 @@ def load_transformer(
 
 
 # safetensors dtype tags and GGML type names -> the names used in reports.
-_FORMATS = {"F8_E4M3": "float8_e4m3fn", "F8_E5M2": "float8_e5m2", "BF16": "bfloat16", "F16": "float16", "F32": "float32"}
-
-
 def _fmt(dtype: str) -> str:
-    return _FORMATS.get(dtype, dtype)
+    return FILE_DTYPES.get(dtype, dtype)

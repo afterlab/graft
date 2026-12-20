@@ -10,6 +10,7 @@ from typing import Any
 
 from graft_core.components.quant.detect import quantization_layers
 from graft_core.families.wan.network import WanConfig, config_from
+from graft_core.family.descriptor import FILE_LABELS
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.", "model.")
 MARKERS = ("patch_embedding.weight", "head.modulation", "time_projection.1.weight", "blocks.0.cross_attn.k.weight")
@@ -20,7 +21,7 @@ OTHERS = {"vace_blocks.": "a Wan VACE model", "casual_audio_encoder.": "a Wan S2
           "motion_encoder.": "a Wan Animate model", "face_adapter.": "a Wan Animate model", "pose_patch_embedding.": "a Wan Animate model",
           "control_adapter.": "a Wan Fun Camera model", "ref_conv.": "a Wan Fun model with a reference input",
           "audio_proj.": "an audio-driven Wan model"}
-_DTYPES = {"BF16": "bf16", "F16": "fp16", "F32": "fp32", "F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "I8": "int8"}
+_DTYPES = {**FILE_LABELS, "I8": "int8"}
 
 
 class NotWan(ValueError):

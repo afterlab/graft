@@ -24,7 +24,7 @@ from graft_core.families.wan.vace import loaders
 from graft_core.families.wan.vace import patch as P
 from graft_core.families.wan.vace.network import MASK_CHANNELS
 from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.family.latent import shape_for
+from graft_core.family.latent import latents_to_frames, shape_for
 from graft_core.family.registry import find_family
 from graft_core.latent.value import with_samples
 from graft_core.loading.state_dict import WeightsFormatError
@@ -114,6 +114,7 @@ def load_wan_vace(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_d
     return {"model": handle(desc)}
 
 
+# Stays: sizes are cut with int(), the resize has no antialiasing and only the pasted picture is clamped (the reference's prepare_source).
 def fit_pad(image: torch.Tensor, width: int, height: int) -> torch.Tensor:
     """`[H, W, 3]` in 0..1 scaled to fit width x height, centred on white (the reference's `prepare_source`)."""
     x = image[..., :3].float().permute(2, 0, 1)[None]
@@ -173,7 +174,7 @@ def wan_vace(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.Condi
         raise g.UserError(f"Wan VACE needs sides that are multiples of {mult}, got {width}x{height}")
     shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    asked, frames = frames, (latents - 1) * 4 + 1
+    asked, frames = frames, latents_to_frames(layout, latents)
     if frames != asked:
         ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     refs = 0 if reference_image is None else int(reference_image.tensor.shape[0])

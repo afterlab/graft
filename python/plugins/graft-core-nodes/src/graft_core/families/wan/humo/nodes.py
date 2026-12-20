@@ -21,7 +21,7 @@ from graft_core.families.wan.magref.compose import fit_pad, flatten
 from graft_core.families.wan.magref.nodes import pictures_of
 from graft_core.families.wan.nodes import MEMORY_MODES, WEIGHT_DTYPES, _nbytes
 from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.family.latent import shape_for
+from graft_core.family.latent import latents_to_frames, shape_for
 from graft_core.family.registry import find_family
 from graft_core.latent.value import with_samples
 from graft_core.loading.state_dict import WeightsFormatError
@@ -147,7 +147,7 @@ def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative
         raise g.UserError("audio needs the audio encoder: set a Whisper-large-v3 file (whisper_large_v3) on audio encoder")
     video = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in video[2:])
-    asked, frames = frames, (latents - 1) * 4 + 1
+    asked, frames = frames, latents_to_frames(layout, latents)
     if frames != asked:
         ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     n = max(1, len(pictures))

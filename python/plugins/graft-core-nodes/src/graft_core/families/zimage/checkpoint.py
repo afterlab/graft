@@ -19,6 +19,7 @@ from typing import Any
 import torch
 
 from graft_core.families.zimage.config import PREFIXES, ZImageConfig, config_from_shapes
+from graft_core.family.descriptor import FILE_DTYPES
 
 PROBE = "x_pad_token"
 _DIFFUSERS = (
@@ -29,8 +30,7 @@ _DIFFUSERS = (
     (re.compile(r"^all_final_layer\.2-1\."), "final_layer."),
 )
 _SPLIT = re.compile(r"^(.*\.attention)\.to_([qkv])\.weight$")
-_FORMATS = {"F8_E4M3": "float8_e4m3fn", "F8_E5M2": "float8_e5m2", "BF16": "bfloat16", "F16": "float16", "F32": "float32",
-            "I8": "int8", "U8": "uint8"}
+_FORMATS = {**FILE_DTYPES, "I8": "int8", "U8": "uint8"}
 
 
 class NotZImage(ValueError):
