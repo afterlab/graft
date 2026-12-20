@@ -55,10 +55,9 @@ fn add(id: &str) -> Step {
 }
 
 fn set(id: &str, text: &str) -> Step {
-    let input = format!("{id}:value");
     Step::call(
         "edit_graph",
-        json!({"ops": [{"op": "set_value", "input": input, "value": text}]}),
+        json!({"ops": [{"op": "set_input", "to": format!("{id}:value"), "value": text}]}),
     )
 }
 
@@ -662,8 +661,8 @@ fn a_starter_fills_the_box_and_sends_nothing(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_view_follows_an_edit_out_of_sight_and_no_other(cx: &mut TestAppContext) {
     let scripts = vec![
-        script("dog", vec![set("n_a", "dog"), Step::say("Done.")]),
-        script("cat", vec![set("n_a", "cat"), Step::say("Done.")]),
+        script("rename", vec![set("n_a", "dog"), Step::say("Done.")]),
+        script("once more", vec![set("n_a", "cat"), Step::say("Done.")]),
         script("", vec![add("n_a"), Step::say("Done.")]),
     ];
     let mut w = Window::open("view", scripts, cx);
@@ -676,11 +675,11 @@ fn the_view_follows_an_edit_out_of_sight_and_no_other(cx: &mut TestAppContext) {
     w.ask("add");
     w.ended();
     let near = view(&mut w, None);
-    w.ask("dog");
+    w.ask("rename");
     w.ended();
     assert_eq!(view(&mut w, None), near, "what is on screen does not move");
     view(&mut w, Some([near[0] + 50_000.0, near[1]]));
-    w.ask("cat");
+    w.ask("once more");
     w.ended();
     let back = view(&mut w, None);
     assert!((back[0] - near[0]).abs() < 2_000.0, "{near:?} {back:?}");
