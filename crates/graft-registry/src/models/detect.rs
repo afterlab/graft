@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 22;
+pub(crate) const DETECT_VERSION: u32 = 23;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -78,12 +78,25 @@ pub(crate) fn detect_with(
         .iter()
         .filter(|r| r.spec.kind.as_str() != "lora" || is_adapter(h))
         .filter_map(|r| r.apply(h).map(named));
-    known
-        .cloned()
-        .chain(plugins)
-        .reduce(Detected::and)
+    let found = known.cloned().chain(plugins).reduce(Detected::and);
+    if hint.assistant {
+        return assistants(found, dtype);
+    }
+    found
         .or_else(|| own.first().cloned())
         .unwrap_or_else(|| named(unrecognised(h, hint)))
+}
+
+/// A file the assistant downloaded: a language model first. What else its header says stays, so that a workflow which
+/// names the file still finds it, but no input is offered it ([`Detected::offered`]).
+fn assistants(found: Option<Detected>, dtype: Option<String>) -> Detected {
+    let mut d = Detected::new(Detected::LANGUAGE, "a model of the assistant (its folder)");
+    d.dtype = dtype;
+    d.also = found.map_or_else(Vec::new, |mut f| {
+        let rest = std::mem::take(&mut f.also);
+        std::iter::once(f).chain(rest).collect()
+    });
+    d
 }
 
 /// A file whose header is damaged or cut short (an interrupted download).

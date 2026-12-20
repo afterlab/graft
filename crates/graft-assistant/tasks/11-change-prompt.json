@@ -1,0 +1,26 @@
+{
+  "group": "change",
+  "template": "sdxl-text-to-image",
+  "request": "Change the picture to a cat sleeping on a bookshelf. Leave the negative prompt as it is.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "same_nodes": true,
+    "values": [
+      {
+        "id": "n_pos",
+        "input": "text",
+        "contains": "cat"
+      },
+      {
+        "id": "n_neg",
+        "input": "text",
+        "contains": "watermark"
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"set_input","to":"n_pos:text","value":"a cat sleeping on a bookshelf, warm light"}]}}]},
+    {"text":"It paints the cat now."}
+  ]
+}

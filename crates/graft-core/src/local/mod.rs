@@ -242,6 +242,11 @@ impl LocalEngine {
         &self.runtime
     }
 
+    /// The engine's own tokio runtime, for work of the app that has none.
+    pub fn handle(&self) -> &tokio::runtime::Handle {
+        &self.handle
+    }
+
     /// The OS keychain facade.
     pub fn credentials(&self) -> &CredentialStore {
         &self.credentials

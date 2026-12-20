@@ -1,0 +1,25 @@
+{
+  "group": "repair",
+  "template": "sdxl-text-to-image",
+  "break": [
+    {
+      "op": "disconnect",
+      "to": "n_decode:latent"
+    }
+  ],
+  "request": "It does not run any more. Can you fix it?",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "links": [
+      [
+        "Sampler",
+        "VAEDecode"
+      ]
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"connect","from":"n_base:latent","to":"n_decode:latent"}]}}]},
+    {"text":"The link from Sampler to VAE decode was missing. It is back."}
+  ]
+}

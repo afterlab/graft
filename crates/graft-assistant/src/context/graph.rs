@@ -1,0 +1,207 @@
+//! A workflow as short lines, one per node: `sampler: Sampler model=ckpt:model steps=20`. Values that are the node's
+//! defaults are left out; an input that still needs something is `latent=?`.
+
+use graft_core::{
+    graph::{GraphDoc, Input, Node, Scope},
+    types::{NodeId, NodeSpec, NodeTypeRef, PortName, PortSpec},
+};
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+    sync::Arc,
+};
+
+/// More nodes than this are not written out unasked.
+pub const LARGE: usize = 60;
+/// Characters of one value; a long prompt is cut in the middle of a large graph, not in a small one.
+const VALUE: usize = 1_200;
+
+/// The node types of the installed plugins, and which of them a short name tells apart.
+pub struct Types {
+    specs: BTreeMap<String, Arc<NodeSpec>>,
+    short: BTreeMap<String, usize>,
+}
+
+impl Types {
+    pub fn new<'a>(
+        latest: impl Iterator<Item = (&'a graft_core::types::PluginName, &'a Arc<NodeSpec>)>,
+    ) -> Self {
+        let (mut specs, mut short) = (BTreeMap::new(), BTreeMap::new());
+        for (plugin, spec) in latest {
+            specs.insert(format!("{plugin}/{}", spec.id), spec.clone());
+            *short.entry(spec.id.to_lowercase()).or_default() += 1;
+        }
+        Self { specs, short }
+    }
+
+    fn spec(&self, ty: &NodeTypeRef) -> Option<&Arc<NodeSpec>> {
+        let NodeTypeRef::Plugin { plugin, name, .. } = ty else {
+            return None;
+        };
+        self.specs.get(&format!("{plugin}/{name}"))
+    }
+
+    /// `Sampler` when only one plugin has it, else `graft.core@1.3/Sampler`.
+    pub fn name(&self, ty: &NodeTypeRef) -> String {
+        match ty {
+            NodeTypeRef::Plugin { name, .. }
+                if self.short.get(&name.to_lowercase()) == Some(&1) =>
+            {
+                name.clone()
+            }
+            ty => ty.to_string(),
+        }
+    }
+}
+
+/// The nodes to write: all, or these and what they are linked to.
+pub enum Which<'a> {
+    All,
+    Near(&'a BTreeSet<String>),
+}
+
+pub fn count(doc: &GraphDoc) -> usize {
+    let nodes = |s: Scope| doc.scope_nodes(&s).map_or(0, |n| n.len());
+    doc.scopes().map(nodes).sum()
+}
+
+/// The lines of the workflow; those of a subgraph follow a line with its id and title.
+pub fn lines(doc: &GraphDoc, types: &Types, which: &Which) -> String {
+    let mut out = String::new();
+    for scope in doc.scopes() {
+        let Some(nodes) = doc.scope_nodes(&scope) else {
+            continue;
+        };
+        let near = match which {
+            Which::All => None,
+            Which::Near(ids) => Some(neighbours(nodes.iter(), ids)),
+        };
+        let layout = doc.scope_layout(&scope);
+        let mut body = String::new();
+        for (id, node) in nodes.iter() {
+            if near.as_ref().is_some_and(|n| !n.contains(id)) {
+                continue;
+            }
+            // A frame's mode wins over the node's own, and is not changed with it.
+            let frame = layout.and_then(|l| l.frame_mode_of(id)).map(|(_, m)| m);
+            let mode = match frame {
+                Some(m) => name_of(m).map(|m| format!("{m} by its frame")),
+                None if node.mode.is_active() => None,
+                None => name_of(node.mode),
+            };
+            line(&mut body, id, node, mode.as_deref(), types);
+        }
+        if body.is_empty() {
+            continue;
+        }
+        if let Scope::Subgraph(id) = &scope {
+            let title = doc.subgraphs.get(id).map_or("", |s| s.title.as_str());
+            let _ = writeln!(out, "inside subgraph {id} {}:", quoted(title));
+        }
+        out.push_str(&body);
+    }
+    out
+}
+
+/// The name a mode has in documents.
+fn name_of(mode: impl serde::Serialize) -> Option<String> {
+    let name = serde_json::to_value(mode).ok()?;
+    name.as_str().map(str::to_owned)
+}
+
+fn neighbours<'a>(
+    nodes: impl Iterator<Item = (&'a NodeId, &'a Node)> + Clone,
+    ids: &BTreeSet<String>,
+) -> BTreeSet<NodeId> {
+    let mut near = BTreeSet::new();
+    for (id, node) in nodes {
+        let own = ids.contains(id.as_str());
+        if own {
+            near.insert(id.clone());
+        }
+        for input in node.inputs.values() {
+            let Input::Link { from } = input else {
+                continue;
+            };
+            if own {
+                near.insert(from.node.clone());
+            } else if ids.contains(from.node.as_str()) {
+                near.insert(id.clone());
+            }
+        }
+    }
+    near
+}
+
+fn line(out: &mut String, id: &NodeId, node: &Node, mode: Option<&str>, types: &Types) {
+    let _ = write!(out, "{id}: {}", types.name(&node.ty));
+    if let Some(title) = node.title.as_deref().filter(|t| !t.is_empty()) {
+        let _ = write!(out, " {}", quoted(title));
+    }
+    if let Some(mode) = mode {
+        let _ = write!(out, " ({mode})");
+    }
+    let spec = types.spec(&node.ty);
+    let port = |name: &PortName| {
+        let of = |p: &&PortSpec| p.name.as_str() == name.base();
+        spec.and_then(|s| s.inputs.iter().find(of))
+    };
+    for (name, input) in &node.inputs {
+        match input {
+            Input::Link { from } => {
+                let _ = write!(out, " {name}={from}");
+            }
+            Input::Const { value } => {
+                if port(name).and_then(|p| p.default.as_ref()) != Some(value) {
+                    let _ = write!(out, " {name}={}", short_value(value));
+                }
+            }
+        }
+    }
+    for p in spec.into_iter().flat_map(|s| &s.inputs) {
+        let given = node.inputs.keys().any(|n| n.base() == p.name.as_str());
+        let least = p.variadic.map_or(1, |v| v.min);
+        let has_default = p.default.as_ref().is_some_and(|d| !d.is_null());
+        if !given && !p.optional && !has_default && least > 0 {
+            let _ = write!(out, " {}=?", p.name);
+        }
+    }
+    for (name, value) in &node.props {
+        let _ = write!(out, " [{name}={}]", short_value(value));
+    }
+    out.push('\n');
+}
+
+/// A model by its name, a seed by its number, anything else as JSON.
+fn short_value(value: &Value) -> String {
+    let text = |k: &str| value.get(k).and_then(Value::as_str);
+    if let (Some(name), Some(_)) = (text("name"), text("kind")) {
+        return quoted(name);
+    }
+    if let (Some(mode), Some(n)) = (text("mode"), value.get("value").and_then(Value::as_u64)) {
+        return match mode {
+            "random" => "random".into(),
+            mode => format!("{mode}:{n}"),
+        };
+    }
+    match value {
+        Value::String(s) => quoted(s),
+        v => cut(&v.to_string()),
+    }
+}
+
+/// Text of a workflow or a file, as data: in quotes, on one line, and unable to end the block it stands in.
+pub fn quoted(text: &str) -> String {
+    let quoted = Value::String(cut(text)).to_string();
+    quoted.replace("</", "<\\/")
+}
+
+fn cut(text: &str) -> String {
+    let n = text.chars().count();
+    if n <= VALUE {
+        return text.to_owned();
+    }
+    let start: String = text.chars().take(VALUE).collect();
+    format!("{start}… ({} more characters)", n - VALUE)
+}

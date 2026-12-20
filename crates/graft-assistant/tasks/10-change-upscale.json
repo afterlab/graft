@@ -1,0 +1,28 @@
+{
+  "group": "change",
+  "template": "sdxl-text-to-image",
+  "request": "Upscale the finished picture with my upscale model before it is saved.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "links": [
+      [
+        "VAEDecode",
+        "UpscaleWithModel"
+      ],
+      [
+        "LoadUpscaleModel",
+        "UpscaleWithModel"
+      ],
+      [
+        "UpscaleWithModel",
+        "SaveImage"
+      ]
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"list_models","arguments":{"kind":"upscale"}}]},
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"add_node","id":"up_model","type":"LoadUpscaleModel","inputs":{"file":{"value":{"name":"upscale_models/4x-sharp.pth","kind":"upscale"}}}},{"op":"add_node","id":"up","type":"UpscaleWithModel","inputs":{"upscale_model":{"from":"up_model:upscale_model"},"image":{"from":"n_decode:image"}}},{"op":"connect","from":"up:image","to":"n_save:images"}]}}]},
+    {"text":"The picture is upscaled before it is saved."}
+  ]
+}

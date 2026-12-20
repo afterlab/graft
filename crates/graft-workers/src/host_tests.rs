@@ -36,6 +36,27 @@ fn parses_driver_and_memory_lines() {
     assert_eq!(parse_vram("[N/A], [N/A]"), None);
 }
 
+#[test]
+fn parses_the_cards_and_leaves_out_hidden_ones() {
+    let text =
+        "0, NVIDIA GeForce RTX 3060, 12288\n1, NVIDIA RTX A2000, Laptop, 8192\n2, Broken, [N/A]\n";
+    let names = |visible| -> Vec<(String, u64)> {
+        let cards = parse_cards(text, visible).into_iter();
+        cards.map(|c| (c.name, c.total >> 20)).collect()
+    };
+    let (first, second) = (
+        ("NVIDIA GeForce RTX 3060".to_owned(), 12288),
+        ("NVIDIA RTX A2000, Laptop".to_owned(), 8192),
+    );
+    assert_eq!(names(None), [first.clone(), second.clone()]);
+    assert_eq!(names(Some("1")), [second.clone()]);
+    assert_eq!(names(Some("1, 0")), [first.clone(), second.clone()]);
+    assert_eq!(names(Some("")), []);
+    // A name that is no number (GPU-8a…, MIG-…) cannot be told from here: all of them.
+    assert_eq!(names(Some("GPU-8a12")), [first, second]);
+    assert_eq!(parse_cards("No devices were found", None), []);
+}
+
 /// The stand-in `nvidia-smi`: `GRAFT_TEST_FAKE_SMI`, else `<target>/debug/examples/` (beside this test
 /// binary, under `CARGO_TARGET_DIR`, or the workspace's `target`). Missing on CI is a failure; elsewhere
 /// (`cargo test --lib` builds no examples) the test is skipped.

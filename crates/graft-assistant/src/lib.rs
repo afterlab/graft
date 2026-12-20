@@ -1,0 +1,78 @@
+//! Graft's built-in assistant without its window: the models it offers, the loop over Graft's tools, the chats. A window
+//! needs [`Assistant`], [`Talk`], [`Event`], [`Snapshot`] and what is in [`chats`] and [`models`]; nothing here knows gpui.
+//!
+//! # One assistant, a talk per workflow
+//!
+//! ```no_run
+//! # use graft_assistant::{Assistant, Event, State, models::Choice};
+//! # use std::sync::Arc;
+//! # async fn f(engine: Arc<graft_core::LocalEngine>, doc: graft_core::DocId) {
+//! let choice = Choice::from(&engine.config.assistant);
+//! let assistant = Assistant::new(engine, choice); // once, kept by the app
+//! let talk = assistant.talk(&doc).expect("an open document"); // the same one every time
+//! let events = talk.events(); // first the events, then the snapshot: nothing is missed
+//! let shown = talk.snapshot();
+//! talk.send("Make the picture wider".into());
+//! while let Ok(event) = events.recv().await {
+//!     match event {
+//!         Event::State(state) => { /* the line under the chat, Send or Stop */ }
+//!         Event::Text { text, .. } => { /* append to the last part */ }
+//!         Event::Changed => { /* talk.snapshot() again */ }
+//!         Event::Moved(doc) => { /* a template was opened: show that tab, the talk belongs to it now */ }
+//!     }
+//! }
+//! # }
+//! ```
+//!
+//! No call waits, so all of them are fine on the window's thread but these, which read many or large files or start a
+//! program: [`Assistant::chats`], [`Talk::open_chat`], [`models::found`], [`models::Pc::look`]. [`Assistant::talk`] reads the
+//! first lines of the stored chats, and one chat, the first time it is asked for a workflow.
+//!
+//! # A turn
+//!
+//! A chat is a list of [`chats::Entry`]. A [`chats::Turn`] is the user's message and everything that came of it, as
+//! [`chats::Part`]s in the order they came: thoughts, text, tool calls. `end` is `None` while it goes on.
+//!
+//! | [`State`] | Shown as | What the user can do |
+//! |---|---|---|
+//! | `Idle` | nothing; the last turn's `end` says how it went | write ([`Talk::prepare`] at the first letter), [`Talk::send`], [`Talk::edit`], [`Talk::undo`] |
+//! | `Queued` | a chat of another workflow goes first ([`Assistant::at_work`]) | [`Talk::stop`] |
+//! | `WaitingForRun` | "Waiting for the run to finish" | stop |
+//! | `Loading`, `Reading` | the model is loaded, the conversation is read; with numbers when known | stop |
+//! | `Thinking`, `Writing` | text comes as [`Event::Text`] | stop; [`Talk::send`] holds one message as `next` |
+//! | `Tool` | the tool part whose state is `Running`; `jobs` are in it when the run has ended | stop |
+//! | `Question` | the question in the chat; never in the window-wide dialog while the chat is open | [`Talk::answer`], stop |
+//! | `Stopping` | under a second | |
+//!
+//! | [`chats::End`] | Offer |
+//! |---|---|
+//! | `Answered` | Copy, Try again ([`Talk::edit`] with the same draft) |
+//! | `Stopped`, `Limit` | Continue ([`Talk::go_on`]): it goes on from the last word |
+//! | `Repeated` | its sentence; go on |
+//! | `Failed` | its sentence, and what [`chats::Help`] says: try again ([`Talk::go_on`]), a smaller or another model, the Python setup |
+//!
+//! After a turn with `changes > 0`, [`Talk::edits`] says whether its Undo is there ([`Talk::undo`]), has become Redo, or is
+//! grey because the user changed the workflow since. Ask again when the document changes.
+//!
+//! The words for a tool's line are the window's: `name` and `arguments` are what was asked, `result` is what the model
+//! read (for the details), `state` and `seconds` how it went.
+//!
+//! # Models
+//!
+//! [`models::MODELS`] is the list for download, [`models::Pc`] what this PC has, [`models::Model::fit`] whether one runs here,
+//! [`models::Pc::recommended`] the default, [`models::found`] what is here already, [`models::Model::resolved`] what Graft's
+//! downloader takes. [`Assistant::use_model`] switches at any time; write [`models::Choice::to_section`] into the config.
+//!
+//! # Without a model
+//!
+//! [`Assistant::scripted`] gives recorded answers ([`fake::Fake`]) and keeps everything else real. For tests of the window,
+//! and for a development build: `Fake::from_json(&std::fs::read_to_string(path)?)`.
+
+pub mod agent;
+pub mod chats;
+pub mod context;
+pub mod fake;
+pub mod models;
+pub mod tasks;
+
+pub use agent::{Assistant, Event, Limits, Snapshot, State, Talk};
