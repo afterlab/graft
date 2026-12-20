@@ -441,6 +441,36 @@ mod tests {
     }
 
     #[test]
+    fn what_was_answered_stays_under_the_tool_that_asked_and_a_preparation_is_a_card() {
+        use Kind::*;
+        let mut prepare = tool("prepare_workflow", ToolState::Done);
+        if let Part::Tool(u) = &mut prepare {
+            u.preparation = Some("p1".into());
+        }
+        let parts = vec![
+            done("search_nodes"),
+            done("get_graph"),
+            done("list_models"),
+            prepare,
+            text("It is on its way."),
+        ];
+        let s = snapshot(vec![turn("a", parts, Some(Ended::Answered))], State::Idle);
+        let none = HashSet::new();
+        let said = Said::from([(("a".to_owned(), 3), "You allowed the download".to_owned())]);
+        let all: Vec<Kind> = rows_with(&s, &none, &said)
+            .iter()
+            .map(|r| r.key.kind)
+            .collect();
+        // Three tools fold; the preparation does not: its card is what the user asked for.
+        assert_eq!(all, [User, Steps, Run, Answered, Text, Actions]);
+        let all: Vec<Kind> = rows_with(&s, &none, &Said::new())
+            .iter()
+            .map(|r| r.key.kind)
+            .collect();
+        assert_eq!(all, [User, Steps, Run, Text, Actions]);
+    }
+
+    #[test]
     fn a_question_stands_under_the_step_that_asks() {
         let question = graft_core::ApprovalRequest {
             id: "a1".into(),

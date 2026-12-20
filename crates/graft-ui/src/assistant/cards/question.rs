@@ -137,9 +137,7 @@ impl AssistantPanel {
         }
         self.cards.work = Some(cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_millis(400))
-                    .await;
+                cx.background_executor().timer(tk::chat::WATCH).await;
                 let more = this.update(cx, |this, cx| {
                     let busy = assistant.at_work().map(|t| t.doc());
                     if crate::assistant::working(cx) != busy {

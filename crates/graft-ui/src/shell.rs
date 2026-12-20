@@ -481,6 +481,12 @@ impl Shell {
         }
     }
 
+    /// The window's approval dialog, for the tests that ask where a question is shown.
+    #[cfg(test)]
+    pub(crate) fn approvals(&self) -> &Entity<ApprovalCenter> {
+        &self.approvals
+    }
+
     /// While the Assistant's panel is open, the question of its turn is asked there and not in the window's dialog.
     /// Questions of other agents, and of a chat that is not shown, still open the dialog.
     fn leave_question_to_chat(&self, cx: &mut Context<Self>) {

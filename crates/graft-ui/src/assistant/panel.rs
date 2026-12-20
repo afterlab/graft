@@ -157,7 +157,7 @@ impl AssistantPanel {
                 .into_any_element(),
             transcript::press("assistant-chats", Icon::Clock, "Earlier chats")
                 .tab_index(0)
-                .on_click(move |_, _, cx| list.update(cx, |this, cx| slots::chats(this, cx)))
+                .on_click(move |_, _, cx| list.update(cx, slots::chats))
                 .into_any_element(),
         ]
     }

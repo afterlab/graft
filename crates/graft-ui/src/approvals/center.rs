@@ -119,14 +119,14 @@ impl ApprovalCenter {
     }
 
     /// The oldest request the dialog asks: the one the chat shows is not among them.
-    pub(super) fn first(&self) -> Option<&ApprovalRequest> {
+    pub(crate) fn first(&self) -> Option<&ApprovalRequest> {
         self.queue
             .iter()
             .find(|r| self.chat.as_ref() != Some(&r.id))
     }
 
     /// How many the dialog asks.
-    pub(super) fn dialogs(&self) -> usize {
+    pub(crate) fn dialogs(&self) -> usize {
         let in_chat = self
             .queue
             .iter()

@@ -73,7 +73,7 @@ impl AssistantPanel {
     }
 
     /// Opens a chat: one of this workflow here, one of another workflow in that workflow's tab.
-    fn open_from_history(&mut self, head: &Head, cx: &mut Cx) {
+    pub(super) fn open_from_history(&mut self, head: &Head, cx: &mut Cx) {
         let here = self
             .shown
             .as_ref()
@@ -102,7 +102,7 @@ impl AssistantPanel {
         }
     }
 
-    fn start_rename(&mut self, head: &Head, window: &mut Window, cx: &mut Cx) {
+    pub(super) fn start_rename(&mut self, head: &Head, window: &mut Window, cx: &mut Cx) {
         let title = head.title.clone();
         let state = cx.new(|cx| InputState::new(window, cx).default_value(title));
         let id = head.id.clone();
@@ -112,10 +112,10 @@ impl AssistantPanel {
             move |this, state, event: &InputEvent, _, cx| {
                 if let InputEvent::PressEnter { .. } = event {
                     let name = state.read(cx).value().to_string();
-                    if let (Some(assistant), false) = (&this.assistant, name.trim().is_empty()) {
-                        if let Err(e) = assistant.rename_chat(&id, &name) {
-                            tracing::warn!("the chat was not renamed: {e}");
-                        }
+                    if let (Some(assistant), false) = (&this.assistant, name.trim().is_empty())
+                        && let Err(e) = assistant.rename_chat(&id, &name)
+                    {
+                        tracing::warn!("the chat was not renamed: {e}");
                     }
                     this.history.renaming = None;
                     this.read_history(cx);
@@ -130,16 +130,32 @@ impl AssistantPanel {
         cx.notify();
     }
 
-    fn delete(&mut self, id: &str, cx: &mut Cx) {
-        if let Some(assistant) = &self.assistant {
-            if let Err(e) = assistant.delete_chat(id) {
-                tracing::warn!("the chat was not deleted: {e}");
-            }
+    pub(super) fn delete(&mut self, id: &str, cx: &mut Cx) {
+        if let Some(assistant) = &self.assistant
+            && let Err(e) = assistant.delete_chat(id)
+        {
+            tracing::warn!("the chat was not deleted: {e}");
         }
         self.history.deleting = None;
         self.refresh(cx);
         self.read_history(cx);
         cx.notify();
+    }
+
+    /// The titles of the chats the list shows, once they are read.
+    #[cfg(test)]
+    pub(super) fn history_titles(&self) -> Option<Vec<String>> {
+        let heads = self.history.heads.as_ref()?;
+        Some(heads.iter().map(|h| h.title.clone()).collect())
+    }
+
+    /// The rename field, while one is open.
+    #[cfg(test)]
+    pub(super) fn renaming(&self) -> Option<Entity<InputState>> {
+        self.history
+            .renaming
+            .as_ref()
+            .map(|(_, state)| state.clone())
     }
 
     /// The list, over the transcript.
@@ -260,15 +276,15 @@ impl AssistantPanel {
         cx: &mut Cx,
     ) -> AnyElement {
         let key = ElementId::Name(format!("chat-{}", head.id).into());
-        if let Some((id, field)) = &self.history.renaming {
-            if *id == head.id {
-                return div()
-                    .id(key)
-                    .w_full()
-                    .py(theme::px_space(tk::Space::Xxs))
-                    .child(Input::new(field).small())
-                    .into_any_element();
-            }
+        if let Some((id, field)) = &self.history.renaming
+            && *id == head.id
+        {
+            return div()
+                .id(key)
+                .w_full()
+                .py(theme::px_space(tk::Space::Xxs))
+                .child(Input::new(field).small())
+                .into_any_element();
         }
         if self.history.deleting.as_deref() == Some(head.id.as_str()) {
             let id = head.id.clone();

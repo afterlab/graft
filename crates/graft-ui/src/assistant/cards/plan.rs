@@ -185,7 +185,7 @@ pub(super) fn plan(
                     .flex()
                     .flex_col()
                     .gap(theme::px_space(tk::Space::Xxs))
-                    .when(!on, |c| c.opacity(0.6))
+                    .when(!on, |c| c.opacity(tk::DIM_OPACITY))
                     .child(
                         div()
                             .w_full()

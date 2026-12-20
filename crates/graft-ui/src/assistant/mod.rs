@@ -49,7 +49,7 @@ pub fn working(cx: &App) -> Option<graft_core::DocId> {
 
 /// A mark that breathes while something goes on (still when the system asks for reduced motion).
 pub fn pulse(mark: Svg, id: impl Into<ElementId>) -> impl IntoElement {
-    let slow = std::time::Duration::from_millis(1400);
+    let slow = graft_tokens::activity::PULSE_PERIOD;
     mark.with_animation(
         id,
         Animation::new(slow)

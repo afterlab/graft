@@ -6,7 +6,7 @@ use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::chats::{ToolState, ToolUse};
-use graft_engine::JobStatus;
+use graft_engine::{JobId, JobStatus};
 use graft_tokens as tk;
 use std::path::PathBuf;
 
@@ -15,6 +15,7 @@ use crate::assistant::panel::AssistantPanel;
 use crate::assistant::rows::Row;
 use crate::assistant::{lines, transcript};
 use crate::icons::{Icon, icon};
+use crate::runs::JobRun;
 use crate::theme::{self, StyledExt as _};
 use crate::widgets::progress_bar;
 
@@ -117,36 +118,63 @@ pub(in crate::assistant) fn run(
         .into_any_element()
 }
 
-/// The run while it goes: node and step, a bar, the time, Stop.
-fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
-    let job = panel.job_of(run, cx)?;
-    let mut line = None;
-    let (title, step, fraction) = match job.running() {
+/// What the card says of a run while it goes.
+#[derive(Debug, PartialEq)]
+pub(in crate::assistant) struct Live {
+    /// The node that works, as the canvas names it.
+    pub title: String,
+    pub step: String,
+    pub fraction: Option<f32>,
+    /// The time so far, and the time left when the pace is known.
+    pub times: Vec<String>,
+}
+
+/// The node that works now and how far it is. `titled` gives the title a node path has on the canvas.
+pub(in crate::assistant) fn live_of(
+    job: &JobRun,
+    titled: impl Fn(&JobId, &str) -> Option<String>,
+) -> Live {
+    let spent = job
+        .elapsed_ms()
+        .map(|ms| lines::seconds(ms as f64 / 1000.0));
+    let (title, step, fraction, left) = match job.running() {
         Some(now) => {
-            let title = panel
-                .graph
-                .read(cx)
-                .job_node_title(&now.job, &now.node)
-                .map_or(now.node.clone(), |t| t.to_string());
+            let title = titled(&now.job, &now.node).unwrap_or(now.node.clone());
             let step = match now.total {
                 0 => now.activity.clone(),
                 total => format!("step {} of {total}", now.step),
             };
             let fraction = (now.total > 0).then(|| now.step as f32 / now.total as f32);
-            if let Some(ms) = now.eta_ms {
-                line = Some(time_left(ms.div_ceil(1000)));
-            }
-            (title, step, fraction)
+            (
+                title,
+                step,
+                fraction,
+                now.eta_ms.map(|ms| time_left(ms.div_ceil(1000))),
+            )
         }
         None if job.status == JobStatus::Queued => {
-            ("Waiting its turn".to_owned(), String::new(), None)
+            ("Waiting its turn".to_owned(), String::new(), None, None)
         }
-        None => ("Getting ready".to_owned(), String::new(), None),
+        None => ("Getting ready".to_owned(), String::new(), None, None),
     };
-    let spent = job
-        .elapsed_ms()
-        .map(|ms| lines::seconds(ms as f64 / 1000.0));
-    let times: Vec<String> = [spent, line].into_iter().flatten().collect();
+    Live {
+        title,
+        step,
+        fraction,
+        times: [spent, left].into_iter().flatten().collect(),
+    }
+}
+
+/// The run while it goes: node and step, a bar, the time, Stop.
+fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
+    let job = panel.job_of(run, cx)?;
+    let graph = panel.graph.clone();
+    let now = live_of(&job, |id, node| {
+        graph
+            .read(cx)
+            .job_node_title(id, node)
+            .map(|t| t.to_string())
+    });
     let me = cx.entity();
     Some(
         super::frame()
@@ -156,20 +184,20 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(div().flex_1().min_w_0().truncate().child(title))
+                    .child(div().flex_1().min_w_0().truncate().child(now.title))
                     .child(
                         div()
                             .flex_none()
                             .type_role(tk::TypeRole::UiSmall)
                             .text_color(theme::color(tk::ColorRole::Muted))
-                            .child(step),
+                            .child(now.step),
                     )
                     .child(
                         transcript::words("run-stop", "Stop")
                             .on_click(move |_, _, cx| me.update(cx, |this, cx| this.stop(cx))),
                     ),
             )
-            .child(match fraction {
+            .child(match now.fraction {
                 Some(f) => progress_bar(f, tk::ColorRole::Accent).into_any_element(),
                 None => Skeleton::new()
                     .w_full()
@@ -181,7 +209,7 @@ fn live(panel: &AssistantPanel, run: &ToolUse, cx: &mut Cx) -> Option<Div> {
                 div()
                     .type_role(tk::TypeRole::UiSmall)
                     .text_color(theme::color(tk::ColorRole::Muted))
-                    .child(times.join(" · ")),
+                    .child(now.times.join(" · ")),
             ),
     )
 }
@@ -217,11 +245,9 @@ fn tile(ix: usize, path: PathBuf, name: String, kind: Kind, cx: &mut Cx) -> Stat
 
 impl AssistantPanel {
     /// The job a run card is about: the first of the tool's runs the board still knows.
-    fn job_of(&self, run: &ToolUse, cx: &App) -> Option<crate::runs::JobRun> {
+    fn job_of(&self, run: &ToolUse, cx: &App) -> Option<JobRun> {
         let board = self.bridge.read(cx).board();
-        let mut jobs = board
-            .jobs()
-            .filter(|j| run.jobs.iter().any(|id| *id == j.id.0));
+        let mut jobs = board.jobs().filter(|j| run.jobs.contains(&j.id.0));
         jobs.next().cloned()
     }
 
@@ -233,7 +259,42 @@ impl AssistantPanel {
 
 #[cfg(test)]
 mod tests {
-    use super::Kind;
+    use super::{Kind, live_of};
+    use crate::runs::RunBoard;
+    use graft_engine::{JobId, NodeRunState, RunEvent};
+
+    #[test]
+    fn a_run_says_its_node_its_step_and_how_far_it_is() {
+        let id = JobId("j1".into());
+        let mut board = RunBoard::default();
+        board.apply(&RunEvent::JobQueued {
+            job: id.clone(),
+            batch: None,
+        });
+        let titled = |_: &JobId, node: &str| (node == "n_base").then(|| "Sampler".to_owned());
+        let waiting = live_of(board.job(&id).expect("queued"), titled);
+        assert_eq!(
+            (waiting.title.as_str(), waiting.fraction),
+            ("Waiting its turn", None)
+        );
+        board.apply(&RunEvent::JobStarted { job: id.clone() });
+        board.apply(&RunEvent::NodeState {
+            job: id.clone(),
+            node: "n_base".into(),
+            state: NodeRunState::Running {
+                step: 12,
+                total: 28,
+                activity: "Sampling".into(),
+            },
+        });
+        let now = live_of(board.job(&id).expect("running"), titled);
+        assert_eq!(now.title, "Sampler");
+        assert_eq!(now.step, "step 12 of 28");
+        assert_eq!(now.fraction, Some(12.0 / 28.0));
+        // A node that is not named on the canvas goes by its path.
+        let other = live_of(board.job(&id).expect("running"), |_, _| None);
+        assert_eq!(other.title, "n_base");
+    }
 
     #[test]
     fn a_result_is_a_picture_a_sound_a_clip_or_a_model() {

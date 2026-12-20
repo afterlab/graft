@@ -72,7 +72,6 @@ pub(in crate::assistant) fn progress(panel: &AssistantPanel, id: &str, cx: &mut 
         .chain(card.python.iter())
         .find_map(|f| f.problem.as_ref())
         .map(|p| p.help.clone());
-    let run = card.state == PrepareState::Done && card.ready;
     frame()
         .child(head(glyph, ink, title))
         .when(working, |c| {
@@ -108,39 +107,42 @@ pub(in crate::assistant) fn progress(panel: &AssistantPanel, id: &str, cx: &mut 
         )
         .child(
             buttons()
-                .when(card.state == PrepareState::Downloading, |b| {
-                    b.child(act("prepare-pause", "Pause", false, PrepareAction::Pause))
-                })
-                .when(card.state == PrepareState::Paused, |b| {
-                    b.child(act("prepare-resume", "Resume", true, PrepareAction::Resume))
-                })
-                .when(card.state == PrepareState::Failed, |b| {
-                    b.child(act("prepare-retry", "Retry", true, PrepareAction::Resume))
-                })
-                .when(
-                    matches!(
-                        card.state,
-                        PrepareState::Downloading | PrepareState::Paused | PrepareState::Failed
-                    ),
-                    |b| {
-                        b.child(act(
-                            "prepare-cancel",
-                            "Cancel",
-                            false,
-                            PrepareAction::Cancel,
-                        ))
-                    },
-                )
-                .children(helper(&help, &me))
-                .when(run, |b| {
-                    b.child(
-                        button("prepare-run", "Run", true).on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(crate::actions::RunGraph), cx)
-                        }),
-                    )
-                }),
+                .children(offers(&card).into_iter().map(|offer| match offer {
+                    Offer::Pause => act("prepare-pause", "Pause", false, PrepareAction::Pause),
+                    Offer::Resume => act("prepare-resume", "Resume", true, PrepareAction::Resume),
+                    Offer::Retry => act("prepare-retry", "Retry", true, PrepareAction::Resume),
+                    Offer::Cancel => act("prepare-cancel", "Cancel", false, PrepareAction::Cancel),
+                    Offer::Run => button("prepare-run", "Run", true).on_click(|_, window, cx| {
+                        window.dispatch_action(Box::new(crate::actions::RunGraph), cx)
+                    }),
+                }))
+                .children(helper(&help, &me)),
         )
         .into_any_element()
+}
+
+/// A button of the card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Offer {
+    Pause,
+    Resume,
+    Retry,
+    Cancel,
+    /// "Ready to run": the window's own Run.
+    Run,
+}
+
+/// The buttons a state has, in the order they stand.
+pub(super) fn offers(card: &Preparation) -> Vec<Offer> {
+    match (card.state, card.ready) {
+        (PrepareState::Downloading, _) => vec![Offer::Pause, Offer::Cancel],
+        (PrepareState::Paused, _) => vec![Offer::Resume, Offer::Cancel],
+        (PrepareState::Failed, _) => vec![Offer::Retry, Offer::Cancel],
+        (PrepareState::Done, true) => vec![Offer::Run],
+        (PrepareState::Done, false)
+        | (PrepareState::Finishing, _)
+        | (PrepareState::Cancelled, _) => Vec::new(),
+    }
 }
 
 /// The glyph, colour and words of the card's first line.
@@ -317,4 +319,35 @@ fn waiting() -> Div {
         )
         .child(bone(0.9))
         .child(bone(0.6))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Offer, offers, title};
+    use graft_assistant::fake::prepare;
+
+    #[test]
+    fn each_state_has_its_words_and_its_buttons() {
+        use Offer::*;
+        // started, running, lost, paused, finishing, ready, open, failed, cancelled
+        let all = prepare::progress();
+        let said: Vec<(String, Vec<Offer>)> = all.iter().map(|c| (title(c).2, offers(c))).collect();
+        let at = |i: usize| (said[i].0.as_str(), said[i].1.as_slice());
+        assert_eq!(at(0), ("Getting Text to video ready", &[Pause, Cancel][..]));
+        assert_eq!(
+            at(2).1,
+            [Pause, Cancel],
+            "a lost connection is tried again by itself"
+        );
+        assert_eq!(at(3), ("Paused", &[Resume, Cancel][..]));
+        assert_eq!(at(4), ("Filling in the models", &[][..]));
+        assert_eq!(at(5), ("Ready to run", &[Run][..]));
+        assert_eq!(
+            at(6).1,
+            [],
+            "everything is here but it cannot run: no Run to press"
+        );
+        assert_eq!(at(7).1, [Retry, Cancel]);
+        assert_eq!(at(8).1, []);
+    }
 }
