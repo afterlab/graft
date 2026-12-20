@@ -709,7 +709,8 @@ class BlockStreamer:
         self._order: list[int] = []
         self._pos: dict[int, int] = {}
         for b in self.blocks:
-            b.handles.append(b.module.register_forward_pre_hook(lambda _m, _a, b=b: self._enter(b)))
+            # First of the module's hooks: a weight-normed layer makes its weight from the streamed tensors in one of its own.
+            b.handles.append(b.module.register_forward_pre_hook(lambda _m, _a, b=b: self._enter(b), prepend=True))
             b.handles.append(b.module.register_forward_hook(lambda _m, _a, _o, b=b: self._leave(b)))
         self.available: int | None = None
         self._planned: tuple[frozenset, int] | None = None
