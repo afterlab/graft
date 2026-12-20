@@ -552,6 +552,7 @@ impl Shell {
     }
 
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
+        crate::quitting(cx);
         self.write_layout(cx);
         self.write_tabs(cx);
         self.graph_do(cx, |c, _| c.give_up_unsaved());

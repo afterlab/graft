@@ -53,7 +53,9 @@ impl EnvManager {
         let building = || io::Error::other("a Python environment is being built");
         let _tries = FileLock::try_acquire(&root.join("fits.lock"))?.ok_or_else(building)?;
         let mut removed = Vec::new();
-        for id in ids {
+        // The tried builds first: an environment takes the name of its own on the way out.
+        let (tried, whole): (Vec<_>, Vec<_>) = ids.iter().partition(|id| id.ends_with(TRY));
+        for id in tried.into_iter().chain(whole) {
             let base = id.strip_suffix(TRY).unwrap_or(id);
             if !is_env_name(base) {
                 continue;
@@ -241,11 +243,13 @@ mod tests {
             let dir = built(&m, name, "graft.core");
             assert!(dir.is_dir());
         }
-        std::fs::create_dir_all(m.data_dir.join("e/0000cccc.try")).unwrap();
+        for tried in ["0000aaaa.try", "0000cccc.try"] {
+            std::fs::create_dir_all(m.data_dir.join("e").join(tried)).unwrap();
+        }
 
         let keep = Keep::default();
         let old = m.old(&keep);
-        assert_eq!(ids(&old), ["0000aaaa", "0000cccc.try"]);
+        assert_eq!(ids(&old), ["0000aaaa", "0000aaaa.try", "0000cccc.try"]);
         assert!(
             old[0].bytes >= 1000 && old[0].bytes < 2000,
             "{}",
@@ -254,10 +258,11 @@ mod tests {
         assert_eq!(old[0].plugins, ["graft.core", "graft.gone"]);
 
         let before = all(&m).len();
-        let every: Vec<String> = all(&m).into_iter().chain(["../data".into()]).collect();
+        let mut every: Vec<String> = all(&m).into_iter().chain(["../data".into()]).collect();
+        every.sort();
         let removed = m.remove_old(&every, &keep).unwrap();
-        assert_eq!(removed.len(), 2);
-        assert_eq!(all(&m).len(), before - 2);
+        assert_eq!(removed.len(), 3);
+        assert_eq!(all(&m).len(), before - 3);
         assert!(used.iter().all(|e| e.dir.join(STATE_FILE).is_file()));
         assert!(theirs.join(".venv").is_dir());
         assert_eq!(m.old(&keep), []);
