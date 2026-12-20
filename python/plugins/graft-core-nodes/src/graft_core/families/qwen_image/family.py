@@ -10,6 +10,7 @@ from typing import Any
 import graft as g
 
 from graft_core.families.qwen_image import config as C
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "qwen_image"
@@ -19,9 +20,6 @@ LAYERED_TITLE = "Qwen-Image-Layered"
 PATCH_POINTS = ("qwen_image.pre_blocks", "qwen_image.blocks", "qwen_image.post_blocks")
 
 _LATENT = {"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.PIXEL_MULTIPLE, "max_pixels": 1328 * 1328}
-g.arch_spec(ARCH, TITLE, latent=_LATENT)
-# Layered samples layers + 1 frames of one picture as the latent's batch rows; its RGBA VAE (components/vae) has this arch.
-g.arch_spec(LAYERED, LAYERED_TITLE, parent=ARCH, latent=_LATENT)
 
 _PREFIXES = ["", "model.diffusion_model.", "diffusion_model.", "transformer."]
 _SHARED = [{"name": "txt_norm.weight", "shape": [None]}, {"name": "transformer_blocks.0.txt_mod.1.weight", "shape": [None, None]},
@@ -41,6 +39,11 @@ def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "none"} if layered else dict(C.SHIFT),
                             steps=C.LAYERED_STEPS if layered else C.STEPS, cfg=C.CFG, sampler="euler", scheduler="simple",
                             cfg_mode="true_cfg")
+
+
+g.arch_spec(ARCH, TITLE, latent=_LATENT, sampling=fitting(_sampling(ARCH)))
+# Layered samples layers + 1 frames of one picture as the latent's batch rows; its RGBA VAE (components/vae) has this arch.
+g.arch_spec(LAYERED, LAYERED_TITLE, parent=ARCH, latent=_LATENT, sampling=fitting(_sampling(LAYERED)))
 
 
 def _inspect(path: Path) -> Any:

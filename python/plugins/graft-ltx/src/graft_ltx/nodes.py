@@ -76,7 +76,7 @@ def _variant(name: str, asked: str) -> str:
     if asked != "auto":
         return asked
     low = name.lower()
-    return "distilled" if "distill" in low else "dev"
+    return "distilled" if _family.DISTILLED_WORD in low else "dev"
 
 
 @g.node(

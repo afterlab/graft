@@ -22,6 +22,8 @@ from graft_core.families.wan.magref.nodes import pictures_of
 from graft_core.families.wan.nodes import MEMORY_MODES, WEIGHT_DTYPES, _nbytes
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import latents_to_frames, shape_for
+from graft_core.families.wan.family import WAN21
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import find_family
 from graft_core.latent.value import with_samples
 from graft_core.loading.state_dict import WeightsFormatError
@@ -29,7 +31,7 @@ from graft_core.sampling.settings import with_inputs
 
 MAX_PICTURES = 4
 for _v in HC.VARIANTS.values():
-    g.arch_spec(_v.arch, _v.title, parent="wan21")
+    g.arch_spec(_v.arch, _v.title, parent="wan21", sampling=fitting(WAN21.sampling(_v.arch)))
 
 
 @g.node(

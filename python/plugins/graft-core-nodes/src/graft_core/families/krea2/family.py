@@ -5,18 +5,18 @@ the transformer files."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import graft as g
 
 from graft_core.families.krea2 import config as C
+from graft_core.family.fitting import fitting, variant as fitting_variant
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "krea2"
 TITLE = "Krea 2"
-
-g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.PIXEL_MULTIPLE, "max_pixels": 2048 * 1024})
 
 # Transformer files: the text-fusion projector (12 tapped states to 1), the gated attention and the 64-wide input.
 g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "model.diffusion_model.", "diffusion_model."],
@@ -30,6 +30,13 @@ g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "transformer."],
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(C.RAW_SHIFT), steps=C.RAW_STEPS, cfg=C.RAW_CFG, sampler="euler",
                             scheduler="simple", cfg_mode="from_cond")
+
+
+# What a Sampler fed by Krea 2 is set to: Raw's (the shipped default), or Turbo's when the loader or the file name says Turbo.
+g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.PIXEL_MULTIPLE, "max_pixels": 2048 * 1024},
+            sampling=fitting(_sampling(ARCH), [
+                fitting_variant("turbo", replace(_sampling(ARCH), steps=C.TURBO_STEPS, cfg=C.TURBO_CFG), words=[C.TURBO_WORD]),
+                fitting_variant("raw", _sampling(ARCH))]))
 
 
 def _inspect(path: Path) -> Any:

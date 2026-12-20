@@ -30,6 +30,7 @@ STEP_SIGMAS = {
 }
 
 VARIANTS = ("base", "turbo", *STEP_SIGMAS)
+TURBO_WORD = "turbo"  # a file whose name says it is Turbo (inspect.variant_of); any other is Base, the step LoRAs are chosen on the loader
 
 # Condition images (edit, multi-reference): each is resized to about REFERENCE_AREA pixels at its own aspect ratio,
 # sides rounded to PIXEL_MULTIPLE, and that one picture feeds both the text encoder and the VAE (QwenImage21Pipeline).

@@ -50,6 +50,31 @@
             "sample_rate": 48000
           }
         }
+      },
+      "sampling": {
+        "steps": 30,
+        "cfg": 3.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "variants": [
+          {
+            "name": "distilled",
+            "words": [
+              "distill"
+            ],
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "dev",
+            "steps": 30,
+            "cfg": 3.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          }
+        ]
       }
     }
   ],
@@ -1644,5 +1669,5 @@
     }
   ],
   "manifest_hash": "fdd886133fa822f344b32ff13c0085e1bc95829af16e322192b7647ccae3c181",
-  "code_hash": "5b645ed679a03a7c351a4bb18ae719d34934dda11e7704a8ae23f46b0b4bcf5b"
+  "code_hash": "2a96bfe4e7b5e324bc6a06a86f6e9d7067e39d11833de5531f66f182153b9280"
 }

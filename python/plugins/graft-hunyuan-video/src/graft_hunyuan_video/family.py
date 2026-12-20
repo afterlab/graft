@@ -11,20 +11,18 @@ passes the next sigma of the schedule to every call.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import graft as g
 
-from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, fitting, fitting_variant, register_family
 from graft_core.toolkit import sampling as extensions
 
 from graft_hunyuan_video import text  # noqa: F401  (registers the recipes)
-from graft_hunyuan_video.config import ARCH, FRAMES_RULE, LATENT_CHANNELS, SPATIAL, TEMPORAL, TITLE, VARIANTS
+from graft_hunyuan_video.config import ARCH, FRAMES_RULE, LATENT_CHANNELS, NAME_WORDS, SPATIAL, TEMPORAL, TITLE, VARIANTS
 from graft_hunyuan_video.network import POINTS
-
-g.arch_spec(ARCH, TITLE, latent={"channels": LATENT_CHANNELS, "downscale": SPATIAL, "kind": "video", "temporal": TEMPORAL,
-                                 "frames_rule": FRAMES_RULE})
 
 LATENT = LatentLayout(kind="video", channels=LATENT_CHANNELS, spatial=SPATIAL, temporal=TEMPORAL, frames_rule=FRAMES_RULE,
                       pixel_multiple=SPATIAL, fps=24.0)
@@ -48,6 +46,17 @@ def _sampling(arch: str) -> SamplingDefaults:
     steps, cfg = defaults(DEFAULT_VARIANT)
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(sampling_block(DEFAULT_VARIANT)["shift"]), steps=steps, cfg=cfg,
                             sampler="euler", scheduler="simple")
+
+
+def _variant(name: str) -> SamplingDefaults:
+    steps, cfg = defaults(name)
+    return replace(_sampling(ARCH), steps=steps, cfg=cfg)
+
+
+# What a Sampler fed by HunyuanVideo 1.5 is set to: the release values of the variant the loader is set to or the file name says.
+g.arch_spec(ARCH, TITLE, latent={"channels": LATENT_CHANNELS, "downscale": SPATIAL, "kind": "video", "temporal": TEMPORAL,
+                                 "frames_rule": FRAMES_RULE},
+            sampling=fitting(_sampling(ARCH), [fitting_variant(name, _variant(name), words=words) for name, words in NAME_WORDS]))
 
 
 def _inspect(path: Path) -> Any:

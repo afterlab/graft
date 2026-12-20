@@ -3,17 +3,18 @@ Qwen3-4B decoder-LLM text slot, the FLUX.1 KL autoencoder, LoRA on the fused net
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import graft as g
 
 from graft_core.families.zimage import text  # noqa: F401  (registers the text recipe LoadTextEncoder sizes the encoder by)
-from graft_core.families.zimage.config import VARIANTS
+from graft_core.families.zimage.config import BASE_WORD, OFFICIAL_BASE, TURBO_WORDS, VARIANTS
+from graft_core.family.fitting import fitting, variant as fitting_variant
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "zimage"
-g.arch_spec(ARCH, "Z-Image", latent={"channels": 16, "downscale": 8, "size_step": 16, "max_pixels": 2048 * 2048})
 
 # Header rules: tensors every Z-Image file keeps unquantised (pad tokens, per-head q norm 128 wide, 30 layers of a
 # 3840-wide model; Lumina 2 shares the names but has 2304-wide, 96-wide-head layers). Original and diffusers naming.
@@ -49,6 +50,17 @@ def _sampling(arch: str) -> SamplingDefaults:
     v = VARIANTS["turbo"]
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": v["shift"]}, guidance_embed=False,
                             steps=v["steps"], cfg=v["cfg"], sampler="euler", scheduler="simple", cfg_mode="from_cond")
+
+
+def _variant(name: str) -> SamplingDefaults:
+    v = VARIANTS[name]
+    return replace(_sampling(ARCH), steps=v["steps"], cfg=v["cfg"])
+
+
+# What a Sampler fed by Z-Image is set to: Turbo's, or Base's when the loader or the file name says Base (config.variant_of).
+g.arch_spec(ARCH, "Z-Image", latent={"channels": 16, "downscale": 8, "size_step": 16, "max_pixels": 2048 * 2048},
+            sampling=fitting(_sampling(ARCH), [fitting_variant("turbo", _variant("turbo"), words=TURBO_WORDS),
+                                               fitting_variant("base", _variant("base"), pattern=f"{BASE_WORD}|{OFFICIAL_BASE}")]))
 
 
 def _load(descriptor: dict) -> Any:

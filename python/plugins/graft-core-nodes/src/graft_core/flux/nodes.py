@@ -23,6 +23,7 @@ from graft_core.flux.descriptors import (
 from graft_core.flux.encode import encode, resolve_length
 from graft_core.flux.transformer import UnsupportedTransformer, inspect_transformer
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf, read_header
+from graft_core.family.registry import families
 from graft_core.sampling.settings import with_inputs
 from graft_core.text.kinds import encoder_kind, refuse
 from graft_core.text.schedule import schedulable
@@ -30,6 +31,8 @@ from graft_core.text.schedule import schedulable
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 _T5_PROBES = ("encoder.block.0.layer.0.SelfAttention.q.weight", "enc.blk.0.attn_q.weight")
 _CLIP_PROBE = "text_model.encoder.layers.0.self_attn.q_proj.weight"
+# The built-in families load in their order (SDXL, FLUX.1, then the others); FLUX.1 declares its architectures there.
+families()
 
 
 @g.node(
