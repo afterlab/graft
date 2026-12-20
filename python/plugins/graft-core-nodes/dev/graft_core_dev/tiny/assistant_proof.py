@@ -397,7 +397,7 @@ QUESTIONS = ["What does a VAE do in a picture workflow? Two sentences.", "Write 
 
 def answers(rig: Rig) -> None:
     for n, question in enumerate(QUESTIONS):
-        out = rig.step([{"role": "system", "text": SYSTEM}, {"role": "user", "text": question}], new_tokens=200, tools=[], thinking=200 * (n % 2),
+        out = rig.step([{"role": "system", "text": SYSTEM}, {"role": "user", "text": question}], new_tokens=600, tools=[], thinking=200 * (n % 2),
                        sampling={"temperature": 0})
         print(f"     > {question}\n{out['message']['text']}\n     ({out['stop']}, {out['tokens']['written']} tokens, {out['tokens']['thinking']} of them thinking)\n", flush=True)
         check(out["stop"] == "end" and bool(out["message"]["text"].strip()), f"question {n + 1}: answered")
