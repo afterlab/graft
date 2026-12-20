@@ -105,6 +105,50 @@ fn the_picture_part_beside_a_model_is_found_by_its_width() {
 }
 
 #[test]
+fn gemmas_release_is_told_by_its_shapes_and_its_picture_part_by_its_projection() {
+    let dir = folder("gemma");
+    let model = dir.0.join("gemma-4-12b-it-qat-q4_0.gguf");
+    let last = "blk.47.attn_norm.weight";
+    gguf(
+        &model,
+        "gemma4",
+        "Hf",
+        &[("token_embd.weight", &[262_144, 3840]), (last, &[3840])],
+    );
+    let part = |name: &str, width: u64| {
+        let shape = [width, width];
+        gguf(
+            &dir.0.join(name),
+            "clip",
+            "Hf",
+            &[("mm.input_projection.weight", &shape)],
+        );
+    };
+    part("mmproj-other.gguf", 4096);
+    let found = language_model(&model).unwrap();
+    assert_eq!((found.title.as_str(), found.sees), ("Gemma 4 12B", false));
+    part("mmproj-gemma-4-12b-it-qat-q4_0.gguf", 3840);
+    let found = language_model(&model).unwrap();
+    let beside = dir.0.join("mmproj-gemma-4-12b-it-qat-q4_0.gguf");
+    assert_eq!((found.sees, found.pictures), (true, Some(beside)));
+    let file = dir.0.join("gemma.safetensors");
+    let prefix = "model.language_model.";
+    let names = [
+        "embed_tokens.weight",
+        "layers.0.layer_scalar",
+        "layers.47.x",
+        "norm.weight",
+    ]
+    .map(|n| format!("{prefix}{n}"));
+    let shapes: [&[u64]; 4] = [&[262_144, 3840], &[1], &[1], &[3840]];
+    let mut tensors: Vec<Tensor> = names.iter().map(String::as_str).zip(shapes).collect();
+    tensors.push(("model.embed_vision.patch_dense.weight", &[3840, 6912]));
+    safetensors(&file, &tensors);
+    let found = language_model(&file).unwrap();
+    assert_eq!((found.title.as_str(), found.sees), ("Gemma 4 12B", true));
+}
+
+#[test]
 fn single_files_of_picture_models_count_when_they_can_write() {
     let dir = folder("safetensors");
     let file = dir.0.join("encoder.safetensors");

@@ -112,7 +112,8 @@ impl Shape {
         // The converter's name says more than the shape: a model someone trained further has one of its own.
         let given = given.map(|g| g.replace(['-', '_'], " "));
         let given = given.map(|g| g.split_whitespace().collect::<Vec<_>>().join(" "));
-        if let Some(name) = given.filter(|g| !g.is_empty() && g.chars().count() <= 60) {
+        // Under three letters it is a folder the converter was run in ("Hf" in Gemma 4's release), no name.
+        if let Some(name) = given.filter(|g| (3..=60).contains(&g.chars().count())) {
             return name;
         }
         let size = match (self.family, self.layers, self.hidden) {
@@ -191,7 +192,9 @@ fn safetensors(h: &Header) -> Option<Shape> {
     })?;
     let has = |name: &str| h.tensor(&format!("{prefix}{name}")).is_some();
     let hidden = *(h.tensor(&format!("{prefix}embed_tokens.weight"))?.shape).get(1)?;
-    let sees = h.has_prefix("visual.") || h.has_prefix("model.visual.");
+    let sees = ["visual.", "model.visual.", "model.embed_vision."]
+        .into_iter()
+        .any(|p| h.has_prefix(p));
     let family = if h.has_prefix(&format!("{prefix}layers.0.linear_attn.")) {
         Family::Qwen35
     } else if has("layers.0.layer_scalar") && hidden == 3840 {
@@ -232,8 +235,8 @@ fn is_picture_part(h: &Header) -> bool {
     arch == Some("clip")
 }
 
-/// The picture part beside a model: the `mmproj*.gguf` in its folder that ends in the model's width. One whose width
-/// cannot be told counts when it is the only one.
+/// The picture part beside a model: the `mmproj*.gguf` in its folder that ends in the model's width (the last layer of
+/// Qwen's, the projection of Gemma's). One whose width cannot be told counts when it is the only one.
 fn pictures_beside(model: &Path, hidden: u64) -> Option<PathBuf> {
     let mut parts: Vec<(PathBuf, Option<u64>)> = std::fs::read_dir(model.parent()?)
         .ok()?
@@ -246,7 +249,10 @@ fn pictures_beside(model: &Path, hidden: u64) -> Option<PathBuf> {
         })
         .filter_map(|p| {
             let h = read_gguf_header(&p).ok().filter(is_picture_part)?;
-            let width = h.tensor("mm.2.weight").and_then(|t| t.shape.first());
+            let last = ["mm.2.weight", "mm.input_projection.weight"]
+                .into_iter()
+                .find_map(|name| h.tensor(name));
+            let width = last.and_then(|t| t.shape.first());
             Some((p, width.copied()))
         })
         .collect();
