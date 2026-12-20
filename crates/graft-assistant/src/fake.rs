@@ -164,7 +164,18 @@ impl Fake {
 impl StepRunner for Fake {
     fn run_step(&self, req: StepRequest) -> StepRun {
         let so_far = req.so_far.get("answer").cloned().unwrap_or_default();
-        let step = self.next(req);
+        // Getting ready says nothing and takes no step of the script.
+        let step = match req.entry.ends_with(":prepare") {
+            true => {
+                self.told().asked.push(req);
+                Step {
+                    load: 4,
+                    word_ms: 20,
+                    ..Step::default()
+                }
+            }
+            false => self.next(req),
+        };
         let (out, run) = StepRun::scripted();
         tokio::spawn(async move {
             let last = tell(&step, &so_far, &out).await;

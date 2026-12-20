@@ -24,8 +24,9 @@
 //! # }
 //! ```
 //!
-//! No call waits or blocks, so all of them are fine on the window's thread, except where the documentation says "reads":
-//! [`Assistant::chats`], [`Talk::open_chat`], [`models::found`] and [`models::Pc::look`] read files or start a program.
+//! No call waits, so all of them are fine on the window's thread but these, which read many or large files or start a
+//! program: [`Assistant::chats`], [`Talk::open_chat`], [`models::found`], [`models::Pc::look`]. [`Assistant::talk`] reads the
+//! first lines of the stored chats, and one chat, the first time it is asked for a workflow.
 //!
 //! # A turn
 //!
@@ -34,7 +35,7 @@
 //!
 //! | [`State`] | Shown as | What the user can do |
 //! |---|---|---|
-//! | `Idle` | nothing; the last turn's `end` says how it went | [`Talk::send`], [`Talk::edit`], [`Talk::undo`] |
+//! | `Idle` | nothing; the last turn's `end` says how it went | write ([`Talk::prepare`] at the first letter), [`Talk::send`], [`Talk::edit`], [`Talk::undo`] |
 //! | `Queued` | a chat of another workflow goes first ([`Assistant::at_work`]) | [`Talk::stop`] |
 //! | `WaitingForRun` | "Waiting for the run to finish" | stop |
 //! | `Loading`, `Reading` | the model is loaded, the conversation is read; with numbers when known | stop |

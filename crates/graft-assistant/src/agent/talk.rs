@@ -95,6 +95,8 @@ pub(super) struct Inner {
     pub context: Option<u32>,
     stop: Option<Arc<Stop>>,
     pub started: Arc<calls::Started>,
+    /// The chat was deleted while a turn went on: it is not written again, and a new one follows.
+    deleted: bool,
     /// The documents each turn edited, in the order it came to them.
     edited: BTreeMap<String, Vec<DocId>>,
     listeners: Vec<async_channel::Sender<Event>>,
@@ -121,6 +123,7 @@ impl Talk {
             context: None,
             stop: None,
             started: Arc::default(),
+            deleted: false,
             edited: BTreeMap::new(),
             listeners: Vec::new(),
         };
@@ -175,6 +178,14 @@ impl Talk {
             ..Turn::default()
         }));
         self.start(t, id);
+    }
+
+    /// The user began to write: the model is loaded and reads the chat, so that the answer comes sooner. Call it once, at the
+    /// first letter. Nothing happens while a run or a turn goes on, or without a model; a failure shows with the message.
+    pub fn prepare(&self) {
+        let me = self.clone();
+        let handle = self.shared.engine.handle();
+        handle.spawn(async move { turn::prepare(&me).await });
     }
 
     /// Takes the waiting message back, into the box.
@@ -315,6 +326,8 @@ impl Talk {
     /// The app uses another model now.
     pub(super) fn switched(&self) {
         self.stop();
+        // The line belongs here, also when the user writes on before the model's name is known.
+        let at = lock(&self.inner).chat.entries.len();
         let me = self.clone();
         self.shared.engine.handle().spawn(async move {
             let title = match me.shared.pick().await {
@@ -326,14 +339,17 @@ impl Talk {
                 },
             };
             let mut t = lock(&me.inner);
-            if t.chat.turns().next().is_none() {
+            let entries = &mut t.chat.entries;
+            // Nothing was said before it, or the chat is another one by now.
+            if at == 0 || at > entries.len() {
                 return;
             }
+            let line = Entry::Switched { model: title };
             // Switched twice with nothing said in between: one line.
-            if let Some(Entry::Switched { .. }) = t.chat.entries.last() {
-                t.chat.entries.pop();
+            match &mut entries[at - 1] {
+                last @ Entry::Switched { .. } => *last = line,
+                Entry::Turn(_) => entries.insert(at, line),
             }
-            t.chat.entries.push(Entry::Switched { model: title });
             t.first = 0;
             t.context = None;
             t.tell(Event::Changed);
@@ -347,10 +363,10 @@ impl Talk {
         t.started = Arc::default();
         t.set_state(State::Queued);
         t.tell(Event::Changed);
-        self.save(&mut t);
         drop(t);
         let me = self.clone();
         self.shared.engine.handle().spawn(async move {
+            me.save(&mut lock(&me.inner));
             let end = turn::run(&me, &id, &stop).await;
             me.ended(&id, end);
         });
@@ -368,6 +384,11 @@ impl Talk {
         t.set_state(State::Idle);
         t.tell(Event::Changed);
         self.save(&mut t);
+        if std::mem::take(&mut t.deleted) {
+            drop(t);
+            self.new_chat();
+            return;
+        }
         // After a Stop or a failure the waiting message stays where the user can see and take it.
         let next = answered.then(|| t.next.take()).flatten();
         drop(t);
@@ -376,7 +397,23 @@ impl Talk {
         }
     }
 
+    /// The chat shown here is deleted: a new one takes its place, after the turn when one goes on.
+    pub(super) fn forget_chat(&self) {
+        let running = {
+            let mut t = lock(&self.inner);
+            t.deleted = t.stop.is_some();
+            t.deleted
+        };
+        match running {
+            true => self.stop(),
+            false => drop(self.new_chat()),
+        }
+    }
+
     pub(super) fn save(&self, t: &mut Inner) {
+        if t.deleted {
+            return;
+        }
         if let Err(e) = self.shared.chats.save(&mut t.chat) {
             tracing::warn!("the chat was not saved: {e}");
         }

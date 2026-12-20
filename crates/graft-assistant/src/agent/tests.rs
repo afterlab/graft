@@ -774,3 +774,88 @@ async fn the_short_answers_say_what_the_model_needs() {
     let bytes: usize = answers.iter().map(|a| a.len()).sum();
     assert!(bytes < 12_000, "{bytes}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_deleted_while_it_answers_stays_deleted() {
+    let long = slow(Step::say(&"word ".repeat(400)));
+    let app = app("delete", vec![long, Step::say("New.")]).await;
+    let talk = app.talk();
+    talk.send("Hello".into());
+    until(&talk, "writing", |s| s.state == State::Writing).await;
+    let (id, graph) = (talk.chat_id(), talk.snapshot().chat.head.graph);
+    app.assistant.delete_chat(&id).unwrap();
+    let s = until(&talk, "a new chat", |s| s.chat.head.id != id).await;
+    assert!(s.chat.entries.is_empty() && !talk.is_running());
+    assert_eq!(app.assistant.chats(&graph), []);
+    assert_eq!(text(&ask(&talk, "Again").await), "New.");
+    assert_eq!(app.assistant.chats(&graph).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_line_of_a_new_model_stands_before_what_is_said_next() {
+    let app = app("line", vec![Step::say("One."), Step::say("Two.")]).await;
+    let talk = app.talk();
+    ask(&talk, "a").await;
+    for id in ["qwen3.5-9b", "qwen3.5-4b"] {
+        app.assistant.use_model(Choice::Listed(id.into()));
+    }
+    talk.send("b".into());
+    let whole = |s: &Snapshot| s.state == State::Idle && s.chat.entries.len() >= 3;
+    until(&talk, "the line", whole).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let s = talk.snapshot();
+    let kinds: Vec<&str> = (s.chat.entries.iter())
+        .map(|e| match e {
+            Entry::Turn(t) => t.draft.text.as_str(),
+            Entry::Switched { model } => model.as_str(),
+        })
+        .collect();
+    assert_eq!((kinds[0], *kinds.last().unwrap()), ("a", "b"));
+    assert!(
+        kinds[1..kinds.len() - 1].contains(&"Qwen3.5 4B"),
+        "{kinds:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_letter_loads_the_model_and_reads_the_chat() {
+    let app = app("prepare", vec![Step::say("One."), Step::say("Two.")]).await;
+    let talk = app.talk();
+    ask(&talk, "a").await;
+    talk.prepare();
+    let began = Instant::now();
+    while app.fake.asked().len() < 2 {
+        assert!(began.elapsed().as_secs() < 20);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(talk.snapshot().state, State::Idle, "nothing shows of it");
+    // Sent before it is ready: one after the other, and both read the same start.
+    let s = ask(&talk, "b").await;
+    assert_eq!(text(&s), "Two.");
+    let asked = app.fake.asked();
+    assert!(asked[1].entry.ends_with(":prepare") && asked[2].entry.ends_with(":step"));
+    let read = |i: usize| asked[i].params["messages"].as_array().unwrap().clone();
+    assert_eq!(read(1).len(), 3);
+    assert_eq!(read(1)[..], read(2)[..3]);
+    assert_eq!(asked[1].params["tools"], asked[2].params["tools"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn getting_ready_leaves_a_run_alone() {
+    let (server, url) = silent().await;
+    let app = app("prepare-run", vec![request(&url), Step::say("There.")]).await;
+    let talk = app.talk();
+    ask(&talk, "Add it").await;
+    let asked = app.fake.asked().len();
+    // The user's own run.
+    let origin = graft_core::graph::Origin::Ui;
+    let run = json!({"source": {"kind": "doc", "doc": app.doc}, "origin": origin});
+    app.engine
+        .run(serde_json::from_value(run).unwrap())
+        .await
+        .unwrap();
+    let (_connection, _) = server.accept().await.unwrap();
+    talk.prepare();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(app.fake.asked().len(), asked);
+}

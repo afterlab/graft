@@ -113,8 +113,8 @@ pub struct Messages {
 }
 
 /// The chat as messages that fit `room` tokens, from turn `first` on; `now` stands at the end of the newest one the user
-/// wrote. When it is too long the oldest turns go, then the older tool answers of the last turn.
-pub fn messages(chat: &Chat, now: &str, first: usize, room: usize) -> Messages {
+/// wrote. (none before a new one is written). When it is too long the oldest turns go, then the older tool answers of the last turn.
+pub fn messages(chat: &Chat, now: Option<&str>, first: usize, room: usize) -> Messages {
     let turns: Vec<&Turn> = chat.turns().collect();
     let Some(last) = turns.len().checked_sub(1) else {
         return Messages {
@@ -122,7 +122,7 @@ pub fn messages(chat: &Chat, now: &str, first: usize, room: usize) -> Messages {
             first: 0,
         };
     };
-    let of = |i: usize| turn(turns[i], (i == last).then_some(now));
+    let of = |i: usize| turn(turns[i], now.filter(|_| i == last));
     let mut each: Vec<Vec<Value>> = (0..=last).map(of).collect();
     let mut first = first.min(last);
     let rules = tokens(&system());

@@ -25,6 +25,8 @@ use tokio::time::Instant;
 
 /// The function of the core pack a step calls (`docs/contracts/assistant-step.md`).
 const STEP: &str = "graft_core.assistant.step:step";
+/// The same without writing: the model is loaded and has read what it is given.
+const PREPARE: &str = "graft_core.assistant.step:prepare";
 /// A step or a tool that does not end by itself after Stop is left behind after this; the turn is over within a second.
 const GRACE: Duration = Duration::from_millis(700);
 /// The same call refused this often ends the turn.
@@ -57,6 +59,9 @@ struct Run<'a> {
 }
 
 pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
+    if lock(&talk.shared.preparing).is_some() {
+        talk.set_state(State::Loading { done: 0, of: 0 });
+    }
     // Held to the end: the next chat's turn comes after it.
     let _turn = tokio::select! {
         turn = talk.shared.turn.lock() => turn,
@@ -269,10 +274,7 @@ impl Run<'_> {
             .context
             .unwrap_or(self.model.context)
             .min(self.model.context);
-        let new_tokens = context / 8;
-        let tools: usize = self.tools.iter().map(context::tokens).sum();
-        let room = (context - new_tokens) as usize;
-        let room = (room.saturating_sub(tools) as f64 * self.share) as usize;
+        let room = (room(context, &self.tools) as f64 * self.share) as usize;
         // The unfinished message of this step is no message yet: it is what the step goes on from.
         let mut chat = t.chat.clone();
         let mut so_far = BTreeMap::new();
@@ -289,29 +291,15 @@ impl Run<'_> {
                     .push_str(&text);
             }
         }
-        let messages = context::messages(&chat, &self.now, t.first, room);
+        let messages = context::messages(&chat, Some(&self.now), t.first, room);
         if messages.first != t.first {
             t.first = messages.first;
             t.tell(Event::Changed);
         }
-        let seed = uuid::Uuid::new_v4().as_u128() as u32;
-        let params = json!({
-            "model": self.model.file,
-            "name": self.model.title,
-            "picture_file": self.model.pictures,
-            "messages": messages.list,
-            "tools": self.tools,
-            "context": context,
-            "new_tokens": new_tokens,
-            "thinking": self.model.thinking,
-            "sampling": {"seed": seed},
-        });
-        let params = params.as_object().cloned().unwrap_or_default();
         StepRequest {
             entry: STEP.into(),
-            params: params.into_iter().collect(),
             so_far,
-            vram_bytes: self.model.vram_bytes,
+            ..asked(&self.model, messages.list, &self.tools, context)
         }
     }
 
@@ -569,6 +557,78 @@ impl Run<'_> {
             _ => {}
         }
     }
+}
+
+/// Tokens an answer may take.
+fn new_tokens(context: u32) -> u32 {
+    context / 8
+}
+
+/// Tokens the conversation may take.
+fn room(context: u32, tools: &[Value]) -> usize {
+    let tools: usize = tools.iter().map(context::tokens).sum();
+    ((context - new_tokens(context)) as usize).saturating_sub(tools)
+}
+
+fn asked(model: &Picked, messages: Vec<Value>, tools: &[Value], context: u32) -> StepRequest {
+    let seed = uuid::Uuid::new_v4().as_u128() as u32;
+    let params = json!({
+        "model": model.file,
+        "name": model.title,
+        "picture_file": model.pictures,
+        "messages": messages,
+        "tools": tools,
+        "context": context,
+        "new_tokens": new_tokens(context),
+        "thinking": model.thinking,
+        "sampling": {"seed": seed},
+    });
+    let params = params.as_object().cloned().unwrap_or_default();
+    StepRequest {
+        params: params.into_iter().collect(),
+        vram_bytes: model.vram_bytes,
+        ..StepRequest::default()
+    }
+}
+
+/// Loads the model and lets it read the chat so far, when nothing else is going on. A message sent meanwhile waits for
+/// the rest of it, which it would have to do itself; a run does not.
+pub(super) async fn prepare(talk: &Talk) {
+    let shared = &talk.shared;
+    let Ok(_turn) = shared.turn.try_lock() else {
+        return;
+    };
+    let busy = |s: JobStatus| !graft_mcp::wait::is_terminal(s);
+    if shared
+        .engine
+        .runtime()
+        .jobs()
+        .iter()
+        .any(|j| busy(j.status))
+    {
+        return;
+    }
+    let Ok(model) = shared.pick().await else {
+        return;
+    };
+    let (chat, first) = {
+        let t = lock(&talk.inner);
+        (t.chat.clone(), t.first)
+    };
+    let tools = definitions();
+    let messages = context::messages(&chat, None, first, room(model.context, &tools));
+    let mut step = shared.steps.run_step(StepRequest {
+        entry: PREPARE.into(),
+        ..asked(&model, messages.list, &tools, model.context)
+    });
+    *lock(&shared.preparing) = Some(step.stopper());
+    while let Some(event) = step.next().await {
+        // A run came: it goes first, and the next letter or the message starts this again.
+        if event.is_last() || matches!(event, StepEvent::Waiting) {
+            break;
+        }
+    }
+    *lock(&shared.preparing) = None;
 }
 
 /// How many parts belong to finished steps: up to the last call that has its arguments.
