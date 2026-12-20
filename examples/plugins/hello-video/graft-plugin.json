@@ -1,0 +1,123 @@
+{
+  "manifest_version": 1,
+  "name": "example.video",
+  "version": "0.1.0",
+  "title": "Example video nodes",
+  "license": "Apache-2.0",
+  "sdk": ">=0.1.0, <0.2",
+  "requires": {
+    "graft.core": "^0.1.0"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "SceneCuts",
+      "version": "1.0",
+      "title": "Scene cuts",
+      "category": "examples/video",
+      "description": "The first picture of every scene of a video, when it starts and the first second of its sound. Reads a video of any length.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "give",
+          "ty": "String",
+          "description": "What to collect of each scene.",
+          "constraints": {
+            "choices": [
+              "pictures",
+              "pictures and sound"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "pictures"
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "How much of the picture has to change from one frame to the next for a new scene.",
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "pictures",
+          "ty": "Image"
+        },
+        {
+          "name": "times",
+          "ty": "String",
+          "description": "The start of each scene in seconds, one per line."
+        },
+        {
+          "name": "sound",
+          "ty": "Audio",
+          "when": {
+            "give": [
+              "pictures and sound"
+            ]
+          }
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "example_video.nodes:scene_cuts",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "examples": "Examples",
+        "examples/video": "Video"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "examples": "Examples",
+    "examples/video": "Video"
+  },
+  "manifest_hash": "94231cb2db3af9ef27aabf1f73fd17c115da8cd280e8b2c57c542d51b7c5e8f6",
+  "code_hash": "c31975adeb2801b03c429b15c3f236df24bdfe0efb6e974f7060ce7ce2a3b5ab"
+}

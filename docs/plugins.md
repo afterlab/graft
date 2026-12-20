@@ -13,7 +13,7 @@ save keep opening when the plugin changes, if you follow [Changing a node](#chan
 The whole promise is in [contracts/README.md](contracts/README.md#compatibility-in-01x).
 
 This guide covers the layout, what a plugin may import, the SDK (decorators, types, widgets, errors), changing nodes,
-environments, the manifest, `python -m graft check`, testing and publishing, then three worked examples you can run from
+environments, the manifest, `python -m graft check`, testing and publishing, then four worked examples you can run from
 `examples/plugins/`. To bring a whole model to Graft, follow the checklist in [porting-a-model.md](porting-a-model.md).
 The exact contracts are in [contracts/python-sdk.md](contracts/python-sdk.md) and
 [contracts/plugin-manifest.md](contracts/plugin-manifest.md).
@@ -127,7 +127,7 @@ One module of the toolkit per subject. Importing one does not import the others.
 | `text` | text encoders, image encoders and language models (`load_text_encoder`, `register_recipe`, `encode_with`, `generate_text`) | `detect_image_encoder`, `encoder_refused`, `schedulable` |
 | `lora` | running a model with its LoRAs (`use_model`) | which module each name of a LoRA file means: `classify`, `direct_index`, `cached_index`, `weight_shapes`, `group_keys`, `dora_weight`, `side_inputs`, `register_lora_inputs`, `Adapter`, `ComponentIndex`, `Source`, `Target` |
 | `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | a sampler of your own in the Sampler's list: `register_sampler` ([below](#a-sampler-of-your-own)); acting inside a run: `register_hook`, `with_hook`, `with_inputs`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids`; the Sampler's update rules and CFG formula for a node that samples by itself: `SAMPLERS`, `FLOW`, `cfg_mix` |
-| `video` | a latent made from another (`with_samples`), tiles (`tiles`, `spans`), the ffmpeg program (`find_ffmpeg`) | frame guides (`FrameGuides`, `map_guides`, `register_guide_mapper`, `GuideMap`, `MappedGuide`, `FRAME_GUIDES`) and blending tiles and chunks (`Canvas`, `tile_weight`, `temporal_run`) |
+| `video` | a latent made from another (`with_samples`), tiles (`tiles`, `spans`), the ffmpeg program (`find_ffmpeg`) | reading a video of any length piece by piece (`open_video`, `VideoReader`, [example](#worked-example-4-a-video-of-any-length)), frame guides (`FrameGuides`, `map_guides`, `register_guide_mapper`, `GuideMap`, `MappedGuide`, `FRAME_GUIDES`) and blending tiles and chunks (`Canvas`, `tile_weight`, `temporal_run`) |
 | `references` | reference images and videos a conditioning carries | all of it: `sequence`, `latents`, `box` |
 | `onnx` | ONNX graphs as models of the model manager | all of it: `OnnxModel`, `nbytes`, `provider_for` |
 
@@ -771,6 +771,37 @@ The same plugin shows both, with the real families' code as the reference:
 ```sh
 graft run examples/plugins/toy-diffusion/toy-lora.graft
 graft run examples/plugins/toy-diffusion/toy-quant.graft
+```
+
+## Worked example 4: a video of any length
+
+`examples/plugins/hello-video` (`example.video`) has one node, `SceneCuts`: the first picture of every scene of a video. `video.frames` of a
+`Video` is the whole clip as one batch, which a long clip does not fit into memory as, so the node reads it with `open_video` of
+`graft_core.toolkit.video` (provisional):
+
+<!-- from examples/plugins/hello-video/src/example_video/nodes.py -->
+```python
+    with open_video(video, ctx) as clip:
+        ...
+        for start in range(0, clip.frame_count, PIECE):
+            frames = clip.frames(start, start + PIECE)
+            ...
+                    sounds.append(clip.audio(at, at + round(clip.fps)))
+```
+
+- `open_video` takes a `Video` value, a `File<video/*>` value or a path, and `ctx`, so that a cancel ends a read at once. A `Video` from Load video stays in
+  its file, with the frame range, the size and the rate chosen there; one that another node made is read from memory the same way.
+- The reader has `frame_count`, `fps`, `width`, `height` and `has_audio`.
+- `frames(start, end)` gives `[frames, height, width, 3]` (float32, 0 to 1, on the CPU), and fewer past the end. Read forward for speed: a piece that does not
+  follow the last one starts the decoder again.
+- `audio(start, end)` gives the sound that belongs to those frames, so the sounds of pieces in a row join without a gap. It is `None` for a video without sound.
+- Only what you keep stays in memory. Copy a part you keep (`frames[i : i + 1].clone()`), or the whole piece stays with it.
+- It needs ffmpeg and ffprobe, like the media nodes ([what Graft looks for](troubleshooting.md)).
+
+```sh
+graft plugin add --link --yes examples/plugins/hello-video
+graft env sync example.video
+graft run examples/plugins/hello-video/scenes.graft --set 'n_load:file={"path": "clip.mp4"}'
 ```
 
 ## Testing a plugin without Graft's window
