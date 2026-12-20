@@ -90,12 +90,18 @@ impl Rows<'_> {
         let plan = download::plan(d, &self.folder);
         let (plugin, model) = key(d);
         let others = models.iter().filter(|o| o.model.id != d.model.id);
+        // A plain link to a repository says more than its host.
+        let page = plan
+            .page
+            .as_deref()
+            .and_then(|p| p.strip_prefix("https://"));
+        let source = page.unwrap_or(&plan.source).split('@').next();
         PrepareDownload {
             file: d.name.rsplit('/').next().unwrap_or(&d.name).to_owned(),
             title: d.model.title.clone(),
             bytes: plan.total_bytes,
             left_bytes: plan.download_bytes,
-            source: plan.source.split('@').next().unwrap_or_default().to_owned(),
+            source: source.unwrap_or_default().to_owned(),
             page: plan.page.or_else(|| plan.license.as_ref()?.url.clone()),
             license: plan.license,
             gated: plan.gated,
@@ -371,7 +377,7 @@ impl LocalEngine {
                     |t| {
                         format!(
                             "{t}: choose {} yourself: no pack names a file for it.",
-                            a_model(&want)
+                            the_model(&want)
                         )
                     },
                     || names_here(&installed, &want),
@@ -665,8 +671,8 @@ pub(super) fn needs_token(title: &str, page: Option<&str>) -> PrepareProblem {
     }
 }
 
-/// "a SDXL LoRA", "a checkpoint (*vpred*)".
-fn a_model(m: &ModelRef) -> String {
+/// "the sdxl lora", "the checkpoint (*vpred*)".
+fn the_model(m: &ModelRef) -> String {
     let kind = words(m.kind.as_str());
     let arch = m
         .arch
@@ -678,7 +684,7 @@ fn a_model(m: &ModelRef) -> String {
     } else {
         format!(" ({})", m.name)
     };
-    format!("a {arch}{kind}{name}")
+    format!("the {arch}{kind}{name}")
 }
 
 fn give(input: &PrepareInput, m: &ModelRef) -> Given {

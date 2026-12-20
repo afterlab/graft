@@ -800,7 +800,7 @@ async fn what_no_pack_knows_is_named_and_not_searched_for() {
     said.sort_unstable();
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(
-        said[0].starts_with("Style: choose a net lora yourself:"),
+        said[0].starts_with("Style: choose the net lora yourself:"),
         "{said:?}"
     );
     assert!(
