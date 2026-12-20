@@ -158,6 +158,9 @@ pub struct PrefsWindow {
     /// The remembered approvals (`None` until they are read).
     remembered: Option<Vec<graft_core::RememberedApproval>>,
     busy: bool,
+    /// The Python environments nothing uses, and whether Remove… was clicked.
+    old_envs: Vec<graft_core::OldEnv>,
+    old_envs_confirm: bool,
     /// Variables: the list (`None` until read), the form's Secret switch, the saved variable being edited, the one
     /// Delete was clicked on once, and what the value field shows.
     vars: Option<Result<Vec<graft_core::variables::VariableInfo>, String>>,
@@ -252,6 +255,8 @@ impl PrefsWindow {
             copied: false,
             remembered: None,
             busy: false,
+            old_envs: Vec::new(),
+            old_envs_confirm: false,
             vars: None,
             var_secret: false,
             var_editing: None,
@@ -266,6 +271,7 @@ impl PrefsWindow {
         this.check_media(cx);
         this.load_remembered(cx);
         this.load_variables(cx);
+        this.load_old_envs(cx);
         for secret in models::SECRETS {
             this.read_secret(secret, cx);
         }

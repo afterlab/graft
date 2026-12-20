@@ -7,7 +7,7 @@ then a conv to 3 x patch^2 channels that is pixel-shuffled when patch > 1. The d
 prod(strides) frames per latent frame; the first prod(strides) - 1 are dropped, so one latent frame
 decodes to exactly one picture frame.
 
-Weights are looked up like the TAESD ones (`GRAFT_MODEL_DIRS`, the folder itself and `vae_approx/`) as
+Weights are looked up like the TAESD ones (`graft.model_folders()`: the folder itself and `vae_approx/`) as
 `<name>.safetensors` or `<name>.pth` with the names `taew2_1`, `taew2_2`, `taeh3`, `taehv1_5`,
 `taeltx2_3`. The shape of the network (latent channels, widths, temporal strides, patch size) is read
 from the file; the spatial upsample pattern is not stored in the weights and defaults to three 2x steps.
@@ -44,7 +44,8 @@ SUFFIXES = (".safetensors", ".pth")
 SPACE_UP = (True, True, True)
 
 _cache: dict[tuple[str, str], Any] = {}
-_missing: set[str] = set()
+_missing: dict[str, list[Path]] = {}  # as in taesd
+failed: set[str] = set()
 
 
 def weight_name(arch: str | None) -> str | None:
@@ -155,8 +156,8 @@ def decoder_for(torch: Any, name: str, device: Any, path: Path | None = None) ->
         return _cache[key]
     path = path or find_weights(name)
     if path is None:
-        if name not in _missing:
-            _missing.add(name)
+        if _missing.get(name) != (dirs := taesd._search_dirs()):
+            _missing[name] = dirs
             log.warning("no %s weights found in the model folders (vae_approx/): previews use the linear map", name)
         return None
     state = _load_state(path)

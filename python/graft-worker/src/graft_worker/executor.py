@@ -13,6 +13,7 @@ import time
 from typing import Any, Callable
 
 import graft as g
+import graft.folders
 from graft.memory import is_out_of_memory
 
 from graft_worker import _protocol as p
@@ -137,6 +138,7 @@ class Executor:
                 self._send(p.WorkerCancelled(task=msg.task))
                 return
             self._send(p.WorkerStarted(task=msg.task))
+            graft.folders.provide(msg.model_roots)
             kwargs = self._inputs(node, msg)
             preview.configure(self._preview_method(msg))
             ctx = self._context(msg, cancel)

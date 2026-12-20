@@ -156,8 +156,8 @@ def _taesd_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
             return None
         rgb = taesd.decode(torch, net, samples, arch).numpy()
     except Exception as e:  # a bad or mismatched file never breaks a run
-        if name not in taesd._missing:
-            taesd._missing.add(name)
+        if name not in taesd.failed:
+            taesd.failed.add(name)
             logging.getLogger("graft.preview").warning("%s preview decoder failed (%s): using the linear map", name, e)
         return None
     rgb = _pool(rgb, max_side)
@@ -176,8 +176,8 @@ def _taehv_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
             return None
         rgb = taehv.first_frame(torch, dec, samples).numpy()
     except Exception as e:  # a bad or mismatched file never breaks a run
-        if name not in taehv._missing:
-            taehv._missing.add(name)
+        if name not in taehv.failed:
+            taehv.failed.add(name)
             logging.getLogger("graft.preview").warning("%s preview decoder failed (%s): using the linear map", name, e)
         return None
     rgb = _pool(rgb, max_side)

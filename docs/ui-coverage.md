@@ -24,6 +24,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft env status` | Preferences > Python and Media lists every environment with its state; the status bar shows "Set up Python" or progress. |
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
 | `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python and Media > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
+| `graft env gc` | Preferences > Python and Media > Old environments > Remove…. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |
 | `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…. |
 | `graft graph import` | File > Open… accepts workflow bundles (`.zip`), as does dropping one on the window. |

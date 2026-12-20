@@ -44,7 +44,12 @@ pub fn endpoint(data_dir: &Path) -> String {
     endpoint_for(data_dir, explicit, xdg.as_deref(), &user_identity())
 }
 
-fn endpoint_for(data_dir: &Path, explicit: bool, xdg: Option<&Path>, user: &str) -> String {
+pub(crate) fn endpoint_for(
+    data_dir: &Path,
+    explicit: bool,
+    xdg: Option<&Path>,
+    user: &str,
+) -> String {
     if cfg!(windows) {
         let mut seed = user.to_string();
         if explicit {

@@ -64,6 +64,18 @@ pub fn schema<T: schemars::JsonSchema>() -> schemars::Schema {
 pub struct EnvStatus {
     pub environments: Vec<EnvEntry>,
     pub turned_off: Vec<TurnedOff>,
+    /// Environments nothing uses any more, which `graft env gc` removes.
+    pub old: Vec<OldEntry>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct OldEntry {
+    pub id: String,
+    pub path: std::path::PathBuf,
+    /// The size of its files. Removing it frees at most this: files shared with uv's cache stay there.
+    pub bytes: u64,
+    /// The names of the plugins it was built for.
+    pub plugins: Vec<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

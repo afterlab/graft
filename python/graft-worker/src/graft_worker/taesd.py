@@ -2,7 +2,7 @@
 
 Only the decoder half is needed for previews. The network is the published one: a clamp, a stack of
 three-conv residual blocks and three 2x nearest upsamples (8x in total). Weights are looked up in the
-model folders (`GRAFT_MODEL_DIRS`, the folder itself and `vae_approx/`) as `<name>.safetensors` or
+model folders (`graft.model_folders()`: the folder itself and `vae_approx/`, which may be a link) as `<name>.safetensors` or
 `<name>_decoder.pth` with the names `taesd`, `taesdxl`, `taef1`, `taef2`; the latent channel count is read
 from the first convolution, so a file for the wrong family is refused and the preview falls back to the
 linear map. Nothing is downloaded here.
@@ -11,9 +11,10 @@ linear map. Nothing is downloaded here.
 from __future__ import annotations
 
 import logging
-import os
 from pathlib import Path
 from typing import Any
+
+import graft as g
 
 log = logging.getLogger("graft.preview")
 
@@ -25,7 +26,8 @@ LATENT_SCALE = {"flux1": (0.3611, 0.1159), "zimage": (0.3611, 0.1159)}
 SUFFIXES = (".safetensors", "_decoder.safetensors", "_decoder.pth", ".pth")
 
 _cache: dict[tuple[str, str], Any] = {}
-_missing: set[str] = set()
+_missing: dict[str, list[Path]] = {}  # weight name -> the folders it was looked for in, so a miss is logged once per set of folders
+failed: set[str] = set()  # weight names whose file could not be used
 
 
 def _build(torch: Any, channels: int) -> Any:
@@ -53,10 +55,7 @@ def _build(torch: Any, channels: int) -> Any:
 
 
 def _search_dirs() -> list[Path]:
-    out: list[Path] = []
-    for root in filter(None, os.environ.get("GRAFT_MODEL_DIRS", "").split(os.pathsep)):
-        out += [Path(root) / "vae_approx", Path(root)]
-    return out
+    return [d for root in g.model_folders() for d in (root / "vae_approx", root)]
 
 
 def find_weights(name: str, dirs: list[Path] | None = None) -> Path | None:
@@ -84,8 +83,8 @@ def decoder_for(torch: Any, name: str, device: Any, path: Path | None = None) ->
         return _cache[key]
     path = path or find_weights(name)
     if path is None:
-        if name not in _missing:
-            _missing.add(name)
+        if _missing.get(name) != (dirs := _search_dirs()):
+            _missing[name] = dirs
             log.warning("no %s weights found in the model folders (vae_approx/): previews use the linear map", name)
         return None
     state = _load_state(path)
