@@ -61,12 +61,15 @@ class TaskContext:
         self._dirs = dirs
         self._preview_on = preview_enabled and task.preview.enabled
         self._last_progress = float("-inf")
+        self._share_done = 1.0  # how far the sampler is (0..1), for previews of unfinished steps; unknown counts as finished
         self._last_preview = float("-inf")
         self._temp_seq = 0
 
     # -- progress, previews, cancel --
 
     def progress(self, step: int, total: int, activity: str = "sample", message: str | None = None) -> None:
+        if activity == "sample" and total > 0:
+            self._share_done = min(1.0, max(0.0, step / total))
         now = time.monotonic()
         if step < total and now - self._last_progress < PROGRESS_MIN_INTERVAL:
             return
@@ -83,13 +86,13 @@ class TaskContext:
         self._last_preview = now
         side = self._task.preview.max_side
         if isinstance(value, g.LatentValue):
-            w, h, rgb = preview.latent_rgb(value.samples, arch or value.arch, side)
+            w, h, rgb = preview.latent_rgb(value.samples, arch or value.arch, side, self._share_done)
         elif isinstance(value, g.ImageValue):
             w, h, rgb = preview.image_rgb(value.tensor, side)
         elif getattr(value, "ndim", 0) == 4 and value.shape[-1] in (1, 3, 4) and value.shape[1] > 4:
             w, h, rgb = preview.image_rgb(value, side)  # [B, H, W, C]
         else:
-            w, h, rgb = preview.latent_rgb(value, arch, side)  # [B, C, h, w]
+            w, h, rgb = preview.latent_rgb(value, arch, side, self._share_done)  # [B, C, h, w]
         self._send(p.Preview(task=self.task_id, step=0, width=w, height=h, rgb=rgb))
 
     def audio_chunk(self, port: str, pcm: Any, rate: int) -> None:
