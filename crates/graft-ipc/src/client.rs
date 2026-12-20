@@ -74,9 +74,23 @@ pub(crate) async fn raw_handshake(
     client: &str,
     token: Option<&str>,
 ) -> io::Result<Option<(Conn, bool)>> {
-    let endpoint = crate::endpoint::endpoint(data_dir);
-    check_endpoint_len(&endpoint)?;
-    let stream = match Stream::connect(socket_name(&endpoint)?).await {
+    handshake_at(
+        &crate::endpoint::endpoint(data_dir),
+        data_dir,
+        client,
+        token,
+    )
+    .await
+}
+
+pub(crate) async fn handshake_at(
+    endpoint: &str,
+    data_dir: &Path,
+    client: &str,
+    token: Option<&str>,
+) -> io::Result<Option<(Conn, bool)>> {
+    check_endpoint_len(endpoint)?;
+    let stream = match Stream::connect(socket_name(endpoint)?).await {
         Ok(s) => s,
         Err(e)
             if matches!(

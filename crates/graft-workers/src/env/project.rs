@@ -14,6 +14,8 @@ use std::{
 use toml::{Table, Value};
 
 const TORCH_INDEX_PREFIX: &str = "https://download.pytorch.org/whl/";
+/// Closes the description of a generated project, which names its plugins (`old` reads them there).
+pub(super) const DESCRIPTION_END: &str = ". Generated; do not edit.";
 /// The runtime projects every environment gets, from `python_root` (never from a plugin).
 const RUNTIME: [&str; 2] = ["graft-sdk", "graft-worker"];
 
@@ -427,7 +429,7 @@ pub(crate) fn generate(
         (
             "description",
             Value::String(format!(
-                "Graft environment {} (group {}): {}. Generated; do not edit.",
+                "Graft environment {} (group {}): {}{DESCRIPTION_END}",
                 env.id.0,
                 env.group,
                 names.join(", ")

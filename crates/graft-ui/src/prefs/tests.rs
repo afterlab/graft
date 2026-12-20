@@ -138,6 +138,37 @@ fn a_folder_typed_in_is_used_and_kept_and_a_refused_one_is_not(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn old_environments_are_listed_and_removed_only_after_the_question(cx: &mut TestAppContext) {
+    let dir = Dir::new("old-envs");
+    let old = dir.0.join("data/e/0000aaaa");
+    std::fs::create_dir_all(old.join(".venv")).unwrap();
+    std::fs::write(old.join("graft-env.json"), "{}").unwrap();
+    std::fs::write(old.join("pyproject.toml"), "[project]\ndescription = \"Graft environment 0000aaaa (group torch): graft.core. Generated; do not edit.\"\n").unwrap();
+    let engine = LocalEngine::start(Config { data_dir: dir.0.join("data"), outputs_dir: dir.0.join("out"), ..Config::defaults() }, true).unwrap();
+    assert!(!engine.environments().is_empty());
+    let (view, cx) = prefs(&dir.0, Some(engine), Layers::default(), cx);
+    let wait = |until: fn(&PrefsWindow) -> bool, cx: &mut VisualTestContext| {
+        for _ in 0..500 {
+            cx.run_until_parked();
+            if view.read_with(cx, |p, _| until(p)) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("the environments did not change");
+    };
+    wait(|p| p.old_envs.len() == 1, cx);
+    view.update(cx, |p, cx| p.confirm_old_envs(true, cx));
+    cx.run_until_parked();
+    assert!(old.is_dir(), "asked, not removed");
+    view.update(cx, |p, cx| p.remove_old_envs(cx));
+    wait(|p| p.old_envs.is_empty(), cx);
+    assert!(!old.exists());
+    let said = view.read_with(cx, |p, _| p.said[super::python::OLD_ENVS].0.clone());
+    assert!(said.starts_with("Removed 1 environment,"), "{said}");
+}
+
+#[gpui_kit::test]
 fn the_search_goes_to_the_page_with_the_setting(cx: &mut TestAppContext) {
     let dir = Dir::new("search");
     let (view, cx) = prefs(&dir.0, None, Layers::default(), cx);

@@ -7,6 +7,7 @@
 
 mod failure;
 pub mod ffmpeg;
+mod old;
 mod plan;
 mod progress;
 mod project;
@@ -19,6 +20,7 @@ mod uv;
 pub mod uv_pin;
 
 pub use ffmpeg::FfmpegOffer;
+pub use old::{Keep, OldEnv};
 pub use roots::{find_python_root, python_root_candidates};
 pub use setup::{
     FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState,

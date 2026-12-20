@@ -314,6 +314,7 @@ fn host_messages() -> Vec<HostMsg> {
             oom_retry: true,
         },
         outputs_dir: Some("<outputs>".into()),
+        model_roots: vec!["<models>".into()],
         sink: Some(SinkCtx {
             manifest_json: "{}".into(),
             graph_json: "{\"nodes\":{}}".into(),
@@ -329,6 +330,7 @@ fn host_messages() -> Vec<HostMsg> {
     let mut bare = execute.clone();
     bare.inputs.clear();
     bare.cache_key = None;
+    bare.model_roots.clear();
     bare.hints = ExecHints::default();
     bare.sink = None;
     bare.effect = None;

@@ -179,6 +179,7 @@ pub fn exec(task: TaskId, node: &str, inputs: &[(&str, &str, Value)]) -> Execute
         },
         hints: ExecHints::default(),
         outputs_dir: None,
+        model_roots: Vec::new(),
         sink: None,
         effect: None,
     }
