@@ -96,6 +96,8 @@ pub struct Launch {
     pub open: Vec<PathBuf>,
     /// Open the start screen (templates, recent graphs) when there is nothing else to show.
     pub start_screen: bool,
+    /// Called as soon as the app quits, while its window is still going away.
+    pub on_quit: Option<Box<dyn FnOnce()>>,
     /// Start-up presets of the development examples (window size, fixture, dialogs open at launch).
     #[cfg(feature = "dev")]
     pub dev: dev::Presets,
@@ -107,6 +109,7 @@ pub fn run_with(launch: Launch) {
         engine,
         open,
         start_screen,
+        mut on_quit,
         ..
     } = launch;
     #[cfg(feature = "dev")]
@@ -140,6 +143,13 @@ pub fn run_with(launch: Launch) {
             menus::install(cx);
             viewer::install_keys(cx);
             mounts::install(cx);
+            cx.on_app_quit(move |_| {
+                if let Some(quitting) = on_quit.take() {
+                    quitting();
+                }
+                std::future::ready(())
+            })
+            .detach();
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {

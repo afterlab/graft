@@ -5,7 +5,13 @@
 //! cancel them after a timeout), write every dirty or unsaved document to the recovery area, tell
 //! the clients to reconnect, stop listening and release the lock.
 
-use crate::{client::raw_handshake, endpoint, lock, messages::*, server::Shared};
+use crate::{
+    client::{Conn, handshake_at},
+    endpoint,
+    lock::{self, Acquired},
+    messages::*,
+    server::Shared,
+};
 use graft_core::{DocId, JobStatus};
 use graft_protocol::framing::{read_frame_async, write_frame_async};
 use serde::{Deserialize, Serialize};
@@ -55,19 +61,66 @@ pub(crate) fn read_report(data_dir: &Path) -> Option<HandoverReport> {
     serde_json::from_slice(&std::fs::read(manifest_path(data_dir)).ok()?).ok()
 }
 
+/// How long a starting app waits for the Graft before it to end: one that closes or was killed still holds the
+/// lock for a moment, and its connections break.
+pub const START_WAIT: Duration = Duration::from_secs(10);
+const RETRY: Duration = Duration::from_millis(100);
+
 /// The GUI calls this on start, before `IpcServer::serve`; `wait` bounds how long the headless
-/// engine may take (its jobs finish or are cancelled first).
+/// engine may take (its jobs finish or are cancelled first). An engine that is ending is waited for, up to
+/// [`START_WAIT`]; one that answers is an answer at once.
 pub async fn request(data_dir: &Path, client: &str, wait: Duration) -> io::Result<Takeover> {
-    let Some((stream, headless)) = raw_handshake(data_dir, client, None).await? else {
-        return Ok(Takeover::NoEngine);
-    };
-    let (mut rx, mut tx) = (&*stream, &*stream);
-    if !headless {
-        return Ok(Takeover::AppRunning);
+    request_at(
+        &endpoint::endpoint(data_dir),
+        data_dir,
+        client,
+        wait,
+        START_WAIT,
+    )
+    .await
+}
+
+pub(crate) async fn request_at(
+    endpoint: &str,
+    data_dir: &Path,
+    client: &str,
+    wait: Duration,
+    start_wait: Duration,
+) -> io::Result<Takeover> {
+    let deadline = tokio::time::Instant::now() + start_wait;
+    loop {
+        // Not there, refused, reset, closed without a word, no token: all of it happens while an engine ends.
+        let problem = match handshake_at(endpoint, data_dir, client, None).await {
+            Ok(Some((_, false))) => return Ok(Takeover::AppRunning),
+            Ok(Some((stream, true))) => {
+                let mut tx = &*stream;
+                match write_frame_async(&mut tx, &ClientMsg::Handover).await {
+                    Ok(()) => return handed_over(&stream, data_dir, wait).await,
+                    Err(e) => e.to_string(),
+                }
+            }
+            Ok(None) if !lock::is_held(data_dir)? => return Ok(Takeover::NoEngine),
+            Ok(None) => "it holds the engine lock but does not listen".into(),
+            Err(e) if e.kind() == io::ErrorKind::InvalidInput => return Err(e),
+            Err(e) => e.to_string(),
+        };
+        if tokio::time::Instant::now() >= deadline {
+            let holder = Acquired::describe_holder(&lock::holder(data_dir));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!(
+                    "{holder} neither answered nor ended within {} seconds ({problem}). End it, then start Graft again",
+                    start_wait.as_secs()
+                ),
+            ));
+        }
+        tokio::time::sleep(RETRY).await;
     }
-    write_frame_async(&mut tx, &ClientMsg::Handover)
-        .await
-        .map_err(io::Error::other)?;
+}
+
+/// Waits until a headless engine that was asked to hand over has done so.
+async fn handed_over(stream: &Conn, data_dir: &Path, wait: Duration) -> io::Result<Takeover> {
+    let mut rx = &**stream;
     let finished = tokio::time::timeout(wait, async {
         // The server answers with `handover` and then closes the connection.
         while let Ok(Some(_)) = read_frame_async::<_, ServerMsg>(&mut rx, MAX_FRAME).await {}
