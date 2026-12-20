@@ -38,6 +38,8 @@ pub(super) struct Composer {
     /// A changed message waits for "Keep the changes?".
     pub asking: Option<(String, Draft)>,
     pub at: Option<Mention>,
+    /// The model was told that a message is coming.
+    prepared: bool,
 }
 
 /// The list "@" opens.
@@ -343,6 +345,11 @@ impl AssistantPanel {
 
     fn typed(&mut self, cx: &mut Context<Self>) {
         cx.notify();
+        let empty = self.empty_box(cx);
+        if !empty && !self.composer.prepared && let Some(talk) = &self.talk {
+            talk.prepare();
+        }
+        self.composer.prepared = !empty;
         let Some(input) = &self.composer.input else { return };
         let input = input.read(cx);
         let text = input.value();
@@ -534,10 +541,7 @@ impl AssistantPanel {
 
     fn send_button(&self, running: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let idle = !running && self.empty_box(cx);
-        let (glyph, label) = match running {
-            true => (Icon::Stop, "Stop (Esc)"),
-            false => (Icon::Send, "Send (Enter)"),
-        };
+        let label = if running { "Stop (Esc)" } else { "Send (Enter)" };
         let (fill, ink) = match idle {
             true => (tk::ColorRole::Field, tk::ColorRole::Faint),
             false => (tk::ColorRole::Foreground, tk::ColorRole::Canvas),
@@ -558,7 +562,14 @@ impl AssistantPanel {
             .border_color(transparent_black())
             .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
             .bg(theme::color(fill))
-            .child(icon(glyph, tk::Size::ChatIcon, ink))
+            .child(match running {
+                true => div()
+                    .size(theme::px_size(tk::Size::ChatStop))
+                    .rounded(theme::px_radius(tk::Radius::Small))
+                    .bg(theme::color(ink))
+                    .into_any_element(),
+                false => icon(Icon::Send, tk::Size::ChatIcon, ink).into_any_element(),
+            })
             .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
             .when(!idle, |b| {
                 let lit = theme::hsla(tk::pressed_of(tk::color(fill)));

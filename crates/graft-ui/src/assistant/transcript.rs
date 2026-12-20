@@ -6,8 +6,9 @@ use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::collapsible::Collapsible;
 use gpui_kit::component::marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant};
 use gpui_kit::component::message::MessageAlignment;
+use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
-use gpui_kit::component::{Sizable as _, tooltip::Tooltip};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;
@@ -170,6 +171,31 @@ fn reading(state: &Entity<TextViewState>, live: bool, panel: WeakEntity<Assistan
 }
 
 impl AssistantPanel {
+    /// Copies `text`; a check stands in the button's place for a moment.
+    fn copy(&self, of: String, label: &'static str, text: String, cx: &mut Context<Self>) -> Stateful<Div> {
+        let copied = self.copied.as_ref() == Some(&of);
+        let glyph = if copied { Icon::Check } else { Icon::Copy };
+        press(ElementId::Name(format!("copy-{of}").into()), glyph, label).on_click(cx.listener(
+            move |this, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                this.copied = Some(of.clone());
+                let of = of.clone();
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(tk::chat::COPIED).await;
+                    this.update(cx, |this, cx| {
+                        if this.copied.as_ref() == Some(&of) {
+                            this.copied = None;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+                cx.notify();
+            },
+        ))
+    }
+
     /// Row `ix` of the list, in the reading column.
     pub(super) fn row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(row) = self.rows.get(ix).cloned() else {
@@ -279,7 +305,7 @@ impl AssistantPanel {
             .flex()
             .flex_col()
             .items_end()
-            .gap(theme::px_space(tk::Space::Xs))
+            .gap(theme::px_space(tk::Space::Xxs))
             .when(!draft.pictures.is_empty(), |m| {
                 m.child(picture_row(&draft.pictures, &turn.id).justify_end())
             })
@@ -287,7 +313,7 @@ impl AssistantPanel {
             .child(
                 bar(lit)
                     .when(lit, |b| {
-                        b.child(copy(&turn.id, draft.text.clone())).when(!self.running(), |b| {
+                        b.child(self.copy(turn.id.clone(), "Copy", draft.text.clone(), cx)).when(!self.running(), |b| {
                             b.child(
                                 press(("edit-message", hash(&id)), Icon::Edit, "Edit").on_click(
                                     cx.listener(move |this, _, window, cx| {
@@ -308,7 +334,7 @@ impl AssistantPanel {
         let answer = answer(turn);
         let (id, draft) = (turn.id.clone(), turn.draft.clone());
         bar(lit)
-            .when(lit && !answer.is_empty(), |b| b.child(copy(&format!("{id}-answer"), answer)))
+            .when(lit && !answer.is_empty(), |b| b.child(self.copy(format!("{id}-answer"), "Copy", answer, cx)))
             .when(lit && !self.running(), |b| {
                 b.child(press(("again", hash(&id)), Icon::Repeat, "Try again").on_click(cx.listener(
                     move |this, _, window, cx| this.ask_again(id.clone(), draft.clone(), window, cx),
@@ -394,7 +420,7 @@ impl AssistantPanel {
             .w_full()
             .child(self.fold_line(row, glyph, said, cx));
         if open {
-            whole = whole.content(details(tool, &lines::sent(tool, &names), &row.key));
+            whole = whole.content(self.details(tool, &lines::sent(tool, &names), &row.key, cx));
         }
         whole.into_any_element()
     }
@@ -475,8 +501,16 @@ impl AssistantPanel {
         card()
             .child(icon(Icon::Tree, tk::Size::ChatIcon, tk::ColorRole::Muted))
             .child(card_text(text))
-            .children(show)
-            .children(undo)
+            .child(
+                // Together beside the sentence, or together under it.
+                div()
+                    .flex_none()
+                    .ml_auto()
+                    .flex()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .children(show)
+                    .children(undo),
+            )
             .into_any_element()
     }
 
@@ -512,6 +546,31 @@ impl AssistantPanel {
 
 const OLDER: &str = "You changed the graph after this. Use Undo (Ctrl+Z)";
 
+/// A chat that is being read: a message and the lines of an answer, as grey shapes.
+pub(super) fn skeleton() -> Div {
+    let bone = |share: f32| {
+        Skeleton::new()
+            .w(relative(share))
+            .h(theme::px_size(tk::Size::IconSmall))
+            .rounded(theme::px_radius(tk::Radius::Small))
+    };
+    let [bubble, lines @ ..] = tk::chat::SKELETON;
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(theme::px_space(tk::Space::M))
+        .p(theme::px_space(tk::Space::L))
+        .child(
+            div().w_full().flex().justify_end().pb(theme::px_space(tk::Space::S)).child(
+                bone(bubble)
+                    .h(theme::px_size(tk::Size::ControlRoomy))
+                    .rounded(theme::px_radius(tk::Radius::Large)),
+            ),
+        )
+        .children(lines.map(bone))
+}
+
 /// The text of an answer, without the work between.
 fn answer(turn: &Turn) -> String {
     let texts = turn.parts.iter().filter_map(|p| match p {
@@ -531,12 +590,6 @@ fn bar(lit: bool) -> Div {
         .when(!lit, |b| b.invisible())
 }
 
-fn copy(of: &str, text: String) -> Clipboard {
-    Clipboard::new(ElementId::Name(format!("copy-{of}").into()))
-        .xsmall()
-        .value(text)
-        .tooltip("Copy")
-}
 
 /// A number for the id of a button, from the turn it belongs to.
 fn hash(of: &str) -> u64 {
@@ -564,7 +617,15 @@ fn behind() -> Div {
         .border_color(theme::color(tk::ColorRole::Border))
 }
 
-fn details(tool: &ToolUse, sent: &[(String, String)], key: &Key) -> Div {
+impl AssistantPanel {
+    /// Behind the line of a tool.
+fn details(
+    &self,
+    tool: &ToolUse,
+    sent: &[(String, String)],
+    key: &Key,
+    cx: &mut Context<Self>,
+) -> Div {
     let pair = |label: &str, text: &str| {
         div()
             .w_full()
@@ -605,7 +666,8 @@ fn details(tool: &ToolUse, sent: &[(String, String)], key: &Key) -> Div {
                 .items_center()
                 .gap(theme::px_space(tk::Space::Xs))
                 .text_color(theme::color(tk::ColorRole::Muted))
-                .child(copy(&format!("{}-{}", key.turn, key.part), raw).tooltip("Copy details"))
+                .child(self.copy(format!("{}-{}", key.turn, key.part), "Copy details", raw, cx))
                 .child("Copy details"),
         )
+}
 }

@@ -59,6 +59,10 @@ pub struct AssistantPanel {
     /// The model that would answer, or why there is none. None: not known yet.
     pub(super) model: Option<Result<Arc<Picked>, String>>,
     asked: bool,
+    /// New chat was pressed during a turn: it comes when that has stopped.
+    fresh: bool,
+    /// A stored chat is being read.
+    opening: bool,
     /// Since when the state is what it is.
     pub(super) since: Instant,
     /// When a thought began, and how long it took once it was over.
@@ -68,6 +72,8 @@ pub struct AssistantPanel {
     /// What each turn changed, in words.
     pub(super) changed: HashMap<String, String>,
     hovered: Option<String>,
+    /// What was copied a moment ago.
+    pub(super) copied: Option<String>,
     /// The message the arrow keys are on.
     at: Option<String>,
     /// What a screen reader hears, and whether at once.
@@ -118,11 +124,14 @@ impl AssistantPanel {
             restore: None,
             model: None,
             asked: false,
+            fresh: false,
+            opening: false,
             since: Instant::now(),
             thoughts: HashMap::new(),
             before: None,
             changed: HashMap::new(),
             hovered: None,
+            copied: None,
             at: None,
             said: Default::default(),
             _subscriptions: subscriptions,
@@ -226,9 +235,12 @@ impl AssistantPanel {
 
     /// Takes the talk as it is now.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        let Some(now) = self.talk.as_ref().map(Talk::snapshot) else {
-            return;
-        };
+        let Some(talk) = &self.talk else { return };
+        if self.fresh && !talk.is_running() {
+            self.fresh = false;
+            talk.new_chat();
+        }
+        let now = talk.snapshot();
         let was = self.shown.take();
         if was.as_ref().map(|s| &s.state) != Some(&now.state) {
             self.since = Instant::now();
@@ -451,10 +463,10 @@ impl AssistantPanel {
     }
 
     fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.running() {
+        self.fresh = self.running();
+        if self.fresh {
             self.stop(cx);
-        }
-        if let Some(talk) = &self.talk {
+        } else if let Some(talk) = &self.talk {
             talk.new_chat();
         }
         self.refresh(cx);
@@ -462,13 +474,20 @@ impl AssistantPanel {
     }
 
     pub(super) fn open_chat(&mut self, id: &str, cx: &mut Context<Self>) {
-        if let Some(talk) = &self.talk
-            && let Err(e) = talk.open_chat(id)
-        {
-            tracing::warn!("the chat was not opened: {e}");
-        }
-        self.refresh(cx);
-        self.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
+        let (Some(talk), id) = (self.talk.clone(), id.to_owned()) else {
+            return;
+        };
+        // It reads a file. What was shown gives way at once.
+        self.opening = true;
+        cx.notify();
+        crate::rt::call(cx, async move { talk.open_chat(&id) }, |this, opened, cx| {
+            if let Err(e) = opened {
+                tracing::warn!("the chat was not opened: {e}");
+            }
+            this.opening = false;
+            this.refresh(cx);
+            this.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
+        });
     }
 
     pub(super) fn show_nodes(&mut self, ids: &[String], cx: &mut Context<Self>) {
@@ -693,6 +712,7 @@ impl Render for AssistantPanel {
         }
         let composer = self.composer(window, cx);
         let body = match (&self.model, self.rows.is_empty()) {
+            _ if self.opening => transcript::skeleton().into_any_element(),
             (_, false) => self.messages(cx).into_any_element(),
             (Some(Err(why)), true) => slots::first_screen(self, &why.clone(), cx),
             (_, true) => self.empty(cx).into_any_element(),

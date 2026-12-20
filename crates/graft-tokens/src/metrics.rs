@@ -225,6 +225,8 @@ pub enum Size {
     ChatAction,
     /// The Send and Stop button.
     ChatSend,
+    /// The square on the Stop button.
+    ChatStop,
     /// A picture in a message, and a result in the chat.
     ChatPicture,
     /// The label column of a line's details.
@@ -338,6 +340,7 @@ pub fn size(s: Size) -> f32 {
         ChatIcon => 14.0,
         ChatAction => 24.0,
         ChatSend => 26.0,
+        ChatStop => 10.0,
         ChatPicture => 96.0,
         ChatDetailLabel => 84.0,
         ChatListMax => 240.0,

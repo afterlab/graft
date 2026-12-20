@@ -169,6 +169,9 @@ pub fn run_with(launch: Launch) {
                 #[cfg(feature = "dev")]
                 if let Some(answers) = assistant {
                     let scripted = graft_assistant::Assistant::scripted(engine.clone(), answers);
+                    // It goes by the name of the model the config chooses.
+                    let choice = &engine.config.assistant;
+                    scripted.use_model(graft_assistant::models::Choice::from(choice));
                     assistant::share(scripted, cx);
                 }
             }

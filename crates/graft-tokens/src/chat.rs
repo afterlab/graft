@@ -17,6 +17,12 @@ pub const EVERY: Duration = Duration::from_millis(16);
 /// Reading says how far it is after this long; before, it is "Thinking".
 pub const READING_SHOWN_AFTER: Duration = Duration::from_secs(3);
 
+/// Copy shows a check for this long.
+pub const COPIED: Duration = Duration::from_millis(1500);
+
+/// The grey shapes of a chat that is being read, as shares of the column: a message, then the lines of an answer.
+pub const SKELETON: [f32; 4] = [0.55, 0.9, 0.96, 0.6];
+
 /// Lines of a tool's answer that its details show.
 pub const RESULT_LINES: usize = 12;
 

@@ -130,23 +130,33 @@ pub(super) fn chats(panel: &mut AssistantPanel, at: Point<Pixels>, window: &mut 
     let (Some(assistant), Some(talk), Some(now)) = (&panel.assistant, &panel.talk, &panel.shown) else {
         return;
     };
-    let graph = now.chat.head.graph.clone();
-    let mine = assistant.chats(&graph).into_iter().filter(|h| h.graph == graph);
-    let here = talk.chat_id();
-    let free = !panel.running();
-    let mut items: Vec<Item> = mine
-        .map(|head| {
-            let (me, id) = (cx.entity().downgrade(), head.id.clone());
-            let title = if head.title.is_empty() { "New chat".into() } else { head.title };
+    let (assistant, graph) = (assistant.clone(), now.chat.head.graph.clone());
+    let (here, free) = (talk.chat_id(), !panel.running());
+    // The list reads the first lines of many files.
+    let read = crate::rt::spawn(async move {
+        let mut all = assistant.chats(&graph);
+        all.retain(|head| head.graph == graph);
+        all
+    });
+    cx.spawn_in(window, async move |this, cx| {
+        let Ok(mine) = read.recv().await else { return };
+        let items = mine.into_iter().map(|head| {
+            let (me, id) = (this.clone(), head.id.clone());
+            let title = match head.title.is_empty() {
+                true => "New chat".to_owned(),
+                false => head.title,
+            };
             Item::new(title, move |_, cx| {
                 me.update(cx, |this, cx| this.open_chat(&id, cx)).ok();
             })
             .checked(head.id == here)
             .enabled(free)
-        })
-        .collect();
-    if items.is_empty() {
-        items.push(Item::new("No earlier chats", |_, _| {}).enabled(false));
-    }
-    popup::open(items, at, window, cx);
+        });
+        let mut items: Vec<Item> = items.collect();
+        if items.is_empty() {
+            items.push(Item::new("No earlier chats", |_, _| {}).enabled(false));
+        }
+        cx.update(|window, cx| popup::open(items, at, window, cx)).ok();
+    })
+    .detach();
 }
