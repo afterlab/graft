@@ -16,6 +16,7 @@ from graft import In, Out
 from graft_core.toolkit.sampling import unread_settings
 
 from graft_restore.relayvsr import loaders, pipeline
+from graft_restore.relayvsr.config import WanConfig
 
 MODEL = "Model<relayvsr>"
 DECODER = "Model<relayvsr_decoder>"
@@ -99,6 +100,11 @@ def load_relayvsr_decoder(ctx: g.Context, *, file, dtype, residency: str = "auto
     return {"decoder": g.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch=loaders.FLASH_ARCH)}
 
 
+def _card_is_full(err: Exception) -> bool:
+    """Whether the card ran out of memory, not the computer."""
+    return g.is_out_of_memory(err) and not isinstance(err, MemoryError) and "can't allocate memory" not in str(err)
+
+
 @g.node(
     id="RelayVSRUpscaleVideo",
     version="1.1",
@@ -138,15 +144,35 @@ def relayvsr_upscale_video(ctx: g.Context, *, model, decoder, video, window, ble
     total = frames.shape[0]
     w_entry, f_entry = ctx.models.materialize(model), ctx.models.materialize(decoder)
 
-    def on_frame(i: int) -> None:
-        ctx.check_cancelled()
-        ctx.progress(i + 1, total, "RelayVSR")
+    h, w = frames.shape[1:3]
+    stride = WanConfig.from_json(model.descriptor["config"]).stride
 
-    with ctx.models.use(w_entry, f_entry):
-        wan, flash = w_entry.module, f_entry.module
-        device = wan.head.modulation.device
-        out = pipeline.upscale(wan, flash, frames, window=int(window), noise=lambda k, shape: ctx.noise(int(seed) + k, shape),
-                               prompt=wan.prompt, device=device, on_frame=on_frame, blend=int(blend_frames))
+    def run(part: tuple[int, int] | None) -> torch.Tensor:
+        steps = total * (len(pipeline.parts(h, w, stride, part)) if part else 1)
+
+        def on_frame(i: int) -> None:
+            ctx.check_cancelled()
+            ctx.progress(i + 1, steps, "RelayVSR")
+
+        with ctx.models.use(w_entry, f_entry):
+            wan, flash = w_entry.module, f_entry.module
+            return pipeline.upscale(wan, flash, frames, window=int(window), noise=lambda k, shape: ctx.noise(int(seed) + k, shape),
+                                    prompt=wan.prompt, device=wan.head.modulation.device, on_frame=on_frame, blend=int(blend_frames), part=part)
+
+    # The whole frame first, always: its result is the better one, and only a try tells whether it fits. The host's retry holds part of the models
+    # on the card; when that runs out too, the next try streams every block. Parts come after both.
+    tries = [None, None, *pipeline.part_sizes(h, w, stride)] if ctx.oom_retry else [None]
+    for n, part in enumerate(tries, 1):
+        if part:
+            ctx.log.warning("RelayVSR: the frame needs more memory than the card has free: upscaling it in %d overlapping parts of %dx%d",
+                            len(pipeline.parts(h, w, stride, part)), min(part[1] * stride, w), min(part[0] * stride, h))
+        try:
+            out = run(part)
+            break
+        except Exception as err:
+            if n == len(tries) or not _card_is_full(err):
+                raise
+        ctx.check_cancelled()  # out here the failed try's tensors are gone
     if float(scale) and float(scale) != native:
         th, tw = max(1, round(frames.shape[1] * float(scale))), max(1, round(frames.shape[2] * float(scale)))
         out = torch.cat([F.interpolate(c.permute(0, 3, 1, 2), size=(th, tw), mode="bicubic", antialias=True, align_corners=False).clamp(0, 1)
