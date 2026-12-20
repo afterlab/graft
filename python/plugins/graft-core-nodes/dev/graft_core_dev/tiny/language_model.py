@@ -44,8 +44,8 @@ def _as(w: np.ndarray, kind: str) -> tuple[np.ndarray, gguf.GGMLQuantizationType
     return (q4_k(w) if kind == "Q4_K" else gguf.quants.quantize(w, t)), t
 
 
-def write_gguf(path: Path, model: torch.nn.Module, *, tied: bool = True, predict: bool = False) -> Path:
-    """The model as `path`. `tied`: no output layer in the file. `predict`: with a multi-token-prediction block that the block count
+def write_gguf(path: Path, model: torch.nn.Module, *, tied: bool = True, predict: bool = False, template: str | None = TEMPLATE) -> Path:
+    """The model as `path`. `tied`: no output layer in the file. `template`: its chat template. `predict`: with a multi-token-prediction block that the block count
     includes, as Qwen3.8 files have."""
     from graft_core.text.gguf import vhead_index
     from graft_core.text.gguf.maps import DECODER, QWEN35
@@ -64,7 +64,8 @@ def write_gguf(path: Path, model: torch.nn.Module, *, tied: bool = True, predict
     w.add_uint32("qwen35.ssm.group_count", c.linear_num_key_heads)
     w.add_uint32("qwen35.ssm.time_step_rank", c.linear_num_value_heads)
     w.add_uint32("qwen35.ssm.inner_size", c.linear_num_value_heads * c.linear_value_head_dim)
-    w.add_chat_template(TEMPLATE)
+    if template is not None:
+        w.add_chat_template(template)
 
     def add(name: str, t: torch.Tensor, kind: str | None = None) -> None:
         arr = np.ascontiguousarray(t.float().numpy())
