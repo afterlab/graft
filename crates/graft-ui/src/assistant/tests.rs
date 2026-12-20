@@ -15,6 +15,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod cards;
+
 use super::panel::AssistantPanel;
 use super::rows::Kind;
 use crate::bridge::EngineBridge;
@@ -191,7 +193,7 @@ impl<'a> Window<'a> {
         self.read(|p| p.rows.iter().map(|r| r.key.kind).collect())
     }
 
-    fn nodes(&mut self) -> Vec<String> {
+    pub(super) fn nodes(&mut self) -> Vec<String> {
         let names = self.canvas.read_with(self.cx, |c, _| c.names());
         names.doc.nodes.keys().map(ToString::to_string).collect()
     }

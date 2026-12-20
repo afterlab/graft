@@ -75,6 +75,22 @@ impl Kept {
 }
 
 impl LocalEngine {
+    /// For drawing the cards of a preparation without a download (the development app, the window's tests): the
+    /// engine lists it as it is given, tells everyone, and does nothing else with it.
+    #[doc(hidden)]
+    pub fn show_preparation(&self, shown: Preparation) {
+        let kept = Kept {
+            shown: shown.clone(),
+            choices: Vec::new(),
+            given: Vec::new(),
+            envs: Vec::new(),
+            source: None,
+        };
+        lock(&self.preparing.jobs).push(Job::new(kept, Vec::new()));
+        let preparation = Box::new(shown);
+        self.hub.publish(EngineEvent::Preparation { preparation });
+    }
+
     /// Every preparation since the start, and those that had not ended before it, oldest first.
     pub fn preparations(&self) -> Vec<Preparation> {
         let all: Vec<Preparation> = (lock(&self.preparing.jobs).iter())

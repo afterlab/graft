@@ -297,10 +297,11 @@ impl OutputsPanel {
         pictures.take(most).map(|i| (i.path.clone(), i.name.clone())).collect()
     }
 
-    /// The pictures a run made.
-    pub fn pictures_of(&self, jobs: &[String]) -> Vec<PathBuf> {
-        let of_run = |i: &&OutputItem| i.mime.starts_with("image/") && i.job.as_ref().is_some_and(|j| jobs.contains(j));
-        self.items.iter().filter(of_run).map(|i| i.path.clone()).collect()
+    /// Everything a run made, for its card in the chat: file, name and kind of file.
+    pub fn results_of(&self, jobs: &[String]) -> Vec<(PathBuf, String, String)> {
+        let of_run = |i: &&OutputItem| i.problem.is_none() && i.job.as_ref().is_some_and(|j| jobs.contains(j));
+        let items = self.items.iter().filter(of_run);
+        items.map(|i| (i.path.clone(), i.name.clone(), i.mime.clone())).collect()
     }
 
     // ---- the list ------------------------------------------------------------------------------

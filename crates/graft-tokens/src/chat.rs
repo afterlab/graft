@@ -14,6 +14,9 @@ pub const PARAGRAPH_GAP: f32 = 10.0;
 /// The panel takes what a turn said at most this often: once a frame.
 pub const EVERY: Duration = Duration::from_millis(16);
 
+/// The panel asks again this often whether the assistant is at work, for the dot of the tab and the button.
+pub const WATCH: Duration = Duration::from_millis(400);
+
 /// Reading says how far it is after this long; before, it is "Thinking".
 pub const READING_SHOWN_AFTER: Duration = Duration::from_secs(3);
 

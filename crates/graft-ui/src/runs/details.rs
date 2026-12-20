@@ -233,6 +233,17 @@ impl QueuePanel {
                 )
             })
         });
+        // "Why did it fail?" in the Assistant's box; the node is named when it is one of the workflow on screen.
+        let ask = crate::panels::PanelKind::Assistant.enabled().then(|| {
+            let (title, text) = (node.to_owned(), past.error_text());
+            let id = past.failed_node.clone().filter(|p| !p.contains('/'));
+            icon_text_button("error-ask", Icon::Chat, "Ask the Assistant", true).on_click(
+                move |_, window, cx| {
+                    let ask = crate::assistant::Ask::about_error(id.as_deref(), &title, &text);
+                    crate::assistant::ask(ask, window, cx)
+                },
+            )
+        });
         let copy =
             icon_text_button("error-copy", Icon::Copy, "Copy", true).on_click(move |_, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
@@ -263,6 +274,7 @@ impl QueuePanel {
                     .gap(px_space(Space::Xs))
                     .children(place)
                     .children(add)
+                    .children(ask)
                     .child(copy),
             )
     }

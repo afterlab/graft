@@ -9,8 +9,14 @@
 //! | `links` | node titles in an answer as links (pure) |
 //! | `composer` | the message box: writing, pictures, "@", sending, changing a message |
 //! | `slots` | the places other parts of the assistant fill: the model's button, the first screen, questions, run cards, chats |
+//! | `cards` | questions, the list of what a workflow needs and its progress, a run with its results |
+//! | `history` | the list of earlier chats: open, rename, delete |
+//! | `entry` | the ways into the chat from elsewhere: a node, an error, "install what this needs" |
 
+mod cards;
 mod composer;
+mod entry;
+mod history;
 mod lines;
 mod links;
 mod panel;
@@ -20,9 +26,10 @@ mod slots;
 mod tests;
 mod transcript;
 
+pub use entry::{Ask, ask};
 pub use panel::AssistantPanel;
 
-use gpui_kit::{App, Global};
+use gpui_kit::*;
 use graft_assistant::{Assistant, models::Choice};
 use graft_core::LocalEngine;
 use std::sync::Arc;
@@ -30,6 +37,27 @@ use std::sync::Arc;
 /// The assistant of the app: there is one, whatever shows it.
 struct Shared(Assistant);
 impl Global for Shared {}
+
+/// The workflow whose chat works now, whatever tab is on screen: its tab and the status bar's button show it.
+pub struct Working(pub Option<graft_core::DocId>);
+impl Global for Working {}
+
+/// The workflow whose chat works now.
+pub fn working(cx: &App) -> Option<graft_core::DocId> {
+    cx.try_global::<Working>().and_then(|w| w.0.clone())
+}
+
+/// A mark that breathes while something goes on (still when the system asks for reduced motion).
+pub fn pulse(mark: Svg, id: impl Into<ElementId>) -> impl IntoElement {
+    let slow = graft_tokens::activity::PULSE_PERIOD;
+    mark.with_animation(
+        id,
+        Animation::new(slow)
+            .repeat()
+            .with_easing(pulsating_between(0.35, 1.0)),
+        |mark, level| mark.opacity(level),
+    )
+}
 
 /// The app's assistant, made at the first call.
 pub fn shared(engine: &Arc<LocalEngine>, cx: &mut App) -> Assistant {

@@ -157,6 +157,7 @@ impl Shell {
                 }
             }),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
+            cx.observe_global::<crate::assistant::Working>(|_, cx| cx.notify()),
             cx.observe(&setup, |_, _, cx| cx.notify()),
             cx.observe(&updates, |_, _, cx| cx.notify()),
             cx.subscribe(&updates, |this, _, n: &crate::updates::UpdateNotice, cx| {
@@ -480,6 +481,46 @@ impl Shell {
         }
     }
 
+    /// The window's approval dialog, for the tests that ask where a question is shown.
+    #[cfg(test)]
+    pub(crate) fn approvals(&self) -> &Entity<ApprovalCenter> {
+        &self.approvals
+    }
+
+    /// While the Assistant's panel is open, the question of its turn is asked there and not in the window's dialog.
+    /// Questions of other agents, and of a chat that is not shown, still open the dialog.
+    fn leave_question_to_chat(&self, cx: &mut Context<Self>) {
+        let open = self.shown_panel(DockPlacement::Right, cx) == Some(PanelKind::Assistant);
+        let asking = open.then(|| self.panels.assistant().read(cx).asking());
+        self.approvals
+            .update(cx, |dialog, cx| dialog.in_chat(asking.flatten(), cx));
+    }
+
+    /// An ask from a node, an error, the start screen or the Help menu: the panel opens with the words in its box.
+    /// Nothing is sent.
+    fn ask_assistant(
+        &mut self,
+        ask: &actions::AskAssistant,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !PanelKind::Assistant.enabled() {
+            return;
+        }
+        // The start screen covers the canvas the chat is about.
+        if self.start_open {
+            self.set_start(false, cx);
+        }
+        self.show_panel(PanelKind::Assistant, window, cx);
+        let ask = crate::assistant::Ask {
+            text: ask.text.clone(),
+            nodes: ask.nodes.clone(),
+        };
+        self.panels
+            .assistant()
+            .update(cx, |panel, cx| panel.put(&ask, window, cx));
+    }
+
     /// What covers the canvas: the start screen, with its notices over it.
     pub(crate) fn over_canvas(&self) -> Vec<AnyElement> {
         self.start_open
@@ -583,6 +624,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.leave_question_to_chat(cx);
         if std::mem::take(&mut self.publish_focus) {
             window.focus(&self.focus, cx);
         }
@@ -745,6 +787,9 @@ impl Render for Shell {
             .on_action(cx.listener(|this, a: &actions::ShowPreferences, w, cx| {
                 this.show_prefs(a.page, w, cx)
             }))
+            .on_action(
+                cx.listener(|this, a: &actions::AskAssistant, w, cx| this.ask_assistant(a, w, cx)),
+            )
             .on_action(cx.listener(|this, a: &actions::AddVariable, w, cx| {
                 crate::prefs::variables::ask_to_add(&a.name);
                 this.show_prefs(crate::prefs::Page::Variables, w, cx);

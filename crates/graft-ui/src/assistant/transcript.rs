@@ -312,6 +312,14 @@ impl AssistantPanel {
             }
             (Kind::Status, _) => self.status(&now.state),
             (Kind::Question, _) => slots::question(self, cx),
+            (Kind::Answered, _) => {
+                let said = self
+                    .cards
+                    .answered
+                    .get(&(row.key.turn.clone(), row.key.part));
+                let said = said.cloned().unwrap_or_default();
+                line(Icon::Check, said, false).into_any_element()
+            }
             (Kind::Changes, _) => self.changes(turn, cx),
             (Kind::End, _) => self.ended(turn, cx),
             (Kind::Actions, _) => self.actions(turn, marked, cx),

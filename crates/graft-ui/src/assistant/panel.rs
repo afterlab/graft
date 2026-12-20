@@ -16,7 +16,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
 
+use super::cards::Cards;
 use super::composer::Composer;
+use super::history::History;
 use super::rows::{self, Key, Kind, Row};
 use super::{lines, links, slots, transcript};
 use crate::bridge::{BridgeEvent, EngineBridge};
@@ -52,6 +54,10 @@ pub struct AssistantPanel {
     /// What the user unfolded.
     pub(super) open: HashSet<Key>,
     pub(super) composer: Composer,
+    /// Questions, plans and answers.
+    pub(super) cards: Cards,
+    /// The list of earlier chats, over the transcript.
+    pub(super) history: History,
     /// Messages not sent yet, by workflow.
     drafts: HashMap<DocId, Draft>,
     /// What the box gets at the next draw: it needs the window.
@@ -96,9 +102,10 @@ impl AssistantPanel {
                     this.follow(cx);
                 }
             }),
-            cx.subscribe(&bridge, |this, _, _: &BridgeEvent, cx| {
-                // The card of a run follows it.
-                if this.shown.as_ref().is_some_and(|s| s.state == State::Tool) {
+            cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
+                // The card of a run follows it, and the card of a preparation goes on after the turn is over.
+                let prepares = matches!(&*event.0, graft_core::EngineEvent::Preparation { .. });
+                if prepares || this.shown.as_ref().is_some_and(|s| s.state == State::Tool) {
                     cx.notify();
                 }
             }),
@@ -120,6 +127,8 @@ impl AssistantPanel {
             texts: HashMap::new(),
             open: HashSet::new(),
             composer: Composer::default(),
+            cards: Cards::new(cx),
+            history: History::default(),
             drafts: HashMap::new(),
             restore: None,
             model: None,
@@ -148,10 +157,7 @@ impl AssistantPanel {
                 .into_any_element(),
             transcript::press("assistant-chats", Icon::Clock, "Earlier chats")
                 .tab_index(0)
-                .on_click(move |event, window, cx| {
-                    let at = event.position();
-                    list.update(cx, |this, cx| slots::chats(this, at, window, cx))
-                })
+                .on_click(move |_, _, cx| list.update(cx, slots::chats))
                 .into_any_element(),
         ]
     }
@@ -184,6 +190,8 @@ impl AssistantPanel {
         }
         self.show(talk, cx);
         self.restore = Some(self.drafts.remove(&doc).unwrap_or_default());
+        // A chat of this workflow was chosen in the history while its tab was still to open.
+        self.open_pending_chat(cx);
     }
 
     /// The assistant is opening a template: its tab is there a moment before the talk belongs to it.
@@ -276,6 +284,7 @@ impl AssistantPanel {
             self.announce(was, &now, cx);
         }
         self.shown = Some(now);
+        self.watch_work(cx);
         self.lay_out(cx);
         self.stream(cx);
         cx.notify();
@@ -284,7 +293,7 @@ impl AssistantPanel {
     /// Gives the list the rows the chat has now.
     pub(super) fn lay_out(&mut self, cx: &mut Context<Self>) {
         let Some(now) = &self.shown else { return };
-        let new = rows::rows(now, &self.open);
+        let new = rows::rows_with(now, &self.open, &self.cards.answered);
         let (gone, come) = rows::difference(&self.rows, &new);
         let moved: Vec<usize> = (0..gone.start)
             .filter(|ix| self.rows[*ix] != new[*ix])
@@ -754,7 +763,9 @@ impl Render for AssistantPanel {
         if let Some(draft) = self.restore.take() {
             self.fill(draft, window, cx);
         }
+        self.take_question_focus(window, cx);
         let composer = self.composer(window, cx);
+        let history = self.history_view(cx);
         let body = match (&self.model, self.rows.is_empty()) {
             _ if self.opening => transcript::skeleton().into_any_element(),
             (_, false) => self.messages(cx).into_any_element(),
@@ -793,6 +804,7 @@ impl Render for AssistantPanel {
                     .pb(theme::px_space(tk::Space::M))
                     .child(composer.max_w(theme::px_size(tk::Size::ChatColumn))),
             )
+            .children(history)
             .child(if loud { heard.assertive() } else { heard })
     }
 }

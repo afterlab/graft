@@ -25,6 +25,9 @@ pub struct Workspace {
 
 impl Workspace {
     pub fn new(canvas: Entity<CanvasView>, cx: &mut Context<Self>) -> Self {
+        // A tab shows that the assistant works on its workflow.
+        cx.observe_global::<crate::assistant::Working>(|_, cx| cx.notify())
+            .detach();
         Self {
             canvas,
             shell: None,

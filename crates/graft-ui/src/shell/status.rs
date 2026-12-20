@@ -91,6 +91,7 @@ impl Shell {
                 group().children(RIGHT_PANELS.into_iter().filter(|k| k.enabled()).map(
                     |k| match k {
                         PanelKind::Models => self.models_button(cx),
+                        PanelKind::Assistant => self.assistant_button(cx),
                         _ => self.panel_button(k, cx),
                     },
                 )),
@@ -115,6 +116,25 @@ impl Shell {
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
             .on_click(cx.listener(move |this, _, window, cx| this.press_panel(kind, window, cx)))
+    }
+
+    /// The Assistant's button; a mark breathes on it while a chat works, also when its panel is closed.
+    fn assistant_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let works = crate::assistant::working(cx).is_some();
+        let button = self.panel_button(PanelKind::Assistant, cx);
+        let dot = works.then(|| {
+            let size = theme::scaled(tk::dock::DIRTY_DOT);
+            let dot = svg()
+                .path(Icon::Brand.path())
+                .size(size)
+                .text_color(theme::color(tk::ColorRole::Accent));
+            div()
+                .absolute()
+                .top(theme::px_space(tk::Space::Xs))
+                .right(theme::px_space(tk::Space::Xs))
+                .child(crate::assistant::pulse(dot, "assistant-working"))
+        });
+        button.relative().children(dot)
     }
 
     /// The Models button, with how many models the workflow on screen misses, or how far a download is.
@@ -158,14 +178,31 @@ impl Shell {
                 .next()
                 .is_some_and(|j| j.status == graft_engine::JobStatus::Failed);
             return failed.then(|| {
-                chrome::status_item("status-failed")
+                let why = chrome::status_item("status-failed")
                     .tooltip(|window, cx| {
                         Tooltip::new("Show what went wrong in the Queue").build(window, cx)
                     })
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.show_panel(PanelKind::Queue, window, cx)
                     }))
-                    .child(status_note(Icon::ErrorCircle, "Last run failed", true))
+                    .child(status_note(Icon::ErrorCircle, "Last run failed", true));
+                // The Assistant's box gets "Fix the last error"; nothing is sent.
+                let ask = PanelKind::Assistant.enabled().then(|| {
+                    chrome::status_item("status-ask")
+                        .tooltip(|window, cx| {
+                            Tooltip::new("Ask the Assistant about it").build(window, cx)
+                        })
+                        .on_click(|_, window, cx| {
+                            crate::assistant::ask(crate::assistant::Ask::last_error(), window, cx)
+                        })
+                        .child(status_note(Icon::Chat, "Ask the Assistant", false))
+                });
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .child(why)
+                    .children(ask)
                     .into_any_element()
             });
         };
