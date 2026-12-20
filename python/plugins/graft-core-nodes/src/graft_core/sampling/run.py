@@ -19,8 +19,8 @@ noise, inpaint blending, previews and the sampler itself under the model manager
 - `sigmas` (the Sampler's optional input): a schedule that replaces the scheduler's (steps and denoise are then
   ignored; start / end step still slice it).
 - N-D latents: the layout's kind fixes the rank (`[B, C, h, w]`, `[B, C, T, h, w]`, `[B, C, L]`); the flow shift sees
-  the latent's token count (`family.latent.token_count`); masks of any rank (`latent.masks`). A latent with `parts`
-  (joint audio-video) is a `joint.Joint` instead of a `Single`; the run around the two is the same.
+  the latent's token count (`family.latent.token_count`); masks of any rank (`latent.masks`). A `Run` has one `Part` per tensor of the
+  latent: one, or several for a latent with `parts` (joint audio-video, `joint.py`); everything else is the same code.
 - CFG batch: with the family's `activation` estimate, the entries per call (4) are halved until 1.5x the estimate fits
   the free VRAM. The sampled latent is returned on the CPU.
 - CFG modes, truncation, normalization, the unconditional layer skip and output heads come from `GuidanceSpec`
@@ -58,7 +58,9 @@ from graft_core.sampling.model_sampling import ModelSampling, SamplingSpec
 from graft_core.sampling.models import adapter_for, compute_dtype
 from graft_core.sampling.samplers import SAMPLERS, NoiseSource, drops_penultimate
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
+from graft_core.sampling.state import PartAdapter, PartNoise, PartSampling, PartSigmas, PartState, part_seed
 
+RANKS = {"image": 4, "video": 5, "audio": 3}  # of the latent, by the layout's kind
 LORA_SHARE = 1.25  # of a call's estimate, with LoRAs that run beside the layers
 
 
@@ -121,25 +123,62 @@ def token_mask(mask: torch.Tensor, patch: tuple[int, ...]) -> torch.Tensor:
     return pool(m, kernel_size=k, stride=k).flatten(1)
 
 
+class Part:
+    """One tensor of the latent in a run: how it is sampled, where it starts from and what of it stays. A plain latent is one part, a joint
+    audio-video latent has several (`joint.parts_of`)."""
+
+    def __init__(self, samples: torch.Tensor, spec: SamplingSpec, ms: ModelSampling, req: Request, mask: Any = None, kept: bool = False):
+        self.samples, self.spec, self.ms, self.req, self.mask, self.kept = samples, spec, ms, req, mask, kept
+        self.shape = tuple(int(n) for n in samples.shape)
+        self.sigmas = sliced_sigmas(ms, req)
+        self.m: torch.Tensor | None = None
+
+    def start(self, noise: torch.Tensor, device: Any) -> torch.Tensor:
+        """The tensor the sampler starts from."""
+        req, first = self.req, self.sigmas[0]
+        self.noise = noise.to(device, torch.float32)
+        self.original = self.samples.to(device, torch.float32)
+        if self.mask is not None and not self.kept:
+            self.m = mask_for(self.mask, self.shape, device).clamp(0, 1)
+        if self.kept or not req.add_noise:
+            return self.original
+        if req.sigmas is None:
+            top = req.denoise >= 1.0
+        else:  # a wired schedule starts from pure noise when it starts at the top of the model's table
+            top = float(first) >= float(self.ms.sigma_max) * (1.0 - 1e-6)
+        return self.ms.start(self.original, self.noise, first, full=top and req.start_step <= 0)
+
+    def blend(self, x: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
+        """`x` with what stays noised to `sigma` (a kept part: clean)."""
+        if self.kept:
+            return self.original
+        return x if self.m is None else x * self.m + self.ms.noised(self.original, self.noise, sigma) * (1.0 - self.m)
+
+    def clean(self, x: torch.Tensor) -> torch.Tensor:
+        """`x` with what stays as it is in the latent."""
+        if self.kept:
+            return self.original
+        return x if self.m is None else x * self.m + self.original * (1.0 - self.m)
+
+
 class Inpaint:
-    """Keeps the unmasked region on the original latent (module docstring). For an adapter with `per_token_time` the
+    """Keeps the unmasked region, and the kept parts, on the original latent (module docstring). For an adapter with `per_token_time` the
     kept tokens are given clean (the original, not noised) with model time 0 (`Guided.time_mask`)."""
 
-    def __init__(self, inner: Guided, ms: ModelSampling, mask: torch.Tensor, original: torch.Tensor, noise: torch.Tensor):
-        mask = mask_for(mask, tuple(original.shape), original.device)
-        self.inner, self.ms, self.m, self.original, self.noise = inner, ms, mask.clamp(0, 1), original, noise
+    def __init__(self, inner: Guided, run: Run):
+        self.inner, self.run = inner, run
         model = getattr(inner, "model", None)
         self.per_token = bool(getattr(model, "per_token_time", False))
         if self.per_token:
-            patch = getattr(model, "token_patch", (1, 2, 2))
-            inner.time_mask = token_mask(self.m.expand(original.shape[0], 1, *original.shape[2:]), patch)
+            m, shape = run.main.m, run.main.shape
+            inner.time_mask = token_mask(m.expand(shape[0], 1, *shape[2:]), getattr(model, "token_patch", (1, 2, 2)))
 
-    def blend(self, x: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
-        return x * self.m + self.ms.noised(self.original, self.noise, sigma) * (1.0 - self.m)
+    def blend(self, x: Any, sigma: Any) -> Any:
+        return self.run.each(Part.blend, x, sigma)
 
-    def __call__(self, x: torch.Tensor, sigma: torch.Tensor) -> torch.Tensor:
-        given = x * self.m + self.original * (1.0 - self.m) if self.per_token else self.blend(x, sigma)
-        return self.inner(given, sigma) * self.m + self.original * (1.0 - self.m)
+    def __call__(self, x: Any, sigma: Any) -> Any:
+        given = self.run.each(Part.clean, x) if self.per_token else self.blend(x, sigma)
+        return self.run.each(Part.clean, self.inner(given, sigma))
 
 
 class Experts:
@@ -226,10 +265,6 @@ def _extensions(ctx: g.Context, model: g.ModelHandle, run: Any, rows: list[Any],
     return info, built
 
 
-def _rank(layout: Any) -> int | None:
-    return {"image": 4, "video": 5, "audio": 3}.get(layout.kind)
-
-
 def _free_vram(device: Any) -> int | None:
     dev = torch.device(device)
     if dev.type != "cuda" or not torch.cuda.is_available():
@@ -300,65 +335,92 @@ def cfg_batch(family: Any, shape: tuple[int, ...], descriptor: dict, device: Any
     return n
 
 
-class Single:
-    """One run over a latent of one tensor. `joint.Joint` has the same methods for a latent with parts; `sample` knows no difference."""
+def size_of(layout: Any, shape: tuple[int, ...]) -> dict[str, Any]:
+    """What `SamplingSpec.build` takes of a latent: its picture's sides and, for all but pictures, its token count."""
+    h, w = (shape[-2], shape[-1]) if len(shape) >= 4 else (0, 0)
+    return {"width": w * layout.spatial, "height": h * layout.spatial, "seq": None if len(shape) == 4 else token_count(layout, shape)}
+
+
+def _part(family: Any, model: g.ModelHandle, latent: g.LatentValue, req: Request) -> Part:
+    """A plain latent's one part."""
+    layout, samples = family.layout(model.arch), latent.samples
+    rank = RANKS.get(layout.kind)
+    if rank is not None and samples.ndim != rank:
+        raise g.UserError(f"a {model.arch} model samples {layout.kind} latents of rank {rank}, this latent is {tuple(samples.shape)}")
+    if samples.shape[1] != layout.channels:
+        raise g.UserError(f"a {model.arch} model samples {layout.channels}-channel latents, this latent has {samples.shape[1]}")
+    spec = SamplingSpec.of(model.descriptor, model.arch)
+    return Part(samples, spec, spec.build(**size_of(layout, tuple(samples.shape)), steps=req.steps), req, latent.noise_mask)
+
+
+class Run:
+    """One run over a latent. The samplers, the network and the extensions see a plain latent as its tensor and a joint one as a `PartState`;
+    each step of the run is written once, for one part (`each`)."""
 
     def __init__(self, family: Any, model: g.ModelHandle, latent: g.LatentValue, req: Request):
-        layout, samples = family.layout(model.arch), latent.samples
-        rank = _rank(layout)
-        if rank is not None and samples.ndim != rank:
-            raise g.UserError(f"a {model.arch} model samples {layout.kind} latents of rank {rank}, this latent is {tuple(samples.shape)}")
-        if samples.shape[1] != layout.channels:
-            raise g.UserError(f"a {model.arch} model samples {layout.channels}-channel latents, this latent has {samples.shape[1]}")
-        self.latent, self.req = latent, req
-        self.shape = shape = tuple(int(n) for n in samples.shape)
-        h, w = (shape[-2], shape[-1]) if len(shape) >= 4 else (0, 0)
-        self.spec = SamplingSpec.of(model.descriptor, model.arch)
-        self.ms = self.main_ms = self.spec.build(width=w * layout.spatial, height=h * layout.spatial,
-                                                 seq=None if len(shape) == 4 else token_count(layout, shape), steps=req.steps)
-        self.main_sigmas = sliced_sigmas(self.ms, req)
+        from graft_core.sampling import joint
+
+        self.latent, self.req, self.joint = latent, req, joint if latent.parts else None
+        self.parts: dict[str, Part] = joint.parts_of(family, model, latent, req) if latent.parts else {"": _part(family, model, latent, req)}
+        self.main = next(iter(self.parts.values()))
+        self.spec, self.main_ms, self.shape = self.main.spec, self.main.ms, self.main.shape
+        self.ms = self.main.ms if self.joint is None else PartSampling({k: p.ms for k, p in self.parts.items()}, {k for k, p in self.parts.items() if p.kept})
+
+    def each(self, fn: Callable[..., Any], *values: Any) -> Any:
+        """`fn(part, *values)`; of a joint latent for every part, with that part's values, as one `PartState`."""
+        if self.joint is None:
+            return fn(self.main, *values)
+        return PartState({k: fn(p, *(v[k] for v in values)) for k, p in self.parts.items()})
+
+    @property
+    def main_sigmas(self) -> torch.Tensor:
+        return self.main.sigmas
+
+    @main_sigmas.setter
+    def main_sigmas(self, value: torch.Tensor) -> None:
+        self.main.sigmas = value
 
     @property
     def done(self) -> bool:
         """Nothing to sample: the latent goes on as it is."""
-        return len(self.main_sigmas) < 2
-
-    @property
-    def schedule(self) -> torch.Tensor:
-        return self.main_sigmas
+        return all(p.kept for p in self.parts.values()) or len(self.main_sigmas) < 2
 
     def check(self, rows: list[Any]) -> None:
-        """What this latent cannot take (nothing)."""
+        """Refuses what a joint latent cannot take."""
+        if self.joint is not None:
+            self.joint.check(self.parts, rows)
 
-    def start(self, draw: Any, device: Any) -> torch.Tensor:
-        """The state the sampler starts from; `draw(seed, shape)` is the starting noise."""
-        req, ms, sigmas = self.req, self.ms, self.schedule
-        self.noise = draw(req.seed, self.shape).to(device, torch.float32)
-        self.original = self.latent.samples.to(device, torch.float32)
-        if req.sigmas is None:
-            full = req.add_noise and req.start_step <= 0 and req.denoise >= 1.0
-        else:  # a wired schedule starts from pure noise when it starts at the top of the model's table
-            full = req.add_noise and req.start_step <= 0 and float(sigmas[0]) >= float(ms.sigma_max) * (1.0 - 1e-6)
-        return ms.start(self.original, self.noise, sigmas[0], full=full) if req.add_noise else self.original
+    def start(self, draw: Any, device: Any) -> Any:
+        """The state the sampler starts from; `draw(seed, shape, own)` is the starting noise of one part."""
+        seeds = [lambda seed, i=i: part_seed(seed, i) for i in range(len(self.parts))]
+        for p in self.parts.values():
+            p.sigmas = p.sigmas.to(device)
+        self.schedule = self.main.sigmas if self.joint is None else PartSigmas({k: p.sigmas for k, p in self.parts.items()})
+        noise = {k: draw(own(self.req.seed), p.shape, own) for own, (k, p) in zip(seeds, self.parts.items())}
+        return self.each(lambda p, n: p.start(n, device), noise[""] if self.joint is None else noise)
 
     def describe(self) -> str:
-        return f"sigma {float(self.schedule[0]):.4g} -> {float(self.schedule[-1]):.4g}, noise {noise_hash(self.noise)}"
+        return "; ".join(f"{k} kept, noise {noise_hash(p.noise)}" if p.kept else
+                         f"{k} sigma {float(p.sigmas[0]):.4g} -> {float(p.sigmas[-1]):.4g}, noise {noise_hash(p.noise)}".lstrip()
+                         for k, p in self.parts.items())
 
     def network(self, adapter: Any) -> Any:
-        return adapter
+        return adapter if self.joint is None else PartAdapter(adapter)
 
     def denoiser(self, guided: Guided) -> Any:
-        mask = self.latent.noise_mask
-        return guided if mask is None else Inpaint(guided, self.ms, mask, self.original, self.noise)
+        return Inpaint(guided, self) if any(p.kept or p.m is not None for p in self.parts.values()) else guided
 
-    def step_noise(self, x: torch.Tensor) -> NoiseSource:
-        return NoiseSource(self.req.seed, x, self.schedule)
+    def step_noise(self, x: Any) -> Any:
+        return (NoiseSource if self.joint is None else PartNoise)(self.req.seed, x, self.schedule)
 
-    def shown(self, x0: torch.Tensor) -> torch.Tensor:
-        return x0
+    def shown(self, x0: Any) -> torch.Tensor | None:
+        return x0 if self.joint is None else self.joint.preview(x0)
 
-    def result(self, out: torch.Tensor) -> g.LatentValue:
-        return replace(self.latent, samples=out.float().cpu())
+    def result(self, out: Any) -> g.LatentValue:
+        if self.joint is None:
+            return replace(self.latent, samples=out.float().cpu())
+        parts = {k: out[k].float().cpu() for k in self.parts}
+        return replace(self.latent, samples=next(iter(parts.values())), parts=parts)
 
 
 def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any, latent: g.LatentValue, req: Request,
@@ -373,12 +435,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
     if family is None:
         raise g.Unsupported(f"no model family is registered for the {model.arch} architecture in this worker: the pack that "
                             f"provides it runs in another Python environment (a lock clash splits it off; graft env status names it)")
-    if latent.parts:
-        from graft_core.sampling.joint import Joint
-
-        run: Any = Joint(family, model, latent, req)
-    else:
-        run = Single(family, model, latent, req)
+    run = Run(family, model, latent, req)
     if run.done:
         return latent
     device = ctx.device

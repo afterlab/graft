@@ -174,8 +174,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 
 - **Latents of any rank.** The layout's kind fixes the rank the Sampler takes (`[B,C,h,w]` image, `[B,C,T,h,w]` video,
   `[B,C,L]` audio); masks of any rank are resized by `CN/latent/masks.mask_for`. A latent with `parts` (joint
-  audio-video) goes through the same `sampling.run.sample` (`sampling.joint.Joint` in place of `Single`), so every setting below works for it
-  too: one ModelSampling and sigma schedule per part (the
+  audio-video) goes through the same `sampling.run.sample`: a run holds one `Part` per tensor and an ordinary latent is a run with one, so every
+  setting below works for both: one ModelSampling and sigma schedule per part (the
   descriptor's `sampling.per_part.<name>`, the family's `SamplingDefaults.per_part`), a shared step index, one network call
   per step with `x_in` / `t` as `PartState`s (returns a dict per part), per-part denoise (node `AVPartSampling`) and noise
   masks (`LatentValue.part_masks`; a part at denoise 0 or mask 0 is given clean at model time 0 and kept); part k > 0
@@ -196,7 +196,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). All methods: control-media.md §8. The Sampler's optional
   `sigmas: List<Float>` input replaces the scheduler's schedule.
 - **CFG modes and experts** (`guidance.GuidanceSpec`, from the descriptor's `sampling` block over `SamplingDefaults`):
-  `cfg_mode` standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
+  `cfg_mode` (the formula is `sampling.cfg.cfg_mix`, also for the packs with a sampler of their own) standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
   channels × the adapter's `token_patch`, Qwen-Image), from_cond (the same as standard, computed as c + (s − 1)(c − u): the last bit
   is that of releases which write it so, Krea 2 / Z-Image), none (one pass, whatever CFG says); s = 1 runs one pass in each. A model that is
   `distilled` for one pass runs two when CFG and a negative prompt ask for it, with a warning; `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;

@@ -56,6 +56,7 @@ import torch
 import torch.nn.functional as F
 
 from graft_core.sampling import extensions
+from graft_core.sampling.cfg import cfg_mix
 from graft_core.sampling.ext.guiders import site as S
 from graft_core.sampling.state import PartState, main_of, part_of, rows_of
 
@@ -69,11 +70,6 @@ def _mode(info: Any) -> str:
         return GuidanceSpec.of(info.model.descriptor, info.arch).mode
     except Exception:  # noqa: BLE001 - an unreadable block samples as standard CFG
         return "standard"
-
-
-def mix(cfg: float, cond: torch.Tensor, uncond: torch.Tensor) -> torch.Tensor:
-    """u + s (c - u), computed from the conditional side."""
-    return cond + (cond - uncond) * (cfg - 1.0)
 
 
 def _dims(t: torch.Tensor) -> tuple[int, ...]:
@@ -140,11 +136,7 @@ class CFGZeroStar(_Formula):
             return ms.to_x0(torch.zeros_like(x), x, sigma)
         pc, pu = ms.from_x0(step.cond, x, sigma).float(), ms.from_x0(step.uncond, x, sigma).float()
         scaled = pu * (_dot(pc, pu) / (_dot(pu, pu) + 1e-8))
-        if self.mode == "from_cond":  # the same, rounded as the model's own formula
-            pred = pc + (pc - scaled) * (step.cfg - 1.0)
-        else:
-            pred = scaled + (pc - scaled) * step.cfg
-        return ms.to_x0(pred, x, sigma)
+        return ms.to_x0(cfg_mix(pc, scaled, step.cfg, from_cond=self.mode == "from_cond"), x, sigma)  # rounded as the model's own formula
 
 
 def tangential(pu: torch.Tensor, pc: torch.Tensor) -> torch.Tensor:
@@ -164,7 +156,7 @@ class TCFG(_Formula):
     def remix(self, step, part):
         ms, x, sigma = step.ms, step.x, step.sigma
         pc, pu = ms.from_x0(step.cond, x, sigma).float(), ms.from_x0(step.uncond, x, sigma).float()
-        return mix(step.cfg, step.cond, ms.to_x0(tangential(pu, pc), x, sigma))
+        return cfg_mix(step.cond, ms.to_x0(tangential(pu, pc), x, sigma), step.cfg, from_cond=True)
 
 
 def _signed_sqrt(t: torch.Tensor) -> torch.Tensor:
@@ -204,7 +196,7 @@ class FreSca(_Formula):
     def remix(self, step, part):
         diff = frequency_scaled(step.cond - step.uncond, self.p("scale_low", 1.0), self.p("scale_high", 1.25),
                                 int(self.params.get("freq_cutoff", 20)))
-        return mix(step.cfg, step.uncond + diff, step.uncond)
+        return cfg_mix(step.uncond + diff, step.uncond, step.cfg, from_cond=True)
 
 
 class _SiteHook(_Hook):

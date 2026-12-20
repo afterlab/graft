@@ -53,6 +53,7 @@ import torch.nn.functional as F
 
 from graft_core.latent.masks import mask_for
 from graft_core.sampling.extensions import merge
+from graft_core.sampling.cfg import cfg_mix
 from graft_core.sampling.model_sampling import ModelSampling
 from graft_core.sampling.settings import Ledger
 from graft_core.sampling.space import FLOW
@@ -376,10 +377,7 @@ class Guided:
              less: torch.Tensor | None = None) -> torch.Tensor:
         """The model's CFG formula (module docstring), without CFG rescale; `less` is taken off the difference of the sides."""
         spec = self.spec
-        diff = cond - uncond
-        if less is not None:
-            diff = diff - less
-        guided = cond + diff * (self.cfg - 1.0) if spec.mode == "from_cond" and less is None else uncond + diff * self.cfg
+        guided = cfg_mix(cond, uncond, self.cfg, from_cond=spec.mode == "from_cond" and less is None, less=less)
         if spec.mode == "true_cfg":
             guided = self._token_renorm(guided, cond, x, sigma)
         if spec.normalization > 0.0:
