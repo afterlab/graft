@@ -220,6 +220,116 @@ class Estimates(unittest.TestCase):
         self.assertEqual(quant.matmul_bytes(torch.nn.Linear(4, 4)), 0)
 
 
+class LoraBesideStreamedBlocks(unittest.TestCase):
+    """A LoRA beside quantised layers stayed on the card after its first use. With an 8 GB one (the H3 refiner) the card filled up block by
+    block, whatever was streamed."""
+
+    def run_steps(self, spare: int | None) -> tuple[torch.Tensor, int, int]:
+        """(the result of two steps, the most blocks whose LoRA was on the card at once, the streamed blocks)"""
+        from graft_core.loras import apply
+        from graft_core.loras.adapters import Adapter
+        from graft_core.loras.mapping import Placement, Planned
+        from graft_core.loras.targets import Target
+        from graft_worker.models import offload
+
+        torch.manual_seed(0)
+        net = torch.nn.Sequential(*(torch.nn.Linear(256, 256, bias=False) for _ in range(8)))
+        planned = [Planned(f"{i}", Adapter("lora", {"lora_down.weight": torch.randn(4, 256), "lora_up.weight": torch.randn(256, 4)}),
+                           [Placement(Target("net", f"{i}", (256, 256)), None)]) for i in range(8)]
+        s = offload.install(torch, net, "cpu", available=4 * 256 * 256 * 4)
+        s.spare = spare
+        apply.sync(net, {"net": net}, [apply.Patch(("lora",), planned, 0.01, side=True)], "net", hooks=s, host_copies=lambda _m: {})
+        state, most = getattr(net, apply.STATE_ATTR), []
+        held = lambda: sum(any(c.copies for c in cached) for cached in state.side.values())  # noqa: E731
+        for layer in net:
+            layer.register_forward_hook(lambda *_a: most.append(held()))
+        x = torch.ones(1, 256)
+        with torch.inference_mode():
+            for _ in range(2):
+                x = net(x)
+        streamed = len(state.side)
+        apply.sync(net, {"net": net}, [], "net", hooks=s, host_copies=lambda _m: {})
+        self.assertEqual((s.on_upload, state.side), ([], {}))
+        s.remove()
+        return x, max(most), streamed
+
+    def test_it_leaves_with_its_block_when_it_does_not_fit(self):
+        want, held, streamed = self.run_steps(None)
+        self.assertGreater(streamed, 3)
+        self.assertEqual(held, streamed)  # as before: every one stays
+        size = streamed * 2 * 2 * 4 * 256
+        roomy, held, _n = self.run_steps(size)
+        self.assertEqual(held, streamed)
+        tight, held, _n = self.run_steps(size - 1)
+        self.assertEqual(held, 1)
+        self.assertTrue(torch.equal(want, roomy) and torch.equal(want, tight))
+
+
+    def test_it_leaves_with_the_model(self):
+        """After a run 2 GB of the LoRA stayed on the card without its model, and the decode that followed ran out of memory."""
+        from graft_core.loras import apply
+        from graft_core.loras.adapters import Adapter
+        from graft_core.loras.mapping import Placement, Planned
+        from graft_core.loras.targets import Target
+        from graft_worker.models import ModelManager, SimulatedBackend
+
+        for level in ("gpu", "sequential_offload"):
+            with self.subTest(level), torch.inference_mode():
+                models = ModelManager(torch, backend=SimulatedBackend(24 * GB))
+                e = models.get("net", load=lambda: torch.nn.Sequential(*(torch.nn.Linear(256, 256) for _ in range(4))), bytes_hint=1 << 20)
+                planned = [Planned(f"{i}", Adapter("lora", {"lora_down.weight": torch.randn(4, 256), "lora_up.weight": torch.randn(256, 4)}),
+                                   [Placement(Target("net", f"{i}", (256, 256)), None)]) for i in range(4)]
+                models.begin_task(level)
+                with models.use(e):
+                    apply.sync(e.module, {"net": e.module}, [apply.Patch(("lora",), planned, 0.1, side=True)], "net", hooks=e.hooks, host_copies=models.host_copies)
+                    want = e.module(torch.ones(1, 256))
+                    state = getattr(e.module, apply.STATE_ATTR)
+                    self.assertTrue(all(c.copies for c in state.cached))
+                models.free_vram("offload")
+                self.assertEqual([c.copies for c in state.cached], [{}] * 4)
+                with models.use(e):
+                    apply.sync(e.module, {"net": e.module}, [apply.Patch(("lora",), planned, 0.1, side=True)], "net", hooks=e.hooks, host_copies=models.host_copies)
+                    self.assertTrue(torch.equal(e.module(torch.ones(1, 256)), want))
+
+
+class MiniMaxLongSequence(unittest.TestCase):
+    """H3 at 2560x1440: 134,000 rows took 21 GB beside the weights, 28 with every row's modulation held through the block."""
+
+    def setUp(self):
+        from graft_core.families.minimax_dit import network
+
+        self.network = network
+        torch.manual_seed(0)
+        cfg = network.NetConfig(layers=2, hidden=32, heads=2, head_dim=128, mlp_hidden=48, refiner_layers=1, text_dim=8, table_points=5, audio_dim=32)
+        self.net = network.MiniMaxDiT(cfg).double().eval()
+        self.net.compute_dtype = torch.float64
+        for p in self.net.parameters():
+            torch.nn.init.normal_(p, std=0.1)
+
+    def call(self):
+        rows, text, audio = torch.randn(1, 40, 96, dtype=torch.float64), torch.randn(1, 3, 8, dtype=torch.float64), torch.randn(1, 4, 32, dtype=torch.float64)
+        n = 3 + 4 + 40
+        tags = torch.tensor([1] * 3 + [2] * 4 + [0] * 40)
+        return lambda: self.net(rows, text, torch.tensor([0.2, 0.7]), (tags == 2).long(), tags, torch.arange(3 * n).reshape(n, 3).double(), out_rows=40, audio=audio)
+
+    def test_pieces_give_the_whole_result(self):
+        run, seen = self.call(), []
+        self.net.blocks[0].mlp.fc1.register_forward_hook(lambda _m, a, _o: seen.append(a[0].shape[1]))
+        with torch.inference_mode():
+            whole = run()
+            with mock.patch.multiple(self.network, LONG_ROWS=20, PIECE_ROWS=15):
+                parts = run()
+        self.assertEqual(seen, [47, 15, 15, 15, 2])
+        for a, b in zip(whole, parts):
+            self.assertTrue(torch.allclose(a, b, rtol=0, atol=1e-5))  # the heads run in float32
+
+    def test_the_estimate_knows_the_pieces(self):
+        family, net = find_family("h3"), {}
+        short, long = family.activation((1, 24, 37, 48, 84), 1, net), family.activation((1, 24, 37, 90, 160), 1, net)
+        self.assertEqual(short, 12534939648)  # as before: a run that fits is planned the same
+        self.assertTrue(12.7 * GB < long < 17 * GB, long)  # 12.7 GB measured
+
+
 class WanVae(unittest.TestCase):
     """The same file whatever memory is free: a clip always runs one latent frame at a time."""
 

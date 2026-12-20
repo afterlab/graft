@@ -680,6 +680,7 @@ class BlockStreamer:
         self._size = nbytes or _nbytes
         self.files = FileMap()
         self.on_upload: list[Callable[[int, Any], None]] = []
+        self.spare: int | None = None  # bytes free beside the plan and the call's need: what patches may keep there (None: not known)
         self.stats = {"uploads": 0, "waited": 0, "prefetched": 0, "file_bytes": 0, "copied_bytes": 0, "ring_max_fill": 0}
         self._lock = threading.RLock()
         threaded = self.cuda if threaded is None else threaded
@@ -787,6 +788,11 @@ class BlockStreamer:
         """Planning bytes held on the accelerator: the rest, the resident blocks and the device slots."""
         largest = max((b.size for b in self.blocks), default=0)
         return self.rest_size + sum(b.size for b in self.blocks if b.resident) + len(self.dev_slots) * largest
+
+    @property
+    def least(self) -> bool:
+        """Whether this is the smallest plan: no block stays, one at a time comes in."""
+        return len(self.dev_slots) <= 1 and not any(b.resident for b in self.blocks)
 
     def pinned_bytes(self) -> int:
         return sum(h.nbytes for h in self.host if h.pinned)

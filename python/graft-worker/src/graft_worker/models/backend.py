@@ -39,6 +39,10 @@ class Backend:
     def free(self, used_by_models: int) -> int | None:
         return None
 
+    def allocated(self) -> int:
+        """Accelerator bytes this process has given out: its models and what the running call made beside them."""
+        return 0
+
     def to_device(self, module: Any) -> None: ...
     def to_host(self, module: Any) -> None: ...
     def release_cache(self) -> None: ...
@@ -102,6 +106,9 @@ class TorchBackend(Backend):
         allocated = self._t.cuda.memory_allocated(self._index)
         free = real_free + self._t.cuda.memory_reserved(self._index) - allocated
         return min(free, self._budget - allocated) if self._budget else free
+
+    def allocated(self) -> int:
+        return int(self._t.cuda.memory_allocated(self._index)) if self.accelerated else 0
 
     def to_device(self, module: Any) -> None:
         if self.accelerated and _per_tensor(module):

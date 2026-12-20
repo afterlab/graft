@@ -214,7 +214,10 @@ This is `graft.ModelManager`, what a plugin may use; `graft_worker.models.ModelM
   minus the reserve (a tenth of the card, at least 512 MiB), never more than the card minus the reserve minus models in use elsewhere, else
   `sequential_offload` (`model_offload` would hold the same bytes during the call, and models joined in one call
   cannot be placed by it); explicit `model_offload` also goes sequential for joined models that do not fit together.
-  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) runs the call in `sequential_offload`. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
+  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) runs the call in `sequential_offload`, planned from the failure
+  (`models/learned`): 1.25 times what the call had taken beside its models, with the piece it did not get, stays free, and a model holds at most half
+  of what it held. If that runs out too, and not every block was streamed yet, the worker runs the node a last time with every block streamed. The plan is kept
+  for calls of the same node, models and sizes until the worker ends, and used while the whole models do not fit beside that need. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
   for one entry (`none`: the manager only pins and reloads it; the node places it). Without an accelerator
   (the CPU-only worker) models stay in the `cpu` tier and only `mmap` moves happen.
 - **Weight streaming** (`BlockStreamer`). Blocks are the children of the module's large `ModuleList` / `Sequential`
