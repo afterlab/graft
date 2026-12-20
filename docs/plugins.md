@@ -223,9 +223,28 @@ per architecture), `regex` (what a String must match), `was` (names the input ha
 before), `arch_choices` (the choices are model families, and those of installed plugins join them: `"latent"`, `"text_encoder"` or `"vae"`,
 by what `g.arch_spec` says of a family). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
 
-`Out(name, type, *, label=None, description=None, caps_from=None, was=None)`: everything after `type` is passed by keyword.
+`Out(name, type, *, label=None, description=None, caps_from=None, when=None, was=None)`: everything after `type` is passed by keyword.
 `caps_from` carries the capabilities of a model-file input to a model output (a VAE that cannot encode refuses an encode node
 at compile time).
+
+### Outputs by a setting
+
+An output that only makes sense with some choices of an input says so with `when` (provisional):
+
+<!-- from examples/plugins/hello-image/src/example_image/tones.py -->
+```python
+        Out("shadows", "Image", when={"keep": ["both", "shadows"]}),
+        Out("highlights", "Image", when={"keep": ["both", "highlights"]}),
+```
+
+- `when` names inputs that have `choices`, each with one value or a list. With several inputs, all of them must fit.
+- With another choice the output is not on the node, is not offered, and cannot be connected. The function leaves it out of the dict it returns.
+- A link that was there before the choice changed stays in the workflow. Graft says which setting it needs, offers to set it, and the link works again
+  once it is set.
+- When the input is linked, its value is known only in a run, so every output shows. A node that reads one the value does not give fails with a message
+  that names the output.
+- Adding `when` to an output of a released node breaks the workflows that use it with the other choices. Give it to new outputs, or name every choice
+  the node had.
 
 ## Types
 

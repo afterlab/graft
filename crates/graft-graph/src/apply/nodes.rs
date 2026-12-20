@@ -378,8 +378,7 @@ pub(super) fn replace_node(
     id: &NodeId,
     ty: &NodeTypeRef,
 ) -> Result<Inverse, EditError> {
-    w.node(scope, id)?;
-    let old = w.typer().node_spec(scope, id).ok().map(|(_, s)| s);
+    let old = w.typer().declared_spec(w.node(scope, id)?);
     let new = w
         .typer()
         .spec(ty)
@@ -449,6 +448,8 @@ pub(super) fn replace_node(
                 why,
                 Mismatch::Arch { .. } | Mismatch::Binding { .. } | Mismatch::Bound { .. }
             ),
+            // It comes back with the setting.
+            Err(EditError::HiddenOutput { .. }) => true,
             other => other.is_ok(),
         };
         if !fits {

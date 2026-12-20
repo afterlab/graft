@@ -81,6 +81,9 @@ pub(crate) struct FNode {
     pub props: BTreeMap<String, Value>,
     pub origin: Origin,
     pub flow: Option<FlowInfo>,
+    /// Outputs the type declares and the node does not give with its settings, and the setting each one needs
+    /// (`check::hide_outputs`). `spec` no longer has them.
+    pub hidden: BTreeMap<PortName, String>,
     pub alive: bool,
 }
 

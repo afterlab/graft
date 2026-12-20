@@ -12,6 +12,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) ->
     prune::keep_reachable(&mut flat, tgts);
     prune::report_needed(&mut flat, &mut st.diags);
     let mut typed = check::run(cx, st, &mut flat);
+    check::hidden_targets(&mut st.diags, &flat, tgts);
     seeds::resolve(cx, st, &mut flat, &typed);
     let (failed, folded) = fold::run(cx, &mut flat, &typed, tgts);
     prune::keep_reachable(&mut flat, tgts);

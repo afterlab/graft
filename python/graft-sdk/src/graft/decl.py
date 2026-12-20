@@ -108,8 +108,11 @@ class Out:
 
     def spec(self) -> dict[str, Any]:
         return _drop_empty({"name": self.name, "ty": self.ty, "label": self.label, "description": self.description,
-                            "caps_from": self.caps_from, "aliases": self.was or []})
+    # The settings with which the node gives this output: {a choice input: one of its values, or a list of them}; all must hold. None: always.
+    when: dict[str, str | list[str]] | None = None
+                            "caps_from": self.caps_from, "aliases": self.was or [], "when": when})
 
+        when = {name: [values] if isinstance(values, str) else list(values) for name, values in (self.when or {}).items()}
 
 class w:
     """The closed set of app-provided widget kinds."""

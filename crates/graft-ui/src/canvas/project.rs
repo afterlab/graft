@@ -245,7 +245,12 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
     for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
         let Diagnostic { severity, code, message, node, port, fix, download, .. } = d;
         let Some(node) = node else { continue };
-        let ports = ports_of(&node);
+        let mut ports = ports_of(&node);
+        // An output that is not there: the message names the setting of the other node too.
+        if let Some(graft_graph::EditOp::SetInput { to, .. }) = fix.iter().filter(|_| code == "output.hidden").flat_map(|f| &f.ops).next() {
+            let node = doc.scope_nodes(scope).and_then(|nodes| nodes.get(&to.node));
+            ports.extend(node.and_then(|n| editor.catalog().resolve(&n.ty)).map(|s| port_ids(&s)).unwrap_or_default());
+        }
         let kind = match code.as_str() {
             MISSING_CODE => IssueKind::Missing,
             "model.missing" | "node.unknown" => IssueKind::Unavailable,

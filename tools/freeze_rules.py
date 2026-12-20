@@ -191,6 +191,17 @@ def compare_comfy(old: Json, new: Json, outputs: Json, inputs: Json) -> Iterator
             yield f"its ComfyUI {what} were {was} and are {now} now"
 
 
+def kept_away(old: Json, new: Json, output: Json, now: Json) -> list[str]:
+    """The settings an earlier workflow may have with which the output is no longer there."""
+    out = []
+    for name, values in now.get("when", {}).items():
+        port = new["inputs"][name]
+        was = next((k for k in old.get("inputs", {}) if named(new["inputs"], k) == name), None)
+        had = [port.get("default")] if was is None else output.get("when", {}).get(was) or old["inputs"][was].get("choices", [])
+        out += [f"{name} = {value}" for value in had if port.get("choice_aliases", {}).get(value, value) not in values]
+    return out
+
+
 def compare_node(where: str, old: Json, new: Json, called: str) -> Iterator[Break]:
     """Two specs of one major version, or an old one after its migrations against the newer major. `called`: its id now."""
 
@@ -229,6 +240,8 @@ def compare_node(where: str, old: Json, new: Json, called: str) -> Iterator[Brea
         source = port.get("caps_from")
         if source and new["outputs"][now].get("caps_from") != (named(new.get("inputs", {}), source) or source):
             yield broken(f"output {name}", f"what the model file of {source} can do is no longer passed on", f"keep caps_from={source!r}")
+        if gone := kept_away(old, new, port, new["outputs"][now]):
+            yield broken(f"output {name}", f"it is no longer there with {', '.join(gone)}", "name those values in its when as well; only a new output or a new choice may come with a condition")
         for alias in port.get("aliases", []):
             if named(new["outputs"], alias) != now:
                 yield broken(f"output {name}", f"its former name {alias!r} is no longer understood", "keep every name in was: an alpha may have saved it")

@@ -1265,6 +1265,16 @@
         "linux",
         "macos"
       ]
+        },
+        "when": {
+          "description": "The settings with which the node gives this output: a choice input and those of its values. Every input\nlisted has to hold one of its values; a linked input counts as any. Empty: always.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
     },
     "PortSpec": {
       "type": "object",

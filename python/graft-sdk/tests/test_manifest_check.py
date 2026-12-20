@@ -16,7 +16,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from graft import manifest_check, memory
+import graft as g
+from graft import manifest, manifest_check, memory
 
 
 def installed_pack(root: Path, name: str, *, archs=(), subtypes=()) -> str:
@@ -317,6 +318,21 @@ class Nodes(unittest.TestCase):
         self.assertEqual(len(manifest_check._unlisted_models(node, {"graft.core.llm"})), 1)
         self.assertEqual(manifest_check._unlisted_models(node, set()), [])
         node["resources"]["models"] = ["llm"]
+    def test_an_output_depends_on_choices_that_are_there(self):
+        choice = g.In("mode", "String", default="a", choices=["a", "b"]).spec()
+        plain = g.In("text", "String").spec()
+
+        def lines(**when):
+            return manifest_check._check_node(self.node(inputs=[choice, plain], outputs=[g.Out("x", "Int", when=when).spec()]))
+
+        self.assertEqual(lines(mode="b"), [])
+        self.assertEqual(lines(mode=["a", "b"]), [])
+        self.assertEqual(lines(), [])
+        self.assertEqual(lines(mode="c"), ["N: output 'x' depends on mode being 'c', which is not one of its choices"])
+        self.assertEqual(lines(text="a"), ["N: output 'x' depends on 'text', which has no choices"])
+        self.assertEqual(lines(other="a"), ["N: output 'x' depends on 'other', which is not an input"])
+        self.assertEqual(lines(mode=[]), ["N: output 'x' depends on 'mode' and names no value, so the node never gives it"])
+
         self.assertEqual(manifest_check._unlisted_models(node, {"graft.core.llm"}), [])
 
     def test_a_handle_kind_needs_no_class(self):

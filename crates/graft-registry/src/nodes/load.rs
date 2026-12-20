@@ -408,6 +408,14 @@ impl NodeRegistry {
             }
             for (end, _) in format!("{}/", spec.category).match_indices('/') {
                 let path = &spec.category[..end];
+            if let Some(problem) = spec.when_problem() {
+                let msg = format!(
+                    "node {}@{}: every output is always shown: {problem}",
+                    spec.id, spec.version
+                );
+                self.note(Severity::Warning, Some(&m.name), msg);
+                spec.outputs.iter_mut().for_each(|o| o.when.clear());
+            }
                 if spec.category_label(path).is_none()
                     && let Some(label) = labels.get(path)
                 {

@@ -161,7 +161,8 @@ fn input(w: &Work, scope: &Scope, to: &mut InPortRef) {
 }
 
 fn source(w: &Work, scope: &Scope, from: &mut OutPortRef) {
-    if let Ok((_, spec)) = w.typer().node_spec(scope, &from.node)
+    if let Some(node) = w.doc.node(scope, &from.node)
+        && let Some(spec) = w.typer().declared_spec(node)
         && let Some(now) = spec.renamed_output(&from.port)
     {
         from.port = now;

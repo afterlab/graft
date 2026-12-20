@@ -27,6 +27,28 @@ pub fn resolve_spec(
     Typer::new(&empty, specs, models).spec(ty)
 }
 
+/// `spec` with the outputs a node with these inputs has (`OutPortSpec::when`): the spec itself when that is all.
+pub fn with_settings(spec: Arc<NodeSpec>, node: &Node) -> Arc<NodeSpec> {
+    let set = |port: &PortName| setting(node, port);
+    spec.with_settings(&set).map_or(spec, Arc::new)
+}
+
+fn setting<'n>(node: &'n Node, port: &PortName) -> Setting<'n> {
+    match node.inputs.get(port) {
+        None => Setting::Unset,
+        Some(Input::Const { value }) => Setting::Value(value),
+        Some(Input::Link { .. }) => Setting::Linked,
+    }
+}
+
+/// An output its node declares and does not give with the settings it has now.
+pub(crate) struct HiddenOutput {
+    /// "mode is split or both".
+    pub setting: String,
+    /// The edit that brings the output back.
+    pub bring: crate::EditOp,
+}
+
 /// Types one document snapshot. Results are cached, so build a new `Typer` after every change.
 pub(crate) struct Typer<'a> {
     pub doc: &'a GraphDoc,
@@ -135,13 +157,53 @@ impl<'a> Typer<'a> {
 
     /// The spec of one node instance: a flow node (`ports_from`) has the ports its body subgraphs imply
     /// (`flow_ports`, as the compiler types it); a body that does not fit keeps the bare spec, and
-    /// validation reports it as `flow.interface`.
+    /// validation reports it as `flow.interface`. An output that depends on a choice is there only with it.
     pub fn instance_spec(&self, node: &Node) -> Option<Arc<NodeSpec>> {
+        Some(with_settings(self.declared_spec(node)?, node))
+    }
+
+    /// [`Self::instance_spec`] with every output, also those the node's settings keep away: for names, which hold with
+    /// any setting.
+    pub(crate) fn declared_spec(&self, node: &Node) -> Option<Arc<NodeSpec>> {
         let spec = self.spec(&node.ty)?;
         if spec.ports_from.is_none() {
             return Some(spec);
         }
         Some(flow_ports(&spec, &node.props, &self.doc.subgraphs).map_or(spec, Arc::new))
+    }
+
+    /// The output `from` names when its node declares it and its settings keep it away.
+    pub(crate) fn hidden_output(&self, scope: &Scope, from: &OutPortRef) -> Option<HiddenOutput> {
+        let node = self.doc.node(scope, &from.node)?;
+        let spec = self.declared_spec(node)?;
+        let output = spec.outputs.iter().find(|o| o.name == from.port)?;
+        let missing = spec.missing_setting(output, &|port| setting(node, port))?;
+        Some(HiddenOutput {
+            setting: NodeSpec::setting_words(missing),
+            bring: crate::EditOp::SetInput {
+                scope: scope.clone(),
+                to: InPortRef {
+                    node: from.node.clone(),
+                    port: missing.0.clone(),
+                },
+                value: json!(missing.1.first()?),
+            },
+        })
+    }
+
+    /// Why nothing can be read from `from`, an output that is not there.
+    pub(crate) fn no_output(&self, scope: &Scope, from: &OutPortRef) -> EditError {
+        match self.hidden_output(scope, from) {
+            Some(hidden) => EditError::HiddenOutput {
+                node: from.node.clone(),
+                port: from.port.clone(),
+                setting: hidden.setting,
+            },
+            None => EditError::UnknownPort {
+                node: from.node.clone(),
+                port: from.port.clone(),
+            },
+        }
     }
 
     /// A plugin's subgraph node (`FaceDetailer`): the document's interface inputs are its inputs, its
@@ -397,7 +459,7 @@ impl<'a> Typer<'a> {
             spec.outputs.iter().any(|o| o.name == from.port)
         };
         if !exists {
-            return Err(unknown(&from.node, &from.port));
+            return Err(self.no_output(scope, from));
         }
         let Some(src) = self.output_type(scope, from) else {
             return Ok(Connectable::Exact);
@@ -448,7 +510,7 @@ impl<'a> Typer<'a> {
         } else {
             let (_, from_spec) = self.node_spec(scope, &from.node)?;
             if !from_spec.outputs.iter().any(|o| o.name == from.port) {
-                return Err(unknown_port(&from.node, &from.port));
+                return Err(self.no_output(scope, from));
             }
             if from.node == to.node {
                 return Err(EditError::Cycle {

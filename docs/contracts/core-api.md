@@ -122,7 +122,8 @@ declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called s
 differently per call; the values are in `plan.seeds`),
 `effect.in_accept` (a `Retry` body's `accept` depends on a side-effect node), `interface.type` (an
 interface input whose type has no constant form, e.g. `Image`), `port.unknown` (a document input or link
-names a port its node type does not have).
+names a port its node type does not have), `output.hidden` (a link reads an output that its node does not have with the settings it has now: the
+link stays, the message names the setting and `fix` sets it; `validate` and compile).
 
 The editor types nodes as the compiler does: a flow node (`ports_from`) has the ports
 `graft_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
@@ -132,7 +133,7 @@ without a default whose bound inner ports may all stay unset is optional, as the
 `graft_graph::resolve_spec` gives that spec, and `describe_node` returns it).
 `Session::validate` raises the codes that can be judged from the document, the node specs and the model
 registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
-clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
+clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `output.hidden`, `graph.cycle`
 (inside a scope and through subgraph calls), `flow.interface`, `interface.bind`, `interface.type`,
 `effect.in_accept` and `migration.applied` (at load). `list.length` (a runtime length check),
 `vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split`,
