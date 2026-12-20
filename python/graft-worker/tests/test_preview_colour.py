@@ -138,7 +138,7 @@ class Previews(unittest.TestCase):
                       settings=SimpleNamespace(memory_mode="auto", device_index=0, preview_method="latent_rgb"),
                       dirs=SimpleNamespace(temp="", cache="", outputs=""), torch=torch)
         wire = {"task": 1, "job": "j", "node_path": "n", "node_type": "t@1/Node", "entry": "e", "inputs": {}, "want": [],
-                "preview": {"enabled": True, "max_side": 4096, "min_interval_ms": 0, "method": "taesd"}}
+                "preview": {"enabled": True, "max_side": 4096, "min_interval_ms": 0, "method": "taesd"}, "model_roots": [self.tmp.name]}
         ex.run(p.Execute.from_wire(wire), threading.Event())
         self.assertIsInstance(sent[-1], p.WorkerResult, sent[-1])
         shown = [np.frombuffer(m.rgb, np.uint8).reshape(m.height, m.width, 3) for m in sent if isinstance(m, p.Preview)]
