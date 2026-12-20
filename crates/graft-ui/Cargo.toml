@@ -69,6 +69,7 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com"
 gpui-kit = { workspace = true, features = ["test-support"] }
 graft-compile.workspace = true
 graft-publish.workspace = true
+sha2.workspace = true
 
 [[example]]
 name = "dev_app"

@@ -12,6 +12,7 @@
 //! | `cards` | questions, the list of what a workflow needs and its progress, a run with its results |
 //! | `history` | the list of earlier chats: open, rename, delete |
 //! | `entry` | the ways into the chat from elsewhere: a node, an error, "install what this needs" |
+//! | `models` | the model picker, the first screen, the sentences of a failure, the choice in the config (what the first four slots show) |
 
 mod cards;
 mod composer;
@@ -19,6 +20,7 @@ mod entry;
 mod history;
 mod lines;
 mod links;
+mod models;
 mod panel;
 mod rows;
 mod slots;
@@ -28,6 +30,10 @@ mod transcript;
 
 pub use entry::{Ask, ask};
 pub use panel::AssistantPanel;
+
+/// Development builds: the state of the downloads for a picture (`dev_app --assistant-demo SCENE`).
+#[cfg(feature = "dev")]
+pub use models::demo::set as demo_scene;
 
 use gpui_kit::*;
 use graft_assistant::{Assistant, models::Choice};

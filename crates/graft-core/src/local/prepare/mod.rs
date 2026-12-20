@@ -179,12 +179,11 @@ impl LocalEngine {
     /// Asks the driver for the card, once per start of Graft: the choice between sizes of a model follows it.
     pub(super) async fn know_room(&self) {
         let ask = || async {
-            let found = tokio::task::spawn_blocking(|| Room {
-                card: (graft_workers::host::cards().into_iter())
-                    .max_by_key(|c| c.total)
-                    .map(|c| (c.name, c.total)),
-                ram: graft_engine::limits::machine_ram(),
-                token: false,
+            let found = tokio::task::spawn_blocking(|| {
+                room_of(
+                    graft_workers::host::cards(),
+                    graft_engine::limits::machine_ram(),
+                )
             });
             self.models.set_room(found.await.unwrap_or_default());
         };
@@ -210,6 +209,16 @@ impl LocalEngine {
             let token = stored.await.ok().flatten()?.trim().to_owned();
             (!token.is_empty()).then_some(token)
         }
+    }
+}
+
+/// What a choice between sizes of a model is made for: the card the worker computes on (its first device), not the
+/// largest one, and the machine's RAM. The cards come as [`graft_workers::host::cards`] gives them.
+fn room_of(cards: Vec<graft_workers::host::Card>, ram: Option<u64>) -> Room {
+    Room {
+        card: graft_workers::host::worker_card(cards).map(|c| (c.name, c.total)),
+        ram,
+        token: false,
     }
 }
 

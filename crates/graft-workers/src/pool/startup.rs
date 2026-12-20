@@ -53,6 +53,11 @@ impl WorkerLaunch {
         ] {
             cmd.env_remove(var);
         }
+        // Cards in the order nvidia-smi gives them (by PCI bus), as Graft reads them to choose sizes; CUDA's own order
+        // puts the fastest first, so with two cards "the first" could be another card. A value of the user stays.
+        if std::env::var_os("CUDA_DEVICE_ORDER").is_none() {
+            cmd.env("CUDA_DEVICE_ORDER", "PCI_BUS_ID");
+        }
         cmd.envs(
             config
                 .extra_env
@@ -203,4 +208,32 @@ fn check_hello(hello: &Hello) -> Result<(), WorkerError> {
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod card_order_tests {
+    use super::*;
+
+    /// The worker numbers the cards as nvidia-smi does, which is how Graft chooses what fits; a value of the user stays.
+    #[test]
+    fn a_worker_numbers_the_cards_as_nvidia_smi_does() {
+        let launch = WorkerLaunch::Python {
+            python: std::env::current_exe().unwrap(),
+            env_dir: std::env::temp_dir(),
+        };
+        let config = WorkersConfig::new(WorkerDirs {
+            temp: String::new(),
+            cache: String::new(),
+            outputs: String::new(),
+        });
+        let cmd = launch.command(&config).unwrap();
+        let got = cmd
+            .get_envs()
+            .find(|(var, _)| *var == "CUDA_DEVICE_ORDER")
+            .and_then(|(_, value)| value);
+        match std::env::var_os("CUDA_DEVICE_ORDER") {
+            None => assert_eq!(got, Some(std::ffi::OsStr::new("PCI_BUS_ID"))),
+            Some(_) => assert_eq!(got, None, "the user's own value is inherited, not replaced"),
+        }
+    }
 }

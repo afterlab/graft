@@ -132,6 +132,8 @@ pub fn run_with(launch: Launch) {
         window_size,
         canvas,
         assistant,
+        assistant_card,
+        assistant_demo,
         mut at_launch,
     } = launch.dev;
     #[cfg(not(feature = "dev"))]
@@ -174,12 +176,39 @@ pub fn run_with(launch: Launch) {
             if let Some(engine) = &engine {
                 panels::set_assistant(engine.config.assistant.enabled);
                 #[cfg(feature = "dev")]
-                if let Some(answers) = assistant {
-                    let scripted = graft_assistant::Assistant::scripted(engine.clone(), answers);
-                    // It goes by the name of the model the config chooses.
-                    let choice = &engine.config.assistant;
-                    scripted.use_model(graft_assistant::models::Choice::from(choice));
-                    assistant::share(scripted, cx);
+                if let Some(scene) = assistant_demo {
+                    assistant::demo_scene(scene);
+                }
+                // A PC with the card the picture asks for, or none.
+                #[cfg(feature = "dev")]
+                let pc = assistant_card.map(|card| {
+                    let card = card.map(|(name, mib)| graft_core::host::Card {
+                        name,
+                        total: mib << 20,
+                    });
+                    graft_assistant::models::Pc::with(card.into_iter().collect(), 64 << 30)
+                });
+                #[cfg(feature = "dev")]
+                match (assistant, pc) {
+                    (Some(answers), pc) => {
+                        let scripted =
+                            graft_assistant::Assistant::scripted(engine.clone(), answers);
+                        let scripted = match pc {
+                            Some(pc) => scripted.on(pc),
+                            None => scripted,
+                        };
+                        // It goes by the name of the model the config chooses.
+                        let choice = &engine.config.assistant;
+                        scripted.use_model(graft_assistant::models::Choice::from(choice));
+                        assistant::share(scripted, cx);
+                    }
+                    (None, Some(pc)) => {
+                        let choice =
+                            graft_assistant::models::Choice::from(&engine.config.assistant);
+                        let real = graft_assistant::Assistant::new(engine.clone(), choice).on(pc);
+                        assistant::share(real, cx);
+                    }
+                    (None, None) => {}
                 }
             }
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).

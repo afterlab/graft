@@ -235,6 +235,9 @@ pub enum Size {
     ChatListMax,
     /// The Right Sidebar's least width when it is first opened for the Assistant.
     ChatPanelWidth,
+    /// The model picker over the box: its width, and the tallest it gets before its list scrolls.
+    ChatPicker,
+    ChatPickerMax,
 }
 
 pub fn size(s: Size) -> f32 {
@@ -345,6 +348,8 @@ pub fn size(s: Size) -> f32 {
         ChatDetailLabel => 84.0,
         ChatListMax => 240.0,
         ChatPanelWidth => 360.0,
+        ChatPicker => 340.0,
+        ChatPickerMax => 420.0,
     }
 }
 
