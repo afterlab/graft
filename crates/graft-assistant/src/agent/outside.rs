@@ -1,5 +1,5 @@
 //! A turn that the user's own Claude Code or Codex answers (`docs/outside-agents.md`). The program decides what to do next
-//! and has its own limits; Graft gives it the workflow and the ten tools, shows what it does, and asks the user where it
+//! and has its own limits; Graft gives it the workflow and its tools, shows what it does, and asks the user where it
 //! wants to use a tool of its own. Nothing is started or sent before the user has agreed to where the words go.
 
 use super::{
@@ -313,7 +313,10 @@ async fn tool(run: &mut Run<'_>, ask: Ask) {
         failed,
         pictures,
         jobs,
-        ..
+        preparation,
+        // `call` has seen to these.
+        moved: _,
+        edited: _,
     } = answer;
     let _ = ask.answer.send(Told {
         text: text.clone(),
@@ -324,6 +327,7 @@ async fn tool(run: &mut Run<'_>, ask: Ask) {
         if let Some(Part::Tool(u)) = at.and_then(|at| t.parts.get_mut(at)) {
             (u.state, u.result) = (state, text);
             (u.pictures, u.jobs) = (pictures, jobs);
+            u.preparation = preparation;
             u.seconds = began.elapsed().as_secs_f64();
         }
     });

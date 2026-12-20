@@ -1892,6 +1892,162 @@
       "description": "Qwen3.5 9B vision file (GGUF mmproj)"
     }
   ],
+  "models": [
+    {
+      "id": "flux2-dev-q4",
+      "title": "FLUX.2 dev (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/FLUX.2-dev-GGUF",
+        "revision": "d9105cfeb7c59853ba7b1857c7f53d1371e38ade",
+        "patterns": [
+          "flux2-dev-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux2-dev-Q4_K_M.gguf",
+          "size": 19959731168,
+          "sha256": "5f7ac6649e2f5e21a49a6f83931a67530bd887e2d34379c3da1d0f0406501de1"
+        }
+      ],
+      "arch": "flux2.dev",
+      "license": {
+        "name": "flux-dev-non-commercial-license",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.2-dev",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "flux2-dev-q3",
+      "title": "FLUX.2 dev (Q3)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/FLUX.2-dev-GGUF",
+        "revision": "d9105cfeb7c59853ba7b1857c7f53d1371e38ade",
+        "patterns": [
+          "flux2-dev-Q3_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux2-dev-Q3_K_M.gguf",
+          "size": 15829783520,
+          "sha256": "f7bff7c167402f917cdb77c0c619a833415233f2739c67501abc01003e44f57a"
+        }
+      ],
+      "arch": "flux2.dev",
+      "license": {
+        "name": "flux-dev-non-commercial-license",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.2-dev",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "mistral-small-flux2-fp4",
+      "title": "Mistral Small text encoder for FLUX.2 (4-bit)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/flux2-dev",
+        "revision": "9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7",
+        "patterns": [
+          "split_files/text_encoders/mistral_3_small_flux2_fp4_mixed.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/text_encoders/mistral_3_small_flux2_fp4_mixed.safetensors",
+          "size": 12275678071,
+          "sha256": "1ee1ff334d78228d73049ef0ee4fcd21c1700536b5a45c06547af057f92463a7"
+        }
+      ],
+      "arch": "mistral3_24b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "flux2-klein-4b",
+      "title": "FLUX.2 klein 4B",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Flux-2-Klein-4B",
+        "revision": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+        "patterns": [
+          "split_files/diffusion_models/flux-2-klein-4b.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/flux-2-klein-4b.safetensors",
+          "size": 7751105712,
+          "sha256": "ec3d4e733a771f61c052fb4856c48b336c55eaf2c65487c2a1faeb9bbda7a343"
+        }
+      ],
+      "arch": "flux2.klein4b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "flux3-klein-q8",
+      "title": "FLUX 3 Image Klein (Q8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/flux-3-image-klein-GGUF",
+        "revision": "12ef13ce920d53f45fe805093910c899668b9e76",
+        "patterns": [
+          "flux-3-image-klein-Q8_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux-3-image-klein-Q8_0.gguf",
+          "size": 6092755872,
+          "sha256": "af562de40a975439a0f55340221bf48c951e2fc5ad0e11df0bdd73c8091eefcf"
+        }
+      ],
+      "arch": "flux3.klein",
+      "license": {
+        "name": "flux-kommunity-license",
+        "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein",
+        "note": "non-commercial use only; the pictures may be used commercially below 5 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "flux3-klein-q4",
+      "title": "FLUX 3 Image Klein (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/flux-3-image-klein-GGUF",
+        "revision": "12ef13ce920d53f45fe805093910c899668b9e76",
+        "patterns": [
+          "flux-3-image-klein-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux-3-image-klein-Q4_K_M.gguf",
+          "size": 3666908064,
+          "sha256": "a0fe17e27da7660832a3ae3fe35b9c5cd0d81566a4ea5ec7bb4a26421d4f8542"
+        }
+      ],
+      "arch": "flux3.klein",
+      "license": {
+        "name": "flux-kommunity-license",
+        "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein",
+        "note": "non-commercial use only; the pictures may be used commercially below 5 million USD yearly revenue"
+      }
+    }
+  ],
   "manifest_hash": "e12f5213fbee0620176995a2c81fd2a1b731a197927b228bf367ac2c1cc1c053",
-  "code_hash": "696aa9ae3cf9be169ee18db1be7111f72dcd5780281455fde4917d1a942d6999"
+  "code_hash": "5b4d488deacbedac63d2e19d6b8697f7ecca8f11085b31191873d2d5c08468f0"
 }

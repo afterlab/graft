@@ -1,10 +1,11 @@
 //! `EngineApi` for the in-process engine: each method calls the module that owns the work.
 
-use super::LocalEngine;
+use super::{LocalEngine, run::Source};
 use crate::{
     ApprovalDecision, ApprovalRequest, BundleReport, CoreError, DocId, DocInfo, DocSource,
     EngineApi, EventStream, FileTarget, GraphSource, ModelEntry, ModelQuery, NodeQuery,
-    NodeSummary, RecipeInfo, Result, RunRequest, util::other,
+    NodeSummary, Preparation, PrepareAction, PreparePlan, PrepareRequest, RecipeInfo, Result,
+    RunRequest, util::other,
 };
 use graft_engine::{JobId, JobSnapshot, OutputRecord};
 use graft_graph::{
@@ -76,24 +77,13 @@ impl EngineApi for LocalEngine {
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics> {
         let source = self.source_graph(&src)?;
         let graph = source.graph.clone();
-        let mut all = match &src {
+        let session = match &src {
             GraphSource::Doc { doc } => self
                 .with_session(doc, |s| s.validate())
                 .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?,
-            _ => self.new_session(graph.clone()).1.diagnostics,
+            _ => self.new_session(graph).1.diagnostics,
         };
-        all.0
-            .extend(self.file_diagnostics(&graph, source.dir.as_deref()));
-        all.0.extend(self.preflight(source).await?.0);
-        let mut d = Diagnostics(Vec::with_capacity(all.0.len()));
-        for x in all.0 {
-            match d.0.iter_mut().find(|k| same_problem(k, &x)) {
-                Some(kept) => kept.severity = kept.severity.max(x.severity),
-                None => d.0.push(x),
-            }
-        }
-        d.label_ports(&graph, &*self.specs());
-        Ok(d)
+        self.check(source, session).await
     }
 
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
@@ -244,8 +234,43 @@ impl EngineApi for LocalEngine {
         self.export_bundle_with(&doc, &target, &opts)
     }
 
+    async fn prepare_plan(&self, req: PrepareRequest) -> Result<PreparePlan> {
+        self.plan_preparation(&req).await
+    }
+
+    async fn prepare(&self, req: PrepareRequest) -> Result<Preparation> {
+        self.prepare_workflow(req).await
+    }
+
+    async fn prepare_control(&self, id: String, action: PrepareAction) -> Result<Preparation> {
+        self.control_preparation(&id, action)
+    }
+
+    async fn list_preparations(&self) -> Result<Vec<Preparation>> {
+        Ok(self.preparations())
+    }
+
     fn subscribe(&self) -> EventStream {
         self.stream()
+    }
+}
+
+impl LocalEngine {
+    /// The second half of `validate`: `all` is what the document check found.
+    pub(super) async fn check(&self, source: Source, mut all: Diagnostics) -> Result<Diagnostics> {
+        let graph = source.graph.clone();
+        all.0
+            .extend(self.file_diagnostics(&graph, source.dir.as_deref()));
+        all.0.extend(self.preflight(source).await?.0);
+        let mut d = Diagnostics(Vec::with_capacity(all.0.len()));
+        for x in all.0 {
+            match d.0.iter_mut().find(|k| same_problem(k, &x)) {
+                Some(kept) => kept.severity = kept.severity.max(x.severity),
+                None => d.0.push(x),
+            }
+        }
+        d.label_ports(&graph, &*self.specs());
+        Ok(d)
     }
 }
 

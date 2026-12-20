@@ -483,7 +483,7 @@ impl Play {
         say(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         say(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
         let tools = answer(2)["tools"].as_array().map_or(0, Vec::len);
-        assert_eq!(tools, 10, "Graft's tools");
+        assert_eq!(tools, graft_assistant::agent::TOOLS.len(), "Graft's tools");
         let params = json!({"name": name, "arguments": args});
         say(json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": params}));
         let result = answer(3);

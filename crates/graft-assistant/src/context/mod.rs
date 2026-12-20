@@ -3,9 +3,13 @@
 //! (`docs/contracts/assistant-step.md`).
 
 pub mod graph;
+pub mod prepare;
 
 use crate::chats::{Chat, Part, ToolUse, Turn};
-use graft_core::graph::{Diagnostic, GraphDoc, Severity};
+use graft_core::{
+    Preparation,
+    graph::{Diagnostic, GraphDoc, Severity},
+};
 use graph::{LARGE, Types, Which, quoted};
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, fmt::Write};
@@ -31,6 +35,8 @@ pub struct Now<'a> {
     /// The node and the message of the last run, when it failed.
     pub failed: Option<(Option<String>, String)>,
     pub problems: &'a [Diagnostic],
+    /// What is being downloaded for it, or could not be.
+    pub preparing: Option<&'a Preparation>,
     /// `NVIDIA GeForce RTX 4070, 12 GB`.
     pub card: Option<String>,
 }
@@ -70,6 +76,9 @@ impl Now<'_> {
             .filter(|d| d.severity == Severity::Error)
         {
             let _ = writeln!(out, "problem: {}", problem(d));
+        }
+        if let Some(p) = self.preparing {
+            let _ = writeln!(out, "its models are being installed: {}", prepare::state(p));
         }
         if let Some(card) = &self.card {
             let _ = writeln!(out, "graphics card: {card}");

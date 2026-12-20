@@ -14,6 +14,7 @@ pub mod jobs;
 pub mod models;
 pub mod outputs;
 pub mod plugins;
+pub mod prepare;
 pub mod recipes;
 pub mod reply;
 pub mod results;
@@ -59,6 +60,7 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "list_variables",
     "list_declared_models",
     "download_models",
+    "prepare_workflow",
 ];
 
 #[derive(Default)]
@@ -119,6 +121,7 @@ pub async fn call_tool(
         "reload_plugins" => statics::reload_plugins(c, args).await,
         "list_declared_models" => models::list_declared_models(c, args).await,
         "download_models" => models::download_models(c, args).await,
+        "prepare_workflow" => prepare::prepare_workflow(c, args).await,
         "plugin_versions" => plugins::plugin_versions(c, args).await,
         "plugin_capabilities" => plugins::plugin_capabilities(c, args).await,
         "plugin_gc" => plugins::plugin_gc(c, args).await,

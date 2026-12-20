@@ -12,7 +12,8 @@ use crate::{
     models::Picked,
 };
 use graft_core::{
-    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, StepEvent, StepRequest,
+    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, Preparation, PrepareState,
+    StepEvent, StepRequest,
     graph::{CoalesceKey, Diagnostics, Item},
 };
 use serde_json::{Value, json};
@@ -128,12 +129,16 @@ async fn now(talk: &Talk, id: &str) -> String {
         let gb = (c.total as f64 / f64::from(1 << 30)).round();
         format!("{}, {gb} GB", c.name)
     });
+    let mut all = engine.preparations().into_iter().rev();
+    let preparing = all.find(|p| p.graph == graph.id);
+    let shown = |p: &&Preparation| !p.state.is_over() || p.state == PrepareState::Failed;
     let block = Now {
         doc: &graph,
         types: &calls::types(engine),
         selected: selected.collect(),
         failed: last_failure(talk, &graph.meta.title),
         problems: &problems,
+        preparing: preparing.as_ref().filter(shown),
         card,
     };
     block.block(&named)
@@ -498,6 +503,7 @@ impl Run<'_> {
                 u.result = answer.text;
                 u.pictures = answer.pictures;
                 u.jobs = answer.jobs;
+                u.preparation = answer.preparation;
                 u.seconds = seconds;
             }
             t.tell(Event::Changed);

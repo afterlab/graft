@@ -7,7 +7,7 @@
 //! - [`Agent`]: the two of them, their words and their vendors' commands. [`Agents`]: what is on this PC.
 //! - [`Backend`] and [`Session`]: the small surface the chat needs. [`acp`] talks to Claude's official adapter,
 //!   [`codex`] to Codex's app-server.
-//! - [`bridge`]: Graft's ten tools for the program, as an MCP server. [`adapter`]: the one file Claude needs besides.
+//! - [`bridge`]: Graft's tools for the program, as an MCP server. [`adapter`]: the one file Claude needs besides.
 
 mod acp;
 pub(crate) mod adapter;

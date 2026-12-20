@@ -357,6 +357,10 @@ async fn the_node_type_is_called_type_everywhere() {
         ("list_variables", json!({})),
         ("list_declared_models", json!({})),
         ("download_models", json!({"plugin": "no.such"})),
+        ("prepare_workflow", json!({})),
+        ("prepare_workflow", json!({"start": true, "wait": true})),
+        ("prepare_workflow", json!({"id": "no.such"})),
+        ("prepare_workflow", json!({"skip": ["no.such"]})),
         ("set_active_document", json!({})),
     ];
     let schemas = graft_mcp::results::schemas();
@@ -487,6 +491,44 @@ async fn a_size_input_takes_any_size() {
         }
     }
     assert!(found.is_empty(), "{found:?}");
+}
+
+/// The dry answer lists everything once and changes nothing; without the app nobody can say yes to a download.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_workflow_needs_is_said_before_anything_is_downloaded() {
+    let mut agent = Agent::connect("prepare").await;
+    agent
+        .ok("open_template", json!({"name": "h3-text-to-video"}))
+        .await;
+    let before = agent.ok("get_graph", json!({})).await["revision"].clone();
+    let answer = agent.ok("prepare_workflow", json!({})).await;
+    assert!(answer["preparation"].is_null(), "{answer}");
+    let plan = &answer["plan"];
+    let rows = plan["downloads"].as_array().unwrap();
+    assert!(rows.len() >= 3 && plan["ready"] == false, "{plan}");
+    for row in rows {
+        assert!(row["bytes"].as_u64().unwrap() > 0, "{row}");
+        let said = |k: &str| row[k].as_str().is_some_and(|s| !s.is_empty());
+        assert!(said("source") && said("title"), "{row}");
+        assert!(row["license"]["name"].is_string(), "{row}");
+    }
+    let chosen = |plan: &Value| plan["download_bytes"].as_u64().unwrap();
+    let first = json!({"skip": [rows[0]["model"]]});
+    let less = agent.ok("prepare_workflow", first).await;
+    assert!(chosen(&less["plan"]) < chosen(plan), "{less}");
+
+    let (error, said) = agent.call("prepare_workflow", json!({"start": true})).await;
+    let said = json!(said).to_string();
+    assert!(error && said.contains("Preferences"), "{said}");
+    let after = agent.ok("get_graph", json!({})).await["revision"].clone();
+    assert_eq!(before, after);
+    for wrong in [
+        json!({"action": "pause"}),
+        json!({"id": "p_1", "start": true}),
+    ] {
+        let (error, said) = agent.call("prepare_workflow", wrong).await;
+        assert!(error && json!(said).to_string().contains("id"), "{said:?}");
+    }
 }
 
 /// Every MCP client loads the tool list into its context.

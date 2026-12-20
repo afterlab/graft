@@ -588,6 +588,10 @@ files = [
 ]
 ```
 
+Declare each size you support (fp8, GGUF Q4, ...) as a model of its own with the same `kind` and `arch`: Graft offers the
+largest that fits the user's card, and the others beside it. Two more keys help it choose: `also = ["clip_vision"]` names
+further kinds the same file serves as, and `needs = ["<model id>"]` the models of your plugin it does not run without.
+
 `python -m graft resolve-models <plugin>` prints the `files` list (and the revision pinned to a commit) for every
 declaration with a `huggingface` source, ready to paste. Plain URLs work too: leave out `huggingface` and give
 each file a `url`. Set `gated = true` for sources that need accepted terms; Graft then uses the user's Hugging
@@ -602,8 +606,8 @@ Users get declared models from the picker ("Available to download"), from a node
   same command resumes where it stopped. Without `<model>` it downloads every missing model of the plugin.
 
 A run of a workflow whose declared model is missing fails with the exact `graft models download` command;
-MCP agents see `download: {plugin, model}` on the `model.missing` diagnostic and call `download_models` (the
-user still approves it in the app).
+MCP agents see `download: {plugin, model}` on the `model.missing` diagnostic and call `download_models`, or
+`prepare_workflow` for everything the workflow is missing (the user still approves it in the app).
 
 ## Worked example 1: an image node
 

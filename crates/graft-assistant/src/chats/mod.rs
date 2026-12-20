@@ -83,7 +83,7 @@ pub enum Part {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolUse {
-    /// One of the ten names of [`crate::agent::TOOLS`], or `own_…` ([`crate::outside::Kind::name`]) when `title` is set.
+    /// One of the names of [`crate::agent::TOOLS`], or `own_…` ([`crate::outside::Kind::name`]) when `title` is set.
     pub name: String,
     /// What a program of another vendor did with a tool of its own: the command, the file, the address. Empty for
     /// Graft's tools. `arguments` is null then, and no model reads it.
@@ -99,6 +99,9 @@ pub struct ToolUse {
     pub pictures: Vec<PathBuf>,
     /// The runs it started.
     pub jobs: Vec<String>,
+    /// The preparation it began ([`graft_core::Preparation`]): its card stands here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preparation: Option<String>,
     pub seconds: f64,
 }
 

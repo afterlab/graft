@@ -18,6 +18,7 @@ from graft_core.toolkit import sampling as extensions
 from graft_core.toolkit.text import schedulable
 from graft_core.toolkit.video import with_samples
 
+from graft_hunyuan_video import downloads as _downloads  # noqa: F401  (the files Graft offers to download)
 from graft_hunyuan_video import family, rules, sr, vae  # noqa: F401  (arch id, family spec, header rules, VAE registration)
 from graft_hunyuan_video.adapter import COND_KEY, VISION_KEY
 from graft_hunyuan_video.config import ARCH, FRAMES_RULE, SPATIAL, TEMPORAL, VARIANTS, VISION_TOKENS

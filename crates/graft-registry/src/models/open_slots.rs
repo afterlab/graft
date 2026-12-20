@@ -8,12 +8,14 @@
 //! the family's standard release comes before its variants (see [`rank`]).
 
 use graft_graph::{EditOp, GraphDoc, Input, Node, NodeMap, Scope, for_each_node_mut};
-use graft_types::{ArchId, InPortRef, ModelRef, NodeTypeRef, PortName, needs_family};
+use graft_types::{ArchId, InPortRef, ModelRef, NodeTypeRef, PluginName, PortName, needs_family};
+use serde_json::Value;
 use std::path::PathBuf;
 
 use super::{
-    FileFormat, ModelEntry,
-    slot_needs::{encoder_arch, expert_fits, expert_wanted, family_need, node_need},
+    DeclaredEntry, FileFormat, ModelEntry,
+    offers::{Expected, Fill, OpenSlot, Room},
+    slot_needs::{Need, encoder_arch, expert_fits, expert_wanted, family_need, node_need},
     wan::{Expert, expert_of, is_a14b, says_a14b, variant_id},
 };
 
@@ -106,6 +108,7 @@ const VARIANT_WORDS: &[&str] = &[
     "causvid",
     "fastwan",
     "fusionx",
+    "kromoss",
     "lightx2v",
     "phantom",
     "skyreels",
@@ -157,7 +160,7 @@ struct Base {
 }
 
 /// The loader at the top of a LoRA node's `model` chain, with the file its slot took.
-fn base_of(nodes: &NodeMap, node: &Node, models: &[ModelEntry]) -> Option<Base> {
+fn base_of(nodes: &NodeMap, node: &Node, shelf: &Shelf) -> Option<Base> {
     let mut at = node;
     for _ in 0..nodes.len() {
         let Some(Input::Link { from }) = at.inputs.get(&PortName::new("model")) else {
@@ -170,9 +173,9 @@ fn base_of(nodes: &NodeMap, node: &Node, models: &[ModelEntry]) -> Option<Base> 
             return None;
         };
         let m = serde_json::from_value::<ModelRef>(value.clone()).ok()?;
-        let model = models
-            .iter()
-            .find(|e| e.name == m.name && e.detected.kind.as_str() == "diffusion_model")?;
+        let mut known = shelf.installed.iter().chain(shelf.entries());
+        let model =
+            known.find(|e| e.name == m.name && e.detected.kind.as_str() == "diffusion_model")?;
         Some(Base {
             expert: expert_wanted(at).or_else(|| expert_of(&model.name)),
             model: model.clone(),
@@ -230,27 +233,69 @@ fn lora_distance(lora: &ModelEntry, base: &Base) -> u8 {
 /// nothing fits stays open, so the run reports what it needs (a text encoder's slot then names the encoder of
 /// its family). Returns how many slots were filled.
 pub fn fill_open_slots(graph: &mut GraphDoc, models: &[ModelEntry]) -> usize {
+    let slots = walk_open_slots(graph, models, &[], &Room::default());
+    let filled = |s: &&OpenSlot| matches!(s.fill, Fill::Installed(_));
+    slots.iter().filter(filled).count()
+}
+
+/// Where a slot's file can come from.
+struct Shelf<'a> {
+    installed: &'a [ModelEntry],
+    declared: &'a [Expected<'a>],
+    room: &'a Room,
+}
+
+impl Shelf<'_> {
+    fn entries(&self) -> impl Iterator<Item = &ModelEntry> {
+        self.declared.iter().map(|e| &e.role)
+    }
+}
+
+/// Fills every open slot of `graph` with an installed file, else with the declared model to download for it, and
+/// tells for each slot what it got.
+pub(super) fn walk_open_slots(
+    graph: &mut GraphDoc,
+    models: &[ModelEntry],
+    declared: &[Expected],
+    room: &Room,
+) -> Vec<OpenSlot> {
     // Every role of a file fills slots of its kind (a Stable Audio 3 checkpoint is its own autoencoder too).
-    let models: Vec<ModelEntry> = models.iter().flat_map(ModelEntry::roles).collect();
-    let models = &models[..];
+    let installed: Vec<ModelEntry> = models.iter().flat_map(ModelEntry::roles).collect();
+    let shelf = Shelf {
+        installed: &installed,
+        declared,
+        room,
+    };
     let mut used: Vec<PathBuf> = Vec::new();
-    let mut filled = 0;
+    let mut slots = Vec::new();
     let v_pred = graph.meta.tags.iter().any(|t| t == "v-pred");
     // The LoRA slots come after the models they go on.
     for loras in [false, true] {
-        let mut fill = |nodes: &mut NodeMap| {
+        let mut fill = |scope: Scope, nodes: &mut NodeMap| {
             let before = nodes.clone();
-            for_each_node_mut(nodes, |_, node| {
-                let base = loras.then(|| base_of(&before, node, models)).flatten();
-                filled += fill_node(node, models, (v_pred, loras), base.as_ref(), &mut used)
+            for_each_node_mut(nodes, |id, node| {
+                let base = loras.then(|| base_of(&before, node, &shelf)).flatten();
+                for (port, want, fill) in
+                    fill_node(node, &shelf, (v_pred, loras), base.as_ref(), &mut used)
+                {
+                    slots.push(OpenSlot {
+                        scope: scope.clone(),
+                        to: InPortRef {
+                            node: id.clone(),
+                            port,
+                        },
+                        want,
+                        fill,
+                    });
+                }
             });
         };
-        fill(&mut graph.nodes);
-        for sub in graph.subgraphs.values_mut() {
-            fill(&mut sub.nodes);
+        fill(Scope::Root, &mut graph.nodes);
+        for (id, sub) in &mut graph.subgraphs {
+            fill(Scope::Subgraph(id.clone()), &mut sub.nodes);
         }
     }
-    filled
+    slots
 }
 
 /// The edits that fill the open slots of `graph` an installed model fits now: a workflow opened before its model
@@ -260,6 +305,11 @@ pub fn open_slot_edits(graph: &GraphDoc, models: &[ModelEntry]) -> Vec<EditOp> {
     if fill_open_slots(&mut filled, models) == 0 {
         return Vec::new();
     }
+    input_edits(graph, &filled)
+}
+
+/// The edits that take the inputs of one graph to those of the same graph with files filled in.
+pub fn input_edits(graph: &GraphDoc, filled: &GraphDoc) -> Vec<EditOp> {
     let mut ops = Vec::new();
     let mut changed = |scope: Scope, before: &NodeMap, after: &NodeMap| {
         for (id, node) in after {
@@ -331,58 +381,68 @@ struct Wish<'a> {
     base: Option<&'a Base>,
 }
 
-/// The order among files that fit, first one first: the prediction type the node (its `prediction`
+/// How far a file is from what a slot asks for, the nearest first: the prediction type the node (its `prediction`
 /// input) or the graph (a "v-pred" tag) asks for; a file that names the expert, a LoRA made for its model; a LoRA
-/// no other slot took yet; a standard release before a variant; the family's own autoencoder; safetensors before
-/// GGUF; then the name.
-fn rank(m: &ModelEntry, wish: &Wish, used: &[PathBuf]) -> (bool, u8, bool, u8, u8, bool, String) {
+/// no other slot took yet; a standard release before a variant; the family's own autoencoder.
+pub(super) type Distance = (bool, u8, bool, u8, u8);
+
+fn distance(m: &ModelEntry, wish: &Wish, used: &[PathBuf]) -> Distance {
     let is_v = m
         .detected
         .prediction
         .as_deref()
         .is_some_and(|p| p.starts_with('v'));
     let lora = m.detected.kind.as_str() == "lora";
-    let distance = match wish.base {
+    let made_for = match wish.base {
         Some(base) if lora => lora_distance(m, base),
         _ => u8::from(wish.expert.is_some() && expert_of(&m.name) != wish.expert),
     };
     (
         is_v != wish.v_pred,
-        distance,
+        made_for,
         lora && used.contains(&m.path),
         variant(m),
         other_family(m, wish.arch),
-        m.format == FileFormat::Gguf,
-        m.name.clone(),
     )
 }
 
-fn fill_node(
-    node: &mut Node,
-    models: &[ModelEntry],
-    (v_pred, loras): (bool, bool),
-    base: Option<&Base>,
-    used: &mut Vec<PathBuf>,
-) -> usize {
-    let wants_v = v_pred || node.inputs.get(&PortName::new("prediction")).is_some_and(|i| matches!(i, Input::Const { value } if value.as_str().is_some_and(|p| p.starts_with('v'))));
-    let plugin = match &node.ty {
-        NodeTypeRef::Plugin { plugin, .. } => Some(plugin),
-        NodeTypeRef::Subgraph(_) => None,
+/// The order among files that fit, first one first: the nearest; safetensors before GGUF; then the name.
+fn rank(m: &ModelEntry, wish: &Wish, used: &[PathBuf]) -> (Distance, bool, String) {
+    let gguf = m.format == FileFormat::Gguf;
+    (distance(m, wish, used), gguf, m.name.clone())
+}
+
+/// The distance of a file from a reference alone, with no node to say more.
+pub(super) fn plain_distance(m: &ModelEntry, want: &ModelRef) -> Distance {
+    let wish = Wish {
+        v_pred: false,
+        arch: want.arch.as_ref().map_or("", |a| a.as_str()),
+        expert: None,
+        base: None,
     };
-    let (mut picks, mut filled) = (Vec::new(), 0);
-    for (port, input) in &node.inputs {
-        let Input::Const { value } = input else {
-            continue;
-        };
-        let Ok(mut want) = serde_json::from_value::<ModelRef>(value.clone()) else {
-            continue;
-        };
-        if want.sha256.is_some()
-            || !is_pattern(&want.name)
-            || (want.kind.as_str() == "lora") != loras
-        {
-            continue;
-        }
+    distance(m, &wish, &[])
+}
+
+/// One open reference of a node, with all that the node says of the file it takes.
+pub(super) struct Ask<'a> {
+    node: &'a Node,
+    want: ModelRef,
+    /// The node names another architecture than the document: kept in the document when no file fits.
+    named: bool,
+    only: Option<Need>,
+    family: Option<Need>,
+    wish: Wish<'a>,
+}
+
+impl<'a> Ask<'a> {
+    /// `None` for "any file" of a kind that only works with its own family: a pick would be a guess.
+    fn new(
+        node: &'a Node,
+        port: &PortName,
+        mut want: ModelRef,
+        v_pred: bool,
+        base: Option<&'a Base>,
+    ) -> Option<Self> {
         let mut named = false;
         if let Some(arch) = encoder_arch(node, port, want.kind.as_str())
             && want.arch.as_ref().is_none_or(|a| a.as_str() != arch)
@@ -395,65 +455,195 @@ fn fill_node(
             Some(_) => None,
             None => family_need(node, want.kind.as_str()),
         };
-        // "Any file" of a kind that only works with its own family is a guess: the slot stays open.
         if want.arch.is_none()
             && only.is_none()
             && family.is_none()
             && want.name == "*"
             && needs_family(&want.kind)
         {
-            continue;
+            return None;
         }
-        let arch = want.arch.as_ref().map_or("", |a| a.as_str());
-        let wish = Wish {
-            v_pred: wants_v,
-            arch: match (arch, constant_family(node)) {
+        let wants_v = matches!(node.inputs.get(&PortName::new("prediction")),
+            Some(Input::Const { value }) if value.as_str().is_some_and(|p| p.starts_with('v')));
+        Some(Self {
+            wish: Wish {
+                v_pred: v_pred || wants_v,
+                arch: "",
+                expert: expert_wanted(node),
+                base,
+            },
+            node,
+            want,
+            named,
+            only,
+            family,
+        })
+    }
+
+    fn arch(&self) -> &str {
+        self.want.arch.as_ref().map_or("", |a| a.as_str())
+    }
+
+    fn wish(&self) -> Wish<'_> {
+        Wish {
+            arch: match (self.arch(), constant_family(self.node)) {
                 ("", Some(family)) => family,
                 (arch, _) => arch,
             },
-            expert: expert_wanted(node),
-            base,
-        };
-        let best = models
+            ..self.wish
+        }
+    }
+
+    fn fits(&self, m: &ModelEntry) -> bool {
+        let want = &self.want;
+        m.detected.unsupported.is_none()
+            && m.is_folder() == want.folder
+            && m.detected.kind == want.kind
+            && want.arch.as_ref().is_none_or(|a| arch_fits(a.as_str(), m))
+            && self.only.is_none_or(|n| n.met(m))
+            && self.family.is_none_or(|n| n.met(m))
+            && expert_fits(self.node, m, self.arch().contains("a14b"))
+            && self.wish.base.is_none_or(|b| lora_fits(m, b))
+            && glob(&want.name, &m.name)
+    }
+
+    fn installed<'m>(&self, models: &'m [ModelEntry], used: &[PathBuf]) -> Option<&'m ModelEntry> {
+        let wish = self.wish();
+        let plugin = plugin_of(self.node);
+        // One file as two things: what the loader's own plugin calls it.
+        let order = |m: &&ModelEntry| (rank(m, &wish, used), m.detected.plugin.as_ref() != plugin);
+        models.iter().filter(|m| self.fits(m)).min_by_key(order)
+    }
+
+    /// The declared models that fill the slot, the one for this machine first, and why that one.
+    fn declared<'s>(
+        &self,
+        shelf: &Shelf<'s>,
+        used: &[PathBuf],
+    ) -> Option<(Vec<&'s Expected<'s>>, String)> {
+        let wish = self.wish();
+        // Nothing said at all: a file for one purpose is no better a guess than another.
+        let anything = self.want.name == "*"
+            && self.want.arch.is_none()
+            && self.only.is_none()
+            && self.family.is_none();
+        let fitting: Vec<(Distance, &Expected)> = shelf
+            .declared
             .iter()
-            .filter(|m| {
-                m.detected.unsupported.is_none()
-                    && m.is_folder() == want.folder
-                    && m.detected.kind == want.kind
-                    && want.arch.as_ref().is_none_or(|a| arch_fits(a.as_str(), m))
-                    && only.is_none_or(|n| n.met(m))
-                    && family.is_none_or(|n| n.met(m))
-                    && expert_fits(node, m, arch.contains("a14b"))
-                    && (!loras || base.is_none_or(|b| lora_fits(m, b)))
-                    && glob(&want.name, &m.name)
-            })
-            // One file as two things: what the loader's own plugin calls it.
-            .min_by_key(|m| (rank(m, &wish, used), m.detected.plugin.as_ref() != plugin));
-        let Some(model) = best else {
-            if named && let Ok(v) = serde_json::to_value(&want) {
-                picks.push((port.clone(), v));
-            }
+            .filter(|e| self.fits(&e.role) && !(anything && e.role.detected.arch.is_some()))
+            .map(|e| (distance(&e.role, &wish, used), e))
+            // Another prediction type gives noise.
+            .filter(|(d, _)| !(d.0 && wish.v_pred))
+            .collect();
+        // A close relative (FLUX.1 Krea for FLUX.1 dev) is used when it is there, not downloaded in its place.
+        let exact = |e: &Expected| e.declared.model.arch == self.want.arch;
+        let any = fitting.iter().any(|(_, e)| exact(e));
+        let fitting = fitting.into_iter().filter(|(_, e)| !any || exact(e));
+        shelf.room.pick(fitting.collect())
+    }
+}
+
+/// The declared models that fill one open reference of a node, the one for this machine first.
+pub(super) fn offer_at(
+    node: &Node,
+    port: &PortName,
+    want: &ModelRef,
+    declared: &[Expected],
+    room: &Room,
+) -> Option<DeclaredEntry> {
+    let shelf = Shelf {
+        installed: &[],
+        declared,
+        room,
+    };
+    let ask = Ask::new(node, port, want.clone(), false, None)?;
+    let (models, _) = ask.declared(&shelf, &[])?;
+    Some(models.first()?.declared.clone())
+}
+
+/// A reference that waits for a file: no hash, and a pattern for a name.
+pub(super) fn is_open(want: &ModelRef) -> bool {
+    want.sha256.is_none() && is_pattern(&want.name)
+}
+
+/// Calls `f` for every model reference in an input's value, also in the rows of a list (a LoRA stack), with the place
+/// it is at.
+pub fn for_each_ref(value: &mut Value, f: &mut impl FnMut(&mut Value, ModelRef)) {
+    if let Value::Object(o) = &*value
+        && o.contains_key("name")
+        && o.contains_key("kind")
+        && let Ok(m) = serde_json::from_value::<ModelRef>(value.clone())
+    {
+        return f(value, m);
+    }
+    match value {
+        Value::Array(list) => list.iter_mut().for_each(|v| for_each_ref(v, f)),
+        Value::Object(o) => o.values_mut().for_each(|v| for_each_ref(v, f)),
+        _ => {}
+    }
+}
+
+fn fill_node(
+    node: &mut Node,
+    shelf: &Shelf,
+    (v_pred, loras): (bool, bool),
+    base: Option<&Base>,
+    used: &mut Vec<PathBuf>,
+) -> Vec<(PortName, ModelRef, Fill)> {
+    let (mut picks, mut slots) = (Vec::new(), Vec::new());
+    for (port, input) in &node.inputs {
+        let Input::Const { value } = input else {
             continue;
         };
-        filled += 1;
-        used.push(model.path.clone());
-        let reference = ModelRef {
-            sha256: model.sha256.clone(),
-            name: model.name.clone(),
-            kind: model.detected.kind.clone(),
-            arch: model.detected.arch.clone().or(want.arch),
-            size: Some(model.size),
-            folder: model.is_folder(),
-            sources: Vec::new(),
-        };
-        if let Ok(v) = serde_json::to_value(reference) {
-            picks.push((port.clone(), v));
+        let mut new = value.clone();
+        for_each_ref(&mut new, &mut |place, want| {
+            if !is_open(&want) || (want.kind.as_str() == "lora") != loras {
+                return;
+            }
+            let Some(ask) = Ask::new(node, port, want.clone(), v_pred, base) else {
+                slots.push((port.clone(), want, Fill::Nothing));
+                return;
+            };
+            let (filled, fill) = if let Some(m) = ask.installed(shelf.installed, used) {
+                used.push(m.path.clone());
+                let model = ModelRef {
+                    sha256: m.sha256.clone(),
+                    name: m.name.clone(),
+                    kind: m.detected.kind.clone(),
+                    arch: m.detected.arch.clone().or(ask.want.arch.clone()),
+                    size: Some(m.size),
+                    folder: m.is_folder(),
+                    sources: Vec::new(),
+                };
+                (Some(model.clone()), Fill::Installed(model))
+            } else if let Some((models, why)) = ask.declared(shelf, used) {
+                used.push(models[0].role.path.clone());
+                let model = models[0].reference();
+                let models = models.iter().map(|e| e.declared.clone()).collect();
+                (Some(model), Fill::Declared { models, why })
+            } else {
+                (ask.named.then(|| ask.want.clone()), Fill::Nothing)
+            };
+            if let Some(v) = filled.and_then(|m| serde_json::to_value(m).ok()) {
+                *place = v;
+            }
+            slots.push((port.clone(), ask.want, fill));
+        });
+        if new != *value {
+            picks.push((port.clone(), new));
         }
     }
     for (port, v) in picks {
         node.inputs.insert(port, Input::Const { value: v });
     }
-    filled
+    slots
+}
+
+fn plugin_of(node: &Node) -> Option<&PluginName> {
+    match &node.ty {
+        NodeTypeRef::Plugin { plugin, .. } => Some(plugin),
+        NodeTypeRef::Subgraph(_) => None,
+    }
 }
 
 fn constant_family(node: &Node) -> Option<&str> {

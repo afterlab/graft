@@ -42,7 +42,7 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 | Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints) |
 | Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `list_templates` and `open_template` (the workflows Graft ships with), `get_graph`, `edit_graph`, `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
 | Running | `run` (`count`: 1 to 9999 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests) |
-| Models | `list_models`, `list_declared_models`, `download_models` |
+| Models | `list_models`, `list_declared_models`, `download_models`, `prepare_workflow` (everything a workflow is missing: first the list with sizes, sources and licences, then one question in the app, the downloads, and the inputs filled in) |
 | Variables | `list_variables`: the names of Preferences > Variables, whether each is a secret and is set; never a value ([Variables and secrets](variables.md)) |
 | Plugins | `list_plugins`, `reload_plugins`, `plugin_versions`, `plugin_capabilities`, `check_plugins`, `install_plugin`, `sync_plugins`, `plugin_gc` |
 

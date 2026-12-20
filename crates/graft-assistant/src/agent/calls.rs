@@ -2,12 +2,14 @@
 //! ones ([`graft_mcp::call_tool`]); their refusals reach the model word for word.
 
 use super::{OPS, TOOLS, stop::Stop};
+use crate::context::prepare;
 use crate::context::{
     graph::{self, LARGE, Types, Which},
     problem,
 };
 use graft_core::{
     ASSISTANT, ASSISTANT_FOLDERS, ApprovalDecision, DocId, EngineApi, JobId, LocalEngine,
+    Preparation, PreparePlan,
     graph::{CoalesceKey, Diagnostic, GraphDoc, Severity},
     types::fs_util::size_label,
 };
@@ -80,6 +82,8 @@ pub(super) struct Answer {
     pub failed: bool,
     pub pictures: Vec<PathBuf>,
     pub jobs: Vec<String>,
+    /// What it began in the background.
+    pub preparation: Option<String>,
     /// The document a template was opened as: the chat goes there.
     pub moved: Option<DocId>,
     pub edited: bool,
@@ -136,9 +140,10 @@ impl Tools<'_> {
             "set_selection" => self.select(args).await,
             "list_models" => self.models(args).await,
             "download_models" => self.download(args).await,
+            "prepare_workflow" => self.prepare(args).await,
             "run" => self.run(args).await,
             "open_template" => self.template(args).await,
-            // Whatever the model is talked into: nothing but the ten.
+            // Whatever the model is talked into: nothing but these.
             _ => Err(format!(
                 "there is no tool {name:?}; the tools are {}",
                 TOOLS.join(", ")
@@ -428,6 +433,23 @@ impl Tools<'_> {
             true => "Downloaded. The workflow has no problems.".to_owned(),
             false => format!("Downloaded. Problems left:\n- {}", lines.join("\n- ")),
         }))
+    }
+
+    /// Asks, and answers when the work has begun: it goes on without the turn.
+    async fn prepare(&self, args: &Value) -> Result<Answer, String> {
+        let mut asked = only(args, &["then_run", "instead"]);
+        asked["start"] = json!(true);
+        let v = self.json("prepare_workflow", asked).await?;
+        let read = |e: serde_json::Error| e.to_string();
+        let plan: PreparePlan = serde_json::from_value(v["plan"].clone()).map_err(read)?;
+        let work: Preparation = serde_json::from_value(v["preparation"].clone()).map_err(read)?;
+        Ok(Answer {
+            // What it fills in, now or later, belongs to this turn's undo step.
+            edited: !(plan.downloads.is_empty() && plan.found.is_empty()),
+            jobs: work.jobs.iter().map(|j| j.0.clone()).collect(),
+            preparation: Some(work.id.clone()),
+            ..Answer::ok(prepare::begun(&plan, &work))
+        })
     }
 
     /// Queues first and waits then, so that Stop knows the runs it has to cancel.

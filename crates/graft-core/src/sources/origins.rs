@@ -11,7 +11,7 @@
 
 use super::SourceInput;
 use graft_graph::{GraphDoc, Input, for_each_node_mut};
-use graft_registry::{DeclaredEntry, ModelEntry, ModelQuery, ModelRegistry, sidecar};
+use graft_registry::{DeclaredEntry, Fill, ModelEntry, ModelQuery, ModelRegistry, sidecar};
 use graft_types::{ModelRef, ModelSource};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
@@ -88,16 +88,6 @@ pub fn label(source: &ModelSource) -> String {
     }
 }
 
-/// A JSON value that is a model reference (an object with string `name` and `kind`, e.g. a loader
-/// input or a LoRA stack row). Its name may be a pattern (`*`, examples and templates).
-fn model_ref(v: &Value) -> Option<ModelRef> {
-    let o = v.as_object()?;
-    if !(o.get("name")?.is_string() && o.get("kind")?.is_string()) {
-        return None;
-    }
-    serde_json::from_value::<ModelRef>(v.clone()).ok()
-}
-
 /// Whether the reference names no file yet: a pattern that any file of its kind and architecture fits.
 pub fn is_open(m: &ModelRef) -> bool {
     m.name.contains('*')
@@ -105,21 +95,10 @@ pub fn is_open(m: &ModelRef) -> bool {
 
 /// Visits every model reference in constant inputs (nested ones too) of every scope.
 fn each_ref(doc: &mut GraphDoc, f: &mut dyn FnMut(&mut Value, ModelRef)) {
-    fn walk(v: &mut Value, f: &mut dyn FnMut(&mut Value, ModelRef)) {
-        if let Some(m) = model_ref(v) {
-            f(v, m);
-            return;
-        }
-        match v {
-            Value::Array(a) => a.iter_mut().for_each(|x| walk(x, f)),
-            Value::Object(o) => o.values_mut().for_each(|x| walk(x, f)),
-            _ => {}
-        }
-    }
     fn node(node: &mut graft_graph::Node, f: &mut dyn FnMut(&mut Value, ModelRef)) {
         for input in node.inputs.values_mut() {
             if let Input::Const { value } = input {
-                walk(value, f);
+                graft_registry::for_each_ref(value, &mut |v, m| f(v, m));
             }
         }
     }
@@ -252,23 +231,48 @@ pub fn state(models: &ModelRegistry, m: &ModelRef) -> Option<NeedState> {
     }
 }
 
-/// The models `doc` names that are not installed (one row per file: by hash, else by kind, architecture and
-/// name), and the slots with no file chosen yet ([`is_open`]) that no installed file fits.
+/// The models `doc` names that are not installed (one row per file: by hash, else by kind, architecture, name and
+/// the model on offer), and the slots with no file chosen yet ([`is_open`]) that no installed file fits.
 pub fn needs(doc: &GraphDoc, models: &ModelRegistry) -> Vec<Need> {
     let mut doc = doc.clone();
-    graft_registry::fill_open_slots(&mut doc, &models.list(&ModelQuery::default()));
     let mut out: Vec<Need> = Vec::new();
-    each_ref(&mut doc, &mut |_, m| {
-        let Some(state) = state(models, &m) else {
-            return;
+    let mut add = |need: Need| {
+        let same = |n: &Need| {
+            let offer = |n: &Need| {
+                n.offer
+                    .as_ref()
+                    .map(|d| (d.plugin.clone(), d.model.id.clone()))
+            };
+            let (a, b) = (&n.model, &need.model);
+            match (&a.sha256, &b.sha256) {
+                (Some(a), Some(b)) => a == b,
+                _ => {
+                    (&a.name, &a.kind, &a.arch, offer(n))
+                        == (&b.name, &b.kind, &b.arch, offer(&need))
+                }
+            }
         };
-        let same = |n: &Need| match (&n.model.sha256, &m.sha256) {
-            (Some(a), Some(b)) => a == b,
-            _ => (&n.model.name, &n.model.kind, &n.model.arch) == (&m.name, &m.kind, &m.arch),
-        };
-        if out.iter().any(same) {
-            return;
+        if !out.iter().any(same) {
+            out.push(need);
         }
+    };
+    for slot in models.fill_with_offers(&mut doc.clone(), &models.list(&ModelQuery::default())) {
+        let offer = match slot.fill {
+            Fill::Installed(_) => continue,
+            Fill::Declared { models, .. } => models.into_iter().next(),
+            Fill::Nothing => None,
+        };
+        add(Need {
+            model: slot.want,
+            state: NeedState::Missing,
+            sources: Vec::new(),
+            offer,
+        });
+    }
+    each_ref(&mut doc, &mut |_, m| {
+        let Some(state) = state(models, &m).filter(|_| !is_open(&m)) else {
+            return;
+        };
         let mut sources = m.sources.clone();
         for s in m
             .sha256
@@ -280,12 +284,11 @@ pub fn needs(doc: &GraphDoc, models: &ModelRegistry) -> Vec<Need> {
                 sources.push(s);
             }
         }
-        let offer = is_open(&m).then(|| models.declared_for(&m)).flatten();
-        out.push(Need {
+        add(Need {
             model: m,
             state,
             sources,
-            offer,
+            offer: None,
         });
     });
     out

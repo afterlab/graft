@@ -177,7 +177,7 @@ impl ServerHandler for Tools {
     }
 }
 
-/// The ten, as the local model gets them.
+/// [`TOOLS`](crate::agent::TOOLS), as the local model gets them.
 fn tools() -> Vec<Tool> {
     let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
     let tool = |d: Value| {

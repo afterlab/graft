@@ -25,7 +25,7 @@ nothing is sent to anybody unless you choose one of these.
 
 ## What it can do
 
-- **In the workflow:** the same ten tools the local model has, on the workflow of the chat only. Every message is one Undo.
+- **In the workflow:** the same tools the local model has, on the workflow of the chat only. Every message is one Undo.
   Runs that act outside Graft and downloads ask as always.
 - **On your computer:** the program has tools of its own, for commands, files and web pages. Each use is a question in the chat with the
   whole command or file in it. No setting and no "remember" answers it for you. It starts in an empty folder in Graft's data

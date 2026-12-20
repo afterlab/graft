@@ -231,9 +231,14 @@ download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea de
 each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 44 models, among them every 3D and restoration model, all speech models and several text encoders, it has a **Download** with
-the size and the licence. The Models tab offers the same one. The node takes the file as soon as it has arrived. For the other models,
+for 180 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
+same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
+
+To get everything a workflow needs at once, ask the assistant to "install what this workflow needs". It shows one list (names, sizes,
+sources, licences and what they leave out, free disk space) and downloads nothing before you agree. The download goes on in the
+background, also after a restart, and can be paused. Then the inputs are filled in and the workflow is ready to run.
 
 Graft reads every file header to tell what a file is (kind, architecture, storage type) instead of trusting its name, keeps
 an index of what it found, and never renames or changes your files.
@@ -382,7 +387,7 @@ hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder:
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. The built-in
-packs declare 44 models this way; `graft models declared` lists them.
+packs declare 180 models this way; `graft models declared` lists them.
 
 ## Memory
 

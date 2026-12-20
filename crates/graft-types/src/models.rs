@@ -18,6 +18,13 @@ pub struct DeclaredModel {
     pub kind: ModelKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arch: Option<ArchId>,
+    /// Other kinds the same file is (a checkpoint that holds its VAE: `vae`): one download fills their inputs too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<ModelKind>,
+    /// Models of the same plugin, by id, without which this one does not run: files of its kind are installed beside it.
+    /// Whoever prepares a workflow for this one fetches them with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
     /// A folder (`ModelDir`) rather than one file (`ModelFile`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub folder: bool,
@@ -137,7 +144,12 @@ impl DeclaredModel {
             ModelDownloadSource::HuggingFace { repo, .. } => {
                 Some(format!("https://huggingface.co/{repo}"))
             }
-            ModelDownloadSource::Url {} => None,
+            ModelDownloadSource::Url {} => {
+                let url = self.files.iter().find_map(|f| f.url.as_deref())?;
+                let rest = url.strip_prefix("https://huggingface.co/")?;
+                let (repo, _) = rest.split_once("/resolve/")?;
+                Some(format!("https://huggingface.co/{repo}"))
+            }
         }
     }
 

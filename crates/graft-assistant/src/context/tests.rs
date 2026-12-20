@@ -72,6 +72,7 @@ fn the_block_names_what_is_selected_and_what_is_wrong() {
         selected: ["sampler".to_owned()].into(),
         failed: Some((Some("sampler".into()), "Not enough memory".into())),
         problems: &[missing],
+        preparing: None,
         card: Some("RTX 4070, 12 GB".into()),
     };
     let block = now.block(&["ckpt".into()]);
@@ -109,6 +110,7 @@ fn a_large_workflow_is_its_count_and_what_is_near_the_selection() {
         selected: ["n40".to_owned()].into(),
         failed: None,
         problems: &[],
+        preparing: None,
         card: None,
     };
     let block = now.block(&[]);

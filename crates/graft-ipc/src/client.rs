@@ -493,6 +493,25 @@ impl EngineApi for IpcEngine {
         self.rpc(ApiCall::CancelModelDownload { plugin, model })
             .await
     }
+    async fn prepare_plan(
+        &self,
+        req: graft_core::PrepareRequest,
+    ) -> Result<graft_core::PreparePlan> {
+        self.rpc(ApiCall::PreparePlan { req }).await
+    }
+    async fn prepare(&self, req: graft_core::PrepareRequest) -> Result<graft_core::Preparation> {
+        self.rpc(ApiCall::Prepare { req }).await
+    }
+    async fn prepare_control(
+        &self,
+        id: String,
+        action: graft_core::PrepareAction,
+    ) -> Result<graft_core::Preparation> {
+        self.rpc(ApiCall::PrepareControl { id, action }).await
+    }
+    async fn list_preparations(&self) -> Result<Vec<graft_core::Preparation>> {
+        self.rpc(ApiCall::ListPreparations).await
+    }
     async fn plugin_versions(&self, source: String) -> Result<PluginVersions> {
         self.rpc(ApiCall::PluginVersions { source }).await
     }

@@ -4,7 +4,7 @@
 
 use super::{Detected, ModelEntry, registry::ModelRegistry};
 use graft_graph::DeclaredModelRef;
-use graft_types::{DeclaredModel, ModelRef, ModelSource, PluginName, Sha256};
+use graft_types::{DeclaredModel, ModelKind, ModelRef, ModelSource, PluginName, Sha256};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256 as Hasher};
 use std::sync::Arc;
@@ -112,8 +112,8 @@ pub(super) fn fingerprint(declared: &[DeclaredEntry]) -> String {
         .iter()
         .map(|d| {
             format!(
-                "{}/{}={}:{}:{:?}",
-                d.plugin, d.model.id, d.digest, d.model.kind, d.model.arch
+                "{}/{}={}:{}:{:?}{:?}",
+                d.plugin, d.model.id, d.digest, d.model.kind, d.model.arch, d.model.also
             )
         })
         .collect();
@@ -183,8 +183,8 @@ impl ModelRegistry {
     }
 
     /// The declared model a reference can be downloaded as: its `plugin` source, its content hash, or
-    /// its name; for an open slot (a pattern name: examples, templates) the first declared model of its
-    /// kind whose architecture is the one the slot asks for (a text encoder's sub-type: `qwen3vl_8b`).
+    /// its name; for an open slot (a pattern name: examples, templates) the declared model of its kind and
+    /// architecture this machine has room for ([`super::Room`]).
     pub fn declared_for(&self, m: &ModelRef) -> Option<DeclaredEntry> {
         let s = self.inner.state.read().expect("registry state");
         let by_source = m.sources.iter().find_map(|src| match src {
@@ -194,7 +194,7 @@ impl ModelRegistry {
                 .find(|d| d.plugin.as_str() == plugin && &d.model.id == model),
             _ => None,
         });
-        by_source
+        let named = by_source
             .or_else(|| {
                 m.sha256
                     .as_ref()
@@ -205,23 +205,12 @@ impl ModelRegistry {
                     .iter()
                     .find(|d| d.name == m.name && d.model.kind == m.kind)
             })
-            .or_else(|| {
-                // A slot with no architecture (a pickle's: GFPGAN, Real-ESRGAN) takes a declared model that has none
-                // either. An annotator's says what it finds, which a slot need not name (`*yunet*`).
-                s.declared
-                    .iter()
-                    .filter(|_| super::open_slots::is_pattern(&m.name))
-                    .find(|d| {
-                        d.model.kind == m.kind
-                            && d.model.folder == m.folder
-                            && (d.model.arch == m.arch
-                                || (m.arch.is_none()
-                                    && m.kind.as_str() == "annotator"
-                                    && m.name != "*"))
-                            && super::open_slots::glob(&m.name, &d.name)
-                    })
-            })
-            .cloned()
+            .cloned();
+        drop(s);
+        named.or_else(|| {
+            let open = super::open_slots::is_pattern(&m.name);
+            open.then(|| self.offer_for_pattern(m)).flatten()
+        })
     }
 }
 
@@ -235,13 +224,24 @@ pub(super) fn with_declared(found: Option<Detected>, said: Detected) -> Detected
         (Some(a), Some(b)) => a.is_within(b) || b.is_within(a),
         _ => true,
     };
-    if found
+    let here = |found: &Detected, said: &Detected| {
+        let mut all = found.identities();
+        all.any(|d| d.kind == said.kind && related(d))
+    };
+    let each: Vec<Detected> = said
         .identities()
-        .any(|d| d.kind == said.kind && related(d))
-    {
-        return found;
-    }
-    found.and(said)
+        .map(|d| Detected {
+            also: Vec::new(),
+            ..d.clone()
+        })
+        .collect();
+    each.into_iter().fold(found, |found, d| {
+        if here(&found, &d) {
+            found
+        } else {
+            found.and(d)
+        }
+    })
 }
 
 /// Kind and architecture from a plugin's declaration, for a downloaded model.
@@ -259,7 +259,16 @@ pub(super) fn from_declaration(
     )
     .of_plugin(&d.plugin);
     det.arch = d.model.arch.clone();
+    det.also = d.model.also.iter().map(|kind| also(&det, kind)).collect();
     Some(det)
+}
+
+fn also(det: &Detected, kind: &ModelKind) -> Detected {
+    Detected {
+        kind: kind.clone(),
+        also: Vec::new(),
+        ..det.clone()
+    }
 }
 
 #[cfg(test)]
@@ -307,7 +316,7 @@ mod tests {
                 m.models.into_iter().map(move |model| (name.clone(), model))
             })
             .collect();
-        assert!(declared.len() >= 44, "only {} declared", declared.len());
+        assert!(declared.len() >= 180, "only {} declared", declared.len());
         let (offered, refused) = checked(declared.clone());
         assert_eq!(refused, Vec::<String>::new());
         assert_eq!(offered.len(), declared.len());
