@@ -1,4 +1,4 @@
-# To stereo
+# Audio to stereo
 
 Copy a mono clip to left and right; a clip with more than two channels keeps its first two.
 

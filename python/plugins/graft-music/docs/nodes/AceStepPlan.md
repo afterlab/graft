@@ -19,7 +19,7 @@ The 5 Hz language model plans the song (BPM, key, time signature, duration, lang
 - **cfg** (`Float`, default 2.0, advanced): Guidance of the codes phase (1 = off).
 - **top_k** (`Int`, default 0, advanced): 0 = off.
 - **top_p** (`Float`, default 0.9, advanced): 1 = off.
-- **negative** (`String`, default NO USER INPUT, advanced): The codes phase's unconditional prompt.
+- **negative_prompt** (`String`, default NO USER INPUT, advanced): The codes phase's unconditional prompt.
 
 ## Outputs
 
@@ -33,4 +33,4 @@ The 5 Hz language model plans the song (BPM, key, time signature, duration, lang
 - **codes** (`String`)
 - **plan** (`String`)
 
-Node type `graft.music@1.0/AceStepPlan`, category `music/ace_step`.
+Node type `graft.music@1.1/AceStepPlan`, category `music/ace-step`.

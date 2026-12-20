@@ -5,7 +5,7 @@ Override a flow model's time shift: dynamic (mu linear in image tokens from base
 ## Inputs
 
 - **model** (`Model<A>`)
-- **mode** (`String`, default dynamic)
+- **shift_mode** (`String`, default dynamic)
 - **base_shift** (`Float`, default 0.5)
 - **max_shift** (`Float`, default 1.15)
 - **shift** (`Float`, default 1.15): mu when the mode is fixed; the sigma shift s when it is sigma_shift.
@@ -14,4 +14,4 @@ Override a flow model's time shift: dynamic (mu linear in image tokens from base
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.1/SetFlowShift`, category `sampling/schedulers`.
+Node type `graft.core@1.2/SetFlowShift`, category `sampling/schedulers`.

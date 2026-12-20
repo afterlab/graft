@@ -1,4 +1,4 @@
-# Join channels
+# Join audio channels
 
 Two clips become the left and right channel of one stereo clip (each is averaged to mono first; the shorter is padded with silence).
 

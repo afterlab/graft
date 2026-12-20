@@ -4,7 +4,7 @@ Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Fr
 
 ## Inputs
 
-- **CLIP** (`Clip<h3>`)
+- **Text encoder** (`Clip<h3>`)
 - **Video VAE** (`Vae<h3>`)
 - **latent** (`Latent<h3>`): The latent to sample (its size and frame count place the keyframes).
 - **Frame guides** (`Opaque<graft.core.frame_guides>`)

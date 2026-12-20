@@ -8,7 +8,7 @@ Normal map from a depth map (the output of a depth preprocessor, near = white): 
 - **method** (`String`, default sobel): How slopes are measured.
 - **strength** (`Float`, default 1.0): Relief: a depth change of 1 over this many short sides of the image is a 45 degree slope. Negative flips it.
 - **convention** (`String`, default controlnet): What the colours mean. controlnet: red = left, green = up, as the normal-map ControlNets were trained (normalbae). opengl: red = right, green = up. directx: red = right, green = down.
-- **smooth** (`Float`, default 6.0, advanced): Blur sigma in pixels at a 1024 short side, applied to the depth first. Depth networks leave a fine grain that a ControlNet reads as hatching; lower it for more relief detail. A depth map with only 8-bit levels (a saved PNG) has its steps smoothed within half a level before that.
+- **smooth** (`Float`, default 6.0, advanced): Blur sigma in pixels at a 1024 short side, applied to the depth first. Depth networks leave a fine grain that a ControlNet reads as hatching; lower it for more relief detail.
 - **resolution** (`Int`, default 1024): Short side the annotator runs at; 0 = input size. The map is resized back to the input size.
 
 ## Outputs

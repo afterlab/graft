@@ -1,4 +1,4 @@
-# To mono
+# Audio to mono
 
 Average all channels into one.
 

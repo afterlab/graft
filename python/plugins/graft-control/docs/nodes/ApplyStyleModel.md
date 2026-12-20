@@ -1,4 +1,4 @@
-# Apply style model
+# Apply style model (FLUX.1 Redux)
 
 Add the style of a picture to a FLUX.1 conditioning: Redux turns the encoder's 729 SigLIP tokens into 729 text-width tokens appended to every entry's T5 tokens. multiply scales the tokens by strength; attn_bias adds log(strength) to how strongly the image tokens are attended to. Chain to add more pictures.
 

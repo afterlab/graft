@@ -113,7 +113,7 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
   by module. In `PROVISIONAL`, `FamilySpec.lora` means that field of the class.
 - A plugin that uses only promised names loads and runs in every 0.1.x release: names and optional arguments are
   added, none is taken away or changed. A provisional name may change, and the changelog says so. Everything else of `graft_core` may change without a word.
-- `graft_core.packs` is for the packs that ship with Graft (plugins named `graft.*`); `graft check` refuses it in others.
+- `graft_core.packs` is for the packs that ship with Graft (plugins named `graft.*`); `python -m graft check` refuses it in others.
 - A name that gets a better one stays in all of 0.1.x: it logs the new one once per plugin (`graft.deprecated(old, new)`).
 - `python tools/public_api.py` prints every public name of both with its signature and marks the provisional ones; `--check` says what lacks a docstring or a type, and which
   promised name takes or returns something provisional.

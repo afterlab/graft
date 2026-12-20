@@ -1,4 +1,4 @@
-# Load checkpoint
+# Load checkpoint (SD 1.x, SDXL)
 
 Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; the family comes from the file. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers (SD 1.x: or its sidecar YAML) unless set.
 
@@ -12,7 +12,7 @@ Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; 
 ## Outputs
 
 - **model** (`Model<A>`)
-- **CLIP** (`Clip<A>`)
+- **Text encoder** (`Clip<A>`)
 - **VAE** (`Vae<A>`)
 
 Node type `graft.core@1.0/LoadCheckpoint`, category `loaders/checkpoint`.

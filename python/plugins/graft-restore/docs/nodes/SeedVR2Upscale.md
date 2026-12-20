@@ -20,4 +20,4 @@ Restore and upscale images with SeedVR2 in one step: each image is resized to th
 
 - **image** (`Image`)
 
-Node type `graft.restore@1.0/SeedVR2Upscale`, category `restore/seedvr2`.
+Node type `graft.restore@1.1/SeedVR2Upscale`, category `restore/seedvr2`.

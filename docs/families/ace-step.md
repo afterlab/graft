@@ -9,9 +9,9 @@ Apache-2.0). Example: `python/plugins/graft-music/examples/ace-step-text2music-r
 
 | File (published name) | Kind / arch | Loader node |
 |---|---|---|
-| `acestep-v15-turbo/model.safetensors`, `acestep_v1.5_turbo.safetensors` (2B, bf16) | `diffusion_model` / `ace_step` | Load ACE-Step 1.5 |
-| `acestep-v15-base`, `acestep-v15-sft`, `acestep_v1.5_base.safetensors` | `diffusion_model` / `ace_step` | Load ACE-Step 1.5 |
-| XL turbo / base / sft (4B: 2560-wide decoder over a 2048-wide encoder) | `diffusion_model` / `ace_step` | Load ACE-Step 1.5 |
+| `acestep-v15-turbo/model.safetensors`, `acestep_v1.5_turbo.safetensors` (2B, bf16) | `diffusion_model` / `ace_step` | Load ACE-Step 1.5 model |
+| `acestep-v15-base`, `acestep-v15-sft`, `acestep_v1.5_base.safetensors` | `diffusion_model` / `ace_step` | Load ACE-Step 1.5 model |
+| XL turbo / base / sft (4B: 2560-wide decoder over a 2048-wide encoder) | `diffusion_model` / `ace_step` | Load ACE-Step 1.5 model |
 | `vae/diffusion_pytorch_model.safetensors`, `ace_1.5_vae.safetensors` | `vae` / `ace_step` | Load ACE-Step VAE or Load VAE |
 | `Qwen3-Embedding-0.6B` folder (weights and `tokenizer.json`) | `text_encoder` / `ace_step` | Load ACE-Step text encoder |
 | `acestep-5Hz-lm-0.6B` / `1.7B` / `4B` folders | `llm` / `ace_step_lm` | Load ACE-Step language model |

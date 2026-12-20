@@ -13,4 +13,4 @@ Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / 
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadMiniMaxH3Model`, category `loaders/diffusion-model`.
+Node type `graft.core@1.1/LoadMiniMaxH3Model`, category `loaders/diffusion-model`.

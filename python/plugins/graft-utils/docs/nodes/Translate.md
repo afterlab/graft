@@ -1,4 +1,4 @@
-# Translate
+# Move image
 
 Move the image by (x_offset, y_offset) pixels on a same-size black canvas; what moves off the edge is cut.
 

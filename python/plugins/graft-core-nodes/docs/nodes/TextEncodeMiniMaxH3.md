@@ -4,7 +4,7 @@ Encode a prompt for MiniMax H3 (video with sound) with its Qwen3-VL-32B encoder:
 
 ## Inputs
 
-- **CLIP** (`Clip<h3>`)
+- **Text encoder** (`Clip<h3>`)
 - **text** (`String`, default "")
 
 ## Outputs

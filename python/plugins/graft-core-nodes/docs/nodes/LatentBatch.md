@@ -1,6 +1,6 @@
 # Batch latents
 
-Concatenate latents into one batch; later items are resized to the first one's size (bilinear).
+Concatenate latents into one batch; later items are resized to the first one's size (bilinear). A clip's frame rate is the first one's.
 
 ## Inputs
 

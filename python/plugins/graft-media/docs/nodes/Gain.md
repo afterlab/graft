@@ -1,4 +1,4 @@
-# Gain
+# Audio gain
 
 Change the level by a number of decibels.
 

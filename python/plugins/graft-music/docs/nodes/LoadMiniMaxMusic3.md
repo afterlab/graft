@@ -16,4 +16,4 @@ Load the MiniMax Music 3 text encoder (global + local language models and the to
 - **DiT** (`Model<minimax_music3>`)
 - **VAE** (`Vae<minimax_music3>`)
 
-Node type `graft.music@1.0/LoadMiniMaxMusic3`, category `music/minimax_music3`.
+Node type `graft.music@1.0/LoadMiniMaxMusic3`, category `music/minimax-music3`.

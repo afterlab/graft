@@ -5,7 +5,7 @@ Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), Ly
 ## Inputs
 
 - **model** (`Model<A>`)
-- **CLIP** (`Clip<A>`, optional): Leave empty to patch the model only.
+- **Text encoder** (`Clip<A>`, optional): Leave empty to patch the model only.
 - **LoRA** (`ModelFile<lora>`)
 - **strength_model** (`Float`, default 1.0)
 - **Strength CLIP** (`Float`, default 1.0)
@@ -15,6 +15,6 @@ Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), Ly
 ## Outputs
 
 - **model** (`Model<A>`)
-- **CLIP** (`Clip<A>`)
+- **Text encoder** (`Clip<A>`)
 
 Node type `graft.core@1.1/LoadLoRA`, category `loaders/lora`.

@@ -14,4 +14,4 @@ Load a FLUX.1 dev, schnell, Krea dev or Kontext dev transformer from a single fi
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadFluxModel`, category `loaders/diffusion-model`.
+Node type `graft.core@1.1/LoadFluxModel`, category `loaders/diffusion-model`.

@@ -45,4 +45,4 @@ Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the L
 - **audio** (`Audio`)
 - **latent** (`Latent<A>`)
 
-Node type `graft.music@1.1/AceStepGenerate`, category `music/ace_step`.
+Node type `graft.music@1.1/AceStepGenerate`, category `music/ace-step`.

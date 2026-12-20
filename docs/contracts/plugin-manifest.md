@@ -140,7 +140,7 @@ exists and otherwise opened with the system default app.
   an edit command, a paste, `--set` or an MCP call holds a former name, the current one is meant. `migrate_document` rewrites
   node ids, input keys (`name.0` too), outputs, links, interface binds, layout routes and rows and choice constants, raises the
   node's version to the installed one and reports `migration.applied`; if both the former and the current input are stored, the
-  current one wins. `graft check` refuses an alias equal to a current name of the same node and an alias claimed twice. A plugin
+  current one wins. `python -m graft check` refuses an alias equal to a current name of the same node and an alias claimed twice. A plugin
   name has no alias.
 - A new major declares `migrations: [{from: <old major>, ops: [...]}]` with declarative ops:
   `rename_input`, `rename_output`, `remove_input`, `add_input {value}`, `map_value {input, map}`,
@@ -159,7 +159,7 @@ exists and otherwise opened with the system default app.
   it; disabling cascades to dependents. A bad plugin never fails the load.
 - **Type variables.** A node with a port whose type holds a variable that `type_params` does not list is disabled
   with the reason; the other nodes of the plugin stay. An unknown type name (a bare `Latent`, a type of a newer Graft)
-  reads as a variable too. `graft check` reports it.
+  reads as a variable too. `python -m graft check` reports it.
 - **One version per plugin name.** The highest version wins, the earliest found on a tie (built-ins first);
   the other is reported as shadowed.
 - **Stale manifests.** The host recomputes the sha256 of the canonical JSON of `nodes` and warns when it
@@ -187,7 +187,7 @@ exists and otherwise opened with the system default app.
 - **Names.** What a plugin registers under a name belongs to whom the name says. Names without a prefix are those of Graft's own packs, as plugin names that
   start with `graft.` are. Another plugin's start with its name or its package name; what belongs to a known architecture may carry it in the
   next part (`sdxl.acme`). This goes for architectures, latent previews, model kinds, model loaders, opaque kinds, caches (`hold_cache`), model families, VAEs, text
-  recipes, sampler hooks, the extras keys of sampler extensions, and the architecture a guide mapper or a LoRA reader is for. `graft check` refuses other names
+  recipes, sampler hooks, the extras keys of sampler extensions, and the architecture a guide mapper or a LoRA reader is for. `python -m graft check` refuses other names
   except those in `[tool.graft].unprefixed`; the app loads them all the same.
   Keys a plugin adds to a model's descriptor, and capabilities and sub-types in its model rules, follow the same rule; no check sees those.
 - **Two plugins, one name.** The first one keeps it, and Graft's own packs are always first. Of a name that the code registers, the second plugin is turned

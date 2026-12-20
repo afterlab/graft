@@ -7,7 +7,7 @@ Condition a HunyuanVideo 1.5 I2V model on a start image: the image is scaled to 
 - **positive** (`Conditioning<hunyuan_video15>`)
 - **negative** (`Conditioning<hunyuan_video15>`)
 - **VAE** (`Vae<hunyuan_video15>`)
-- **image_encoder** (`ModelFile<clip_vision>`): The SigLIP so400m-patch14-384 vision tower of the release.
+- **clip_vision** (`ModelFile<clip_vision>`): The SigLIP so400m-patch14-384 vision tower of the release.
 - **start_image** (`Image`)
 - **width** (`Int`, default 848)
 - **height** (`Int`, default 480)

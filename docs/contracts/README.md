@@ -31,7 +31,7 @@ one level up, in [docs/](../README.md).
 | **Private** | everything else: the modules the SDK is made of (`graft.memory`), `graft_worker`, the rest of `graft_core`, the other packs | may change without a word |
 
 Provisional names are there to be used: hooks in the sampler, reading LoRA files, frame guides, reference pictures, ONNX models. They follow the models that
-come out, and some of those will need them to change. [The table in the plugin guide](../plugins.md#what-a-plugin-may-import) lists them, `graft check` names
+come out, and some of those will need them to change. [The table in the plugin guide](../plugins.md#what-a-plugin-may-import) lists them, `python -m graft check` names
 those a plugin uses, and one that a new release breaks costs that plugin only.
 
 **What stays the same in 0.1.x**
@@ -47,7 +47,7 @@ those a plugin uses, and one that a new release breaks costs that plugin only.
   migration.
 - **Formats.** Manifest version 1 and graph version 1 stay readable.
 - **Pictures.** An `Image` is `[B, H, W, 3]`. If a later 0.1.x has other forms, a port gets them only when it says that it takes them.
-- **A check that gets stricter speaks to authors only:** `graft check` refuses, and the app goes on loading what it loaded.
+- **A check that gets stricter speaks to authors only:** `python -m graft check` refuses, and the app goes on loading what it loaded.
 
 **Whose a name is**
 

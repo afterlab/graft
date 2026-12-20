@@ -4,7 +4,7 @@ Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt
 
 ## Inputs
 
-- **CLIP** (`Clip<h3>`)
+- **Text encoder** (`Clip<h3>`)
 - **Video VAE** (`Vae<h3>`)
 - **Audio VAE** (`Vae<h3>`): Used when a reference carries sound.
 - **latent** (`Latent<h3>`): The latent to sample (Empty MiniMax H3 latent): canvas and frame count.

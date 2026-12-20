@@ -10,9 +10,9 @@ Sample the coarse occupancy of the object: the sparse-structure flow denoises a 
 - **seed** (`Seed`, default {"mode": "fixed", "value": 42})
 - **steps** (`Int`, default 12)
 - **CFG** (`Float`, default 7.5): Classifier-free guidance strength inside the guidance interval (1 = no negative pass).
-- **guidance_rescale** (`Float`, default 0.7, advanced): Pulls the guided prediction's spread back towards the conditional one (0 = off).
-- **guidance_start** (`Float`, default 0.6, advanced): Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.
-- **guidance_end** (`Float`, default 1.0, advanced)
+- **cfg_rescale** (`Float`, default 0.7, advanced): Pulls the guided prediction's spread back towards the conditional one (0 = off).
+- **cfg_start** (`Float`, default 0.6, advanced): Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.
+- **cfg_end** (`Float`, default 1.0, advanced)
 - **Time warp** (`Float`, default 5.0, advanced): Spends more steps near the noise end (1 = uniform).
 - **resolution** (`Int`, default 32): Grid of the occupied cells: 32 (512 output) or 64 (1024).
 
@@ -21,4 +21,4 @@ Sample the coarse occupancy of the object: the sparse-structure flow denoises a 
 - **voxels** (`Opaque<graft.mesh3d.voxels>`)
 - **count** (`Int`)
 
-Node type `graft.mesh3d@1.0/Trellis2SparseStructure`, category `3d/trellis2`.
+Node type `graft.mesh3d@1.1/Trellis2SparseStructure`, category `3d/trellis2`.

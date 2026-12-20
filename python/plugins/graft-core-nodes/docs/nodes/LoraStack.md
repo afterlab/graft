@@ -5,7 +5,7 @@ Several LoRAs on one node: add, remove and reorder rows, each with an on switch 
 ## Inputs
 
 - **model** (`Model<A>`)
-- **CLIP** (`Clip<A>`, optional): Leave empty to patch the model only.
+- **Text encoder** (`Clip<A>`, optional): Leave empty to patch the model only.
 - **LoRAs** (`String`, default [])
 - **LoRA files** (`List<ModelFile<lora>>`, optional, advanced): The files of the rows that name a LoRA, in row order (Graft keeps this in step with rows).
 - **apply** (`String`, default auto, advanced): auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.
@@ -13,7 +13,7 @@ Several LoRAs on one node: add, remove and reorder rows, each with an on switch 
 ## Outputs
 
 - **model** (`Model<A>`)
-- **CLIP** (`Clip<A>`)
+- **Text encoder** (`Clip<A>`)
 - **Trigger words** (`List<String>`)
 
 Node type `graft.core@1.0/LoraStack`, category `loaders/lora`.

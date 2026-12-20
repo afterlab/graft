@@ -38,4 +38,4 @@ A whole song with ACE Music V1 Flash (up to 10 minutes of 48 kHz stereo). The la
 - **song** (`Opaque<graft.music.ace_flash_song>`)
 - **latent** (`Latent<A>`)
 
-Node type `graft.music@1.0/AceFlashGenerate`, category `music/ace_flash`.
+Node type `graft.music@1.0/AceFlashGenerate`, category `music/ace-flash`.

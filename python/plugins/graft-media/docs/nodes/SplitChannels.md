@@ -1,4 +1,4 @@
-# Split channels
+# Split audio channels
 
 The left and right channel of a stereo clip as two mono clips (a mono clip gives the same clip twice).
 

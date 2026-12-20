@@ -38,7 +38,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft plugin remove` | Window > Plugins… > Remove on an installed plugin. |
 | `graft plugin gc` | Window > Plugins… > Remove unused versions…. |
 | `graft plugin reload` | Window > Reload Plugins (Ctrl+Shift+R); Preferences > Plugins > Reload. |
-| `graft vars list`, `set`, `delete` | Preferences > Variables: NAME, value, Secret and Only send to, paste or import a `.env` file; a saved secret is never shown again, only replaced. |
+| `graft vars list`, `set`, `remove` | Preferences > Variables: NAME, value, Secret and Only send to, paste or import a `.env` file; a saved secret is never shown again, only replaced. |
 
 ## MCP tools
 

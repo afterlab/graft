@@ -95,7 +95,7 @@ jobs:
         if: success() || failure()
         run: python tools/freeze.py check sdk $FREEZE
 
-      # TP-05: a sample plugin copied anywhere locks by itself (no path into the checkout).
+      # A sample plugin copied anywhere locks by itself (no path into the checkout).
       - name: Sample plugins lock outside the repository
         if: success() || failure()
         run: |

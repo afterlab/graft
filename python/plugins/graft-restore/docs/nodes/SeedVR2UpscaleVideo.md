@@ -22,4 +22,4 @@ Restore and upscale a video clip with SeedVR2 in one step per batch of frames: f
 
 - **video** (`Video`)
 
-Node type `graft.restore@1.0/SeedVR2UpscaleVideo`, category `restore/seedvr2`.
+Node type `graft.restore@1.1/SeedVR2UpscaleVideo`, category `restore/seedvr2`.

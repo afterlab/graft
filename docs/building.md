@@ -69,7 +69,7 @@ Adding is always fine. For anything else:
 | change an MCP tool | add an optional argument, or a new tool |
 | change what `--json` or an MCP tool answers | add a field, an event or an output; what is there stays, also whether it can be missing |
 | change an architecture, a model rule or a declared download | add another beside it; parent, latent and what a rule recognises stay |
-| rename a key of `[tool.graft]` | read both; say in `graft check` which one is better |
+| rename a key of `[tool.graft]` | read both; say in `python -m graft check` which one is better |
 | change a workflow or manifest field | add an optional field next to it; the old one is still read and written |
 
 When the report only says `new:`, nothing is wrong. Run `python tools/freeze.py update` and commit the snapshots once the names are final:
@@ -167,8 +167,8 @@ Check for Updates, the restart) is in `crates/graft/src/install.rs` and `crates/
 main it builds both platforms and packs them, keeping the packages as workflow artifacts for a week. On a tag
 `v<version>` it also downloads the newest earlier release (so the packages include a delta), and a last job
 creates the GitHub Release with every package of both platforms and the version's CHANGELOG section as its notes.
-Alpha versions are published as normal releases; versions with `-beta` or `-rc` are published as pre-releases,
-which copies of a pre-release version also follow.
+Versions with `-beta` or `-rc` are published as pre-releases, which only copies of a pre-release version are offered; every other
+version is a normal release.
 
 To release:
 

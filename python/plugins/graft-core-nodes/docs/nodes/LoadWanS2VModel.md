@@ -13,4 +13,4 @@ Load the Wan 2.2 S2V 14B speech-to-video DiT from a single file (bf16, fp16, sca
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadWanS2VModel`, category `loaders/diffusion-model`.
+Node type `graft.core@1.1/LoadWanS2VModel`, category `loaders/diffusion-model`.

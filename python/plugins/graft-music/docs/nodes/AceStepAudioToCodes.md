@@ -12,4 +12,4 @@ The 5 Hz audio codes of a clip (VAE latents through the DiT's FSQ tokenizer), fo
 
 - **codes** (`String`)
 
-Node type `graft.music@1.0/AceStepAudioToCodes`, category `music/ace_step`.
+Node type `graft.music@1.0/AceStepAudioToCodes`, category `music/ace-step`.

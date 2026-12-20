@@ -1,6 +1,6 @@
 # Release: on a v* tag, builds Graft on Windows and Linux, packs each with Velopack (full and delta
 # packages, the Windows Setup.exe, the Linux AppImage and the update feed) and publishes one GitHub Release
-# whose notes are the version's CHANGELOG.md section. Tags with -alpha, -beta or -rc are pre-releases.
+# whose notes are the version's CHANGELOG.md section. Tags with -beta or -rc are pre-releases.
 # On pull requests and on pushes to branches other than main it builds and packs only (no release), and
 # keeps the packages as workflow artifacts for a week.
 #
@@ -417,7 +417,7 @@ jobs:
           version=${tag#v}
           packaging/notes.sh "$version" > notes.md
           pre=()
-          # Alphas ship as normal releases (owner decision); only betas and release candidates are pre-releases.
+          # A version with -beta or -rc is published as a pre-release, every other one as a normal release.
           case "$version" in *-beta*|*-rc*) pre=(--prerelease) ;; esac
           ls -la Releases
           gh release create "$tag" --verify-tag --title "Graft $version" --notes-file notes.md "${pre[@]}" Releases/*

@@ -7,7 +7,7 @@ A built-in pack of small, dependable nodes. Everything runs on the CPU in the co
 | `text/select` | Dynamic string, Random line from file, Round robin, Tag selector |
 | `image/blend` (Blend and color) | Blend images, Color ramp, Levels, Split toning |
 | `image/effects` | Blur, Chromatic aberration, Color filter, Edge enhance, Glare, Grain, Invert, Pixelate, Posterize, Sharpen, Vignette |
-| `image/transform` | Flip, Rotate, Transform, Translate |
+| `image/transform` | Flip, Rotate, Transform, Move image |
 | `image/io` | Compress and save |
 | `image/transform` (grids) | Image concat, Image grid, XY grid, Sweep values |
 

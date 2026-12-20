@@ -96,7 +96,7 @@ def card_manager(whole: bool, small: int = 1) -> Iterator[tuple[Waiting, Any]]:
     card = Waiting()
     models = manager(card)
     if not whole:
-        models._stream_room = lambda _entry, _workspace: 0
+        models._stream_room = lambda _entry, _workspace, _keep=None: 0
 
     def install(torch_: Any, module: Any, onload: Any, *rest: Any, **kw: Any) -> Any:
         streamer = offload.install(torch_, module, onload, *rest, **kw)

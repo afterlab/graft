@@ -28,7 +28,7 @@ so no pickled code runs.
 - `language` picks one of 23 languages for the multilingual model (ar da de el en es fi fr he hi it ja ko ms nl no pl pt ru sv sw tr zh).
 - Text longer than about 300 characters is spoken in pieces at sentence ends (`pause` seconds between them); one piece is capped at
   1000 speech tokens (about 40 s).
-- **Watermark** (owner rule): Perth's inaudible watermark is on by default, as upstream, and the `watermark` toggle turns it off.
+- **Watermark**: Perth's inaudible watermark is on by default, as upstream, and the `watermark` toggle turns it off.
   The network comes from `watermark_model` (the `perth-implicit` folder); with watermark on and no network installed, the node
   stops with a message that names the model to download. `PerthDetect(audio, model) -> score, watermarked` reads it back with the
   same folder (about 1 on a marked clip, about 0 on an unmarked one).

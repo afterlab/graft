@@ -1,4 +1,4 @@
-# Kontext reference
+# FLUX.1 Kontext reference
 
 Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence the transformer attends to; the output keeps the target's size. Use guidance 2.5. Other edit models take Reference latent.
 

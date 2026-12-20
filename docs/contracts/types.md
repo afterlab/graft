@@ -15,7 +15,7 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 | `Latent<arch>` | N-D in model space + optional noise mask: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` or `[B,C,L,F]` audio, or named `parts` for a joint audio + video latent; which form is the arch's `LatentSpec` (§2), so a joint latent never meets an image sampler |
 | `List<T>` | a sequence of separate values (sizes may differ) |
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
-| `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3). Reserved for Graft's own nodes: a plugin's node would get the name, and `graft check` refuses it |
+| `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3). Reserved for Graft's own nodes: a plugin's node would get the name, and `python -m graft check` refuses it |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
 | `ModelDir<kind>` | a model folder reference (a Hugging Face or diffusers-style repo: `config.json`, sharded safetensors, tokenizer files, sub-models) by its content hash + friendly name (`ModelRef` with `folder: true`); nodes receive the folder path |
@@ -34,7 +34,7 @@ gives them): whoever needs the range clamps. Other forms may come in a later 0.1
 `Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<graft.detect.detections>`,
 `File<image/*>`, `ModelFile<lora>`, `ModelDir<text_encoder>`, `T`. An identifier that starts with an upper-case ASCII letter
 (other than a built-in scalar name) is read as a type variable. A variable is one capital letter, with digits when a node needs more (`A`, `T2`): every
-longer name is Graft's, now or in a later 0.1.x. `graft check` refuses another one; an installed plugin that has one gets a warning and runs.
+longer name is Graft's, now or in a later 0.1.x. `python -m graft check` refuses another one; an installed plugin that has one gets a warning and runs.
 
 `ModelFile<kind>` is an addition to the type list: loaders, the model picker widget, recipe download
 lists and manifests all need one hash-addressed value type for "a model file". `ModelDir<kind>` is its
