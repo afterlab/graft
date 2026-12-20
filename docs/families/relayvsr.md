@@ -85,9 +85,9 @@ times with each other and not with those above.
 
 | Card limited to | Runs as | Time | Memory | Against the whole frame |
 |---|---|---|---|---|
-| not limited | whole frame | 50 s | 13.8 GB | – |
-| 12 GB | whole frame, models streamed | 53 s | 11.9 GB | equal bit for bit |
-| 8 GB | 2 parts of 352x384 | 47 s | 7.7 GB | 35.7 dB |
+| not limited | whole frame | 44 s | 13.8 GB | – |
+| 12 GB | whole frame, models streamed | 47 s | 12.0 GB | equal bit for bit |
+| 8 GB | 2 parts of 352x384 | 54 s | 7.8 GB | 35.7 dB |
 | 6 GB | 2 parts of 352x384 | 49 s | 6.0 GB | 35.7 dB |
 | 4 GB | 4 parts of 352x224 | 57 s | 4.0 GB | 35.2 dB |
 
