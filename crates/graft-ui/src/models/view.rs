@@ -108,6 +108,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "qwen3vl_32b" => "Qwen3-VL 32B",
         "qwen35_2b" => "Qwen3.5 2B",
         "qwen35_4b" => "Qwen3.5 4B",
+        "qwen35_27b" => "Qwen3.5 / 3.8 27B",
         "qwen25vl_3b" => "Qwen2.5-VL 3B",
         // Pictures read by a model.
         "siglip" => "SigLIP",

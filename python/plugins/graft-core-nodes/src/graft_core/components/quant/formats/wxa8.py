@@ -120,23 +120,25 @@ class WxA8Weight(QuantBuffers):
         return w.reshape(n, k).to(dtype)
 
     @torch.compiler.disable
-    def decode_int8(self, device: Any = None) -> DecodedInt8Weight:
+    def decode_int8(self, device: Any = None, *, work: Any = None) -> DecodedInt8Weight:
         """The int8 grid of the stored basis (what `_dense_rotated` builds before the channel scale), kept as int8 so the
         layer runs on `torch._int_mm` with 8-bit storage; the asymmetric correction stays a small side tensor. Decoded a
-        band of rows at a time: the codes and levels in between are 4 to 8 bytes per weight."""
+        band of rows at a time: the codes and levels in between are 4 to 8 bytes per weight. `work`: the device the bands are
+        decoded on (default `device`); every step is exact or rounds once, so each device gives the same bytes."""
         device = self.weight.device if device is None else torch.device(device)
+        work = device if work is None else torch.device(work)
         n, k = self.shape
         bits, g = self.bits, self.group_size
         book = getattr(self, "weight_codebook", None)
-        book = None if book is None else book.to(device=device, dtype=torch.float32)
+        book = None if book is None else book.to(device=work, dtype=torch.float32)
         grid = torch.empty((n, k), dtype=torch.int8, device=device)
         rows = max(1, _DECODE_WEIGHTS // k)
         for lo in range(0, n, rows):
-            codes = unpack_codes(self.weight[lo:lo + rows].to(device), k, bits)
+            codes = unpack_codes(self.weight[lo:lo + rows].to(work), k, bits)
             levels = codes.to(torch.float32) - float(1 << (bits - 1)) if book is None else book[codes]
-            s_rel = self.weight_s_rel[lo:lo + rows].to(device=device, dtype=torch.float32)
+            s_rel = self.weight_s_rel[lo:lo + rows].to(device=work, dtype=torch.float32)
             band = levels.reshape(-1, k // g, g).mul_(s_rel.unsqueeze(-1)).round_().clamp_(-127, 127)
-            grid[lo:lo + rows] = band.reshape(-1, k).to(torch.int8)
+            grid[lo:lo + rows] = band.reshape(-1, k).to(torch.int8).to(device)
         scale = self.weight_s_channel.to(device=device, dtype=torch.float32).reshape(n, 1)
         tensors = {"weight": grid, "weight_scale": scale}
         for name in ("weight_correction", "input_scale"):
