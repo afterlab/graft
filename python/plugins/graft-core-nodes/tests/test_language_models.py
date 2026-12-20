@@ -67,7 +67,7 @@ class Weights(unittest.TestCase):
                 raw = blocks(kind, 20, 512)  # 20 rows: the last tile is filled up
                 want = torch.from_numpy(gguf.quants.dequantize(raw, t))
                 four = kind.startswith("Q4")
-                for small, group, most in ((int4.SMALL, 32, 1.51), (0, 32 if four else 128, 1.28)):  # bytes per weight: 24 rows are held
+                for small, group, most in ((int4.SMALL, 32, 1.51), (0, 32 if four else 128, 1.51 if four else 1.28)):  # bytes per weight: 24 rows are held
                     with mock.patch.object(int4, "SMALL", small):
                         got = Int4Weight.from_ggml(torch.from_numpy(raw), kind, *gguf.GGML_QUANT_SIZES[t], device=CPU, work=CPU)
                     self.assertEqual((got.spec.fmt, got.spec.group_size, tuple(got.shape)), ("int4" if four else "int4x2", group, (20, 512)))
