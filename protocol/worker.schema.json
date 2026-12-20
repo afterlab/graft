@@ -694,6 +694,47 @@
         }
       ]
     },
+    "ImageChunk": {
+      "description": "A picture of output `port` that is finished while the task still runs, small: RGB8, at most 512 px a side. `index`\ncounts the pictures of the port from 0; of several that come at once only the last is sent.",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "port": {
+          "type": "string"
+        },
+        "rgb": {
+          "type": "string",
+          "format": "binary"
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "task",
+        "port",
+        "index",
+        "width",
+        "height",
+        "rgb"
+      ]
+    },
     "Init": {
       "type": "object",
       "properties": {
@@ -2203,6 +2244,20 @@
             }
           },
           "$ref": "#/$defs/TextChunk",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A picture a node finished while it still runs (`ctx.stream`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "image_chunk"
+            }
+          },
+          "$ref": "#/$defs/ImageChunk",
           "required": [
             "type"
           ]

@@ -133,6 +133,8 @@ mod sockets;
 pub mod settings;
 #[cfg(test)]
 mod settings_tests;
+#[cfg(test)]
+mod stream_tests;
 pub mod values;
 #[cfg(test)]
 mod untouched_tests;

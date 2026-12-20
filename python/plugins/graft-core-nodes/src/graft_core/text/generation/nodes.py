@@ -50,7 +50,8 @@ def sampling_for(preset: presets.Preset, *, max_new_tokens: int, temperature: fl
 
 
 def _run(ctx: g.Context, llm: g.ModelHandle, *, preset: str, system: str, prompt: str, pictures: list[Any], stop: str, thinking: bool,
-         fast_decode: bool, sampling: dict[str, Any]) -> str:
+         fast_decode: bool, sampling: dict[str, Any], port: str = "text") -> str:
+    """The answer; it shows on the node as output `port` while it is written."""
     p = presets.get(preset)
     path = llm.descriptor["path"]
     if p.images == "required" and not pictures:
@@ -60,7 +61,7 @@ def _run(ctx: g.Context, llm: g.ModelHandle, *, preset: str, system: str, prompt
     except ValueError as err:
         raise g.UserError(str(err)) from err
     return generate_text(ctx, llm, user=presets.user_text(p, prompt), system=sys_text, images=pictures, thinking=bool(thinking), sampling=sampling,
-                         stop=split_stops(stop), fast=fast_decode).strip()
+                         stop=split_stops(stop), fast=fast_decode, on_token=lambda text: ctx.stream(port, text)).strip()
 
 
 def _common(extra: list[In]) -> list[In]:
@@ -92,7 +93,7 @@ def _common(extra: list[In]) -> list[In]:
     keywords=["llm", "prompt enhancer", "rewrite prompt", "upsampler", "text generation", "qwen", "chat", "caption"],
     description="Generate text with a loaded LLM: write or rewrite a prompt, caption pictures. Pick a preset for a known recipe "
                 "(prompt enhancers read their system text from a file beside the model: <model name>.<preset>.txt), or give your own "
-                "system text and prompt. Tokens appear in the progress as they are made. Pictures need a VL model file.",
+                "system text and prompt. The text shows on the node while it is written. Pictures need a VL model file.",
     inputs=_common([
         In("llm", "Opaque<graft.core.llm>", label="LLM"),
         In("system", "String", default="", multiline=True, widget=g.w.prompt(), description="System turn; empty uses the preset's."),
@@ -140,7 +141,9 @@ def describe(ctx: g.Context, *, llm: g.ModelHandle, images: Any, prompt: str = "
     texts = []
     for i, pic in enumerate(pics):
         ctx.check_cancelled()
+        if i:
+            ctx.stream("texts", "\n\n")
         sampling = sampling_for(p, max_new_tokens=max_new_tokens, temperature=temperature, top_p=top_p, top_k=top_k, seed=seed + i, greedy=greedy)
         texts.append(_run(ctx, llm, preset=p.id, system=system, prompt=prompt, pictures=[pic], stop=stop, thinking=thinking,
-                          fast_decode=fast_decode, sampling=sampling))
+                          fast_decode=fast_decode, sampling=sampling, port="texts"))
     return {"texts": texts, "text": texts[0]}

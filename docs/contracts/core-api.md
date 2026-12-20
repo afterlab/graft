@@ -338,13 +338,14 @@ this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `model
 worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it). `RunEvent`: `job_queued {job, batch?: {first, index, total}}` (`batch` when one request queued several runs: the first job's id names the batch, `index` counts from 1; the app's Queue groups by it), `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Cancelled|Skipped}` (constant nodes the compiler folded, `Plan.folded`, are `Done` when the job starts; a node a cancel stopped is `Cancelled`; when a job ends no node is left `Queued` or `Running`: waiting nodes of a succeeded job are `Cached` (what they feed came from the cache), of a failed or cancelled one `Skipped`), `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_audio {node, port, sample_rate, channels, pcm}` (a chunk of the sound a node streams while it
-runs, `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
+runs, `ctx.stream` or `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
 file arrives; never dropped), `node_text {node, port, text}` (a piece of the text a node writes while it runs, `ctx.stream`: it adds to what came
-before on that port; never dropped; `graft run --json` leaves it out, like `node_audio`), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
+before on that port; never dropped; `graft run --json` leaves it out, like `node_audio`), `node_image {node, port, index, RGB8 ≤ 512 px}` (a picture a node finished while it
+still runs, `ctx.stream`; `index` counts the pictures of the port, and each takes the place of the one before), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
 runs again, `graft run` prints it; sent again when the result comes from the cache, from the disk cache of an earlier session too (the entry keeps it); also in `log`), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
 {status, outputs, error}`, `worker_state`, `log`. Delivery: every subscriber has its own unbounded queue, so no
 job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
-progress (`node_progress`, `node_preview`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
+progress (`node_progress`, `node_preview`, `node_image`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
 freed and remaining VRAM and the models that moved; Unload model: what it unloaded), for the node hover card.
 Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) need no approval: nothing is asked for them before the job is
 queued and nothing about them travels in `ExecHints`. The nodes read them weights-only.

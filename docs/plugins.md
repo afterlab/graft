@@ -297,6 +297,7 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.log` | a logger; lines reach the run log and `graft run --logs`. `ctx.log.warning` also marks the node in the window and is printed by `graft run`: use it, in plain words, for what the user should change |
 | `ctx.progress(step, total, activity="sample", message=None)` | progress for any loop (throttled) |
 | `ctx.preview(value, arch=None)` | a live preview of a latent, an image or a `[B, C, h, w]` tensor (throttled) |
+| `ctx.stream(port, part)` | show a finished piece of an output on the node while it still runs ([below](#showing-results-while-a-node-runs); provisional) |
 | `ctx.step_callback(total, arch=...)` | for samplers: `cb(step, x0)` after each step = progress + preview of `x0` + cancel check |
 | `ctx.check_cancelled()`, `ctx.cancelled` | raises `g.Cancelled`; call per step, tile, item or weight shard |
 | `ctx.noise(seed, shape)`, `ctx.generator(seed)` | CPU-generated noise, so a seed gives the same result on any GPU |
@@ -306,6 +307,30 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
 | `ctx.cache_dir` | a folder of your plugin's own that stays between runs, for small files it can make again |
 | `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
+
+### Showing results while a node runs
+
+`ctx.stream(port, part)` (provisional) shows a piece of output `port` on the node's card at once. The whole value still goes into the dict the node
+returns: that is what the next nodes get and what the cache keeps, so a run from the cache shows no pieces.
+
+<!-- from examples/plugins/hello-video/src/example_video/nodes.py -->
+```python
+                ctx.stream("pictures", g.ImageValue(pictures[-1]))
+                ctx.stream("times", times[-1])
+                if give != "pictures":
+                    sounds.append(clip.audio(at, at + round(clip.fps)))
+                    ctx.stream("sound", sounds[-1])
+```
+
+| `part` | Shows |
+|---|---|
+| `str` | text that adds to what came before; give whole characters |
+| `g.AudioValue` | sound that follows what came before, at the same rate, in a player that can play while more arrives; also in the save or preview node it goes to |
+| `g.ImageValue` | finished pictures, one after another: the card shows the newest one (small) and how many there were |
+
+Call it as often as you like: text and pictures are sent at most 30 times a second, and of pictures that come faster only the newest. For a picture that is not finished
+(a step of a sampler) use `ctx.preview` or `ctx.step_callback`. `ctx.audio_chunk(port, tensor, rate)` is the older form for sound and works as before. The pieces stay
+on the card until the next run. A node that runs out of memory starts over, and so does what it streams.
 
 ## Errors
 
@@ -796,6 +821,7 @@ graft run examples/plugins/toy-diffusion/toy-quant.graft
   follow the last one starts the decoder again.
 - `audio(start, end)` gives the sound that belongs to those frames, so the sounds of pieces in a row join without a gap. It is `None` for a video without sound.
 - Only what you keep stays in memory. Copy a part you keep (`frames[i : i + 1].clone()`), or the whole piece stays with it.
+- The node streams what it finds ([above](#showing-results-while-a-node-runs)), so the first scenes show long before a long video is read.
 - It needs ffmpeg and ffprobe, like the media nodes ([what Graft looks for](troubleshooting.md)).
 
 ```sh

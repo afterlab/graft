@@ -116,9 +116,10 @@ class Context(Protocol):
         """Stream a piece of audio ([S], [C, S] or [B, C, S] floats in -1..1, first batch item) of output 'port' to the host while the task runs."""
         ...
 
-    def stream(self, port: str, part: str) -> None:
-        """Show a piece of output 'port' while the task runs. Text adds to what came before (give whole characters); the full value still comes
-        with the result."""
+    def stream(self, port: str, part: "str | AudioValue | ImageValue") -> None:
+        """Show a piece of output 'port' on the node while the task runs; the full value still comes with the result, and only that is cached.
+        Text adds to what came before (give whole characters). Sound follows what came before, at the same rate (the first batch item).
+        Pictures are finished ones, one after another: the node shows the newest."""
         ...
 
     def check_cancelled(self) -> None:

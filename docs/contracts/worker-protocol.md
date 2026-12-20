@@ -206,6 +206,9 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
   across ports is kept. The worker joins what comes within 1/30 s into one message and sends the rest before the message that ends the task, also
   when that is `failed` or `cancelled`. The task gives whole characters. A node's full text still arrives in `result`, and only that is cached.
   The assistant's ports are `answer`, `thinking` and `tool`.
+- `image_chunk {task, port, index, width, height, rgb}`: a picture a node has finished while it runs, `ctx.stream(port, ImageValue)`: RGB8 inline, at most
+  512 px a side. `index` counts the pictures of the port from 0. It waits like text does, and of several pictures of a port that wait only the newest is sent.
+  `ctx.stream(port, AudioValue)` sends an `audio_chunk`.
 - **Cancel**: a reader thread decodes frames while the executor thread runs a node. `cancel` sets the
   task's flag at once; `ctx.check_cancelled()` (every sampler step, between model-load shards, per tile)
   raises `graft.Cancelled` → `cancelled`. No reply within `cancel_grace` (default 5 s) → the host kills

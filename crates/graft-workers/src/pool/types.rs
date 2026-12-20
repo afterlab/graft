@@ -74,6 +74,7 @@ pub enum TaskEvent {
     Preview(Preview),
     AudioChunk(AudioChunk),
     TextChunk(TextChunk),
+    ImageChunk(ImageChunk),
     Log(LogLine),
 }
 

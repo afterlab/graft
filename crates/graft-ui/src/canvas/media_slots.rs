@@ -7,9 +7,9 @@
 //! level of detail reach each slot through `set_visible` / `set_lod`; a grown node pushes the nodes
 //! under it clear (`clearance`). Picking a compare mode or a file in the slot writes the node's input;
 //! a region dragged on an audio waveform writes the node's two range inputs in one edit (an audio
-//! loader with a `time_range` hint, or a node with an `audio_range` view). While a node runs, the
-//! sound it streams (`node_audio`) plays in its own slot or in the output node it feeds, until the
-//! file arrives.
+//! loader with a `time_range` hint, or a node with an `audio_range` view). While a node runs, what it
+//! streams (`node_text`, `node_image`, `node_audio`) shows in its slot until its files arrive, and its
+//! sound in the output node it feeds too. A node without a slot gets one for that, until the next run.
 
 use gpui_kit::*;
 use graft_engine::{JobId, OutputRecord};
@@ -19,13 +19,13 @@ use std::path::PathBuf;
 
 use super::geometry;
 use super::model::{CanvasGraph, CanvasNode, FileKind, MediaSpec, Value, WidgetKind};
-use super::runinfo::{AudioStream, RunLog};
+use super::runinfo::{Live, RunLog};
 use super::rows;
 use super::runpaths;
 use super::view::CanvasView;
 use super::viewport::Lod;
 use crate::media::{
-    CompareMedia, CompareMode, FrameRange, MediaEvent, MediaKind, MediaSource, NodeMedia,
+    CompareMedia, CompareMode, FrameRange, LiveParts, MediaEvent, MediaKind, MediaSource, NodeMedia,
     stems::{self, PlacedClip, StemLane, StemMix},
 };
 
@@ -41,7 +41,7 @@ struct Slot {
     /// The loader file and frame range last handed to the host.
     file: Option<Option<PathBuf>>,
     range: Option<FrameRange>,
-    /// The job and length of the streamed sound last handed to the host.
+    /// The job and number of the streamed pieces last handed to the host.
     stream: Option<(JobId, usize)>,
     _events: [Subscription; 2],
 }
@@ -190,6 +190,8 @@ impl CanvasView {
             self.media_slots.prefixes = Some((revision, prefixes));
         }
         let graph = self.shared.graph.clone();
+        let prefixes = self.media_slots.prefixes.as_ref().map(|(_, p)| p.clone()).unwrap_or_default();
+        let mut changed = open_live(&self.runs, &mut graph.borrow_mut(), &prefixes);
         let wanted: Vec<SharedString> = graph.borrow().nodes.iter().filter(|n| n.media.is_some()).map(|n| n.id.clone()).collect();
         let keep: HashSet<&SharedString> = wanted.iter().collect();
         self.media_slots.slots.retain(|id, _| keep.contains(id));
@@ -199,7 +201,6 @@ impl CanvasView {
                 self.media_slots.slots.insert(id.clone(), slot);
             }
         }
-        let prefixes = self.media_slots.prefixes.as_ref().map(|(_, p)| p.clone()).unwrap_or_default();
         let base = self.editor.path().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
         let placed: HashMap<SharedString, Vec<PlacedClip>> = {
             let doc = self.editor.doc();
@@ -217,7 +218,7 @@ impl CanvasView {
                 })
                 .collect()
         };
-        let mut changed = feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, base.as_deref(), &placed, cx);
+        changed |= feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, base.as_deref(), &placed, cx);
         // Grown nodes push the nodes under them clear; not mid-drag, where positions follow the pointer.
         if changed || self.media_slots.unsettled {
             let dragging = matches!(self.gesture, super::gesture::Gesture::Move(_) | super::gesture::Gesture::Resize(_));
@@ -412,6 +413,22 @@ fn sound_sources(graph: &CanvasGraph) -> HashMap<usize, Vec<SharedString>> {
     out
 }
 
+/// Gives the nodes that streamed in the latest run and have no slot of their own one for it, and takes it back when the
+/// next run starts; true when a node changed.
+fn open_live(runs: &RunLog, graph: &mut CanvasGraph, prefixes: &[String]) -> bool {
+    let mut changed = false;
+    for node in graph.nodes.iter_mut().filter(|n| matches!(n.media, None | Some(MediaSpec::Live))) {
+        let paths: Vec<String> = prefixes.iter().map(|p| join(p, &node.id)).collect();
+        let media = runs.live_any(&paths).map(|_| MediaSpec::Live);
+        if node.media != media {
+            (node.media, node.media_height) = (media, 0.0);
+            rows::relayout(node);
+            changed = true;
+        }
+    }
+    changed
+}
+
 /// Feeds every slot and sets the node heights; true when a node's height changed.
 fn feed_all(
     slots: &mut MediaSlots,
@@ -434,10 +451,10 @@ fn feed_all(
         let shows = match &spec {
             MediaSpec::Output | MediaSpec::AudioRange { .. } => {
                 let files = runs.files_any(&paths);
-                let own = runs.stream_any(&paths);
+                let own = runs.live_any(&paths).map(|l| (l, true));
                 let fed = || sources.get(&ix).into_iter().flatten().filter(|_| takes_sound(&node.outputs)).find_map(|id| {
                     let up: Vec<String> = prefixes.iter().map(|p| join(p, id)).collect();
-                    runs.stream_any(&up)
+                    runs.live_any(&up).filter(|l| l.sound.is_some()).map(|l| (l, false))
                 });
                 let streamed = feed_stream(slot, own.or_else(fed), files.map(|f| &f.job), cx);
                 if !streamed {
@@ -452,6 +469,7 @@ fn feed_all(
                 }
                 streamed || slot.shown.is_some() && !slot.host.read(cx).is_empty()
             }
+            MediaSpec::Live => feed_stream(slot, runs.live_any(&paths).map(|l| (l, true)), None, cx),
             MediaSpec::Stems { sources } => {
                 feed_stems(slot, node, runs.files_any(&paths), sources, placed.get(&node.id).cloned().unwrap_or_default(), cx);
                 slot.shown.is_some()
@@ -562,19 +580,29 @@ fn picked(node: &CanvasNode, records: &[OutputRecord]) -> Option<usize> {
     }
 }
 
-/// A streamed sound from the latest run, while the files of that run have not arrived: hand the
-/// host what came since the last feed. True while the stream is what the slot shows.
-fn feed_stream(slot: &mut Slot, stream: Option<&AudioStream>, files_job: Option<&JobId>, cx: &mut Context<CanvasView>) -> bool {
-    let Some(stream) = stream.filter(|s| files_job != Some(&s.job) && !s.samples.is_empty()) else {
+/// What was streamed in the latest run, while the files of that run have not arrived: hand the host what
+/// came since the last feed, everything the node itself streamed (`true`) or only the sound of one before
+/// it. True while the stream is what the slot shows.
+fn feed_stream(slot: &mut Slot, stream: Option<(&Live, bool)>, files_job: Option<&JobId>, cx: &mut Context<CanvasView>) -> bool {
+    let Some((live, own)) = stream.filter(|(l, _)| files_job != Some(&l.job)) else {
         if slot.stream.take().is_some() {
             // The run's files replace the stream: feed them even when the paths look the same.
             slot.shown = None;
         }
         return false;
     };
-    if slot.stream.as_ref() != Some(&(stream.job.clone(), stream.samples.len())) {
-        slot.host.update(cx, |h, cx| h.set_stream(stream.rate, stream.channels, &stream.samples, cx));
-        slot.stream = Some((stream.job.clone(), stream.samples.len()));
+    if slot.stream.as_ref() != Some(&(live.job.clone(), live.pieces)) {
+        let sound = live.sound.as_ref().map(|s| (s.rate, s.channels, s.samples.as_slice()));
+        let more = own && (live.picture.is_some() || !live.texts.is_empty());
+        slot.host.update(cx, |h, cx| match sound {
+            Some((rate, channels, samples)) if !more => h.set_stream(rate, channels, samples, cx),
+            _ => {
+                let text = live.texts.iter().map(|(_, t)| t.as_str()).collect::<Vec<_>>().join("\n\n");
+                let picture = live.picture.as_ref().map(|p| (p.image.clone(), p.width, p.height));
+                h.set_live(&LiveParts { picture, pictures: live.pictures, text: &text, sound }, cx);
+            }
+        });
+        slot.stream = Some((live.job.clone(), live.pieces));
     }
     true
 }

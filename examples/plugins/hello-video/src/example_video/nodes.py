@@ -1,4 +1,4 @@
-"""Scene cuts: reads a video piece by piece, so its length does not matter."""
+"""Scene cuts: reads a video piece by piece, so its length does not matter, and shows what it found while it reads."""
 
 from __future__ import annotations
 
@@ -43,11 +43,14 @@ def scene_cuts(ctx: g.Context, *, video: g.VideoValue, give: str, threshold: flo
                 if start + i > 0 and change[i] <= threshold:
                     continue
                 at = start + i
-                picture = frames[i : i + 1].clone()  # a copy, so that the piece can go
-                pictures.append(picture)
+                pictures.append(frames[i : i + 1].clone())  # a copy, so that the piece can go
                 times.append(f"{at / clip.fps:.1f} s\n")
+                # What is ready shows on the node at once. The whole still goes out at the end.
+                ctx.stream("pictures", g.ImageValue(pictures[-1]))
+                ctx.stream("times", times[-1])
                 if give != "pictures":
                     sounds.append(clip.audio(at, at + round(clip.fps)))
+                    ctx.stream("sound", sounds[-1])
             last = frames[-1:].clone()
             ctx.progress(start + len(frames), clip.frame_count, "read")
             ctx.check_cancelled()

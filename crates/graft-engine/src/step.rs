@@ -321,7 +321,10 @@ fn pass_on(inner: &Inner, req: &mut StepRequest, out: &StepWriter, event: TaskEv
             message: p.message,
         }),
         TaskEvent::Log(l) => inner.log(&l.level, "assistant", l.message),
-        TaskEvent::Started | TaskEvent::Preview(_) | TaskEvent::AudioChunk(_) => {}
+        TaskEvent::Started
+        | TaskEvent::Preview(_)
+        | TaskEvent::AudioChunk(_)
+        | TaskEvent::ImageChunk(_) => {}
     }
 }
 

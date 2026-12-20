@@ -5574,7 +5574,7 @@
       "version": "1.0",
       "title": "LLM generate",
       "category": "text/llm",
-      "description": "Generate text with a loaded LLM: write or rewrite a prompt, caption pictures. Pick a preset for a known recipe (prompt enhancers read their system text from a file beside the model: <model name>.<preset>.txt), or give your own system text and prompt. Tokens appear in the progress as they are made. Pictures need a VL model file.",
+      "description": "Generate text with a loaded LLM: write or rewrite a prompt, caption pictures. Pick a preset for a known recipe (prompt enhancers read their system text from a file beside the model: <model name>.<preset>.txt), or give your own system text and prompt. The text shows on the node while it is written. Pictures need a VL model file.",
       "inputs": [
         {
           "name": "llm",
@@ -24708,6 +24708,6 @@
       }
     }
   ],
-  "manifest_hash": "025399ce0463a83938301ce5c015702dca6fc1fb65d2bba2f5bdf76508bd4547",
-  "code_hash": "38d8c3cf9ee203ca5d19de39ab0b4a45a2b55deff270d3e28ecc521f3ed168ef"
+  "manifest_hash": "cd925da65844f1b3e66ace4db946ad01cfd4c2e34360c086abcb2f30eb24991e",
+  "code_hash": "ae9ecbfbf72452810f95b85b3eb4c18506ca4806abd50f73f17675bf2644ab38"
 }

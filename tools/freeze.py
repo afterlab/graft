@@ -176,7 +176,7 @@ def answers(schemas: Json, skip: dict[str, set[str]] | None = None) -> Json:
 NOT_PRINTED = {
     "EngineEvent": {"doc_changed", "doc_opened", "doc_closed", "selection_changed", "models_changed", "folders_changed", "plugins_changed",
                     "recipes_changed", "model_download"},
-    "RunEvent": {"node_preview", "node_audio", "node_text"},
+    "RunEvent": {"node_preview", "node_audio", "node_text", "node_image"},
 }
 
 

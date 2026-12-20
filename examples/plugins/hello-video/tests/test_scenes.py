@@ -28,6 +28,9 @@ class Ctx(SimpleNamespace):
 
     def check_cancelled(self) -> None: ...
 
+    def stream(self, port: str, part: object) -> None:
+        self.streamed = [*getattr(self, "streamed", []), (port, part)]
+
 
 def scenes(*lengths: int) -> torch.Tensor:
     """A black, a white, a black, ... scene of so many frames each."""
@@ -43,6 +46,16 @@ class SceneCutsTests(unittest.TestCase):
         self.assertEqual(out["times"], "0.0 s\n5.0 s\n8.0 s\n")
         self.assertEqual(set(out), {"pictures", "times"})
         self.assertEqual(ctx.read, (114, 114))
+
+    def test_every_scene_shows_as_soon_as_it_is_found(self):
+        ctx = Ctx()
+        video = g.VideoValue(frames=scenes(16, 16), fps=8.0, audio=g.AudioValue(torch.zeros(1, 1, 400), 100))
+        out = scene_cuts(ctx, video=video, give="pictures and sound", threshold=0.15)
+        self.assertEqual([port for port, _ in ctx.streamed], ["pictures", "times", "sound"] * 2)
+        parts = {port: [part for p, part in ctx.streamed if p == port] for port in out}
+        self.assertEqual("".join(parts["times"]), out["times"])  # in all, what was streamed is the result
+        self.assertTrue(torch.equal(torch.cat([p.tensor for p in parts["pictures"]]), out["pictures"].tensor))
+        self.assertTrue(torch.equal(torch.cat([s.waveform for s in parts["sound"]], dim=-1), out["sound"].waveform))
 
     def test_the_sound_each_scene_starts_with(self):
         video = g.VideoValue(frames=scenes(16, 16), fps=8.0, audio=g.AudioValue(torch.arange(400.0).reshape(1, 1, 400) / 400, 100))

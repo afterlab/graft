@@ -164,9 +164,9 @@ pub fn relayout(node: &mut CanvasNode) {
 }
 
 /// Whether the node resizes in height as well as width: it has a media slot (preview and output
-/// nodes, compares, and every loader, image loaders included). Other nodes follow their content.
+/// nodes, compares, and every loader, image loaders included). Other nodes follow their content, also while they stream.
 pub fn resizes_height(node: &CanvasNode) -> bool {
-    node.media.is_some()
+    node.media.as_ref().is_some_and(|m| *m != super::model::MediaSpec::Live)
 }
 
 /// The smallest picture area a hand-set height leaves a media slot, with the slot's own rows.
@@ -179,7 +179,7 @@ fn min_fill(node: &CanvasNode) -> f32 {
 pub fn media_fill(node: &CanvasNode) -> Option<f32> {
     let h = node
         .height
-        .filter(|_| node.media.is_some() && !node.collapsed)?;
+        .filter(|_| resizes_height(node) && !node.collapsed)?;
     let room = h - node.slots.media_top - 2.0 * media_pad() - tk::space(Space::S);
     Some(room.max(min_fill(node)))
 }
@@ -187,7 +187,7 @@ pub fn media_fill(node: &CanvasNode) -> Option<f32> {
 /// The shortest a node resizing in height may be: its rows and, for a media node, the slot's rows
 /// and `NodePreviewMin`.
 pub fn min_height(node: &CanvasNode) -> f32 {
-    let media = node.media.is_some().then(|| min_fill(node));
+    let media = resizes_height(node).then(|| min_fill(node));
     super::snap::round_up(layout(node, media).content)
 }
 
