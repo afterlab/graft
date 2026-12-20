@@ -14,6 +14,7 @@ workspace = true
 graft-types.workspace = true
 graft-graph.workspace = true
 graft-core.workspace = true
+graft-assistant.workspace = true
 graft-engine.workspace = true
 graft-registry.workspace = true
 graft-ui.workspace = true

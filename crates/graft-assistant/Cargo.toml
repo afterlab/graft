@@ -12,12 +12,19 @@ workspace = true
 
 [dependencies]
 graft-core.workspace = true
+graft-ipc.workspace = true
 graft-mcp.workspace = true
+graft-registry.workspace = true
+graft-types.workspace = true
+agent-client-protocol.workspace = true
 async-channel.workspace = true
 async-trait.workspace = true
+base64 = "0.22"
+rmcp.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+tokio-util = { version = "0.7", features = ["compat"] }
 toml.workspace = true
 tracing.workspace = true
 uuid.workspace = true

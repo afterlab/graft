@@ -38,6 +38,9 @@ pub enum Command {
         /// Never attach to the app: run the core in this process.
         #[arg(long)]
         headless: bool,
+        /// The tools of the assistant's chat, for the program that answers in it. The app starts this.
+        #[arg(long, hide = true, conflicts_with_all = ["attach_only", "headless"])]
+        chat: bool,
     },
     /// Node catalog.
     Nodes {

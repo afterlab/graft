@@ -1,0 +1,516 @@
+//! Codex through `codex app-server`, the interface OpenAI documents for programs like Graft
+//! (learn.chatgpt.com/docs/app-server): JSON-RPC, one message a line. Its official ACP adapter exists for Node only.
+//!
+//! Of the account only whether somebody is signed in is asked; no login method is ever called.
+
+use super::{
+    Backend, Heard, Kind, Message, Own, OwnState, Session, Start, Trouble,
+    bridge::NAME,
+    process::{self, Program},
+};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines},
+    process::{ChildStdin, ChildStdout, Command},
+    sync::mpsc,
+    task::JoinHandle,
+};
+
+const CODEX: &str = "Codex";
+/// Runs and downloads of Graft take as long as they take; Stop ends them.
+const TOOL_SECONDS: u64 = 7 * 24 * 3_600;
+
+pub(super) struct Codex;
+
+enum Order {
+    Say(Message),
+    Stop,
+    /// The user's answer to the question with this id.
+    Answer(Value, Value),
+}
+
+struct Running {
+    orders: mpsc::UnboundedSender<Order>,
+    heard: mpsc::UnboundedReceiver<Heard>,
+    link: JoinHandle<()>,
+    program: Program,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.link.abort();
+    }
+}
+
+#[async_trait::async_trait]
+impl Backend for Codex {
+    async fn open(&self, start: Start) -> Result<Box<dyn Session>, Trouble> {
+        let mut command = Command::new(&start.program);
+        command
+            .args(&start.args)
+            .arg("app-server")
+            .current_dir(&start.folder);
+        let (mut program, stdin, stdout) = process::start(&mut command)?;
+        let mut wire = Wire {
+            to: stdin,
+            from: BufReader::new(stdout).lines(),
+            next: 0,
+        };
+        let thread = match wire.open(&start).await {
+            Ok(thread) => thread,
+            Err(Closed::Trouble(trouble)) => return Err(trouble),
+            Err(Closed::Gone) => return Err(program.ended(CODEX).await),
+        };
+        let (orders, taken) = mpsc::unbounded_channel();
+        let (tell, heard) = mpsc::unbounded_channel();
+        let link = Link {
+            wire,
+            thread,
+            tell,
+            orders: orders.clone(),
+            turn: None,
+            starting: None,
+            stop: false,
+            titles: HashMap::new(),
+            said: None,
+        };
+        Ok(Box::new(Running {
+            orders,
+            heard,
+            link: tokio::spawn(link.run(taken)),
+            program,
+        }))
+    }
+}
+
+#[async_trait::async_trait]
+impl Session for Running {
+    fn say(&mut self, message: Message) {
+        let _ = self.orders.send(Order::Say(message));
+    }
+
+    async fn hear(&mut self) -> Heard {
+        match self.heard.recv().await {
+            Some(heard) => heard,
+            None => Heard::Failed(self.program.ended(CODEX).await),
+        }
+    }
+
+    fn stop(&mut self) {
+        let _ = self.orders.send(Order::Stop);
+    }
+}
+
+/// Why the beginning did not work.
+enum Closed {
+    Trouble(Trouble),
+    /// Its output ended.
+    Gone,
+}
+
+struct Wire {
+    to: ChildStdin,
+    from: Lines<BufReader<ChildStdout>>,
+    next: u64,
+}
+
+impl Wire {
+    /// `false`: the program is gone.
+    async fn send(&mut self, message: Value) -> bool {
+        let line = format!("{message}\n");
+        self.to.write_all(line.as_bytes()).await.is_ok() && self.to.flush().await.is_ok()
+    }
+
+    async fn ask(&mut self, method: &str, params: Value) -> Option<u64> {
+        let id = self.next;
+        self.next += 1;
+        let asked = json!({"id": id, "method": method, "params": params});
+        self.send(asked).await.then_some(id)
+    }
+
+    /// The next message. May be dropped and called again.
+    async fn read(&mut self) -> Option<Value> {
+        loop {
+            let line = self.from.next_line().await.ok()??;
+            match serde_json::from_str(&line) {
+                Ok(message) => return Some(message),
+                Err(_) => tracing::debug!("{CODEX} wrote a line that is no message"),
+            }
+        }
+    }
+
+    /// Asks and waits for the answer: only before a conversation is there.
+    async fn call(&mut self, method: &str, params: Value) -> Result<Value, Closed> {
+        let id = self.ask(method, params).await.ok_or(Closed::Gone)?;
+        loop {
+            let mut message = self.read().await.ok_or(Closed::Gone)?;
+            if message["id"] != id || !message["method"].is_null() {
+                continue;
+            }
+            if !message["error"].is_null() {
+                return Err(Closed::Trouble(trouble(&message["error"])));
+            }
+            return Ok(message["result"].take());
+        }
+    }
+
+    async fn open(&mut self, start: &Start) -> Result<String, Closed> {
+        let client =
+            json!({"name": "graft", "title": "Graft", "version": env!("CARGO_PKG_VERSION")});
+        self.call("initialize", json!({"clientInfo": client}))
+            .await?;
+        if !self.send(json!({"method": "initialized"})).await {
+            return Err(Closed::Gone);
+        }
+        // Says who is signed in as well; only whether somebody is matters here, and the rest is dropped at once.
+        let account = self
+            .call("account/read", json!({"refreshToken": false}))
+            .await?;
+        if account["account"].is_null() && account["requiresOpenaiAuth"] == true {
+            return Err(Closed::Trouble(Trouble::SignedOut));
+        }
+        drop(account);
+        let started = self.call("thread/start", thread(start)).await?;
+        // The rules of a company may change what was asked for. Without its sandbox Codex would not ask before it
+        // changes a file.
+        if started["sandbox"]["type"] != "readOnly" {
+            let message = "Codex could not be told to ask before it changes files on this PC";
+            return Err(Closed::Trouble(Trouble::failed(message)));
+        }
+        let id = started["thread"]["id"].as_str().unwrap_or_default();
+        Ok(id.to_owned())
+    }
+}
+
+/// The conversation: Codex's own "Read-only" preset, with the user as the one who answers. All of it is for this thread;
+/// no settings file is touched.
+fn thread(start: &Start) -> Value {
+    let way = &start.tools;
+    let env: serde_json::Map<String, Value> =
+        way.env.iter().map(|(k, v)| (k.clone(), json!(v))).collect();
+    json!({
+        "cwd": start.folder,
+        "approvalPolicy": "on-request",
+        "approvalsReviewer": "user",
+        "sandbox": "read-only",
+        "ephemeral": true,
+        "serviceName": "graft",
+        "developerInstructions": start.rules.trim(),
+        "config": {
+            // Codex never asks before a search of the web, so there is none.
+            "web_search": "disabled",
+            "mcp_servers": {NAME: {
+                "command": way.command,
+                "args": way.args,
+                "env": env,
+                "required": true,
+                // Graft asks its own questions where they are due.
+                "default_tools_approval_mode": "approve",
+                "tool_timeout_sec": TOOL_SECONDS,
+            }},
+        },
+    })
+}
+
+/// The vendor's sentence word for word.
+fn trouble(error: &Value) -> Trouble {
+    if error["codexErrorInfo"] == "unauthorized" {
+        return Trouble::SignedOut;
+    }
+    let text = |name: &str| error[name].as_str().map(str::to_owned);
+    Trouble::Failed {
+        message: text("message").unwrap_or_else(|| format!("{CODEX} could not answer")),
+        detail: text("additionalDetails"),
+    }
+}
+
+struct Link {
+    wire: Wire,
+    thread: String,
+    tell: mpsc::UnboundedSender<Heard>,
+    orders: mpsc::UnboundedSender<Order>,
+    /// The turn that goes on.
+    turn: Option<String>,
+    /// The request that starts one.
+    starting: Option<u64>,
+    /// Stop came before the turn had an id.
+    stop: bool,
+    /// What its own tools work on, by item: a question names the item only.
+    titles: HashMap<String, String>,
+    /// The message the last text belonged to.
+    said: Option<String>,
+}
+
+impl Link {
+    /// Until the program or the session is gone.
+    async fn run(mut self, mut taken: mpsc::UnboundedReceiver<Order>) {
+        loop {
+            let goes_on = tokio::select! {
+                order = taken.recv() => match order {
+                    Some(order) => self.order(order).await,
+                    None => false,
+                },
+                message = self.wire.read() => match message {
+                    Some(message) => self.message(message).await,
+                    None => false,
+                },
+            };
+            if !goes_on {
+                return;
+            }
+        }
+    }
+
+    async fn order(&mut self, order: Order) -> bool {
+        match order {
+            Order::Say(message) => {
+                let mut input =
+                    vec![json!({"type": "text", "text": message.text, "text_elements": []})];
+                let picture = |p| json!({"type": "localImage", "path": p});
+                input.extend(message.pictures.into_iter().map(picture));
+                (self.stop, self.said) = (false, None);
+                let params = json!({"threadId": self.thread, "input": input});
+                self.starting = self.wire.ask("turn/start", params).await;
+                self.starting.is_some()
+            }
+            Order::Stop => {
+                self.stop = true;
+                self.interrupt().await
+            }
+            Order::Answer(id, result) => self.wire.send(json!({"id": id, "result": result})).await,
+        }
+    }
+
+    async fn interrupt(&mut self) -> bool {
+        let Some(turn) = self.turn.clone().filter(|_| self.stop) else {
+            return true;
+        };
+        let params = json!({"threadId": self.thread, "turnId": turn});
+        self.wire.ask("turn/interrupt", params).await.is_some()
+    }
+
+    fn hear(&self, heard: Heard) {
+        let _ = self.tell.send(heard);
+    }
+
+    async fn message(&mut self, message: Value) -> bool {
+        let Some(method) = message["method"].as_str() else {
+            return self.answered(&message).await;
+        };
+        let params = &message["params"];
+        if !message["id"].is_null() {
+            return self.asked(method, &message["id"], params).await;
+        }
+        // Its helpers have threads of their own; what they find out comes back in this one.
+        if params["threadId"]
+            .as_str()
+            .is_some_and(|t| t != self.thread)
+        {
+            return true;
+        }
+        let delta = || params["delta"].as_str().unwrap_or_default().to_owned();
+        match method {
+            "turn/started" => {
+                self.turn = params["turn"]["id"].as_str().map(str::to_owned);
+                return self.interrupt().await;
+            }
+            "item/agentMessage/delta" => {
+                let mut text = delta();
+                let item = params["itemId"].as_str().map(str::to_owned);
+                // Two messages in a row are two paragraphs.
+                if self.said.is_some() && self.said != item {
+                    text.insert_str(0, "\n\n");
+                }
+                self.said = item;
+                self.hear(Heard::Text {
+                    thinking: false,
+                    text,
+                });
+            }
+            "item/reasoning/summaryTextDelta" => self.hear(Heard::Text {
+                thinking: true,
+                text: delta(),
+            }),
+            "item/reasoning/summaryPartAdded" if params["summaryIndex"] != 0 => {
+                self.hear(Heard::Text {
+                    thinking: true,
+                    text: "\n\n".into(),
+                });
+            }
+            "item/started" => self.item(&params["item"], false),
+            "item/completed" => self.item(&params["item"], true),
+            "turn/completed" => {
+                (self.turn, self.starting) = (None, None);
+                let turn = &params["turn"];
+                self.hear(match turn["status"].as_str() {
+                    Some("completed") => Heard::Done(true),
+                    Some("interrupted") => Heard::Stopped,
+                    _ => Heard::Failed(trouble(&turn["error"])),
+                });
+            }
+            _ => {}
+        }
+        true
+    }
+
+    /// The answer to a request of ours. Only the one that starts a turn matters.
+    async fn answered(&mut self, message: &Value) -> bool {
+        if self.starting.is_none() || message["id"].as_u64() != self.starting {
+            return true;
+        }
+        self.starting = None;
+        if !message["error"].is_null() {
+            self.hear(Heard::Failed(trouble(&message["error"])));
+            return true;
+        }
+        if self.turn.is_none() {
+            let id = &message["result"]["turn"]["id"];
+            self.turn = id.as_str().map(str::to_owned);
+            return self.interrupt().await;
+        }
+        true
+    }
+
+    fn item(&mut self, item: &Value, over: bool) {
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let id = text(&item["id"]);
+        let (kind, title) = match item["type"].as_str() {
+            Some("commandExecution") => (Kind::Command, text(&item["command"])),
+            Some("fileChange") => {
+                let changes = item["changes"].as_array().into_iter().flatten();
+                let paths: Vec<String> = changes.map(|c| text(&c["path"])).collect();
+                (Kind::Change, paths.join("\n"))
+            }
+            Some("webSearch") => (Kind::Web, text(&item["query"])),
+            Some("mcpToolCall") if item["server"] == NAME => {
+                self.said = None;
+                if !over {
+                    self.hear(Heard::Calls(text(&item["tool"])));
+                }
+                return;
+            }
+            Some("mcpToolCall") => {
+                let name = format!("{}: {}", text(&item["server"]), text(&item["tool"]));
+                (Kind::Other, name)
+            }
+            _ => return,
+        };
+        self.said = None;
+        self.titles.insert(id.clone(), title.clone());
+        let state = match (over, item["status"].as_str()) {
+            (false, _) => OwnState::Running,
+            (true, Some("failed" | "declined")) => OwnState::Failed,
+            (true, _) => OwnState::Done,
+        };
+        self.hear(Heard::Own(Own {
+            id,
+            kind: Some(kind),
+            title: Some(title),
+            result: item["aggregatedOutput"].as_str().map(str::to_owned),
+            state: Some(state),
+        }));
+    }
+
+    /// Codex asks. `accept` is once; "for the session" is never said.
+    async fn asked(&mut self, method: &str, id: &Value, params: &Value) -> bool {
+        let text = |name: &str| params[name].as_str().map(str::to_owned);
+        let item = text("itemId").unwrap_or_default();
+        let because = text("reason").filter(|r| !r.is_empty());
+        let (yes, no) = (
+            json!({"decision": "accept"}),
+            json!({"decision": "decline"}),
+        );
+        let (kind, title, yes, no) = match method {
+            "item/commandExecution/requestApproval" => {
+                let host = params["networkApprovalContext"]["host"].as_str();
+                let (kind, title) = match host {
+                    Some(host) => (Kind::Web, host.to_owned()),
+                    None => {
+                        let known = self.titles.get(&item).cloned();
+                        (Kind::Command, text("command").or(known).unwrap_or_default())
+                    }
+                };
+                (kind, title, yes, no)
+            }
+            "item/fileChange/requestApproval" => {
+                let known = self.titles.get(&item).cloned();
+                let title = known.or_else(|| text("grantRoot")).unwrap_or_default();
+                (Kind::Change, title, yes, no)
+            }
+            "item/permissions/requestApproval" => {
+                let wanted = &params["permissions"];
+                let yes = json!({"permissions": wanted, "scope": "turn"});
+                let no = json!({"permissions": {}, "scope": "turn"});
+                (Kind::Other, wanted.to_string(), yes, no)
+            }
+            "mcpServer/elicitation/request" => {
+                let of_tool = params["_meta"]["codex_approval_kind"] == "mcp_tool_call";
+                let reply =
+                    |action: &str| json!({"action": action, "content": null, "_meta": null});
+                if of_tool && params["serverName"] == NAME {
+                    return self.reply(id, reply("accept")).await;
+                }
+                if !of_tool {
+                    return self.reply(id, reply("cancel")).await;
+                }
+                let title = text("message").unwrap_or_default();
+                (Kind::Other, title, reply("accept"), reply("decline"))
+            }
+            "item/tool/requestUserInput" => return self.reply(id, json!({"answers": {}})).await,
+            // Tokens above all: Graft has none to give.
+            _ => {
+                let error = json!({"code": -32601, "message": "Graft does not offer this"});
+                return self.wire.send(json!({"id": id, "error": error})).await;
+            }
+        };
+        let title = match because {
+            Some(why) if !title.is_empty() => format!("{title}\n{why}"),
+            Some(why) => why,
+            None => title,
+        };
+        let answer = Answer {
+            orders: self.orders.clone(),
+            id: id.clone(),
+            no: Some(no),
+        };
+        self.hear(Heard::Asks {
+            what: Own {
+                id: item,
+                kind: Some(kind),
+                title: Some(title),
+                ..Own::default()
+            },
+            answer: Box::new(move |allowed| answer.give(allowed.then_some(yes))),
+        });
+        true
+    }
+
+    async fn reply(&mut self, id: &Value, result: Value) -> bool {
+        self.wire.send(json!({"id": id, "result": result})).await
+    }
+}
+
+/// A question that is dropped, with the turn it came in, is answered with no.
+struct Answer {
+    orders: mpsc::UnboundedSender<Order>,
+    id: Value,
+    no: Option<Value>,
+}
+
+impl Answer {
+    fn give(mut self, yes: Option<Value>) {
+        if let (Some(yes), Some(_)) = (yes, &self.no) {
+            self.no = None;
+            let _ = self.orders.send(Order::Answer(self.id.clone(), yes));
+        }
+    }
+}
+
+impl Drop for Answer {
+    fn drop(&mut self) {
+        if let Some(no) = self.no.take() {
+            let _ = self.orders.send(Order::Answer(self.id.clone(), no));
+        }
+    }
+}

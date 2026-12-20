@@ -132,9 +132,11 @@ async fn dispatch(command: Command) -> CliResult {
     match command {
         Command::Run(args) => run_cmd::run(args).await,
         Command::Validate { graph, json } => tools::validate(graph, json).await,
+        Command::Mcp { chat: true, .. } => mcp_cmd::chat().await,
         Command::Mcp {
             attach_only,
             headless,
+            ..
         } => mcp_cmd::run(attach_only, headless).await,
         Command::Nodes { cmd } => tools::nodes(cmd).await,
         Command::Models { cmd } => tools::models(cmd).await,

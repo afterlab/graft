@@ -36,6 +36,8 @@ graft-publish = { path = "crates/graft-publish" }
 gpui-kit = "=0.13.0"
 
 # Third-party
+# The Agent Client Protocol (Apache-2.0): how the assistant talks to Claude's official adapter.
+agent-client-protocol = "5.9"
 anyhow = "1"
 async-channel = "2"
 async-trait = "0.1"
