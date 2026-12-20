@@ -143,6 +143,20 @@ impl Room {
         Some((same, why))
     }
 
+    /// What speaks for or against another size of a model than the one picked, in a few words.
+    pub fn instead(&self, picked: u64, other: u64) -> String {
+        match other.cmp(&picked) {
+            std::cmp::Ordering::Less => "smaller, a little less exact".into(),
+            std::cmp::Ordering::Equal => "the same size in another format".into(),
+            std::cmp::Ordering::Greater if self.holds(other) => {
+                "larger, a little more exact".into()
+            }
+            std::cmp::Ordering::Greater => {
+                "larger: part of it waits in memory, so it runs slower".into()
+            }
+        }
+    }
+
     fn why(&self, bytes: u64, choice: bool) -> String {
         let Some((card, total)) = &self.card else {
             return match choice {

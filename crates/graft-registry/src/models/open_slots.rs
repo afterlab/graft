@@ -305,6 +305,11 @@ pub fn open_slot_edits(graph: &GraphDoc, models: &[ModelEntry]) -> Vec<EditOp> {
     if fill_open_slots(&mut filled, models) == 0 {
         return Vec::new();
     }
+    input_edits(graph, &filled)
+}
+
+/// The edits that take the inputs of one graph to those of the same graph with files filled in.
+pub fn input_edits(graph: &GraphDoc, filled: &GraphDoc) -> Vec<EditOp> {
     let mut ops = Vec::new();
     let mut changed = |scope: Scope, before: &NodeMap, after: &NodeMap| {
         for (id, node) in after {
@@ -563,7 +568,7 @@ pub(super) fn is_open(want: &ModelRef) -> bool {
 
 /// Calls `f` for every model reference in an input's value, also in the rows of a list (a LoRA stack), with the place
 /// it is at.
-pub(super) fn for_each_ref(value: &mut Value, f: &mut impl FnMut(&mut Value, ModelRef)) {
+pub fn for_each_ref(value: &mut Value, f: &mut impl FnMut(&mut Value, ModelRef)) {
     if let Value::Object(o) = &*value
         && o.contains_key("name")
         && o.contains_key("kind")

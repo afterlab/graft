@@ -39,7 +39,9 @@ pub(crate) use header::TensorMeta;
 pub use hint::ASSISTANT_FOLDERS;
 pub use language::{LanguageModel, language_model};
 pub use offers::{Fill, OpenSlot, Room};
-pub use open_slots::{fill_open_slots, fill_open_values, open_slot_edits};
+pub use open_slots::{
+    fill_open_slots, fill_open_values, for_each_ref, input_edits, open_slot_edits,
+};
 pub use registry::ModelRegistry;
 pub(crate) use walk::FolderFile;
 pub use walk::folder_files;

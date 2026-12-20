@@ -144,7 +144,12 @@ impl DeclaredModel {
             ModelDownloadSource::HuggingFace { repo, .. } => {
                 Some(format!("https://huggingface.co/{repo}"))
             }
-            ModelDownloadSource::Url {} => None,
+            ModelDownloadSource::Url {} => {
+                let url = self.files.iter().find_map(|f| f.url.as_deref())?;
+                let rest = url.strip_prefix("https://huggingface.co/")?;
+                let (repo, _) = rest.split_once("/resolve/")?;
+                Some(format!("https://huggingface.co/{repo}"))
+            }
         }
     }
 

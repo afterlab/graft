@@ -27,6 +27,11 @@ impl LocalEngine {
         Ok(decision)
     }
 
+    /// Whether a remembered answer or a rule of Preferences > Agents and Approvals allows it without a question.
+    pub(super) fn settled(&self, kind: &crate::ApprovalKind, origin: &graft_graph::Origin) -> bool {
+        self.remembered.is_remembered(kind) || lock(&self.policy).allows(kind.tag(), origin)
+    }
+
     async fn decide_inner(
         &self,
         req: &ApprovalRequest,

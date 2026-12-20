@@ -93,13 +93,18 @@ impl LocalEngine {
     }
 
     /// Open documents take the models that arrived since they were opened (a download the node or the Models
-    /// panel offered): each slot still open that an installed file fits now is filled, as one edit per document.
+    /// panel offered): each slot still open that an installed file fits now is filled, as one edit per document. One
+    /// that is being prepared gets its files at the end, in the step of the turn that asked.
     pub fn fill_open_docs(&self) {
         let models = self.models.list(&graft_registry::ModelQuery::default());
         let edits: Vec<(DocId, Vec<EditOp>)> = {
             let t = lock(&self.docs);
             let of = |(id, e): (&DocId, &DocEntry)| {
-                let ops = graft_registry::open_slot_edits(&e.session.snapshot(), &models);
+                let graph = e.session.snapshot();
+                if self.is_prepared(&graph.id) {
+                    return None;
+                }
+                let ops = graft_registry::open_slot_edits(&graph, &models);
                 (!ops.is_empty()).then(|| (id.clone(), ops))
             };
             t.docs.iter().filter_map(of).collect()
