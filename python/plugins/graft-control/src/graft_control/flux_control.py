@@ -30,7 +30,7 @@ from graft_control import hint as hints
 from graft_control.control_base import ControlsBase, Group, expand_rows, ident
 from graft_control.controls import Control, controls_of
 from graft_control.loaders.flux_controlnet import FAMILY_XLABS, FLUX_FAMILIES
-from graft_core.toolkit.sampling import flux_image_ids as image_ids, flux_pack as pack
+from graft_core.packs import flux_image_ids as image_ids, flux_pack as pack
 
 DOUBLE, SINGLE, REPEAT = "controlnet_block_samples", "controlnet_single_block_samples", "controlnet_blocks_repeat"
 MAIN_DOUBLE, MAIN_SINGLE = 19, 38

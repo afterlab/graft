@@ -26,7 +26,8 @@ from typing import Any, BinaryIO
 
 import graft as g
 
-from graft_core.toolkit.video import configured_tool as configured, find_ffmpeg, tool_hint as hint, tool_version as version
+from graft_core.packs import configured_tool as configured, tool_hint as hint, tool_version as version
+from graft_core.toolkit.video import find_ffmpeg
 
 log = logging.getLogger("graft.media")
 

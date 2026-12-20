@@ -374,7 +374,7 @@ def _tile_bytes(latents: int, h: int, w: int, itemsize: int = 2, tile: int | Non
 def workspace(shape: tuple[int, ...], module: Any = None) -> int:
     """Bytes a decode of a latent needs beside the weights, one tile of one time chunk, with the slack `device_budget` takes off.
     Idle models make room for it."""
-    from graft_core.toolkit.video import room_for
+    from graft_core.packs import room_for
 
     itemsize = 2 if module is None else _dtype(module)[1].itemsize
     need = _tile_bytes(min(int(shape[2]) if len(shape) == 5 else 1, TIME_TILE), shape[-2], shape[-1], itemsize)
@@ -393,7 +393,8 @@ def _encode_chunk(latents: int, h: int, w: int, itemsize: int, tile: int | None,
 def encode(module: HunyuanVideo15VAE, pixels: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            temporal_chunk: int = 0, **_: Any) -> torch.Tensor:
     """Pixels 0..1 `[B, 3, F, H, W]` (or `[B, 3, H, W]`, one frame) -> model-space latents `[B, 32, (F - 1) / 4 + 1, H / 16, W / 16]`."""
-    from graft_core.toolkit.video import device_budget, spans
+    from graft_core.packs import device_budget
+    from graft_core.toolkit.video import spans
 
     if module.encoder is None:
         raise g.UserError("this HunyuanVideo 1.5 VAE file has no encoder (decoder only)")

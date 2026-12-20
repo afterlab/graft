@@ -9,7 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from graft_core.toolkit.weights import yaml_prediction, detect_prediction
+from graft_core.packs import yaml_prediction
+from graft_core.toolkit.weights import detect_prediction
 
 METADATA = "modelspec.prediction_type"
 _SPOKEN = {"epsilon": "eps", "eps": "eps", "v": "v", "v_prediction": "v", "v-prediction": "v", "vpred": "v", "v_pred": "v"}
