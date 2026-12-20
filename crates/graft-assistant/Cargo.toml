@@ -12,7 +12,12 @@ workspace = true
 
 [dependencies]
 graft-core.workspace = true
+graft-mcp.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 toml.workspace = true
+tracing.workspace = true
 uuid.workspace = true

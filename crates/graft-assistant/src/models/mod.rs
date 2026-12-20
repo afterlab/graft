@@ -260,6 +260,22 @@ impl From<&graft_core::AssistantSection> for Choice {
     }
 }
 
+impl Choice {
+    /// As the config keeps it: `model` and `file`, with `enabled` as it was.
+    pub fn to_section(&self, enabled: bool) -> graft_core::AssistantSection {
+        let (model, file) = match self {
+            Self::Recommended => (None, None),
+            Self::Listed(id) => (Some(id.clone()), None),
+            Self::File(file) => (None, Some(file.clone())),
+        };
+        graft_core::AssistantSection {
+            model,
+            file,
+            enabled,
+        }
+    }
+}
+
 /// A model that is here and can be asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picked {
@@ -273,6 +289,26 @@ pub struct Picked {
     pub context: u32,
     pub thinking: u32,
     pub vram_bytes: u64,
+}
+
+impl Picked {
+    /// Stands for a model where the answers are recorded.
+    pub(crate) fn scripted(choice: &Choice) -> Self {
+        let listed = match choice {
+            Choice::Listed(id) => model(id),
+            _ => None,
+        };
+        Self {
+            id: listed.map_or("scripted".into(), |m| m.id.clone()),
+            title: listed.map_or("Recorded answers".into(), |m| m.title.clone()),
+            file: PathBuf::from("recorded"),
+            pictures: None,
+            sees: false,
+            context: LONG_CONTEXT,
+            thinking: 0,
+            vram_bytes: 0,
+        }
+    }
 }
 
 /// The chosen model as it is on this PC now, or a sentence that says why there is none.

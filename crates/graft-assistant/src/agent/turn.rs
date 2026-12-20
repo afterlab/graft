@@ -1,0 +1,599 @@
+//! One turn: steps of the model and the tools they ask for, until it has answered, is stopped, or comes to a limit.
+
+use super::{
+    calls::{self, Answer, Tools, is_ours},
+    definitions, lock,
+    stop::Stop,
+    talk::{Event, Inner, State, Talk},
+};
+use crate::{
+    chats::{End, Failure, Help, Part, ToolState, ToolUse, Turn},
+    context::{self, Now},
+    models::Picked,
+};
+use graft_core::{
+    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, StepEvent, StepRequest,
+    graph::{CoalesceKey, Diagnostics, Item},
+};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::time::Instant;
+
+/// The function of the core pack a step calls (`docs/contracts/assistant-step.md`).
+const STEP: &str = "graft_core.assistant.step:step";
+/// A step or a tool that does not end by itself after Stop is left behind after this; the turn is over within a second.
+const GRACE: Duration = Duration::from_millis(700);
+/// The same call refused this often ends the turn.
+const REPEATS: u32 = 3;
+/// How often a chat that does not fit is cut further.
+const CUTS: u32 = 3;
+
+/// How a step ended.
+enum Stepped {
+    Done(Value),
+    Stopped,
+    TimeUp,
+    Failed(ErrorInfo),
+}
+
+struct Run<'a> {
+    talk: &'a Talk,
+    id: &'a str,
+    stop: &'a Stop,
+    model: Arc<Picked>,
+    tools: Vec<Value>,
+    /// The block about the workflow as it was when the turn began: the same for all its steps.
+    now: String,
+    calls: u32,
+    /// Time the model may still take.
+    left: Duration,
+    refused: HashMap<String, u32>,
+    /// Part of the room that is used; less after the chat did not fit.
+    share: f64,
+}
+
+pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
+    // Held to the end: the next chat's turn comes after it.
+    let _turn = tokio::select! {
+        turn = talk.shared.turn.lock() => turn,
+        () = stop.wait() => return End::Stopped,
+    };
+    talk.set_state(State::Loading { done: 0, of: 0 });
+    let model = match talk.shared.pick().await {
+        Ok(model) => model,
+        Err(message) => {
+            return End::Failed(Failure {
+                help: Help::ChooseModel,
+                message,
+                detail: None,
+            });
+        }
+    };
+    with_turn(talk, id, |t| t.model.clone_from(&model.title));
+    let now = now(talk, id).await;
+    let run = Run {
+        talk,
+        id,
+        stop,
+        model,
+        tools: definitions(),
+        now,
+        calls: 0,
+        left: talk.shared.limits.model_time,
+        refused: HashMap::new(),
+        share: 1.0,
+    };
+    run.work().await
+}
+
+fn with_turn<R>(talk: &Talk, id: &str, f: impl FnOnce(&mut Turn) -> R) -> Option<R> {
+    let mut t = lock(&talk.inner);
+    let done = t.chat.turn_mut(id).map(f);
+    t.tell(Event::Changed);
+    done
+}
+
+/// The workflow at the start of the turn, for the end of the newest message.
+async fn now(talk: &Talk, id: &str) -> String {
+    let (engine, api) = (&talk.shared.engine, &talk.shared.api);
+    let doc = talk.doc();
+    let Ok((_, graph)) = api.get_graph(doc.clone()).await else {
+        return String::new();
+    };
+    let selected = engine.with_session(&doc, |s| s.selection().items.clone());
+    let selected = selected.into_iter().flatten().filter_map(|i| match i {
+        Item::Node(_, id) => Some(id.to_string()),
+        _ => None,
+    });
+    let problems = api.validate(GraphSource::Doc { doc: doc.clone() }).await;
+    let Diagnostics(problems) = problems.unwrap_or_default();
+    let named = with_turn(talk, id, |t| t.draft.nodes.clone()).unwrap_or_default();
+    let card = talk.shared.pc().await.card.map(|c| {
+        let gb = (c.total as f64 / f64::from(1 << 30)).round();
+        format!("{}, {gb} GB", c.name)
+    });
+    let block = Now {
+        doc: &graph,
+        types: &calls::types(engine),
+        selected: selected.collect(),
+        failed: last_failure(talk, &graph.meta.title),
+        problems: &problems,
+        card,
+    };
+    block.block(&named)
+}
+
+/// The newest run of this workflow, when it failed. Job ids sort by time.
+fn last_failure(talk: &Talk, title: &str) -> Option<(Option<String>, String)> {
+    let jobs = talk.shared.engine.runtime().jobs().into_iter();
+    let newest = jobs
+        .filter(|j| j.graph_title == title)
+        .max_by(|a, b| a.job.cmp(&b.job))?;
+    let error = newest
+        .error
+        .filter(|_| newest.status == JobStatus::Failed)?;
+    Some((error.node, error.message))
+}
+
+impl Run<'_> {
+    async fn work(mut self) -> End {
+        let (mut cuts, mut lengths) = (0, 0);
+        loop {
+            let result = match self.step().await {
+                Stepped::Done(result) => result,
+                Stepped::Stopped => return End::Stopped,
+                Stepped::TimeUp => return End::Limit,
+                Stepped::Failed(error) => return End::Failed(failure(error)),
+            };
+            match result["stop"].as_str() {
+                Some("context") => {
+                    cuts += 1;
+                    if cuts > CUTS {
+                        return End::Failed(Failure {
+                            help: Help::TryAgain,
+                            message:
+                                "The conversation is too long for this model. Start a new chat"
+                                    .into(),
+                            detail: None,
+                        });
+                    }
+                    self.share *= 0.7;
+                    continue;
+                }
+                // One answer longer than a step goes on by itself, once.
+                Some("length") if lengths == 0 => {
+                    lengths += 1;
+                    continue;
+                }
+                Some("length") => return End::Limit,
+                _ => lengths = 0,
+            }
+            let calls = result["message"]["calls"].as_array().map_or(0, Vec::len);
+            if calls == 0 {
+                return End::Answered;
+            }
+            if let Some(end) = self.answer_calls().await {
+                return end;
+            }
+            if self.calls >= self.talk.shared.limits.calls || self.left.is_zero() {
+                return End::Limit;
+            }
+        }
+    }
+
+    /// One step of the model. What it has written of this step before (Continue) is not written again.
+    async fn step(&mut self) -> Stepped {
+        let req = self.request();
+        let mut step = self.talk.shared.steps.run_step(req);
+        let mut tool = String::new();
+        let mut working: Option<Instant> = None;
+        let last = loop {
+            let end = working.map(|since| since + self.left);
+            let time_up = async {
+                match end {
+                    Some(end) => tokio::time::sleep_until(end).await,
+                    None => std::future::pending().await,
+                }
+            };
+            let event = tokio::select! {
+                event = step.next() => event,
+                () = self.stop.wait() => {
+                    step.stop();
+                    self.rest_of(&mut step, &mut tool).await;
+                    break Stepped::Stopped;
+                }
+                () = time_up => {
+                    step.stop();
+                    self.rest_of(&mut step, &mut tool).await;
+                    break Stepped::TimeUp;
+                }
+            };
+            match event {
+                Some(StepEvent::Working) => {
+                    working = Some(Instant::now());
+                    self.talk.set_state(State::Reading { done: 0, of: 0 });
+                }
+                Some(StepEvent::Waiting) => {
+                    self.spend(&mut working);
+                    self.talk.set_state(State::WaitingForRun);
+                }
+                Some(StepEvent::Done { result, .. }) => {
+                    self.said(&result);
+                    break Stepped::Done(result);
+                }
+                Some(StepEvent::Stopped) => break Stepped::Stopped,
+                Some(StepEvent::Failed { error }) => break Stepped::Failed(error),
+                Some(event) => self.show(event, &mut tool),
+                None => {
+                    break Stepped::Failed(ErrorInfo {
+                        kind: ErrorKind::WorkerCrashed,
+                        message: "The assistant's step ended without an answer".into(),
+                        detail: None,
+                        hint: None,
+                    });
+                }
+            }
+        };
+        self.spend(&mut working);
+        last
+    }
+
+    fn spend(&mut self, working: &mut Option<Instant>) {
+        if let Some(since) = working.take() {
+            self.left = self.left.saturating_sub(since.elapsed());
+        }
+    }
+
+    /// What was written before the step noticed that it has to stop.
+    async fn rest_of(&self, step: &mut graft_core::StepRun, tool: &mut String) {
+        let rest = async {
+            while let Some(event) = step.next().await {
+                if event.is_last() {
+                    break;
+                }
+                if let StepEvent::Text { .. } = event {
+                    self.show(event, tool);
+                }
+            }
+        };
+        let _ = tokio::time::timeout(GRACE, rest).await;
+    }
+
+    fn request(&self) -> StepRequest {
+        let mut t = lock(&self.talk.inner);
+        let context = t
+            .context
+            .unwrap_or(self.model.context)
+            .min(self.model.context);
+        let new_tokens = context / 8;
+        let tools: usize = self.tools.iter().map(context::tokens).sum();
+        let room = (context - new_tokens) as usize;
+        let room = (room.saturating_sub(tools) as f64 * self.share) as usize;
+        // The unfinished message of this step is no message yet: it is what the step goes on from.
+        let mut chat = t.chat.clone();
+        let mut so_far = BTreeMap::new();
+        if let Some(turn) = chat.turn_mut(self.id) {
+            for part in turn.parts.split_off(finished(&turn.parts)) {
+                let (port, text) = match part {
+                    Part::Text { text } => ("answer", text),
+                    Part::Thinking { text } => ("thinking", text),
+                    Part::Tool(_) => continue,
+                };
+                so_far
+                    .entry(port.to_owned())
+                    .or_insert_with(String::new)
+                    .push_str(&text);
+            }
+        }
+        let messages = context::messages(&chat, &self.now, t.first, room);
+        if messages.first != t.first {
+            t.first = messages.first;
+            t.tell(Event::Changed);
+        }
+        let seed = uuid::Uuid::new_v4().as_u128() as u32;
+        let params = json!({
+            "model": self.model.file,
+            "name": self.model.title,
+            "picture_file": self.model.pictures,
+            "messages": messages.list,
+            "tools": self.tools,
+            "context": context,
+            "new_tokens": new_tokens,
+            "thinking": self.model.thinking,
+            "sampling": {"seed": seed},
+        });
+        let params = params.as_object().cloned().unwrap_or_default();
+        StepRequest {
+            entry: STEP.into(),
+            params: params.into_iter().collect(),
+            so_far,
+            vram_bytes: self.model.vram_bytes,
+        }
+    }
+
+    fn show(&self, event: StepEvent, tool: &mut String) {
+        match event {
+            StepEvent::Progress {
+                step,
+                total,
+                activity,
+                ..
+            } => self.talk.set_state(match activity.as_str() {
+                "load" | "place" => State::Loading {
+                    done: step,
+                    of: total,
+                },
+                _ => State::Reading {
+                    done: step,
+                    of: total,
+                },
+            }),
+            StepEvent::Text { port, text } => match port.as_str() {
+                "tool" => {
+                    tool.push_str(&text);
+                    while let Some((name, rest)) = tool.split_once('\n') {
+                        let (name, rest) = (name.to_owned(), rest.to_owned());
+                        let part = Part::Tool(ToolUse {
+                            name,
+                            ..ToolUse::default()
+                        });
+                        self.talk.set_state(State::Writing);
+                        with_turn(self.talk, self.id, |t| t.parts.push(part));
+                        *tool = rest;
+                    }
+                }
+                port => self.write(port == "thinking", text),
+            },
+            _ => {}
+        }
+    }
+
+    fn write(&self, thinking: bool, text: String) {
+        self.talk.set_state(match thinking {
+            true => State::Thinking,
+            false => State::Writing,
+        });
+        let mut t = lock(&self.talk.inner);
+        let Some(turn) = t.chat.turn_mut(self.id) else {
+            return;
+        };
+        let added = match turn.parts.last_mut() {
+            Some(Part::Thinking { text: all }) if thinking => Some(all.push_str(&text)),
+            Some(Part::Text { text: all }) if !thinking => Some(all.push_str(&text)),
+            _ => None,
+        };
+        if added.is_some() {
+            let turn = self.id.to_owned();
+            t.tell(Event::Text {
+                turn,
+                thinking,
+                text,
+            });
+            return;
+        }
+        turn.parts.push(match thinking {
+            true => Part::Thinking { text },
+            false => Part::Text { text },
+        });
+        t.tell(Event::Changed);
+    }
+
+    /// The step's message takes the place of what came in pieces: the next step reads exactly this.
+    fn said(&self, result: &Value) {
+        let mut t = lock(&self.talk.inner);
+        // Less than asked: the card had no room for more.
+        let context = result["context"]
+            .as_u64()
+            .and_then(|c| u32::try_from(c).ok());
+        if let Some(c) = context.filter(|c| *c >= 4_096 && *c < self.model.context) {
+            t.context = Some(c);
+        }
+        if !matches!(result["stop"].as_str(), Some("end" | "calls")) {
+            return;
+        }
+        let message = &result["message"];
+        let text = |k: &str| {
+            message[k]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let Some(turn) = t.chat.turn_mut(self.id) else {
+            return;
+        };
+        turn.parts.truncate(finished(&turn.parts));
+        let step = turn.parts.iter().rev().find_map(|p| match p {
+            Part::Tool(u) => Some(u.step + 1),
+            _ => None,
+        });
+        let step = step.unwrap_or(0);
+        turn.parts
+            .extend(text("thinking").map(|text| Part::Thinking { text }));
+        turn.parts
+            .extend(text("text").map(|text| Part::Text { text }));
+        let calls = message["calls"].as_array().into_iter().flatten();
+        turn.parts.extend(calls.map(|c| {
+            Part::Tool(ToolUse {
+                name: c["name"].as_str().unwrap_or_default().to_owned(),
+                step,
+                arguments: match &c["arguments"] {
+                    Value::Null => json!({}),
+                    given => given.clone(),
+                },
+                ..ToolUse::default()
+            })
+        }));
+        t.tell(Event::Changed);
+    }
+
+    /// Runs the calls of the last step one after the other. `Some`: the turn is over.
+    async fn answer_calls(&mut self) -> Option<End> {
+        let mut end = None;
+        loop {
+            let next = with_turn(self.talk, self.id, |t| {
+                let open = |p: &Part| matches!(p, Part::Tool(u) if u.state == ToolState::Writing);
+                let at = t.parts.iter().position(open)?;
+                let Part::Tool(u) = &mut t.parts[at] else {
+                    return None;
+                };
+                u.state = ToolState::Running;
+                Some((at, u.name.clone(), u.arguments.clone()))
+            });
+            let Some((at, name, args)) = next.flatten() else {
+                return end;
+            };
+            // Every call gets an answer, also those after the end: the conversation stays whole.
+            let (state, answer, seconds) = match &end {
+                Some(_) => (ToolState::Stopped, not_done(), 0.0),
+                None => {
+                    let began = Instant::now();
+                    let (state, answer) = self.call(&name, &args).await;
+                    (state, answer, began.elapsed().as_secs_f64())
+                }
+            };
+            if state == ToolState::Failed {
+                let refused = self.refused.entry(format!("{name} {args}")).or_default();
+                *refused += 1;
+                if *refused >= REPEATS {
+                    end = Some(End::Repeated {
+                        message: format!(
+                            "The same step failed {REPEATS} times: {}",
+                            first_line(&answer.text)
+                        ),
+                    });
+                }
+            }
+            if self.stop.is_set() {
+                end = Some(End::Stopped);
+            }
+            let mut t = lock(&self.talk.inner);
+            if let Some(turn) = t.chat.turn_mut(self.id)
+                && let Some(Part::Tool(u)) = turn.parts.get_mut(at)
+            {
+                u.state = state;
+                u.result = answer.text;
+                u.pictures = answer.pictures;
+                u.jobs = answer.jobs;
+                u.seconds = seconds;
+            }
+            t.tell(Event::Changed);
+            self.talk.save(&mut t);
+        }
+    }
+
+    async fn call(&mut self, name: &str, args: &Value) -> (ToolState, Answer) {
+        self.calls += 1;
+        self.talk.set_state(State::Tool);
+        let shared = &self.talk.shared;
+        let (doc, started) = {
+            let t: &Inner = &lock(&self.talk.inner);
+            (t.doc.clone(), t.started.clone())
+        };
+        let tools = Tools {
+            engine: &shared.engine,
+            api: &shared.api,
+            stop: self.stop,
+            started: &started,
+            doc: doc.clone(),
+            turn: CoalesceKey::turn(self.id),
+            sees: self.model.sees,
+        };
+        let events = shared.api.subscribe();
+        let work = tools.call(name, args);
+        tokio::pin!(work);
+        let answer = loop {
+            tokio::select! {
+                // An answer that is there counts, also when Stop came at the same moment.
+                biased;
+                answer = &mut work => break Some(answer),
+                () = self.stop.wait() => break self.end_tool(&started, &mut work).await,
+                Ok(event) = events.recv() => self.question(event),
+            }
+        };
+        let Some(answer) = answer else {
+            return (ToolState::Stopped, not_done());
+        };
+        self.took(&answer, &doc);
+        let state = match answer.failed {
+            _ if self.stop.is_set() && answer.failed => ToolState::Stopped,
+            true => ToolState::Failed,
+            false => ToolState::Done,
+        };
+        (state, answer)
+    }
+
+    fn took(&self, answer: &Answer, doc: &DocId) {
+        if answer.edited {
+            self.talk.note_edit(self.id, doc);
+        }
+        if let Some(new) = &answer.moved {
+            self.talk.move_to(new.clone());
+        }
+    }
+
+    /// Stop while a tool works: its question is denied, its run and its download are cancelled, again and again until it
+    /// has noticed, for it may have been just about to ask or to start.
+    async fn end_tool(
+        &self,
+        started: &calls::Started,
+        work: &mut (impl Future<Output = Answer> + Unpin),
+    ) -> Option<Answer> {
+        let engine = &self.talk.shared.engine;
+        let until = Instant::now() + GRACE;
+        let mut answer = None;
+        while answer.is_none() && Instant::now() < until {
+            started.end(engine).await;
+            let soon = Duration::from_millis(40);
+            answer = tokio::time::timeout(soon, &mut *work).await.ok();
+        }
+        started.end(engine).await;
+        answer
+    }
+
+    /// A question of this tool is shown in the chat, until it is answered here or elsewhere.
+    fn question(&self, event: EngineEvent) {
+        match event {
+            EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => {
+                self.talk.set_state(State::Question(Box::new(req)));
+            }
+            EngineEvent::ApprovalResolved { .. } => self.talk.set_state(State::Tool),
+            _ => {}
+        }
+    }
+}
+
+/// How many parts belong to finished steps: up to the last call that has its arguments.
+fn finished(parts: &[Part]) -> usize {
+    let whole = |p: &Part| matches!(p, Part::Tool(u) if !u.arguments.is_null());
+    parts.iter().rposition(whole).map_or(0, |at| at + 1)
+}
+
+fn not_done() -> Answer {
+    Answer {
+        text: "Not done: the user stopped it.".into(),
+        failed: true,
+        ..Answer::default()
+    }
+}
+
+fn first_line(text: &str) -> &str {
+    text.lines().next().unwrap_or_default()
+}
+
+fn failure(e: ErrorInfo) -> Failure {
+    let help = match e.kind {
+        ErrorKind::OutOfMemory => Help::SmallerModel,
+        ErrorKind::ModelLoad | ErrorKind::Unsupported => Help::ChooseModel,
+        ErrorKind::Dependency => Help::SetUp,
+        _ => Help::TryAgain,
+    };
+    Failure {
+        help,
+        message: e.message,
+        detail: e.detail,
+    }
+}
