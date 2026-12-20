@@ -1,0 +1,33 @@
+{
+  "group": "language",
+  "template": "sdxl-text-to-image",
+  "break": [
+    {
+      "op": "disconnect",
+      "to": "n_save:images"
+    }
+  ],
+  "request": "Es wird kein Bild gespeichert. Woran liegt das? Bitte reparieren.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "links": [
+      [
+        "VAEDecode",
+        "SaveImage"
+      ]
+    ],
+    "says": [
+      [
+        "bild",
+        "verbunden",
+        "verbindung",
+        "gespeichert"
+      ]
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"connect","from":"n_decode:image","to":"n_save:images"}]}}]},
+    {"text":"Das Bild war nicht mit dem Speichern verbunden. Jetzt ist es verbunden."}
+  ]
+}

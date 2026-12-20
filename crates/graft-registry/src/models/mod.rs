@@ -19,6 +19,7 @@ mod hint;
 #[cfg(test)]
 mod identity_tests;
 mod index;
+mod language;
 mod open_slots;
 mod registry;
 pub mod sidecar;
@@ -34,6 +35,8 @@ pub(crate) use detect_plugin::rules_fingerprint;
 pub use hash::{hash_file, hash_folder};
 pub use header::Header;
 pub(crate) use header::TensorMeta;
+pub use hint::ASSISTANT_FOLDERS;
+pub use language::{LanguageModel, language_model};
 pub use open_slots::{fill_open_slots, fill_open_values, open_slot_edits};
 pub use registry::ModelRegistry;
 pub(crate) use walk::FolderFile;
@@ -233,6 +236,9 @@ pub struct Detected {
 }
 
 impl Detected {
+    /// The kind of a language model: the assistant's, and the folders of the music packs' ones.
+    pub(crate) const LANGUAGE: &str = "llm";
+
     pub(crate) fn new(kind: impl Into<String>, rule: impl Into<String>) -> Self {
         Self {
             kind: ModelKind::new(kind.into()),
@@ -272,9 +278,12 @@ impl Detected {
 
     /// What a new node may take the file as. Not its family beside a child architecture (`wan22` beside
     /// `wan22.relayvsr`), nor what a later rule of the same source says: Graft and each plugin order their rules so
-    /// that the first one is right. Those stay for the workflows that saved them.
+    /// that the first one is right. Those stay for the workflows that saved them. A model of the assistant is only that.
     pub fn offered(&self) -> impl Iterator<Item = &Detected> {
-        self.identities().enumerate().filter_map(|(n, d)| {
+        let assistants = self.plugin.is_none() && self.kind.as_str() == Self::LANGUAGE;
+        let many = if assistants { 1 } else { usize::MAX };
+        let all = self.identities().enumerate().take(many);
+        all.filter_map(|(n, d)| {
             let family = self.identities().any(|o| o.is_child_of(d));
             let mut before = self.identities().take(n);
             let later =

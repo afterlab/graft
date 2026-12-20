@@ -57,10 +57,13 @@ pub use graft_engine::{
     OutputKind, OutputRecord, ResidentModel, StepEvent, StepRequest, StepRun, StepStop, StepWriter,
 };
 pub use graft_graph as graph;
-pub use graft_protocol::{FreeMode, Residency, Tier};
-pub use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
+pub use graft_protocol::{ErrorInfo, ErrorKind, FreeMode, Residency, Tier};
+pub use graft_registry::{
+    ASSISTANT_FOLDERS, LanguageModel, ModelEntry, ModelQuery, NodeQuery, NodeSummary,
+    language_model,
+};
 pub use graft_types as types;
 pub use graft_workers::{
     EnvEvent, EnvId, EnvInfo, EnvState, FailureKind, OldEnv, PlanStep, SetupFailure, SetupPlan,
-    SetupProgress, StepKey, StepState, torch_set_label, uv_pin,
+    SetupProgress, StepKey, StepState, host, torch_set_label, uv_pin,
 };

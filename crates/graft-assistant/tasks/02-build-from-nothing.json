@@ -1,0 +1,59 @@
+{
+  "group": "build",
+  "request": "Build me a text to image workflow for SDXL from single nodes, not from a template: 1216x832, 30 steps, and save the picture as WebP. The picture is a lighthouse in a storm.",
+  "check": {
+    "stays": true,
+    "valid": true,
+    "links": [
+      [
+        "LoadCheckpoint",
+        "Sampler"
+      ],
+      [
+        "EmptyLatent",
+        "Sampler"
+      ],
+      [
+        "TextEncodeSDXL",
+        "Sampler"
+      ],
+      [
+        "Sampler",
+        "VAEDecode"
+      ],
+      [
+        "VAEDecode",
+        "SaveImage"
+      ]
+    ],
+    "values": [
+      {
+        "type": "Sampler",
+        "input": "steps",
+        "is": 30
+      },
+      {
+        "type": "SaveImage",
+        "input": "format",
+        "is": "webp"
+      },
+      {
+        "type": "EmptyLatent",
+        "size": [
+          1216,
+          832
+        ]
+      },
+      {
+        "type": "TextEncodeSDXL",
+        "input": "text",
+        "contains": "lighthouse"
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"list_models","arguments":{"kind":"checkpoint","arch":"sdxl"}}]},
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"add_node","id":"ckpt","type":"LoadCheckpoint","inputs":{"ckpt":{"value":{"name":"checkpoints/sdxl-base.safetensors","kind":"checkpoint"}}}},{"op":"add_node","id":"prompt","type":"TextEncodeSDXL","title":"Prompt","inputs":{"clip":{"from":"ckpt:clip"},"text":{"value":"a lighthouse in a storm, high waves"}}},{"op":"add_node","id":"negative","type":"TextEncodeSDXL","title":"Negative prompt","inputs":{"clip":{"from":"ckpt:clip"},"text":{"value":"lowres, watermark"}}},{"op":"add_node","id":"size","type":"EmptyLatent","inputs":{"arch":{"value":"sdxl"},"preset":{"value":"1216x832"}}},{"op":"add_node","id":"sampler","type":"Sampler","inputs":{"model":{"from":"ckpt:model"},"positive":{"from":"prompt:conditioning"},"negative":{"from":"negative:conditioning"},"latent":{"from":"size:latent"},"steps":{"value":30}}},{"op":"add_node","id":"decode","type":"VAEDecode","inputs":{"vae":{"from":"ckpt:vae"},"latent":{"from":"sampler:latent"}}},{"op":"add_node","id":"save","type":"SaveImage","inputs":{"images":{"from":"decode:image"},"format":{"value":"webp"}}}]}}]},
+    {"text":"Built: 1216x832, 30 steps, saved as WebP."}
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "group": "change",
+  "template": "sdxl-text-to-image",
+  "request": "Add the watercolor LoRA at strength 0.7.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "links": [
+      [
+        "LoadCheckpoint",
+        "LoadLoRA"
+      ],
+      [
+        "LoadLoRA",
+        "Sampler"
+      ],
+      [
+        "LoadLoRA",
+        "TextEncodeSDXL"
+      ]
+    ],
+    "values": [
+      {
+        "type": "LoadLoRA",
+        "input": "lora",
+        "contains": "watercolor"
+      },
+      {
+        "type": "LoadLoRA",
+        "input": "strength_model",
+        "is": 0.7
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"list_models","arguments":{"kind":"lora"}}]},
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"add_node","id":"lora","type":"LoadLoRA","inputs":{"model":{"from":"n_ckpt:model"},"clip":{"from":"n_ckpt:clip"},"lora":{"value":{"name":"loras/watercolor-sdxl.safetensors","kind":"lora"}},"strength_model":{"value":0.7},"strength_clip":{"value":0.7}}},{"op":"connect","from":"lora:model","to":"n_base:model"},{"op":"connect","from":"lora:clip","to":"n_pos:clip"},{"op":"connect","from":"lora:clip","to":"n_neg:clip"}]}}]},
+    {"text":"The watercolor LoRA is in, at 0.7."}
+  ]
+}

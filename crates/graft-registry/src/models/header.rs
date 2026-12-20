@@ -40,6 +40,8 @@ pub struct GgufInfo {
     pub architecture: Option<String>,
     /// `general.file_type` (the llama.cpp quantisation enum), when present.
     pub file_type: Option<u32>,
+    /// `general.name` (`Qwen3.5-9B`), as the converter wrote it.
+    pub name: Option<String>,
 }
 
 /// The tensors of a file, sorted by name so prefix queries are range scans.
@@ -335,6 +337,7 @@ pub(crate) fn read_gguf_header(path: &Path) -> Result<Header, HeaderError> {
         match (key.as_str(), ty) {
             ("general.architecture", 8) => info.architecture = Some(r.string()?),
             ("general.file_type", 4) => info.file_type = Some(r.u32()?),
+            ("general.name", 8) => info.name = Some(r.string()?),
             _ => r.skip_value(ty, 0)?,
         }
     }

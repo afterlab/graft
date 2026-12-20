@@ -470,7 +470,8 @@ StepEvent   = Waiting | Working | Progress {step, total, activity, message} | Te
 ```
 
 `LocalEngine` implements it. It is not part of `EngineApi`: no agent, no command line and no plugin can start one. `StepRun::scripted()` gives a
-run and the `StepWriter` that feeds it, so that the chat can be tested without a model.
+run and the `StepWriter` that feeds it, so that the chat can be tested without a model. The loop around the steps is `crates/graft-assistant`; its documentation (`src/lib.rs`) is the contract
+for the window.
 
 - **Inputs.** The function gets the context of a node and `params` as keyword arguments. `so_far` is the text the step has written already, by
   port; the function gets it as the argument `so_far`, only when there is any, and writes only what comes after it. `vram_bytes` is what the step needs on
@@ -545,7 +546,9 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
   them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]
   install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of
-  Preferences > Agents and Approvals) and `[agents] allow_attach` (default `true`; the switch in Preferences > Agents and Approvals).
+  Preferences > Agents and Approvals) and `[agents] allow_attach` (default `true`; the switch in Preferences > Agents and Approvals),
+  `[assistant] model` (an id of `crates/graft-assistant/src/models/models.toml`) or `file` (a model file of the user's own, wins over `model`; neither:
+  the one recommended for the card) and `enabled` (default `true`; `false`: no button, no panel, no entry points).
 - **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open

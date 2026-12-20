@@ -1,0 +1,36 @@
+{
+  "group": "language",
+  "template": "sdxl-text-to-image",
+  "request": "Tolong ubah ukuran gambarnya jadi 832x1216 dan pakai 35 langkah.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "values": [
+      {
+        "type": "EmptyLatent",
+        "size": [
+          832,
+          1216
+        ]
+      },
+      {
+        "type": "Sampler",
+        "input": "steps",
+        "is": 35
+      }
+    ],
+    "says": [
+      [
+        "ukuran",
+        "langkah",
+        "gambar",
+        "sudah",
+        "sekarang"
+      ]
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"set_input","to":"n_latent:preset","value":"832x1216"},{"op":"set_input","to":"n_base:steps","value":35}]}}]},
+    {"text":"Sudah: ukuran gambar sekarang 832x1216, dengan 35 langkah."}
+  ]
+}
