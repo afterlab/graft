@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -16,6 +17,7 @@ import torch
 
 from graft_core_dev import streamed
 from graft_core_dev.checks import stream_devices
+from graft_core_dev.half import compute_in_full, in_half
 from graft_core_dev.own_process import own_process
 from graft_core_dev.tiny import chain, legacy
 
@@ -25,6 +27,7 @@ REPO = Path(__file__).resolve().parents[4]
 def setUpModule() -> None:
     torch.set_num_threads(min(4, os.cpu_count() or 1))  # the audio VAEs need them; more only wait for each other
     logging.getLogger("graft").setLevel(logging.ERROR)
+    compute_in_full()  # only this process: the file has one of its own. Every result is compared with the whole model's, not with numbers
     chain.host_for(legacy.PLUGIN)  # the core pack first, as a worker loads it
 
 
@@ -36,9 +39,11 @@ class EveryBlockWaits(unittest.TestCase):
     def test_every_family_gives_the_whole_models_result(self):
         for name in streamed.harnesses():
             seen: list[str] = []
+            started = time.monotonic()
             with self.subTest(family=name):
                 self.assertEqual(streamed.problems(name, seen=seen), [])
                 self.assertTrue(seen, "nothing was streamed")
+            print(f"  {name}: {time.monotonic() - started:.0f} s", file=sys.stderr, flush=True)  # what a slow runner spends it on
         files = {p.relative_to(REPO / "python/plugins").as_posix() for p in REPO.glob("python/plugins/*/src/**/*.py")
                  if "ctx.models.get(" in p.read_text(encoding="utf-8")}
         for what in sorted((files | set(streamed.packs_loaders())) - streamed.RAN):
@@ -55,6 +60,13 @@ class EveryBlockWaits(unittest.TestCase):
             for name in names if isinstance(names, tuple) else ():
                 with self.subTest(loads=what):
                     self.assertIn(name, cases)
+
+    def test_one_small_network_streams_in_real_bfloat16(self):
+        # Everything above computes in fp32 (a slow runner takes up to 25 times longer in bf16); the weights stay bf16 and a block's copy to the card
+        # and back is the same. This one runs a whole family with the types computing as PyTorch does.
+        with in_half():
+            self.assertEqual(streamed.problems("sdxl", seen=(seen := [])), [])
+        self.assertTrue(seen, "nothing was streamed")
 
     def test_encoders_language_models_and_vaes_give_the_whole_models_result(self):
         self.assertEqual(stream_devices.check(), [])
