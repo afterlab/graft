@@ -599,6 +599,81 @@ fn the_built_in_manifests_have_no_unknown_fields() {
     assert!(unknown.is_empty(), "{unknown:?}");
 }
 
+/// Node titles and port labels are written in sentence case ("Strength text encoder", "CFG rescale"): after the first
+/// word only names, acronyms and the like start with a capital. A name that is not an acronym is on this list.
+const PROPER_NAMES: &[&str] = &[
+    "Anima", "Animate", "Anything", "Audio", "Demucs", "Depth", "Flash", "Fun", "Kontext", "Krea",
+    "Music", "Qwen", "Redux", "Stable", "Wan",
+];
+
+fn capitalised_words(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .skip(1)
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| {
+            let mut chars = w.chars();
+            chars.next().is_some_and(|c| c.is_uppercase())
+                && chars.clone().count() > 0
+                && chars.all(|c| c.is_lowercase())
+                && !PROPER_NAMES.contains(w)
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn titles_and_labels_of_the_built_in_packs_are_in_sentence_case() {
+    let reg = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
+    let mut wrong: Vec<String> = Vec::new();
+    for (_, spec) in reg.latest_nodes() {
+        let ports = spec
+            .inputs
+            .iter()
+            .filter_map(|p| p.label.as_deref())
+            .chain(spec.outputs.iter().filter_map(|p| p.label.as_deref()));
+        for text in std::iter::once(spec.title.as_str()).chain(ports) {
+            let caps = capitalised_words(text);
+            if !caps.is_empty() {
+                wrong.push(format!("{}: \"{text}\" ({})", spec.id, caps.join(", ")));
+            }
+        }
+    }
+    wrong.sort();
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The words of 0.1.0 still find a node: a label that was reworded is found by its old words and its new ones.
+#[test]
+fn a_node_is_still_found_by_the_words_a_label_had_before() {
+    let reg = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
+    for (query, id) in [
+        ("strength clip", "LoadLoRA"),
+        ("strength text encoder", "LoadLoRA"),
+        ("cfg rescale", "Sampler"),
+        ("t5 dtype", "LoadFluxTextEncoders"),
+        ("clip text", "TextEncodeFlux"),
+        ("clip-l text", "TextEncodeFlux"),
+        ("t5 text", "TextEncodeFlux"),
+        ("style model", "ApplyStyleModel"),
+        ("clip vision output", "ApplyStyleModel"),
+        ("clip vision output", "ClipVisionEncode"),
+        ("clip vision", "ApplyIPAdapter"),
+        ("text encoder", "LoadMiniMaxMusic3"),
+    ] {
+        let q = NodeQuery {
+            query: query.into(),
+            ..NodeQuery::default()
+        };
+        let found = reg.try_search(&q, &NoModels).expect("search");
+        let ids: Vec<&str> = found
+            .iter()
+            .map(|n| n.ty.rsplit('/').next().unwrap_or(&n.ty))
+            .collect();
+        assert!(ids.contains(&id), "\"{query}\" does not find {id}");
+    }
+}
+
 /// A document with a text encoder loader of alpha.3 (`family` was `krea2` when nothing was stored), wired to
 /// `consumers` (node id, type, input).
 fn text_encoder(stored: Option<&str>, consumers: &[(&str, &str, &str)]) -> graft_graph::GraphDoc {

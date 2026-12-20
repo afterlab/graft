@@ -8,7 +8,7 @@ One image per LoRA strength (x) and CFG scale (y) in a labelled grid. SDXL-famil
 - **Y values** (`String`, optional, default 4, 6, 8)
 - **Title** (`String`, optional, default XY sweep: LoRA strength)
 - **Model** (`Model<A>`)
-- **Clip** (`Clip<A>`)
+- **Text encoder** (`Clip<A>`)
 - **LoRA** (`ModelFile<lora>`)
 - **Prompt** (`String`, optional, default a lighthouse on a cliff at dusk, waves breaking, warm lamp light)
 - **Negative prompt** (`String`, optional, default lowres, bad anatomy, watermark)

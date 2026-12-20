@@ -7,7 +7,7 @@ Prompt with reference images through an IP-Adapter: the positive side gets the i
 - **positive** (`Conditioning<A>`)
 - **negative** (`Conditioning<A>`, optional): Receives the uncond image tokens. A negative that bypasses this node runs without image attention (a stronger effect).
 - **IP-Adapter** (`ModelFile<ipadapter>`)
-- **CLIP Vision** (`ModelFile<clip_vision>`): The adapter's image encoder: ViT-H for the SD 1.x and SDXL adapters, ViT-L/14 for the FLUX adapter.
+- **CLIP vision** (`ModelFile<clip_vision>`): The adapter's image encoder: ViT-H for the SD 1.x and SDXL adapters, ViT-L/14 for the FLUX adapter.
 - **images** (`Image`): One or more reference images (a batch).
 - **image_weights** (`String`, default "", advanced): Comma-separated weight per reference image; empty = all 1.
 - **combine** (`String`, default concat): How several references merge: concat (all tokens), average, or norm_average (weights normalised).

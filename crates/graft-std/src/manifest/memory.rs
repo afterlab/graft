@@ -78,7 +78,7 @@ pub(super) fn nodes() -> Vec<Value> {
                 json!({"link_only": true, "description": "Passed on once the models are unloaded; orders what comes next."}),
             ),
             handle("model", "M", "Model"),
-            handle("clip", "C", "CLIP"),
+            handle("clip", "C", "Text encoder"),
             handle("vae", "V", "VAE"),
             handle("other", "O", "Other"),
         ],

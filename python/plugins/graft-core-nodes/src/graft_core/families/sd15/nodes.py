@@ -20,7 +20,7 @@ from graft_core.text.schedule import schedulable
     category="conditioning/text-encode",
     keywords=["CLIPTextEncode", "clip text encode", "prompt", "positive prompt", "negative prompt", "sd 1.5", "clip skip"],
     description="Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. "
-                "Clip skip comes from the CLIP input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode.",
+                "Clip skip comes from the text encoder input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode.",
     inputs=[
         In("clip", "Clip<sd15>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),

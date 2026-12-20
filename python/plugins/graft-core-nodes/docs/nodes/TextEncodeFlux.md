@@ -5,8 +5,8 @@ Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded t
 ## Inputs
 
 - **Text encoder** (`Clip<flux1>`)
-- **CLIP Text** (`String`, default ""): Prompt for CLIP-L (pooled).
-- **T5 Text** (`String`, default ""): Prompt for T5; empty uses the CLIP-L text.
+- **CLIP-L text** (`String`, default ""): Prompt for CLIP-L (pooled).
+- **T5 text** (`String`, default ""): Prompt for T5; empty uses the CLIP-L text.
 - **guidance** (`Float`, default 3.5): Distilled guidance (FLUX dev 3.5, Krea dev 4.5, Kontext dev 2.5).
 - **max_length** (`String`, default auto, advanced): T5 sequence length. Padding takes part in T5's attention, so this changes the encoding.
 

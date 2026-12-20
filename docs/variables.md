@@ -7,11 +7,11 @@ and someone else's workflow gets nothing by naming a key it does not know the si
 ## Setting them
 
 Preferences > Variables lists them like a `.env` file: NAME, the value of a plain one, Secret on or off, and for a secret
-its "Only send to" sites, with whether it is set. Edit and Delete are on each row; the form under the list adds a new
+its "Only send to" sites, with whether it is set. Edit and Remove are on each row; the form under the list adds a new
 one or changes the one you picked with Edit.
 
 <p align="center">
-  <img src="images/variables-page.jpg" alt="Preferences on the page Variables: API_KEY, a secret only sent to api.example.com, and API_URL, a plain value, each with Edit and Delete, then the form to add or edit one and the .env import">
+  <img src="images/variables-page.jpg" alt="Preferences on the page Variables: API_URL and STYLE, two plain values, each with Edit and Remove, then the form to add or edit one and the .env import">
 </p>
 
 - A saved secret's value is never shown again. Editing it shows "Saved. Type to replace it.": leave the value empty to
