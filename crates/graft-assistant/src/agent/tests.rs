@@ -774,3 +774,168 @@ async fn the_short_answers_say_what_the_model_needs() {
     let bytes: usize = answers.iter().map(|a| a.len()).sum();
     assert!(bytes < 12_000, "{bytes}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_deleted_while_it_answers_stays_deleted() {
+    let long = slow(Step::say(&"word ".repeat(400)));
+    let app = app("delete", vec![long, Step::say("New.")]).await;
+    let talk = app.talk();
+    talk.send("Hello".into());
+    until(&talk, "writing", |s| s.state == State::Writing).await;
+    let (id, graph) = (talk.chat_id(), talk.snapshot().chat.head.graph);
+    app.assistant.delete_chat(&id).unwrap();
+    let s = until(&talk, "a new chat", |s| s.chat.head.id != id).await;
+    assert!(s.chat.entries.is_empty() && !talk.is_running());
+    assert_eq!(app.assistant.chats(&graph), []);
+    assert_eq!(text(&ask(&talk, "Again").await), "New.");
+    assert_eq!(app.assistant.chats(&graph).len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_line_of_a_new_model_stands_before_what_is_said_next() {
+    let app = app("line", vec![Step::say("One."), Step::say("Two.")]).await;
+    let talk = app.talk();
+    ask(&talk, "a").await;
+    for id in ["qwen3.5-9b", "qwen3.5-4b"] {
+        app.assistant.use_model(Choice::Listed(id.into()));
+    }
+    talk.send("b".into());
+    let whole = |s: &Snapshot| s.state == State::Idle && s.chat.entries.len() >= 3;
+    until(&talk, "the line", whole).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let s = talk.snapshot();
+    let kinds: Vec<&str> = (s.chat.entries.iter())
+        .map(|e| match e {
+            Entry::Turn(t) => t.draft.text.as_str(),
+            Entry::Switched { model } => model.as_str(),
+        })
+        .collect();
+    assert_eq!((kinds[0], *kinds.last().unwrap()), ("a", "b"));
+    assert!(
+        kinds[1..kinds.len() - 1].contains(&"Qwen3.5 4B"),
+        "{kinds:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_letter_loads_the_model_and_reads_the_chat() {
+    let app = app("prepare", vec![Step::say("One."), Step::say("Two.")]).await;
+    let talk = app.talk();
+    ask(&talk, "a").await;
+    talk.prepare();
+    let began = Instant::now();
+    while app.fake.asked().len() < 2 {
+        assert!(began.elapsed().as_secs() < 20);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(talk.snapshot().state, State::Idle, "nothing shows of it");
+    // Sent before it is ready: one after the other, and both read the same start.
+    let s = ask(&talk, "b").await;
+    assert_eq!(text(&s), "Two.");
+    let asked = app.fake.asked();
+    assert!(asked[1].entry.ends_with(":prepare") && asked[2].entry.ends_with(":step"));
+    let read = |i: usize| asked[i].params["messages"].as_array().unwrap().clone();
+    assert_eq!(read(1).len(), 3);
+    assert_eq!(read(1)[..], read(2)[..3]);
+    assert_eq!(asked[1].params["tools"], asked[2].params["tools"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn getting_ready_leaves_a_run_alone() {
+    let (server, url) = silent().await;
+    let app = app("prepare-run", vec![request(&url), Step::say("There.")]).await;
+    let talk = app.talk();
+    ask(&talk, "Add it").await;
+    let asked = app.fake.asked().len();
+    // The user's own run.
+    let origin = graft_core::graph::Origin::Ui;
+    let run = json!({"source": {"kind": "doc", "doc": app.doc}, "origin": origin});
+    app.engine
+        .run(serde_json::from_value(run).unwrap())
+        .await
+        .unwrap();
+    let (_connection, _) = server.accept().await.unwrap();
+    talk.prepare();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(app.fake.asked().len(), asked);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_longer_than_a_step_goes_on_with_more_room() {
+    let length = |text: &str| Step {
+        fails: Some(Fails::Length),
+        ..Step::say(text)
+    };
+    let steps = vec![
+        length("one two "),
+        Step::say("one two three"),
+        length("a "),
+        length("a b "),
+        Step::say("a b c"),
+    ];
+    let app = app("length", steps).await;
+    let talk = app.talk();
+    let s = ask(&talk, "Count").await;
+    assert_eq!(
+        (text(&s).as_str(), &last(&s).end),
+        ("one two three", &Some(End::Answered))
+    );
+    let asked = app.fake.asked();
+    let most = |i: usize| asked[i].params["new_tokens"].as_u64().unwrap();
+    assert!(most(1) >= 2 * most(0), "{} and {}", most(0), most(1));
+    assert_eq!(asked[1].so_far["answer"], "one two ");
+    // Twice in a row: it asks before it writes on.
+    let s = ask(&talk, "Letters").await;
+    assert_eq!(
+        (text(&s).as_str(), &last(&s).end),
+        ("a b ", &Some(End::Limit))
+    );
+    talk.go_on();
+    assert_eq!(text(&ended(&talk).await), "a b c");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn many_calls_at_once_stay_within_the_limit() {
+    let call = |id: String| crate::fake::Call {
+        name: "edit_graph".into(),
+        arguments: json!({"ops": [{"op": "add_node", "id": id, "type": "String"}]}),
+    };
+    let step = |from: usize| Step {
+        calls: (from..from + 8).map(|i| call(format!("n{i:02}"))).collect(),
+        ..Step::default()
+    };
+    let app = app(
+        "batch",
+        vec![step(0), step(8), step(16), Step::say("Done.")],
+    )
+    .await;
+    let talk = app.talk();
+    let s = ask(&talk, "Add many").await;
+    assert_eq!(last(&s).end, Some(End::Limit));
+    assert_eq!(app.nodes(&app.doc).await.len(), 20);
+    let left: Vec<&ToolUse> = tools(&s)
+        .into_iter()
+        .filter(|u| u.state == ToolState::Stopped)
+        .collect();
+    assert_eq!(left.len(), 4);
+    assert!(
+        left[0].result.contains("Call it again"),
+        "{}",
+        left[0].result
+    );
+    talk.go_on();
+    let s = ended(&talk).await;
+    assert_eq!(last(&s).end, Some(End::Answered));
+    let answers = |m: &Value| {
+        m.as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["role"] == "tool")
+            .count()
+    };
+    assert_eq!(
+        answers(&app.fake.asked()[3].params["messages"]),
+        24,
+        "every call has its answer"
+    );
+}

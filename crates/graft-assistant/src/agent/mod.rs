@@ -52,6 +52,8 @@ struct Shared {
     talks: Mutex<Vec<Talk>>,
     /// One turn at a time, in the order they came: there is one model.
     turn: tokio::sync::Mutex<()>,
+    /// The model is being loaded ahead of a message ([`Talk::prepare`]).
+    preparing: Mutex<Option<graft_core::StepStop>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -129,6 +131,7 @@ impl Assistant {
             choice: Mutex::new(choice),
             talks: Mutex::default(),
             turn: tokio::sync::Mutex::default(),
+            preparing: Mutex::default(),
         }))
     }
 
@@ -171,8 +174,7 @@ impl Assistant {
     /// Deletes a chat for good. Where it is open a new one takes its place.
     pub fn delete_chat(&self, id: &str) -> std::io::Result<()> {
         if let Some(talk) = self.talk_of(id) {
-            talk.stop();
-            talk.new_chat();
+            talk.forget_chat();
         }
         match self.0.chats.delete(id) {
             // Nothing was said in it yet.
@@ -195,6 +197,9 @@ impl Assistant {
     pub fn use_model(&self, choice: Choice) {
         if std::mem::replace(&mut *lock(&self.0.choice), choice.clone()) == choice {
             return;
+        }
+        if let Some(other) = lock(&self.0.preparing).take() {
+            other.stop();
         }
         let talks = lock(&self.0.talks).clone();
         for talk in talks {

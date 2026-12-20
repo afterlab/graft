@@ -164,7 +164,7 @@ fn each_step_is_one_message_and_only_the_newest_has_the_workflow() {
     cut.parts.push(Part::Tool(ToolUse::default()));
     let m = messages(
         &chat(vec![first, cut]),
-        "<workflow>now</workflow>",
+        Some("<workflow>now</workflow>"),
         0,
         10_000,
     );
@@ -205,7 +205,7 @@ fn a_long_chat_loses_its_oldest_turns_and_stays_put_then() {
     };
     let size = |m: &Messages| m.list.iter().map(tokens).sum::<usize>();
     let room = 12_000;
-    let m = messages(&turns(10), "now", 0, room);
+    let m = messages(&turns(10), Some("now"), 0, room);
     assert!(m.first > 0 && size(&m) <= room);
     assert!(
         m.list[1]["text"]
@@ -214,15 +214,18 @@ fn a_long_chat_loses_its_oldest_turns_and_stays_put_then() {
             .starts_with(&m.first.to_string())
     );
     // Cut further than needed: the next turn starts where this one did.
-    assert_eq!(messages(&turns(11), "now", m.first, room).first, m.first);
-    assert_eq!(messages(&turns(3), "now", 0, room).first, 0);
+    assert_eq!(
+        messages(&turns(11), Some("now"), m.first, room).first,
+        m.first
+    );
+    assert_eq!(messages(&turns(3), Some("now"), 0, room).first, 0);
 }
 
 #[test]
 fn a_long_turn_loses_its_older_tool_answers_only() {
     let answer = "x".repeat(9_000);
     let parts = (0..6).map(|i| tool(i, "get_graph", &answer)).collect();
-    let m = messages(&chat(vec![said("go", parts)]), "now", 0, 11_000);
+    let m = messages(&chat(vec![said("go", parts)]), Some("now"), 0, 11_000);
     let answers: Vec<&str> = (m.list.iter())
         .filter(|m| m["role"] == "tool")
         .map(|m| m["text"].as_str().unwrap())
