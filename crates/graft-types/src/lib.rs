@@ -23,7 +23,7 @@ pub mod value;
 pub use arch::*;
 pub use assign::*;
 pub use ids::*;
-pub use manifest_hash::nodes_hash;
+pub use manifest_hash::{interface_hash, nodes_hash};
 pub use models::*;
 pub use spec::*;
 pub use types::*;

@@ -1,0 +1,401 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-6d20-7f11-8a3e-52b1c0d4e811",
+  "meta": {
+    "title": "FLUX.1-dev GGUF base pass, SDXL face detail, upscale",
+    "description": "Mixed-family reference workflow: a FLUX base pass (Q8 GGUF transformer and T5), an SDXL face detail pass, then a model upscale.",
+    "tags": ["flux", "sdxl", "mixed", "example"]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*q8*",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "clip_l"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "*q8*",
+            "kind": "text_encoder",
+            "arch": "t5xxl"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_shift": {
+      "type": "graft.core@1.0/SetFlowShift",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "mode": {
+          "value": "dynamic"
+        },
+        "base_shift": {
+          "value": 0.5
+        },
+        "max_shift": {
+          "value": 1.15
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "increment",
+            "value": 1000
+          }
+        }
+      }
+    },
+    "n_fpos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "portrait of a lighthouse keeper at dusk, film grain"
+        },
+        "t5_text": {
+          "value": "A weathered lighthouse keeper stands in the doorway at dusk, warm lamp light on his face, sea spray, 35mm film photograph with visible grain."
+        },
+        "guidance": {
+          "value": 3.5
+        }
+      }
+    },
+    "n_flatent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_fsamp": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "FLUX base pass",
+      "inputs": {
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_fpos:conditioning"
+        },
+        "latent": {
+          "from": "n_flatent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 24
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_fdec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_fsamp:latent"
+        }
+      }
+    },
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_spos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "photo of a weathered man, detailed skin, sharp eyes"
+        }
+      }
+    },
+    "n_sneg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, deformed, lowres"
+        }
+      }
+    },
+    "n_face": {
+      "type": "graft.detect@1.1/FaceDetailer",
+      "title": "SDXL face pass",
+      "inputs": {
+        "image": {
+          "from": "n_fdec:image"
+        },
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_spos:conditioning"
+        },
+        "negative": {
+          "from": "n_sneg:conditioning"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "detector": {
+          "value": {
+            "name": "*face*",
+            "kind": "detector"
+          }
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 4.5
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 0.35
+        },
+        "padding": {
+          "value": 32
+        },
+        "target_side": {
+          "value": 1024
+        },
+        "feather": {
+          "value": 16
+        },
+        "grow": {
+          "value": 8
+        },
+        "threshold": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_upmodel": {
+      "type": "graft.core@1.0/LoadUpscaleModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "upscale"
+          }
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.core@1.0/UpscaleWithModel",
+      "inputs": {
+        "upscale_model": {
+          "from": "n_upmodel:upscale_model"
+        },
+        "image": {
+          "from": "n_face:image"
+        },
+        "tile": {
+          "value": 512
+        },
+        "overlap": {
+          "value": 32
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "flux-sdxl"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_up:image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [0, 100]
+        },
+        "n_te": {
+          "pos": [0, 275]
+        },
+        "n_ae": {
+          "pos": [825, 800]
+        },
+        "n_shift": {
+          "pos": [350, 50]
+        },
+        "n_seed": {
+          "pos": [350, 675]
+        },
+        "n_fpos": {
+          "pos": [350, 325],
+          "width": 375
+        },
+        "n_flatent": {
+          "pos": [350, 825]
+        },
+        "n_fsamp": {
+          "pos": [825, 375]
+        },
+        "n_fdec": {
+          "pos": [1200, 625]
+        },
+        "n_ckpt": {
+          "pos": [1625, 150]
+        },
+        "n_spos": {
+          "pos": [1975, 150],
+          "width": 325
+        },
+        "n_sneg": {
+          "pos": [1975, 400],
+          "width": 325
+        },
+        "n_face": {
+          "pos": [2400, 50]
+        },
+        "n_upmodel": {
+          "pos": [2800, 175]
+        },
+        "n_up": {
+          "pos": [3150, 150]
+        },
+        "n_save": {
+          "pos": [3500, 50],
+          "width": 325
+        }
+      },
+      "frames": {
+        "f_flux": {
+          "rect": [-25, -25, 1550, 1100],
+          "title": "FLUX base pass",
+          "color": "label6"
+        },
+        "f_sdxl": {
+          "rect": [1575, -25, 1125, 675],
+          "title": "SDXL detail pass",
+          "color": "label3"
+        }
+      }
+    }
+  }
+}

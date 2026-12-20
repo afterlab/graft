@@ -2,6 +2,7 @@
 name = "graft-media-nodes"
 version = "0.1.0"
 description = "Graft media nodes: video and audio load, save and preview on top of a user-installed ffmpeg."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -29,12 +30,13 @@ explicit = true
 [tool.graft]
 name = "graft.media"
 title = "Graft media"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
 modules = ["graft_media.nodes", "graft_media.subtitles.nodes"]
 # Shares the core pack's environment group; the nodes use the core pack's prefix and numbering helpers.
 requires = { "graft.core" = "^0.1" }
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 
 [tool.graft.category_labels]
 "audio" = "Audio"
@@ -43,8 +45,8 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 "preview" = "Preview and Compare"
 "preview/compare" = "Compare"
 "text" = "Text and Prompts"
-"text/load" = "Load"
-"video/text" = "Titles and subtitles"
+"text/io" = "Load and Save"
+"video/text" = "Titles"
 "video" = "Video"
 "video/subtitles" = "Subtitles"
 

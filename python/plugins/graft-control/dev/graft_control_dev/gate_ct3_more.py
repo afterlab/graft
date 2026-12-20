@@ -14,7 +14,7 @@ import torch
 
 from graft_control_dev.gate_ct3_support import GIB, labelled_sheet, short
 from graft_core_dev.image_gate_host import SinkHost
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 
 MODES = ("gpu", "auto", "model_offload", "sequential_offload")
 

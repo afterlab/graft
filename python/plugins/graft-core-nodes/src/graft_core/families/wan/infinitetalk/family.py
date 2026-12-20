@@ -14,7 +14,7 @@ import graft as g
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH = "wan21.infinitetalk"
 TITLE = "InfiniteTalk (Wan 2.1 I2V 14B)"
@@ -78,13 +78,15 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
         index.mark_absent([f"blocks.{i}.modulation" for i in range(cfg.num_layers)] + ["head.modulation"], MODULATION)
         return index
 
-    return {"model": t._cached(t._model_key(ARCH, base), build)}
+    return {"model": t.cached_index(ARCH, base, build)}
 
 
 SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
-    latent=LatentLayout(kind="video", channels=C.WAN21_LATENT["channels"], spatial=8, temporal=4, frames_rule=C.FRAMES_RULE, pixel_multiple=16),
+    latent=LatentLayout(kind="video", channels=C.WAN21_LATENT["channels"], spatial=8, temporal=4, frames_rule=C.FRAMES_RULE, pixel_multiple=16,
+                        fps=FPS),
+    references=False,
     sampling=_sampling,
     adapter=_adapter,
     rules=RULES,
@@ -97,4 +99,4 @@ SPEC = FamilySpec(
     patch_points=PATCH_POINTS,
     activation=_activation,
 )
-register(SPEC)
+register_family(SPEC)

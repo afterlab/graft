@@ -2,8 +2,8 @@
 
 use super::{
     DisabledPlugin, LoadedPlugin, NodeRegistry, PluginDiagnostic, PluginManifestFile, Severity,
-    SubgraphNode, builtin_impl_hash, impl_hash, lock_hash, plugin_dirs, read_plugin_manifest,
-    source_tree_hash,
+    SubgraphNode, builtin_impl_hash, impl_hash, lock_hash, plugin_dirs, python_code_hash,
+    read_plugin_manifest, running_hash, source_tree_hash,
 };
 use crate::RegistryError;
 use graft_types::*;
@@ -15,12 +15,16 @@ use std::{
 
 #[derive(Clone, Debug, Default)]
 pub struct LoadOptions {
-    /// The SDK version this build speaks; a plugin whose `sdk` range excludes it is disabled.
+    /// The SDK version this build speaks; a plugin whose `sdk` range excludes it is disabled. A
+    /// pre-release counts as its release: `>=0.1` takes `0.1.0-alpha.7`, which semver itself refuses.
     /// `None` skips the check.
     pub sdk_version: Option<semver::Version>,
     /// The folder of rebuilt manifests (see [`super::cached_manifest_path`]): a plugin folder whose own
     /// manifest is out of date loads the current copy from here when there is one.
     pub manifest_cache: Option<PathBuf>,
+    /// The folder of the `graft-sdk` project the workers run: its code is part of what a plugin's results
+    /// depend on.
+    pub sdk_root: Option<PathBuf>,
 }
 
 struct Candidate {
@@ -49,8 +53,12 @@ impl NodeRegistry {
                         manifest,
                         fresh,
                         cached,
+                        notes,
                         ..
                     }) => {
+                        for (severity, text) in notes {
+                            reg.note(severity, Some(&manifest.name), text);
+                        }
                         if !fresh {
                             reg.note(Severity::Warning, Some(&manifest.name), "manifest_hash does not match its nodes: the manifest is stale, rebuild it with the SDK".into());
                         }
@@ -74,7 +82,9 @@ impl NodeRegistry {
         let valid = reg.validate(cands, opts);
         let mut active = reg.pick_versions(valid);
         reg.enforce_requirements(&mut active);
-        reg.install(active)?;
+        reg.install(active, opts)?;
+        reg.index_aliases();
+        reg.update_subgraphs();
         reg.attribute_roots();
         Ok(reg)
     }
@@ -129,7 +139,13 @@ impl NodeRegistry {
         let mut ok = Vec::new();
         for c in cands {
             let m = &c.manifest;
-            let problem = if m.manifest_version != MANIFEST_VERSION {
+            let problem = if m.manifest_version > MANIFEST_VERSION {
+                Some(format!(
+                    "{} (manifest version {}; this one reads {MANIFEST_VERSION})",
+                    super::manifest::NEWER,
+                    m.manifest_version
+                ))
+            } else if m.manifest_version != MANIFEST_VERSION {
                 Some(format!(
                     "manifest version {} (this build reads {MANIFEST_VERSION})",
                     m.manifest_version
@@ -142,7 +158,10 @@ impl NodeRegistry {
             } else {
                 opts.sdk_version
                     .as_ref()
-                    .filter(|v| !m.sdk.matches(v))
+                    .filter(|v| {
+                        !m.sdk
+                            .matches(&semver::Version::new(v.major, v.minor, v.patch))
+                    })
                     .map(|v| format!("needs SDK {}, this build speaks {v}", m.sdk))
             };
             match problem {
@@ -192,19 +211,53 @@ impl NodeRegistry {
                 .iter()
                 .map(|c| (c.manifest.name.to_string(), c.manifest.version.clone()))
                 .collect();
-            let Some(pos) = active
+            let off = &self.disabled;
+            let found = active
                 .iter()
-                .position(|c| unmet(&c.manifest, &versions).is_some())
-            else {
+                .enumerate()
+                .find_map(|(i, c)| Some((i, unmet(&c.manifest, &versions, off)?)));
+            let Some((pos, reason)) = found else {
                 return;
             };
-            let c = active.remove(pos);
-            let reason = unmet(&c.manifest, &versions).unwrap_or_default();
-            self.disable(c, reason);
+            self.disable(active.remove(pos), reason);
         }
     }
 
-    fn install(&mut self, active: Vec<Candidate>) -> Result<(), RegistryError> {
+    /// This registry without the plugins a worker could not load (name and reason) and without those that
+    /// need them. Reading the plugin folders again brings them back.
+    pub fn without(&self, failed: &[(PluginName, String)]) -> Self {
+        let mut reg = self.clone();
+        let mut gone: Vec<(PluginName, String)> = failed.to_vec();
+        while let Some((name, reason)) = gone.pop() {
+            let Some(p) = reg.plugins.remove(&name) else {
+                continue;
+            };
+            reg.nodes.retain(|(plugin, _), _| plugin != &name);
+            reg.subgraph_nodes.retain(|s| s.plugin != name);
+            reg.renamed.retain(|(plugin, _), _| plugin != &name);
+            let needs = |q: &&LoadedPlugin| q.manifest.requires.contains_key(name.as_str());
+            for q in reg.plugins.values().filter(needs) {
+                // A reason the worker gave for this one says more.
+                if !gone.iter().any(|(n, _)| n == &q.manifest.name) {
+                    let why = format!("it needs {name}, which could not be loaded");
+                    gone.push((q.manifest.name.clone(), why));
+                }
+            }
+            let manifest = (*p.manifest).clone();
+            reg.disable(
+                Candidate {
+                    manifest,
+                    root: p.root,
+                },
+                reason,
+            );
+        }
+        reg.archs = ArchRegistry::from_manifests(reg.plugins.values().map(|p| &*p.manifest)).0;
+        reg.attribute_roots();
+        reg
+    }
+
+    fn install(&mut self, active: Vec<Candidate>, opts: &LoadOptions) -> Result<(), RegistryError> {
         let (archs, errors) = ArchRegistry::from_manifests(active.iter().map(|c| &c.manifest));
         self.archs = archs;
         for e in errors {
@@ -214,18 +267,33 @@ impl NodeRegistry {
                 format!("architecture refused: {e}"),
             );
         }
+        let labels = category_labels(&active);
+        let families = plugin_families(&active);
+        let sdk = opts.sdk_root.as_deref().and_then(python_code_hash);
+        // The Python plugins' own hashes: a plugin calls the code of those it requires.
+        let mut own = BTreeMap::new();
+        let mut hashed = Vec::new();
         for c in active {
-            let impl_hash = match &c.root {
-                Some(root) => match self.hash_plugin(root, &c.manifest) {
-                    Ok(h) => h,
+            if let Some(root) = &c.root {
+                match self.hash_plugin(root, &c.manifest) {
+                    Ok(h) => own.insert(c.manifest.name.clone(), (h, c.manifest.requires.clone())),
                     Err(e) => {
                         self.disable(c, format!("cannot hash plugin files: {e}"));
                         continue;
                     }
-                },
+                };
+            }
+            hashed.push(c);
+        }
+        for c in hashed {
+            let impl_hash = match own.get(&c.manifest.name) {
+                Some((hash, _)) => {
+                    let required = required(&c.manifest.name, &own);
+                    running_hash(hash, sdk.as_deref(), required)
+                }
                 None => builtin_impl_hash(&c.manifest),
             };
-            self.add_nodes(&c.manifest);
+            self.add_nodes(&c.manifest, &labels, &families);
             self.add_subgraph_nodes(&c);
             let name = c.manifest.name.clone();
             self.plugins.insert(
@@ -238,6 +306,45 @@ impl NodeRegistry {
             );
         }
         Ok(())
+    }
+
+    /// Former ids, once every node is known: an id in use stays that node's, and of two claims the first holds.
+    fn index_aliases(&mut self) {
+        let nodes = self.nodes.iter().flat_map(|((plugin, id), versions)| {
+            let aliases = versions.iter().rev().flat_map(|s| &s.aliases);
+            aliases.map(move |a| (plugin, a, id))
+        });
+        let graphs = self.subgraph_nodes.iter().flat_map(|s| {
+            let aliases = s.spec.aliases.iter();
+            aliases.map(move |a| (&s.plugin, a, &s.id))
+        });
+        let mut renamed = BTreeMap::new();
+        for (plugin, alias, id) in nodes.chain(graphs) {
+            let key = (plugin.clone(), alias.clone());
+            let used = self.nodes.contains_key(&key)
+                || self
+                    .subgraph_nodes
+                    .iter()
+                    .any(|s| &s.plugin == plugin && &s.id == alias);
+            if !used {
+                renamed.entry(key).or_insert_with(|| id.clone());
+            }
+        }
+        self.renamed = renamed;
+    }
+
+    /// The graphs behind subgraph nodes are documents too: their nodes get current names and versions, once.
+    fn update_subgraphs(&mut self) {
+        let mut docs: Vec<_> = self.subgraph_nodes.iter().map(|s| s.doc.clone()).collect();
+        for doc in &mut docs {
+            let mut now = (**doc).clone();
+            if !graft_graph::migrate_node_document(&mut now, self).is_empty() {
+                *doc = Arc::new(now);
+            }
+        }
+        for (node, doc) in self.subgraph_nodes.iter_mut().zip(docs) {
+            node.doc = doc;
+        }
     }
 
     fn hash_plugin(&mut self, root: &Path, m: &PluginManifest) -> Result<String, RegistryError> {
@@ -255,8 +362,24 @@ impl NodeRegistry {
         Ok(impl_hash(m, &source, lock.as_deref()))
     }
 
-    fn add_nodes(&mut self, m: &PluginManifest) {
+    fn add_nodes(
+        &mut self,
+        m: &PluginManifest,
+        labels: &BTreeMap<String, String>,
+        families: &[ArchSpec],
+    ) {
         for spec in &m.nodes {
+            if let Some((port, ty, var)) = spec.undeclared_var() {
+                let msg = format!(
+                    "node {}@{} is disabled: its port {port} has the type {ty}, and {var} is neither a type this Graft knows nor one of the node's type_params",
+                    spec.id, spec.version
+                );
+                self.note(Severity::Error, Some(&m.name), msg);
+                continue;
+            }
+            if m.environment.is_some() {
+                self.warn_of_reserved(m, spec);
+            }
             let versions = self
                 .nodes
                 .entry((m.name.clone(), spec.id.clone()))
@@ -283,12 +406,39 @@ impl NodeRegistry {
                 });
                 spec.view = None;
             }
+            for (end, _) in format!("{}/", spec.category).match_indices('/') {
+                let path = &spec.category[..end];
+                if spec.category_label(path).is_none()
+                    && let Some(label) = labels.get(path)
+                {
+                    spec.category_labels.insert(path.to_owned(), label.clone());
+                }
+            }
+            offer_families(&mut spec, families);
             let versions = self
                 .nodes
                 .entry((m.name.clone(), spec.id.clone()))
                 .or_default();
             versions.push(Arc::new(spec));
             versions.sort_by_key(|s| s.version);
+        }
+    }
+
+    /// Names a plugin took that belong to Graft. Its nodes run as they did; `graft check` refuses them to its author.
+    fn warn_of_reserved(&mut self, m: &PluginManifest, spec: &NodeSpec) {
+        if let Some(var) = spec.wordy_var() {
+            let msg = format!(
+                "node {}@{} calls a type variable {var}: a later Graft may have a type of that name, and the node then means that one. Its author can call it by one letter (A, T2)",
+                spec.id, spec.version
+            );
+            self.note(Severity::Warning, Some(&m.name), msg);
+        }
+        if let Some(port) = spec.secret_port() {
+            let msg = format!(
+                "node {}@{}: its port {port} has Graft's own type for secrets, so the node gets the name of the variable and not its value",
+                spec.id, spec.version
+            );
+            self.note(Severity::Warning, Some(&m.name), msg);
         }
     }
 
@@ -343,12 +493,17 @@ impl NodeRegistry {
                 plugin: m.name.clone(),
                 id: s.id.clone(),
                 version: s.version,
+                spec: s.clone(),
                 file,
                 doc,
             });
         }
     }
 }
+
+#[cfg(test)]
+#[path = "load_tests.rs"]
+mod tests;
 
 /// True when the plugin's `pyproject.toml` lists a dependency besides the SDK and worker runtime that every
 /// environment brings itself: only then does a missing lock file matter.
@@ -375,6 +530,75 @@ fn has_own_dependencies(root: &Path) -> bool {
                 "graft-sdk" | "graft-worker"
             )
         })
+}
+
+/// The label of every category path that some plugin names, Graft's own first: a node whose plugin gives its
+/// category no label (`image/io`) is listed under the one the others use ("Load and Save"), not beside it.
+fn category_labels(active: &[Candidate]) -> BTreeMap<String, String> {
+    let mut plugins: Vec<&PluginManifest> = active.iter().map(|c| &c.manifest).collect();
+    plugins.sort_by_key(|m| !m.name.as_str().starts_with("graft."));
+    let mut labels = BTreeMap::new();
+    for (path, label) in plugins.iter().flat_map(|m| &m.category_labels) {
+        labels.entry(path.clone()).or_insert_with(|| label.clone());
+    }
+    labels
+}
+
+/// The model families of the plugins that are not Graft's own (whose nodes name theirs already).
+fn plugin_families(active: &[Candidate]) -> Vec<ArchSpec> {
+    active
+        .iter()
+        .filter(|c| !c.manifest.name.as_str().starts_with("graft."))
+        .flat_map(|c| &c.manifest.archs)
+        .filter(|a| a.parent.is_none())
+        .cloned()
+        .collect()
+}
+
+/// Adds the families that fit to each choice of families (`constraints.arch_choices`), and the encoders they read to the
+/// model picker that follows that choice.
+fn offer_families(spec: &mut NodeSpec, families: &[ArchSpec]) {
+    let mut encoders_of = None;
+    for port in &mut spec.inputs {
+        let Some(what) = port.constraints.arch_choices.as_deref() else {
+            continue;
+        };
+        if what == "text_encoder" {
+            encoders_of = Some(port.name.clone());
+        }
+        for f in families {
+            let picture = |l: &LatentSpec| matches!(l.kind, LatentKind::Image | LatentKind::Video);
+            let fits = match what {
+                "latent" => f.latent.as_ref().is_some_and(picture),
+                "text_encoder" => f.text_encoder.is_some(),
+                "vae" => f.vae,
+                _ => false,
+            };
+            let id = f.id.to_string();
+            if fits && !port.constraints.choices.contains(&id) {
+                port.constraints.choices.push(id);
+            }
+        }
+    }
+    for port in &mut spec.inputs {
+        if let Some(WidgetHint::Model {
+            archs,
+            arch_from: Some(from),
+            ..
+        }) = &mut port.widget
+            && Some(&from.input) == encoders_of.as_ref()
+        {
+            for (f, encoder) in families
+                .iter()
+                .filter_map(|f| Some((f, f.text_encoder.as_ref()?)))
+            {
+                from.archs.insert(f.id.to_string(), encoder.clone());
+                if !archs.contains(encoder) {
+                    archs.push(encoder.clone());
+                }
+            }
+        }
+    }
 }
 
 /// Why a node's `view` cannot be drawn: a compare must name two of the node's outputs and, for the
@@ -419,8 +643,33 @@ fn view_problem(spec: &graft_types::NodeSpec) -> Option<String> {
     }
 }
 
-/// The reason a plugin's requirements are not met by the active set, if they are not.
-fn unmet(m: &PluginManifest, active: &BTreeMap<String, semver::Version>) -> Option<String> {
+/// The plugins `name` requires, directly or through another, with their own hashes, in name order.
+fn required<'a>(
+    name: &PluginName,
+    own: &'a BTreeMap<PluginName, (String, BTreeMap<String, String>)>,
+) -> BTreeMap<&'a PluginName, &'a String> {
+    let mut found = BTreeMap::new();
+    let mut todo = vec![name];
+    while let Some((_, requires)) = todo.pop().and_then(|n| own.get(n)) {
+        for (dep, (hash, _)) in own
+            .iter()
+            .filter(|(n, _)| requires.contains_key(n.as_str()))
+        {
+            if dep != name && found.insert(dep, hash).is_none() {
+                todo.push(dep);
+            }
+        }
+    }
+    found
+}
+
+/// The reason a plugin's requirements are not met by the active set, if they are not. `off`: the plugins that are
+/// installed and turned off.
+fn unmet(
+    m: &PluginManifest,
+    active: &BTreeMap<String, semver::Version>,
+    off: &[DisabledPlugin],
+) -> Option<String> {
     let mut missing = BTreeSet::new();
     for (dep, range) in &m.requires {
         let req = match semver::VersionReq::parse(range) {
@@ -432,6 +681,9 @@ fn unmet(m: &PluginManifest, active: &BTreeMap<String, semver::Version>) -> Opti
             }
         };
         match active.get(dep) {
+            None if off.iter().any(|d| d.name.as_str() == dep) => {
+                missing.insert(format!("it needs {dep}, which is turned off"));
+            }
             None => {
                 missing.insert(format!("{dep} {range} is not installed"));
             }

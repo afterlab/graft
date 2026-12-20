@@ -309,6 +309,11 @@ class StepCache:
                 log.info("step cache (%s -> %s, threshold %g): skipped %d of %d network calls%s%s", self.method, self.mode or "-",
                          self.threshold, self.skipped, self.calls, est, f"; off: {self.off}" if self.off else "")
 
+    def idle(self) -> str | None:
+        if self.skipped:
+            return None
+        return self.off or "no step was close enough to the one before it to be skipped. Raise the threshold, widen its range, or use more steps."
+
     # -- per call
 
     def _begin(self, sigma: float, rows: list[Any], extra: Any) -> tuple[list[Any], bool]:

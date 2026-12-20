@@ -140,7 +140,7 @@ LYRICS = "[Verse]\nla la la\n\n[Chorus]\nla la"
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def loaders(dit: str):
         return [
-            {"id": "dit", "node": "LoadAceStep", "inputs": {"model": _file(files[dit], "diffusion_model"), "variant": "auto", "dtype": "fp32"}},
+            {"id": "dit", "node": "LoadAceStepModel", "inputs": {"file": _file(files[dit], "diffusion_model"), "variant": "auto", "dtype": "fp32"}},
             {"id": "te", "node": "LoadAceStepTextEncoder", "inputs": {"encoder": {**_file(files["text_encoder"], "text_encoder"),
                                                                                  "folder": True}, "dtype": "fp32"}},
             {"id": "vae", "node": "LoadAceStepVAE", "inputs": {"vae": _file(files["vae"], "vae"), "dtype": "fp32"}},
@@ -149,7 +149,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def gen(id_, task="text2music", **extra):
         inputs = {"model": {"$from": "dit.model"}, "clip": {"$from": "te.clip"}, "vae": {"$from": "vae.vae"}, "task": task,
                   "caption": "pop, piano", "lyrics": LYRICS, "bpm": 120, "keyscale": "A minor", "time_signature": "4", "language": "en",
-                  "duration": SECONDS, "seed": 1, "steps": 2, "shift": 3.0, "guidance": 3.0}
+                  "duration": SECONDS, "seed": 1, "steps": 2, "shift": 3.0, "cfg": 3.0}
         inputs.update(extra)
         return {"id": id_, "node": "AceStepGenerate", "inputs": inputs}
 
@@ -166,7 +166,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                                "target_bpm": 0.0}},
             {"id": "join", "node": "BeatConcat", "inputs": {"a": {"$from": "gen.audio"}, "b": {"$from": "repaint.audio"}, "bpm": 120.0,
                                                            "first_beat": 0.0, "align": "bar", "beats_per_bar": 4, "crossfade_beats": 1.0}}]
-    base = [*loaders("base"), gen("gen", guidance=3.0),
+    base = [*loaders("base"), gen("gen", cfg=3.0),
             gen("extract", "extract", src_audio={"$from": "gen.audio"}, track="vocals", seed=4)]
     lm = [*loaders("turbo"),
           {"id": "lm", "node": "LoadAceStepLM", "inputs": {"lm": {**_file(files["lm"], "llm"), "folder": True}, "dtype": "fp32"}},

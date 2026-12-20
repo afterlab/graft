@@ -72,10 +72,10 @@ the same projection with the time embedder.
   channels at every audio latent, then the right's), on the video's rotary clock (one unit per audio latent at 40 per
   second = 24 fps x 5/3), with no height coordinate and the width pinned to the two ends of the video's width axis.
   Video latent frames step the rotary time non-uniformly by 5/3 x (1, 4, 4, 4, 4) from the text length.
-- Nodes: `LoadMiniMaxH3`, `LoadTextEncoder` (family `h3`, residency `unload_after_use`), `LoadVAE` twice (the H3
+- Nodes: `LoadMiniMaxH3Model`, `LoadTextEncoder` (family `h3`, residency `unload_after_use`), `LoadVAE` twice (the H3
   video VAE and the H3 audio VAE), `TextEncodeMiniMaxH3` (T2VA) or `TextEncodeMiniMaxH3Keyframes` (FL2VA),
   `EmptyMiniMaxH3Latent`, then the shared `Sampler`, `SplitAVLatent`, `VAEDecode` (video) and graft.media's
-  `VAEDecodeAudio`, `EncodeAudio` and `SaveVideo` (one MP4 with the stereo 32 kHz sound).
+  `VAEDecodeAudio`, joined by `VideoFromFrames` and saved by `SaveVideoClip` (one MP4 with the stereo 32 kHz sound).
 - Sampling: one sampler run over the joint latent (two parts). Two flow schedules with the same step count: video on a
   sigma shift of 12, sound on 3, each `linspace(1, 0, steps + 1)` through the shift (scheduler `simple`; diffusers'
   `num_inference_steps` is Graft's steps + 1). Guidance-distilled: one forward per step, CFG 1, no negative prompt.
@@ -97,7 +97,7 @@ the same projection with the time embedder.
 - LoRA: the release's module names as for H3-Image (ai-toolkit / ComfyUI, bare, musubi, DiffSynth, diffusers names),
   audio projections included; the registry labels MiniMax DiT LoRAs `lora/h3` (H3-Image LoRAs have the same names).
 - Ref2VA (reference to video with sound; the Ref2VA file, told apart from the T2VA / FL2VA one by its name only, since the
-  shapes are the same: `LoadMiniMaxH3` logs which one it loaded and the sampler warns once when references meet the
+  shapes are the same: `LoadMiniMaxH3Model` logs which one it loaded and the sampler warns once when references meet the
   other file): `MiniMaxH3Reference` nodes build an ordered list (up to 9 pictures, 3 videos with their sound, 3 audio
   clips, 12 in all; audio never alone) for `TextEncodeMiniMaxH3References` with the latent and both VAEs. The order is
   the meaning: labels `<Picture i>`, `<Video k>`, `<Audio j>` are numbered per kind in list order (a video's sound is
@@ -118,7 +118,7 @@ the same projection with the time embedder.
   In the prompt, say what the picture shows ("the woman from <Picture 1>"): with the bare label the model may invent another
   subject. The background of a picture tends to come along with its subject. Put spoken words in quotes; without them the
   model may repeat the words of the voice reference.
-- Continuation: FL2VA with the last frame of a clip as the first keyframe (template `h3-continue-clip`: Load video clip,
+- Continuation: FL2VA with the last frame of a clip as the first keyframe (template `h3-continue-clip`: Load video,
   Video frames, Batch to list, List index -1, Frame guide at 0, then Concat videos without the repeated frame), or the
   clip as a Ref2VA video reference with its sound (`h3-continue-clip-ref2va`).
 - Turbo and distillation LoRAs (the FL2V / Ref2V turbo files, Kijai and lightx2v conversions): ai-toolkit
@@ -129,10 +129,12 @@ the same projection with the time embedder.
   2560 x 1440 (`LatentUpscale` to size between `SplitAVLatent` and `JoinAVLatent`), then 3 steps with the open
   Regenerate-2K refiner LoRA at denoise 0.5 while the sound is kept (`AVPartSampling` audio denoise 0). The refine
   strength is a starting point (not taken from a card); the official Regenerate-2K pipeline is unreleased.
+- Memory of long sequences: 5 s at 2560x1440 is 134,000 rows. Above 102,400 rows (768p: about 14 s) the network's wide layers run 16,384 rows
+  at a time, which needs 95 KB a row beside the model instead of 160. The attention still sees every row. The numbers differ from a run in one piece by rounding only.
 - Templates `h3-text-to-video`, `h3-first-last-frame`, `h3-reference-to-video`, `h3-identity-by-editing` (an H3-Image
   edit of a portrait as Picture 1 of a Ref2VA clip), `h3-continue-clip`, `h3-continue-clip-ref2va`, `h3-regenerate-2k`;
   examples `h3-t2va`, `h3-fl2va`, `h3-ref2va`, `h3-ref2va-turbo`, `h3-continue`.
-- Derivatives: fine-tunes in the release's layout (for example a `quantized/s3_w4a8` export) load with `LoadMiniMaxH3`
+- Derivatives: fine-tunes in the release's layout (for example a `quantized/s3_w4a8` export) load with `LoadMiniMaxH3Model`
   like the base files, and LoRA releases (for example a ComfyUI-converted FL2VA adapter) with `LoadLoRA`; their own
   schedules (a fixed step grid) are set on the Sampler by hand.
 - Limits: in-between keyframes, reference and control guides are refused by FL2VA (the release anchors the first and
@@ -151,7 +153,7 @@ the same projection with the time embedder.
   self-attention, modality AdaLN (row = timestep index x 3 + tag: 0 image, 1 text, 2 audio), 3-axis RoPE over
   (t, h, w). Sizes are read from the file; full and pruned modulation both load. Patch projection, timestep table and
   output heads run in float32, the rest in bf16.
-- Nodes: `LoadMiniMaxH3Image` (the transformer; quantised and GGUF files stay as stored), `LoadTextEncoder` (family
+- Nodes: `LoadMiniMaxH3ImageModel` (the transformer; quantised and GGUF files stay as stored), `LoadTextEncoder` (family
   `h3_image`), `LoadVAE` (the H3-Image VAE), `TextEncodeMiniMaxH3Image`, `TextEncodeMiniMaxH3ImageEdit`,
   `MiniMaxH3ImageCanvas`, then the shared `Sampler`, `VAEDecode` and `ImageScale`.
 - Sampling: step-distilled (Parallel Decoding Distillation): the saved grid `1.0, 0.9675, 0.8875, 0.75, 0.5328, 0.2320,
@@ -174,3 +176,27 @@ the same projection with the time embedder.
   from the weights' norms when the file loads.
 - Limits: the release's prompt enhancer is not wired (write the prompt in full).
 
+## Measured for 0.1.0
+
+H3 as Q4 GGUF, H3-Image as w4a8, the text encoder in nvfp4. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [MiniMax H3 continue a clip, from its last frame](../../assets/templates/h3-continue-clip.graft) | 640x384, 204 frames | 108 s (85 s) | 18.4 GB | – |
+| [MiniMax H3 continue a clip, from the whole clip](../../assets/templates/h3-continue-clip-ref2va.graft) | 640x384, 199 frames | 471 s (417 s) | 19.9 GB | – |
+| [MiniMax H3 first and last frame to video with sound](../../assets/templates/h3-first-last-frame.graft) | 640x384, 124 frames | 108 s (90 s) | 18.5 GB | – |
+| [MiniMax H3 reference to video that keeps the person](../../assets/templates/h3-identity-by-editing.graft) | 640x384, 124 frames | 157 s (112 s) | 18.3 GB | – |
+| [MiniMax H3 reference to video with sound](../../assets/templates/h3-reference-to-video.graft) | 640x384, 124 frames | 110 s (88 s) | 17.9 GB | – |
+| [MiniMax H3 text to video with sound](../../assets/templates/h3-text-to-video.graft) | 640x384, 124 frames | 90 s (81 s)\* | 17.7 GB | 94 s, 9.2 GB\* |
+| [MiniMax H3-Image hires fix](../../assets/templates/h3-image-hires-fix.graft) | 3072x3072 | 68 s (48 s) | 16.8 GB | – |
+| [MiniMax H3-Image image to image](../../assets/templates/h3-image-img2img.graft) | 2720x1536 | 30 s (17 s) | 16.8 GB | – |
+| [MiniMax H3-Image text to image](../../assets/templates/h3-image-text-to-image.graft) | 2048x2048 | 25 s (17 s)\* | 13.9 GB | 27 s, 11.0 GB\* |
+| [MiniMax H3 continue a clip](../../examples/h3-continue.graft) | 640x384, 204 frames | 104 s (86 s) | 17.9 GB | – |
+| [MiniMax H3 depth ControlNet](../../examples/h3-fun-controlnet.graft) | 640x384, 124 frames | 150 s (98 s) | 19.5 GB | – |
+| [MiniMax H3 first and last frame to video with sound, 4 steps](../../examples/h3-fl2va.graft) | 448x256, 90 frames | 26 s (7.9 s) | 18.3 GB | – |
+| [MiniMax H3 reference to video with sound, 4 steps](../../examples/h3-ref2va-turbo.graft) | 640x384, 124 frames | 46 s (19 s) | 19.6 GB | – |
+| [MiniMax H3 reference to video with sound, fixed seed](../../examples/h3-ref2va.graft) | 640x384, 124 frames | 110 s (90 s) | 18.0 GB | – |
+| [MiniMax H3 text to video with sound, small and short](../../examples/h3-t2va.graft) | 448x256, 90 frames | 39 s (33 s)\* | 12.3 GB | – |
+| [MiniMax H3-Image VAE round trip](../../examples/h3-image-vae-roundtrip.graft) | 2048x2048 | 4.3 s | – | – |
+| [MiniMax H3-Image edit a picture](../../examples/h3-image-edit.graft) | 2048x2048 | 38 s (23 s) | 18.2 GB | – |
+| [MiniMax H3-Image text to image, fixed seed](../../examples/h3-image.graft) | 2048x2048 | 24 s (17 s)\* | 14.1 GB | – |

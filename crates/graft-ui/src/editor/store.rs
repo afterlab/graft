@@ -106,6 +106,13 @@ impl Store {
         }
     }
 
+    /// Its state now needs no recovery file: saved, or given up.
+    pub fn forget_recovery(&self) {
+        if let Store::Engine { engine, doc, .. } = self {
+            engine.forget_recovery(doc);
+        }
+    }
+
     /// The tab became the one on screen (the MCP default target follows).
     pub fn activate(&self) {
         if let Store::Engine { engine, doc, .. } = self
@@ -117,9 +124,11 @@ impl Store {
 }
 
 impl Drop for Store {
+    /// The document goes with its editor. Unsaved changes nobody gave up stay in the recovery folder: the window
+    /// may go because the desktop session does.
     fn drop(&mut self) {
         if let Store::Engine { engine, doc, .. } = self {
-            match engine.close_document(doc) {
+            match engine.release_document(doc) {
                 // Another client closed it first (its tab is closing because of that).
                 Ok(()) | Err(graft_core::CoreError::UnknownDocument { .. }) => {}
                 Err(e) => tracing::warn!("could not close document {doc:?}: {e}"),

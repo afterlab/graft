@@ -25,7 +25,7 @@ from graft_control.ipadapter.records import FLUX_CA, ORTHO, ORTHO_V2, PULID_SDXL
 from graft_control.preprocess import common as c
 from graft_control.pulid import models as pm
 from graft_control.pulid import prepare
-from graft_core.image.tensors import mask_of
+from graft_core.toolkit.images import mask_of
 
 METHODS = {"fidelity": (8, ORTHO_V2), "style": (16, ORTHO)}
 HIDDEN = 5
@@ -40,7 +40,7 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
 @g.node(
     id="ApplyPuLID",
     version="1.0",
-    title="Apply PuLID",
+    title="Apply PuLID (SDXL, FLUX.1)",
     category="conditioning/identity",
     keywords=["PuLID", "ApplyPulid", "ApplyPulidFlux", "face id", "identity", "pulid flux"],
     description="Keep a person's face in an SDXL or FLUX.1 render with PuLID: the reference face (ArcFace and EVA02-CLIP features) "
@@ -59,9 +59,9 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
         In("image", "Image", description="The reference face; several images are read together."),
         fm.detector_input(),
         fm.recognizer_input(),
-        In("face_parser", "ModelFile<annotator>", label="Face parser", optional=True, widget=g.w.model("annotator"),
+        In("face_parser", "ModelFile<annotator>", label="Face parser", optional=True, widget=g.w.model("annotator", "bisenet"),
            description="BiSeNet face parsing (the release's mask of the face). Unwired, an ellipse over the aligned face is used."),
-        In("weight", "Float", default=1.0, min=-1.0, max=5.0, step=0.01, widget=g.w.slider()),
+        In("weight", "Float", default=1.0, min=-1.0, max=5.0, step=0.01, widget=g.w.slider(), description="How strongly the face guides: a factor on its attention (1 = as trained, below 0 pushes away)."),
         In("method", "String", default="fidelity", choices=list(METHODS), description="SDXL only: fidelity or style (FLUX ignores it)."),
         In("start_percent", "Float", default=0.0, min=0.0, max=1.0, step=0.01),
         In("end_percent", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
@@ -71,13 +71,13 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("face", "Image")],
     device="gpu",
-    models=["pulid", "eva_clip"],
+    models=["pulid", "eva_clip", "face_detector", "face_recognizer", "face_parser"],
 )
 def apply_pulid(ctx: g.Context, *, positive, negative, pulid: g.ModelFileRef, eva_clip: g.ModelFileRef, image, face_detector,
                 face_recognizer, face_parser, weight, method, start_percent, end_percent, attn_mask, device,
                 residency: str = "auto") -> dict:
     if not extension.REGISTERED:
-        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): PuLID would be "
+        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.toolkit.sampling): PuLID would be "
                             "ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     if method not in METHODS:

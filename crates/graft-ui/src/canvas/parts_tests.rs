@@ -78,7 +78,7 @@ fn every_save_node_has_a_folder_that_shows_where_it_saves() {
     let saves: Vec<_> = catalog
         .entries()
         .iter()
-        .filter(|e| e.spec.output_node && e.spec.inputs.iter().any(|p| matches!(p.name.as_str(), "filename_prefix" | "filename" | "folder")))
+        .filter(|e| e.spec.output_node && e.spec.inputs.iter().any(|p| matches!(p.name.as_str(), "filename_prefix" | "folder")))
         .map(|e| e.ty.clone())
         .collect();
     assert!(saves.len() >= 14, "only {} save nodes found", saves.len());

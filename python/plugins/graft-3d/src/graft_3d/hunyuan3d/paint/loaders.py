@@ -17,10 +17,9 @@ import torch.nn as nn
 
 from graft_3d.hunyuan3d.paint.config import ARCH, DINO_ARCH, VAE_ARCH, is_paint_folder, read_json, unet_config, weight_file
 from graft_3d.hunyuan3d.paint.unet import PaintNet
-from graft_core.components.attention import hf_impl
-from graft_core.family.descriptor import component, file_identity
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.attention import hf_impl
+from graft_core.toolkit.descriptors import component, file_identity
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 LOADERS = {"paint": "graft_3d.hunyuan3d.paint.unet", "vae": "graft_3d.hunyuan3d.paint.vae", "dino": "graft_3d.hunyuan3d.paint.dinov2"}
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}
@@ -87,9 +86,9 @@ def describe(folder: Path, *, ref: g.ModelFileRef | None = None, dtype: str = "a
     unet_bytes = sum(torch.Size(s).numel() for s in shapes.values()) * size
     vae_bytes = max(1, vae_path.stat().st_size // 4) * size
     paint = component(LOADERS["paint"], "paint", ref=ref, path=unet_path, identity=identity, dtype=dtype, arch=ARCH, nbytes=unet_bytes,
-                      config=configs(folder, shapes), folder=str(folder))
+                      options={"config": configs(folder, shapes), "folder": str(folder)})
     vae = component(LOADERS["vae"], "vae", ref=ref, path=vae_path, identity=identity, dtype=dtype, arch=VAE_ARCH, nbytes=vae_bytes,
-                    config={k: v for k, v in vae_cfg.items() if not k.startswith("_")}, folder=str(folder))
+                    options={"config": {k: v for k, v in vae_cfg.items() if not k.startswith("_")}, "folder": str(folder)})
     return {"paint": {**paint, "part": "paint"}, "vae": {**vae, "part": "vae"}}
 
 
@@ -106,8 +105,8 @@ def describe_dino(folder: Path, *, ref: g.ModelFileRef | None = None, dtype: str
     identity = file_identity(ref, folder) if ref is not None and ref.sha256 else str(folder)
     ref = ref or g.ModelFileRef(path=folder, sha256=None, name=folder.name, kind="image_encoder", arch=DINO_ARCH)
     keep = {k: v for k, v in cfg.items() if not k.startswith("_") and k not in ("architectures", "transformers_version", "torch_dtype", "model_type")}
-    d = component(LOADERS["dino"], "dino", ref=ref, path=weights[0], identity=identity, dtype=dtype, arch=DINO_ARCH, nbytes=n * DTYPES[dtype].itemsize,
-                  config=keep, files=[str(w) for w in weights])
+    d = component(LOADERS["dino"], "dino", ref=ref, path=weights[0], identity=identity, dtype=dtype, arch=DINO_ARCH,
+                  nbytes=n * DTYPES[dtype].itemsize, options={"config": keep, "files": [str(w) for w in weights]})
     return {**d, "part": "dino"}
 
 

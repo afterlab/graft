@@ -27,7 +27,7 @@ def model_loader(name: str) -> Callable[[Callable[[dict[str, Any]], Any]], Calla
             raise ValueError(f"loader name {name!r} must be dotted lowercase, e.g. 'myplugin.checkpoint'")
         known = _LOADERS.get(name)
         if known is not None and (known.__module__, known.__qualname__) != (fn.__module__, fn.__qualname__):
-            raise ValueError(f"loader {name!r} is already registered by {known.__module__}.{known.__qualname__}")
+            raise ValueError(f"loader {name!r} is registered by both {known.__module__}.{known.__qualname__} and {fn.__module__}.{fn.__qualname__}, and the first one keeps it")
         _LOADERS[name] = fn
         return fn
 
@@ -35,6 +35,7 @@ def model_loader(name: str) -> Callable[[Callable[[dict[str, Any]], Any]], Calla
 
 
 def lookup(name: str) -> Callable[[dict[str, Any]], Any]:
+    """The function registered under `name` with `@graft.model_loader`."""
     try:
         return _LOADERS[name]
     except KeyError:

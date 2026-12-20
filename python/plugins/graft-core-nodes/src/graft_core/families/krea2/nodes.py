@@ -1,4 +1,4 @@
-"""Krea 2 nodes: LoadKrea2 (the transformer), TextEncodeKrea2, and for reference editing TextEncodeKrea2Edit (the
+"""Krea 2 nodes: LoadKrea2Model (the transformer), TextEncodeKrea2, and for reference editing TextEncodeKrea2Edit (the
 instruction grounded on the pictures) and Krea2EditReference (a picture fitted to the output, encoded and attached).
 The text encoder is LoadTextEncoder (family krea2, a Qwen3-VL-4B file), the VAE is LoadVAE (the Qwen-Image VAE, family
 krea2); sampling, latents, LoRA and VAE encode / decode are the shared nodes."""
@@ -8,6 +8,7 @@ from __future__ import annotations
 import graft as g
 from graft import In, Out
 
+from graft_core.families.alpha_cfg import first_major, with_alpha_cfg
 from graft_core.families.krea2 import config as C
 from graft_core.families.krea2 import edit
 from graft_core.families.krea2 import loaders  # noqa: F401  (registers the model loader)
@@ -30,32 +31,19 @@ def _nbytes(path, info, weight_dtype: str) -> int:
     return int(size * _BYTES[weight_dtype] / _BYTES.get(info.storage, 2))
 
 
-@g.node(
-    id="LoadKrea2",
-    version="1.0",
-    title="Load Krea 2 model",
-    category="loaders/diffusion-model",
-    keywords=["UNETLoader", "krea 2", "krea2", "krea-2", "turbo", "raw", "diffusion model loader", "load unet"],
-    description="Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other "
-                "quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with "
-                "guidance 3.5 in the templates; Turbo: a fixed shift, 8 steps without guidance); auto reads it from the file name. "
-                "Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
-    type_params={"A": g.arch(from_model_file="file")},
-    inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
-        In("variant", "String", default="auto", choices=["auto", *C.VARIANTS],
-           description="auto: turbo when the file name says so, else raw. Pick turbo for a Raw file with the Turbo LoRA."),
-        In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
-           description="Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16."),
-        In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
-           description="auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload."),
-        g.residency_input(),
-    ],
-    outputs=[Out("model", "Model<A>")],
-    device="cpu",
-    cache="memory",
-)
-def load_krea2(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dtype: str, memory_mode: str, residency: str = "auto") -> dict:
+_INPUTS = [
+    In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
+    In("variant", "String", default="auto", choices=["auto", *C.VARIANTS],
+       description="auto: turbo when the file name says so, else raw. Pick turbo for a Raw file with the Turbo LoRA."),
+    In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
+       description="Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16."),
+    In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
+       description="auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload."),
+    g.residency_input(),
+]
+
+
+def _load(ctx: g.Context, file: g.ModelFileRef, variant: str, weight_dtype: str, memory_mode: str, residency: str) -> dict:
     if variant not in ("auto", *C.VARIANTS) or weight_dtype not in WEIGHT_DTYPES or memory_mode not in MEMORY_MODES:
         raise g.UserError(f"variant must be auto, turbo or raw, weight_dtype one of {WEIGHT_DTYPES}, memory_mode one of {MEMORY_MODES}")
     path = ctx.resolve_model(file)
@@ -73,9 +61,48 @@ def load_krea2(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dty
     ctx.log.info("transformer %s: %s %s (%s), %d blocks, width %d, %s layout, file storage %s%s, about %.2f GB", name, TITLE, chosen,
                  "set by the node" if variant != "auto" else "from the file name", info.config.layers, info.config.inner, info.layout,
                  info.storage, f" ({info.quant})" if info.quant else "", nbytes / 1e9)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
-    return {"model": handle(desc)}
+    return desc
+
+
+@g.node(
+    id="LoadKrea2Model",
+    was=["LoadKrea2"],
+    version="1.1",
+    category="loaders/diffusion-model",
+    **first_major("Load Krea 2 model"),
+    type_params={"A": g.arch(from_model_file="file")},
+    inputs=_INPUTS,
+    outputs=[Out("model", "Model<A>")],
+    device="cpu",
+    cache="memory",
+)
+def load_krea2_1(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dtype: str, memory_mode: str, residency: str = "auto") -> dict:
+    return {"model": handle(with_alpha_cfg(_load(ctx, file, variant, weight_dtype, memory_mode, residency)))}
+
+
+@g.node(
+    id="LoadKrea2Model",
+    version="2.0",
+    title="Load Krea 2 model",
+    category="loaders/diffusion-model",
+    keywords=[
+        "UNETLoader", "krea 2", "krea2", "krea-2", "turbo", "raw", "diffusion model loader", "load unet", "load diffusion model",
+        "unet",
+    ],
+    description="Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other "
+                "quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with "
+                "CFG 4.5 in the templates; Turbo: a fixed shift, 8 steps at CFG 1, one pass each); auto reads it from the file name. "
+                "Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
+    type_params={"A": g.arch(from_model_file="file")},
+    inputs=_INPUTS,
+    outputs=[Out("model", "Model<A>")],
+    device="cpu",
+    cache="memory",
+)
+def load_krea2(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dtype: str, memory_mode: str, residency: str = "auto") -> dict:
+    return {"model": handle(_load(ctx, file, variant, weight_dtype, memory_mode, residency))}
 
 
 @g.node(
@@ -85,8 +112,8 @@ def load_krea2(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight_dty
     category="conditioning/text-encode",
     keywords=["CLIPTextEncode", "prompt", "positive prompt", "negative prompt", "krea 2", "krea2", "qwen3-vl"],
     description="Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, "
-                "up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples without guidance; a negative "
-                "prompt is read when guidance is above 0 (Raw).",
+                "up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples at CFG 1, without a negative "
+                "prompt; Raw reads one at a CFG above 1.",
     type_params={"A": g.arch(bound=ARCH)},
     inputs=[
         In("clip", "Clip<A>", label="Text encoder"),
@@ -107,13 +134,13 @@ def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
 
 @g.node(
     id="TextEncodeKrea2Edit",
-    version="1.0",
+    version="1.1",
     title="Text encode (Krea 2 edit)",
     category="conditioning/text-encode",
     keywords=["Krea2EditGroundedEncode", "krea 2 edit", "krea2 edit", "identity edit", "reference edit", "grounded prompt", "qwen3-vl"],
     description="Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference "
                 "pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 "
-                "edit reference (same pictures, same order) and an edit LoRA. With guidance above 0 (Raw) wire a second one "
+                "edit reference (same pictures, same order) and an edit LoRA. With CFG above 1 (Raw) wire a second one "
                 "with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower "
                 "(Load text encoder, vision auto).",
     type_params={"A": g.arch(bound=ARCH)},
@@ -121,7 +148,7 @@ def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
         In("clip", "Clip<A>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("image", "Image", description="The picture to edit (two-picture edits: the scene)."),
-        In("image_b", "Image", optional=True, description="A second reference (two-picture edits: the subject)."),
+        In("image_2", "Image", optional=True, description="A second reference (two-picture edits: the subject).", was=["image_b"]),
         In("grounding_px", "Int", default=edit.GROUNDING_PX, min=0, max=2048, step=16, advanced=True,
            description="Longest side the encoder sees (0: as is). Lower follows the instruction more, higher keeps more "
                        "likeness; the LoRAs were trained at 384 to 768."),
@@ -133,9 +160,9 @@ def text_encode_krea2(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
     cache="disk",
 )
 @schedulable("text")
-def text_encode_krea2_edit(ctx: g.Context, *, clip: g.ModelHandle, text: str, image: g.ImageValue, image_b: g.ImageValue | None = None,
+def text_encode_krea2_edit(ctx: g.Context, *, clip: g.ModelHandle, text: str, image: g.ImageValue, image_2: g.ImageValue | None = None,
                            grounding_px: int = edit.GROUNDING_PX) -> dict:
-    pictures = [edit.grounding_picture(v.tensor[:1], int(grounding_px)) for v in (image, image_b) if v is not None]
+    pictures = [edit.grounding_picture(v.tensor[:1], int(grounding_px)) for v in (image, image_2) if v is not None]
     context = edit.encode(ctx, clip, text, pictures)
     ctx.log.info("encoded %d tokens with %d picture(s) (%s)", context.shape[1], len(pictures), ", ".join("x".join(map(str, p.size)) for p in pictures))
     return {"conditioning": g.ConditioningValue(arch=ARCH, entries=[g.CondEntry(cross_attn=context)])}

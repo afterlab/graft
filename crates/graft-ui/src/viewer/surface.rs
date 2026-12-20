@@ -197,7 +197,10 @@ pub fn surface(spec: SurfacePaint, handler: PointerHandler) -> Canvas<Hitbox> {
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, _| {
             if let Some(sink) = &spec.sink {
-                sink.set(bounds);
+                // What is drawn from the size (the zoom in percent) follows in the next frame.
+                if sink.replace(bounds).size != bounds.size {
+                    window.request_animation_frame();
+                }
             }
             paint_surface(&spec, bounds, window);
             window.set_cursor_style(spec.cursor, &hitbox);

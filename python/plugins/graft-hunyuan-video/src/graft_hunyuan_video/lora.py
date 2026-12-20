@@ -17,8 +17,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from graft_core.loading.state_dict import read_header
-from graft_core.loras import targets as t
+from graft_core.toolkit.weights import read_header
+from graft_core.toolkit import lora as t
 
 # network module -> its ComfyUI name (regex on the dotted module path).
 TO_COMFY = (
@@ -138,7 +138,7 @@ def model_index(arch: str, base: Path) -> t.ComponentIndex:
         table, _prefix = strip({k: tuple(v.shape) for k, v in header.items()})
         return transformer_index(table)
 
-    return t._cached(t._model_key(arch, base), build_index)
+    return t.cached_index(arch, base, build_index)
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

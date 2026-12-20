@@ -7,10 +7,16 @@ ship UI code: they choose from the app's widget kinds and viewers. The built-in 
 (`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`, `graft-ltx`, `graft-hunyuan-video`, `graft-music`, `graft-stems`, `graft-mmaudio`, `graft-tts`, `graft-3d`, `graft-restore`) are ordinary plugins written
 with the same SDK and are the best reference.
 
-This guide covers the layout, the SDK (decorators, types, widgets, errors), environments and the manifest, then
-three worked examples you can run from `examples/plugins/`. To bring a whole model to Graft, follow the
-checklist in [porting-a-model.md](porting-a-model.md). The exact contracts are in
-[contracts/python-sdk.md](contracts/python-sdk.md) and [contracts/plugin-manifest.md](contracts/plugin-manifest.md).
+**The plugin SDK is stable in 0.1.x.** A plugin that uses only the promised names of `graft` and `graft_core.toolkit` (see
+[What a plugin may import](#what-a-plugin-may-import)) loads and runs in every 0.1.x release, and the workflows its users
+save keep opening when the plugin changes, if you follow [Changing a node](#changing-a-node-without-breaking-workflows).
+The whole promise is in [contracts/README.md](contracts/README.md#compatibility-in-01x).
+
+This guide covers the layout, what a plugin may import, the SDK (decorators, types, widgets, errors), changing nodes,
+environments, the manifest, `python -m graft check`, testing and publishing, then three worked examples you can run from
+`examples/plugins/`. To bring a whole model to Graft, follow the checklist in [porting-a-model.md](porting-a-model.md).
+The exact contracts are in [contracts/python-sdk.md](contracts/python-sdk.md) and
+[contracts/plugin-manifest.md](contracts/plugin-manifest.md).
 
 ## Quick start
 
@@ -21,7 +27,11 @@ graft run acme.hello/example.graft
 graft plugin reload
 ```
 
-`plugin new` writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), an example graph, a README and
+Give `plugin new` the option `--toolkit` when the nodes work on pictures, sound or models: the plugin then runs beside Graft's own packs and
+shares their PyTorch ([Environments](#environments)). Without it the plugin gets a small environment of its own, with nothing in it but what you list.
+
+`plugin new` (with `--no-build` it only writes the files and builds nothing, so nothing is downloaded; build the manifest
+with `<env python> -m graft build-manifest <folder>` later) writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), its tests, an example graph, a README and
 the manifest, and builds the plugin's environment, its manifest and its `uv.lock`. `plugin add --link` installs the folder where it is, for
 development (without `--link` it copies the folder; for git repositories see [Sharing](#sharing-a-plugin-git-go-style));
 `--yes` answers the confirmation prompt. Edit `src/acme_hello/nodes.py`, then `plugin reload` rebuilds the
@@ -52,6 +62,7 @@ acme.hello/
   preview_matrices.json   optional: latent -> RGB maps for live previews of new architectures
   subgraphs/*.graft  optional: node types implemented by a graph
   docs/nodes/<id>.md optional: the help page of node <id> (see Node help pages)
+  tests/             a test per node, `python -m graft check` as a test, and one for what the code may import (see Testing a plugin without Graft's window)
   example.graft      example graphs (graft run them)
 ```
 
@@ -60,15 +71,86 @@ acme.hello/
 | Key | Meaning |
 |---|---|
 | `name` | plugin name, dotted lower case with the publisher first (`acme.hello`); prefixes every node type id (`acme.hello@1.0/Greeting`) |
-| `title`, `sdk` | display name; the SDK range the plugin needs (`">=0.1, <0.2"`) |
+| `title` | display name |
+| `sdk` | leave it out: the manifest then asks for the SDK it was built with or a later 0.1.x, so a Graft that is too old for something you use turns the plugin off and says why. Give a range (`">=0.1.0, <0.2"`) when you know that it runs on an older one |
 | `modules` | modules imported to collect the node declarations |
-| `requires` | other plugins it needs, `{ "graft.core" = "^0.1" }`; without them it is disabled, never half-working |
+| `requires` | other plugins it needs, `{ "graft.core" = "^0.1" }`; without them it is disabled, never half-working. For a pack of Graft, `^0.1` becomes the version you build beside (`^0.1.3`), as with `sdk`; write the patch version yourself (`^0.1.0`) to say that an older one will do |
 | `environment` | `{ group, python, torch_indexes }`: see [Environments](#environments) |
 | `archs` | new architectures: `[{ id, parent?, title, latent? = { channels, downscale } }]` |
 | `opaque_types` | plugin value kinds that cross processes: `[{ kind, title, description }]` |
 | `subgraph_nodes` | `[{ id, version, file }]`: node types whose body is a bundled graph |
+| `unprefixed` | names without your prefix that the plugin had before 0.1.0 and keeps: see below |
+| `models` | models Graft offers to download: see [Model folders and declared downloads](#model-folders-and-declared-downloads) |
+| `license` | the licence as people read it, for the code and for weights the plugin brings |
 | `category_labels` | display labels where title-casing is wrong: `{ "io" = "I/O" }` |
 | `model_rules` | how the model registry recognises the plugin's weight files: see [Registry rules](#registry-rules) |
+
+Every name your plugin registers starts with its name or its package name (`acme_hello`, `acme_hello.weights`), so that two plugins never mean different things by one name:
+architectures, latent previews, model kinds, model loaders, opaque kinds, caches, model families, VAEs, text recipes, sampler hooks and the extras keys of sampler
+extensions. What belongs to a known architecture may start with that (`sdxl.acme_hello`). Names without an owner in front are Graft's. `python -m graft check` refuses another name, unless
+`unprefixed` lists it: a name that saved workflows hold must not change. In the app, the first plugin that registers a name in its code keeps it (Graft's packs come
+before all others), and a second one is turned off with a reason that names both. Name your own keys in a model's descriptor, and capabilities and
+sub-types in your model rules, the same way; no check sees those.
+
+## What a plugin may import
+
+Your code imports two things from Graft, and nothing else:
+
+- `graft`: the SDK. Declarations (`node`, `In`, `Out`, `w`), values (`ImageValue`, `LatentValue`, ...), the context, errors, the
+  model loader and residency helpers. It has no dependencies. Its modules (`graft.memory`, `graft.loaders`) are private: write
+  `g.hold_cache`, not `g.memory.hold_cache`.
+- `graft_core.toolkit`: the part of the core pack that plugins may build on. It needs torch and lives in the core pack, so
+  a plugin that imports it asks for the core pack and the shared environment (below).
+
+`graft_worker`, every other module of `graft_core` and the modules of the other packs are Graft's own. They can change in any
+release, 0.1.x included, so a plugin must not import them. (The packs that ship with Graft have a module of their own for the few things they need
+beyond the toolkit, `graft_core.packs`; it is theirs alone.)
+
+**Promised and provisional.** `graft` and each module of the toolkit have two lists of names. Those in `__all__` are promised: they stay as they are in all of
+0.1.x. Those in `PROVISIONAL` work as well and are there to be used, but they follow the models that come out, so a later 0.1.x may change them or
+take them away, and the changelog then says so. If your plugin uses one, try it with each new Graft; `python -m graft check` names those it uses. A name in neither list is private.
+
+`graft` itself has four provisional names: `hold_cache`, `lookup_loader`, `comfy` and `ctx.audio_chunk`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
+them on, and do not count on what is in them.
+
+One module of the toolkit per subject. Importing one does not import the others.
+
+| Module | For | Provisional in it |
+|---|---|---|
+| `weights` | model files: what they hold (`read_header`), reading them (`read_state_dict`, `open_state_dict`), filling a module built without memory (`empty_module`, `assign_weights`), fp8 and GGUF layers (`load_quantized`), writing safetensors | `detect_prediction` and `Prediction`, `quantize_fp8_scaled`, `read_quant_state` |
+| `descriptors` | the descriptor a loader node returns in its handle (`handle`, `file_identity`, `component`, `derive`) | |
+| `attention` | one attention call that picks the fastest kernel the machine has (`attention(q, k, v)`, each `[batch, heads, tokens, dim]`) | |
+| `images` | images and masks as tensors, pictures and file bytes (`rgb_of`, `mask_of`, `to_pil`, `load_frames`, `resize_image`, `composite`) | |
+| `saving` | where an output node saves its files and what it writes into them (`next_path`, `safe_prefix`, `png_info`) | |
+| `audio` | levels, lengths, channels, rates and spectra of audio tensors (`resample`, `mix`, `trim`, `normalize`, `mel_spectrogram`) | |
+| `family` | registering a model family and its VAE, so the shared latent, sampling and LoRA nodes serve it (`register_family`, `FamilySpec`, `NetworkAdapter`, `register_vae`) | the fields `lora`, `lora_component`, `references`, `reference_nodes`, `token_extras`, `preview`, `patch_points`, `tiny` and `activation` of `FamilySpec` |
+| `text` | text encoders, image encoders and language models (`load_text_encoder`, `register_recipe`, `encode_with`, `generate_text`) | `detect_image_encoder`, `encoder_refused`, `schedulable` |
+| `lora` | running a model with its LoRAs (`use_model`) | which module each name of a LoRA file means: `classify`, `direct_index`, `cached_index`, `weight_shapes`, `group_keys`, `dora_weight`, `side_inputs`, `register_lora_inputs`, `Adapter`, `ComponentIndex`, `Source`, `Target` |
+| `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | acting inside a run: `register_hook`, `with_hook`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids` |
+| `video` | a latent made from another (`with_samples`), tiles (`tiles`, `spans`), the ffmpeg program (`find_ffmpeg`) | frame guides (`FrameGuides`, `map_guides`, `register_guide_mapper`, `GuideMap`, `MappedGuide`, `FRAME_GUIDES`) and blending tiles and chunks (`Canvas`, `tile_weight`, `temporal_run`) |
+| `references` | reference images and videos a conditioning carries | all of it: `sequence`, `latents`, `box` |
+| `onnx` | ONNX graphs as models of the model manager | all of it: `OnnxModel`, `nbytes`, `provider_for` |
+
+To use it, require the core pack in the plugin's `[tool.graft]`. The plugin then always runs in the core pack's environment
+([Environments](#environments)):
+
+```toml
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+```
+
+A plugin that does not require `graft.core` cannot count on `graft_core` being there. It imports only `graft`.
+
+**Functions you hand to Graft** (a loader, a family's `adapter`, a VAE's `encode`) are called with the arguments of Graft 0.1.0. One that a later
+0.1.x adds goes by keyword, and only to a function that names it or takes `**kwargs`, so yours runs on as you wrote it.
+
+Every name has a docstring and types. In the plugin's environment, `python -m pydoc graft_core.toolkit.weights`
+shows the promised names of a module; in a Graft checkout `python tools/public_api.py` prints every name of `graft` and the toolkit with
+its signature and marks the provisional ones.
+
+0.1.x only adds promised names and optional arguments. A promised name that gets a better one keeps working in all of
+0.1.x, and the SDK logs once per plugin which name to use instead (`graft.deprecated(old, new)`); it can go in 0.2.0. Graft
+does not promise the same pixels or samples between releases, torch versions or GPUs.
 
 ## Node help pages
 
@@ -118,8 +200,8 @@ context and every input as a keyword argument and returns a dict keyed by output
 
 | Argument | Meaning |
 |---|---|
-| `id`, `version` | node id and `major.minor` version. Minor bumps may only add optional ports or widen types; a new major declares `migrations` |
-| `title`, `category`, `description` | shown in the palette, the inspector and MCP; nested categories with `/` (`mypack/sampling`) |
+| `id`, `version` | node id and `major.minor` version: see [Changing a node](#changing-a-node-without-breaking-workflows) for when each part goes up |
+| `title`, `category`, `description` | shown in the palette, the inspector and MCP. `category` is a path of [Graft's tree](contracts/plugin-manifest.md#31-category-tree) (`image/effects`); a path of your own (`acme/tools`) works too, as a group of its own |
 | `inputs`, `outputs` | `In(...)` and `Out(...)` lists |
 | `type_params` | `{"A": g.arch(...)}` or `{"T": g.tvar(...)}`: see [Types](#types) |
 | `device` | `gpu`, `cpu` or `any` |
@@ -128,17 +210,22 @@ context and every input as a keyword argument and returns a dict keyed by output
 | `cache` | `memory` (default), `disk` (expensive results reused across sessions), `none`, `passthrough` |
 | `output_node`, `effect` | output nodes are default run targets; side-effect nodes declare `{kind, requires_approval}` and read `ctx.effect` |
 | `view` | `g.views.compare(a, b, media="image")`: show two outputs against each other |
-| `deprecated`, `migrations`, `comfy` | deprecation note; declarative migrations between majors; ComfyUI import alias (`g.comfy(...)`) |
+| `was` | the ids this node had before: a workflow that holds one opens with the current node |
+| `deprecated`, `migrations`, `comfy` | deprecation note; declarative migrations between majors; ComfyUI import alias (`g.comfy(...)`, provisional) |
+| `keywords`, `require_any` | extra search words; groups of optional inputs of which at least one must be set |
 | `vram_hint_mb`, `category_labels` | rough VRAM need; per-node category labels |
 
 `In(name, type, ...)`: `default`, `optional`, `label` (give acronyms their spelling: `label="VAE"`), `description`,
 `min` / `max` / `step`, `choices` (a select widget by default), `multiline`, `extensions`, `widget`, `advanced`
 (collapsed under Advanced), `lazy`, `link_only`, `const_only`, `variadic=(min, max)` (instances `name.0`, `name.1`,
 ... arrive as a list), `requires` (registry capabilities such as `["encoder"]`), `arch_defaults` (values for `"auto"`
-per architecture). Any input is a constant or a link; there is no widget-versus-input split.
+per architecture), `regex` (what a String must match), `was` (names the input had before), `choices_were` (choices it had
+before), `arch_choices` (the choices are model families, and those of installed plugins join them: `"latent"`, `"text_encoder"` or `"vae"`,
+by what `g.arch_spec` says of a family). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
 
-`Out(name, type, label=None, caps_from=None)`: `caps_from` carries the capabilities of a model-file input to a
-model output (a VAE that cannot encode refuses an encode node at compile time).
+`Out(name, type, *, label=None, description=None, caps_from=None, was=None)`: everything after `type` is passed by keyword.
+`caps_from` carries the capabilities of a model-file input to a model output (a VAE that cannot encode refuses an encode node
+at compile time).
 
 ## Types
 
@@ -146,21 +233,23 @@ model output (a VAE that cannot encode refuses an encode node at compile time).
 |---|---|
 | `Int`, `Float`, `String`, `Bool` | `int`, `float`, `str`, `bool` |
 | `Seed` | `int`, resolved by the engine (fixed, random or increment) and recorded in the output manifest |
-| `Image` | `g.ImageValue(tensor)`, `[B, H, W, C]` float32 0..1, any device |
-| `Mask` | `g.MaskValue(tensor)`, `[B, H, W]` float32 0..1 |
-| `Latent<A>` | `g.LatentValue(samples, arch, noise_mask=None, batch_index=None)`, `[B, C, h, w]` in model space |
+| `Image` | `g.ImageValue(tensor)`; read it as `value.tensor`: `[B, H, W, 3]` float32, RGB, sRGB-encoded, 0..1, any device. Transparency is a separate `Mask`, so a node that has it gives both. Another number of channels gets the node a warning, and other nodes may drop or refuse it. Clamp where you need the range: a VAE gives values a little outside it |
+| `Mask` | `g.MaskValue(tensor)` (`value.tensor`), `[B, H, W]` float32 0..1 |
+| `Latent<A>` | `g.LatentValue(samples, arch, noise_mask=None, batch_index=None)` (`value.samples`), `[B, C, h, w]` in model space |
 | `Conditioning<A>` | `g.ConditioningValue(arch, entries=[g.CondEntry(cross_attn, pooled, extras)])` |
 | `Model<A>`, `Clip<A>`, `Vae<A>` | `g.ModelHandle(descriptor, key, arch)`: a description the model manager can (re)build, never a live module |
 | `ModelFile<kind>` | `g.ModelFileRef(path, sha256, name, kind, arch)`; call `ctx.resolve_model(ref)` for the path |
 | `ModelDir<kind>` | `g.ModelDirRef(path, sha256, name, kind, arch)`: a model folder (a Hugging Face or diffusers-style repo); `ref.file("tokenizer.json")`, `ref.config()`, `ref.shards()` |
 | `File<mime>` | `g.FileValue(path, mime, meta)` (`File<image/*>`, `File<video/*>`, ...) |
 | `List<T>` | `list`; a list reaching an input that wants one item maps the node over it |
-| `Opaque<"pkg.kind">` | any class registered with `@g.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
+| `Opaque<pkg.kind>` (no quotes) | any class registered with `@g.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
 
 Architectures make wrong links impossible: `Model<A>` with `type_params={"A": g.arch()}` is generic (one Sampler
 serves every family), `g.arch(bound="sdxl")` limits a node to a family and its children, and
 `g.arch(from_model_file="ckpt")` takes `A` from the architecture the registry detected for a file input.
-`g.tvar("Int", "Float")` is a whole-type parameter. Architecture ids are dotted by family (`flux1.dev` is within
+`g.tvar("Int", "Float")` is a whole-type parameter. A type variable is one capital letter, with digits when you need more (`A`, `T2`): every longer
+name belongs to Graft, now or in a later 0.1.x, so `python -m graft check` refuses `Mesh` as a variable. `Opaque<graft.secret>` is Graft's own as well: there is no
+way yet for a plugin to be given a secret, so do not take a key as an input (it would be saved in the workflow and its pictures). Architecture ids are dotted by family (`flux1.dev` is within
 `flux1`); a plugin declares new ones in `archs`.
 
 ## Widgets
@@ -186,7 +275,7 @@ Every node gets `ctx` (`g.Context`):
 
 | Member | Use |
 |---|---|
-| `ctx.log` | a logger; lines reach the run log and `graft run --logs` |
+| `ctx.log` | a logger; lines reach the run log and `graft run --logs`. `ctx.log.warning` also marks the node in the window and is printed by `graft run`: use it, in plain words, for what the user should change |
 | `ctx.progress(step, total, activity="sample", message=None)` | progress for any loop (throttled) |
 | `ctx.preview(value, arch=None)` | a live preview of a latent, an image or a `[B, C, h, w]` tensor (throttled) |
 | `ctx.step_callback(total, arch=...)` | for samplers: `cb(step, x0)` after each step = progress + preview of `x0` + cancel check |
@@ -194,9 +283,9 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.noise(seed, shape)`, `ctx.generator(seed)` | CPU-generated noise, so a seed gives the same result on any GPU |
 | `ctx.models` | the model manager (below) |
 | `ctx.device`, `ctx.memory_mode`, `ctx.oom_retry` | the worker's device, memory mode, and whether this is the retry after running out of memory |
-| `ctx.resolve_model(ref)` | model file paths (pickle files load like any other, with no approval) |
+| `ctx.resolve_model(ref)` | model file paths. Read a pickle (`.pt`, `.pth`, `.ckpt`, `.bin`) weights-only: `torch.load(path, weights_only=True)` |
 | `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
-| `ctx.cache_dir` | a folder the worker keeps between runs, for small files of your own |
+| `ctx.cache_dir` | a folder of your plugin's own that stays between runs, for small files it can make again |
 | `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
 
 ## Errors
@@ -211,8 +300,56 @@ Raise the SDK's exceptions; the app shows them on the node with the message firs
 | `g.Unsupported` | a valid request this implementation cannot serve (an architecture variant, a storage format) |
 | `g.Cancelled` | raised by the context; never catch it |
 
-Out-of-memory errors are caught by the worker, which frees the accelerator and lets the engine retry once more
-conservatively (`ctx.oom_retry`); any other exception becomes a failed node with its traceback in the log.
+The first four are all `g.GraftError`, so `except g.GraftError` catches them and not a cancel. A plugin may subclass one of them.
+
+Out-of-memory errors are caught by the worker, which frees the accelerator. The node then runs again with less of its models on the card
+(`ctx.oom_retry` is true), and once more with every block streamed if that was not enough either, so a node must be able to start over. Any other exception becomes a failed node with its traceback in the log.
+
+## Changing a node without breaking workflows
+
+A workflow stores the id of every node, the name of every input and output, and the choices picked. Users of your plugin have
+saved workflows with them, so a name you change must still be understood. The SDK has one line for each case, and a rule for the
+version.
+
+| You change | You write | Version |
+|---|---|---|
+| add an optional input or output, add a choice, make a type wider | the new port, choice or type | minor (`1.0` to `1.1`) |
+| rename a node | `@g.node(id="TrimAudio", was=["Trim"], version="1.1", ...)` | minor |
+| rename an input or an output | `In("frames", "Int", default=81, was=["length"])`, `Out(..., was=[...])` | minor |
+| rename a choice | `In("order", "String", choices=["left_right"], choices_were={"left_to_right": "left_right"})` | minor |
+| anything else: remove an input, narrow a type, change what a port means, **change a default** | a new major (`2.0`) with `migrations` | major |
+
+A default counts: a workflow that does not store the value means whatever the default was when it was saved, so changing it
+changes what saved workflows do. A migration for it writes the old default into the old workflows.
+
+What `was` does: wherever the old name appears, the current name is meant. Saved workflows (the node, its inputs and links,
+recipe fields, reroutes, row heights, choices), edit commands, paste, `graft run --set` and MCP calls all accept it. Opening a
+workflow with an old name upgrades it to the current names and says so (`migration.applied`). If a file stores both the old and
+the new name of an input, the new one wins. `was` does not apply to a plugin's own name: renaming a plugin is a new plugin.
+
+A new major declares what changed in terms the engine runs without Python:
+
+```python
+@g.node(id="Duotone", version="2.0", ..., migrations=[
+    {"from": 1, "ops": [
+        {"op": "rename_input", "from": "shadows", "to": "shadow_color"},
+        {"op": "add_input", "name": "strength", "value": 1.0},  # the default was 1.0 in 1.x and is 0.8 now
+        {"op": "map_value", "input": "mode", "map": {"luma": "luminance", "average": "mean"}},
+    ]},
+])
+```
+
+The ops are `rename_input`, `rename_output`, `remove_input`, `add_input`, `map_value` (constants only) and `retype` (the
+workflow's node becomes another node, `{"op": "retype", "to": "acme.hello@2.0/Other"}`). `add_input` writes the value only where the
+workflow stores none, which is how a migration keeps the old default. A migration runs when a workflow holding major 1 is
+opened or run, and when `graft graph migrate <file> --output <new file>` writes the migrated file, and only if major 1 is no longer
+installed.
+
+Retiring a node: `@g.node(..., deprecated="Use Sharpen")`. It stays in saved workflows and still runs, with the warning
+`node.deprecated`; search and the node catalogue no longer offer it. In 0.1.x it is kept; Graft's own deprecated names can go in 0.2.0.
+
+`python -m graft check` refuses a former name that is still the name of something else in the node, and a former name claimed twice
+([below](#what-graft-check-refuses-and-why)). It cannot know whether you also bumped the version: do that by hand.
 
 ## The model manager
 
@@ -235,7 +372,7 @@ return {"model": g.ModelHandle(descriptor=descriptor, key=descriptor["key"], arc
 entry = ctx.models.materialize(handle)       # rebuilt through the loader if it is not resident
 with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed for this call
     module = entry.module
-    out = module(x.to(next(module.parameters()).device))
+    out = module(x.to(g.module_device(module)))
 ```
 
 - `get` loads the module now (into RAM) unless the key is already resident, so a cached loader costs nothing.
@@ -247,24 +384,64 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
   switch to a tiled path when it does not.
 - Every loader declares `g.residency_input()` (auto, keep loaded, unload after use) and passes it on.
 - Host memory you keep between calls outside any model (parsed files and the like) is declared with
-  `graft.memory.hold_cache(key, label, size, release)`: the worker lists it with its models while `size()` is not zero, so the
-  memory card counts it, and calls `release()` on Unload All Models, Unload Model for that key and Free VRAM.
+  `g.hold_cache(key, label, size, release)` (provisional; the key starts with your plugin's name): the worker lists it with its models while `size()` is not zero, so the
+  memory card counts it, and calls `release()` on Unload All Models, Unload model for that key and Free VRAM.
 - Never move modules yourself or keep a reference to one after the `use` block.
+
+### Settings on a model or a prompt
+
+Nodes such as Step cache, APG or a prompt's area put a setting on the model or the conditioning, and the Sampler applies it. Anybody can
+wire such a node in front of yours, so a setting is never ignored in silence:
+
+- **Your node samples by itself:** call `unread_settings(ctx, model, positive, negative)` (`graft_core.toolkit.sampling`) first. It names every setting
+  on them in one warning. Give the ones you do read: `reads=["attention"]`.
+- **Your node adds a setting** (hooks and extensions are provisional): return the model with `{**model.descriptor}` changed by `with_hook(descriptor, "my_plugin.my_setting", strength=0.5)`, and
+  register what it does: `register_hook("my_plugin.my_setting", factory, title="My setting")`. `factory(info, params)` returns an object with the
+  methods of `Extension` it needs, for example `guide(step)`. When a run had no use for it, the Sampler says so on the node with your title;
+  add `idle()` to give a better reason. For a setting on a prompt, add an extra to its entries (`"my_plugin.my_extra"`) and use `register_extension` with that key.
+- **Your family runs on the Sampler:** nothing to do. A joint audio-video latent gives your methods a `PartState` (one tensor per part) instead of a
+  tensor; `step.each(fn)` runs a function part by part.
 
 ## Environments
 
 Graft builds Python environments with uv from the plugins' `pyproject.toml` and `uv.lock`; system Python is
-never used. Plugins with the same `environment.group` share an environment and one worker when their locked
-versions agree; a plugin whose lock disagrees gets an environment of its own (`graft env plan` names the package
-that differs). `graft env status` lists every environment with its id, state, interpreter and the plugins in it.
+never used. Each environment has one worker. `graft env status` lists them with id, state, interpreter and the plugins in
+each, and below them the plugins that are turned off, with the reason.
 
-- `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
-  (tensors cannot be shared across processes on Windows). Mirror the core pack's PyTorch index (its
-  `[tool.uv.sources]` entry for `torch` and `torch_indexes`), and lock with the core pack's `uv.lock` as the
-  starting point so versions agree: `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`. The
-  `graft-sdk` source does not need to match: Graft's environment brings the SDK and the worker itself.
-- A group of its own (the scaffold's default) keeps a small plugin's environment small.
-- List only what your nodes import besides `graft-sdk`; the environment brings the SDK and the worker.
+**A plugin that requires another one runs beside it, always.** With `requires = { "graft.core" = "^0.1" }`, or a plugin that
+requires it in turn, yours joins the core pack's environment and takes its Python; its own `group` does not count. The package
+versions there are not only yours to choose:
+
+- **`uv.lock` is what you tested with.** Graft's versions win over it. After them come those of the other plugins, in the order
+  of their names; your lock decides the packages nobody else locks.
+- **`[project].dependencies` is what the plugin needs.** When a version that is there lies outside your range, the plugin is
+  turned off, with the plugins that need it. The rest of Graft runs on. The plugin list says, for example:
+  `it needs torch >=2.7,<2.9, and Graft has torch 2.9.1.`
+- So declare ranges that are as wide as what you know to work: `"torch>=2.9"`, not `"torch==2.9.1"` and not `"torch"`. A later
+  0.1.x ships newer packages, and an exact version then turns your plugin off. `python -m graft check` warns about both.
+- When two plugins lock a package differently, the version that suits both ranges is taken. When a locked version does not go
+  with the others for a reason of its own (it needs an older numpy), uv picks another one within your ranges.
+- A package that Graft locks always comes from where Graft takes it: a fork of it (git, a URL, a folder) cannot run there.
+
+**A plugin that requires no other plugin** shares an environment with those of the same `environment.group` and Python when all
+their locked versions agree. If not, it gets an environment of its own; `graft env status` names the package that differs.
+
+- `group = "torch"` without `requires` joins the built-in packs as long as the versions agree: no second copy of torch, and GPU
+  tensors stay in one process (tensors cannot be shared across processes on Windows). graft-heic does this; it
+  needs no graphics card. If the versions stop agreeing it still runs, in its own environment.
+- A group of its own (the default of `graft plugin new`; with `--toolkit` the new plugin requires `graft.core` instead) keeps a small plugin's environment small. Choose it when the plugin's
+  packages would clash with the core pack's, or when it should not pull in torch at all. graft-diarize needs another torch
+  than Graft has and gets an environment of about 3 GB. Such a plugin imports only `graft`.
+
+For both:
+
+- With torch, mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`, and `torch_indexes`), and lock with
+  the core pack's `uv.lock` as the starting point, so that you test with Graft's versions:
+  `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`.
+- An environment's id comes from the plugins in it, so adding or removing one, or changing `requires` or the group, makes another
+  environment. Going back finds the one before, if its versions are still the same. A change in `pyproject.toml` counts as soon as it is saved:
+  `graft plugin reload` builds the new environment and rebuilds the manifest in it.
+- List what your nodes import, without `graft-sdk` and `graft-worker`: the environment brings them.
 - Builds run offline unless the user approved downloads; `graft env sync <plugin>` builds one environment.
 - Plugin code is loaded by path, so editing it never rebuilds the environment; changing dependencies or the
   lock does (`graft env status` shows `Outdated`).
@@ -278,13 +455,44 @@ that differs). `graft env status` lists every environment with its id, state, in
 For the toy example below:
 
 ```sh
-PY=$(graft env status | grep example.toy | cut -f4)
+PY=$(graft env status --json | jq -r '.environments[] | select(any(.plugins[]; .name == "example.toy")) | .python')
 "$PY" -m graft build-manifest examples/plugins/toy-diffusion
 "$PY" -m graft check examples/plugins/toy-diffusion
 ```
 
-`<env python>` is the interpreter of the plugin's environment: `graft env status` prints one line per environment
-(id, state, Python version, interpreter path, plugins), so `cut -f4` of the plugin's line is the path.
+`<env python>` is the interpreter of the plugin's environment, the `python` of the entry that `graft env status --json` has for it (`jq` takes it out above).
+Without `--json` the command prints one line per environment for people to read; the form of that may change.
+
+### What graft check refuses, and why
+
+`<env python> -m graft check <plugin dir>` imports the plugin, builds its manifest in memory and compares it with the written
+one. It takes a few seconds (it imports your plugin and so torch), needs no GPU and no model, and runs on every pack and sample plugin of Graft in CI. It exits 1
+on a problem and prints one line each, a plugin that cannot be imported included (the file and line, and the reason); a warning does not change the exit code.
+
+| It refuses | Why |
+|---|---|
+| a missing or stale `graft-plugin.json` | the app reads the manifest without starting Python, so a stale one shows ports the code no longer has; the worker leaves out a plugin whose nodes, ports or types no longer match it |
+| a node or a port named twice | a workflow could not say which it means |
+| an entry that does not resolve, or does not accept every input as a keyword | the node would fail when it runs |
+| `models=`, `caps_from` or `require_any` naming something that is not an input; a bad `regex` | the same, found early |
+| a type with a variable that `type_params` does not list, or an unbalanced type | the app turns that node off |
+| a type Graft does not know, and a type variable that is more than a capital letter with digits | a later 0.1.x may have a type of that name, and your node would then mean that one; quotes in `Opaque<...>` would be part of the name |
+| `Opaque<graft.secret>` | the node would get the name of the secret and not its value |
+| a default that its own input refuses: of another type, below `min`, above `max`, none of the choices | a node that was just added could not run |
+| a version that is not `1.0` (a node) or `1.0.0` (the plugin), a range that is none | the app cannot read it |
+| a key in `[tool.graft]`, in `environment` or in an entry of its lists that Graft does not know, and an entry without its `id` or `title` | it would do nothing, and nobody would say so; the check names the key you may have meant |
+| a former name (`was`, `choices_were`) that is still a current name, or claimed by two | an old workflow could not tell what it meant |
+| a name you declare or register (an architecture, a latent preview, a model kind, loader, opaque kind, cache, family, VAE, text recipe, sampler hook or extension, guide mapper or LoRA reader) without your plugin's name or package name in front, or a plugin name starting with `graft.` | two plugins would mean different things by one name; list names saved workflows already hold in `unprefixed` |
+| an opaque class that `opaque_types` does not list, or `handle = true` on a kind that has a class | the type could not cross between processes |
+| an import of `graft_worker`, of `graft_core` outside `graft_core.toolkit`, of a module of the SDK (`graft.memory`, `g.memory.x`), or of a name that a toolkit module only imported for itself | they may change in any release |
+| an architecture id that no plugin declares | the type check could not tell its models apart (a warning when the plugin `requires` others, because the check cannot see them all) |
+
+Warnings: the provisional names of `graft` and the toolkit that your plugin uses, with their places (a later 0.1.x may change them), a GPU node with a model input that `models=` does not name (Graft then plans its memory without that model; leave it
+out only when the node keeps the model on the CPU), an opaque type that is declared but has no class yet, and a category outside [Graft's tree](contracts/plugin-manifest.md#31-category-tree) or another label for a path in it (Add Node then shows your nodes
+in a group of their own), a dependency with one exact version or without a range, and an import of `graft_core.toolkit` without
+`requires = { "graft.core" = ... }` (both decide where the plugin can run, see [Environments](#environments)), and a node id that is not in PascalCase or a port that is not in
+snake_case. The check is stricter than the app: what it refuses in a plugin that is installed and ran, the app goes on running. The check does not
+run your nodes and cannot know whether a rename also raised the version.
 
 `graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code or
 `pyproject.toml` changed (a `pyproject.toml` saved after the manifest was built). Graft writes the rebuilt
@@ -292,8 +500,8 @@ manifest into the plugin folder only for plugins you installed (`graft plugin ad
 built-in packs and configured plugin folders (a Graft checkout or install, `GRAFT_PLUGIN_DIRS`) it writes it to
 `manifests/` in the data folder and uses that copy while the folder's own manifest is out of date, so it never
 changes files in a checkout or an install. Nodes are written ordered
-by id and hashed (`manifest_hash`); a worker refuses a plugin whose manifest no longer matches its code, so
-commit the manifest with the code. Migrations between majors are declarative (`rename_input`, `map_value`,
+by id and hashed (`manifest_hash`); a worker leaves out a plugin whose nodes, inputs or outputs no longer match its
+manifest, so commit the manifest with the code. Migrations between majors are declarative (`rename_input`, `map_value`,
 `retype`, ...) and run in the engine without Python.
 
 ### Registry rules
@@ -312,8 +520,10 @@ tensors = [{ name = "smooth.weight", shape = [3, 1, -1, -1] }, { name = "mix.out
 ```
 
 Every tensor must be present (under one of the prefixes), with the shape when one is given (`-1` is any size;
-GGUF shapes are in torch order). Rules apply to files no built-in rule supports: unrecognised files and files a
-built-in rule names but lists as unsupported. A file the built-in nodes load keeps its built-in answer. After
+GGUF shapes are in torch order). Put the more specific of two rules first: your first match
+names the file. When Graft or another plugin knows the same file as something else, it is listed as both. A workflow keeps the
+architecture it was saved with, and your loader gets what your rule says
+([the order](contracts/types.md#6-model-detection-registry-header-only)). After
 installing a plugin or changing its rules, the registry detects the files again by itself (the app at once, a
 command when it starts); `graft models list --kind <kind>` then shows them, and `--json` adds the rule that matched.
 
@@ -324,8 +534,7 @@ A model that ships as a repo (`config.json`, sharded safetensors, tokenizer file
 
 ```toml
 [[tool.graft.model_rules]]
-kind = "sentence_encoder"             # ModelDir<sentence_encoder>
-arch = "bert"
+kind = "acme_text.encoder"            # ModelDir<acme_text.encoder>
 folder = true
 config = { model_type = "bert", architectures = "BertModel" }     # config.json fields (arrays: contains)
 files = ["tokenizer.json", "*.safetensors"]                         # must exist (* within one path part)
@@ -344,8 +553,8 @@ registry name plus the content hash, never a path, so a workflow opens on anothe
 
 ```python
 @g.node(
-    id="SentenceSimilarity", version="1.0", title="Sentence similarity", category="acme/text",
-    inputs=[In("encoder", "ModelDir<sentence_encoder>"), In("a", "String"), In("b", "String")],
+    id="SentenceSimilarity", version="1.0", title="Sentence similarity", category="text",
+    inputs=[In("encoder", "ModelDir<acme_text.encoder>"), In("a", "String"), In("b", "String")],
     outputs=[Out("similarity", "Float")],
     device="cpu",
 )
@@ -367,8 +576,7 @@ the picker shows the model right after:
 [[tool.graft.models]]
 id = "all-minilm-l6-v2"
 title = "all-MiniLM-L6-v2 sentence encoder"
-kind = "sentence_encoder"
-arch = "bert"
+kind = "acme_text.encoder"              # a kind of your own starts with the plugin's or the package's name
 folder = true                          # a ModelDir; false (default) for one file
 required = true                        # needed by the nodes; false: recommended
 license = { name = "apache-2.0", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2" }
@@ -401,7 +609,8 @@ user still approves it in the app).
 
 `examples/plugins/hello-image` is the `example.image` plugin with one node, `Vignette`
 (`src/example_image/nodes.py`). It shows the basics: typed inputs with ranges and widgets, a `UserError` for a
-bad colour, batch-aware tensor code that runs on whatever device the image is on, and a log line. From the
+bad colour, batch-aware tensor code that runs on whatever device the image is on, and a log line. Its `tests/` folder
+is the one [Testing a plugin](#testing-a-plugin-without-grafts-window) quotes. From the
 checkout, with a picture named `photo.png` in the current folder:
 
 ```sh
@@ -413,8 +622,8 @@ graft run examples/plugins/hello-image/vignette.graft --set 'n_load:file={"path"
 The graph is LoadImage (core) -> Vignette -> SaveImage (core): plugin nodes and built-in nodes mix freely
 because they share types. The plugin asks for the `torch` environment group and its `uv.lock` was made from
 the core pack's lock, so it joins the core environment (`graft env status` lists it beside the built-in packs) and the image
-stays in one worker between the nodes. A plugin whose lock differs gets an environment of its own; re-lock it from the core
-pack's lock, as described in [Environments](#environments), to share.
+stays in one worker between the nodes. It imports only `graft` and requires no other plugin, so with another lock it would run in an
+environment of its own ([Environments](#environments)).
 
 ## Worked example 2: a new model architecture
 
@@ -426,7 +635,7 @@ every piece is what a real port needs. Install it, then make its weight files wi
 ```sh
 graft plugin add --link --yes examples/plugins/toy-diffusion
 graft env sync example.toy
-PY=$(graft env status | grep example.toy | cut -f4)
+PY=$(graft env status --json | jq -r '.environments[] | select(any(.plugins[]; .name == "example.toy")) | .python')
 "$PY" examples/plugins/toy-diffusion/tools/make_weights.py "${GRAFT_DATA_DIR:-$HOME/.local/share/graft}"/models/toy
 graft models scan
 graft models list --kind toy_denoiser
@@ -437,16 +646,48 @@ The weights go to `models/toy` in Graft's data folder (`GRAFT_DATA_DIR` when it 
 see [Troubleshooting](troubleshooting.md#where-things-are)), a model folder Graft always indexes. `models list` shows
 three files of kind `toy_denoiser` with arch `toydiff`.
 
-1. **Architecture id.** `archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]`.
+1. **Architecture id.** (A new plugin would call it `example_toy`; this name is older than the rule.) `archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]`.
    Its nodes type models as `Model<A>`, so a toy model can never reach an SDXL sampler and vice versa.
 2. **Registry rule.** The `[[tool.graft.model_rules]]` above gives the files `kind = "toy_denoiser"` and
    `arch = "toydiff"`; a second rule marks the LoRA files `kind = "lora"` for `toydiff`.
 3. **Loader** (`LoadToyModel`). A `ModelFile<toy_denoiser>` input with `type_params={"A":
    g.arch(from_model_file="file")}`, the residency input, and a `Model<A>` output. It reads the header only
-   (`files.inspect`: format, storage dtype, hidden size; a wrong file is a `ModelLoadError`), builds the
-   descriptor, registers `@g.model_loader("example_toy.denoiser")` and the manager entry, and returns the handle.
+   (`files.inspect` calls the toolkit's `weights.read_header`: format, storage dtype, hidden size; a wrong file is a
+   `ModelLoadError`), builds the descriptor with `descriptors.component`, registers `@g.model_loader("example_toy.denoiser")` and
+   the manager entry, and returns the handle (`descriptors.handle`):
+
+   <!-- from examples/plugins/toy-diffusion/src/example_toy/nodes.py -->
+   ```python
+   def load_toy_model(ctx: g.Context, *, file: g.ModelFileRef, residency: str = "auto") -> dict:
+       path = ctx.resolve_model(file)
+       info = files.inspect(path)  # header only: cheap, and a wrong file fails here with ModelLoadError
+       # The descriptor is plain JSON the worker can rebuild the module from; its key names the weights (file and storage).
+       descriptor = g.with_residency(descriptors.component(
+           LOADER, "denoiser", ref=file, path=path, identity=descriptors.file_identity(file, path), dtype=info.storage,
+           arch=file.arch or "toydiff", nbytes=info.nbytes, storage=info.storage), residency)
+       ...
+       ctx.models.get(descriptor["key"], load=lambda: build(descriptor), bytes_hint=info.nbytes,
+                      label=descriptor["name"], arch=descriptor["arch"], residency=residency)
+       ...
+       return {"model": descriptors.handle(descriptor)}
+   ```
+
+   `weights.read_header(path)` returns the tensors of a safetensors or GGUF file as `{name: TensorInfo(dtype, shape)}`, and the file's
+   metadata, without reading any weights. `files.inspect` uses it to tell the storage of the model and to refuse a file that is not a
+   toy denoiser:
+
+   <!-- from examples/plugins/toy-diffusion/src/example_toy/files.py -->
+   ```python
+   tensors, _ = weights.read_header(path)  # a file that is not safetensors or GGUF is a g.ModelLoadError
+   missing = [k for k in REQUIRED if k not in tensors]
+   if missing:
+       raise g.ModelLoadError(f"{path.name}: not a toy denoiser file (missing {', '.join(missing)})")
+   raw = tensors["mix.mid.weight"].dtype.lower()
+   ```
+
+   Its tests run the loader on the CPU (`tests/test_nodes.py`; see [Testing](#testing-a-plugin-without-grafts-window)).
 4. **Model manager** (`ToySample`). `ctx.models.materialize(model)`, then `with ctx.models.use(entry):` around the
-   sampling loop; the device is read from the module's tensors inside the block.
+   sampling loop; `g.module_device(module)` inside the block says where the inputs go.
 5. **Progress, preview and cancel.** `step = ctx.step_callback(steps, arch=model.arch)` and `step(i, x0)` after
    every step: the app shows progress, the x0 estimate as a live preview (through `preview_matrices.json`, an
    identity map for this RGB-space model), and the run stops within one step when cancelled. `toy-cancel.graft`
@@ -462,7 +703,7 @@ The same plugin shows both, with the real families' code as the reference:
   **same key**: the base weights stay loaded once and shared by every handle. `ToySample` installs the patches
   as side paths on the target layer for its own call (`example_toy.model.loras`, removed in `finally`), so a sampler
   without the LoRA next to it gets the base weights. The core pack does the same for SDXL and FLUX
-  (`graft_core.loras.engine`: `with_patch`, `patched_key`, `use_model`), merging into fp16 / bf16 weights with
+  (`graft_core.toolkit.lora.use_model` runs a handle with its patch set applied), merging into fp16 / bf16 weights with
   CPU backups and using side paths on quantised ones.
 - **Quantised variants** (`toy-quant.graft`). `make_weights.py` writes the same weights as bf16, fp8 e4m3fn
   and GGUF Q8_0. The loader keeps each storage format: `StoredLinear` casts fp8 per call and dequantises Q8_0
@@ -470,19 +711,98 @@ The same plugin shows both, with the real families' code as the reference:
   dtype (`bf16`, `fp8_e4m3fn`, `Q8_0`). The three images from one seed share palette and structure; Q8_0
   stays closer to bf16 than fp8 e4m3fn (3 mantissa bits), which a mean pixel difference shows (about 4 and 10 of 255,
   since the toy sampler amplifies small weight differences). For real models on the core environment reuse
-  `graft_core.loading.quant.load_quantized` (fp8 and GGUF linear layers) and `graft_core.loading.gguf`.
+  `graft_core.toolkit.weights.load_quantized` (fp8 and GGUF linear layers) and `open_state_dict`, which reads GGUF files too.
 
 ```sh
 graft run examples/plugins/toy-diffusion/toy-lora.graft
 graft run examples/plugins/toy-diffusion/toy-quant.graft
 ```
 
-## Testing what you wrote
+## Testing a plugin without Graft's window
 
-- `graft run <graph> --logs` prints node states, worker logs and the memory picture; `--json` prints events.
-- `graft validate <graph>` type-checks a graph that uses your nodes without running it.
-- Over MCP (`graft mcp`): `search_nodes`, `describe_node`, `edit_graph`, `run`, `job_status`, `get_outputs`; an
-  agent can build and run graphs with your nodes exactly as a user would ([MCP and agents](mcp.md)).
+Nothing here opens the app, uses a GPU or loads a model. Run the commands with the plugin's Python (`<env python>`,
+[how to find it](#the-manifest); any Python with torch and the SDK on its path works too).
+
+1. **`<env python> -m graft check <plugin>`** says whether the declarations, the manifest and the names agree
+   ([what it refuses](#what-graft-check-refuses-and-why)).
+2. **A unit test per node.** `@g.node` returns your function unchanged, so a test calls it with a small stand-in for the
+   context and looks at what comes back. A stand-in needs only what the node uses; `Vignette` uses `ctx.log`. From
+   `examples/plugins/hello-image/tests/test_vignette.py`:
+
+   <!-- from examples/plugins/hello-image/tests/test_vignette.py -->
+   ```python
+   class Ctx:
+       """The part of the context that Vignette uses: a logger."""
+
+       log = logging.getLogger("test")
+
+
+   def run(image: torch.Tensor, **inputs) -> torch.Tensor:
+       inputs = {"strength": 1.0, "radius": 0.5, "color": "#000000", **inputs}
+       return vignette(Ctx(), image=g.ImageValue(image), **inputs)["image"].tensor
+
+
+   class VignetteTests(unittest.TestCase):
+       def test_the_centre_stays_and_the_corners_go_dark(self):
+           out = run(torch.ones(1, 64, 64, 3))
+           self.assertTrue(torch.allclose(out[0, 32, 32], torch.ones(3)))
+           self.assertLess(out[0, 0, 0].max().item(), 0.05)
+   ```
+
+   Run all of a plugin's tests from its folder: `PYTHONPATH=src <env python> -m unittest discover -s tests`. The plugin's
+   code is loaded by path, not installed, so `src` goes on the path.
+
+   A node that uses the model manager (a loader, a sampler) needs a stand-in for `ctx.models` too: it keeps what the loader
+   registered and hands it back. The toy plugin's `tests/test_nodes.py` runs its loader, LoRA and sampler like this (its weights
+   are made by its own script into a temporary folder):
+
+   <!-- from examples/plugins/toy-diffusion/tests/test_nodes.py -->
+   ```python
+   class Models:
+       """A model manager for tests: keeps what a loader registered and hands the module back. The real one also places it."""
+
+       def __init__(self):
+           self.loads = {}
+
+       def get(self, key, *, load, **_):
+           self.loads.setdefault(key, SimpleNamespace(key=key, module=load()))
+           return self.loads[key]
+
+       def materialize(self, handle):
+           return self.loads[handle.key]
+
+       @contextlib.contextmanager
+       def use(self, *entries, **_):
+           yield
+   ```
+
+   The `Ctx` beside it gives `log`, `models`, `resolve_model` (the identity: the tests hand over paths), `noise` and
+   `step_callback`, which is all these nodes touch. A model file reaches a node as `g.ModelFileRef(path=..., sha256=..., name=...,
+   kind=..., arch=...)`, so a test builds one.
+3. **A test that you import only what stays the same.** It reads your source and fails on an import of `graft_worker` or of
+   `graft_core` outside `toolkit`. Both sample plugins and every new plugin carry it as `tests/test_imports.py`. A test that
+   runs `python -m graft check` on the plugin (`tests/test_check.py`) keeps the manifest from going stale unnoticed.
+4. **One node in Graft's own worker**, with no app: `<env python> -m graft_worker.run_node <plugin> <NodeId> --inputs
+   inputs.json --out <folder>` starts the real worker, loads the plugin from its manifest, runs the node and writes its results
+   as JSON and its previews as PNG ([contracts/python-sdk.md](contracts/python-sdk.md), entry points). It needs a current
+   manifest. A result stays in the worker (the JSON only names it): to see a picture, end a chain with core's `SaveImage`, which
+   writes the file under `<folder>/files`. The worker runs isolated, so `graft_worker` and your plugin's package must be installed in that
+   environment; with `--pythonpath` it reads `PYTHONPATH` instead, for a checkout whose packages are not installed. A chain (`--chain chain.json` and `--with <core pack folder>`, to load the core
+   pack's nodes in the same worker) that loads a picture, runs a plugin's node and saves it:
+
+   ```json
+   [{"id": "load", "node": "LoadImage", "inputs": {"file": {"$type": "File<image/*>", "value": {"path": "photo.png"}}}},
+    {"id": "duo", "node": "Duotone", "inputs": {"image": {"$from": "load.image"}, "shadows": "#1b1464", "highlights": "#fbb03b"}},
+    {"id": "save", "node": "SaveImage", "inputs": {"images": {"$from": "duo.image"}, "filename_prefix": "duotone"}}]
+   ```
+
+   A model file is written as `{"path": ..., "name": ..., "kind": ..., "arch": ...}`. This tool is for your tests; it is not
+   part of what 0.1.x promises.
+5. **A workflow, headless.** `graft plugin add --link --yes <plugin>`, then `graft validate <graph>` type-checks a graph that
+   uses your nodes without running it, and `graft run <graph> --logs` runs it, printing node states, worker logs and the
+   memory picture (`--json` prints events).
+6. **As an agent would.** Over MCP (`graft mcp`): `search_nodes`, `describe_node`, `edit_graph`, `run`, `job_status`,
+   `get_outputs` ([MCP and agents](mcp.md)).
 
 ## Sharing a plugin: git, Go style
 
@@ -574,11 +894,25 @@ graft plugin add https://github.com/afterlab/graft-diarize
 
 Or paste the address in Window > Plugins. Each repository has an example workflow with its input files.
 
+### Publishing a plugin, step by step
+
+1. Set `version` in `[project]` of `pyproject.toml`. Raise the version of every node you changed by the
+   [rule above](#changing-a-node-without-breaking-workflows).
+2. Rebuild and check: `<env python> -m graft build-manifest .`, `<env python> -m graft check .`, and your tests.
+3. Commit the code, `graft-plugin.json` and `uv.lock`.
+4. Tag it with the version and push: `git tag v0.2.0 && git push origin main v0.2.0`.
+5. Anyone installs it from its address: `graft plugin add github.com/you/graft-hello` (the newest release tag),
+   `graft plugin add you/graft-hello@v0.2` or a commit. `graft plugin versions you/graft-hello` lists the tags. Graft shows the
+   repository, version, commit and what the plugin can do, asks, and installs exactly that commit.
+
+Workflows that use your nodes record the plugin's source and commit, so a user who opens one without the plugin gets one prompt
+with the install command.
+
 ### What an author commits
 
 For the author: commit `graft-plugin.json` (and `uv.lock` when the manifest names one) so an installed copy works
 as it is; Graft never rebuilds the manifest of a store copy. Git runs without prompts and with timeouts, and
 nothing in a repository runs while Graft resolves or fetches it; the plugin's code runs only in its worker, once
 the user installed it. Building its environment may need downloads, which the user approves; pickle-based model
-files load like any other model file, with no approval. A plain folder is still
+files are read weights-only and refused when they hold more ([Pickle files](models.md#pickle-files)). A plain folder is still
 installed with `graft plugin add <folder>` (a copy; `--link` while developing).

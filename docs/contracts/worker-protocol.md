@@ -1,5 +1,7 @@
 # Contract: worker protocol
 
+**In 0.1.x:** the protocol is version 1.0, between Graft and the worker it ships with; plugins reach it only through the SDK. ([the promise](README.md#compatibility-in-01x))
+
 Code: `crates/graft-protocol` (single definition); generated `protocol/worker.schema.json` and
 `python/graft-worker/src/graft_worker/_protocol.py`.
 
@@ -36,9 +38,9 @@ Sequence:
 
 ```
 worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, devices, transfer, max_frame}
-host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash}], settings, dirs,
+host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash, interface_hash?}], settings, dirs,
               path_map, shm_prefix, log_level}
-worker: ready {nodes, warnings}        (or init_failed: e.g. a plugin's manifest hash is stale)
+worker: ready {nodes, warnings, failed[{plugin, error}]}        (or init_failed: no plugin could be loaded)
 host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?}
         hints: {memory_mode?, device_index?, dtype?, oom_retry}; outputs_dir: the outputs folder of this job
 worker: started → progress* / preview* / audio_chunk* / log* → result | failed | cancelled
@@ -46,8 +48,10 @@ worker: model_state
 ```
 
 At `init` the worker imports each plugin by path (`sys.path` insertion of `<plugin>/src`), re-derives
-its declarations and refuses a plugin whose manifest hash differs from the one the host sent (the hash orders the
-nodes by id, so the import order does not matter). Pickle model files need no approval, so no hint names them. A task
+its declarations and refuses a plugin whose `interface_hash` differs from the one the host sent: the node ids,
+versions and entries, the names, types and list flags of the inputs and the names and types of the outputs. The host
+computes that hash from the manifest as written, so a plugin built with an older SDK has one too. A difference in
+`manifest_hash` alone (a text or a default, also one the SDK writes) only gives a warning. Pickle model files need no approval, so no hint names them. A task
 on a CUDA worker initialises CUDA before it resets the peak-memory statistics, so a CPU node may be a fresh
 worker's first task.
 
@@ -70,13 +74,18 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   `execute` before `init` fails with `protocol`; a second `init` is answered with `init_failed`.
 - `hello` is sent before any plugin is imported (torch is imported first, so `devices` and `runtime.torch`
   are real); plugin imports happen at `init`, and slow ones are visible as stderr lines
-  (`graft_worker: importing plugin <name>`) before `ready`. A plugin whose re-derived manifest hash differs
-  from the host's, whose name differs, or that cannot be imported yields `init_failed` (kinds `dependency`,
-  `internal`), with the hint to rebuild the manifest. Node type ids are `<plugin>@<node version>/<id>`.
+  (`graft_worker: importing plugin <name>`) before `ready`.
+- Plugins load one by one, each after those it `requires`. One that cannot be imported, whose name or interface
+  differs from the host's, or that needs one of these is left out: the worker takes back everything it registered
+  (nodes, loaders, opaque classes, model rules, and whatever it put into module-level tables of other plugins), names
+  it in `ready.failed` with the error, and serves the others. The host disables it with that reason, and those that
+  need it, until the plugins are read again (Reload Plugins, a restart). `init_failed` comes only when there were
+  plugins and none of them loaded. Node type ids are `<plugin>@<node version>/<id>`.
 - Error mapping: `graft.UserError` → `invalid_input`; `MemoryError` / torch `OutOfMemoryError` →
   `out_of_memory` (after `gc.collect()` and `torch.cuda.empty_cache()`); `graft.Dependency` / `ImportError` →
   `dependency`; `graft.ModelLoadError` → `model_load`; `graft.Unsupported` → `unsupported`; `Cancelled` →
-  `cancelled`; anything else → `internal` with `ExcType: message` and the traceback as `detail`. Scalar
+  `cancelled`; anything else → `internal` with `ExcType: message`. The first line of the text (300 characters) is the
+  message; `detail` holds the traceback, for `invalid_input` the lines after the first. Scalar
   inputs (`Int`, `Float`, `String`, `Bool`) are checked against the port type before the node runs.
 - Resident outputs get worker-local ids (`resident {id, worker}`); a `ModelHandle` also carries its
   descriptor. `release` drops ids; an input that names an id the worker no longer holds fails the task

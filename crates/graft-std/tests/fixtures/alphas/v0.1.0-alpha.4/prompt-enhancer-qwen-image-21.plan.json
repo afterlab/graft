@@ -1,0 +1,26 @@
+{
+  "n_llm": {"type": "graft.core@1/LoadLLM", "inputs": {
+    "device": {"value":"auto"},
+    "file": {"value":{"arch":"qwen35_9b","kind":"text_encoder","name":"*qwen*image*pe*"}},
+    "residency": {"value":"auto"},
+    "weight_dtype": {"value":"auto"}}},
+  "n_pe": {"type": "graft.core@1/LLMGenerate", "inputs": {
+    "fast_decode": {"value":false},
+    "greedy": {"value":true},
+    "llm": {"from":"n_llm:llm"},
+    "max_new_tokens": {"value":0},
+    "preset": {"value":"qwen_image21_pe_t2i"},
+    "prompt": {"value":"a red fox in the snow at dawn"},
+    "seed": "random",
+    "stop": {"value":""},
+    "system": {"value":""},
+    "temperature": {"value":-1.0},
+    "thinking": {"value":false},
+    "top_k": {"value":-1},
+    "top_p": {"value":-1.0}}},
+  "n_save": {"type": "graft.core@1/SaveText", "inputs": {
+    "filename_prefix": {"value":"prompts/enhanced"},
+    "folder": {"value":""},
+    "mode": {"value":"overwrite"},
+    "text": {"from":"n_pe:text"}}}
+}

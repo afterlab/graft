@@ -25,9 +25,15 @@ impl Drop for Agent {
 
 impl Agent {
     async fn connect(name: &str) -> Self {
+        Self::connect_with(name, || {}).await
+    }
+
+    /// `prepare` runs once the agent's folder is there and empty, before the engine starts in it.
+    async fn connect_with(name: &str, prepare: impl FnOnce()) -> Self {
         let dir = std::env::temp_dir().join(format!("graft-agent-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        prepare();
         let config = Config {
             data_dir: dir.join("data"),
             outputs_dir: dir.join("outputs"),
@@ -112,6 +118,40 @@ fn ty_keys(v: &Value, at: &str, out: &mut Vec<String>) {
             }
         }
         Value::Array(a) => a.iter().for_each(|v| ty_keys(v, at, out)),
+        _ => {}
+    }
+}
+
+/// Where `answer` is not what its tool declares: a field without a place in the schema, or a promised one left out. `defs` are
+/// the types the schema names.
+fn undeclared(answer: &Value, schema: &Value, defs: &Value, at: &str, out: &mut Vec<String>) {
+    let schema = match schema["$ref"].as_str() {
+        Some(name) => &defs[name.trim_start_matches("#/$defs/")],
+        None => schema,
+    };
+    match answer {
+        Value::Array(items) => {
+            for item in items {
+                undeclared(item, &schema["items"], defs, at, out);
+            }
+        }
+        // A form of several, and a map or a value of any kind, has no list of fields to compare with.
+        Value::Object(o) if schema["properties"].is_object() && schema.get("oneOf").is_none() => {
+            let open = schema.get("additionalProperties").is_some();
+            for (k, v) in o {
+                let field = &schema["properties"][k];
+                match field {
+                    Value::Null if open => {}
+                    Value::Null => out.push(format!("{at}/{k} is not declared")),
+                    _ => undeclared(v, field, defs, &format!("{at}/{k}"), out),
+                }
+            }
+            for k in schema["required"].as_array().into_iter().flatten() {
+                if o.get(k.as_str().unwrap()).is_none() {
+                    out.push(format!("{at} has no {k}"));
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -291,6 +331,12 @@ async fn the_node_type_is_called_type_everywhere() {
         ("set_selection", json!({"op": "all", "items": "root"})),
         ("validate_graph", json!({})),
         ("save_graph", json!({"path": saved})),
+        ("validate_graph", json!({"path": saved})),
+        (
+            "validate_graph",
+            json!({"path": agent.dir.join("no/such.graft")}),
+        ),
+        ("run", json!({"path": saved})),
         ("run", json!({"inputs": {"text": "a fox"}, "wait": true})),
         ("export_workflow", json!({"path": out})),
         ("list_plugins", json!({})),
@@ -310,6 +356,19 @@ async fn the_node_type_is_called_type_everywhere() {
         ("download_models", json!({"plugin": "no.such"})),
         ("set_active_document", json!({})),
     ];
+    let schemas = graft_mcp::results::schemas();
+    let mut wrong = Vec::new();
+    let mut declared = |tool: &str, error: bool, blocks: &[Value]| {
+        // A refusal is a sentence, then the error as JSON.
+        let (name, answer) = match (error, blocks) {
+            (true, [_, details, ..]) => ("error", details),
+            (false, [answer, ..]) => (tool, answer),
+            _ => return,
+        };
+        let schema = &schemas[name];
+        assert_eq!(answer.is_array(), schema["type"] == "array", "{tool}");
+        undeclared(answer, schema, &schema["$defs"], tool, &mut wrong);
+    };
     let mut called: Vec<String> = Vec::new();
     let mut job = None;
     for (tool, args) in calls {
@@ -322,6 +381,7 @@ async fn the_node_type_is_called_type_everywhere() {
         for b in &blocks {
             ty_keys(b, tool, &mut found);
         }
+        declared(tool, error, &blocks);
         match tool {
             "search_nodes" => {
                 let hits = blocks[0].as_array().unwrap();
@@ -339,7 +399,8 @@ async fn the_node_type_is_called_type_everywhere() {
     }
     let job = job.unwrap();
     for tool in ["job_status", "get_outputs", "cancel_job"] {
-        let (_, blocks) = agent.call(tool, json!({"job_id": job})).await;
+        let (error, blocks) = agent.call(tool, json!({"job_id": job})).await;
+        declared(tool, error, &blocks);
         for b in &blocks {
             ty_keys(b, tool, &mut found);
         }
@@ -355,6 +416,10 @@ async fn the_node_type_is_called_type_everywhere() {
         .collect();
     assert!(missed.is_empty(), "not called: {missed:?}");
     assert!(found.is_empty(), "{found:#?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    let of_tools = schemas.keys().filter(|k| **k != "error");
+    assert!(of_tools.clone().all(|k| called.iter().any(|c| c == k)));
+    assert_eq!(of_tools.count(), tools.len());
 }
 
 /// A size input takes any size the node takes, through `run` and through the recipe's own tool: what is
@@ -438,5 +503,50 @@ async fn the_tool_list_stays_short() {
         .map(|s| s.split('"').next().unwrap())
     {
         assert!(edit["inputSchema"]["$defs"].get(name).is_some(), "{name}");
+    }
+}
+
+/// An agent that learnt a node, an input and a choice under their old names still builds with them, and is shown the
+/// current ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn old_names_still_work() {
+    let dir = std::env::temp_dir().join(format!("graft-agent-names-{}", std::process::id()));
+    let plugin = dir.join("data/plugins/acme-names");
+    let manifest = json!({"manifest_version": 1, "name": "acme.names", "version": "0.1.0", "title": "Names", "license": "", "sdk": ">=0.1",
+        "manifest_hash": "", "nodes": [{
+            "id": "SortClips", "version": "1.1", "title": "Sort clips", "category": "demo", "aliases": ["OrderClips"],
+            "inputs": [{"name": "order", "ty": "String", "default": "score", "aliases": ["by"],
+                        "constraints": {"choices": ["score", "left_right"], "choice_aliases": {"left_to_right": "left_right"}}}],
+            "outputs": [{"name": "text", "ty": "String", "aliases": ["clips"]}],
+            "implementations": [{"worker": "python", "entry": "acme.nodes:sort"}]}]});
+    let mut agent = Agent::connect_with("names", || {
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(plugin.join("graft-plugin.json"), manifest.to_string()).unwrap();
+    })
+    .await;
+    agent.ok("open_graph", json!({"new_title": "names"})).await;
+    for ty in ["OrderClips", "acme.names@1.0/OrderClips"] {
+        let spec = agent.ok("describe_node", json!({"type": ty})).await;
+        assert_eq!(spec["type"], "acme.names@1.1/SortClips", "{ty}");
+        assert_eq!(spec["add_node"]["type"], spec["type"]);
+    }
+    let found = agent
+        .ok("search_nodes", json!({"query": "orderclips"}))
+        .await;
+    assert_eq!(found[0]["type"], "acme.names@1.1/SortClips");
+    let ops = json!([
+        {"op": "add_node", "id": "one", "type": "acme.names@1.0/OrderClips", "inputs": {"by": {"value": "left_to_right"}}},
+        {"op": "add_node", "id": "two", "type": "acme.names@1.1/SortClips"},
+        {"op": "connect", "from": "one:clips", "to": "two:by"}
+    ]);
+    agent.ok("edit_graph", json!({"ops": ops})).await;
+    let graph = agent.ok("get_graph", json!({})).await;
+    let text = graph.to_string();
+    assert!(
+        text.contains("left_right") && text.contains("one:text"),
+        "{text}"
+    );
+    for old in ["OrderClips", "\"by\"", "left_to_right", "one:clips"] {
+        assert!(!text.contains(old), "{old} in {text}");
     }
 }

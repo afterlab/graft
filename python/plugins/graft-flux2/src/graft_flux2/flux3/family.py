@@ -1,7 +1,7 @@
 """The FLUX 3 family spec (graft_core.family): Image Klein, distilled and base, on the shared sampler, latent, LoRA and
 reference nodes.
 
-Arch ids: `flux3` (the latent: the FLUX.2 VAE's 128 channels at 1/16, typed for FLUX 3 by the FLUX 3 VAE node),
+Arch ids: `flux3` (the latent: the FLUX.2 VAE's 128 channels at 1/16, typed for FLUX 3 by the Flux3VAE node),
 `flux3.klein` (the step-distilled flow map: 16 Euler steps, no CFG, each call also told the time the step jumps to) and
 `flux3.base` (50 steps, CFG 3.5 with a negative prompt). Both sample rectified flow on the constant sigma shift 6.93 over
 `linspace(1, 1/n, n)` (diffusers `Flux3SetTimestepsStep`). The `flux3.schedule` sampler hook (on every FLUX 3 model's
@@ -18,8 +18,8 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
-from graft_core.sampling import extensions
+from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit import sampling as extensions
 
 from graft_flux2.flux3 import text  # noqa: F401  (registers the recipe)
 from graft_flux2.flux3.adapter import TARGET
@@ -101,7 +101,7 @@ def next_sigma(schedule: torch.Tensor, sigma: float) -> float:
     return 0.0
 
 
-extensions.register_hook(HOOK, lambda info, params: ScheduleHook(info, bool(params.get("flow_map"))))
+extensions.register_hook(HOOK, lambda info, params: ScheduleHook(info, bool(params.get("flow_map"))), title="FLUX 3's schedule")
 
 
 def _inspect(path: Path) -> Any:
@@ -117,7 +117,7 @@ def _load(descriptor: dict) -> Any:
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit.sampling import compute_dtype
 
     from graft_flux2.flux3.adapter import Flux3Adapter
 
@@ -142,11 +142,12 @@ SPEC = FamilySpec(
     title="FLUX 3",
     variants=VARIANTS,
     latent=LATENT,
+    references=True,
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("qwen", "decoder_llm", "qwen3vl_4b", {"recipe": text.RECIPE_ID}),),
+    text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3vl_4b", options={"recipe": text.RECIPE_ID}),),
     vae="flux2",
     lora=_lora,
     lora_component="transformer",
@@ -155,4 +156,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)

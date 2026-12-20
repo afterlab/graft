@@ -25,6 +25,7 @@ impl EngineApi for LocalEngine {
     async fn describe_node(&self, ty: NodeTypeRef) -> Result<NodeSpec> {
         // A plugin's subgraph node (FaceDetailer) is described by its document's interface.
         let reg = self.nodes.get();
+        let ty = graft_graph::current_type(&*reg, &ty);
         let spec = reg
             .resolve(&ty)
             .or_else(|| graft_graph::resolve_spec(&*reg, &*self.models, &ty));
@@ -73,15 +74,17 @@ impl EngineApi for LocalEngine {
     /// The document checks plus the pre-flight a run makes (the same compile, so a graph that
     /// validates is not refused by `run`), one diagnostic per code and place at its highest severity.
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics> {
-        let (graph, dir) = self.source_graph(&src)?;
+        let source = self.source_graph(&src)?;
+        let graph = source.graph.clone();
         let mut all = match &src {
             GraphSource::Doc { doc } => self
                 .with_session(doc, |s| s.validate())
                 .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?,
             _ => self.new_session(graph.clone()).1.diagnostics,
         };
-        all.0.extend(self.file_diagnostics(&graph, dir.as_deref()));
-        all.0.extend(self.preflight(graph.clone(), dir).await?.0);
+        all.0
+            .extend(self.file_diagnostics(&graph, source.dir.as_deref()));
+        all.0.extend(self.preflight(source).await?.0);
         let mut d = Diagnostics(Vec::with_capacity(all.0.len()));
         for x in all.0 {
             match d.0.iter_mut().find(|k| same_problem(k, &x)) {

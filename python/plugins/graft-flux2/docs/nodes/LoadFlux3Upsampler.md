@@ -6,7 +6,7 @@ Load the FLUX 3 prompt upsampler (a Qwen3.5-9B fine-tune: the GGUF or safetensor
 
 - **file** (`ModelFile<text_encoder>`)
 - **mmproj** (`ModelFile<text_encoder>`, optional): The upsampler's GGUF vision file (mmproj), for edits.
-- **storage** (`String`, default auto, advanced): Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.
+- **weight_dtype** (`String`, default auto, advanced): Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.
 - **device** (`String`, default auto, advanced): auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
@@ -14,4 +14,4 @@ Load the FLUX 3 prompt upsampler (a Qwen3.5-9B fine-tune: the GGUF or safetensor
 
 - **LLM** (`Opaque<graft.core.llm>`)
 
-Node type `graft.flux2@1.0/LoadFlux3Upsampler`, category `loaders/llm`.
+Node type `graft.flux2@1.1/LoadFlux3Upsampler`, category `loaders/llm`.

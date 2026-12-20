@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadWan",
+      "type": "graft.core@1.2/LoadWanModel",
       "title": "Wan model (Wan 2.1 T2V 1.3B)",
       "inputs": {
         "file": {
@@ -36,7 +36,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {
@@ -78,7 +78,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a red fox trotting through fresh snow in a pine forest at dawn, the camera tracking alongside, soft golden light, breath visible in the cold air"
+          "value": "Close shot of a red fox trotting through fresh snow, seen from the side and filling half of the frame, a pine forest at dawn behind it, the camera tracking alongside, soft golden light, breath visible in the cold air"
         }
       }
     },
@@ -209,7 +209,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "a red fox trotting through fresh snow in a pine forest at dawn, the camera tracking alongside, soft golden light, breath visible in the cold air",
+        "default": "Close shot of a red fox trotting through fresh snow, seen from the side and filling half of the frame, a pine forest at dawn behind it, the camera tracking alongside, soft golden light, breath visible in the cold air",
         "widget": {
           "prompt": {}
         }
@@ -417,7 +417,7 @@
         "n_pos": {
           "pos": [
             350,
-            100
+            0
           ]
         },
         "n_neg": {

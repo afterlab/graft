@@ -2,6 +2,7 @@
 name = "graft-flux2-nodes"
 version = "0.1.0"
 description = "Graft FLUX.2 pack: the FLUX.2 family (klein 4B and 9B, base, dev) and FLUX 3 Image Klein on the core pack's shared nodes."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -23,7 +24,8 @@ explicit = true
 
 [tool.graft]
 name = "graft.flux2"
-title = "Graft FLUX.2"
+title = "FLUX.2 and FLUX 3"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect declarations (python -m graft build-manifest .).
 modules = ["graft_flux2.nodes"]
@@ -33,6 +35,12 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 archs = [
     { id = "flux2", title = "FLUX.2", latent = { channels = 128, downscale = 16 } },
 ]
+
+[tool.graft.category_labels]
+"loaders" = "Loaders"
+"loaders/llm" = "Language Model"
+"text" = "Text and Prompts"
+"text/llm" = "Language Model"
 
 [build-system]
 requires = ["hatchling>=1.27"]

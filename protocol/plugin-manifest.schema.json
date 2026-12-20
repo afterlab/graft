@@ -38,7 +38,7 @@
       "type": "string"
     },
     "manifest_hash": {
-      "description": "sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by\n`id`, computed by the SDK at build time and again by the worker at start; a mismatch means a\nstale manifest and the worker refuses the plugin. Declaration and import order do not matter.",
+      "description": "sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by\n`id`, computed by the SDK at build time and checked by the registry; a mismatch means a stale\nmanifest. The worker only warns about a difference: what it refuses is another interface\n(`interface_hash`). Declaration and import order do not matter.",
       "type": "string"
     },
     "manifest_version": {
@@ -47,7 +47,7 @@
       "minimum": 0
     },
     "model_rules": {
-      "description": "Header rules this plugin adds to the model registry, for model files no built-in rule supports\n(a new architecture the plugin loads: unrecognised files, or files a built-in rule names but\nlists unsupported). A file a built-in rule supports keeps that answer, so a plugin can add kinds\nand architectures but never relabel a file the built-in nodes load.",
+      "description": "Header rules this plugin adds to the model registry, for the files of an architecture it loads. They\nstand beside what Graft and other plugins call the same file, so a plugin can add kinds and\narchitectures but never relabel a file the built-in nodes load.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/ModelRuleSpec"
@@ -158,8 +158,19 @@
           ],
           "default": null
         },
+        "text_encoder": {
+          "description": "The detected sub-type of the encoder its text slot reads (`qwen3_4b`): Load text encoder offers the family then.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "title": {
           "type": "string"
+        },
+        "vae": {
+          "description": "Its latents are decoded by a shared autoencoder: Load VAE offers the family then.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -238,7 +249,7 @@
           "const": "none"
         },
         {
-          "description": "Runs every time it is reached and is never cached, but its outputs are its inputs passed on, so\nthe nodes downstream keep their cache keys (Free VRAM, Unload Model).",
+          "description": "Runs every time it is reached and is never cached, but its outputs are its inputs passed on, so\nthe nodes downstream keep their cache keys (Free VRAM, Unload model).",
           "type": "string",
           "const": "passthrough"
         }
@@ -296,6 +307,20 @@
     "Constraints": {
       "type": "object",
       "properties": {
+        "arch_choices": {
+          "description": "The choices are model families: the registry adds those of the installed plugins to them, with an image or a video\nlatent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "choice_aliases": {
+          "description": "What a choice was called before → the choice it is now.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "choices": {
           "type": "array",
           "items": {
@@ -351,7 +376,7 @@
       "type": "object",
       "properties": {
         "path": {
-          "description": "Relative path with `/` separators (inside the folder, or the file name of a single file).",
+          "description": "Relative path with `/` separators (inside the folder, or inside the repo for a single file).",
           "type": "string"
         },
         "sha256": {
@@ -390,7 +415,7 @@
           "type": "string"
         },
         "files": {
-          "description": "Every file, with its size and sha256 (checked after the download). For a folder the paths are\nrelative to it; a single-file model has exactly one.",
+          "description": "Every file, with its size and sha256 (checked after the download). For a folder the paths are\nrelative to it; a single-file model has exactly one, which may sit in a folder of its repo: it is\nfetched from that path and installed by its file name.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/DeclaredFile"
@@ -519,7 +544,7 @@
           "type": "string"
         },
         "platforms": {
-          "description": "Empty = all platforms.",
+          "description": "Host only, as `priority`. Empty = all platforms.",
           "type": "array",
           "default": [],
           "items": {
@@ -527,6 +552,7 @@
           }
         },
         "priority": {
+          "description": "Host only: for Graft's own nodes, the SDK has no way to set it. The highest one that can run is used.",
           "type": "integer",
           "format": "int32",
           "default": 0
@@ -907,6 +933,13 @@
     "NodeSpec": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Ids this node had before. A document, an edit or a search that uses one means this node.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "cache": {
           "$ref": "#/$defs/CachePolicy",
           "default": "memory"
@@ -1011,7 +1044,7 @@
           "default": null
         },
         "pure": {
-          "description": "Rust only: may be constant-folded.",
+          "description": "Host only (nodes compiled into Graft): may be constant-folded. A Python node writes `false`.",
           "type": "boolean",
           "default": false
         },
@@ -1167,6 +1200,10 @@
           "type": "string",
           "default": ""
         },
+        "handle": {
+          "description": "The value is a model handle (as of `Model<A>`), not an object of a registered class: a node that takes one on\nthe GPU names the input in `resources.models`.",
+          "type": "boolean"
+        },
         "kind": {
           "type": "string"
         },
@@ -1182,8 +1219,21 @@
     "OutPortSpec": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Names this output had before: links from one read this output.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "caps_from": {
           "description": "This output carries the registry capabilities of the model file on that input\n(a decoder-only VAE file yields a `Vae` without `encoder`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
           "type": [
             "string",
             "null"
@@ -1223,6 +1273,13 @@
           "description": "Collapsed under \"Advanced\" in nodes and the inspector.",
           "type": "boolean",
           "default": false
+        },
+        "aliases": {
+          "description": "Names this input had before: a saved value, link, recipe field or reroute under one moves here.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "arch_defaults": {
           "description": "Values for the constant `\"auto\"`, keyed by arch id. The compiler follows this node's arch-typed\noutputs downstream to the nodes that bind that variable to a model's arch (e.g. a `Sampler` with\n`A = flux1.schnell`); when every reached binding agrees it takes the most specific key the arch is\nwithin, otherwise the family key. The chosen value is written into the resolved graph like a\nseed, so it is part of the cache key and the manifest. `TextEncodeFlux.max_length`:\n`{\"flux1\": 512, \"flux1.schnell\": 256}`.",
@@ -1476,12 +1533,25 @@
     "SubgraphNodeSpec": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Ids this node had before ([`NodeSpec::aliases`]). Old names of its ports are on the document's interface.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "file": {
           "description": "Relative path of a graph document whose `interface` becomes the node's ports.",
           "type": "string"
         },
         "id": {
           "type": "string"
+        },
+        "migrations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Migration"
+          }
         },
         "version": {
           "type": "string"
@@ -1931,6 +2001,13 @@
                     }
                   ]
                 },
+                "archs": {
+                  "description": "Instead of one `arch`: the input takes files of any of these (FLUX.2 klein's encoder is\n`qwen3_4b` or `qwen3_8b`).",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "kind": {
                   "type": "string"
                 }
@@ -2095,7 +2172,7 @@
           ]
         },
         {
-          "description": "On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
+          "description": "Host only (the Variable node). On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
           "type": "object",
           "properties": {
             "variable": {
@@ -2108,7 +2185,7 @@
           ]
         },
         {
-          "description": "On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
+          "description": "Host only (the HTTP request node). On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
           "type": "object",
           "properties": {
             "fields": {

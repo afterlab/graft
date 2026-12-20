@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -12,73 +10,27 @@ import torch
 from graft import In, Out
 
 from graft_core.image.tensors import check_side, compute_device, rgb_of
+from graft_core.loading.state_files import file_sha256, read_state_dict
 
 KIND = "graft.core.upscale_model"
-_WRAPPERS = ("params_ema", "params", "state_dict", "model", "net_g", "g_ema")
 MIN_TILE = 64
-_LOG = logging.getLogger("graft.node")
-
-
-def load_pickle(path: Path) -> Any:
-    """A torch file: weights-only when it allows that, else the full unpickler (one Info line, no approval)."""
-    try:
-        return torch.load(path, map_location="cpu", weights_only=True)
-    except Exception:  # noqa: BLE001 - torch raises several types when a file holds more than plain weights
-        pass
-    _LOG.info("%s holds more than plain weights: loading it as a full pickle", path.name)
-    return torch.load(path, map_location="cpu", weights_only=False)
-
-
-def read_state_dict(path: Path) -> dict[str, torch.Tensor]:
-    """The state dict of a safetensors or torch (pickle) file."""
-    try:
-        if path.suffix.lower() == ".safetensors":
-            from safetensors.torch import load_file
-
-            raw: Any = load_file(str(path))
-        else:
-            raw = load_pickle(path)
-    except Exception as exc:  # noqa: BLE001
-        raise g.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
-    if isinstance(raw, torch.nn.Module):
-        raw = raw.state_dict()
-    for key in _WRAPPERS:
-        if isinstance(raw, dict) and isinstance(raw.get(key), dict):
-            raw = raw[key]
-            break
-    if not isinstance(raw, dict) or not raw or not all(isinstance(v, torch.Tensor) for v in raw.values()):
-        raise g.ModelLoadError(f"{path.name} does not hold a plain state dict of tensors")
-    return {(k[7:] if k.startswith("module.") else k): v for k, v in raw.items()}
-
-
-def file_sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 class Upscaler(torch.nn.Module):
     """The spandrel network as a module the model manager can move; `__call__` pads to the model's size
     requirements and trims the result."""
 
-    def __init__(self, descriptor: Any):
+    def __init__(self, descriptor: Any, device: torch.device):
+        """`device`: where it will compute, half precision on an accelerator when the architecture allows it. Chosen here: the weights of
+        a network the manager streams are not converted later."""
         super().__init__()
-        self.net = descriptor.model
+        self.dtype = torch.float16 if device.type == "cuda" and descriptor.supports_half else torch.float32
+        self.net = descriptor.model.to(self.dtype)
         self.descriptor = descriptor
 
     @property
     def scale(self) -> int:
         return int(self.descriptor.scale)
-
-    def prepare(self, device: torch.device) -> torch.dtype:
-        """Choose and apply the compute dtype: half precision on an accelerator when the architecture allows it."""
-        d = self.descriptor
-        dtype = torch.float16 if device.type == "cuda" and d.supports_half else torch.float32
-        if next(self.net.parameters()).dtype != dtype:
-            self.net.to(dtype)
-        return dtype
 
     @torch.inference_mode()
     def run(self, x: torch.Tensor) -> torch.Tensor:
@@ -98,7 +50,7 @@ class UpscaleModel:
     def key(self) -> str:
         return f"graft.upscale:{self.sha256}"
 
-    def build(self) -> Upscaler:
+    def build(self, device: torch.device = torch.device("cpu")) -> Upscaler:
         from spandrel import ModelLoader
 
         try:
@@ -109,7 +61,7 @@ class UpscaleModel:
             raise g.Unsupported(f"{self.name} is not an image-to-image model (purpose {descriptor.purpose})")
         if descriptor.input_channels != 3 or descriptor.output_channels != 3:
             raise g.Unsupported(f"{self.name} takes {descriptor.input_channels} and returns {descriptor.output_channels} channels; only 3 -> 3 is supported")
-        return Upscaler(descriptor.eval())
+        return Upscaler(descriptor.eval(), device)
 
     def to_bundle(self) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
         return dict(self.state), {"name": self.name, "sha256": self.sha256, "residency": self.residency}
@@ -126,7 +78,7 @@ class UpscaleModel:
     category="loaders/upscale-model",
     keywords=["UpscaleModelLoader", "esrgan", "real-esrgan", "swinir", "upscaler loader"],
     description="Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). "
-                "Safetensors and pickle (.pth, .pt) files both load, with no approval.",
+                "Safetensors files load, and pickle files (.pth, .pt) that hold only weights.",
     inputs=[In("file", "ModelFile<upscale>", widget=g.w.model("upscale")), g.residency_input()],
     outputs=[Out("upscale_model", "Opaque<graft.core.upscale_model>")],
     device="cpu",
@@ -208,7 +160,7 @@ def upscale_image(ctx: g.Context, model: UpscaleModel, image: torch.Tensor, tile
     """Upscale `[B, H, W, 3]` by the model's scale; on an out-of-memory error the tile halves (down to 64) and the
     frame is retried."""
     device = compute_device(ctx)
-    entry = ctx.models.get(model.key, load=model.build, label=model.name, arch="upscale", residency=model.residency)
+    entry = ctx.models.get(model.key, load=lambda: model.build(device), label=model.name, arch="upscale", residency=model.residency)
     b, h, w, _ = image.shape
     check_side(w * entry.module.scale, h * entry.module.scale, "the upscaled image")
     size = tile
@@ -217,9 +169,8 @@ def upscale_image(ctx: g.Context, model: UpscaleModel, image: torch.Tensor, tile
     done = 0
     with ctx.models.use(entry):
         net: Upscaler = entry.module
-        dtype = net.prepare(device)
         for i in range(b):
-            x = image[i : i + 1].permute(0, 3, 1, 2).to(device, dtype)
+            x = image[i : i + 1].permute(0, 3, 1, 2).to(device, net.dtype)
             while True:
                 try:
                     def tick() -> None:
@@ -243,24 +194,24 @@ def upscale_image(ctx: g.Context, model: UpscaleModel, image: torch.Tensor, tile
 
 @g.node(
     id="UpscaleWithModel",
-    version="1.0",
+    version="1.1",
     title="Upscale with model",
     category="image/upscale",
     keywords=["ImageUpscaleWithModel", "upscale image using model", "esrgan"],
-    description="Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile of 0 "
+    description="Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile_size of 0 "
                 "runs the whole image at once; an out-of-memory error halves the tile and retries.",
     inputs=[
         In("upscale_model", "Opaque<graft.core.upscale_model>"),
         In("image", "Image"),
-        In("tile", "Int", default=512, min=0, max=4096, step=8, description="Tile side in input pixels; 0 = no tiling."),
+        In("tile_size", "Int", default=512, min=0, max=4096, step=8, description="Tile side in input pixels; 0 = no tiling.", was=["tile"]),
         In("overlap", "Int", default=32, min=0, max=512, step=8, description="Overlap between tiles, in input pixels."),
     ],
     outputs=[Out("image", "Image")],
-    device="gpu",
+    device="gpu", models=["upscale_model"],
     cache="disk",
     comfy=g.comfy("ImageUpscaleWithModel", inputs={"upscale_model": "upscale_model"}, outputs=["image"]),
 )
-def upscale_with_model(ctx: g.Context, *, upscale_model, image, tile, overlap) -> dict:
-    out = upscale_image(ctx, upscale_model, rgb_of(image), tile, overlap)
+def upscale_with_model(ctx: g.Context, *, upscale_model, image, tile_size, overlap) -> dict:
+    out = upscale_image(ctx, upscale_model, rgb_of(image), tile_size, overlap)
     release_after_use(ctx, upscale_model)
     return {"image": g.ImageValue(out)}

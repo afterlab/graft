@@ -1,14 +1,12 @@
 """Harness file of the SD 1.x family (families/sd15): tiny checkpoint, kohya LoRA, chains, captured-header dry loads.
 
-The tiny checkpoint is the captured SD 1.5 header (`$GRAFT_SCRATCH_DIR/headers/sd15/*.header.json`, header only) with every
-width scaled down (UNet /10, VAE /4, CLIP-L cut to its first layer), random seeded weights, so it has exactly the real key
-names and layout.
+The tiny checkpoint has the key names and layout of a real SD 1.5 file with every width scaled down (UNet /10, VAE /4, CLIP-L cut
+to its first layer), as `sd15_shapes.json` beside this file lists them, and random seeded weights.
 """
 
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 NAME = "sd15"
@@ -22,36 +20,12 @@ EQUAL = [("base", "decode.image", "lora0", "decode.image")]
 DIFFERENT = [("base", "decode.image", "lora1", "decode.image"), ("base", "cond.conditioning", "skip2", "cond.conditioning")]
 SPARSE = {"model": {"kind": "checkpoint", "arch": "sd15"}, "lora": {"kind": "lora", "arch": "sd15"}}
 
-_UNET, _VAE, _CLIP = "model.diffusion_model.", "first_stage_model.", "cond_stage_model."
-
-
-def _captured() -> dict:
-    root = Path(os.environ.get("GRAFT_SCRATCH_DIR", "")) / "headers" / "sd15"
-    files = sorted(root.glob("*.header.json"))
-    if not files:
-        raise SystemExit(f"no captured SD 1.5 header in {root} (the tiny files are scaled from it)")
-    raw = json.loads(files[0].read_text(encoding="utf-8"))
-    raw.pop("__metadata__", None)
-    return {k: tuple(v["shape"]) for k, v in raw.items()}
-
-
-def _scale(key: str, shape: tuple[int, ...]) -> tuple[int, ...]:
-    if key.startswith(_UNET):
-        return tuple(d // 10 if d >= 96 and d % 10 == 0 else d for d in shape)
-    if key.startswith(_VAE):
-        return tuple(d // 4 if d in (128, 256, 512) else d for d in shape)
-    return shape
+_UNET = "model.diffusion_model."
 
 
 def tiny_shapes() -> dict[str, tuple[int, ...]]:
-    out = {}
-    for key, shape in _captured().items():
-        if key.startswith(_CLIP + "transformer.text_model.encoder.layers.") and not (".layers.0." in key or ".layers.1." in key):
-            continue
-        if key.startswith("model_ema.") or key == "model_ema.decay":
-            continue
-        out[key] = _scale(key, shape)
-    return out
+    shapes = json.loads(Path(__file__).with_name("sd15_shapes.json").read_text(encoding="utf-8"))
+    return {key: tuple(shape) for key, shape in shapes.items()}
 
 
 def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:

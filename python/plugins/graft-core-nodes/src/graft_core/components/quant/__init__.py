@@ -5,7 +5,7 @@ weights"), implemented by the QNT lane.
 - `read_quant_state(path)` reads a file: plain tensors as tensors, each quantised layer `P` as one `QuantWeight`
   under `P.weight` (buffers named like the file's components; 3-D expert weights as `QuantExperts`). GGUF files keep
   today's representation (diffusers `GGUFParameter`).
-- `load_quantized(module, state, ...)` swaps `nn.Linear` → `QuantLinear`, `nn.Embedding` → `QuantEmbedding`
+- `loading.quant.load_quantized(module, state, ...)` swaps `nn.Linear` → `QuantLinear`, `nn.Embedding` → `QuantEmbedding`
   (host-RAM table unless tied), fp8 → `CastLinear`, GGUF → `GGUFLinear`, and dequantises everything else once.
 - Shared writer helpers: `quantize_fp8_scaled` (per-tensor scaled fp8), `stochastic_downcast` (seeded stochastic
   rounding into fp8 / bf16 / fp16), `key_seed`.
@@ -21,7 +21,6 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from torch import nn
 
 from graft_core.components.quant.detect import (LEGACY_MARKER, SKIPPED_SUFFIXES, detect_scheme, layer_components,
                                                 quantization_layers, read_layer_configs, register_detector)
@@ -31,7 +30,7 @@ from graft_core.components.quant.formats import WEIGHT_CLASSES
 from graft_core.components.quant.formats.float import key_seed, nearest_downcast, stochastic_downcast
 from graft_core.components.quant.formats.fp8_scaled import fp8_scale, quantize_fp8_scaled
 from graft_core.components.quant.formats.int8 import hadamard, rotate
-from graft_core.components.quant.linear import QuantLinear, QuantMarker
+from graft_core.components.quant.linear import QuantLinear, QuantMarker, matmul_bytes
 from graft_core.components.quant.spec import (FORMATS, QuantBuffers, QuantSpec, QuantWeight, UnsupportedFormat,
                                               is_quant_weight)
 
@@ -98,17 +97,7 @@ def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None)
     return out
 
 
-def load_quantized(module: nn.Module, state: Mapping[str, Any], *, device: str | torch.device, compute_dtype: torch.dtype,
-                   storage: torch.dtype | None = None, keep: Iterable[str] = (), stored: tuple[str, ...] = ()):
-    """Swap linears and embeddings by storage format and assign the state (`loading.quant.load_quantized`); `keep`
-    names unexpected keys to ignore, `stored` the endings of plain tensors that keep the file's dtype. Returns the QuantReport."""
-    from graft_core.loading.quant import load_quantized as _load
-
-    return _load(module, state, device=device, compute_dtype=compute_dtype, ignore_unexpected=keep, storage=storage,
-                 stored=stored)
-
-
 __all__ = ["FORMATS", "QuantBuffers", "QuantEmbedding", "QuantExperts", "QuantLinear", "QuantMarker", "QuantSpec", "QuantWeight",
            "UnsupportedFormat", "build_weight", "detect_scheme", "fp8_scale", "hadamard", "is_quant_weight", "key_seed",
-           "layer_components", "load_quantized", "nearest_downcast", "quantize_fp8_scaled", "read_layer_configs",
+           "layer_components", "matmul_bytes", "nearest_downcast", "quantize_fp8_scaled", "read_layer_configs",
            "read_quant_state", "register_format", "rotate", "stochastic_downcast"]

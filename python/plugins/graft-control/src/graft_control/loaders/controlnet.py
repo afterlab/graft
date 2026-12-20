@@ -35,9 +35,7 @@ import graft as g
 import torch
 from blake3 import blake3
 
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.quant import load_quantized
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, load_quantized, open_state_dict, read_header
 
 LOADER = "graft_control.sdxl_controlnet"
 PREFIXES = ("control_model.", "controlnet.")

@@ -241,30 +241,36 @@ class DroppedModules(unittest.TestCase):
         import weakref
 
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "w.bin"
-            n = (offload.SMALL // 4) * 4
-            torch.arange(n, dtype=torch.float32).numpy().tofile(path)
-            import numpy as np
+            m = files = mapped = None
+            try:
+                path = Path(d) / "w.bin"
+                n = (offload.SMALL // 4) * 4
+                torch.arange(n, dtype=torch.float32).numpy().tofile(path)
+                import numpy as np
 
-            mapped = torch.from_numpy(np.memmap(path, dtype=np.float32, mode="r", shape=(n,)))
+                mapped = torch.from_numpy(np.memmap(path, dtype=np.float32, mode="r", shape=(n,)))
 
-            class Top(torch.nn.Module):
-                def __init__(self):
-                    super().__init__()
-                    self.register_buffer("table", mapped)  # a tensor of the top module itself, file-backed
-                    self.inner = torch.nn.Linear(4, 4)
+                class Top(torch.nn.Module):
+                    def __init__(self):
+                        super().__init__()
+                        self.register_buffer("table", mapped)  # a tensor of the top module itself, file-backed
+                        self.inner = torch.nn.Linear(4, 4)
 
-            m = Top()
-            files = offload.FileMap()
-            offload.to_device(torch, m, "cpu", files=files)
-            if not files.enabled:
-                self.skipTest("no file-backed tensors on this platform")
-            self.assertIn(m, offload._HOST)
-            alive = weakref.ref(m)
-            del m
-            gc.collect()
-            self.assertIsNone(alive(), "the module (and its device copies) outlived the model manager's reference")
-            self.assertEqual(len(offload._HOST), 0)
+                m = Top()
+                files = offload.FileMap()
+                offload.to_device(torch, m, "cpu", files=files)
+                if not files.enabled:
+                    self.skipTest("no file-backed tensors on this platform")
+                self.assertIn(m, offload._HOST)
+                alive = weakref.ref(m)
+                del m
+                gc.collect()
+                self.assertIsNone(alive(), "the module (and its device copies) outlived the model manager's reference")
+                self.assertEqual(len(offload._HOST), 0)
+            finally:
+                # Windows cannot delete a file that is still mapped: let go of the mapping before the folder goes.
+                m = files = mapped = None
+                gc.collect()
 
 
 class NothingFits(unittest.TestCase):
@@ -352,6 +358,18 @@ class ModuleDevice(unittest.TestCase):
         self.assertEqual(g.module_device(net), torch.device("cpu"))
         self.assertEqual(g.module_device(torch.nn.Identity()), torch.device("cpu"))
 
+    def test_a_layers_own_hooks_find_its_weights_on_the_card(self):
+        net, seen = Net(), []
+        layer = net.layers[1]
+        waiting = layer.weight.data_ptr()
+        layer.register_forward_pre_hook(lambda m, _a: seen.append(m.weight.data_ptr()))  # as weight norm, which makes the weight from its parts
+        s = offload.install(torch, net, "cpu", available=0)
+        with torch.inference_mode():
+            net(torch.zeros(1, 256))
+        s.remove()
+        self.assertEqual(len(seen), 1)
+        self.assertNotEqual(seen[0], waiting)
+
     def test_the_only_layer_of_a_held_encoder_is_streamed(self):
         holder = torch.nn.Module()  # a holder has no forward: hooks on it would never run
         holder.net = Net(layers=1)
@@ -367,7 +385,7 @@ class ModuleDevice(unittest.TestCase):
 
 class HeldCaches(unittest.TestCase):
     """The parsed LoRA files (graft_core.loras.files) stay in the worker between runs: the memory card counts them while they
-    are held, and Unload All Models, Unload Model for their key and Free VRAM release them."""
+    are held, and Unload All Models, Unload model for their key and Free VRAM release them."""
 
     KEY = "loras.files"
 

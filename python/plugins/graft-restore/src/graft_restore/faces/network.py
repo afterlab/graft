@@ -8,7 +8,7 @@ from pathlib import Path
 
 import graft as g
 import torch
-from graft_core.image.upscale import file_sha256, read_state_dict
+from graft_core.toolkit.weights import file_sha256, read_state_dict
 
 SUPPORTED = ("GFPGAN", "RestoreFormer")
 

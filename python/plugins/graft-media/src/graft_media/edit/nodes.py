@@ -143,18 +143,18 @@ def crop_pad_video(ctx: g.Context, *, video, crop_left, crop_top, crop_right, cr
     keywords=["overlay", "composite", "picture in picture", "pip", "watermark", "logo", "blend", "layer"],
     description="Lay a video or an image over a base video at a pixel position (from the top-left), optionally scaled, with an opacity, a blend mode "
                 "and an optional mask (1 = opaque). start_frame sets the base frame it appears on; a still overlay stays on to the end, a video "
-                "overlay plays once (or loops). The base audio is kept. Give the overlay as a video or as an image.",
+                "overlay plays once (or loops). The base audio is kept. Give the overlay as a video or as an image. For single pictures, use Paste image.",
     inputs=[
         In("base", "Video"),
         In("overlay", "Video", optional=True),
         In("overlay_image", "Image", optional=True, description="Used when no overlay video is connected."),
         In("mask", "Mask", optional=True, description="Alpha of the overlay, 1 = opaque (one mask frame per overlay frame, or one for all)."),
-        In("x", "Int", default=0, min=-16384, max=16384, step=1),
-        In("y", "Int", default=0, min=-16384, max=16384, step=1),
+        In("x", "Int", default=0, min=-16384, max=16384, step=1, description="Pixels from the left edge (below 0: partly outside)."),
+        In("y", "Int", default=0, min=-16384, max=16384, step=1, description="Pixels from the top edge (below 0: partly outside)."),
         In("scale", "Float", default=1.0, min=0.01, max=16.0, step=0.01),
-        In("opacity", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
+        In("opacity", "Float", default=1.0, min=0.0, max=1.0, step=0.01, description="0 (invisible) to 1 (opaque)."),
         In("blend", "String", default="normal", choices=["normal", "add", "multiply", "screen"]),
-        In("start_frame", "Int", default=0, min=0, step=1),
+        In("start_frame", "Int", default=0, min=0, step=1, description="Frame of the base video at which the overlay begins."),
         In("loop", "Bool", default=False, description="Repeat a video overlay until the end of the base."),
     ],
     outputs=[Out("video", "Video")],

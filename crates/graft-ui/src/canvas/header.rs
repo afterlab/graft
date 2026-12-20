@@ -38,7 +38,7 @@ thread_local! {
 }
 
 fn key(node: &CanvasNode) -> Key {
-    (node.title.clone(), node.category.clone(), node.width.to_bits(), node.locked || node.unavailable(), node.summary.is_empty())
+    (node.title.clone(), node.category.clone(), node.width.to_bits(), node.marked(), node.summary.is_empty())
 }
 
 /// The header's fit for `node`, measured with the window's text system (once per title, category,

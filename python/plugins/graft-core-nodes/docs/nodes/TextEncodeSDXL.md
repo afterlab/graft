@@ -4,7 +4,7 @@ Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BRE
 
 ## Inputs
 
-- **CLIP** (`Clip<sdxl>`)
+- **Text encoder** (`Clip<sdxl>`)
 - **text** (`String`, default "")
 - **width** (`Int`, default 1024, advanced): Original image width the model is told about.
 - **height** (`Int`, default 1024, advanced)

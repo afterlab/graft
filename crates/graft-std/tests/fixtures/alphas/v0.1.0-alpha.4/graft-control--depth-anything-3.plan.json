@@ -1,0 +1,43 @@
+{
+  "n_depth": {"type": "graft.control@1/DepthMapDA3", "inputs": {
+    "device": {"value":"auto"},
+    "image": {"from":"n_img:image"},
+    "mapping": {"value":"inverse"},
+    "model": {"value":{"arch":"depth_anything_3","kind":"annotator","name":"*"}},
+    "near_white": {"value":true},
+    "normalize": {"value":"percentile"},
+    "residency": {"value":"auto"},
+    "resolution": {"value":1024}}},
+  "n_img": {"type": "graft.core@1/LoadImage", "inputs": {
+    "file": {"value":{"path":"reference/portrait.png","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}},
+    "icc": {"value":"convert to sRGB"},
+    "mask_from": {"value":"alpha"}}},
+  "n_save": {"type": "graft.core@1/SaveImage", "inputs": {
+    "ai_label": {"value":false},
+    "bit_depth": {"value":"8"},
+    "content_credentials": {"value":"off"},
+    "credentials_cert": {"value":""},
+    "credentials_key": {"value":""},
+    "dpi": {"value":0},
+    "filename_prefix": {"value":"da3-depth"},
+    "folder": {"value":""},
+    "format": {"value":"png"},
+    "icc_profile": {"value":"none"},
+    "images": {"from":"n_depth:map"},
+    "metadata": {"value":"graft+a1111"},
+    "quality": {"value":95}}},
+  "n_save_conf": {"type": "graft.core@1/SaveImage", "inputs": {
+    "ai_label": {"value":false},
+    "bit_depth": {"value":"8"},
+    "content_credentials": {"value":"off"},
+    "credentials_cert": {"value":""},
+    "credentials_key": {"value":""},
+    "dpi": {"value":0},
+    "filename_prefix": {"value":"da3-confidence"},
+    "folder": {"value":""},
+    "format": {"value":"png"},
+    "icc_profile": {"value":"none"},
+    "images": {"from":"n_depth:confidence"},
+    "metadata": {"value":"graft+a1111"},
+    "quality": {"value":95}}}
+}

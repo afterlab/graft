@@ -172,6 +172,13 @@ pub enum RunEvent {
         channels: u32,
         pcm: Vec<u8>,
     },
+    /// A node warned in plain words while it ran, for example that a setting had no effect in this run.
+    /// Sent again when the node's result comes from the cache. The same text is in the log.
+    NodeWarning {
+        job: JobId,
+        node: String,
+        message: String,
+    },
     JobFinished {
         job: JobId,
         status: JobStatus,

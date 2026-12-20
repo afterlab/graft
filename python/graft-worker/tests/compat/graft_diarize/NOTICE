@@ -1,0 +1,14 @@
+graft-diarize
+Plugin code (this repository): Apache License 2.0, see LICENSE.
+
+Speaker diarization runs through pyannote.audio (MIT, https://github.com/pyannote/pyannote-audio) and its dependencies,
+installed from PyPI when the plugin's environment is built; they are not part of this repository. The pipelines and models
+(pyannote/speaker-diarization-community-1: CC-BY-4.0; pyannote/speaker-diarization-3.1, segmentation-3.0 and the WeSpeaker
+embedding: MIT) are gated on Hugging Face: you accept their terms there and download them yourself. Attribution required by
+CC-BY-4.0 applies to your use of community-1.
+
+pyannote.audio 4 collects anonymous usage metrics by default; this plugin switches them off (PYANNOTE_METRICS_ENABLED=false)
+before pyannote.audio is imported, and loads pipelines offline.
+
+The example recording examples/input/interview.wav is synthetic speech made with Kokoro-82M (Apache-2.0); the voices do not
+belong to anyone.

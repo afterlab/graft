@@ -1,0 +1,647 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a10",
+  "meta": {
+    "title": "SDXL v-pred portrait: LoRAs, wildcards, hires fix, detail, tiled upscale, LUT",
+    "description": "Reference workflow for the contracts.",
+    "tags": ["sdxl", "v-pred", "example"],
+    "recipe": {
+      "slug": "sdxl_portrait",
+      "description": "Portrait from character/world/pose banks with a style suffix.",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Decoder-only VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "sdxl"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_lora_a": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "Style LoRA (kohya)",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "sdxl"
+          }
+        },
+        "strength_model": {
+          "value": 0.8
+        },
+        "strength_clip": {
+          "value": 0.8
+        }
+      }
+    },
+    "n_lora_b": {
+      "type": "graft.core@1.0/LoadLoRA",
+      "title": "Look LoRA (LoCon)",
+      "inputs": {
+        "model": {
+          "from": "n_lora_a:model"
+        },
+        "clip": {
+          "from": "n_lora_a:clip"
+        },
+        "lora": {
+          "value": {
+            "name": "*",
+            "kind": "lora",
+            "arch": "sdxl"
+          }
+        },
+        "strength_model": {
+          "value": 0.6
+        },
+        "strength_clip": {
+          "value": 0.4
+        }
+      }
+    },
+    "n_clipskip": {
+      "type": "graft.core@1.0/ClipSetLastLayer",
+      "title": "Clip skip 2",
+      "inputs": {
+        "clip": {
+          "from": "n_lora_b:clip"
+        },
+        "last_layer": {
+          "value": -2
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_wild": {
+      "type": "graft.std@1.0/Wildcard",
+      "title": "Character / world / pose banks",
+      "inputs": {
+        "text": {
+          "value": "masterpiece, best quality, __characters__, (__worlds__:1.1), __poses__, (detailed eyes:1.2), [blurry]"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        }
+      }
+    },
+    "n_prompt": {
+      "type": "graft.std@1.0/StringTemplate",
+      "inputs": {
+        "template": {
+          "value": "{0} BREAK {1}"
+        },
+        "values.0": {
+          "from": "n_wild:text"
+        },
+        "values.1": {
+          "value": "cinematic lighting, soft rim light, depth of field"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_clipskip:clip"
+        },
+        "text": {
+          "from": "n_prompt:text"
+        },
+        "width": {
+          "value": 1248
+        },
+        "height": {
+          "value": 1824
+        },
+        "target_width": {
+          "value": 1248
+        },
+        "target_height": {
+          "value": 1824
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_clipskip:clip"
+        },
+        "text": {
+          "value": "lowres, (bad hands:1.3), watermark, signature, [simple background]"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "832x1216"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Base pass",
+      "inputs": {
+        "model": {
+          "from": "n_lora_b:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 28
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "euler_ancestral"
+        },
+        "scheduler": {
+          "value": "normal"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "cfg_rescale": {
+          "value": 0.7
+        }
+      }
+    },
+    "n_hires_up": {
+      "type": "graft.core@1.0/LatentUpscale",
+      "inputs": {
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "method": {
+          "value": "bicubic"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 1.5
+        }
+      }
+    },
+    "n_hires": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Hires pass",
+      "inputs": {
+        "model": {
+          "from": "n_lora_b:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_hires_up:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "dpmpp_2m_sde"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 0.45
+        },
+        "cfg_rescale": {
+          "value": 0.7
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_hires:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_face": {
+      "type": "graft.detect@1.1/FaceDetailer",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "model": {
+          "from": "n_lora_b:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "detector": {
+          "value": {
+            "name": "*face*",
+            "kind": "detector"
+          }
+        },
+        "sam": {
+          "value": {
+            "name": "*",
+            "kind": "sam"
+          }
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "normal"
+        },
+        "denoise": {
+          "value": 0.4
+        },
+        "padding": {
+          "value": 32
+        },
+        "target_side": {
+          "value": 1024
+        },
+        "feather": {
+          "value": 16
+        },
+        "grow": {
+          "value": 8
+        },
+        "threshold": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_upmodel": {
+      "type": "graft.core@1.0/LoadUpscaleModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "upscale"
+          }
+        }
+      }
+    },
+    "n_tiled": {
+      "type": "graft.core@1.0/TiledUpscale",
+      "inputs": {
+        "image": {
+          "from": "n_face:image"
+        },
+        "model": {
+          "from": "n_lora_b:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "upscale_model": {
+          "from": "n_upmodel:upscale_model"
+        },
+        "upscale_by": {
+          "value": 2
+        },
+        "tile_width": {
+          "value": 1024
+        },
+        "tile_height": {
+          "value": 1024
+        },
+        "tile_padding": {
+          "value": 32
+        },
+        "mask_blur": {
+          "value": 8
+        },
+        "seam_fix": {
+          "value": "half_tile"
+        },
+        "seam_fix_denoise": {
+          "value": 0.3
+        },
+        "seam_fix_width": {
+          "value": 64
+        },
+        "seam_fix_padding": {
+          "value": 16
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 16
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 0.3
+        },
+        "tiled_decode": {
+          "value": true
+        }
+      }
+    },
+    "n_lut": {
+      "type": "graft.core@1.0/ApplyLUT",
+      "inputs": {
+        "image": {
+          "from": "n_tiled:image"
+        },
+        "lut": {
+          "value": {
+            "name": "*",
+            "kind": "lut"
+          }
+        },
+        "strength": {
+          "value": 0.6
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_lut:image"
+        },
+        "filename_prefix": {
+          "value": "portrait"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "banks": {
+    "characters": {
+      "entries": ["a silver-haired knight", "a street magician in a long coat", "a botanist with a satchel"]
+    },
+    "worlds": {
+      "entries": ["floating islands at dusk", "a rain-soaked neon market"]
+    },
+    "poses": {
+      "entries": [
+        "standing, three-quarter view",
+        "sitting on a stone ledge, looking back",
+        "walking toward the camera, coat in the wind",
+        "leaning on a lamp post, arms crossed",
+        "looking up, one hand raised",
+        "crouching, examining something on the ground"
+      ]
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "style",
+        "type": "String",
+        "label": "Style suffix",
+        "widget": {
+          "prompt": {}
+        },
+        "group": "Prompt",
+        "default": "cinematic lighting, soft rim light, depth of field",
+        "bind": ["n_prompt:values.1"]
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "widget": {
+          "seed": {}
+        },
+        "group": "Prompt",
+        "bind": ["n_seed:seed"]
+      },
+      {
+        "name": "look_strength",
+        "type": "Float",
+        "label": "Look LoRA strength",
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 1.5,
+          "step": 0.05
+        },
+        "group": "Style",
+        "bind": ["n_lora_b:strength_model"]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_lut:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [0, 100]
+        },
+        "n_vae": {
+          "pos": [0, 350]
+        },
+        "n_lora_a": {
+          "pos": [350, 50]
+        },
+        "n_lora_b": {
+          "pos": [750, 50]
+        },
+        "n_clipskip": {
+          "pos": [1175, 150]
+        },
+        "n_seed": {
+          "pos": [350, 375]
+        },
+        "n_wild": {
+          "pos": [750, 375],
+          "width": 325
+        },
+        "n_prompt": {
+          "pos": [1175, 350]
+        },
+        "n_pos": {
+          "pos": [1525, 350],
+          "width": 325
+        },
+        "n_neg": {
+          "pos": [1525, 100],
+          "width": 325
+        },
+        "n_latent": {
+          "pos": [1525, 550]
+        },
+        "n_base": {
+          "pos": [1950, 200]
+        },
+        "n_hires_up": {
+          "pos": [2375, 150]
+        },
+        "n_hires": {
+          "pos": [2725, 50]
+        },
+        "n_decode": {
+          "pos": [3175, 50]
+        },
+        "n_face": {
+          "pos": [0, 900]
+        },
+        "n_upmodel": {
+          "pos": [0, 1525]
+        },
+        "n_tiled": {
+          "pos": [350, 1050]
+        },
+        "n_lut": {
+          "pos": [750, 1325]
+        },
+        "n_save": {
+          "pos": [1125, 1225],
+          "width": 325
+        }
+      },
+      "reroutes": {
+        "r_model": [1875, 25]
+      },
+      "routes": {
+        "n_hires:model": ["r_model"]
+      },
+      "frames": {
+        "f_hires": {
+          "rect": [2325, -25, 750, 500],
+          "title": "Hires fix",
+          "color": "label4"
+        },
+        "f_detail": {
+          "rect": [-25, 825, 1500, 950],
+          "title": "Detail and upscale",
+          "color": "label6"
+        }
+      }
+    }
+  }
+}

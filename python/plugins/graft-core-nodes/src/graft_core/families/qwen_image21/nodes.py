@@ -1,4 +1,4 @@
-"""Qwen-Image 2.1 nodes: LoadQwenImage21 (the transformer), TextEncodeQwenImage21 (text to image) and
+"""Qwen-Image 2.1 nodes: LoadQwenImage21Model (the transformer), TextEncodeQwenImage21 (text to image) and
 TextEncodeQwenImage21Edit (a prompt with condition images: edit, multi-reference). The text encoder is LoadTextEncoder
 (family qwen_image21, a Qwen3-VL-8B file), the VAE is LoadVAE (the Qwen-Image 2.1 RGBA VAE); sampling, latents, LoRA and
 VAE encode / decode are the shared nodes."""
@@ -32,11 +32,15 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadQwenImage21",
-    version="1.0",
+    id="LoadQwenImage21Model",
+    was=["LoadQwenImage21"],
+    version="1.1",
     title="Load Qwen-Image 2.1 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "qwen image 2.1", "qwen-image-2.1", "turbo", "diffusion model loader", "load unet"],
+    keywords=[
+        "UNETLoader", "qwen image 2.1", "qwen-image-2.1", "turbo", "diffusion model loader", "load unet", "load diffusion model",
+        "unet",
+    ],
     description="Load a Qwen-Image 2.1 transformer (base or Turbo) from a single file: bf16, fp8, int8 / ConvRot int8 and the "
                 "other quantised formats stay as stored, GGUF stays GGUF. variant picks the schedule (base: 40 steps with the "
                 "release's shift; Turbo: its 8 saved sigmas); auto reads it from the file name. Use with Load text encoder "
@@ -74,12 +78,12 @@ def load_qwen_image21(ctx: g.Context, *, file: g.ModelFileRef, variant: str, wei
     nbytes = _nbytes(path, info, weight_dtype)
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=ARCH,
                      nbytes=nbytes, variant=chosen, sampling=C.sampling_block(chosen), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     storage=info.storage, memory_mode=memory_mode, kv_cache=bool(kv_cache))
+                     storage=info.storage, memory_mode=memory_mode, options={"kv_cache": bool(kv_cache)})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s %s (%s), %d blocks, width %d, file storage %s%s, about %.2f GB, KV cache %s", name, TITLE, chosen,
                  "set by the node" if variant != "auto" else "from the file name", info.config.layers, info.config.inner, info.storage,
                  f" ({info.quant})" if info.quant else "", nbytes / 1e9, "on" if kv_cache else "off")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -156,7 +160,7 @@ _N = C.MAX_REFERENCES
 
 @g.node(
     id="TextEncodeQwenImage21Edit",
-    version="1.0",
+    version="1.1",
     title="Text encode with images (Qwen-Image 2.1)",
     category="conditioning/text-encode",
     keywords=["TextEncodeQwenImageEditPlus", "qwen image 2.1 edit", "image edit", "reference image", "multi reference",
@@ -172,9 +176,9 @@ _N = C.MAX_REFERENCES
         In("clip", "Clip<A>", label="Text encoder"),
         In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
-        In("image1", "Image"),
-        *[In(f"image{k}", "Image", optional=True) for k in range(2, _N + 1)],
-        *[In(f"alpha{k}", "Mask", optional=True, description=f"Alpha of image{k}: 1 = opaque (none: opaque).") for k in range(1, _N + 1)],
+        In("image_1", "Image", was=["image1"]),
+        *[In(f"image_{k}", "Image", optional=True, was=[f"image{k}"]) for k in range(2, _N + 1)],
+        *[In(f"alpha_{k}", "Mask", optional=True, was=[f"alpha{k}"], description=f"Alpha of image_{k}: 1 = opaque (none: opaque).") for k in range(1, _N + 1)],
         In("resolution", "Int", default=C.REFERENCE_SIDE, min=256, max=2048, step=32,
            description="Side of the square area each picture and the target latent are sized to (the release uses 1024)."),
     ],
@@ -189,8 +193,8 @@ def text_encode_qwen_image21_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g
     from graft_core.conditioning import references
     from graft_core.text.vision.resize import area_size
 
-    images = [pictures.get(f"image{k}") for k in range(1, _N + 1)]
-    alphas = [pictures.get(f"alpha{k}") for k in range(1, _N + 1)]
+    images = [pictures.get(f"image_{k}") for k in range(1, _N + 1)]
+    alphas = [pictures.get(f"alpha_{k}") for k in range(1, _N + 1)]
     pics = [_resized(rgb, a, int(resolution)) for rgb, a in _pictures(images, alphas)]
     if not pics:
         raise g.UserError("wire at least one condition image")

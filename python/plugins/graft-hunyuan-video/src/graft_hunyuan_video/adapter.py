@@ -18,8 +18,7 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.patches import PatchContext
-from graft_core.sampling.models import _expand
+from graft_core.toolkit.sampling import PatchContext, expand_batch
 
 from graft_hunyuan_video import sr
 
@@ -66,7 +65,7 @@ class HunyuanVideo15Adapter:
             if lat.shape[1] != self.cond_channels or tuple(lat.shape[-2:]) != (h, w):
                 raise g.UserError(f"the start image latent is {tuple(lat.shape)}, the video latent {tuple(shape)}: give Image to video "
                                   "the same width and height as the latent")
-            out[:, : self.cond_channels, :1] = _expand(lat[:, :, :1], b)
+            out[:, : self.cond_channels, :1] = expand_batch(lat[:, :, :1], b)
             out[:, self.cond_channels, 0] = 1.0
         if not self.sr:
             return out
@@ -77,7 +76,7 @@ class HunyuanVideo15Adapter:
         if low.shape[1] != self.cond_channels or tuple(low.shape[2:]) != (t, h, w) or low.shape[0] not in (1, b):
             raise g.UserError(f"the low-resolution latent is {tuple(low.shape)}, the video latent {tuple(shape)}: use the latent "
                               "Super-resolution (HunyuanVideo 1.5) outputs")
-        return sr.condition(out, _expand(low, b))
+        return sr.condition(out, expand_batch(low, b))
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         kw = dict(extra or {})

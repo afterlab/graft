@@ -1,0 +1,86 @@
+{
+  "n_adecode": {"type": "graft.media@1/VAEDecodeAudio", "inputs": {
+    "latent": {"from":"n_split:audio"},
+    "vae": {"from":"n_avae:vae"}}},
+  "n_afile": {"type": "graft.media@1/EncodeAudio", "inputs": {
+    "audio": {"from":"n_adecode:audio"},
+    "format": {"value":"flac"},
+    "lyrics": {"value":""},
+    "prompt": {"value":""},
+    "quality": {"value":80},
+    "title": {"value":""},
+    "workflow": {"value":""}}},
+  "n_avae": {"type": "graft.core@1/LoadVAE", "inputs": {
+    "dtype": {"value":"fp32"},
+    "family": {"value":"auto"},
+    "residency": {"value":"auto"},
+    "vae": {"value":{"arch":"ltx2","kind":"vae","name":"*audio*"}}}},
+  "n_decode": {"type": "graft.core@1/VAEDecode", "inputs": {
+    "crop_to": {"value":""},
+    "latent": {"from":"n_split:video"},
+    "overlap": {"value":64},
+    "tile_size": {"value":512},
+    "tiled": {"value":false},
+    "vae": {"from":"n_vae:vae"}}},
+  "n_latent": {"type": "graft.ltx@1/EmptyLTXLatent", "inputs": {
+    "batch": {"value":1},
+    "fps": {"value":24.0},
+    "frames": {"value":49},
+    "height": {"value":512},
+    "width": {"value":768}}},
+  "n_model": {"type": "graft.ltx@1/LoadLTXModel", "inputs": {
+    "file": {"value":{"arch":"ltx2","kind":"diffusion_model","name":"*distilled*"}},
+    "memory_mode": {"value":"auto"},
+    "residency": {"value":"auto"},
+    "variant": {"value":"auto"},
+    "weight_dtype": {"value":"auto"}}},
+  "n_neg": {"type": "graft.ltx@1/TextEncodeLTX", "inputs": {
+    "clip": {"from":"n_te:clip"},
+    "fps": {"value":24.0},
+    "text": {"value":"blurry, low quality, still frame, watermark, text, distorted audio"}}},
+  "n_pos": {"type": "graft.ltx@1/TextEncodeLTX", "inputs": {
+    "clip": {"from":"n_te:clip"},
+    "fps": {"value":24.0},
+    "text": {"value":"Wildlife documentary footage of a red fox trotting through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Loud crunching footsteps, a howling wind in the branches and a crow that caws again and again."}}},
+  "n_sample": {"type": "graft.core@1/Sampler", "inputs": {
+    "cfg": {"value":1.0},
+    "cfg_2": {"value":-1.0},
+    "cfg_rescale": {"value":0.0},
+    "denoise": {"value":1.0},
+    "latent": {"from":"n_latent:latent"},
+    "model": {"from":"n_model:model"},
+    "negative": {"from":"n_neg:conditioning"},
+    "positive": {"from":"n_pos:conditioning"},
+    "sampler": {"value":"euler"},
+    "scheduler": {"value":"simple"},
+    "seed": {"value":{"mode":"fixed","value":42}},
+    "steps": {"value":8}}},
+  "n_save": {"type": "graft.media@1/SaveVideo", "inputs": {
+    "audio": {"from":"n_afile:file"},
+    "codec": {"value":"auto"},
+    "dither": {"value":"bayer"},
+    "filename_prefix": {"value":"ltx-2.5-t2v"},
+    "folder": {"value":""},
+    "format": {"value":"mp4"},
+    "fps": {"value":24.0},
+    "frames": {"from":"n_decode:image"},
+    "loop": {"value":0},
+    "lossless": {"value":false},
+    "ping_pong": {"value":false},
+    "pixel_format": {"value":"yuv420p"},
+    "preset": {"value":"custom"},
+    "prores_profile": {"value":"hq"},
+    "quality": {"value":85}}},
+  "n_split": {"type": "graft.core@1/SplitAVLatent", "inputs": {
+    "latent": {"from":"n_sample:latent"}}},
+  "n_te": {"type": "graft.ltx@1/LoadLTXTextEncoder", "inputs": {
+    "device": {"value":"auto"},
+    "file": {"value":{"arch":"gemma4u_12b","kind":"text_encoder","name":"*"}},
+    "residency": {"value":"auto"},
+    "weight_dtype": {"value":"auto"}}},
+  "n_vae": {"type": "graft.core@1/LoadVAE", "inputs": {
+    "dtype": {"value":"bf16"},
+    "family": {"value":"auto"},
+    "residency": {"value":"auto"},
+    "vae": {"value":{"arch":"ltx2","kind":"vae","name":"*video*vae*"}}}}
+}

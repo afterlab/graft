@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import torch
 
-from graft_core.sampling.model_sampling import ModelSampling
+from graft_core.toolkit.sampling import ModelSampling
 
 
 def percent_to_sigma(ms: ModelSampling, percent: float) -> float:

@@ -16,8 +16,8 @@ from typing import Any
 
 import graft as g
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
-from graft_core.sampling import extensions
+from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit import sampling as extensions
 
 from graft_hunyuan_video import text  # noqa: F401  (registers the recipes)
 from graft_hunyuan_video.config import ARCH, FRAMES_RULE, LATENT_CHANNELS, SPATIAL, TEMPORAL, TITLE, VARIANTS
@@ -27,7 +27,7 @@ g.arch_spec(ARCH, TITLE, latent={"channels": LATENT_CHANNELS, "downscale": SPATI
                                  "frames_rule": FRAMES_RULE})
 
 LATENT = LatentLayout(kind="video", channels=LATENT_CHANNELS, spatial=SPATIAL, temporal=TEMPORAL, frames_rule=FRAMES_RULE,
-                      pixel_multiple=SPATIAL)
+                      pixel_multiple=SPATIAL, fps=24.0)
 DEFAULT_VARIANT = "480p_t2v"
 MEANFLOW_HOOK = "graft.hunyuan_video15.meanflow"
 
@@ -63,7 +63,7 @@ def _load(descriptor: dict) -> Any:
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit.sampling import compute_dtype
 
     from graft_hunyuan_video.adapter import HunyuanVideo15Adapter
 
@@ -89,12 +89,14 @@ SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
     latent=LATENT,
+    references=False,
+    token_extras={"glyph": None},  # the quoted text's own tokens
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("qwen", "decoder_llm", "qwen25vl_7b", {"recipe": text.RECIPE_ID}),
-          TextSlot("glyph", "byt5", "byt5_small", {"recipe": text.GLYPH_RECIPE_ID})),
+    text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen25vl_7b", options={"recipe": text.RECIPE_ID}),
+          TextSlot(name="glyph", runtime="byt5", subtype="byt5_small", options={"recipe": text.GLYPH_RECIPE_ID})),
     vae="hunyuan_video15",
     lora=_lora,
     lora_component="transformer",
@@ -102,7 +104,7 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)
 
 
 class MeanFlow:
@@ -128,4 +130,4 @@ class MeanFlow:
         return {"timestep_r": torch.tensor([nxt])}
 
 
-extensions.register_hook(MEANFLOW_HOOK, lambda info, params: MeanFlow(info))
+extensions.register_hook(MEANFLOW_HOOK, lambda info, params: MeanFlow(info), title="The MeanFlow schedule")

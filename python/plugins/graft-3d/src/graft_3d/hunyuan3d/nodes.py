@@ -1,7 +1,7 @@
 """Hunyuan3D 2.1 shape nodes: load the model file, encode the image prompt, sample the shape latent, decode it to a mesh.
 
 The release's defaults: the object centred on white with a 0.15 border at the DINOv2 input size (518 px), 50 flow steps
-with guidance 5, and the latent decoded on a 256-cell grid over [-1.01, 1.01]^3 (384 for finer detail) and extracted at
+with CFG 5, and the latent decoded on a 256-cell grid over [-1.01, 1.01]^3 (384 for finer detail) and extracted at
 level 0 with marching cubes. The mesh is y-up.
 """
 
@@ -21,8 +21,9 @@ from graft_3d.hunyuan3d.vae import decode_volume
 from graft_3d.hunyuan3d.values import COND_KIND, LATENT_KIND, Hunyuan3DCond, Hunyuan3DLatent
 from graft_3d.mesh.mesh import Mesh
 from graft_3d.mesh.nodes import MESH
-from graft_core.family.descriptor import handle
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.descriptors import handle
+from graft_core.toolkit.images import mask_of, rgb_of
+from graft_core.toolkit.sampling import unread_settings
 
 MODEL = f"Model<{loaders.ARCH}>"
 VAE = f"Model<{loaders.VAE_ARCH}>"
@@ -41,7 +42,9 @@ def _part(h: g.ModelHandle, want: str, port: str) -> None:
     version="1.0",
     title="Load Hunyuan3D 2.1",
     category="loaders/3d",
-    keywords=["hunyuan3d", "hunyuan 3d", "image to 3d", "shape", "mesh generation", "dit", "shapevae"],
+    keywords=[
+        "hunyuan3d", "hunyuan 3d", "image to 3d", "shape", "mesh generation", "dit", "shapevae", "load diffusion model", "UNETLoader",
+    ],
     description="Read a Hunyuan3D 2.1 shape model file: the flow-matching DiT, the ShapeVAE and the DINOv2 image encoder are "
                 "all in it (single-file safetensors, or the release's .ckpt read weights-only). auto computes in fp16 on a GPU "
                 "and fp32 on a CPU-only machine. The weights carry the Tencent Hunyuan community licence.",
@@ -89,6 +92,7 @@ def load_hunyuan3d(ctx: g.Context, *, file, dtype, residency: str = "auto") -> d
     cache="memory",
 )
 def hunyuan3d_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is="object", border_ratio=0.15) -> dict:
+    unread_settings(ctx, encoder)
     _part(encoder, "dino", "encoder")
     frames = rgb_of(image)
     if frames.shape[0] != 1:
@@ -115,7 +119,7 @@ def hunyuan3d_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is
 
 @g.node(
     id="Hunyuan3DShapeLatent",
-    version="1.0",
+    version="1.1",
     title="Hunyuan3D shape latent",
     category="3d/hunyuan3d",
     keywords=["shape latent", "flow matching", "dit", "vecset", "hunyuan3d"],
@@ -126,24 +130,25 @@ def hunyuan3d_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is
         In("conditioning", COND),
         In("seed", "Seed", default=g.seed("fixed", 42), widget=g.w.seed()),
         In("steps", "Int", default=50, min=2, max=200, widget=g.w.slider()),
-        In("guidance", "Float", default=5.0, min=1.0, max=20.0, step=0.1, label="CFG",
-           description="Classifier-free guidance strength (1 = no negative pass)."),
+        In("cfg", "Float", default=5.0, min=1.0, max=20.0, step=0.1, label="CFG",
+           description="Classifier-free guidance strength (1 = no negative pass).", was=["guidance"]),
     ],
     outputs=[Out("latent", LATENT)],
     device="gpu", models=["model"], chain=True,
     cache="memory",
 )
-def hunyuan3d_shape_latent(ctx: g.Context, *, model, conditioning, seed, steps, guidance) -> dict:
+def hunyuan3d_shape_latent(ctx: g.Context, *, model, conditioning, seed, steps, cfg) -> dict:
+    unread_settings(ctx, model)
     _part(model, "dit", "model")
-    cfg = model.descriptor["config"]
-    noise = ctx.noise(int(seed), (1, int(cfg["num_latents"]), int(cfg["in_channels"])))
-    conv = Conventions.from_json(cfg.get("conv"))
+    net_cfg = model.descriptor["config"]
+    noise = ctx.noise(int(seed), (1, int(net_cfg["num_latents"]), int(net_cfg["in_channels"])))
+    conv = Conventions.from_json(net_cfg.get("conv"))
     entry = ctx.models.materialize(model)
     step = ctx.step_callback(int(steps) - 1)
     with ctx.models.use(entry):
         net = entry.module
-        device = next(net.parameters()).device
-        z = sample(net, noise.to(device), conditioning.tokens.to(device), steps=int(steps), guidance=float(guidance),
+        device = g.module_device(net)
+        z = sample(net, noise.to(device), conditioning.tokens.to(device), steps=int(steps), guidance=float(cfg),
                    noise_at_zero=conv.noise_at_zero, on_step=lambda i, _x: step(i))
     latent = Hunyuan3DLatent(z.cpu())
     ctx.log.info("shape latent %s", latent.stats())
@@ -172,6 +177,7 @@ def hunyuan3d_shape_latent(ctx: g.Context, *, model, conditioning, seed, steps, 
     cache="memory",
 )
 def hunyuan3d_decode_shape(ctx: g.Context, *, vae, latent, resolution, level=0.0, chunk=65536) -> dict:
+    unread_settings(ctx, vae)
     _part(vae, "vae", "vae")
     scale = float(vae.descriptor["config"]["scale_factor"])
     entry = ctx.models.materialize(vae)

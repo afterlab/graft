@@ -15,9 +15,8 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.conditioning import references
-from graft_core.patches import PatchContext
-from graft_core.sampling.models import _expand
+from graft_core.toolkit import references
+from graft_core.toolkit.sampling import PatchContext, expand_batch
 
 DEFAULT_GUIDANCE = 4.0
 
@@ -68,7 +67,7 @@ class Flux2Adapter:
         if len(lengths) != 1:
             raise g.UserError(f"positive and negative conditioning have different lengths {sorted(lengths)}: encode both with the "
                               "same max_length")
-        context = torch.cat([_expand(e.cross_attn, b) for e in entries]).to(dev, dt)
+        context = torch.cat([expand_batch(e.cross_attn, b) for e in entries]).to(dev, dt)
         tokens = pack(x_in)
         ids = latent_ids(h, w)
         refs = [r.to(x_in) for r in references.latents(entries, b)]

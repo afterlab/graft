@@ -143,7 +143,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
             {"id": "load", "node": "LoadMossModel", "inputs": {"file": _file(files[role], "diffusion_model"), "uncond_skip_layer": skip,
                                                                "weight_dtype": "auto", "memory_mode": "auto"}},
             {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files["te"], "text_encoder", None), "family": "moss",
-                                                               "storage": "auto", "device": "cpu", "vision": "auto"}},
+                                                               "weight_dtype": "auto", "device": "cpu", "vision": "auto"}},
             {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "flux2"), "family": "moss", "dtype": "fp32"}},
             {"id": "pos", "node": "TextEncodeMoss", "inputs": {"clip": {"$from": "te.clip"}, "text": PROMPT}},
             {"id": "neg", "node": "TextEncodeMoss", "inputs": {"clip": {"$from": "te.clip"}, "text": "worst quality, watermark"}},

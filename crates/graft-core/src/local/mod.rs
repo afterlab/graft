@@ -27,6 +27,7 @@ mod run;
 mod setup;
 
 pub use folders::FolderProblems;
+pub(crate) use install::{link_dir, remove_link};
 pub use portable::{FileTarget, file_name};
 
 use crate::{
@@ -40,6 +41,7 @@ use graft_engine::{OutputKind, RunEvent, Runtime, RuntimeConfig, limits};
 use graft_graph::Session;
 use graft_protocol::WorkerDirs;
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
+use graft_types::PluginName;
 use graft_workers::{EnvInfo, EnvManager, UvLocator, WorkerPool, WorkersConfig};
 use resolver::RegistryModels;
 use std::{
@@ -98,14 +100,34 @@ pub(crate) struct Pending {
     pub answer: oneshot::Sender<crate::ApprovalDecision>,
 }
 
+/// The engine's runtime while the engine is built: a start that fails inside an async command may not wait for
+/// it (tokio panics then, and hides why the start failed).
+struct OwnedRuntime(Option<tokio::runtime::Runtime>);
+
+impl Drop for OwnedRuntime {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
+        }
+    }
+}
+
 impl LocalEngine {
     /// Builds the registries, the worker supervisor and the runtime, and starts the background tasks
     /// (event forwarding, recovery autosave, recipe and model watchers). Safe to call from inside or
     /// outside a tokio runtime: the engine runs on a multi-thread runtime of its own.
     pub fn start(mut config: Config, headless: bool) -> crate::Result<Arc<Self>> {
-        for dir in [&config.data_dir, &config.wildcards_folder()] {
-            std::fs::create_dir_all(dir).map_err(|e| crate::util::io_err(dir.display(), e))?;
-        }
+        let writable = || -> std::io::Result<()> {
+            std::fs::create_dir_all(&config.data_dir)?;
+            std::fs::create_dir_all(config.wildcards_folder())?;
+            let probe = format!(".graft-write-test-{}", std::process::id());
+            let probe = config.data_dir.join(probe);
+            std::fs::write(&probe, b"")?;
+            graft_types::fs_util::remove_file(&probe)
+        };
+        writable().map_err(|e| {
+            crate::util::other(graft_types::folder::cannot_write(&config.data_dir, &e))
+        })?;
         let folders = folders::Folders::open(&mut config);
         let owned = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(4)
@@ -114,7 +136,8 @@ impl LocalEngine {
             .build()
             .map_err(|e| crate::util::io_err("tokio runtime", e))?;
         let handle = owned.handle().clone();
-        let _enter = owned.enter();
+        let mut owned = OwnedRuntime(Some(owned));
+        let _enter = handle.enter();
 
         let nodes = Arc::new(SharedRegistry::new(load_nodes(&config)?));
         let models = Arc::new(
@@ -124,10 +147,6 @@ impl LocalEngine {
             )
             .map_err(|e| crate::util::io_err("model index", e))?,
         );
-        // Plugins may add detection rules for the architectures they load and declare models they
-        // download; set before the first scan.
-        models.set_plugin_rules(nodes.get().model_rules());
-        models.set_declared(nodes.get().declared_models());
         let mut rc = RuntimeConfig::new(&config.data_dir, config.outputs_dir.clone());
         let pool = Arc::new(WorkerPool::new(
             workers_config(&config, &rc.temp_dir)?,
@@ -142,6 +161,10 @@ impl LocalEngine {
         rc.results = config.cache.result_limits(limits::machine_ram());
         rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
+        // Plugins may add detection rules for the architectures they load and declare models they
+        // download; set before the first scan, and after the runtime turned off plugins that cannot run.
+        models.set_plugin_rules(nodes.get().model_rules());
+        models.set_declared(nodes.get().declared_models());
         // The publishing nodes run in this process and read the variables at the moment of sending.
         runtime.set_rust_nodes(graft_publish::node);
         graft_publish::install(Arc::new(crate::Variables::for_config(&config)));
@@ -169,9 +192,9 @@ impl LocalEngine {
             folders: Mutex::new(folders),
             policy: Mutex::new(config.approvals),
             agents: Arc::new(crate::AgentPresence::new(config.agents.allow_attach)),
-            owned: Mutex::new(Some(owned)),
+            owned: Mutex::new(owned.0.take()),
             headless,
-            handle,
+            handle: handle.clone(),
             runtime,
             nodes,
             models,
@@ -182,6 +205,8 @@ impl LocalEngine {
         engine.log_registry_problems();
         engine.spawn_event_forwarder();
         engine.spawn_memory_forwarder();
+        engine.spawn_failed_plugins();
+        engine.spawn_replanned();
         engine.spawn_autosave();
         engine.start_watchers();
         if headless {
@@ -333,6 +358,47 @@ impl LocalEngine {
         });
     }
 
+    /// A plugin a worker could not load is disabled with the worker's reason, with those that need it, until
+    /// the plugins are read again (Reload Plugins, a restart). The environments stay as planned.
+    fn spawn_failed_plugins(&self) {
+        let mut rx = self.runtime.workers.subscribe_failed_plugins();
+        let me = self.me.clone();
+        self.handle.spawn(async move {
+            while let Some((env, failed)) = rx.recv().await {
+                let Some(engine) = me.upgrade() else { break };
+                // A reload that ran meanwhile stopped that worker: what it said is out of date.
+                let _guard = engine.plugin_ops.lock().await;
+                if engine.runtime.workers.live(&env).is_none() {
+                    continue;
+                }
+                let failed: Vec<_> = failed
+                    .into_iter()
+                    .map(|f| {
+                        tracing::error!("plugin {} is disabled: {}", f.plugin, f.error.message);
+                        (PluginName::new(&f.plugin), f.error.message)
+                    })
+                    .collect();
+                engine.nodes.update(|reg| reg.without(&failed));
+                engine.hub.publish(EngineEvent::PluginsChanged);
+            }
+        });
+    }
+
+    /// A build found plugins that cannot run beside those they need: they are turned off, with the reason.
+    fn spawn_replanned(&self) {
+        let mut rx = self.runtime.workers.envs.subscribe_replanned();
+        let me = self.me.clone();
+        self.handle.spawn(async move {
+            while rx.recv().await.is_some() {
+                let Some(engine) = me.upgrade() else { break };
+                let _guard = engine.plugin_ops.lock().await;
+                engine.runtime.plan_environments();
+                engine.use_plugin_models();
+                engine.hub.publish(EngineEvent::PluginsChanged);
+            }
+        });
+    }
+
     fn spawn_autosave(self: &Arc<Self>) {
         let secs = self.config.recovery.interval_secs;
         if secs == 0 {
@@ -417,7 +483,8 @@ pub(crate) fn load_nodes(config: &Config) -> crate::Result<NodeRegistry> {
     let roots = config.plugin_roots();
     let opts = graft_registry::LoadOptions {
         manifest_cache: Some(config.manifest_cache_dir()),
-        ..Default::default()
+        sdk_root: graft_workers::find_python_root().map(|root| root.join("graft-sdk")),
+        sdk_version: Some(graft_types::SDK_VERSION.parse().expect("a version")),
     };
     let mut registry = NodeRegistry::load_with(builtin, &roots, &opts)
         .map_err(|e| crate::util::other(format!("plugins: {e}")))?;

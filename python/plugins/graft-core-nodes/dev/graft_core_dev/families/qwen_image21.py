@@ -117,10 +117,10 @@ def _file(path: Path, kind: str, arch: str = NAME) -> dict:
 
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def load(role: str = "model", variant: str = "turbo", kv: bool = True, te: str = "text") -> list[dict]:
-        return [{"id": "load", "node": "LoadQwenImage21", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
+        return [{"id": "load", "node": "LoadQwenImage21Model", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
                                                                      "weight_dtype": "auto", "kv_cache": kv, "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files[te], "text_encoder", "-"), "family": NAME,
-                                                                   "storage": "auto", "device": "cpu",
+                                                                   "weight_dtype": "auto", "device": "cpu",
                                                                    "vision": "off" if te == "text" else "auto"}},
                 {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae"), "family": "auto", "dtype": "fp32"}},
                 {"id": "cond", "node": "TextEncodeQwenImage21", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox in snow"}},
@@ -143,9 +143,9 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                              "strength_model": strength, "strength_clip": 0.0}}
 
     def edit(eid: str, text: str) -> dict:
-        pics = {f"image{k}": {"$from": "decode.image"} for k in (1, 2, 3)}
+        pics = {f"image_{k}": {"$from": "decode.image"} for k in (1, 2, 3)}
         return {"id": eid, "node": "TextEncodeQwenImage21Edit", "inputs": {"clip": {"$from": "te.clip"}, "vae": {"$from": "vae.vae"},
-                                                                          "text": text, **pics, "alpha2": {"$from": "alpha.alpha"},
+                                                                          "text": text, **pics, "alpha_2": {"$from": "alpha.alpha"},
                                                                           "resolution": EDIT}}
 
     def edits(kv: bool = True, cfg: float = 1.0, neg: str = "eneg") -> list[dict]:

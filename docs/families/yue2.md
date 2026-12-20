@@ -40,3 +40,12 @@ and edited. Code: `graft_music/yue2` in the music pack; sources and licences in 
 - With the YuE repository's score (227 tokens) a song of 21.7 s ends where the model ends it (8 bars at 88 BPM); with no score it plans its own and runs
   to `max_seconds` (30 s). Both are 48 kHz stereo, take 8 to 16 s on a 24 GB card (peak 7.8 GB) and have no silence or band gaps. The song from the given score is
   a hot master (a true peak of +0.1 dBFS): listen for clipping. The scores the model wrote parse in the ABC viewer without errors.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [YuE2 song](../../assets/templates/yue2-song.graft) | 21.7 s of sound | 7.4 s (1.2 s) | 7.4 GB | 10 s, 7.4 GB |
+| [YuE2 song from a given score](../../python/plugins/graft-music/examples/yue2-song.graft) | 21.7 s of sound | 7.3 s (1.2 s) | 7.4 GB | 7.4 s, 7.4 GB |

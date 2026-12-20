@@ -345,6 +345,25 @@ def _wrap_tensor(value: Any, ty: str) -> Any:
     return value
 
 
+def image_problem(value: Any, ty: str) -> str | None:
+    """What keeps the result of an Image port (or a list of them) from being an Image, `[batch, height, width, 3]`. A picture with another
+    number of channels is passed on as it is, because plugins made such ones before 0.1.0 and their workflows ran: the caller says so.
+    Any other shape could never be passed on: a TypeError. Values a little outside 0..1 are no problem: a VAE gives them, and whoever
+    needs the range clamps."""
+    base, inner = split_type(ty)
+    if base == "List" and isinstance(value, (list, tuple)):
+        return next((why for v in value if (why := image_problem(v, inner or ""))), None)
+    tensor = value.tensor if isinstance(value, g.ImageValue) else value
+    if base != "Image" or not hasattr(tensor, "shape") or not hasattr(tensor, "dtype"):
+        return None
+    shape = _shape(tensor)
+    if len(shape) != 4:
+        raise TypeError(f"it has the shape {list(shape)}, and an Image is [batch, height, width, 3]")
+    if shape[-1] == 3:
+        return None
+    return f"it has {shape[-1]} channels, and an Image has 3 (RGB)" + ("; give the transparency as a Mask output" if shape[-1] == 4 else "")
+
+
 def encode(value: Any, ty: str, worker_id: str, store: ValueStore) -> p.ValueDesc:
     """Describe a node result. `ty` is the port's declared type with type variables resolved."""
     if isinstance(value, bool) or value is None or isinstance(value, (int, float, str)):

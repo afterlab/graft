@@ -10,12 +10,12 @@ fetched at run time.
 
 | Input | Notes |
 |---|---|
-| `video` | a Video value (Load video clip, Video from frames); frames must be in memory |
+| `video` | a Video value (Load video, Video from frames); frames must be in memory |
 | `model` | the flow transformer file; its size (small, medium, large), version and 16 kHz or 44.1 kHz mode are read from its tensors |
 | `prompt`, `negative_prompt` | CLIP text; an empty negative prompt uses the model's own empty text |
 | `duration` | seconds of the clip to sound from its start; 0 = the clip's length up to 8 s |
 | `steps` (25), `cfg` (4.5), `seed` | Euler flow matching with classifier-free guidance, as the reference |
-| `precision` | auto = bf16 on a GPU, fp32 on the CPU; the audio VAE and vocoder always run in fp32 |
+| `dtype` | auto = bf16 on a GPU, fp32 on the CPU; the audio VAE and vocoder always run in fp32 |
 
 Outputs: `video` (the input frames with the new audio under them, replacing any audio they had; the audio is cut or padded with silence to the
 clip's length) and `audio` (the sound alone, mono, 16 kHz or 44.1 kHz by model).
@@ -60,3 +60,12 @@ when the dog opens its mouth (at 1.9, 2.5, 3.7 and 4.7 s, within about 0.1 s of 
 974010a, its own `load_video` on the same file, same seed and start noise, float32 on the CPU): the port gives the official latent and audio exactly on
 the official frames (max abs 0), and to float rounding when it reads the frames itself (audio max abs 6e-4); in bf16 the latent is 6 % (relative rms) from the
 official bf16 run, while the official's own bf16 run is 5 % from its float32 run.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [MMAudio sound for a video](../../assets/templates/mmaudio-sound-for-video.graft) | 640x352, 121 frames | 12 s (0.8 s) | 6.9 GB | 19 s, 6.9 GB |
+| [MMAudio sound for a barking dog](../../python/plugins/graft-mmaudio/examples/mmaudio-sound-for-video.graft) | 640x352, 121 frames | 12 s (0.8 s) | 6.9 GB | 12 s, 6.9 GB |

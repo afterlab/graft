@@ -8,7 +8,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.image.tensors import compute_device, mask_of, rgb_of
+from graft_core.toolkit.images import compute_device, mask_of, rgb_of
 from graft_detect import sam3_model as sm
 from graft_detect.detections import KIND, Detections
 
@@ -17,8 +17,8 @@ DET_TYPE = f"Opaque<{KIND}>"
 
 def _load(ctx: g.Context, sam: g.ModelFileRef, residency: str):
     """The cached detector (bf16 on a GPU, fp32 on the CPU) with its tokenizer."""
-    from graft_core.configs import clip_tokenizer
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.packs import clip_tokenizer
+    from graft_core.toolkit.weights import open_state_dict
 
     path = Path(ctx.resolve_model(sam))
     device = compute_device(ctx)
@@ -72,7 +72,7 @@ def _prompt_inputs(image_port: str) -> list[In]:
         In("sam", "ModelFile<sam>", label="SAM 3", widget=g.w.model("sam")),
         *_prompt_inputs("image"),
         In("exemplar", DET_TYPE, optional=True),
-        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="Lowest score kept, 0 to 1."),
         In("max_instances", "Int", default=20, min=1, max=200),
         g.residency_input(),
     ],
@@ -101,7 +101,7 @@ def sam3_segment(ctx: g.Context, *, image, sam, text, boxes, negative_boxes, poi
 
 @g.node(
     id="Sam3TrackVideo",
-    version="1.0",
+    version="1.1",
     title="SAM 3 track video",
     category="detail/detect",
     keywords=["sam3 video", "track", "video segmentation", "propagate masks", "video masks", "object tracking"],
@@ -110,12 +110,12 @@ def sam3_segment(ctx: g.Context, *, image, sam, text, boxes, negative_boxes, poi
                 "its previous mask most. An object with no match on a frame has an empty mask there. Detections per frame carry the object number "
                 "as their class. Tracking is by detection, so it needs SAM 3 to see the object on every frame.",
     inputs=[
-        In("video", "Image", description="The frames of the clip (Load Video's frames)."),
+        In("frames", "Image", description="The frames of the clip (Load Video's frames).", was=["video"]),
         In("sam", "ModelFile<sam>", label="SAM 3", widget=g.w.model("sam")),
         In("prompt_frame", "Int", default=0, min=0, description="The frame the prompt is given on; 0 is the first."),
-        *_prompt_inputs("video"),
+        *_prompt_inputs("frames"),
         In("masks", "Mask", optional=True, description="One mask per object on the prompt frame; they are the starting masks."),
-        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="Lowest score kept, 0 to 1."),
         In("max_instances", "Int", default=20, min=1, max=200),
         g.residency_input(),
     ],
@@ -123,9 +123,9 @@ def sam3_segment(ctx: g.Context, *, image, sam, text, boxes, negative_boxes, poi
     device="gpu", models=["sam"],
     cache="memory",
 )
-def sam3_track_video(ctx: g.Context, *, video, sam, prompt_frame, text, boxes, negative_boxes, points, negative_points, masks=None, threshold,
+def sam3_track_video(ctx: g.Context, *, frames, sam, prompt_frame, text, boxes, negative_boxes, points, negative_points, masks=None, threshold,
                      max_instances, residency: str = "auto") -> dict:
-    frames = rgb_of(video, "video")
+    frames = rgb_of(frames, "frames")
     n, h, w = frames.shape[:3]
     if not 0 <= prompt_frame < n:
         raise g.UserError(f"prompt_frame {prompt_frame} is outside the clip of {n} frame(s)")

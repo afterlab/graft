@@ -5,8 +5,11 @@ use crate::{
     cli::EnvCmd,
     engine::{self, Mode},
     exit::{self, CliError, CliResult},
+    json_out::{self, EnvEntry, EnvPlan, EnvStatus, EnvStep, NamedVersion, TurnedOff},
 };
-use graft_core::{SetupFailure, SetupPlan, SetupProgress, StepKey, StepState};
+use graft_core::{
+    EnvInfo, EnvState, LocalEngine, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState,
+};
 use std::{
     collections::BTreeMap,
     time::{Duration, Instant},
@@ -15,7 +18,13 @@ use std::{
 pub async fn run(cmd: EnvCmd) -> CliResult {
     let config = engine::load_config()?;
     match cmd {
-        EnvCmd::Status => {
+        EnvCmd::Status { json: true } => {
+            let local = engine::local_only(config)?;
+            json_out::env_status(&status(&local));
+            local.shutdown().await;
+            Ok(exit::OK)
+        }
+        EnvCmd::Status { json: false } => {
             let local = engine::local_only(config)?;
             let envs = local.environments();
             if envs.is_empty() {
@@ -35,18 +44,98 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
                     env.python.display(),
                     plugins.join(", ")
                 );
+                for note in &env.notes {
+                    eprintln!("note: {note}");
+                }
+            }
+            for d in local.registry().disabled() {
+                eprintln!("turned off: {} {}: {}", d.name, d.version, d.reason);
             }
             local.shutdown().await;
             Ok(exit::OK)
         }
-        EnvCmd::Plan => {
+        EnvCmd::Plan { json } => {
             let local = engine::local_only(config)?;
             let plan = local.runtime().workers.envs.setup_plan(true, None).await;
-            print_plan(&plan);
+            if json {
+                json_out::env_plan(&plan_json(plan));
+            } else {
+                print_plan(&plan);
+            }
             local.shutdown().await;
             Ok(exit::OK)
         }
         EnvCmd::Sync { plugin, verbose } => sync(config, plugin, verbose).await,
+    }
+}
+
+fn status(local: &LocalEngine) -> EnvStatus {
+    EnvStatus {
+        environments: local.environments().into_iter().map(entry).collect(),
+        turned_off: (local.registry().disabled().iter())
+            .map(|d| TurnedOff {
+                name: d.name.to_string(),
+                version: d.version.to_string(),
+                reason: d.reason.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn entry(env: EnvInfo) -> EnvEntry {
+    let (state, error) = match env.state {
+        EnvState::Missing => ("missing", None),
+        EnvState::Syncing => ("syncing", None),
+        EnvState::Ready => ("ready", None),
+        EnvState::Outdated => ("outdated", None),
+        EnvState::Disabled => ("disabled", None),
+        EnvState::Failed { message } => ("failed", Some(message)),
+    };
+    EnvEntry {
+        id: env.id.0,
+        state: state.into(),
+        error,
+        python: env.python,
+        python_version: env.python_version,
+        group: env.group,
+        torch_index: env.torch_index,
+        plugins: (env.plugins.into_iter())
+            .map(|p| NamedVersion {
+                name: p.name,
+                version: p.version,
+            })
+            .collect(),
+        notes: env.notes,
+    }
+}
+
+fn plan_json(plan: SetupPlan) -> EnvPlan {
+    EnvPlan {
+        ready: plan.is_ready(),
+        download_bytes: plan.download_bytes,
+        disk_needed: plan.disk_needed,
+        disk_free: plan.disk_free,
+        ffmpeg: plan.ffmpeg.is_none(),
+        steps: (plan.steps.into_iter())
+            .map(|s| EnvStep {
+                step: match s.key {
+                    StepKey::Uv => "uv",
+                    StepKey::Python => "python",
+                    StepKey::Torch => "torch",
+                    StepKey::Packages => "packages",
+                    StepKey::Install => "install",
+                }
+                .into(),
+                title: s.title,
+                detail: s.detail,
+                bytes: s.bytes,
+                exact: s.exact,
+                needed: s.needed,
+            })
+            .collect(),
+        disk_path: plan.disk_path,
+        warnings: plan.warnings,
+        notes: plan.notes,
     }
 }
 
@@ -220,10 +309,14 @@ async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool)
         Some(p) => match envs.env_of(p) {
             Some(env) => Some(vec![env]),
             None => {
+                let registry = local.registry();
+                let off = registry.disabled().iter().find(|d| d.name.as_str() == p);
+                let message = match off {
+                    Some(d) => format!("plugin {p} is turned off: {}", d.reason),
+                    None => format!("no environment plans plugin {p:?}"),
+                };
                 session.close().await;
-                return Err(CliError::failed(format!(
-                    "no environment plans plugin {p:?}"
-                )));
+                return Err(CliError::failed(message));
             }
         },
         None => None,

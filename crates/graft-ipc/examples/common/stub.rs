@@ -271,6 +271,7 @@ impl EngineApi for StubEngine {
                 category: (*category).into(),
                 description: "stub node".into(),
                 signature: "image: Image -> ()".into(),
+                aliases: Vec::new(),
             })
             .collect())
     }

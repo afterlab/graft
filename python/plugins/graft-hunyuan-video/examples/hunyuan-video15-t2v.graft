@@ -43,7 +43,7 @@
       }
     },
     "n_te": {
-      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15TextEncoder",
+      "type": "graft.hunyuan_video@1.1/LoadHunyuanVideo15TextEncoder",
       "inputs": {
         "file": {
           "value": {
@@ -52,7 +52,7 @@
             "arch": "qwen25vl_7b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -122,7 +122,7 @@
       }
     },
     "n_empty": {
-      "type": "graft.hunyuan_video@1.0/EmptyHunyuanVideo15Latent",
+      "type": "graft.hunyuan_video@1.1/EmptyHunyuanVideo15Latent",
       "inputs": {
         "width": {
           "value": 848
@@ -130,7 +130,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 49
         },
         "batch": {
@@ -193,22 +193,11 @@
         }
       }
     },
-    "n_frames": {
-      "type": "graft.core@1.0/VideoFrames",
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
       "inputs": {
         "video": {
           "from": "n_decode:video"
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
-      "inputs": {
-        "frames": {
-          "from": "n_frames:images"
-        },
-        "fps": {
-          "from": "n_frames:fps"
         },
         "filename_prefix": {
           "value": "hunyuan-video15-t2v"
@@ -226,68 +215,62 @@
     "nodes": {
       "n_model": {
         "pos": [
-          0,
-          0
+          375.0,
+          375
         ]
       },
       "n_te": {
         "pos": [
-          375,
-          0
+          0,
+          500
         ]
       },
       "n_glyph": {
         "pos": [
-          750,
-          0
+          0,
+          100
         ]
       },
       "n_vae": {
         "pos": [
-          1125,
-          0
+          750.0,
+          75
         ]
       },
       "n_pos": {
         "pos": [
-          0,
-          300
+          375.0,
+          0
         ]
       },
       "n_neg": {
         "pos": [
-          375,
-          300
+          375.0,
+          900
         ]
       },
       "n_empty": {
         "pos": [
-          750,
-          300
+          375.0,
+          575
         ]
       },
       "n_sample": {
         "pos": [
-          1125,
-          300
+          750.0,
+          325
         ]
       },
       "n_decode": {
         "pos": [
-          0,
-          600
-        ]
-      },
-      "n_frames": {
-        "pos": [
-          375,
-          600
+          1125.0,
+          250
         ]
       },
       "n_save": {
         "pos": [
-          750,
-          600
+          1500.0,
+          150
         ]
       }
     }
@@ -349,15 +332,9 @@
             250
           ]
         },
-        "n_frames": {
-          "pos": [
-            1500.0,
-            275
-          ]
-        },
         "n_save": {
           "pos": [
-            1875.0,
+            1500.0,
             150
           ]
         }

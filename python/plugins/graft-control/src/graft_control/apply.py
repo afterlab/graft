@@ -20,7 +20,7 @@ from graft_control.hint import RESIZE_MODES
 from graft_control.loaders import describe_controlnet
 from graft_control.loaders.controlnet import CHOICES
 from graft_control.loaders.flux_controlnet import FAMILY_DIFFUSERS
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.images import mask_of, rgb_of
 
 CONTROL_TYPES = ["auto", *UNION_TYPES]
 
@@ -33,7 +33,7 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
 
 @g.node(
     id="ApplyControlNet",
-    version="1.0",
+    version="1.1",
     title="Apply ControlNet",
     category="conditioning/controlnet",
     keywords=["ControlNetApply", "ControlNetApplyAdvanced", "controlnet", "control net"],
@@ -46,7 +46,7 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
            description="Receives the same control (the reference behaviour); leave unwired for FLUX without CFG."),
         In("control_net", "ModelFile<controlnet>", label="ControlNet", widget=g.w.model("controlnet")),
         In("image", "Image", description="The control map in frame space (from a preprocessor or a pre-made map)."),
-        In("strength", "Float", default=1.0, min=0.0, max=2.0, step=0.01, widget=g.w.slider()),
+        In("strength", "Float", default=1.0, min=0.0, max=2.0, step=0.01, widget=g.w.slider(), description="How strongly the control guides: a factor on its output (1 = as trained)."),
         In("start_percent", "Float", default=0.0, min=0.0, max=1.0, step=0.01,
            description="The control starts at this share of the schedule (in model time)."),
         In("end_percent", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
@@ -58,9 +58,9 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
         In("mask", "Mask", optional=True, advanced=True, description="Where the control applies (frame space)."),
         In("resize", "String", default="crop", choices=list(RESIZE_MODES), advanced=True,
            description="How the map meets a latent of another aspect: crop to cover, fit with black bars, or stretch."),
-        In("dtype", "String", default="auto", choices=list(CHOICES), advanced=True,
+        In("weight_dtype", "String", default="auto", choices=list(CHOICES), advanced=True,
            description="ControlNet weights: auto = fp16 (SDXL, SD 1.x, T2I-Adapter) or bf16 (FLUX); fp8_e4m3fn stores linear "
-                       "weights in fp8 and casts them per call (fp16 for a T2I-Adapter)."),
+                       "weights in fp8 and casts them per call (fp16 for a T2I-Adapter).", was=["dtype"]),
         g.residency_input(),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>")],
@@ -69,13 +69,13 @@ def _conditioning(value: g.ConditioningValue | None, side: str) -> g.Conditionin
     comfy=g.comfy("ControlNetApplyAdvanced", widgets=["strength", "start_percent", "end_percent"], outputs=["positive", "negative"]),
 )
 def apply_controlnet(ctx: g.Context, *, positive, negative, control_net: g.ModelFileRef, image, strength, start_percent,
-                     end_percent, control_type, vae, mask, resize, dtype, residency: str = "auto") -> dict:
+                     end_percent, control_type, vae, mask, resize, weight_dtype, residency: str = "auto") -> dict:
     if not sampling.REGISTERED:
-        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
+        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.toolkit.sampling): "
                              "a control would be ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     path = ctx.resolve_model(control_net)
-    descriptor = describe_controlnet(path, sha256=control_net.sha256, dtype=dtype, name=control_net.name or path.name)
+    descriptor = describe_controlnet(path, sha256=control_net.sha256, dtype=weight_dtype, name=control_net.name or path.name)
     descriptor = g.with_residency(descriptor, residency)
     if positive.arch != descriptor["arch"]:
         raise g.UserError(f"an {descriptor['arch']} ControlNet cannot guide {positive.arch} conditioning")

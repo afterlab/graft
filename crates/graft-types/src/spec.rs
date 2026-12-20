@@ -8,6 +8,10 @@ use std::collections::BTreeMap;
 
 pub const MANIFEST_VERSION: u32 = 1;
 
+/// The version of the Python SDK this build ships (`graft.__version__`, kept equal by a test). A plugin
+/// whose `sdk` range excludes it is disabled.
+pub const SDK_VERSION: &str = "0.1.0";
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct PluginManifest {
     pub manifest_version: u32,
@@ -41,10 +45,9 @@ pub struct PluginManifest {
     /// `NodeSpec.category_labels`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub category_labels: BTreeMap<String, String>,
-    /// Header rules this plugin adds to the model registry, for model files no built-in rule supports
-    /// (a new architecture the plugin loads: unrecognised files, or files a built-in rule names but
-    /// lists unsupported). A file a built-in rule supports keeps that answer, so a plugin can add kinds
-    /// and architectures but never relabel a file the built-in nodes load.
+    /// Header rules this plugin adds to the model registry, for the files of an architecture it loads. They
+    /// stand beside what Graft and other plugins call the same file, so a plugin can add kinds and
+    /// architectures but never relabel a file the built-in nodes load.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_rules: Vec<ModelRuleSpec>,
     /// Models this plugin needs or recommends, which Graft can download for the user (with consent:
@@ -52,13 +55,19 @@ pub struct PluginManifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<crate::DeclaredModel>,
     /// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by
-    /// `id`, computed by the SDK at build time and again by the worker at start; a mismatch means a
-    /// stale manifest and the worker refuses the plugin. Declaration and import order do not matter.
+    /// `id`, computed by the SDK at build time and checked by the registry; a mismatch means a stale
+    /// manifest. The worker only warns about a difference: what it refuses is another interface
+    /// (`interface_hash`). Declaration and import order do not matter.
     pub manifest_hash: String,
     /// sha256 over the plugin's source files at build time. Informational only: cache keys use the
     /// host's own source-tree hash (`impl_hash`, `docs/contracts/core-api.md` §6), never this field.
     #[serde(default)]
     pub code_hash: String,
+    /// What a run needs host and worker to agree on ([`crate::interface_hash`]). Not in the file: the
+    /// registry computes it from the nodes as written, so it works for every manifest. Empty when the
+    /// manifest was not read from a file.
+    #[serde(skip)]
+    pub interface_hash: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -93,6 +102,12 @@ pub struct ArchSpec {
     pub title: String,
     #[serde(default)]
     pub latent: Option<LatentSpec>,
+    /// The detected sub-type of the encoder its text slot reads (`qwen3_4b`): Load text encoder offers the family then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_encoder: Option<ArchId>,
+    /// Its latents are decoded by a shared autoencoder: Load VAE offers the family then.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vae: bool,
 }
 
 /// A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in
@@ -225,6 +240,10 @@ pub struct OpaqueTypeSpec {
     pub title: String,
     #[serde(default)]
     pub description: String,
+    /// The value is a model handle (as of `Model<A>`), not an object of a registered class: a node that takes one on
+    /// the GPU names the input in `resources.models`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub handle: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -233,6 +252,11 @@ pub struct SubgraphNodeSpec {
     pub version: NodeVersion,
     /// Relative path of a graph document whose `interface` becomes the node's ports.
     pub file: String,
+    /// Ids this node had before ([`NodeSpec::aliases`]). Old names of its ports are on the document's interface.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub migrations: Vec<Migration>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -263,7 +287,7 @@ pub struct NodeSpec {
     pub resources: ResourceSpec,
     #[serde(default)]
     pub cache: CachePolicy,
-    /// Rust only: may be constant-folded.
+    /// Host only (nodes compiled into Graft): may be constant-folded. A Python node writes `false`.
     #[serde(default)]
     pub pure: bool,
     #[serde(default)]
@@ -294,9 +318,64 @@ pub struct NodeSpec {
     /// Node search and the palette match them like a title; `comfy.class_type` is searched too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keywords: Vec<String>,
+    /// Ids this node had before. A document, an edit or a search that uses one means this node.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
 }
 
 impl NodeSpec {
+    /// The first port typed with a variable that `type_params` does not list, and that variable. An unknown
+    /// type name reads as a variable too (a bare `Latent`, a type of a newer Graft) and would accept anything.
+    pub fn undeclared_var(&self) -> Option<(&PortName, &TypeExpr, &VarName)> {
+        let ports = self.inputs.iter().map(|p| (&p.name, &p.ty));
+        ports
+            .chain(self.outputs.iter().map(|p| (&p.name, &p.ty)))
+            .find_map(|(name, ty)| {
+                let var = ty.var()?;
+                let known = self.type_params.iter().any(|t| &t.name == var);
+                (!known).then_some((name, ty, var))
+            })
+    }
+
+    /// A type variable whose name is a word. Those belong to Graft: one letter with digits (`A`, `T2`) is a variable,
+    /// and any longer name may become a type in a later 0.1.x.
+    pub fn wordy_var(&self) -> Option<&VarName> {
+        let word = |v: &&VarName| !v.as_str().bytes().skip(1).all(|b| b.is_ascii_digit());
+        self.type_params.iter().map(|t| &t.name).find(word)
+    }
+
+    /// The first port of the Secret type, which only Graft's own nodes may take.
+    pub fn secret_port(&self) -> Option<&PortName> {
+        let inputs = self.inputs.iter().map(|p| (&p.name, &p.ty));
+        inputs
+            .chain(self.outputs.iter().map(|p| (&p.name, &p.ty)))
+            .find(|(_, ty)| ty.concrete().is_some_and(crate::Type::is_secret))
+            .map(|(name, _)| name)
+    }
+
+    /// The current name of the input (or part of a list input) that `name` used to be; `None` when the name
+    /// is current or was never one of this node's.
+    pub fn renamed_input(&self, name: &PortName) -> Option<PortName> {
+        let base = name.base();
+        if self.inputs.iter().any(|p| p.name.as_str() == base) {
+            return None;
+        }
+        let now = self
+            .inputs
+            .iter()
+            .find(|p| p.aliases.iter().any(|a| a.as_str() == base))?;
+        Some(name.with_base(&now.name))
+    }
+
+    /// The current name of the output that `name` used to be, like [`Self::renamed_input`].
+    pub fn renamed_output(&self, name: &PortName) -> Option<PortName> {
+        if self.outputs.iter().any(|p| &p.name == name) {
+            return None;
+        }
+        let now = self.outputs.iter().find(|p| p.aliases.contains(name))?;
+        Some(now.name.clone())
+    }
+
     /// The display label of a category path prefix or segment, when the spec gives one: the whole path
     /// (`"loaders/flux"`) first, then the last segment (`"flux"`).
     pub fn category_label(&self, path: &str) -> Option<&str> {
@@ -348,6 +427,9 @@ pub struct PortSpec {
     /// compile time against capabilities propagated from model files (`OutPortSpec.caps_from`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requires: Vec<String>,
+    /// Names this input had before: a saved value, link, recipe field or reroute under one moves here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<PortName>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -356,10 +438,15 @@ pub struct OutPortSpec {
     pub ty: TypeExpr,
     #[serde(default)]
     pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     /// This output carries the registry capabilities of the model file on that input
     /// (a decoder-only VAE file yields a `Vae` without `encoder`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caps_from: Option<PortName>,
+    /// Names this output had before: links from one read this output.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<PortName>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -379,12 +466,40 @@ pub struct Constraints {
     pub step: Option<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
+    /// What a choice was called before → the choice it is now.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub choice_aliases: BTreeMap<String, String>,
+    /// The choices are model families: the registry adds those of the installed plugins to them, with an image or a video
+    /// latent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arch_choices: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regex: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub multiline: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extensions: Vec<String>,
+}
+
+impl Constraints {
+    /// `value` with every old choice in it (the text, or texts of a list) under its current name; `None` when
+    /// nothing changes.
+    pub fn current_choice(&self, value: &serde_json::Value) -> Option<serde_json::Value> {
+        use serde_json::Value;
+        match value {
+            Value::String(s) if !self.choices.contains(s) => {
+                self.choice_aliases.get(s).cloned().map(Value::String)
+            }
+            Value::Array(items) if !self.choice_aliases.is_empty() => {
+                let now: Vec<Value> = items
+                    .iter()
+                    .map(|v| self.current_choice(v).unwrap_or_else(|| v.clone()))
+                    .collect();
+                (now != *items).then_some(Value::Array(now))
+            }
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -545,10 +660,10 @@ pub enum WidgetHint {
     /// the folder dialog. Empty: the run's outputs folder; a relative folder is inside that. The engine makes
     /// the folder and hands it to the node as `output_dir`.
     Folder {},
-    /// On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or
+    /// Host only (the Variable node). On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or
     /// picked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.
     Variable {},
-    /// On a `String` port holding JSON rows `[{"name": "title", "value": "Sunset", "kind": "text"}]` (HTTP request's
+    /// Host only (the HTTP request node). On a `String` port holding JSON rows `[{"name": "title", "value": "Sunset", "kind": "text"}]` (HTTP request's
     /// fields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored
     /// text staying that JSON.
     Fields {},
@@ -722,9 +837,10 @@ pub struct ImplSpec {
     pub worker: WorkerKind,
     /// `graft_core.sampling.nodes:sampler` | Rust fn id | native op name.
     pub entry: String,
+    /// Host only: for Graft's own nodes, the SDK has no way to set it. The highest one that can run is used.
     #[serde(default)]
     pub priority: i32,
-    /// Empty = all platforms.
+    /// Host only, as `priority`. Empty = all platforms.
     #[serde(default)]
     pub platforms: Vec<Platform>,
 }
@@ -786,7 +902,7 @@ pub enum CachePolicy {
     /// Never cached, and everything downstream is recomputed.
     None,
     /// Runs every time it is reached and is never cached, but its outputs are its inputs passed on, so
-    /// the nodes downstream keep their cache keys (Free VRAM, Unload Model).
+    /// the nodes downstream keep their cache keys (Free VRAM, Unload model).
     Passthrough,
 }
 

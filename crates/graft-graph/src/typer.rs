@@ -4,7 +4,7 @@
 use crate::flow::{flow_ports, port};
 use crate::sockets::call_spec;
 use crate::topology::{adjacency, path};
-use crate::{EditError, GraphDoc, Input, ModelTypes, Node, Scope, SpecSource};
+use crate::{EditError, GraphDoc, Input, Loader, ModelTypes, Node, Scope, SpecSource};
 use graft_types::*;
 use serde_json::json;
 use std::{
@@ -52,6 +52,10 @@ impl<'a> Typer<'a> {
         }
     }
 
+    pub fn specs(&self) -> &'a dyn SpecSource {
+        self.specs
+    }
+
     pub fn models(&self) -> &'a dyn ModelTypes {
         self.models
     }
@@ -88,7 +92,19 @@ impl<'a> Typer<'a> {
                 })
                 .or_else(|| {
                     let pdoc = self.specs.subgraph_node(ty).filter(|_| self.plugin_docs)?;
-                    Some(Arc::new(self.subgraph_node_spec(name, *version, &pdoc)))
+                    let declared = self.specs.subgraph_versions(plugin, name).into_iter();
+                    let declared = declared
+                        .filter(|s| {
+                            s.version.major == version.major && s.version.minor >= version.minor
+                        })
+                        .max_by_key(|s| s.version.minor);
+                    let mut spec = self.subgraph_node_spec(name, *version, &pdoc);
+                    if let Some(s) = declared {
+                        spec.version = s.version;
+                        spec.aliases = s.aliases;
+                        spec.migrations = s.migrations;
+                    }
+                    Some(Arc::new(spec))
                 }),
         };
         self.spec_cache
@@ -148,7 +164,7 @@ impl<'a> Typer<'a> {
                             .find(|p| p.name == o.from.port)
                             .map(|p| p.ty.clone())
                     })?;
-                Some(json!({"name": o.name, "ty": ty, "label": o.label}))
+                Some(json!({"name": o.name, "ty": ty, "label": o.label, "aliases": o.aliases}))
             })
             .collect();
         // An input without a default is optional when every inner port it binds may stay unset
@@ -248,7 +264,7 @@ impl<'a> Typer<'a> {
             &spec,
             &links,
             &consts,
-            &self.bound_archs(&spec, node),
+            &self.bound_archs(scope, id, &spec, node),
         ))
     }
 
@@ -305,7 +321,13 @@ impl<'a> Typer<'a> {
     }
 
     /// Arch variables fixed by `TypeParam.bind` rules from this node's constants.
-    fn bound_archs(&self, spec: &NodeSpec, node: &Node) -> BTreeMap<VarName, ArchId> {
+    pub(crate) fn bound_archs(
+        &self,
+        scope: &Scope,
+        id: &NodeId,
+        spec: &NodeSpec,
+        node: &Node,
+    ) -> BTreeMap<VarName, ArchId> {
         let constant = |port: &PortName| match node.inputs.get(port) {
             Some(Input::Const { value }) => Some(value.clone()),
             Some(Input::Link { .. }) => None,
@@ -315,25 +337,28 @@ impl<'a> Typer<'a> {
                 .find(|p| &p.name == port)
                 .and_then(|p| p.default.clone()),
         };
+        let of_file = |tp: &TypeParam, port: &PortName| {
+            let model = serde_json::from_value::<ModelRef>(constant(port)?).ok()?;
+            let text = |p: &PortName| constant(p)?.as_str().map(str::to_owned);
+            let loader = Loader::new(&node.ty, spec, tp, port, text);
+            self.models.arch_for(&model, &loader)
+        };
         let mut bound = BTreeMap::new();
         for tp in &spec.type_params {
             let arch = match &tp.bind {
                 Some(BindRule::FromInput(port)) => constant(port)
                     .and_then(|v| v.as_str().filter(|s| ArchId::is_valid(s)).map(ArchId::new)),
-                Some(BindRule::FromModelFile(port)) => constant(port)
-                    .and_then(|v| serde_json::from_value::<ModelRef>(v).ok())
-                    .and_then(|m| self.models.arch_of(&m).or(m.arch)),
+                Some(BindRule::FromModelFile(port)) => of_file(tp, port),
+                Some(BindRule::FromInputOrModelFile { .. }) if self.is_auto_family(spec, node) => {
+                    self.encoder_family(scope, id, node, spec)
+                }
                 Some(BindRule::FromInputOrModelFile { input, file }) => constant(input)
                     .and_then(|v| {
                         v.as_str()
                             .filter(|s| *s != BindRule::AUTO && ArchId::is_valid(s))
                             .map(ArchId::new)
                     })
-                    .or_else(|| {
-                        constant(file)
-                            .and_then(|v| serde_json::from_value::<ModelRef>(v).ok())
-                            .and_then(|m| self.models.arch_of(&m).or(m.arch))
-                    }),
+                    .or_else(|| of_file(tp, file)),
                 None => None,
             };
             if let Some(a) = arch {

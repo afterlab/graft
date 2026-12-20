@@ -25,7 +25,7 @@ pub fn line(d: &Diagnostic) -> String {
 
 pub fn print(diagnostics: &Diagnostics, json: bool) {
     if json {
-        println!("{}", serde_json::to_string(diagnostics).unwrap_or_default());
+        crate::json_out::validate(diagnostics);
         return;
     }
     if diagnostics.0.is_empty() {

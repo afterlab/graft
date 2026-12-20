@@ -4,7 +4,7 @@ Encode a prompt for Z-Image with the Qwen3-4B text encoder (LoadTextEncoder, fam
 
 ## Inputs
 
-- **CLIP** (`Clip<zimage>`)
+- **Text encoder** (`Clip<zimage>`)
 - **text** (`String`, default "")
 
 ## Outputs

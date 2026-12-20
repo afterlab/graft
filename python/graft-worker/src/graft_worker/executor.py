@@ -13,11 +13,13 @@ import time
 from typing import Any, Callable
 
 import graft as g
+from graft.memory import is_out_of_memory
 
 from graft_worker import _protocol as p
 from graft_worker import errors, preview, values
 from graft_worker.context import TaskContext
 from graft_worker.models import ModelManager
+from graft_worker.models.learned import call_size
 from graft_worker.plugins import NodeEntry, PluginSet
 from graft_worker.values import ValueStore
 
@@ -78,6 +80,18 @@ def check_scalar(name: str, ty: str, value: Any) -> Any:
     return float(value) if ty == "Float" else value
 
 
+def current_choice(port: dict[str, Any], value: Any) -> Any:
+    """A choice by the name it had before (a link can still bring one) is the one it is called now."""
+    constraints = port.get("constraints") or {}
+    old = constraints.get("choice_aliases")
+    if not old:
+        return value
+    if isinstance(value, list):
+        return [current_choice(port, v) for v in value]
+    known = isinstance(value, str) and value not in constraints.get("choices", ())
+    return old.get(value, value) if known else value
+
+
 def _variadic(name: str, inputs: dict[str, Any]) -> list[str]:
     """The keys of a variadic port's instances (`name.0`, `name.1`, ...) in index order."""
     found = [(int(k[len(name) + 1:]), k) for k in inputs if k.startswith(name + ".") and k[len(name) + 1:].isdigit()]
@@ -115,6 +129,9 @@ class Executor:
         try:
             node = self._plugins.by_entry.get(msg.entry)
             if node is None:
+                if (why := self._plugins.failed.get(msg.node_type.partition("@")[0])) is not None:
+                    self._send(p.WorkerFailed(task=msg.task, error=why))
+                    return
                 raise g.Unsupported(f"this worker does not serve {msg.node_type} (entry {msg.entry})")
             if cancel.is_set():
                 self._send(p.WorkerCancelled(task=msg.task))
@@ -126,7 +143,7 @@ class Executor:
             outputs = self._call(node, ctx, kwargs)
             first = self._store.next_id()
             try:
-                described = self._encode(node, msg, outputs)
+                described = self._encode(node, msg, outputs, ctx.log)
                 self._view_previews(node, ctx, outputs, described)
                 self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started, described)))
             except BaseException:
@@ -141,13 +158,17 @@ class Executor:
 
     def _inputs(self, node: NodeEntry, msg: p.Execute) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
+
+        def read(port: dict[str, Any], key: str) -> Any:
+            return current_choice(port, check_scalar(port["name"], port["ty"], values.decode(msg.inputs[key], self._store)))
+
         for port in node.spec["inputs"]:
             name = port["name"]
             if port.get("variadic") and (items := _variadic(name, msg.inputs)):
                 # The engine sends variadic instances as `name.0`, `name.1`, ...: the node gets one list in index order.
-                kwargs[name] = [check_scalar(name, port["ty"], values.decode(msg.inputs[k], self._store)) for k in items]
+                kwargs[name] = [read(port, k) for k in items]
             elif name in msg.inputs:
-                kwargs[name] = check_scalar(name, port["ty"], values.decode(msg.inputs[name], self._store))
+                kwargs[name] = read(port, name)
             elif "default" in port:
                 default = port["default"]
                 kwargs[name] = default["value"] if port["ty"] == "Seed" and isinstance(default, dict) else default
@@ -173,14 +194,24 @@ class Executor:
             # A CPU node can be the first task of a GPU worker: the peak reset needs a CUDA context first.
             t.cuda.init()
             t.cuda.reset_peak_memory_stats(ctx.device)
+        self._models.begin_call(call_size(node.node_type, node.spec["inputs"], kwargs))
         self._models.begin_task(ctx.memory_mode, escalate=ctx.oom_retry)
         try:
             with guard:
+                try:
+                    return node.fn(ctx, **kwargs)
+                except Exception as e:
+                    if not (ctx.oom_retry and self._models.gives_more and is_out_of_memory(e)):
+                        raise
+                    ctx.check_cancelled()
+                # The host's retry ran out too and its models can still give up room: one last try. Out here the failed one's tensors are gone.
+                _log.warning("%s: out of memory again, one last try with every block of the model streamed", node.node_type)
+                self._models.begin_task(ctx.memory_mode, escalate=True)
                 return node.fn(ctx, **kwargs)
         finally:
             self._models.end_task()
 
-    def _encode(self, node: NodeEntry, msg: p.Execute, outputs: Any) -> dict[str, p.ValueDesc]:
+    def _encode(self, node: NodeEntry, msg: p.Execute, outputs: Any, log: logging.Logger) -> dict[str, p.ValueDesc]:
         if not isinstance(outputs, dict):
             raise TypeError(f"{node.node_type} returned {type(outputs).__name__}, expected a dict keyed by output port")
         binds = bind_type_vars(node.spec, msg.inputs)
@@ -192,7 +223,14 @@ class Executor:
             if name not in outputs:
                 raise TypeError(f"{node.node_type} did not return its output {name}")
             value = outputs[name]
-            described[name] = values.encode(value, resolve_type(declared[name], binds, value), self.worker_id, self._store)
+            ty = resolve_type(declared[name], binds, value)
+            try:
+                why = values.image_problem(value, ty)
+            except TypeError as e:
+                raise TypeError(f"{node.node_type} returned an output {name!r} that is no Image: {e}") from None
+            if why:
+                log.warning("%s: its output %r is not quite an Image: %s. Other nodes may drop or refuse it", node.node_type, name, why)
+            described[name] = values.encode(value, ty, self.worker_id, self._store)
         return described
 
     def _view_previews(self, node: NodeEntry, ctx: TaskContext, outputs: dict[str, Any], described: dict[str, p.ValueDesc]) -> None:

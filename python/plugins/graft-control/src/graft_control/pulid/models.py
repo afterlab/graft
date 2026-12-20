@@ -15,6 +15,7 @@ from typing import Any
 import graft as g
 import torch
 
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.face import parsing
 from graft_control.ipadapter import identity as idw
 from graft_control.ipadapter.records import PULID_FLUX, PULID_SDXL
@@ -110,4 +111,4 @@ def load_eva(d: dict[str, Any]) -> eva.EvaVision:
 
 def parser_entry(ctx: g.Context, ref: g.ModelFileRef, residency: str):
     """The face parser (BiSeNet) as a model-manager entry."""
-    return c.manager_entry(ctx, ref, PARSER_TAG, lambda p: parsing.build(c.read_weights(p)), residency=residency)
+    return c.manager_entry(ctx, ref, PARSER_TAG, lambda p: parsing.build(read_state_dict(p)), residency=residency)

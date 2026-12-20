@@ -1,5 +1,7 @@
 # Contract: plugin manifest
 
+**In 0.1.x:** manifest version 1 stays readable, and a node, input, output or choice that is renamed keeps its old name as an alias. ([the promise](README.md#compatibility-in-01x))
+
 The Python SDK's generator (`manifest.py`) follows this contract. Code: `crates/graft-types/src/spec.rs` (`PluginManifest`,
 `NodeSpec`, …); schema
 `protocol/plugin-manifest.schema.json`; Python generator `python/graft-sdk/src/graft/manifest.py`.
@@ -27,17 +29,17 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 |---|---|
 | `manifest_version` | `1` |
 | `name` | plugin name, the prefix of node type ids (`graft.core`) |
-| `version`, `title`, `license`, `sdk` | semver version; SDK requirement range |
-| `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working |
-| `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins with the same `group` share one environment when their dependencies resolve together, else the conflicting plugin gets its own (reported in the UI); one worker per environment |
-| `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}}` |
-| `opaque_types` | `{kind, title, description}` |
+| `version`, `title`, `license`, `sdk` | semver version; the range of SDK versions the plugin works with. Without a range in `[tool.graft]`, `build-manifest` writes `>=<the SDK it runs with>, <0.2`, so an older Graft turns the plugin off with the reason instead of failing inside it |
+| `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`; for a plugin outside Graft, `build-manifest` writes the version of a `graft.*` pack it is built beside into a range without a patch number, `^0.1` → `^0.1.3`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working. A plugin runs in the environment of the Python plugins it requires (python-sdk.md §6) |
+| `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins that require no other plugin share one environment by `group` when their locked versions agree, else the conflicting plugin gets its own (reported in the UI); for the others `requires` decides; one worker per environment |
+| `archs` | `{id, parent?, title, latent?: {channels, downscale, size_step?, max_pixels?}, text_encoder?, vae?}`; the last two offer the family in Load text encoder (the detected sub-type its text slot reads) and in Load VAE |
+| `opaque_types` | `{kind, title, description, handle?}`. `handle: true`: the value is a `ModelHandle`, which needs no class; a GPU node that takes one lists that input under `resources.models` like any model |
 | `nodes` | `NodeSpec`s (§3) |
 | `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost). The graph's `meta` places the node like a manifest node: `category` (a path), `category_labels`, and its `tags` are the search keywords; the node appears in Add Node and the palette |
 | `category_labels` | optional `{category path or segment: display label}` (`"image/io": "Image I/O"`, `"io": "I/O"`) for categories the app's title-casing and terms table would not label right; categories stay lowercase ids. The SDK reads it from `[tool.graft].category_labels` and also copies the entries that apply to each node into its `category_labels` |
-| `model_rules` | optional header rules for the model registry, `[{kind, arch?, subtype?, capabilities?, prefixes?, tensors: [{name, shape?}], description?, folder?, config?, files?}]`: a file whose header has every listed tensor (under one of the prefixes, `""` always tried; a name ending in `*` is a prefix; `shape` entries `null` = any size, GGUF in torch order) gets that kind, arch, subtype and capabilities. Applied only to files no built-in rule supports ([types.md §6](types.md)). A rule with `folder: true` matches model folders instead (`ModelDir<kind>`, [types.md §6a](types.md)): its `tensors` are looked up across every shard of the folder (names in a sub-model folder carry its path), `config` maps dotted `config.json` fields to the values they must have (an array field matches when it contains the value) and `files` lists path patterns that must exist (`*` within one path part); a folder rule needs at least one of the three. The SDK reads `[[tool.graft.model_rules]]` (TOML has no null: `-1` in a shape is written as `null`) |
+| `model_rules` | optional header rules for the model registry, `[{kind, arch?, subtype?, capabilities?, prefixes?, tensors: [{name, shape?}], description?, folder?, config?, files?}]`: a file whose header has every listed tensor (under one of the prefixes, `""` always tried; a name ending in `*` is a prefix; `shape` entries `null` = any size, GGUF in torch order) gets that kind, arch, subtype and capabilities, beside what other rules call it ([types.md §6](types.md), "More than one answer"). A rule with `folder: true` matches model folders instead (`ModelDir<kind>`, [types.md §6a](types.md)): its `tensors` are looked up across every shard of the folder (names in a sub-model folder carry its path), `config` maps dotted `config.json` fields to the values they must have (an array field matches when it contains the value) and `files` lists path patterns that must exist (`*` within one path part); a folder rule needs at least one of the three. The SDK reads `[[tool.graft.model_rules]]` (TOML has no null: `-1` in a shape is written as `null`) |
 | `models` | optional models Graft downloads for the user, `[{id, title, description?, kind, arch?, folder?, required?, source, files: [{path, size, sha256, url?}], license?: {name, url?, note?}, gated?}]`. `source` is `{type: "hugging_face", repo, revision, patterns?}` (`https://huggingface.co/<repo>/resolve/<revision>/<path>`; pin `revision` to a commit so the hashes stay true; every file must match a pattern when patterns are given) or `{type: "url"}` (every file has an https `url`). A folder model (`folder: true`) lists every file of the folder; a single-file model exactly one. Graft installs it under its own model folder as `<kind>/<plugin>/<id>` (a file: `<kind>/<plugin>/<file>`), the registry name graphs refer to; the content hash of the installed model is known from the declared sha256s. A declaration with a problem (bad id, path, hash or URL) is left out. The SDK reads `[[tool.graft.models]]` (`huggingface = {repo, revision, patterns}` or per-file `url`); `python -m graft resolve-models` lists a repo's files with sizes and sha256 |
-| `manifest_hash` | sha256 of the canonical JSON of `nodes` (ordered by `id`, sorted keys, no whitespace), computed by the SDK at build time and again by the worker at start (the registry checks it too); a mismatch means a stale manifest and the worker refuses the plugin. Ordering by id makes it independent of the order in which modules declared the nodes or a process imported them; the SDK also writes `nodes` in that order |
+| `manifest_hash` | sha256 of the canonical JSON of `nodes` (ordered by `id`, sorted keys, no whitespace), computed by the SDK at build time; the registry and the worker check it, and a mismatch means a stale manifest (a warning). What the worker refuses is another interface: node ids, versions, entries, port names and types ([worker protocol](worker-protocol.md)). Ordering by id makes it independent of the order in which modules declared the nodes or a process imported them; the SDK also writes `nodes` in that order |
 | `code_hash` | sha256 over the source files at build time (informational; the host computes its own source-tree hash for cache keys) |
 
 Both hashes are sha256 and `code_hash` never enters a cache key; the doc comments on
@@ -50,14 +52,15 @@ was wrong).
 |---|---|
 | `id`, `version` | `Sampler`, `"1.0"`; full id `<plugin>@<major>.<minor>/<id>` |
 | `title`, `category`, `description` | palette, inspector, MCP |
-| `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`) |
-| `outputs[]` | `{name, ty, label, caps_from?}` (`caps_from`: carry the registry capabilities of that model-file input) |
+| `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, choice_aliases, arch_choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`), `aliases` (former names of this input, §5) |
+| `outputs[]` | `{name, ty, label, description?, caps_from?, aliases?}` (`caps_from`: carry the registry capabilities of that model-file input; `aliases`: former names, §5) |
+| `aliases` | optional: ids this node had before (§5). A subgraph node entry (`subgraph_nodes`) has `aliases` and `migrations` too, and the ports of its graph take `aliases` in the graph's `interface` |
 | `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port} \| {from_input_or_model_file: {input, file}}}` |
 | `require_any[]` | groups of inputs that are individually optional but of which at least one must be set (constant or link): `[["bank", "bank_file"]]`; an unmet group is one `input.required` naming the ports |
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
-| `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
+| `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`, `priority`, `platforms` and the workers other than `python` for Graft's own nodes only: `native`, `wsl2` and `comfy_compat` are names without a worker yet, and provisional; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
 | `resources` | `{device: gpu\|cpu\|any, models: [ports carrying models], vram_hint_mb, chain}`; `chain` marks GPU chain members to co-locate |
-| `cache` | `memory` (default) \| `disk` \| `none` \| `passthrough` (never cached and runs whenever it is reached, but its outputs are its inputs passed on, so the nodes downstream keep their cache keys: Free VRAM, Unload Model) |
+| `cache` | `memory` (default) \| `disk` \| `none` \| `passthrough` (never cached and runs whenever it is reached, but its outputs are its inputs passed on, so the nodes downstream keep their cache keys: Free VRAM, Unload model) |
 | `category_labels` | optional `{category path or segment: display label}` for this node's category (the app uses the whole path first, then the last segment, then title-casing) |
 | `keywords` | optional search words: synonyms and the names other tools use for the node ("KSampler" for Sampler). Search (palette, `search_nodes`) matches them like a title; `comfy.class_type` is searched too |
 | `pure` | Rust only: may be constant-folded |
@@ -71,23 +74,31 @@ was wrong).
 
 Categories are lowercase paths, shared by every plugin so Add Node reads the same whichever plugin a node comes
 from. Each plugin writes the display labels of the paths it uses in `[tool.graft.category_labels]` (the same label for the
-same path everywhere):
+same path everywhere). The tree is `graft.categories.CATEGORIES`; `python -m graft check` warns about a path outside it and about
+another label for a path in it. `diagnostics` is in development builds only, `examples` holds the sample plugins:
 
-| Top level | Sub-categories |
+| Path and label | Below it |
 |---|---|
-| `loaders` Loaders | `checkpoint`, `diffusion-model`, `text-encoders`, `vae`, `lora`, `upscale-model` |
-| `conditioning` Conditioning | `text-encode`, `combine`, `guidance`, `controlnet`, `ip-adapter` |
-| `sampling` Sampling | `advanced`, `schedulers` |
-| `latent` Latent | `empty`, `vae`, `upscale`, `inpaint`, `batch` |
-| `image` Image | `io` (Load and Save), `transform`, `adjust`, `effects`, `blend`, `batch`, `upscale` |
-| `mask` Mask | |
-| `detail` Detail and Restore | `detect` (Detect and Segment), `crop-stitch` |
-| `control` Control | `preprocessors` |
-| `video`, `audio` | |
-| `text` Text and Prompts | `combine`, `select` (Select and Random), `load` |
-| `preview` Preview and Compare | `compare` |
-| `utils` Utilities | `primitives`, `math`, `logic`, `lists`, `flow`, `memory` |
-| `diagnostics` (development builds) | `models`, `faults`, `probes` |
+| `3d` 3D | `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `trellis2` TRELLIS.2 |
+| `audio` Audio | `edit` Edit, `latent` Latent time, `speech` Speech, `stems` Stems, `video` Sound for video |
+| `conditioning` Conditioning | `combine` Combine and Concat, `controlnet` ControlNet, `guidance` Guidance, `identity` Identity, `image` Image, `ip-adapter` IP-Adapter, `style` Style, `text-encode` Text Encode, `video` Video |
+| `control` Control | `pose` Pose, `preprocessors` Preprocessors |
+| `detail` Detail and Restore | `crop-stitch` Crop and Stitch, `detect` Detect and Segment |
+| `diagnostics` Diagnostics | `faults` Faults and Timing, `models` Fake Models, `probes` Probes |
+| `examples` Examples | `image` Image, `toy` Toy denoiser |
+| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `size` Size, `transform` Transform, `upscale` Upscale |
+| `latent` Latent | `av` Audio and Video, `batch` Batch, `empty` Empty Latent, `info` Info, `inpaint` Inpaint, `upscale` Upscale, `vae` VAE Encode and Decode, `video` Video |
+| `loaders` Loaders | `3d` 3D models, `checkpoint` Checkpoint, `clip-vision` CLIP Vision, `diffusion-model` Diffusion Model, `llm` Language Model, `lora` LoRA, `patches` Patches, `restore` Restoration models, `style-model` Style Model, `text-encoders` Text Encoders, `upscale-model` Upscale Model, `vae` VAE |
+| `mask` Mask | `info` Info |
+| `models` Models | `merge` Merge |
+| `music` Music | `ace-flash` ACE Music Flash, `ace-step` ACE-Step, `minimax-music3` MiniMax Music 3, `stable-audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
+| `preview` Preview and Compare | `compare` Compare |
+| `publish` Publish and Web |  |
+| `restore` Restoration | `faces` Faces, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2 |
+| `sampling` Sampling | `advanced` Advanced, `guidance` Guidance, `resolution` Resolution, `schedulers` Schedulers and Sigmas, `sigmas` Sigmas |
+| `text` Text and Prompts | `character` Character, `combine` Combine, `io` Load and Save, `llm` Language Model, `select` Select and Random, `transform` Transform |
+| `utils` Utilities | `flow` Flow, `lists` Lists, `logic` Logic, `math` Math, `memory` Memory, `path` Paths, `primitives` Primitives |
+| `video` Video | `effects` Effects, `ltx` LTX, `parallax` Parallax, `reframe` Reframe, `subtitles` Subtitles, `text` Titles |
 
 No category holds more than about 15 nodes directly. Every model loader declares `residency` (`g.residency_input()`).
 
@@ -119,9 +130,18 @@ number for Int/Float, text for String, toggle for Bool, seed for Seed, model pic
 container format + one of the app's viewers; any node may output `File<mime>`, previewed when a viewer
 exists and otherwise opened with the system default app.
 
-## 5. Versioning and migrations
+## 5. Versioning, aliases and migrations
 
-- Minor bumps may only add optional inputs/outputs or widen types; no migration.
+- **The rule.** Minor: a new optional input or output, a new alias, a wider type, a new choice. Major, with a migration: anything
+  else. A changed default counts as major, because a workflow that does not store the value would change meaning; its migration
+  writes the old default.
+- **Aliases** (`aliases` on a node, input or output; `constraints.choice_aliases` as `{former choice: current choice}`; the SDK
+  words are `was` and `choices_were`) are written only when set, so a manifest without them is unchanged. Wherever a document,
+  an edit command, a paste, `--set` or an MCP call holds a former name, the current one is meant. `migrate_document` rewrites
+  node ids, input keys (`name.0` too), outputs, links, interface binds, layout routes and rows and choice constants, raises the
+  node's version to the installed one and reports `migration.applied`; if both the former and the current input are stored, the
+  current one wins. `python -m graft check` refuses an alias equal to a current name of the same node and an alias claimed twice. A plugin
+  name has no alias.
 - A new major declares `migrations: [{from: <old major>, ops: [...]}]` with declarative ops:
   `rename_input`, `rename_output`, `remove_input`, `add_input {value}`, `map_value {input, map}`,
   `retype {to: "<plugin>@2.0/NewName"}`. Migrations run in Rust on load (no Python), produce an Info
@@ -134,16 +154,23 @@ exists and otherwise opened with the system default app.
   subfolders are. Built-in manifests are registered first.
 - **Disabled, never half-working.** A plugin is left out, with a diagnostic and an entry in
   `NodeRegistry::disabled()`, when its manifest version or name is invalid, its `sdk` range excludes the
-  build's SDK version (when the caller passes one), or a `requires` entry is missing or out of range;
-  disabling cascades to dependents. A bad plugin never fails the load.
+  build's SDK version (`SDK_VERSION`; a pre-release counts as its release), a `requires` entry is missing or out of
+  range, its dependency ranges exclude a package version of the environment it has to share, or a worker could not load
+  it; disabling cascades to dependents. A bad plugin never fails the load.
+- **Type variables.** A node with a port whose type holds a variable that `type_params` does not list is disabled
+  with the reason; the other nodes of the plugin stay. An unknown type name (a bare `Latent`, a type of a newer Graft)
+  reads as a variable too. `python -m graft check` reports it.
 - **One version per plugin name.** The highest version wins, the earliest found on a tie (built-ins first);
   the other is reported as shadowed.
 - **Stale manifests.** The host recomputes the sha256 of the canonical JSON of `nodes` and warns when it
-  differs from `manifest_hash` (the worker refuses such a plugin at start).
+  differs from `manifest_hash`.
 - **Node versions.** `resolve` takes the highest installed minor of the requested major that is ≥ the
   requested minor; `SpecSource::spec` is exact and `versions` lists every installed version (migration
   input). Search lists each node's newest version and leaves out deprecated nodes.
-- **Implementation hash.** `impl_hash = blake3("graft.impl.1" ‖ version ‖ source-tree hash ‖ lock hash)`.
+- **Implementation hash.** A plugin's own hash is `blake3("graft.impl.1" ‖ version ‖ source-tree hash ‖ lock hash)`. The
+  `impl_hash` of a Python plugin, which is in its cache keys, also covers the code it calls: `blake3("graft.impl.2" ‖ own hash ‖
+  code hash of the SDK ‖ name and own hash of each plugin it requires, directly or through another, in name order)`, each field
+  with its length in front. A change of any of them makes its cached results stale and stops its worker at the next reload.
   The source-tree hash covers every file of the plugin folder (relative path and bytes, sorted) except
   hidden entries, `__pycache__`, `*.pyc`, `.venv`, `node_modules`, `target` and `uv.lock`; symlinked folders are not
   followed. The lock hash covers the file named by `environment.lock`, which must stay inside the plugin
@@ -156,6 +183,15 @@ exists and otherwise opened with the system default app.
   the node is left out) and lists it (`NodeRegistry::subgraph_nodes`). `SpecSource::subgraph_node` resolves
   a reference like `resolve` (same major, highest minor at or above the requested one); the compiler
   inlines the document ([graph-format.md §3](graph-format.md)).
+
+- **Names.** What a plugin registers under a name belongs to whom the name says. Names without a prefix are those of Graft's own packs, as plugin names that
+  start with `graft.` are. Another plugin's start with its name or its package name; what belongs to a known architecture may carry it in the
+  next part (`sdxl.acme`). This goes for architectures, latent previews, model kinds, model loaders, opaque kinds, caches (`hold_cache`), model families, VAEs, text
+  recipes, sampler hooks, the extras keys of sampler extensions, and the architecture a guide mapper or a LoRA reader is for. `python -m graft check` refuses other names
+  except those in `[tool.graft].unprefixed`; the app loads them all the same.
+  Keys a plugin adds to a model's descriptor, and capabilities and sub-types in its model rules, follow the same rule; no check sees those.
+- **Two plugins, one name.** The first one keeps it, and Graft's own packs are always first. Of a name that the code registers, the second plugin is turned
+  off with a reason that names both. A second architecture or a second latent preview is left out with a warning, and the plugin loads. A model kind may be named by many.
 
 ## 7. Example (as generated)
 

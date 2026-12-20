@@ -31,9 +31,9 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path` \| `bake`) | `model: Model<A>`, `clip: Clip<A>` | kohya (also dynamic rank), musubi-tuner, ai-toolkit, PEFT, DiffSynth, LoCon (+Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only, DoRA; SDXL and FLUX kohya/XLabs/diffusers, DiT families through `loras.vocab`; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
 | core/ApplyModelPatch | `model: Model<A>`, `patch: ModelFile<model_patch>`, `strength: Float = 1`, `kind: String = auto` (advanced) | `model: Model<A>` | attaches a model patch file to the network's patch points for its sampler runs (`patches.model_patch`; kinds come from plugins); chain to stack |
 | core/ApplyControlPatch | `positive: Conditioning<A>`, `negative: Conditioning<A>` (optional), `patch: ModelFile<model_patch>`, `image: Image`, `strength: Float = 1`, `start_percent: Float = 0`, `end_percent: Float = 1`, `vae: Vae<A>` (optional), `resize: crop\|fit\|stretch` (advanced) | `positive`, `negative: Conditioning<A>` | control patches that take a map (`patches.control`): Fun ControlNet Union for `zimage` (2.1 and 2.1 lite), `qwen_image` (2512) and `qwen_image21` (map encoded by the wired VAE at the sampling size), Anima ControlNet-LLLite v2 (map in pixels); records on the entries (`patch_control` extras), run as a sampler extension inside every sampling path; control modes only (inpainting releases refused); chain to stack; strength 0 returns the inputs |
-| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
+| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; a file that holds anything else is refused, as for every pickled model); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
-| core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
+| core/LoadFluxModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
 | core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>` (picker arch `clip_l`), `t5: ModelFile<text_encoder>` (picker arch `t5xxl`), `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
 
 **Conditioning**
@@ -66,11 +66,11 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 |---|---|---|---|
 | core/Sampler (1.3) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced), `sigmas: List<Float>` (opt., advanced), `model_2: Model<A>` (opt., advanced), `cfg_2: Float` (advanced, -1 = cfg) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and flow families; CFG rescale and the family's CFG mode (families.md §6); `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8); `model_2` is the second expert of a two-expert model, taking over at the family's boundary with `cfg_2` |
 | core/SamplerAdvanced (1.3) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
-| core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
-| core/ModelSamplingOverride | `model: Model<A>`, `prediction: auto\|eps\|v\|v_ztsnr\|flow`, `shift_mode: auto\|none\|fixed\|dynamic\|shift`, `shift`, `base_shift`, `max_shift` (advanced) | `model: Model<A>` | descriptor change; a flow model refuses eps/v, a discrete one flow and every shift |
+| core/SetFlowShift | `model: Model<A: flux1>`, `shift_mode: dynamic\|fixed\|sigma_shift`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
+| core/ModelSamplingOverride | `model: Model<A>`, `prediction: auto\|eps\|v\|v_ztsnr\|flow`, `shift_mode: auto\|none\|fixed\|dynamic\|sigma_shift`, `shift`, `base_shift`, `max_shift` (advanced) | `model: Model<A>` | descriptor change; a flow model refuses eps/v, a discrete one flow and every shift |
 | core/AdaptiveProjectedGuidance, CFGZeroStar, TangentialDampingCFG, MahiroGuidance, FreSca | `model: Model<A>` + the method's parameters | `model: Model<A>` | sampler hook on the descriptor (§4.4 Guidance methods); need a negative and CFG > 1 |
 | core/StepCache | `model: Model<A>`, `method: auto\|fbcache\|teacache`, `threshold = 0.1`, `start_percent = 0.2`, `end_percent = 0.9`, `max_consecutive_skips = 3` (advanced, 0 = no limit) | `model: Model<A>` | sampler hook `step_cache` on the descriptor (§4.4 Step cache); threshold 0 never skips |
-| core/PerturbedAttentionGuidance, SkipLayerGuidance | `model: Model<A>`, `scale`, `layers` (+ SLG `start`, `end`) | `model: Model<A>` | one more conditional pass per step |
+| core/PerturbedAttentionGuidance, SkipLayerGuidance | `model: Model<A>`, `scale`, `layers` (+ SLG `start_percent`, `end_percent`) | `model: Model<A>` | one more conditional pass per step |
 | core/SelfAttentionGuidance, FreeU | `model: Model<A>` (UNet families) + parameters | `model: Model<A>` | SAG: one more pass per step; FreeU: the UNet's own FreeU for the run |
 | core/NormalizedAttentionGuidance | `positive`, `negative: Conditioning<A>`, `scale = 5`, `tau = 2.5`, `alpha = 0.25` | `positive: Conditioning<A>` | NAG extras on the positive entries; works at CFG 1 |
 | core/PerpNegGuidance | `positive`, `empty: Conditioning<A>`, `neg_scale = 1` | `positive: Conditioning<A>` | Perp-Neg extras on the positive entries; needs a negative and CFG > 1 |
@@ -83,7 +83,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/SaveImage | `images: Image`, `filename_prefix: String`, `folder: String` (every save node has it; empty = the outputs folder), `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
 | core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
 | core/ImageScale | `image: Image`, `mask: Mask` (opt.), `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image`, `mask: Mask` | the mask is scaled and cropped like the image (all ones without one) |
-| core/UpscaleWithModel | `upscale_model: Opaque<graft.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
+| core/UpscaleWithModel | `upscale_model: Opaque<graft.core.upscale_model>`, `image: Image`, `tile_size: Int`, `overlap: Int` | `image: Image` | |
 | core/ImageCrop | `image: Image`, `mask: Mask` (opt.), `x, y, width, height: Int`, `from_center: Bool` | `image: Image`, `mask: Mask` | lossless slice; the box is trimmed to the image (none of it inside is an error); the mask is cut like the image (all ones without one) |
 | core/ImageComposite | `destination: Image`, `source: Image`, `x, y: Int`, `mask: Mask` (opt.), `blend: normal\|multiply\|screen\|overlay\|soft_light\|add\|subtract\|difference\|lighten\|darken`, `opacity: Float` | `image: Image` | "Paste image"; utils Blend uses the same blend modes |
 | core/ApplyLUT | `image: Image`, `lut: ModelFile<lut>` (`.cube`), `strength: Float` | `image: Image` | |
@@ -100,7 +100,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | `tapered` alternates plus-shaped and square steps (an octagonal footprint that rounds corners), otherwise a square footprint; within +-1024 px; the border replicates, so a mask touching it keeps its edge |
 | core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian, sigma = radius / 2, replicated border |
 | core/RectangleMask | `width, height: Int = 1024`, `x, y: Float = 0`, `rect_width: Float = 0.5`, `rect_height: Float = 1` (fractions), `feather: Int = 0` (pixels) | `mask: Mask` | 1 inside the rectangle; edges on the picture's border stay hard |
-| detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
+| detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_right\|area\|score`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
 | core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<graft.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
 | core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<graft.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
 | detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `graft.detect` (`subgraphs/face_detailer.graft.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops; 1.1: `CropToMask.crop` → `Sampler.region`, so control maps and adapter masks are cut to each face |
@@ -295,7 +295,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   network-call wrapper and the attention call site (`components/attention.py` `set_hook`: a per-thread function every
   `attention()` call goes through while a guider of the run needs it; none installed, the backend is called exactly as
   before). A "layer" is the i-th self-attention call of a forward (FLUX.1: one per block, double blocks first; UNets:
-  attn1 of each transformer block). Methods that re-mix use the model's CFG mode (standard or cond_anchored). NAG runs
+  attn1 of each transformer block). Methods that re-mix use the model's CFG scale (1 is one pass). NAG runs
   a twin row per positive row in the same network call, with the negative context and the positive's pooled vector and
   extras, and at every attention call combines the tokens whose queries are still equal in both rows (the latent
   tokens) in both rows, so the twin stays in lock-step; tokens two prompts share exactly at the same position (a common
@@ -462,7 +462,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
 - **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
   (weight streaming with partial residency: as many transformer blocks resident as fit, the others copied in through a
   pinned ring and a copy stream while earlier blocks run; python-sdk.md "Weight streaming"), encoders streamed the same
-  way when they do not fit. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
+  way when they do not fit. Per-model override: `LoadFluxModel.memory_mode` (`auto` follows the worker). NF4 is
   our own replace loop (bitsandbytes `Linear4bit`, quantised one layer at a time on the accelerator, the block linears
   only); its quantisation state cannot follow streaming, so `sequential_offload` runs as `model_offload`
   for NF4 models (logged). GGUF blocks stream packed and are dequantised in the layer's forward.
@@ -496,10 +496,10 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   input reads `Region(x, y, width, height, image_width, image_height)` from them.
 - Detector and SAM loading (`graft_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
   Ultralytics detector files pickle whole networks, which that mode refuses, so they load through a restricted
-  unpickler: only the torch.nn layer classes, an explicit list of ultralytics blocks, heads and task models, the tensor
-  rebuild helpers and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; a file that needs
-  anything else is loaded with the ordinary full unpickler, like any other model file: no approval is asked and one Info line
-  in the log names the global that needed it. Inference is ours (letterbox,
+  unpickler: only the network layer classes of torch.nn and ultralytics.nn, the tensor rebuild helpers, plain containers
+  and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; a file that needs anything else is refused
+  with a message that names it. Every other pickled model file goes through one reader, `graft_core.loading.pickled`:
+  tensors, plain containers and plain numbers, anything else refused. Inference is ours (letterbox,
   forward, NMS, mask protos) on the loaded network, no `YOLO(path)`; boxes and masks match ultralytics' own predictor
   within a pixel on its sample image.
 - FaceDetailer (`subgraphs/face_detailer.graft.json` of `graft.detect`): an ordinary graph whose interface holds
@@ -516,8 +516,10 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   the VAE's distribution mean, sampled with seed + k for the k-th tile of the run, decoded and pasted with a
   Gaussian-feathered mask (feather = `mask_blur`, capped at the padding; sides on the image border stay full).
   Later crops read the running result, so neighbouring tiles agree. Seam passes: `band` = a `seam_fix_width` strip
-  along every tile seam (per tile row / column), `half_tile` = tile-sized rectangles centred on every vertical and
-  horizontal seam, `half_tile_intersections` = those plus a tile on every crossing; they run at `seam_fix_denoise`
+  along every tile seam (per tile row / column), rendered in a crop at least as large as a tile with everything
+  around the strip and its padding held (noise mask), and pasted as the strip alone, `half_tile` = tile-sized rectangles centred on every vertical and
+  horizontal seam, `half_tile_intersections` = those plus a tile on every crossing; every seam pass fades out from
+  the seam to its edges. They run at `seam_fix_denoise`
   with `seam_fix_padding` of context. An `upscale_model` runs first (512 px tiles, 32 overlap), then Lanczos to the
   exact size. `vae` is resolved through the model manager and its module must be a diffusers `AutoencoderKL`.
 - Upscale-model inference: overlapping tiles blended with linear ramps across the overlap; half precision on the

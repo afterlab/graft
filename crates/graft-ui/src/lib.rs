@@ -50,6 +50,7 @@ mod memory;
 mod menu;
 mod menubar;
 mod menus;
+mod message;
 mod models;
 mod mounts;
 #[allow(dead_code)]
@@ -83,6 +84,7 @@ mod workspace;
 pub use bridge::EngineBridge;
 use bridge::EngineBridge as Bridge;
 pub use bridge::set_log_file;
+pub use message::show_start_failure;
 use shell::Shell;
 pub use updates::apply_on_exit;
 
@@ -198,6 +200,10 @@ pub fn run_with(launch: Launch) {
                     at_launch.before_open(&mut shell, window, cx);
                     for path in open {
                         shell.open_any(path, cx);
+                    }
+                    if let Some(said) = graft_core::program_folder::take_notice() {
+                        // The canvas toast shows over the start screen too.
+                        shell.graph_do(cx, |c, cx| c.tell(said, cx));
                     }
                     // What the launch-time opens said (a ComfyUI file, a missing file) shows once the window draws.
                     shell.graph_do(cx, |c, cx| c.release_notices(cx));

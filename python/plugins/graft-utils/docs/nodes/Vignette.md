@@ -5,8 +5,8 @@ Darken towards the corners. Distance from the centre is normalised to the corner
 ## Inputs
 
 - **image** (`Image`)
-- **intensity** (`Float`, default 0.5)
-- **radius** (`Float`, default 0.8)
+- **intensity** (`Float`, default 0.5): How dark the corners get, 0 to 1 (1 = black).
+- **radius** (`Float`, default 0.8): Where the darkening starts, as a fraction of the way from the centre to a corner.
 - **softness** (`Float`, default 0.5)
 
 ## Outputs

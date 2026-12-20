@@ -214,6 +214,15 @@ impl JobCtx {
         });
     }
 
+    /// Shows `message` on the node.
+    pub(crate) fn warn(&self, path: &str, message: String) {
+        self.emit(RunEvent::NodeWarning {
+            job: self.id().clone(),
+            node: path.to_owned(),
+            message,
+        });
+    }
+
     pub(crate) fn set_node(&self, path: &str, state: NodeRunState) {
         {
             let mut s = crate::lock(&self.state.snap);

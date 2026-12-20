@@ -11,7 +11,7 @@ from pathlib import Path
 
 NAME = "yue2"
 PLUGIN = "python/plugins/graft-music"
-EXAMPLES: list[str] = []  # the example also needs graft.media (Save audio clip), which check_family's validate run does not load
+EXAMPLES: list[str] = []  # the example also needs graft.media (Save audio), which check_family's validate run does not load
 MODEL_FOLDER = "music"
 DRY = ("weights", "vae")
 SCORE = "X:1\nM:4/4\nL:1/8\nK:C\nV: Vocal\nCDEF GABc|\n"

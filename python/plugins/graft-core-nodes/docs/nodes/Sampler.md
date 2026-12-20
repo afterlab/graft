@@ -10,7 +10,7 @@ Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and
 - **latent** (`Latent<A>`)
 - **seed** (`Seed`, default {"mode": "random", "value": 0})
 - **steps** (`Int`, default 28)
-- **CFG** (`Float`, default 6.0): Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).
+- **CFG** (`Float`, default 6.0): Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt, more follows the prompt closer (FLUX takes its guidance from the conditioning).
 - **sampler** (`String`, default euler)
 - **scheduler** (`String`, default normal)
 - **denoise** (`Float`, default 1.0)

@@ -30,11 +30,11 @@ from graft_control import hint as hints
 from graft_control.control_base import ControlsBase, Group, expand_rows, ident
 from graft_control.controls import Control, controls_of
 from graft_control.loaders.flux_controlnet import FAMILY_XLABS, FLUX_FAMILIES
-from graft_core.flux.sampling import image_ids, pack
-from graft_core.sampling.models import DEFAULT_GUIDANCE
+from graft_core.packs import flux_image_ids as image_ids, flux_pack as pack
 
 DOUBLE, SINGLE, REPEAT = "controlnet_block_samples", "controlnet_single_block_samples", "controlnet_blocks_repeat"
 MAIN_DOUBLE, MAIN_SINGLE = 19, 38
+DEFAULT_GUIDANCE = 3.5  # of an entry without a guidance value, as the sampler gives the model
 
 
 def block_sources(n: int, total: int, family: str) -> list[int]:
@@ -52,7 +52,7 @@ def latent_key(c: Control, width: int, height: int) -> tuple:
 def encode_latent_hints(ctx: Any, rows: list[g.CondEntry], latent_shape: tuple[int, ...], region: Any) -> dict[tuple, torch.Tensor]:
     """VAE latents (packed, `[B or 1, tokens, 64]` float32 CPU) of the hints of every diffusers-layout FLUX control
     with a non-zero strength, at the sampling size; each control's VAE is used once and released."""
-    from graft_core.loading import vae as kl
+    from graft_core.toolkit.family import vae_encode
 
     _, _, h, w = latent_shape
     out: dict[tuple, torch.Tensor] = {}
@@ -66,7 +66,7 @@ def encode_latent_hints(ctx: Any, rows: list[g.CondEntry], latent_shape: tuple[i
             vae = ctx.models.materialize(handle)
             pixels = hints.prepare(c.hint, w * 8, h * 8, c.resize, region)
             with ctx.models.use(vae):
-                latent = kl.encode(vae.module, pixels)
+                latent = vae_encode(vae.module, pixels)
             if latent.shape[1] != 16:
                 raise g.UserError(f"the FLUX ControlNet's vae gives {latent.shape[1]}-channel latents; FLUX needs the 16-channel FLUX VAE")
             out[latent_key(c, w * 8, h * 8)] = pack(latent)

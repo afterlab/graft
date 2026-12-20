@@ -1,0 +1,71 @@
+"""The speech networks on tiny or cut-down random weights, for `graft_core_dev.streamed`: each runs as its node runs it."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+from unittest import mock
+
+import torch
+from graft_core_dev.streamed import network
+
+from graft_tts.chatterbox import pipeline as chatterbox
+from graft_tts.chatterbox.models.s3gen import S3Gen
+from graft_tts.chatterbox.models.t3 import T3, llama_configs
+from graft_tts.chatterbox.models.voice_encoder import VoiceEncoder
+from graft_tts.kokoro.model import KModel
+from graft_tts.qwen3tts import pipeline as qwen3
+from graft_tts_dev import chatterbox_check, kokoro_check, qwen3tts_check
+
+
+def _tokens(text: str, **_kw: Any) -> Any:
+    return SimpleNamespace(input_ids=torch.tensor([[ord(c) for c in text]]))
+
+
+def _qwen3(kind: str) -> Any:
+    def call(bundle: Any) -> torch.Tensor:
+        voice = None if kind != "base" else qwen3.make_voice(bundle, qwen3tts_check.tone(2.0), "A line.", False)
+        return qwen3.speak(bundle, "Hello.", language="english", speaker="ryan" if kind == "custom_voice" else "", instruct="", voice=voice,
+                           non_streaming=kind != "base", s=qwen3.Sampling(max_new_tokens=3, sub_top_k=8, top_k=20), seed=7)
+
+    return network(lambda: qwen3tts_check.tiny_bundle(kind, _tokens), call)
+
+
+def _chatterbox(variant: str) -> Any:
+    """Two layers of the language model; the voice encoder and the speech decoder have their real size."""
+    def load() -> torch.nn.Module:
+        short = {name: {**cfg, **{k: 2 for k in ("num_hidden_layers", "n_layer") if k in cfg}} for name, cfg in llama_configs.LLAMA_CONFIGS.items()}
+        with mock.patch.dict(llama_configs.LLAMA_CONFIGS, short):
+            t3 = T3(chatterbox.t3_config(variant))
+        bundle = chatterbox.Bundle(variant, VoiceEncoder(), t3, S3Gen(meanflow=variant == "turbo"), chatterbox_check.StubTokenizer(variant == "turbo"))
+        return bundle.eval().requires_grad_(False)
+
+    def call(bundle: Any) -> torch.Tensor:
+        voice = chatterbox.prepare_conditionals(bundle, chatterbox_check.speechlike(6.0, chatterbox.SAMPLE_RATE), exaggeration=0.5)
+        with mock.patch.object(chatterbox, "MAX_SPEECH_TOKENS", 3):
+            return chatterbox.synthesize(bundle, voice, "Hello.", language=None, exaggeration=0.5, cfg_weight=0.5, temperature=0.8, top_p=1.0,
+                                         min_p=0.05, top_k=1000, repetition_penalty=1.2, seed=7)
+
+    return network(load, call)
+
+
+def _whisper() -> torch.nn.Module:
+    from transformers import WhisperConfig, WhisperForConditionalGeneration
+
+    cfg = WhisperConfig(vocab_size=64, d_model=32, encoder_layers=2, decoder_layers=2, encoder_attention_heads=2, decoder_attention_heads=2,
+                        encoder_ffn_dim=64, decoder_ffn_dim=64, num_mel_bins=80, max_source_positions=50, max_target_positions=32,
+                        decoder_start_token_id=1, bos_token_id=1, eos_token_id=2, pad_token_id=0, suppress_tokens=None, begin_suppress_tokens=None)
+    return WhisperForConditionalGeneration(cfg).eval()
+
+
+def _hear(model: Any) -> torch.Tensor:
+    sound = torch.randn(1, 80, 100, generator=torch.Generator().manual_seed(1))
+    return model.generate(sound.to("cuda"), max_new_tokens=4, do_sample=False)
+
+
+CASES = {
+    "kokoro": network(lambda: KModel(kokoro_check.TINY).eval(), lambda m: kokoro_check.run(m, "abc de.", torch.randn(1, 256, generator=torch.Generator().manual_seed(1)), 1)),
+    "qwen3_tts.base": _qwen3("base"), "qwen3_tts.custom_voice": _qwen3("custom_voice"),
+    "chatterbox.english": _chatterbox("english"), "chatterbox.turbo": _chatterbox("turbo"),
+    "whisper": network(_whisper, _hear),
+}

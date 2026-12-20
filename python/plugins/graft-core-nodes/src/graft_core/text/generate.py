@@ -20,13 +20,14 @@ import contextlib
 import json
 import logging
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 
+import graft as g
 import torch
-from graft.memory import is_streamed, module_device
+from graft import is_out_of_memory, is_streamed, module_device
 from torch import nn
 
 from graft_core.text.api import NotReady
@@ -111,6 +112,8 @@ class LLM(nn.Module):
 
                 return StaticCache(config=self.model.config, max_cache_len=self.cache_len)
             except Exception as err:  # a config the static cache does not know: the dynamic one works for everything
+                if is_out_of_memory(err):
+                    raise
                 log.warning("static KV cache unavailable (%s): using the dynamic cache", err)
                 self.static = False
         return DynamicCache(config=self.model.config)
@@ -177,19 +180,17 @@ class LLM(nn.Module):
 # ---- loading ----
 
 
-def _storage(storage: Any) -> torch.dtype | None:
+def _storage(storage: torch.dtype | str | None) -> torch.dtype | None:
     if storage is None or isinstance(storage, torch.dtype):
         return storage
-    from graft_core.text.load import STORAGES
+    from graft_core.loading.storage import storage_dtype
 
-    if storage not in STORAGES:
-        raise ValueError(f"storage must be one of {', '.join(STORAGES)} or a torch dtype, not {storage!r}")
-    return STORAGES[storage]
+    return storage_dtype(storage)
 
 
 def _lm_head(info: Any, path: Path, model: nn.Module, device: Any, storage: torch.dtype | None) -> nn.Module:
-    from graft_core.components.quant import load_quantized
     from graft_core.loading.meta import empty_module
+    from graft_core.loading.quant import load_quantized
     from graft_core.text.gguf import read_header, read_quant_state
 
     header, _meta = read_header(path)
@@ -240,21 +241,24 @@ def default_eos(tok: Any) -> list[int]:
     return out
 
 
-def load_llm(path: Any, *, device: Any = "auto", storage: Any = None, mmproj: Any = None, prefer: str | None = None) -> LLM:
-    """Build the causal LM of a decoder-LLM file (Qwen3, Qwen3-VL and Qwen2.5-VL language models, Qwen3.5; text only).
-    `device`: where the weights are put (auto = the CPU; the model manager moves them). `storage`: a STORAGES name or
-    a torch dtype the plain linear weights are re-stored in (None / auto: as the file)."""
+def load_llm(path: str | Path, *, device: str | torch.device = "auto", storage: torch.dtype | str | None = None, mmproj: str | Path | None = None,
+             prefer: str | None = None) -> LLM:
+    """Build the causal LM of a decoder-LLM file (Qwen3, Qwen3-VL and Qwen2.5-VL language models, Qwen3.5). `device`: where the
+    weights are put (auto = the CPU; the model manager moves them). `storage`: the dtype, or its `weight_dtype` label, the plain
+    linear weights are re-stored in (None / auto: as the file). `mmproj`: the GGUF vision file of the model, read when pictures
+    are shown to it (a file that ships its vision tower needs none). `prefer`: the decoder family to read the file as."""
     from graft_core.text.load import build
+    from graft_core.text.loader import vision_projector
     from graft_core.text.registry import inspect
     from graft_core.text.tokenize import tokenizer
 
-    if mmproj is not None:
-        raise NotReady("picture input to LLM generation (a GGUF mmproj vision file) is not wired into the generation core yet")
+    tower = None if mmproj is None else str(vision_projector(Path(mmproj)))
     path = Path(path)
     info = inspect(path, prefer=prefer)
     where = "cpu" if device in (None, "auto") else device
     st = _storage(storage)
     encoder = build(info, path, device=where, storage=st)
+    encoder.vision_file = tower
     head = _lm_head(info, path, encoder.model, where, st)
     tok = tokenizer(info.tokenizer)
     generation, eos = _generation_config(path)
@@ -269,7 +273,8 @@ class _Compiled:
     give). No kernel is regenerated or fused (inductor's reduce-overhead mode fuses norms and casts differently, which
     changed the greedy text), so the logits are those of the eager step. The first failure (a driver, an allocator
     setting such as expandable segments that the capture refuses, an op the tracer cannot take) turns compilation off
-    for this model and the step runs eagerly; generation never fails on it."""
+    for this model and the step runs eagerly; generation never fails on it. Running out of memory is not such a failure:
+    it goes to the memory manager."""
 
     def __init__(self, model: nn.Module):
         self.model = model
@@ -284,6 +289,9 @@ class _Compiled:
                 self.fn = torch.compile(self.model, backend="cudagraphs", fullgraph=False)
             return self.fn(**kwargs)
         except Exception as err:
+            if is_out_of_memory(err):
+                self.fn = None  # the next generation captures the step again
+                raise
             log.warning("compiled decode step failed (%s: %s): running the decode step eagerly", type(err).__name__, str(err)[:200])
             self.broken = True
             return self.model(**kwargs)
@@ -469,3 +477,37 @@ def generate_with(ctx: Any, handle: Any, ids: Any, sampling: dict, stop: list[st
         ctx.log.info("generated %d tokens in %.1f s (%.1f tokens/s%s)", count[0], took, count[0] / max(took, 1e-9),
                      ", fast decode" if fast else "")
         return text
+
+
+def prompt_ids(path: str | Path, prefer: str | None, system: str | None, user: str, pictures: list[Any], thinking: bool | None) -> tuple[list[int], Any]:
+    """Token ids of one chat turn (system turn, pictures, user text, generation prompt) and, with pictures, the
+    `(vision tensors, token types)` the LLM needs (`LLM.looking`)."""
+    from graft_core.text.recipe import chat
+    from graft_core.text.registry import inspect
+    from graft_core.text.tokenize import tokenizer
+
+    info = inspect(path, prefer=prefer)
+    rendered = chat(info.tokenizer, system=system, enable_thinking=thinking)(user, pictures)
+    if not pictures:
+        return list(tokenizer(info.tokenizer)(rendered.text, add_special_tokens=False)["input_ids"]), None
+    from graft_core.text.vision.processing import expand
+
+    ids, types, vision = expand(info.family, rendered.text, list(rendered.images))
+    return ids, (vision, types)
+
+
+def generate_text(ctx: g.Context, llm: g.ModelHandle, *, user: str, system: str | None = None, images: Sequence[Any] = (),
+                  thinking: bool | None = None, sampling: dict[str, Any] | None = None, stop: list[str] | None = None,
+                  on_token: Callable[[str], None] | None = None, fast: bool = False) -> str:
+    """The answer of a loaded language model (an `Opaque<graft.core.llm>` handle) to one user turn, inside a node. The model's own
+    chat template is used; progress and cancel are handled.
+
+    - `images`: pictures shown before the text (tensors `[H, W, C]` in 0..1 or PIL images); the model file needs a vision tower;
+    - `thinking`: switches the thinking mode of models that have one (None: the template's default);
+    - `sampling`: `max_new_tokens`, `temperature`, `top_p`, `top_k`, `min_p`, `repetition_penalty`, `seed`, `greedy`, over the model's own
+      defaults; `stop`: strings the text is cut at;
+    - `on_token`: gets the text as it grows; `fast`: replays the decode step as a CUDA graph (same text, slow first call)."""
+    pictures = list(images)
+    ids, look = prompt_ids(llm.descriptor["path"], llm.descriptor.get("encoder"), system, user, pictures, thinking)
+    ctx.log.info("%s: %d prompt tokens, %d picture(s)%s", llm.descriptor.get("name", "LLM"), len(ids), len(pictures), ", fast decode" if fast else "")
+    return generate_with(ctx, llm, ids, sampling or {}, stop, on_token, look=look, fast=fast)

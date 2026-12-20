@@ -43,16 +43,19 @@ def mean_std_match(src: torch.Tensor, ref: torch.Tensor) -> torch.Tensor:
 
 def _sqrtm(m: torch.Tensor, inverse: bool = False) -> torch.Tensor:
     vals, vecs = torch.linalg.eigh(m)
-    vals = vals.clamp_min(_EPS).sqrt()
+    vals = vals.clamp_min(0.0).sqrt()
     return (vecs * (1.0 / vals if inverse else vals)) @ vecs.T
 
 
 def mkl_match(src: torch.Tensor, ref: torch.Tensor) -> torch.Tensor:
     """Monge-Kantorovich linear map between the two Gaussian fits (Pitie and Kokaram, 2007):
-    T = Cs^-1/2 (Cs^1/2 Cr Cs^1/2)^1/2 Cs^-1/2, out = (x - mean_s) T + mean_r."""
+    T = Cs^-1/2 (Cs^1/2 Cr Cs^1/2)^1/2 Cs^-1/2, out = (x - mean_s) T + mean_r. Both covariances get the variance of 8-bit
+    rounding, so a grey source has an inverse. The product under the root holds squared variances: no floor may go there, it
+    would lift the small ones (the colour of most photos) far above their value."""
     ms, mr = src.mean(0), ref.mean(0)
-    cs = torch.cov((src - ms).T.double(), correction=0)
-    cr = torch.cov((ref - mr).T.double(), correction=0)
+    floor = _EPS * torch.eye(src.shape[1], dtype=torch.float64, device=src.device)
+    cs = torch.cov((src - ms).T.double(), correction=0) + floor
+    cr = torch.cov((ref - mr).T.double(), correction=0) + floor
     cs_h, cs_ih = _sqrtm(cs), _sqrtm(cs, inverse=True)
     t = cs_ih @ _sqrtm(cs_h @ cr @ cs_h) @ cs_ih
     return ((src - ms).double() @ t).float() + mr
@@ -105,7 +108,7 @@ def match_frame(src: torch.Tensor, ref: torch.Tensor, method: str) -> torch.Tens
         In("image", "Image"),
         In("reference", "Image"),
         In("method", "String", default="mean_std", choices=list(METHODS)),
-        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
+        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=g.w.slider(), description="Share of the result, 0 to 1 (0 = the original)."),
     ],
     outputs=[Out("image", "Image")],
     device="any",

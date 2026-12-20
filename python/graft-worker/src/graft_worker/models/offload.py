@@ -384,6 +384,11 @@ _STAGER: dict[str, Any] = {}
 _STAGER_LOCK = threading.Lock()
 
 
+def host_copies(module: Any) -> dict[tuple[int, str], Any]:
+    """(id of the submodule, tensor name) -> the CPU tensor its device copy came from, for what `to_device` remembers of `module`."""
+    return {(id(h.ref.owner), h.ref.name): h.cpu for h in _HOST.get(module, ())}
+
+
 _DIGEST_SLICE = 1 << 22  # words per partial sum: the int64 upcast of a slice is 32 MB, never one of the whole tensor
 
 
@@ -675,6 +680,7 @@ class BlockStreamer:
         self._size = nbytes or _nbytes
         self.files = FileMap()
         self.on_upload: list[Callable[[int, Any], None]] = []
+        self.spare: int | None = None  # bytes free beside the plan and the call's need: what patches may keep there (None: not known)
         self.stats = {"uploads": 0, "waited": 0, "prefetched": 0, "file_bytes": 0, "copied_bytes": 0, "ring_max_fill": 0}
         self._lock = threading.RLock()
         threaded = self.cuda if threaded is None else threaded
@@ -704,7 +710,8 @@ class BlockStreamer:
         self._order: list[int] = []
         self._pos: dict[int, int] = {}
         for b in self.blocks:
-            b.handles.append(b.module.register_forward_pre_hook(lambda _m, _a, b=b: self._enter(b)))
+            # First of the module's hooks: a weight-normed layer makes its weight from the streamed tensors in one of its own.
+            b.handles.append(b.module.register_forward_pre_hook(lambda _m, _a, b=b: self._enter(b), prepend=True))
             b.handles.append(b.module.register_forward_hook(lambda _m, _a, _o, b=b: self._leave(b)))
         self.available: int | None = None
         self._planned: tuple[frozenset, int] | None = None
@@ -782,6 +789,11 @@ class BlockStreamer:
         """Planning bytes held on the accelerator: the rest, the resident blocks and the device slots."""
         largest = max((b.size for b in self.blocks), default=0)
         return self.rest_size + sum(b.size for b in self.blocks if b.resident) + len(self.dev_slots) * largest
+
+    @property
+    def least(self) -> bool:
+        """Whether this is the smallest plan: no block stays, one at a time comes in."""
+        return len(self.dev_slots) <= 1 and not any(b.resident for b in self.blocks)
 
     def pinned_bytes(self) -> int:
         return sum(h.nbytes for h in self.host if h.pinned)

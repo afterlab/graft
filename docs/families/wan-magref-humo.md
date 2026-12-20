@@ -55,3 +55,15 @@ Each step runs three passes (17B, pictures and audio; four in the first steps) o
 
 Limits: clips longer than 97 frames may lose quality (the release's note); the release's optional vocal separation is not
 included (use a voice-only track). No watermark is applied by either upstream.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [Wan 2.1 HuMo picture and speech to video](../../assets/templates/wan-humo-text-image-audio-to-video.graft) | 832x480, 97 frames | 53 min (52 min)\* | 21.4 GB |
+| [Wan 2.1 MAGREF reference to video](../../assets/templates/wan21-magref-reference-to-video.graft) | 832x480, 81 frames | 19 min (18 min)\* | 22.7 GB |
+| [Wan 2.1 HuMo 1.7B picture and speech to video](../../examples/wan-humo-1.7b.graft) | 832x480, 97 frames | 13 min (12 min)\* | 10.1 GB |
+| [Wan 2.1 HuMo 17B picture and speech to video, 30 steps](../../examples/wan-humo-17b.graft) | 832x480, 97 frames | 32 min (31 min)\* | 21.4 GB |
+| [Wan 2.1 MAGREF reference to video, 2 seconds](../../examples/wan21-magref-references.graft) | 832x480, 33 frames | 193 s (183 s)\* | 19.2 GB |

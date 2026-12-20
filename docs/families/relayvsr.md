@@ -27,7 +27,7 @@ their metadata (or an `x2` in the file name).
 - **Load RelayVSR decoder** (`LoadRelayVSRDecoder`).
 - **RelayVSR upscale video** (`RelayVSRUpscaleVideo`): `window` (16: a reference every 15 frames; larger leaves more frames
   to the decoder alone), `seed` (the reference noise), `scale` (0 = native; a smaller factor resizes the native result).
-  Advanced: **Window blend** (`blend`, 4) fades fine texture from the old reference to the new one over that many frames; 0 is the
+  Advanced: **Window blend** (`blend_frames`, 4) fades fine texture from the old reference to the new one over that many frames; 0 is the
   release, where texture can jump at each reference. Frame rate and audio are kept.
 
 ## Defaults and limits
@@ -37,8 +37,11 @@ their metadata (or an `x2` in the file name).
   frames in a 22 x 40 token window (176 x 320 input px at x4), the decoder to its window's two references and the
   previous frame in 48 x 48 and 24 x 24 token windows; large frames cost linearly, not quadratically.
 - The 2x model leaves a faint 16 px grid on flat areas (less than 1 step of 255). It was not seen at 4x.
-- The clip is held in memory (frames in, frames out): load it with Load video clip in memory mode and keep long or very
+- The clip is held in memory (frames in, frames out): load it with Load video in memory mode and keep long or very
   large clips to a range.
+- What the card needs grows with the size of a frame. The template's 81 frames from 640x384 to 2560x1536 take 13.9 GB, and run with a
+  card limited to 12 GB after one retry (42 s instead of 40). With 8 GB they do not fit, and the run stops with a message that says so: use a
+  clip with smaller frames.
 - The model files have the layout of Wan 2.2 TI2V-5B and one part more. Graft tells them apart by that part, so the RelayVSR loader
   lists only RelayVSR files and the Wan loaders do not take them.
 
@@ -60,3 +63,12 @@ On an RTX 4090 (24 GB). Time is the upscale node alone; memory is the peak of Gr
 Detail runs smoothly through the window ends with the default Window blend. With a 6 GB budget the 4x clip first ran out of memory,
 then finished by itself with the model streamed from system memory, in 4.1 s and with the same frames, bit for bit. The budgets were
 set on the 24 GB card; a smaller card was not tried.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [RelayVSR video upscale](../../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB |
+| [RelayVSR video upscale 4x, 16 frames](../../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | 1280x960, 16 frames | 3.2 s | – | – |

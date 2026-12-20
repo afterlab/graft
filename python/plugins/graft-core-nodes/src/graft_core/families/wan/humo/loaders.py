@@ -72,7 +72,8 @@ def convert(state: dict[str, Any], info: HuMoInfo) -> dict[str, Any]:
 
 
 def build(path: str, *, storage: str = "auto", compute_dtype: torch.dtype = torch.bfloat16, device: str = "cpu") -> nn.Module:
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.loading.meta import empty_module
 
     info = inspect(path)

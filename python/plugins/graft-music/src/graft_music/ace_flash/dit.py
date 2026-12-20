@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from collections import OrderedDict
+from functools import cache
 from typing import Any, Callable
 
 import numpy as np
@@ -19,7 +20,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 from graft_music.ace_flash import contract as C
 from graft_music.ace_flash.timeline import LATENT_DIM, WINDOW_FRAMES
@@ -65,27 +66,41 @@ def _attention_with_query(mixer, hidden, positions, mask):
     return output, query.transpose(1, 2)
 
 
-def _refiner_layer(layer, hidden, positions, mask, reverse, audio_start):
-    """The refiner reads 16 learned rows with the audio rows' queries after the mixer, before the first residual."""
-    normalized = layer.input_layernorm(hidden)
-    if hasattr(layer, "self_attn"):
-        mixed, query = _attention_with_query(layer.self_attn, normalized, positions, mask)
-    else:
-        scan = normalized if reverse is None else normalized[:, reverse]
-        mixed, query = _gdn_with_query(layer.linear_attn, scan)
-        if reverse is not None:
-            mixed, query = mixed[:, reverse], query[:, reverse]
-    heads, width = query.shape[-2:]
-    keys = layer.refiner_key.unflatten(-1, (heads, width)).transpose(0, 1).to(query.dtype)
-    values = layer.refiner_value.unflatten(-1, (heads, width)).transpose(0, 1).to(query.dtype)
-    audio_q = query[:, audio_start:].transpose(1, 2)
-    b = audio_q.shape[0]
-    update = attention(audio_q.contiguous(), keys.unsqueeze(0).expand(b, -1, -1, -1).contiguous(),
-                       values.unsqueeze(0).expand(b, -1, -1, -1).contiguous())
-    update = update.transpose(1, 2).flatten(2)
-    audio = mixed[:, audio_start:] + (layer.refiner_scale.float() * update.float()).to(mixed.dtype)
-    residual = hidden + torch.cat((mixed[:, :audio_start], audio), dim=1)
-    return residual + layer.mlp(layer.post_attention_layernorm(residual))
+@cache
+def _refiner_layer():
+    """The class of the refiner's layers: a decoder layer that reads 16 learned rows with the audio rows' queries after the mixer, before
+    the first residual."""
+    qwen = _qwen()
+
+    class RefinerLayer(qwen.Qwen3_5DecoderLayer):
+        def __init__(self, config, index: int) -> None:
+            super().__init__(config, index)
+            self.register_buffer("refiner_key", torch.zeros(16, config.hidden_size))
+            self.register_buffer("refiner_value", torch.zeros(16, config.hidden_size))
+            self.register_buffer("refiner_scale", torch.zeros((), dtype=torch.float32))
+
+        def forward(self, hidden, positions, mask, reverse, audio_start):
+            normalized = self.input_layernorm(hidden)
+            if hasattr(self, "self_attn"):
+                mixed, query = _attention_with_query(self.self_attn, normalized, positions, mask)
+            else:
+                scan = normalized if reverse is None else normalized[:, reverse]
+                mixed, query = _gdn_with_query(self.linear_attn, scan)
+                if reverse is not None:
+                    mixed, query = mixed[:, reverse], query[:, reverse]
+            heads, width = query.shape[-2:]
+            keys = self.refiner_key.unflatten(-1, (heads, width)).transpose(0, 1).to(query.dtype)
+            values = self.refiner_value.unflatten(-1, (heads, width)).transpose(0, 1).to(query.dtype)
+            audio_q = query[:, audio_start:].transpose(1, 2)
+            b = audio_q.shape[0]
+            update = attention(audio_q.contiguous(), keys.unsqueeze(0).expand(b, -1, -1, -1).contiguous(),
+                               values.unsqueeze(0).expand(b, -1, -1, -1).contiguous())
+            update = update.transpose(1, 2).flatten(2)
+            audio = mixed[:, audio_start:] + (self.refiner_scale.float() * update.float()).to(mixed.dtype)
+            residual = hidden + torch.cat((mixed[:, :audio_start], audio), dim=1)
+            return residual + self.mlp(self.post_attention_layernorm(residual))
+
+    return RefinerLayer
 
 
 class Tower(nn.Module):
@@ -96,7 +111,8 @@ class Tower(nn.Module):
         qwen = _qwen()
         config = text_config(spec)
         self.bidirectional = bidirectional
-        self.layers = nn.ModuleList(qwen.Qwen3_5DecoderLayer(config, i) for i in range(config.num_hidden_layers))
+        self.layers = nn.ModuleList((_refiner_layer() if refiner and i in REFINER_LAYERS else qwen.Qwen3_5DecoderLayer)(config, i)
+                                    for i in range(config.num_hidden_layers))
         self.norm = qwen.Qwen3_5RMSNorm(config.hidden_size, config.rms_norm_eps)
         for layer in self.layers:
             if hasattr(layer, "self_attn"):
@@ -104,12 +120,6 @@ class Tower(nn.Module):
             else:
                 layer.linear_attn.norm = qwen.Qwen3_5RMSNormGated(layer.linear_attn.head_v_dim, eps=config.rms_norm_eps)
         self.has_refiner = refiner
-        if refiner:
-            hidden = config.hidden_size
-            for i in REFINER_LAYERS:
-                self.layers[i].register_buffer("refiner_key", torch.zeros(16, hidden))
-                self.layers[i].register_buffer("refiner_value", torch.zeros(16, hidden))
-                self.layers[i].register_buffer("refiner_scale", torch.zeros((), dtype=torch.float32))
         self.rotary = qwen.Qwen3_5TextRotaryEmbedding(config)
 
     def positions(self, length: int, dtype: torch.dtype, device: torch.device):
@@ -120,7 +130,7 @@ class Tower(nn.Module):
         for index, layer in enumerate(self.layers):
             if self.has_refiner and index in REFINER_LAYERS:
                 direction = reverse if index % 2 and hasattr(layer, "linear_attn") else None
-                hidden = _refiner_layer(layer, hidden, positions, mask, direction, audio_start)
+                hidden = layer(hidden, positions, mask, direction, audio_start)
             elif hasattr(layer, "self_attn"):
                 hidden = layer(hidden, position_embeddings=positions, attention_mask=mask)
             elif self.bidirectional and index % 2:

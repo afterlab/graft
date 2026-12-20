@@ -8,14 +8,14 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 |---|---|
 | `Int`, `Float`, `String`, `Bool` | scalars |
 | `Seed` | a seed spec `{mode, value}`; resolved by the core before execution, recorded in the manifest |
-| `Image` | batch tensor `[B,H,W,C]` float32 0..1, C = 3 or 4 |
+| `Image` | batch tensor `[B,H,W,3]` float32, RGB, sRGB-encoded, 0..1 |
 | `Mask` | batch tensor `[B,H,W]` float32 0..1 |
 | `Model<arch>`, `Clip<arch>`, `Vae<arch>` | model handles (descriptors; see worker protocol §Values) |
 | `Conditioning<arch>` | list of conditioning entries |
 | `Latent<arch>` | N-D in model space + optional noise mask: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` or `[B,C,L,F]` audio, or named `parts` for a joint audio + video latent; which form is the arch's `LatentSpec` (§2), so a joint latent never meets an image sampler |
 | `List<T>` | a sequence of separate values (sizes may differ) |
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
-| `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3) |
+| `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3). Reserved for Graft's own nodes: a plugin's node would get the name, and `python -m graft check` refuses it |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
 | `ModelDir<kind>` | a model folder reference (a Hugging Face or diffusers-style repo: `config.json`, sharded safetensors, tokenizer files, sub-models) by its content hash + friendly name (`ModelRef` with `folder: true`); nodes receive the folder path |
@@ -25,10 +25,16 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 **Alpha convention:** there is no RGBA image type. Transparency is an `Image` (straight RGB, not premultiplied) plus a
 `Mask` (alpha, 1 = opaque); RGBA VAEs encode `Image + Mask?` and decode to `Image + Mask`.
 
+**An Image that is not quite one.** The worker looks at the shape of every `Image` a node returns. One with another number of channels is
+passed on as it is, because workflows with such nodes ran before 0.1.0, and the node gets a warning that names the output; `graft_core.toolkit.images.rgb_of`
+takes the colour of any of them. One without four dimensions fails the node with the output's name. Values a little outside 0..1 are fine (a VAE
+gives them): whoever needs the range clamps. Other forms may come in a later 0.1.x; a port gets only `[B,H,W,3]` unless it declares that it takes more.
+
 **Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
 `Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<graft.detect.detections>`,
 `File<image/*>`, `ModelFile<lora>`, `ModelDir<text_encoder>`, `T`. An identifier that starts with an upper-case ASCII letter
-(other than a built-in scalar name) is a type variable.
+(other than a built-in scalar name) is read as a type variable. A variable is one capital letter, with digits when a node needs more (`A`, `T2`): every
+longer name is Graft's, now or in a later 0.1.x. `python -m graft check` refuses another one; an installed plugin that has one gets a warning and runs.
 
 `ModelFile<kind>` is an addition to the type list: loaders, the model picker widget, recipe download
 lists and manifests all need one hash-addressed value type for "a model file". `ModelDir<kind>` is its
@@ -47,7 +53,8 @@ Architecture ids are dotted paths; a descendant is accepted where an ancestor is
 | `flux1` | — | 16 ch, /8 | text encoders, conditioning and latents are family-level; variant-dependent encoding parameters (T5 length 512 dev / 256 schnell) are `auto` inputs resolved at compile time from the variant the value reaches (`PortSpec.arch_defaults`) |
 | `flux1.dev` | `flux1` | inherits | guidance-distilled (guidance embedder present) |
 | `flux1.schnell` | `flux1` | inherits | timestep-distilled, no shift, no guidance |
-| `flux1.fill`, `flux1.depth`, `flux1.canny`, `flux1.kontext` | `flux1` | inherits | registered for product scope; no loader produces them yet |
+| `flux1.krea`, `flux1.kontext` | `flux1` | inherits | guidance-distilled; told from `flux1.dev` by the file name |
+| `flux1.fill`, `flux1.depth`, `flux1.canny` | `flux1` | inherits | registered; no loader produces them |
 
 **Registry** (`ArchRegistry`, `crates/graft-types/src/arch.rs`): built from the plugin manifests'
 `archs`, parents before children. A declared `parent` must equal the id's dotted prefix and must
@@ -66,6 +73,10 @@ guidance) travel in the model descriptor and `ValueMeta`, not as type parameters
 family-level node must still behave per variant, it takes an input whose constant `"auto"` the compiler
 resolves through `PortSpec.arch_defaults` (core-api.md §5, step 6), so typing stays family-level and
 the choice is recorded.
+
+Some packs have a `Model<...>` of an arch only their own nodes read: `Model<seedvr2_vae>` (graft.restore), `Model<hunyuan3d_vae>` and
+`Model<hunyuan3d_paint_vae>` (graft.mesh3d). These are private types: the VAE nodes of graft.core cannot use them, and another plugin
+must not build on them.
 
 ## 3. Assignability and unification
 
@@ -130,8 +141,11 @@ ports (`RandomChoice.bank` and `bank_file`), and variants of one model kind are 
 Bindings are per node instance. Output types substitute bindings. An arch variable that appears only
 in outputs must be bound by a `TypeParam.bind` rule: `from_input(port)` (a constant, e.g.
 `EmptyLatent.arch`) or `from_model_file(port)` (the registry's detected arch of the chosen file) or
-`from_input_or_model_file(input, file)` (the constant input names the arch unless it is `auto`, then the file's: `LoadVAE.family`, since SD 1.x and SDXL autoencoders look alike).
-A missing file keeps the `arch` cached in its `ModelRef`, so a graph still types offline.
+`from_input_or_model_file(input, file)` (the constant input names the arch unless it is `auto`, then the file's: `LoadVAE.family`, since SD 1.x and SDXL autoencoders look alike.
+On a text encoder, whose picker follows the input (`arch_from`), `auto` is the one family the file serves, else the one of the model or the encode node it is wired with; a run
+writes it into the plan, and refuses with the choices when neither tells).
+A missing file keeps the `arch` cached in its `ModelRef`, so a graph still types offline. A file can be of more than one
+architecture (§6): the one saved in the `ModelRef` wins when the file has it.
 
 Example (FLUX + LoRA): `LoadLoRA(model: Model<flux1.dev>, clip: Clip<flux1>)` binds `A = flux1.dev`
 (both on one chain), so its outputs are `Model<flux1.dev>` and `Clip<flux1.dev>`; the clip still feeds
@@ -211,8 +225,8 @@ The registry reads only headers: safetensors (8-byte little-endian length + JSON
 (magic, version, metadata, tensor infos). Pickle formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are never
 parsed by the registry; their kind comes from the folder (detector, SAM, upscale, annotator and `t2i_adapter`
 folders, files named `EVA02_CLIP_L_*` in `clip_vision`, and `ip-adapter.*` or a name with `instantid` in `identity` or
-`instantid`: kind `identity_adapter`, subtype `instantid`; unsupported elsewhere) and their format is shown as plain information. They load normally, like any other
-model file: no approval is asked in the app, the CLI or MCP. `.onnx` graphs are never parsed either (they run
+`instantid`: kind `identity_adapter`, subtype `instantid`; unsupported elsewhere) and their format is shown as plain information. No approval is
+asked for them in the app, the CLI or MCP: the nodes read them weights-only and refuse a file that holds anything else. `.onnx` graphs are never parsed either (they run
 no arbitrary code; onnxruntime executes them): kind from the folder, unsupported outside `annotators/`.
 Model folders (a folder, not a root, with a `config.json` or `model_index.json` and at least one weights
 file at any depth) are indexed twice: each weights file as before, and the folder as a whole (§6a). Key prefixes
@@ -239,9 +253,20 @@ file at any depth) are indexed twice: each weights file as before, and the folde
 | CLIP vision | `vision_model.encoder.layers.0.self_attn.q_proj.weight` + `visual_projection.weight`; subtype by hidden width `vit_h` 1280, `vit_l` 1024, `vit_g` 1664, `vit_b` 768 (checked before the text-encoder rules: a full CLIP file has both towers) |
 | annotator | Depth Anything V2: `backbone.embeddings.patch_embeddings.projection.weight` + `neck.`/`head.` (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.`; `.onnx` and pickles under `annotators/`: kind from the folder, subtype from the name (`dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a `*pose*` folder; `hed`, `lineart_coarse`, `lineart` by stem; else unset) |
 | detector (ultralytics, pickle) | kind `detector` from the folder hint, `subtype` `bbox` or `segm` from the folder (`ultralytics/bbox`, `ultralytics/segm`); one type `ModelFile<detector>`, the subtype is a registry attribute shown as a badge |
-| plugin rule | `PluginManifest.model_rules` ([plugin-manifest.md §2](plugin-manifest.md)): tried for files no built-in rule supports (unrecognised, or recognised and listed unsupported); the first rule whose tensors (and shapes) are all present gives kind, arch, subtype and capabilities, unless another matching rule of that kind names a child of its arch (`wan22.relayvsr` over `wan22`) (a `lora` rule only for a file with adapter tensors), with the rule `plugin <name>: <description>`. A file a built-in rule supports keeps that answer |
+| plugin rule | `PluginManifest.model_rules` ([plugin-manifest.md §2](plugin-manifest.md)): a rule whose tensors (and shapes) are all present gives kind, arch, subtype and capabilities (a `lora` rule only for a file with adapter tensors), with the rule `plugin <name>: <description>`. Every matching rule counts, see "More than one answer" below |
 | Wan transformers | rules of the core pack (`families/wan/rules.py`), first match wins: the networks with branches of their own (Animate, S2V, InfiniteTalk, HuMo, SCAIL-2, VACE, Fun) before the plain ones. `subtype` is the variant: `t2v1_3b` and `t2v14b` by width, `i2v14b` by its CLIP projection, `flf2v14b` by its position table, `a14b_i2v` (36 input channels without a CLIP projection), `ti2v5b`. By file name only: `a14b_t2v` and `vace_a14b` (`wan2.2`, `a14b`, `high_noise`, `low_noise`), `magref14b`, `fun14b`. The `arch` stays `wan21` or `wan22`, so wires between variants fit |
 | anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"`: tensor count, dominant dtype and the two most common tensor-name patterns (digits collapsed), never a file name |
+
+**More than one answer.** The index keeps each kind and architecture the rules (and a declared download) give a file: one
+entry, the others in `detected.also`. First is Graft's own rule, then the plugins' in name order and the order of their rules;
+among plugins, a rule that names a child architecture goes before its family (`wan22.relayvsr` before `wan22`).
+
+- **A workflow keeps what it saved.** A `ModelRef` means the saved `arch` when the file has it, whatever comes first, so a rule
+  of a later Graft or plugin never changes a workflow that works.
+- **Without a saved `arch`** (written by hand or by an agent), the loader decides: what fits its input and its type variable, of those
+  what its own plugin calls the file, then the order above. An open slot fills the same way and saves what it took.
+- **Pickers** and `graft models list --kind` list the file under each. Left out are a family beside its own child, and what a later
+  rule of the same source says, because the first rule of a source is the right one; a workflow that saved one of those keeps it.
 
 Two cases that community model folders present and the rules must handle:
 

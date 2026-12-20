@@ -8,7 +8,7 @@ Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth tur
 - **model** (`ModelFile<annotator>`): Depth Anything 3 annotator (model.safetensors).
 - **resolution** (`Int`, default 1024): Short side the annotator runs at; 0 = input size. The map is resized back to the input size.
 - **mapping** (`String`, default inverse, advanced): inverse maps 1/depth like the ControlNet depth annotators; linear maps the depth itself.
-- **normalise** (`String`, default percentile, advanced): percentile ignores the extreme 1% at each end; min-max stretches the full range.
+- **normalize** (`String`, default percentile, advanced): percentile ignores the extreme 1% at each end; min-max stretches the full range.
 - **near_white** (`Bool`, default true): Near is white (the ControlNet convention); off draws near as black.
 - **device** (`String`, default auto, advanced): auto uses the GPU when there is one.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
@@ -18,4 +18,4 @@ Depth Anything 3 depth map for ControlNets and depth-aware nodes: true depth tur
 - **map** (`Image`)
 - **confidence** (`Image`)
 
-Node type `graft.control@1.0/DepthMapDA3`, category `control/preprocessors`.
+Node type `graft.control@1.1/DepthMapDA3`, category `control/preprocessors`.

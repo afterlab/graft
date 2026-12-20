@@ -40,7 +40,7 @@ def _device(ctx: g.Context, choice: str) -> torch.device:
     return torch.device(ctx.device)
 
 
-def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, dev: torch.device):
+def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, dev: torch.device, residency: str):
     """The model-manager entry of a helper model file (built on first use, kept, moved and offloaded like every model)."""
     path = Path(ctx.resolve_model(ref))
     if not path.is_file():
@@ -54,12 +54,12 @@ def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, dev: torch
         except (ValueError, FileNotFoundError, KeyError) as err:
             raise g.ModelLoadError(f"{ref.name or path.name}: {err}") from err
 
-    return ctx.models.get(key, load=load, label=ref.name or path.name, arch=tag)
+    return ctx.models.get(key, load=load, label=ref.name or path.name, arch=tag, residency=residency)
 
 
 @g.node(
     id="Caption",
-    version="1.0",
+    version="1.1",
     title="Caption (Florence-2)",
     category="text/llm",
     keywords=["florence", "florence-2", "caption", "ocr", "object detection", "grounding", "image to text"],
@@ -69,20 +69,21 @@ def _entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Any, dev: torch
                 "a text input: phrase grounding (a caption), open-vocabulary detection (what to find). Region tasks take a box "
                 "as x1,y1,x2,y2 pixels. Boxes come out as text lines and as JSON (pixels).",
     inputs=[
-        In("model", "ModelFile<annotator>", widget=g.w.model("annotator"), description="The Florence-2 model.safetensors."),
+        In("model", "ModelFile<annotator>", widget=g.w.model("annotator", "florence2"), description="The Florence-2 model.safetensors."),
         In("images", "Image"),
         In("task", "String", default="detailed_caption", choices=CAPTION_TASKS),
         In("text", "String", default="", multiline=True, description="Phrase, caption or box for the tasks that take one."),
         In("max_new_tokens", "Int", default=1024, min=8, max=4096, advanced=True),
         In("num_beams", "Int", default=3, min=1, max=8, advanced=True, description="Beam search width; 1 is greedy and faster."),
         In("device", "String", default="auto", choices=DEVICES, advanced=True),
+        g.residency_input(),
     ],
     outputs=[Out("texts", "List<String>", label="Texts"), Out("text", "String", label="First text"),
              Out("data", "String", label="JSON (boxes and labels per image)")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def caption(ctx: g.Context, *, model: g.ModelFileRef, images: Any, task: str = "detailed_caption", text: str = "", max_new_tokens: int = 1024,
-            num_beams: int = 3, device: str = "auto") -> dict:
+            num_beams: int = 3, device: str = "auto", residency: str = "auto") -> dict:
     from graft_core.text.captioning import florence
 
     dev = _device(ctx, device)
@@ -91,7 +92,7 @@ def caption(ctx: g.Context, *, model: g.ModelFileRef, images: Any, task: str = "
         raise g.UserError("Caption needs at least one image")
     if task not in florence.TASKS:
         raise g.UserError(f"task must be one of {CAPTION_TASKS}, got {task!r}")
-    entry = _entry(ctx, model, "florence", florence.load, dev)
+    entry = _entry(ctx, model, "florence", florence.load, dev, residency)
     texts: list[str] = []
     data: list[dict[str, Any]] = []
     with ctx.models.use(entry, device=dev):
@@ -111,7 +112,7 @@ def caption(ctx: g.Context, *, model: g.ModelFileRef, images: Any, task: str = "
 
 @g.node(
     id="TagImage",
-    version="1.0",
+    version="1.1",
     title="Tag image (WD tagger)",
     category="text/llm",
     keywords=["tagger", "wd14", "wd tagger", "danbooru", "booru tags", "eva02", "caption"],
@@ -119,7 +120,7 @@ def caption(ctx: g.Context, *, model: g.ModelFileRef, images: Any, task: str = "
                 "selected_tags.csv must sit beside it. Tags above the general threshold, and character tags above the character "
                 "threshold, come out most likely first as a comma-separated line (a training caption), with the rating.",
     inputs=[
-        In("model", "ModelFile<annotator>", widget=g.w.model("annotator"), description="The tagger's model.safetensors."),
+        In("model", "ModelFile<annotator>", widget=g.w.model("annotator", "wd_tagger"), description="The tagger's model.safetensors."),
         In("images", "Image"),
         In("general_threshold", "Float", default=0.35, min=0.0, max=1.0, step=0.01),
         In("character_threshold", "Float", default=0.85, min=0.0, max=1.0, step=0.01),
@@ -127,13 +128,14 @@ def caption(ctx: g.Context, *, model: g.ModelFileRef, images: Any, task: str = "
         In("underscores", "Bool", default=False, widget=g.w.toggle(), advanced=True, description="Keep underscores in tags (long_hair, not long hair)."),
         In("prefix", "String", default="", advanced=True, description="Text put in front of the tag line (a trigger word)."),
         In("device", "String", default="auto", choices=DEVICES, advanced=True),
+        g.residency_input(),
     ],
     outputs=[Out("texts", "List<String>", label="Tag lines"), Out("text", "String", label="First tag line"),
              Out("rating", "String", label="Rating of the first image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def tag_image(ctx: g.Context, *, model: g.ModelFileRef, images: Any, general_threshold: float = 0.35, character_threshold: float = 0.85,
-              exclude: str = "", underscores: bool = False, prefix: str = "", device: str = "auto") -> dict:
+              exclude: str = "", underscores: bool = False, prefix: str = "", device: str = "auto", residency: str = "auto") -> dict:
     from graft_core.text.captioning import tagger
 
     dev = _device(ctx, device)
@@ -141,7 +143,7 @@ def tag_image(ctx: g.Context, *, model: g.ModelFileRef, images: Any, general_thr
     if not pics:
         raise g.UserError("TagImage needs at least one image")
     skip = {s.strip() for s in re.split(r"[\n,]", exclude) if s.strip()}
-    entry = _entry(ctx, model, "tagger", tagger.load, dev)
+    entry = _entry(ctx, model, "tagger", tagger.load, dev, residency)
     lines: list[str] = []
     ratings: list[str] = []
     with ctx.models.use(entry, device=dev):
@@ -222,7 +224,7 @@ def save_text(ctx: g.Context, *, texts: Any = None, text: str = "", files: Any =
             raise g.UserError(f"{len(items)} texts for {len(images)} images: give one text per image, or one text for all")
         paths = sidecar_paths(images)
         if (sink := ctx.sink()) and str(folder or "").strip():
-            paths = [Path(sink["output_dir"]) / p.name for p in paths]
+            paths = [Path(sink.output_dir) / p.name for p in paths]
         ours = Written(ctx, folder)
         if mode == "overwrite":
             ours.check(paths)
@@ -236,8 +238,8 @@ def save_text(ctx: g.Context, *, texts: Any = None, text: str = "", files: Any =
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("Save text is an output node; the host gave it no output folder")
-    sub, stem = safe_prefix(filename_prefix, sink.get("filename_prefix") or "graft_text")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename_prefix, sink.filename_prefix or "graft_text")
+    folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
     for i, item in enumerate(items):
         ctx.check_cancelled()
         path = next_numbered(folder, f"{stem}_", "", "txt")

@@ -1,0 +1,412 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f04",
+  "meta": {
+    "title": "FLUX 3 prompt upsampler, text to image and edit",
+    "description": "The FLUX 3 prompt upsampler (Qwen3.5-9B GGUF with its mmproj; the release system_prompts.json beside it) expands a short request into a full caption and renders it (16 steps, 1024x1024); then it writes an edit instruction from that picture, which is kept whole as the only reference (FLUX 3 reference image, one: padded to the grid), rendered at the canvas size and cropped back.",
+    "tags": [
+      "flux3",
+      "klein",
+      "upsampler",
+      "edit",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.flux2": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.flux2@1.0/LoadFlux3Model",
+      "title": "FLUX 3 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux3.klein"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.flux2@1.0/LoadFlux3TextEncoder",
+      "title": "Text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_4b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae3": {
+      "type": "graft.flux2@1.0/Flux3VAE",
+      "title": "FLUX 3 VAE",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_llm": {
+      "type": "graft.flux2@1.0/LoadFlux3Upsampler",
+      "title": "Upsampler",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*pup*",
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
+          }
+        },
+        "mmproj": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen35_9b_mmproj"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.flux2@1.0/Flux3PromptUpsample",
+      "title": "Upsample request",
+      "inputs": {
+        "llm": {
+          "from": "n_llm:llm"
+        },
+        "prompt": {
+          "value": "a lighthouse keeper reading by lamplight during a storm"
+        },
+        "max_new_tokens": {
+          "value": 0
+        },
+        "system": {
+          "value": ""
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.flux2@1.0/TextEncodeFlux3",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "from": "n_up:prompt"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.flux2@1.0/TextEncodeFlux3",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.flux2@1.0/EmptyFlux3Latent",
+      "inputs": {
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 16
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae3:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "flux3-upsampled"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_prep": {
+      "type": "graft.flux2@1.0/Flux3ReferenceImage",
+      "title": "Reference size",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "references": {
+          "value": "one"
+        }
+      }
+    },
+    "n_up2": {
+      "type": "graft.flux2@1.0/Flux3PromptUpsample",
+      "title": "Upsample edit",
+      "inputs": {
+        "llm": {
+          "from": "n_llm:llm"
+        },
+        "prompt": {
+          "value": "make it a calm sunny morning after the storm"
+        },
+        "images": {
+          "from": "n_prep:image"
+        },
+        "max_new_tokens": {
+          "value": 0
+        },
+        "system": {
+          "value": ""
+        }
+      }
+    },
+    "n_pos2": {
+      "type": "graft.flux2@1.0/TextEncodeFlux3",
+      "title": "Edit prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "from": "n_up2:prompt"
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae3:vae"
+        },
+        "image": {
+          "from": "n_prep:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference",
+      "inputs": {
+        "conditioning": {
+          "from": "n_pos2:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_latent2": {
+      "type": "graft.flux2@1.0/EmptyFlux3Latent",
+      "inputs": {
+        "width": {
+          "from": "n_prep:width"
+        },
+        "height": {
+          "from": "n_prep:height"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample2": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Edit sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_ref:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent2:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 43
+          }
+        },
+        "steps": {
+          "value": 16
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode2": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae3:vae"
+        },
+        "latent": {
+          "from": "n_sample2:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_crop": {
+      "type": "graft.core@1.0/ImageCrop",
+      "title": "Crop back",
+      "inputs": {
+        "image": {
+          "from": "n_decode2:image"
+        },
+        "x": {
+          "from": "n_prep:crop_x"
+        },
+        "y": {
+          "from": "n_prep:crop_y"
+        },
+        "width": {
+          "from": "n_prep:crop_width"
+        },
+        "height": {
+          "from": "n_prep:crop_height"
+        },
+        "from_center": {
+          "value": false
+        }
+      }
+    },
+    "n_save2": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_crop:image"
+        },
+        "filename_prefix": {
+          "value": "flux3-upsampled-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

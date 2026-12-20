@@ -114,7 +114,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
             {"id": "load", "node": "LoadAnimaModel", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
                                                                "memory_mode": "auto"}},
             {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files["te"], "text_encoder", None), "family": "anima",
-                                                               "storage": "auto", "device": "cpu", "vision": "auto"}},
+                                                               "weight_dtype": "auto", "device": "cpu", "vision": "auto"}},
             {"id": "vfile", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "qwen_image"), "family": "auto", "dtype": "fp32"}},
             {"id": "vae", "node": "AnimaVAE", "inputs": {"vae": {"$from": "vfile.vae"}}},
         ]

@@ -2,7 +2,9 @@
 that has none yet, from the node catalog: title, description, inputs and outputs. Pages that exist are kept, so a page
 written by hand replaces the generated one for good.
 
-    python tools/node_help_pages.py <graft binary>
+    python tools/node_help_pages.py <graft binary> [--check]
+
+With --check nothing is written: a node of those packs without a page is an error (CI runs it).
 
 Python packs get their pages in their plugin folder (python/plugins/<pack>/docs/nodes/); the Rust packs graft.std
 and graft.flow in crates/graft-std/docs/nodes/, which the app embeds.
@@ -37,6 +39,8 @@ def page(spec: dict, plugin: str) -> str:
     lines = [f"# {spec['title']}", ""]
     if spec.get("description"):
         lines += [spec["description"], ""]
+    if spec.get("deprecated"):
+        lines += [f"Old workflows still run with this node, but it is hidden from Add Node: {spec['deprecated']}.", ""]
     if spec.get("inputs"):
         lines += ["## Inputs", ""]
         for i in spec["inputs"]:
@@ -61,8 +65,9 @@ def page(spec: dict, plugin: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(binary: str) -> None:
+def main(binary: str, check: bool = False) -> None:
     dirs = pack_dirs()
+    missing = []
     listed = subprocess.run([binary, "nodes", "list"], check=True, capture_output=True, text=True).stdout.splitlines()
     written = 0
     for line in listed:
@@ -78,11 +83,19 @@ def main(binary: str) -> None:
         target = folder / f"{spec['id']}.md"
         if target.exists():
             continue
+        if check:
+            missing.append(str(target.relative_to(ROOT)))
+            continue
         folder.mkdir(parents=True, exist_ok=True)
         target.write_text(page(spec, plugin), encoding="utf-8")
         written += 1
+    if check:
+        if missing:
+            sys.exit("nodes without a help page (python tools/node_help_pages.py <graft binary> writes them):\n  " + "\n  ".join(sorted(missing)))
+        print(f"every node of the built-in packs has a help page ({len(listed)} listed)")
+        return
     print(f"{written} page(s) written")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], "--check" in sys.argv[2:])

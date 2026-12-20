@@ -24,7 +24,7 @@ from graft_control.control_base import expand_rows
 from graft_control.controls import Control
 from graft_control.loaders import compute_of
 from graft_control.sdxl_control import DOWN, MID, SdxlControls
-from graft_core.sampling.models import size_ids
+from graft_core.toolkit.sampling import size_ids
 
 KEY = "instantid"
 REGISTERED = False
@@ -174,10 +174,10 @@ def identitynet_factory(info: Any, entries: list[g.CondEntry]) -> IdentityNetExt
 def register() -> bool:
     global REGISTERED
     try:
-        from graft_core.sampling import extensions
+        from graft_core.toolkit import sampling as extensions
     except ImportError:
         return False
-    extensions.register(KEY, identitynet_factory)
+    extensions.register_extension(KEY, identitynet_factory, title="Apply InstantID (SDXL)")
     REGISTERED = True
     return True
 

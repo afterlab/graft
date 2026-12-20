@@ -60,6 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("node", nargs="?", help="node id (omit with --chain)")
     ap.add_argument("--with", dest="more", type=Path, action="append", default=[], metavar="PLUGIN_DIR",
                     help="another plugin to load in the same worker, before this one, for a chain through nodes of both (repeat it)")
+    ap.add_argument("--pythonpath", action="store_true",
+                    help="start the worker the way tests of a checkout do: it reads PYTHONPATH instead of running isolated (-I), so graft_worker and "
+                         "the packs need not be installed")
     ap.add_argument("--inputs", type=Path)
     ap.add_argument("--chain", type=Path)
     ap.add_argument("--out", type=Path, required=True)
@@ -86,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     def say(line: str) -> None:
         print(line, flush=True)
 
-    host = FakeHost(out, say)
+    host = FakeHost(out, say, isolated=not args.pythonpath)
     init = p.Init(
         worker_id="w-fake", env_id="e-fake",
         plugins=[*(p.PluginLoad(name=m["name"], version=m["version"], root=str(d), manifest_hash=m["manifest_hash"]) for d, m in others),

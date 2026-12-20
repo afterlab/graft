@@ -5,7 +5,7 @@ Applies the <lora:name:weight> tags of a prompt (also <lora:name:model_weight:cl
 ## Inputs
 
 - **model** (`Model<A>`)
-- **CLIP** (`Clip<A>`, optional): Leave empty to patch the model only.
+- **Text encoder** (`Clip<A>`, optional): Leave empty to patch the model only.
 - **Prompt** (`String`, default "")
 - **LoRA files** (`List<ModelFile<lora>>`, optional)
 - **apply** (`String`, default auto, advanced): auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.
@@ -13,7 +13,7 @@ Applies the <lora:name:weight> tags of a prompt (also <lora:name:model_weight:cl
 ## Outputs
 
 - **model** (`Model<A>`)
-- **CLIP** (`Clip<A>`)
+- **Text encoder** (`Clip<A>`)
 - **Prompt** (`String`)
 
 Node type `graft.core@1.0/PromptLoras`, category `loaders/lora`.

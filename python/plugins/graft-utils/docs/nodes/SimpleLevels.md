@@ -1,6 +1,6 @@
 # Levels
 
-Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, then x ** (1 / gamma).
+Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, then x ** (1 / gamma). For a free tone curve, use Curves.
 
 ## Inputs
 

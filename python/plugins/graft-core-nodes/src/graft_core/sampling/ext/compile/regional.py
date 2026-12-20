@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 import torch
+from graft import is_out_of_memory
 from torch import nn
 
 from graft_core.components import attention
@@ -171,6 +172,14 @@ def _unsupported(spec: Spec) -> str | None:
     return None
 
 
+def idle(module: nn.Module, descriptor: dict[str, Any]) -> str | None:
+    """Why `using` compiles nothing although the model's own setting asks for it."""
+    spec = choice_for(descriptor)
+    if spec.mode == "off" or not descriptor.get("compile"):
+        return None
+    return _unsupported(spec) or (None if blocks_of(module) else "this model has no repeated blocks to compile")
+
+
 def _compiled_forward(cls: type, spec: Spec) -> Callable[..., Any]:
     key = (cls, spec.backend if isinstance(spec.backend, str) else id(spec.backend), spec.dynamic)
     fn = _compiled.get(key)
@@ -203,9 +212,9 @@ def _wrap(block: nn.Module, spec: Spec, run: _Run, first: bool) -> Callable[...,
         started = time.perf_counter()
         try:
             out = _compiled_forward(cls, spec)(block, *args, **kwargs)
-        except torch.OutOfMemoryError:
-            raise
         except Exception as err:  # noqa: BLE001 - any compile-stage failure; a real error is raised again by the eager call
+            if is_out_of_memory(err):
+                raise
             _failed.add(cls)
             run.fallbacks += 1
             _once(("fail", cls), "compile: %s failed (%s: %s): running it eager", cls.__name__, type(err).__name__, str(err).splitlines()[0][:200] if str(err) else "")

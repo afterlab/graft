@@ -9,6 +9,7 @@
 //! The report lists everything that was not carried over.
 
 use serde_json::{Map, Value, json};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 /// A node type Graft has: its full type ref (`graft.core@1.0/Sampler`) and its spec as JSON.
@@ -232,7 +233,7 @@ const ROWS: &[Row] = &[
         &[],
         &["shift"],
         &["model"],
-        &[("mode", "\"fixed\"")],
+        &[("shift_mode", "\"fixed\"")],
     ),
     row(
         "ModelSamplingAuraFlow",
@@ -240,7 +241,7 @@ const ROWS: &[Row] = &[
         &[],
         &["shift"],
         &["model"],
-        &[("mode", "\"fixed\"")],
+        &[("shift_mode", "\"fixed\"")],
     ),
     row(
         "ModelSamplingFlux",
@@ -248,7 +249,7 @@ const ROWS: &[Row] = &[
         &[],
         &["max_shift", "base_shift", "~width", "~height"],
         &["model"],
-        &[("mode", "\"dynamic\"")],
+        &[("shift_mode", "\"dynamic\"")],
     ),
     row(
         "FreeU_V2",
@@ -501,79 +502,134 @@ fn norm(s: &str) -> String {
         .collect()
 }
 
-/// The family a model file name suggests (used when the file is not installed).
+/// The family a model file name suggests (used when the file is not installed). Other networks of a family come before
+/// the plain one: `wan2.2_fun_control_high_noise_14B` is a Wan 2.2 file too.
 pub fn guess_arch(name: &str) -> Option<&'static str> {
     let n = name.to_ascii_lowercase();
     let m = norm(&n);
-    let has = |s: &str| n.contains(s);
-    if m.contains("flux2") || has("klein") {
-        return Some(if has("klein") && has("4b") {
-            "flux2.klein4b"
-        } else if has("klein") && has("9b") {
-            "flux2.klein9b"
-        } else {
-            "flux2"
+    let has = |s: &str| n.contains(s) || m.contains(s);
+    let any = |list: &[&str]| list.iter().any(|s| has(s));
+    if let Some(wan) = guess_wan(&n, &m) {
+        return Some(wan);
+    }
+    if any(&["flux2", "klein"]) && !has("flux3") {
+        return Some(match () {
+            () if has("klein") && has("4b") => "flux2.klein4b",
+            () if has("klein") && has("9b") => "flux2.klein9b",
+            () => "flux2",
         });
+    }
+    // The names that are the family's own, the longer before the one it holds.
+    for (word, arch) in [
+        ("flux3", "flux3"),
+        ("krea2", "krea2"),
+        ("qwenimagelayered", "qwen_image.layered"),
+        ("qwenimage21", "qwen_image21"),
+        ("qwenimage", "qwen_image"),
+        ("zimage", "zimage"),
+        ("mossimage", "moss"),
+        ("ltx2", "ltx2"),
+        ("ltxv2", "ltx2"),
+        ("hunyuanvideo15", "hunyuan_video15"),
+        ("hunyuan3d", "hunyuan3d"),
+        ("trellis2", "trellis2"),
+        ("pixal3d", "pixal3d"),
+        ("minimaxmusic", "minimax_music3"),
+        ("h3image", "h3_image"),
+        ("minimaxh3", "h3"),
+        ("acestep", "ace_step"),
+        ("aceflash", "ace_flash"),
+        ("stableaudio", "stable_audio"),
+        ("seedvr2", "seedvr2"),
+    ] {
+        if m.contains(word) {
+            return Some(arch);
+        }
     }
     if m.contains("flux") {
-        return Some(if has("kontext") {
-            "flux1.kontext"
-        } else if has("krea") {
-            "flux1.krea"
-        } else if has("schnell") {
-            "flux1.schnell"
-        } else if has("fill") {
-            "flux1.fill"
-        } else if has("depth") {
-            "flux1.depth"
-        } else if has("canny") {
-            "flux1.canny"
-        } else {
-            "flux1.dev"
+        return Some(match () {
+            () if has("kontext") => "flux1.kontext",
+            () if has("krea") => "flux1.krea",
+            () if has("schnell") => "flux1.schnell",
+            () if has("fill") => "flux1.fill",
+            () if has("depth") => "flux1.depth",
+            () if has("canny") => "flux1.canny",
+            () => "flux1.dev",
         });
     }
-    if m.contains("qwenimage21") || m.contains("qwenimage2") {
-        return Some("qwen_image21");
-    }
-    if m.contains("qwenimage") {
-        return Some("qwen_image");
-    }
-    if has("anima") {
+    if has("anima") && !any(&["animate", "animagine"]) {
         return Some("anima");
     }
-    if ["sd15", "sd1.5", "sd_1.5", "v1-5", "v1_5"]
-        .iter()
-        .any(|h| has(h))
-    {
+    if any(&["sd15", "sd1.5", "sd_1.5", "v1-5", "v1_5"]) {
         return Some("sd15");
     }
-    if [
+    let xl = [
         "sdxl",
         "sd_xl",
         "_xl",
         "-xl",
         "xl_",
+        "animagine",
         "pony",
         "illustrious",
         "noob",
-    ]
-    .iter()
-    .any(|h| has(h))
-    {
-        return Some("sdxl");
-    }
-    None
+    ];
+    any(&xl).then_some("sdxl")
+}
+
+/// The Wan network a file name suggests: `n` the name in small letters, `m` its letters and digits alone.
+fn guess_wan(n: &str, m: &str) -> Option<&'static str> {
+    let has = |s: &str| n.contains(s) || m.contains(s);
+    let wan = m.contains("wan2")
+        || n.split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|w| w == "wan");
+    // A14B files come as two experts.
+    let a14b = has("wan22") || has("a14b") || has("highnoise") || has("lownoise");
+    Some(match () {
+        () if has("relayvsr") => "wan22.relayvsr",
+        () if has("infinitetalk") => "wan21.infinitetalk",
+        () if has("humo") && has("1.7b") => "wan21.humo1_7b",
+        () if has("humo") => "wan21.humo17b",
+        () if has("scail") => "wan21.scail2",
+        () if !wan => return None,
+        () if has("animate2") => "wan21.animate2",
+        () if has("animate") => "wan21.animate",
+        () if has("s2v") => "wan21.s2v",
+        () if has("vace") && a14b => "wan21.vace_a14b",
+        () if has("vace") && has("1.3b") => "wan21.vace1_3b",
+        () if has("vace") => "wan21.vace14b",
+        () if has("fun") && has("control") && has("5b") => "wan22.fun_control5b",
+        () if has("fun") && has("camera") && has("5b") => "wan22.fun_camera5b",
+        () if has("fun") && has("control") && a14b => "wan21.fun_control_a14b",
+        () if has("fun") && has("camera") && a14b => "wan21.fun_camera_a14b",
+        () if has("ti2v") || has("5b") => "wan22.ti2v5b",
+        () if has("i2v") && a14b => "wan21.a14b_i2v",
+        () if has("t2v") && a14b => "wan21.a14b_t2v",
+        () if has("flf2v") => "wan21.flf2v14b",
+        () if has("i2v") => "wan21.i2v14b",
+        () if has("1.3b") => "wan21.t2v1_3b",
+        () if has("t2v") => "wan21.t2v14b",
+        () => "wan21",
+    })
 }
 
 /// The family a ComfyUI text-encoder loader's `type` widget names.
 fn clip_type_arch(t: &str) -> Option<&'static str> {
-    match t {
-        "sdxl" => Some("sdxl"),
-        "flux" => Some("flux1"),
-        "flux2" => Some("flux2"),
-        "qwen_image" => Some("qwen_image"),
-        _ => None,
-    }
+    Some(match t {
+        "sdxl" => "sdxl",
+        "flux" => "flux1",
+        "flux2" => "flux2",
+        "flux3" => "flux3",
+        "qwen_image" => "qwen_image",
+        "krea2" => "krea2",
+        "wan" => "wan21",
+        "lumina2" => "zimage", // what ComfyUI's own Z-Image workflows choose
+        "ltxv" => "ltx2",
+        "hunyuan_video_15" => "hunyuan_video15",
+        "ace" => "ace_step",
+        "stable_audio" => "stable_audio",
+        _ => return None,
+    })
 }
 
 const MODEL_EXTS: &[&str] = &[
@@ -670,6 +726,61 @@ fn arch_choice(offered: &[String], arch: &str) -> Option<String> {
         .cloned()
 }
 
+/// The input whose choice is the node's model family: of EmptyLatent, and of a text encoder loader (where it can be `auto`).
+fn family_input(spec: &Value) -> Option<&str> {
+    let params = spec["type_params"].as_array()?;
+    params.iter().find_map(|p| {
+        let bind = &p["bind"];
+        let or_file = &bind["from_input_or_model_file"];
+        let follows = || {
+            let picker = &spec_input(spec, or_file["file"].as_str()?)?["widget"]["model"];
+            (picker["arch_from"]["input"] == or_file["input"]).then_some(())
+        };
+        bind["from_input"]
+            .as_str()
+            .or_else(|| follows().and(or_file["input"].as_str()))
+    })
+}
+
+/// Of a node that loads a network: how exactly it names the family of the file, and how many files it wants. `None` when
+/// it loads other families; a node that is no such loader takes any.
+fn loads(spec: &Value, arch: &str) -> Option<i32> {
+    let inputs = || spec["inputs"].as_array().into_iter().flatten();
+    let outputs = spec["outputs"].as_array().into_iter().flatten();
+    let gives_model = |o: &Value| ctor(o["ty"].as_str().unwrap_or_default()) == "Model";
+    let file = |p: &&Value| {
+        p["ty"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("ModelFile<"))
+    };
+    let network = |p: &Value| {
+        let picker = &p["widget"]["model"];
+        let kind = picker["kind"].as_str()?;
+        let mut archs = strs(&picker["archs"]);
+        archs.extend(picker["arch"].as_str().map(str::to_owned));
+        (["diffusion_model", "mesh_model"].contains(&kind) && !archs.is_empty()).then_some(archs)
+    };
+    let Some(archs) = outputs
+        .into_iter()
+        .any(gives_model)
+        .then(|| inputs().find_map(network))
+        .flatten()
+    else {
+        return Some(0);
+    };
+    let own = |a: &str| a.ends_with(".layered"); // weights of its own, under its family's name
+    let exact = archs
+        .iter()
+        .filter(|w| family_ok(arch, w) && own(arch) == own(w))
+        .map(|w| match () {
+            () if w == arch => 6,
+            () if arch.starts_with(w.as_str()) => 4,
+            () => 2, // the file is of the family, which network is not known
+        })
+        .max()?;
+    Some(20 + exact - inputs().filter(file).count() as i32)
+}
+
 /// How well node type 't' fits a ComfyUI node of a model family ('None' when it cannot take it).
 fn fit(t: &NodeType, declared: bool, arch: Option<&str>) -> Option<i32> {
     let spec = &t.spec;
@@ -690,22 +801,23 @@ fn fit(t: &NodeType, declared: bool, arch: Option<&str>) -> Option<i32> {
         if let Some(b) = p["kind"]["arch"]["bound"].as_str() {
             fams.insert(b.to_owned());
         }
-        if let Some(input) = p["bind"]["from_input"].as_str()
-            && let Some(port) = spec_input(spec, input)
-        {
-            bound_choices.extend(choices(port));
-        }
+    }
+    if let Some(port) = family_input(spec).and_then(|i| spec_input(spec, i)) {
+        bound_choices = choices(port);
+        bound_choices.retain(|c| c != "auto");
     }
     let id = norm(spec["id"].as_str().unwrap_or_default());
     let mut score = 10;
     if let Some(a) = arch {
-        if fams.iter().any(|f| !family_ok(a, f)) {
+        let loader = loads(spec, a)?;
+        if loader == 0 && fams.iter().any(|f| !family_ok(a, f)) {
             return None;
         }
         if !bound_choices.is_empty() && arch_choice(&bound_choices, a).is_none() {
             return None;
         }
-        if !fams.is_empty() {
+        score += loader;
+        if loader == 0 && !fams.is_empty() {
             score += 20;
         }
         let root = a.split('.').next().unwrap_or(a);
@@ -727,7 +839,7 @@ fn fit(t: &NodeType, declared: bool, arch: Option<&str>) -> Option<i32> {
 }
 
 fn choose<'a>(env: &Env<'a>, class: &str, arch: Option<&str>) -> Option<Chosen<'a>> {
-    let mut best: Option<(i32, Chosen<'a>)> = None;
+    let mut best: Option<((i32, Reverse<usize>), Chosen<'a>)> = None;
     for t in env.types {
         let spec = &t.spec;
         let id = spec["id"].as_str().unwrap_or_default();
@@ -746,6 +858,8 @@ fn choose<'a>(env: &Env<'a>, class: &str, arch: Option<&str>) -> Option<Chosen<'
         let Some(score) = fit(t, declared || tabled, arch) else {
             continue;
         };
+        // Of two that fit alike the plain one: "Load Wan model" before "Load Wan VACE model".
+        let score = (score, Reverse(id.len()));
         if best.as_ref().is_some_and(|(s, _)| *s >= score) {
             continue;
         }
@@ -807,8 +921,19 @@ fn short(v: &Value) -> String {
     }
 }
 
+/// How the family of a network file is known.
+#[derive(Clone, Copy, PartialEq)]
+enum Known {
+    /// The file is installed.
+    File,
+    Name,
+    No,
+}
+
 struct Conv<'a, 'e> {
     env: &'e Env<'a>,
+    /// Why the node at hand loads a file that is not installed.
+    loader: Option<String>,
     report: Vec<String>,
 }
 
@@ -889,7 +1014,10 @@ impl Conv<'_, '_> {
                 match (self.env.model)(kind, &file) {
                     Some(hit) => hit.reference,
                     None => {
-                        self.note(format!("{who}: model {file} is not installed."));
+                        let network = ["diffusion_model", "mesh_model"].contains(&kind);
+                        let chosen = self.loader.clone().filter(|_| network);
+                        let chosen = chosen.map(|c| format!(" {c}")).unwrap_or_default();
+                        self.note(format!("{who}: model {file} is not installed.{chosen}"));
                         let mut r = json!({ "name": file, "kind": kind });
                         let a = match kind {
                             "checkpoint" | "diffusion_model" | "controlnet" => guess_arch(&file)
@@ -994,6 +1122,7 @@ pub fn convert(v: &Value, source: &str, env: &Env) -> Result<Converted, String> 
         .collect();
     let mut cv = Conv {
         env,
+        loader: None,
         report: Vec::new(),
     };
 
@@ -1031,6 +1160,7 @@ pub fn convert(v: &Value, source: &str, env: &Env) -> Result<Converted, String> 
             }
     });
     let mut arch: Vec<Option<String>> = vec![None; nodes.len()];
+    let mut why: Vec<Option<Known>> = vec![None; nodes.len()];
     let mut queue = VecDeque::new();
     for (i, n) in nodes.iter().enumerate() {
         let kind = if n.class.contains("Checkpoint") {
@@ -1052,13 +1182,16 @@ pub fn convert(v: &Value, source: &str, env: &Env) -> Result<Converted, String> 
                 .filter(|s| is_model_name(s))
             {
                 let file = portable(s);
-                found = (env.model)(kind, &file)
-                    .and_then(|h| h.arch)
-                    .or_else(|| guess_arch(&file).map(str::to_owned))
-                    .or_else(|| {
-                        (kind == "checkpoint")
-                            .then(|| if small { "sd15" } else { "sdxl" }.to_owned())
-                    });
+                let installed = (env.model)(kind, &file).and_then(|h| h.arch);
+                let by_name = || guess_arch(&file).map(str::to_owned);
+                why[i] = Some(match () {
+                    () if installed.is_some() => Known::File,
+                    () if by_name().is_some() => Known::Name,
+                    () => Known::No,
+                });
+                found = installed.or_else(by_name).or_else(|| {
+                    (kind == "checkpoint").then(|| if small { "sd15" } else { "sdxl" }.to_owned())
+                });
                 if found.is_some() {
                     break;
                 }
@@ -1115,7 +1248,12 @@ pub fn convert(v: &Value, source: &str, env: &Env) -> Result<Converted, String> 
             continue;
         }
         total += 1;
-        let c = choose(env, &n.class, arch[i].as_deref());
+        // A file no installed node loads still gets the plain loader, which says so.
+        let c = choose(env, &n.class, arch[i].as_deref()).or_else(|| {
+            why[i].as_ref()?;
+            arch[i] = None;
+            choose(env, &n.class, None)
+        });
         if c.is_some() {
             gid[i] = Some(graft_id(&n.id, &mut used));
         } else {
@@ -1194,6 +1332,14 @@ pub fn convert(v: &Value, source: &str, env: &Env) -> Result<Converted, String> 
         let who = n.label();
         let spec = &c.t.spec;
         let a = arch[i].as_deref();
+        cv.loader = why[i].filter(|w| *w != Known::File).map(|w| {
+            let title = spec["title"].as_str().unwrap_or_default();
+            match (w, a) {
+                (Known::Name, Some(_)) => format!("By its name it is for {title}."),
+                (Known::No, Some(_)) => format!("Its name does not say its family; {title} fits the rest of the workflow."),
+                _ => format!("Neither its name nor the workflow says its family: {title} is used, and Graft names the right node once the file is here."),
+            }
+        });
         let mut puts: BTreeMap<String, Put> = BTreeMap::new();
         let mut variadic: HashMap<String, usize> = HashMap::new();
         let port_exists = |p: &str| spec_input(spec, p).is_some();
@@ -1352,16 +1498,13 @@ pub fn convert(v: &Value, source: &str, env: &Env) -> Result<Converted, String> 
             }
         }
         // The family on inputs that bind it (EmptyLatent.arch, LoadTextEncoder.family).
-        if let Some(a) = a {
-            for p in spec["type_params"].as_array().into_iter().flatten() {
-                if let Some(input) = p["bind"]["from_input"].as_str()
-                    && !puts.contains_key(input)
-                    && let Some(port) = spec_input(spec, input)
-                    && let Some(ch) = arch_choice(&choices(port), a)
-                {
-                    puts.insert(input.to_owned(), Put::Raw(json!(ch), None));
-                }
-            }
+        if let Some(a) = a
+            && let Some(input) = family_input(spec)
+            && !puts.contains_key(input)
+            && let Some(port) = spec_input(spec, input)
+            && let Some(ch) = arch_choice(&choices(port), a)
+        {
+            puts.insert(input.to_owned(), Put::Raw(json!(ch), None));
         }
         // A size preset when the node has one.
         if let (Some(port), Some(Put::Raw(w, _)), Some(Put::Raw(h, _))) = (
@@ -1618,14 +1761,281 @@ mod tests {
         include_str!("../../../../python/plugins/graft-core-nodes/graft-plugin.json"),
         include_str!("../../../../python/plugins/graft-control/graft-plugin.json"),
         include_str!("../../../../python/plugins/graft-flux2/graft-plugin.json"),
+        include_str!("../../../../python/plugins/graft-hunyuan-video/graft-plugin.json"),
+        include_str!("../../../../python/plugins/graft-ltx/graft-plugin.json"),
+        include_str!("../../../../python/plugins/graft-3d/graft-plugin.json"),
+        include_str!("../../../../python/plugins/graft-music/graft-plugin.json"),
+        include_str!("../../../../python/plugins/graft-restore/graft-plugin.json"),
     ];
+
+    /// Files as they are published, what each is, and the node that loads it.
+    const NETWORKS: &[(&str, &str, &str)] = &[
+        ("flux1-dev.safetensors", "flux1.dev", "LoadFluxModel"),
+        (
+            "flux1-schnell-Q4_K_S.gguf",
+            "flux1.schnell",
+            "LoadFluxModel",
+        ),
+        (
+            "flux1-dev-kontext_fp8_scaled.safetensors",
+            "flux1.kontext",
+            "LoadFluxModel",
+        ),
+        ("flux1-krea-dev.safetensors", "flux1.krea", "LoadFluxModel"),
+        (
+            "flux-2-klein-9b.safetensors",
+            "flux2.klein9b",
+            "LoadFlux2Model",
+        ),
+        ("flux2_dev_fp8mixed.safetensors", "flux2", "LoadFlux2Model"),
+        ("flux-3-image-klein.safetensors", "flux3", "LoadFlux3Model"),
+        ("anima-base-v1.0.safetensors", "anima", "LoadAnimaModel"),
+        ("krea2_turbo.safetensors", "krea2", "LoadKrea2Model"),
+        ("moss_image_sft.safetensors", "moss", "LoadMossModel"),
+        (
+            "qwen_image_2512_fp8_e4m3fn.safetensors",
+            "qwen_image",
+            "LoadQwenImageModel",
+        ),
+        (
+            "qwen_image_edit_2509.safetensors",
+            "qwen_image",
+            "LoadQwenImageModel",
+        ),
+        (
+            "qwen_image_layered_bf16.safetensors",
+            "qwen_image.layered",
+            "LoadQwenImageModel",
+        ),
+        (
+            "qwen_image_2.1_turbo.safetensors",
+            "qwen_image21",
+            "LoadQwenImage21Model",
+        ),
+        (
+            "z_image_turbo_bf16.safetensors",
+            "zimage",
+            "LoadZImageModel",
+        ),
+        ("minimax_h3_t2va.safetensors", "h3", "LoadMiniMaxH3Model"),
+        (
+            "minimax_h3_image.safetensors",
+            "h3_image",
+            "LoadMiniMaxH3ImageModel",
+        ),
+        ("ltx-2.5-distilled.safetensors", "ltx2", "LoadLTXModel"),
+        (
+            "hunyuanvideo1.5_480p_t2v.safetensors",
+            "hunyuan_video15",
+            "LoadHunyuanVideo15Model",
+        ),
+        (
+            "wan2.1_t2v_1.3B_fp16.safetensors",
+            "wan21.t2v1_3b",
+            "LoadWanModel",
+        ),
+        (
+            "wan2.1_i2v_720p_14B_fp8.safetensors",
+            "wan21.i2v14b",
+            "LoadWanModel",
+        ),
+        (
+            "wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
+            "wan21.a14b_t2v",
+            "LoadWanModel",
+        ),
+        (
+            "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+            "wan21.a14b_i2v",
+            "LoadWanModel",
+        ),
+        (
+            "wan2.2_ti2v_5B_fp16.safetensors",
+            "wan22.ti2v5b",
+            "LoadWanModel",
+        ),
+        (
+            "wan2.1_vace_14B_fp16.safetensors",
+            "wan21.vace14b",
+            "LoadWanVaceModel",
+        ),
+        (
+            "wan2.2_fun_vace_high_noise_14B.safetensors",
+            "wan21.vace_a14b",
+            "LoadWanVaceModel",
+        ),
+        (
+            "wan2.2_fun_control_high_noise_14B.safetensors",
+            "wan21.fun_control_a14b",
+            "LoadWanFunModel",
+        ),
+        (
+            "wan2.2_fun_camera_low_noise_14B.safetensors",
+            "wan21.fun_camera_a14b",
+            "LoadWanFunModel",
+        ),
+        (
+            "wan2.2_fun_control_5B_bf16.safetensors",
+            "wan22.fun_control5b",
+            "LoadWanFunModel",
+        ),
+        (
+            "wan2.2_animate_14B_bf16.safetensors",
+            "wan21.animate",
+            "LoadWanAnimateModel",
+        ),
+        (
+            "wan2.2_animate-2_14B.safetensors",
+            "wan21.animate2",
+            "LoadWanAnimate2Model",
+        ),
+        (
+            "wan2.2_s2v_14B_fp8_scaled.safetensors",
+            "wan21.s2v",
+            "LoadWanS2VModel",
+        ),
+        (
+            "humo_17B_fp16.safetensors",
+            "wan21.humo17b",
+            "LoadWanHuMoModel",
+        ),
+        (
+            "wan2.1_infinitetalk_merged_14B.safetensors",
+            "wan21.infinitetalk",
+            "LoadWanInfiniteTalkModel",
+        ),
+        (
+            "wan2.1_SCAIL_2_14B.safetensors",
+            "wan21.scail2",
+            "LoadScail2Model",
+        ),
+        (
+            "acestep_v1.5_turbo.safetensors",
+            "ace_step",
+            "LoadAceStepModel",
+        ),
+        (
+            "stable_audio_3_medium.safetensors",
+            "stable_audio",
+            "LoadStableAudio3Model",
+        ),
+        (
+            "seedvr2_ema_3b_fp16.safetensors",
+            "seedvr2",
+            "LoadSeedVR2Model",
+        ),
+        (
+            "relayvsr_wan2.2_x4_int8.safetensors",
+            "wan22.relayvsr",
+            "LoadRelayVSRModel",
+        ),
+    ];
+
+    /// A workflow that is a UNETLoader and, when given, a CLIPLoader of a type: the loader, the port of the file, the report.
+    fn unet(file: &str, arch: Option<&str>, clip: Option<&str>) -> (String, Value, Vec<String>) {
+        let types = types();
+        let model = |kind: &str, name: &str| {
+            (kind == "diffusion_model" && name == file).then_some(())?;
+            let reference = json!({"name": name, "kind": kind, "sha256": "0".repeat(64)});
+            let arch = Some(arch?.to_owned());
+            Some(ModelHit { reference, arch })
+        };
+        let env = Env {
+            types: &types,
+            model: &model,
+        };
+        let mut flow = json!({
+            "1": {"class_type": "UNETLoader", "inputs": {"unet_name": file, "weight_dtype": "default"}},
+            "3": {"class_type": "KSampler", "inputs": {"model": ["1", 0]}}});
+        if let Some(clip) = clip {
+            flow["2"] = json!({"class_type": "CLIPLoader", "inputs": {"clip_name": "encoder.safetensors", "type": clip}});
+            flow["4"] = json!({"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "a fox"}});
+            flow["3"]["inputs"]["positive"] = json!(["4", 0]);
+        }
+        let c = convert(&flow, "sample.json", &env).unwrap();
+        let node = &c.graph["nodes"]["n_1"]["inputs"];
+        let held = node
+            .as_object()
+            .into_iter()
+            .flatten()
+            .find(|(_, v)| v["value"]["name"] == file);
+        let held = held.map_or(Value::Null, |(_, v)| v["value"].clone());
+        (ty(&c, "n_1"), held, c.report)
+    }
+
+    /// By what the installed file is, whatever it is called.
+    #[test]
+    fn a_unet_loader_becomes_the_loader_of_the_files_family() {
+        for (_, arch, loader) in NETWORKS {
+            let (node, file, report) = unet("my_model.safetensors", Some(arch), None);
+            assert_eq!(node, *loader, "{arch}");
+            assert_eq!(file["name"], "my_model.safetensors", "{arch}");
+            assert!(
+                !report.iter().any(|r| r.contains("not installed")),
+                "{report:?}"
+            );
+        }
+    }
+
+    /// Without the file its name says the family, and the report says so.
+    #[test]
+    fn a_unet_file_that_is_missing_is_known_by_its_name() {
+        for (name, arch, loader) in NETWORKS {
+            assert_eq!(guess_arch(name), Some(*arch), "{name}");
+            let (node, file, report) = unet(name, None, None);
+            assert_eq!(
+                (node.as_str(), &file["name"]),
+                (*loader, &json!(name)),
+                "{name}"
+            );
+            let said = format!("{name} is not installed. By its name it is for Load ");
+            assert!(report.iter().any(|r| r.contains(&said)), "{report:?}");
+        }
+    }
+
+    /// Graft reads this one from a folder, so the file itself has no place.
+    #[test]
+    fn a_unet_file_of_a_family_in_folders() {
+        let (node, file, report) = unet("ace_flash_dit.safetensors", None, None);
+        assert_eq!((node.as_str(), file), ("LoadAceFlashModel", Value::Null));
+        assert!(
+            report.iter().any(|r| r.contains("ace_flash_dit")),
+            "{report:?}"
+        );
+    }
+
+    #[test]
+    fn a_unet_file_nobody_knows_goes_with_the_rest_of_the_workflow() {
+        let (node, _, report) = unet("my_merge.safetensors", None, Some("wan"));
+        assert_eq!(node, "LoadWanModel");
+        let said = "my_merge.safetensors is not installed. Its name does not say its family; Load Wan model fits the rest of the workflow.";
+        assert!(report.iter().any(|r| r.contains(said)), "{report:?}");
+        let (node, _, report) = unet("my_merge.safetensors", None, None);
+        assert_eq!(node, "LoadFluxModel");
+        let said = "Neither its name nor the workflow says its family: Load FLUX.1 model is used";
+        assert!(report.iter().any(|r| r.contains(said)), "{report:?}");
+    }
+
+    #[test]
+    fn names_that_hold_another_familys_name() {
+        for (name, arch) in [
+            ("animagine-xl-4.0.safetensors", Some("sdxl")),
+            ("wan2.1_t2v_14B.safetensors", Some("wan21.t2v14b")),
+            ("swan_lake_style.safetensors", None),
+            ("hunyuan_video_720_bf16.safetensors", None),
+        ] {
+            assert_eq!(guess_arch(name), arch, "{name}");
+        }
+    }
 
     fn types() -> Vec<NodeType> {
         let mut out = Vec::new();
         for m in MANIFESTS {
             let m: Value = serde_json::from_str(m).unwrap();
             let plugin = m["name"].as_str().unwrap();
-            for spec in m["nodes"].as_array().unwrap() {
+            // As the catalog offers them: a deprecated node is for old workflows.
+            let offered = |spec: &&Value| spec.get("deprecated").is_none_or(Value::is_null);
+            for spec in m["nodes"].as_array().unwrap().iter().filter(offered) {
                 let v = spec["version"].as_str().unwrap_or("1.0");
                 out.push(NodeType {
                     ty: format!("{plugin}@{v}/{}", spec["id"].as_str().unwrap()),
@@ -1659,6 +2069,27 @@ mod tests {
 
     fn from<'a>(c: &'a Converted, id: &str, port: &str) -> &'a Value {
         &c.graph["nodes"][id]["inputs"][port]["from"]
+    }
+
+    /// ComfyUI and Graft count CFG alike for every model, 1 being one pass.
+    #[test]
+    fn cfg_is_the_same_number_on_every_model() {
+        for (file, loader) in [
+            (
+                "z_image_turbo_bf16.safetensors",
+                "graft.core@2.0/LoadZImageModel",
+            ),
+            ("krea2_raw.safetensors", "graft.core@2.0/LoadKrea2Model"),
+        ] {
+            for cfg in [1.0, 4.5] {
+                let flow = json!({
+                    "1": {"class_type": "UNETLoader", "inputs": {"unet_name": file, "weight_dtype": "default"}},
+                    "3": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "cfg": cfg, "steps": 8}}});
+                let c = run(&flow.to_string());
+                assert_eq!(c.graph["nodes"]["n_1"]["type"], loader);
+                assert_eq!(val(&c, "n_3", "cfg"), &json!(cfg), "{file}");
+            }
+        }
     }
 
     #[test]
@@ -1715,7 +2146,7 @@ mod tests {
     fn flux_api() {
         let c = run(include_str!("comfy_samples/flux-api.json"));
         assert_eq!((c.converted, c.total), (10, 10), "{:?}", c.report);
-        assert_eq!(ty(&c, "n_1"), "LoadDiffusionModel");
+        assert_eq!(ty(&c, "n_1"), "LoadFluxModel");
         assert_eq!(ty(&c, "n_2"), "LoadFluxTextEncoders");
         assert_eq!(
             val(&c, "n_2", "clip_l")["name"],
@@ -1729,7 +2160,7 @@ mod tests {
             (&json!("flux1"), &json!("custom"))
         );
         assert_eq!(
-            (ty(&c, "n_7"), val(&c, "n_7", "mode")),
+            (ty(&c, "n_7"), val(&c, "n_7", "shift_mode")),
             ("SetFlowShift".to_owned(), &json!("dynamic"))
         );
         assert_eq!(from(&c, "n_8", "model"), "n_7:model");
@@ -1780,7 +2211,7 @@ mod tests {
     fn qwen_image_api() {
         let c = run(include_str!("comfy_samples/qwen-image-api.json"));
         assert_eq!((c.converted, c.total), (10, 10), "{:?}", c.report);
-        assert_eq!(ty(&c, "n_1"), "LoadQwenImage");
+        assert_eq!(ty(&c, "n_1"), "LoadQwenImageModel");
         assert_eq!(
             (ty(&c, "n_2"), val(&c, "n_2", "family")),
             ("LoadTextEncoder".to_owned(), &json!("qwen_image"))

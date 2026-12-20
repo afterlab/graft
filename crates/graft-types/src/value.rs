@@ -24,11 +24,48 @@ pub enum ConstValue {
     List(Vec<ConstValue>),
 }
 
-/// `{ "mode": "random", "value": 0 }`. `value < 2^53` so JSON stays exact.
+/// `{ "mode": "random", "value": 0 }`, `value` at most [`SeedSpec::MAX`]. A whole number alone is that seed,
+/// fixed: what an input that used to be an `Int` has saved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(try_from = "SeedForm")]
 pub struct SeedSpec {
     pub mode: SeedMode,
     pub value: u64,
+}
+
+impl SeedSpec {
+    /// The largest seed. The app draws random seeds below 2^53, which every JSON reader keeps exact.
+    pub const MAX: u64 = i64::MAX as u64;
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+enum SeedForm {
+    Whole(u64),
+    /// `42.0`, which an `Int` input takes too.
+    Real(f64),
+    Full {
+        mode: SeedMode,
+        value: u64,
+    },
+}
+
+impl TryFrom<SeedForm> for SeedSpec {
+    type Error = String;
+    fn try_from(form: SeedForm) -> Result<Self, String> {
+        let fixed = |value| Self {
+            mode: SeedMode::Fixed,
+            value,
+        };
+        match form {
+            SeedForm::Whole(n) => Ok(fixed(n)),
+            SeedForm::Real(f) if f.fract() == 0.0 && (0.0..9.0e15).contains(&f) => {
+                Ok(fixed(f as u64))
+            }
+            SeedForm::Real(f) => Err(format!("{f} is not a whole number from 0 up")),
+            SeedForm::Full { mode, value } => Ok(Self { mode, value }),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
@@ -57,9 +94,21 @@ pub struct ModelRef {
     /// path and `sha256` the content hash over its files.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub folder: bool,
-    /// Download sources (recipes; product scope).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Download sources (recipes; product scope). One of a kind this build does not know is left out.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "known_sources"
+    )]
     pub sources: Vec<ModelSource>,
+}
+
+fn known_sources<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<ModelSource>, D::Error> {
+    let all = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(all
+        .into_iter()
+        .filter_map(|source| serde_json::from_value(source).ok())
+        .collect())
 }
 
 /// Whether a file of this kind only works with its own model family, so "any file" is no answer.

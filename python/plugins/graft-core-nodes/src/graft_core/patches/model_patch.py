@@ -129,7 +129,7 @@ def _factory(info: Any, params: dict) -> AttachedPatches | None:
     return AttachedPatches(info, items) if items else None
 
 
-extensions.register_hook(HOOK_ID, _factory)
+extensions.register_hook(HOOK_ID, _factory, title="Apply model patch")
 
 
 def attached(descriptor: Mapping[str, Any]) -> list[dict[str, Any]]:

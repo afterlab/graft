@@ -10,7 +10,7 @@ lasts for one use of the model: the manager's task mode is switched for the call
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 import torch
@@ -82,6 +82,13 @@ def call_workspace(ctx: Any, entries: Any, activation: int) -> int:
     margin = 512 << 20
     beside = activation + margin - max(margin, capacity // 10)
     return 0 if ctx.models.fits(beside, *entries) else int(activation)
+
+
+def streamed_when_tight(ctx: Any, descriptor: dict[str, Any], mode: str | None, workspace: int) -> AbstractContextManager[None]:
+    """Auto mode for a network whose call takes the whole card by itself (`workspace`, from `call_workspace`): the network streams. The
+    manager places a model whole beside a workspace no mode can give, which is right for a VAE that then works in tiles."""
+    auto = mode not in OVERRIDES and getattr(ctx, "memory_mode", "auto") == "auto" and descriptor.get("quantize") != "nf4"
+    return memory_override(ctx, "sequential_offload" if auto and workspace and not ctx.models.fits(workspace) else None)
 
 
 def encoder_device(ctx: Any, descriptor: dict[str, Any]) -> torch.device | None:

@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadMiniMaxH3",
+      "type": "graft.core@1.1/LoadMiniMaxH3Model",
       "title": "MiniMax H3 model (Ref2VA)",
       "inputs": {
         "file": {
@@ -40,7 +40,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
       "inputs": {
         "file": {
@@ -53,7 +53,7 @@
         "family": {
           "value": "h3"
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -262,29 +262,26 @@
         }
       }
     },
-    "n_afile": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
       "inputs": {
-        "audio": {
-          "from": "n_adecode:audio"
-        },
-        "format": {
-          "value": "flac"
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
-      "title": "Save video",
-      "inputs": {
-        "frames": {
+        "images": {
           "from": "n_decode:image"
         },
         "fps": {
           "value": 24
         },
         "audio": {
-          "from": "n_afile:file"
+          "from": "n_adecode:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save video",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
         },
         "filename_prefix": {
           "value": "h3-ref2va"
@@ -591,16 +588,16 @@
             525
           ]
         },
-        "n_afile": {
-          "pos": [
-            2625.0,
-            375
-          ]
-        },
         "n_save": {
           "pos": [
             3000.0,
             250
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            2625.0,
+            375
           ]
         }
       }

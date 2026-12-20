@@ -1066,6 +1066,7 @@ fn frame_modes(env: &Env, flux: &GraphDoc) {
                 color: TokenName::new("label2"),
                 locked: false,
                 mode,
+                extra: Default::default(),
             },
         );
         d
@@ -1142,6 +1143,7 @@ fn frame_modes(env: &Env, flux: &GraphDoc) {
             color: TokenName::new("label4"),
             locked: false,
             mode: FrameMode::Mute,
+            extra: Default::default(),
         },
     );
     let modes = nested.frame_modes(&root);

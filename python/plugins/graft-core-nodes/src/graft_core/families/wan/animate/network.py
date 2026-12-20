@@ -309,9 +309,9 @@ class WanAnimateModel(WanModel):
         if animate is None:
             entries = getattr(patch_ctx, "entries", None) or []
             if not entries:
-                raise ValueError("Wan Animate needs its pose and face inputs (Wan animate to video)")
+                raise ValueError("Wan Animate needs its pose and face inputs (Wan Animate to video)")
             per = b // len(entries)
-            animate = rows(entries, KEY, per, ("pose",), dev, "the Wan animate to video inputs")
+            animate = rows(entries, KEY, per, ("pose",), dev, "the Wan Animate to video inputs")
             # the face motion of each entry, computed once per entry tensor (the same tensors every step)
             vecs = [self.motion_vectors(e.extras[KEY]["face"], dt) for e in entries]
             animate["motion"] = torch.cat([v.expand(per, *v.shape[1:]) if v.shape[0] == 1 else v for v in vecs]).to(dev)

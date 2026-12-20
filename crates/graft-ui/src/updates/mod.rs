@@ -3,12 +3,15 @@
 //! bar says quietly that it is ready. Nothing is applied while work goes: Restart to Update waits for the
 //! queue (and a Python setup) to finish, then the app quits as Quit does (unsaved work asks first), the engine
 //! stops the Python workers, and the updater replaces the program and starts it again. The data folder
-//! (Python environments, models, plugins, settings) lives outside the install and is never touched.
+//! (Python environments, models, plugins, settings) lives outside the install and is never touched; what the user
+//! put into the program's folder moves out of it first ([`graft_core::program_folder`]).
 //!
 //! A copy Velopack did not install (built from source, a development build) has no updates: Help > Check for
 //! Updates says they come with the installed app.
 
 mod shell;
+#[cfg(test)]
+mod tests;
 
 use gpui_kit::*;
 use std::sync::Mutex;
@@ -126,7 +129,8 @@ impl Updates {
         }
         let Some(manager) = self.manager.clone() else {
             if asked {
-                cx.emit(UpdateNotice(UNAVAILABLE.into()));
+                let why = graft_core::program_folder::updates_off().unwrap_or(UNAVAILABLE);
+                cx.emit(UpdateNotice(why.into()));
             }
             return;
         };
@@ -228,7 +232,7 @@ impl Updates {
 
 /// The update manager of a copy Velopack installed; none in a development build or any other copy.
 fn installed_manager() -> Option<UpdateManager> {
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) || graft_core::program_folder::updates_off().is_some() {
         return None;
     }
     let prerelease = env!("CARGO_PKG_VERSION").contains('-');
@@ -271,13 +275,32 @@ fn fetch(manager: &UpdateManager, tx: &async_channel::Sender<Msg>) {
 
 /// After the window has closed and the engine (with its Python workers) has stopped: start the updater
 /// when Restart to Update asked for it. It waits for this process to exit, applies the update and starts
-/// the new version.
+/// the new version. First the user's files leave the folder it replaces; when one cannot, this version
+/// starts again and says which.
 pub fn apply_on_exit() {
-    let armed = ARMED.lock().ok().and_then(|mut a| a.take());
-    if let Some((manager, asset)) = armed
-        && let Err(e) =
-            manager.wait_exit_then_apply_updates(&asset, false, true, Vec::<String>::new())
+    let Some((manager, asset)) = ARMED.lock().ok().and_then(|mut a| a.take()) else {
+        return;
+    };
+    if let Err(why) = graft_core::program_folder::before_update() {
+        tracing::error!(target: "graft", "{why}");
+        start_again();
+        return;
+    }
+    if let Err(e) = manager.wait_exit_then_apply_updates(&asset, false, true, Vec::<String>::new())
     {
         tracing::error!(target: "graft", "could not start the updater: {e}");
+    }
+}
+
+/// The installed program starts again once this process has ended: `Update.exe` waits for that.
+fn start_again() {
+    let exe = std::env::current_exe();
+    let updater = exe.as_deref().ok().and_then(|e| e.parent()?.parent());
+    if let Some(updater) = updater.map(|root| root.join("Update.exe"))
+        && let Err(e) = std::process::Command::new(updater)
+            .args(["start", "--waitPid", &std::process::id().to_string()])
+            .spawn()
+    {
+        tracing::error!(target: "graft", "could not start Graft again: {e}");
     }
 }

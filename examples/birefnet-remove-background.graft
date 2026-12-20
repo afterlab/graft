@@ -108,7 +108,7 @@
           "from": "n_matte:mask"
         },
         "image": {
-          "from": "n_matte:image"
+          "from": "n_load:image"
         },
         "mode": {
           "value": "overlay"

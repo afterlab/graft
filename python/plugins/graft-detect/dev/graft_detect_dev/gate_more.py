@@ -9,7 +9,7 @@ from pathlib import Path
 import graft as g
 import torch
 from graft_core_dev.image_gate_host import SinkHost
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from PIL import Image
 
 from graft_detect_dev.gate_graph import GraphRun
@@ -21,23 +21,23 @@ CROP = "Opaque<graft.core.crop>"
 
 
 class LoudSiLU(torch.nn.SiLU):
-    """A layer class outside the restricted loader's allowlist, so a file that holds it loads with the full unpickler."""
+    """A layer class outside the restricted loader's allowlist, so a file that holds it is refused."""
 
 
 class MoreSections:
     def face_masks(self):
         """One mask per refined face, left to right (SplitDetections)."""
         if self._face_masks is None:
-            self._face_masks = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order="left_to_right", limit=0)["masks"]
+            self._face_masks = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order="left_right", limit=0)["masks"]
         return self._face_masks
 
     def split_section(self) -> None:
         print("== SplitDetections")
-        for order in ("left_to_right", "area", "confidence"):
+        for order in ("left_right", "area", "score"):
             masks = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order=order, limit=0)["masks"]
             centres = [round(float((m.tensor[0].sum(0) * torch.arange(m.tensor.shape[2])).sum() / m.tensor.sum())) for m in masks]
             print(f"  {order}: {len(masks)} mask(s), centre x {centres}, areas {[int(m.tensor.sum()) for m in masks]}")
-        two = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order="confidence", limit=2)["masks"]
+        two = self.run(self.detect, "SplitDetections", detections=(self.refined, DET), order="score", limit=2)["masks"]
         none = self.run(self.detect, "SplitDetections", detections=(self.refined.select([]), DET), order="area", limit=0)["masks"]
         print(f"  limit=2 -> {len(two)} mask(s); empty detections -> {len(none)} mask(s)")
         masks = self.face_masks()
@@ -123,19 +123,16 @@ class MoreSections:
         src = self.det_dir / "bbox" / "face_yolov8n.pt"
         from graft_detect.safe_load import load_checkpoint
 
-        class Ctx:
-            log = __import__("logging").getLogger("n8")
-
-        ckpt = load_checkpoint(Ctx(), g.ModelFileRef(path=src, sha256=None, name=src.name, kind="detector", arch=None), src)
+        ckpt = load_checkpoint(g.ModelFileRef(path=src, sha256=None, name=src.name, kind="detector", arch=None), src)
         net = ckpt.get("ema") or ckpt["model"]
         net.model[0].act = LoudSiLU()
         custom = work / "custom-layer.pt"
         torch.save({"model": net}, custom)
         try:
             o = self.run(self.detect, "Detect", image=self.src(), model=self.model("detector", custom), threshold=0.5, labels="", max_detections=5)
-            print(f"  a layer class outside the allowlist: loaded in full (no approval), {len(o['detections'])} face(s) found")
+            print(f"  a layer class outside the allowlist: LOADED (unexpected), {len(o['detections'])} face(s) found")
         except Exception as exc:  # noqa: BLE001
-            print(f"  a layer class outside the allowlist: FAILED (unexpected): {SinkHost.why(exc)[:230]}")
+            print(f"  a layer class outside the allowlist refused: {SinkHost.why(exc)[:230]}")
 
     def detailer_section(self) -> None:
         print("== FaceDetailer subgraph (the shipped file, node by node)")

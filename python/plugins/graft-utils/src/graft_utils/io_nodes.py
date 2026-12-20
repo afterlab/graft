@@ -10,8 +10,8 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 
-from graft_core.image.save import SAVE_FOLDER, next_path, png_info, safe_prefix
-from graft_core.image.tensors import rgb_of, to_pil
+from graft_core.toolkit.saving import SAVE_FOLDER, next_path, png_info, safe_prefix
+from graft_core.toolkit.images import rgb_of, to_pil
 from graft_utils.common import slider
 
 FORMATS = {"jpeg": ("jpg", "image/jpeg"), "png": ("png", "image/png"), "webp": ("webp", "image/webp")}
@@ -27,14 +27,14 @@ def save_kwargs(fmt: str, quality: int) -> dict:
 
 
 @g.node(
-    id="CompressAndSave", version="1.0", title="Compress and save",
+    id="CompressAndSave", version="1.1", title="Compress and save",
     category="image/io",
-    keywords=["jpeg", "webp", "save compressed", "quality", "SaveImage"], description="Save every image of the batch to the output folder as `<filename>_NNNNN.<ext>` in JPEG, PNG or WebP. Quality is 1-100: "
+    keywords=["jpeg", "webp", "save compressed", "quality", "SaveImage"], description="Save every image of the batch to the output folder as `<filename_prefix>_NNNNN.<ext>` in JPEG, PNG or WebP. Quality is 1-100: "
                 "JPEG and WebP quality (WebP is lossless from 95), for PNG it sets the compression effort (100 = fastest and largest, the pixels are never "
                 "changed). PNG files embed the run manifest and graph like Save image. Reports every file with its size.",
     inputs=[
         In("images", "Image"),
-        In("filename", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used.", was=["filename"]),
         SAVE_FOLDER,
         In("format", "String", default="jpeg", choices=list(FORMATS)),
         In("quality", "Int", default=90, min=1, max=100, step=1, widget=slider()),
@@ -42,16 +42,16 @@ def save_kwargs(fmt: str, quality: int) -> dict:
     outputs=[Out("files", "List<File<image/*>>"), Out("report", "String")],
     device="cpu", cache="none", output_node=True,
 )
-def compress_and_save(ctx: g.Context, *, images, filename, folder="", format, quality) -> dict:
+def compress_and_save(ctx: g.Context, *, images, filename_prefix, folder="", format, quality) -> dict:
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("Compress and save is an output node; the host gave it no output folder")
     ext, mime = FORMATS[format]
-    sub, stem = safe_prefix(filename, sink.get("filename_prefix") or "graft")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename_prefix, sink.filename_prefix or "graft")
+    folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
     kwargs = save_kwargs(format, int(quality))
     if format == "png":
-        kwargs["pnginfo"] = png_info(sink.get("manifest_json"), sink.get("graph_json"))
+        kwargs["pnginfo"] = png_info(sink.manifest_json, sink.graph_json)
     files, report = [], []
     for i, frame in enumerate(rgb_of(images)):
         ctx.check_cancelled()

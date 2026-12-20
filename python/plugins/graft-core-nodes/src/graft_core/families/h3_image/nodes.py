@@ -1,4 +1,4 @@
-"""MiniMax H3-Image nodes: LoadMiniMaxH3Image (the transformer), TextEncodeMiniMaxH3Image (the H3 encoder and recipe,
+"""MiniMax H3-Image nodes: LoadMiniMaxH3ImageModel (the transformer), TextEncodeMiniMaxH3Image (the H3 encoder and recipe,
 families/h3/text.py), TextEncodeMiniMaxH3ImageEdit (pictures as references: vision blocks and VAE latents) and
 MiniMaxH3ImageCanvas (the canvas an image is generated on). The text encoder is LoadTextEncoder (family h3_image, the H3
 Qwen3-VL-32B file), the VAE LoadVAE (the H3-Image VAE); sampling, LoRA and VAE decode are the shared nodes."""
@@ -19,6 +19,7 @@ from graft_core.families.h3_image.family import ARCH, TITLE
 from graft_core.families.h3_image.inspect import NotH3Image, inspect
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -33,11 +34,12 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadMiniMaxH3Image",
-    version="1.0",
+    id="LoadMiniMaxH3ImageModel",
+    was=["LoadMiniMaxH3Image"],
+    version="1.1",
     title="Load MiniMax H3-Image model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "minimax", "h3-image", "h3 image", "diffusion model loader", "load unet"],
+    keywords=["UNETLoader", "minimax", "h3-image", "h3 image", "diffusion model loader", "load unet", "load diffusion model", "unet"],
     description="Load a MiniMax H3-Image transformer from a single file: bf16, w4a8 / int8 / fp8 and the other quantised formats "
                 "stay as stored, GGUF stays GGUF. The model is step-distilled: it samples its own 6-step grid (one output head per "
                 "step) without guidance, so steps 6 and no negative prompt. Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B "
@@ -73,7 +75,7 @@ def load_minimax_h3_image(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
     ctx.log.info("transformer %s: %s, %d blocks, width %d, %d output heads (%d-step grid), %s timestep modulation, file storage %s%s, "
                  "about %.2f GB", name, TITLE, cfg.layers, cfg.hidden, cfg.out_heads, len(info.sigmas) - 1,
                  "pruned (table)" if cfg.pruned else "full", info.storage, f" ({info.quant})" if info.quant else "", nbytes / 1e9)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -87,7 +89,7 @@ def load_minimax_h3_image(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
     description="Encode a prompt for MiniMax H3-Image with its Qwen3-VL-32B encoder (the H3 one): the text as written, no chat "
                 "template, read at layer 50. H3-Image is guidance-distilled: there is no negative prompt.",
     inputs=[
-        In("clip", "Clip<h3_image>", label="CLIP"),
+        In("clip", "Clip<h3_image>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
     ],
     outputs=[Out("conditioning", "Conditioning<h3_image>")],
@@ -96,13 +98,14 @@ def load_minimax_h3_image(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     return {"conditioning": encode_prompt(ctx, clip, text, "h3_image")}
 
 
 @g.node(
     id="TextEncodeMiniMaxH3ImageEdit",
-    version="1.0",
+    version="1.1",
     title="Text encode with pictures (MiniMax H3-Image edit)",
     category="conditioning/text-encode",
     keywords=["TextEncodeQwenImageEditPlus", "edit", "image edit", "reference", "picture", "minimax", "h3-image", "qwen3-vl"],
@@ -111,12 +114,12 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
                 "short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, "
                 "sides a multiple of 32). The output size is the canvas's, not the pictures'.",
     inputs=[
-        In("clip", "Clip<h3_image>", label="CLIP"),
+        In("clip", "Clip<h3_image>", label="Text encoder"),
         In("vae", "Vae<h3_image>", label="VAE", requires=["encoder"]),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
-        In("picture_1", "Image"),
-        In("picture_2", "Image", optional=True),
-        In("picture_3", "Image", optional=True),
+        In("image_1", "Image", was=["picture_1"]),
+        In("image_2", "Image", optional=True, was=["picture_2"]),
+        In("image_3", "Image", optional=True, was=["picture_3"]),
     ],
     outputs=[Out("conditioning", "Conditioning<h3_image>")],
     device="gpu",
@@ -124,14 +127,15 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
     chain=True,
     cache="disk",
 )
-def text_encode_minimax_h3_image_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, text: str, picture_1: g.ImageValue,
-                                      picture_2: g.ImageValue | None = None, picture_3: g.ImageValue | None = None) -> dict:
+@schedulable("text", literal=True)
+def text_encode_minimax_h3_image_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, text: str, image_1: g.ImageValue,
+                                      image_2: g.ImageValue | None = None, image_3: g.ImageValue | None = None) -> dict:
     from graft_core.components.vae.registry import vae_for
     from graft_core.families.h3_image.text import encode_edit, sized
 
     if not text.strip():
         raise g.UserError("the prompt is empty: say what to do with the pictures (refer to them as Picture 1, Picture 2 ...)")
-    pictures = [p.tensor[0] for p in (picture_1, picture_2, picture_3) if p is not None]
+    pictures = [p.tensor[0] for p in (image_1, image_2, image_3) if p is not None]
     refs, vision = sized(pictures)
     emb, tags = encode_edit(ctx, clip, text, vision)
     entry = ctx.models.materialize(vae)

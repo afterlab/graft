@@ -119,7 +119,7 @@ def _int4_folder(folder: Path, src: Path, state: dict) -> Path:
     import torch
 
     from graft_core_dev.tiny import writers
-    from graft_music.ace_flash.quant import pack_int32
+    from graft_core.components.quant.compressed import pack_int32
 
     out = {}
     for k, v in state.items():
@@ -232,7 +232,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def loaders(lm: str = "lm", depth: str = "2") -> list[dict]:
         return [
             {"id": "lm", "node": "LoadAceFlashLM", "inputs": {"lm": _ref(files[lm], "llm", True), "loop_depth": depth, "dtype": "fp32"}},
-            {"id": "dit", "node": "LoadAceFlash", "inputs": {"model": _ref(files["dit"], "diffusion_model", True), "dtype": "fp32"}},
+            {"id": "dit", "node": "LoadAceFlashModel", "inputs": {"folder": _ref(files["dit"], "diffusion_model", True), "dtype": "fp32"}},
             {"id": "dec", "node": "LoadAceFlashDecoder", "inputs": {"decoder": _ref(files["decoder"], "vae", False), "dtype": "fp32"}},
         ]
 

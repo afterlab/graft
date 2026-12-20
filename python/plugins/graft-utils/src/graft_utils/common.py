@@ -12,17 +12,18 @@ import graft as g
 import torch
 from PIL import Image
 
-from graft_core.image.tensors import pil_to_tensor, rgb_of, to_pil
+from graft_core.toolkit.images import pil_to_tensor, rgb_of, to_pil
 
 
 def slider() -> dict:
     return g.w.slider()
 
 
-def map_frames(image: g.ImageValue, fn: Callable[[Image.Image], Image.Image]) -> g.ImageValue:
+def map_frames(ctx: g.Context, image: g.ImageValue, fn: Callable[[Image.Image], Image.Image]) -> g.ImageValue:
     """Run `fn` on every frame of the batch as an 8-bit RGB PIL image and stack the results."""
     out = []
     for frame in rgb_of(image):
+        ctx.check_cancelled()
         res = fn(to_pil(frame))
         out.append(pil_to_tensor(res if res.mode == "RGB" else res.convert("RGB")))
     if len({tuple(t.shape) for t in out}) != 1:

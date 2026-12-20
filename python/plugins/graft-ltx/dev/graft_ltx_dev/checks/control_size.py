@@ -19,7 +19,7 @@ def run(family, ctx) -> list[str]:
     if family.NAME != "ltx2":
         return []
     import graft as g
-    from graft_core.components.vae import registry
+    from graft_core.toolkit import family as registry  # the lookup the nodes call
     from graft_core.loras import side_inputs
 
     from graft_ltx import nodes

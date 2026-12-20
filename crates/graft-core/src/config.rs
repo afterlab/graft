@@ -285,18 +285,20 @@ mod secs {
 /// The marker file that turns portable mode on: put it next to the executable.
 pub const PORTABLE_MARKER: &str = "graft.portable";
 
-/// The folder of the running executable when it holds [`PORTABLE_MARKER`]: portable mode keeps the
-/// user configuration (`config.toml`) and the data folder (`data`) there instead of in the user's
-/// profile. `GRAFT_*` variables still win over it.
+/// The folder that holds [`PORTABLE_MARKER`]: portable mode keeps the user configuration (`config.toml`) and
+/// the data folder (`data`) there instead of in the user's profile. It is the program's folder; for an
+/// installed copy on Windows the one above it, where `Update.exe` is. `GRAFT_*` variables still win over it.
 pub fn portable_root() -> Option<PathBuf> {
     portable_root_of(&std::env::current_exe().ok()?)
 }
 
-fn portable_root_of(exe: &Path) -> Option<PathBuf> {
+pub(crate) fn portable_root_of(exe: &Path) -> Option<PathBuf> {
     let dir = exe.parent()?;
-    dir.join(PORTABLE_MARKER)
-        .is_file()
-        .then(|| dir.to_path_buf())
+    crate::program_folder::install_root(dir)
+        .into_iter()
+        .chain([dir])
+        .find(|d| d.join(PORTABLE_MARKER).is_file())
+        .map(Path::to_path_buf)
 }
 
 /// Where the layers come from. [`Layers::discover`] reads the real machine; tests and tools can build

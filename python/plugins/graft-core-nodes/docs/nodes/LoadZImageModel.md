@@ -1,6 +1,6 @@
 # Load Z-Image model
 
-Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.
+Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 1 (one pass), Base in 28-50 steps with CFG 4-6. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.
 
 ## Inputs
 
@@ -16,4 +16,4 @@ Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadZImageModel`, category `loaders/diffusion-model`.
+Node type `graft.core@2.0/LoadZImageModel`, category `loaders/diffusion-model`.

@@ -143,7 +143,7 @@ def _file(path: Path, kind: str) -> dict:
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def loaders(dit: str):
         return [
-            {"id": "dit", "node": "LoadStableAudio3", "inputs": {"model": _file(files[dit], "diffusion_model"), "variant": "auto", "dtype": "fp32"}},
+            {"id": "dit", "node": "LoadStableAudio3Model", "inputs": {"file": _file(files[dit], "diffusion_model"), "variant": "auto", "dtype": "fp32"}},
             {"id": "te", "node": "LoadStableAudio3TextEncoder", "inputs": {"file": _file(files["text_encoder"], "text_encoder")}},
             {"id": "vae", "node": "LoadStableAudio3VAE", "inputs": {"vae": _file(files[dit], "vae"), "dtype": "fp32"}},
         ]

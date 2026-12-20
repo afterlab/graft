@@ -24,6 +24,9 @@ NEEDS = {
     "openpose": "the person detector (model) and the pose model (pose_model)", "softedge": "HED weights",
     "normal": "a Depth Anything V2 annotator", "mlsd": "M-LSD large weights", "seg": "UperNet ConvNeXt weights",
 }
+# The detected sub-type whose files the model picker offers per mode (lineart takes two, so it offers every annotator).
+RELEASES = {"depth": "depth_anything_v2", "normal": "depth_anything_v2", "lineart_anime": "lineart_anime", "openpose": "dwpose_det",
+            "softedge": "hed", "scribble": "hed", "mlsd": "mlsd", "seg": "upernet"}
 
 
 @g.node(
@@ -38,16 +41,16 @@ NEEDS = {
     inputs=[
         c.image_input(),
         In("mode", "String", default="canny", choices=MODES, description="Which preprocessor to run."),
-        In("model", "ModelFile<annotator>", optional=True, widget=g.w.model("annotator"),
+        In("model", "ModelFile<annotator>", optional=True, widget=g.w.model("annotator", arch_from=("mode", RELEASES)),
            description="The annotator weights of the mode (none for canny, tile, scribble without HED)."),
-        In("pose_model", "ModelFile<annotator>", optional=True, widget=g.w.model("annotator"),
+        In("pose_model", "ModelFile<annotator>", optional=True, widget=g.w.model("annotator", "dwpose_pose"),
            description="openpose only: the whole-body pose model (model is the person detector)."),
         c.resolution_input(),
         c.device_input(),
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model", "pose_model"],
 )
 def preprocessor(ctx: g.Context, *, image, mode: str = "canny", model=None, pose_model=None, resolution: int = 1024,
                  device: str = "auto", residency: str = "auto") -> dict:

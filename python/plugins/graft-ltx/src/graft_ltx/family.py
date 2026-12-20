@@ -1,4 +1,4 @@
-"""The LTX-2.5 family spec (graft_core.family): the audio-video DiT on the shared joint sampler (`sample_parts`), the
+"""The LTX-2.5 family spec (graft_core.family): the audio-video DiT on the shared Sampler (a joint latent), the
 LTV VAEs, the Gemma 4 text encoder (T3) and the shared LoRA engine.
 
 Latent: video 128 channels at /32 and 8n+1 frames, audio 128 values per latent frame at 25 per second; both parts share
@@ -14,7 +14,7 @@ from typing import Any
 
 import graft as g
 
-from graft_core.family.registry import FamilySpec, SamplingDefaults, TextSlot, register
+from graft_core.toolkit.family import FamilySpec, SamplingDefaults, TextSlot, register_family
 
 from graft_ltx.vae.layout import ARCH, AUDIO, AUDIO_RATE, AV, FRAMES_RULE, SAMPLE_RATE, VIDEO
 from graft_ltx.vae.model import VAE_ID
@@ -56,7 +56,7 @@ def _load(descriptor: dict) -> Any:
 
 
 def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit.sampling import compute_dtype
 
     from graft_ltx.dit.adapter import LtxAdapter
 
@@ -81,16 +81,18 @@ SPEC = FamilySpec(
     arch=ARCH,
     title="LTX-2.5",
     latent=AV,
+    references=False,
+    token_extras={"ltx_audio": None, "attention_mask": 1},
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("text", "gemma", "gemma4u_12b", {"recipe": "ltx2.gemma"}),),
+    text=(TextSlot(name="text", runtime="gemma", subtype="gemma4u_12b", options={"recipe": "ltx2.gemma"}),),
     vae=VAE_ID,
     lora=_lora,
     lora_component="transformer",
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)
 __all__ = ["AUDIO", "SPEC", "VIDEO"]

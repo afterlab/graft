@@ -14,7 +14,7 @@ import torch
 from graft import Out
 
 from graft_control.preprocess import common as c
-from graft_core.loading.state_dict import read_header
+from graft_core.toolkit.weights import read_header
 
 TAG = "depth_anything_v2"
 MULTIPLE = 14
@@ -62,20 +62,20 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
 @g.node(
     id="DepthMap",
     version="1.0",
-    title="Depth map",
+    title="Depth map (Depth Anything V2)",
     category="control/preprocessors",
     keywords=["DepthAnythingPreprocessor", "depth anything", "depth", "midas", "zoe"],
     description="Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. "
                 "Needs the annotator in Hugging Face layout (config.json next to model.safetensors).",
     inputs=[
         c.image_input(),
-        c.model_input("model", "Depth Anything V2 annotator (Hugging Face layout)."),
+        c.model_input("model", "Depth Anything V2 annotator (Hugging Face layout).", "depth_anything_v2"),
         c.resolution_input(),
         c.device_input(),
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def depth_map(ctx: g.Context, *, image, model, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)

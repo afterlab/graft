@@ -4,7 +4,7 @@ The tiny transformer is diffusers' `Flux3Transformer2DModel` at width 128 (one h
 single block, text 8 x 64 = 512 wide) with seeded weights, written under the release's BFL names (the inverse of
 diffusers' converter, `to_bfl`) as a flow-map file (with `ref_time_in`), a base file (without) and a GGUF Q8_0 copy; a
 kohya LoRA on it; a 36-layer Qwen3-VL text encoder 64 wide (the recipe taps layers 4 ... 32); the FLUX.2 harness's tiny
-VAE; a tiny Qwen3 LLM as the upsampler with a system_prompts.json of placeholder text beside it. The chains run on the core
+VAE; a tiny Qwen3.5 LLM (the upsampler node takes no other) as the upsampler with a system_prompts.json of placeholder text beside it. The chains run on the core
 pack and this pack together (the FLUX.2 harness's host).
 """
 
@@ -116,7 +116,7 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     root.mkdir(parents=True, exist_ok=True)
     klein = to_bfl(tiny_state(seed, flow_map=True))
     base = {k: v for k, v in to_bfl(tiny_state(seed + 1, flow_map=False)).items()}
-    llm = tiny_model("qwen3", seed=seed + 6)
+    llm = tiny_model("qwen3_5", seed=seed + 6)
     (root / "upsampler").mkdir(exist_ok=True)
     prompts = {m: f"Placeholder {m} system text for the tiny upsampler." for m in ("t2i", "i2i", "t2i_bbox", "i2i_bbox")}
     (root / "upsampler" / "system_prompts.json").write_text(json.dumps(prompts), encoding="utf-8")
@@ -144,7 +144,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": "load", "node": "LoadFlux3Model", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
                                                                    "memory_mode": "auto"}}
 
-    te = {"id": "te", "node": "LoadFlux3TextEncoder", "inputs": {"file": _file(files["te"], "text_encoder"), "storage": "auto", "device": "auto"}}
+    te = {"id": "te", "node": "LoadFlux3TextEncoder", "inputs": {"file": _file(files["te"], "text_encoder"), "weight_dtype": "auto", "device": "auto"}}
     vae = [{"id": "vae0", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "flux2"), "dtype": "fp32"}},
            {"id": "vae", "node": "Flux3VAE", "inputs": {"vae": {"$from": "vae0.vae"}}}]
     empty = {"id": "empty", "node": "EmptyFlux3Latent", "inputs": {"width": SIZE, "height": SIZE, "batch": 1}}
@@ -178,7 +178,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
            {"id": "enc", "node": "VAEEncode", "inputs": {"vae": {"$from": "vae.vae"}, "image": {"$from": "prep.image"}, "tiled": False}},
            {"id": "ref1", "node": "ReferenceLatent", "inputs": {"conditioning": {"$from": "cond.conditioning"}, "latent": {"$from": "enc.latent"}}},
            {"id": "ref2", "node": "ReferenceLatent", "inputs": {"conditioning": {"$from": "ref1.conditioning"}, "latent": {"$from": "enc.latent"}}}]
-    up = [{"id": "llm", "node": "LoadFlux3Upsampler", "inputs": {"file": _file(files["llm"], "text_encoder"), "storage": "auto", "device": "auto"}},
+    up = [{"id": "llm", "node": "LoadFlux3Upsampler", "inputs": {"file": _file(files["llm"], "text_encoder"), "weight_dtype": "auto", "device": "auto"}},
           *boxes,
           {"id": "up", "node": "Flux3PromptUpsample", "inputs": {"llm": {"$from": "llm.llm"}, "prompt": "a fox", "layout": {"$from": "box2.layout"},
                                                                  "max_new_tokens": 12}}]

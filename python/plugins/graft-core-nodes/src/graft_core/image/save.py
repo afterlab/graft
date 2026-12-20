@@ -63,7 +63,8 @@ def split_template(expanded: str, fallback: str) -> tuple[str, str, str]:
     return "/".join(parts), pre, post
 
 
-def png_info(manifest_json: str | None, graph_json: str | None, parameters: str | None = None, xmp: bytes | None = None) -> PngImagePlugin.PngInfo:
+def png_info(manifest_json: str | None, graph_json: str | None, *, parameters: str | None = None, xmp: bytes | None = None) -> PngImagePlugin.PngInfo:
+    """The text chunks a saved PNG carries: the run's manifest and graph (Graft opens them again), A1111 parameters, XMP."""
     info = PngImagePlugin.PngInfo()
     for key, text in ((MANIFEST_KEY, manifest_json), (GRAPH_KEY, graph_json)):
         if text:
@@ -110,7 +111,9 @@ class Written:
 
     def __init__(self, ctx: g.Context, folder: str) -> None:
         self._chosen = bool(str(folder or "").strip())
-        self._list = ctx.cache_dir / "written-files.txt"
+        # One list for all packs and plugins, where the alphas kept it: `<cache>`, above `<cache>/plugins/<plugin>`.
+        own = ctx.cache_dir
+        self._list = (own.parents[1] if own.parent.name == "plugins" else own) / "written-files.txt"
         self._known = set(self._list.read_text(encoding="utf-8").splitlines()) if self._list.is_file() else set()
 
     def check(self, paths: list[Path]) -> None:
@@ -206,7 +209,7 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
     if sink is None:
         raise g.UserError("SaveImage is an output node; the host gave it no output folder")
     ext, mime = FORMATS[format]
-    run = RunInfo(sink.get("graph_json"), sink.get("manifest_json"), filename_prefix, format)
+    run = RunInfo(sink.graph_json, sink.manifest_json, filename_prefix, format)
     creds = Credentials(content_credentials, credentials_cert, credentials_key, run.app_version)
     label = bool(ai_label) or creds.enabled
     xmp = xmp_packet() if label else None
@@ -221,13 +224,13 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
         ctx.check_cancelled()
         height, width = int(frame.shape[0]), int(frame.shape[1])
         expanded = run.tokens(filename_prefix or "", width, height, now)
-        fallback = sink.get("filename_prefix") or "graft"
+        fallback = sink.filename_prefix or "graft"
         if COUNTER in expanded:
             sub, pre, post = split_template(expanded, fallback)
         else:
             sub, stem = safe_prefix(expanded, fallback)
             pre, post = f"{stem}_", ""
-        folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+        folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
         text = run.parameters(width, height) if metadata == "graft+a1111" else None
         extra = {}
         if dpi and format not in ("webp", "avif"):
@@ -235,7 +238,7 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
         if icc:
             extra["icc_profile"] = icc
         if format == "png":
-            info = png_info(sink.get("manifest_json"), sink.get("graph_json"), text, xmp) if metadata != "none" else png_info(None, None, None, xmp)
+            info = png_info(sink.manifest_json, sink.graph_json, parameters=text, xmp=xmp) if metadata != "none" else png_info(None, None, xmp=xmp)
         elif format == "tiff":
             info = None
             extra = {}
@@ -247,9 +250,9 @@ def save_image(ctx: g.Context, *, images, filename_prefix, folder="", format, qu
                 extra["xmp"] = xmp
         path = next_numbered(folder, pre, post, ext)
         if bits == 16 and format == "png":
-            encode.png16(path, encode.quantize(frame, None if alphas is None else alphas[i], 16), info.chunks if info else (), dpi, icc)
+            encode.png16(path, encode.quantize(frame, None if alphas is None else alphas[i], 16), chunks=info.chunks if info else (), dpi=dpi, icc=icc)
         elif format == "tiff":
-            encode.tiff(path, encode.quantize(frame, None if alphas is None else alphas[i], bits), dpi, icc, text, xmp)
+            encode.tiff(path, encode.quantize(frame, None if alphas is None else alphas[i], bits), dpi=dpi, icc=icc, description=text, xmp=xmp)
         else:
             _write(to_pil(frame) if alphas is None else to_pil_rgba(frame, alphas[i]), path, format, quality, info, **extra)
         creds.sign(path)

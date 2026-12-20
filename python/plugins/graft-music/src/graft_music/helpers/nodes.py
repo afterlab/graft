@@ -74,7 +74,7 @@ def time_stretch(ctx: g.Context, *, audio, speed, source_bpm, target_bpm) -> dic
     device="cpu",
 )
 def beat_concat(ctx: g.Context, *, a, b, bpm, first_beat, align, beats_per_bar, crossfade_beats) -> dict:
-    from graft_core.audio import ops
+    from graft_core.toolkit import audio as ops
 
     xa, ra = _clip(a)
     xb, rb = _clip(b)

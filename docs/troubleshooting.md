@@ -8,6 +8,7 @@ Open Folder. The model folders are on the Models page, and Open Logs is under Py
 | What | Linux | Windows |
 |---|---|---|
 | The program (installed) | the AppImage, where you keep it | `%LOCALAPPDATA%\graft-app` |
+| Files of yours that were in the program's folder ([why](getting-started.md#what-an-update-replaces)) | `~/.local/share/graft/My files` | `%LOCALAPPDATA%\graft-app\My files` |
 | Downloaded updates | `/var/tmp/velopack/graft-app` | `%LOCALAPPDATA%\graft-app\packages` |
 | Config file | `~/.config/graft/config.toml` | `%APPDATA%\graft\config\config.toml` |
 | Data folder (environments, index, caches, plugins) | `~/.local/share/graft` | `%LOCALAPPDATA%\graft\data` |
@@ -59,7 +60,8 @@ folder and holds its lock. Use Window > Python Setup in the app, or close the ap
 data folder at a time; `GRAFT_DATA_DIR` gives a command a separate one.
 
 **A plugin's nodes are missing or marked broken.** `graft plugin list` shows every plugin with its environment
-state and its number of errors; Window > Plugins shows the messages. After editing a plugin's code or
+state and its number of errors; Window > Plugins shows the messages. A plugin that is turned off says why, for example that it
+needs a package version Graft does not have: look for an update of it. After editing a plugin's code or
 `pyproject.toml`, `graft plugin reload` rebuilds its manifest.
 
 <a id="a-text-lost-its-line-breaks"></a>
@@ -80,9 +82,10 @@ affected. To restore the values:
 - Otherwise use a copy from a backup, an exported bundle or version control, or type the line breaks in again. Files in
   the `recovery` folder do not help: they hold the workflow as it was last open, with the damage.
 
-**Out of GPU memory.** Graft retries a node once more conservatively after an out-of-memory error. If it still
-fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config
-(Open config.toml at the top of Preferences), use GGUF or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](models.md#memory)).
+**Out of GPU memory.** Graft runs the node again by itself with less of the model on the card, at the end with one block at a time
+([how](models.md#memory)). If it still fails, make the picture or clip smaller, use a smaller file of the model (GGUF, fp8), close other programs
+that use the card, and use Run > Free VRAM between large jobs. Did you set a `memory_mode` yourself, in the config or on a loader? Put it back
+to `auto`: Graft only tries again in that mode.
 
 **Graft uses a lot of system memory.** Click the RAM reading in the status bar: the card shows the RAM in use over the last ten
 minutes and the models held. Run > Unload All Models and Run > Clear Results give it back, and the limits are in the config

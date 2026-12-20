@@ -21,7 +21,7 @@ import torch
 from graft_control.ipadapter.attention import IpProcessor
 from graft_control_dev.gate_ct3_support import GIB, Hosts, img, labelled_sheet, short
 from graft_core_dev.image_gate_host import SinkHost
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 
 SEED = 20261212
 W = H = 1024
@@ -40,7 +40,7 @@ class Gate:
         self.h = Hosts(self.out)
         self.c, self.p = self.h.core, self.h.control
         self.say = self.h.say
-        self.say("sampler hook: graft_core.sampling.extensions")
+        self.say("sampler hook: graft_core.toolkit.sampling")
         self.results: dict[str, torch.Tensor] = {}
         self.sheet: list = []
 

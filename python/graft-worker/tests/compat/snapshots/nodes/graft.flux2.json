@@ -1,0 +1,204 @@
+{
+  "EmptyFlux2Latent@1": {
+    "version": "1.0",
+    "inputs": {
+      "width": {"type": "Int", "default": 1024, "min": 64.0, "max": 8192.0},
+      "height": {"type": "Int", "default": 1024, "min": 64.0, "max": 8192.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 64.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<flux2>"}
+    },
+    "comfy": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {"batch_size": "batch"},
+      "outputs": ["latent"],
+      "widgets": ["width", "height", "batch"]
+    }
+  },
+  "EmptyFlux3Latent@1": {
+    "version": "1.0",
+    "inputs": {
+      "width": {"type": "Int", "default": 1024, "min": 64.0, "max": 8192.0},
+      "height": {"type": "Int", "default": 1024, "min": 64.0, "max": 8192.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 64.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<flux3>"}
+    }
+  },
+  "Flux2Guidance@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<flux2>"},
+      "guidance": {"type": "Float", "default": 4.0, "min": 0.0, "max": 100.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<flux2>"}
+    }
+  },
+  "Flux3LayoutBox@1": {
+    "version": "1.0",
+    "inputs": {
+      "layout": {"type": "String", "optional": true},
+      "id": {"type": "String", "default": ""},
+      "description": {"type": "String", "default": ""},
+      "box": {"type": "String", "default": "0.25, 0.25, 0.75, 0.75"},
+      "source": {
+        "type": "String",
+        "default": "target",
+        "choices": ["target", "reference 1", "reference 2", "reference 3", "reference 4", "reference 5", "reference 6", "reference 7", "reference 8", "reference 9", "reference 10"]
+      },
+      "source_box": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "layout": {"type": "String"}
+    }
+  },
+  "Flux3PromptUpsample@1": {
+    "version": "1.0",
+    "inputs": {
+      "llm": {"type": "Opaque<graft.core.llm>"},
+      "prompt": {"type": "String", "default": ""},
+      "images": {"type": "Image", "optional": true},
+      "more_images": {"type": "List<Image>", "optional": true},
+      "layout": {"type": "String", "optional": true},
+      "max_new_tokens": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "system": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "prompt": {"type": "String"}
+    }
+  },
+  "Flux3ReferenceImage@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "references": {"type": "String", "default": "one", "choices": ["one", "several"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "crop_x": {"type": "Int"},
+      "crop_y": {"type": "Int"},
+      "crop_width": {"type": "Int"},
+      "crop_height": {"type": "Int"}
+    }
+  },
+  "Flux3VAE@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>"}
+    },
+    "outputs": {
+      "vae": {"type": "Vae<flux3>", "caps_from": "vae"}
+    }
+  },
+  "LoadFlux2KleinTextEncoder@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"], "aliases": ["storage"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<flux2>"}
+    }
+  },
+  "LoadFlux2Model@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadFlux2TextEncoder@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp8_e4m3fn"], "aliases": ["storage"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<flux2>"}
+    }
+  },
+  "LoadFlux3Model@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadFlux3TextEncoder@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"], "aliases": ["storage"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<flux3>"}
+    }
+  },
+  "LoadFlux3Upsampler@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "mmproj": {"type": "ModelFile<text_encoder>", "optional": true},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"], "aliases": ["storage"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "llm": {"type": "Opaque<graft.core.llm>"}
+    }
+  },
+  "TextEncodeFlux2@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<flux2>"},
+      "text": {"type": "String", "default": ""},
+      "max_length": {"type": "Int", "default": 512, "min": 16.0, "max": 2048.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<flux2>"}
+    }
+  },
+  "TextEncodeFlux3@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<flux3>"},
+      "text": {"type": "String", "default": ""},
+      "layout": {"type": "String", "optional": true},
+      "max_length": {"type": "Int", "default": 8192, "min": 80.0, "max": 8192.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<flux3>"}
+    }
+  }
+}

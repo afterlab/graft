@@ -18,7 +18,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadMiniMaxH3Image",
+      "type": "graft.core@1.1/LoadMiniMaxH3ImageModel",
       "title": "MiniMax H3-Image model",
       "inputs": {
         "file": {
@@ -37,7 +37,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
       "inputs": {
         "file": {
@@ -50,7 +50,7 @@
         "family": {
           "value": "h3_image"
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -99,7 +99,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a red fox curled up asleep in fresh snow at dawn, soft golden light, shallow depth of field, photograph"
+          "value": "the same scene in warm evening light, long soft shadows, fine detail, photograph"
         }
       }
     },
@@ -222,7 +222,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "a red fox curled up asleep in fresh snow at dawn, soft golden light, shallow depth of field, photograph",
+        "default": "the same scene in warm evening light, long soft shadows, fine detail, photograph",
         "widget": {
           "prompt": {}
         }

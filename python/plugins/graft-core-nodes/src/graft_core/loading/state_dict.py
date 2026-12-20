@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
+import graft as g
 import torch
 
 # A safetensors header larger than this is treated as corrupt rather than read into memory.
@@ -28,12 +29,14 @@ _MAX_HEADER_BYTES = 256 * 1024 * 1024
 V = TypeVar("V")
 
 
-class WeightsFormatError(ValueError):
+class WeightsFormatError(g.ModelLoadError, ValueError):
     """The file is not a readable weights file of a supported format."""
 
 
 @dataclass(frozen=True)
 class TensorInfo:
+    """A tensor as a file's header describes it; `dtype` is the safetensors name (`F16`, `BF16`) or the GGUF type."""
+
     dtype: str
     shape: tuple[int, ...]
 
@@ -135,6 +138,9 @@ def strip_prefixes(state: Mapping[str, V], prefixes: Sequence[str]) -> dict[str,
     return rest
 
 
+VAE_PREFIXES = ("first_stage_model.", "vae.", "ae.")  # what checkpoints and VAE files put before the names of a VAE's tensors
+
+
 def select_prefix(state: Mapping[str, V], prefixes: Sequence[str]) -> dict[str, V]:
     """The keys under the first of `prefixes` that occurs in `state`, prefix removed (other keys dropped).
 
@@ -214,6 +220,7 @@ def _replace(src: Path, dst: Path) -> None:
 
 
 def is_gguf(path: str | Path) -> bool:
+    """Whether the file is a GGUF file, by its name."""
     return Path(path).suffix.lower() == ".gguf"
 
 

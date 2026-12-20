@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadWan",
+      "type": "graft.core@1.2/LoadWanModel",
       "title": "Wan model (Wan 2.1 T2V 1.3B)",
       "inputs": {
         "file": {
@@ -36,7 +36,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {
@@ -168,7 +168,7 @@
           "from": "n_decode:video"
         },
         "filename_prefix": {
-          "value": "wan21-t2v"
+          "value": "wan21-v2v"
         },
         "format": {
           "value": "mp4"

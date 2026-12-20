@@ -216,6 +216,7 @@ fn a_name_that_is_taken_gets_a_number() {
         ty: TypeExpr::Concrete(Type::String),
         label: Some("Other words".into()),
         from: None,
+        extra: Default::default(),
     };
     assert_eq!(
         change(&mut s, "sg_join", SocketEdit::AddOutput(other))

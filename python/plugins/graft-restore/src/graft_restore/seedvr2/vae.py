@@ -128,7 +128,7 @@ class FrameAttention(nn.Module):
         self.to_out = nn.ModuleList([nn.Linear(c, c)])
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        from graft_core.components.attention import attention
+        from graft_core.toolkit.attention import attention
 
         b, c, t, h, w = x.shape
         y = x.permute(0, 2, 1, 3, 4).reshape(b * t, c, h, w)

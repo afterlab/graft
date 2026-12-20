@@ -18,7 +18,7 @@ the file's names are the live names.
 
 ## Nodes
 
-- **Load Qwen-Image model** (`LoadQwenImage`): the transformer. `variant`: auto, base, 2512, edit_2509, edit_2511, layered.
+- **Load Qwen-Image model** (`LoadQwenImageModel`): the transformer. `variant`: auto, base, 2512, edit_2509, edit_2511, layered.
   auto reads layered from the weights and edit_2511 from the `__index_timestep_zero__` marker tensor some conversions carry
   (the 2511 GGUF has it), then edit_2511 (a file name with "edit" and "2511"), edit_2509 (with "edit" and no
   2511, the same Edit-Plus pipeline) and 2512 from the file name; base and 2512 sample the same way, edit_2511 builds the
@@ -32,7 +32,7 @@ the file's names are the live names.
   read by the text encoder at the 384x384 area (sides multiples of 32, Lanczos, then the processor's own patch grid) as
   "Picture N: " before the instruction, with the edit system turn and its 64 tokens dropped, no truncation. With `vae`
   connected each picture is also resized to the 1024x1024 area (multiples of 32) and VAE-encoded as a reference latent
-  (seam SM3) the model attends to after the target's tokens (RoPE frame 1, 2, 3). Encode the negative prompt with this node
+  the model attends to after the target's tokens (RoPE frame 1, 2, 3). Encode the negative prompt with this node
   and the same pictures; a plain negative borrows the positive's references.
 - **Qwen-Image-Layered input** (`QwenImageLayeredInput`): the picture (and an optional alpha) resized to the 640 or 1024 bucket
   (its aspect, multiples of 32), encoded with the RGBA VAE and attached to both prompts as the condition frame; the latent is
@@ -84,3 +84,22 @@ the file's names are the live names.
 - Model patches (control) see the reference tokens after the target's; the ControlNet residual path is text to image only.
 - LoRA files get no arch from the built-in LoRA rule, so a LoRA picker is not filled automatically: pick the file.
 - No inpainting.
+
+## Measured for 0.1.0
+
+Q4_K_M GGUF files, the text encoder in fp8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [Qwen-Image hires fix](../../assets/templates/qwen-image-hires-fix.graft) | 1536x1536 | 183 s (169 s) | 14.8 GB | – |
+| [Qwen-Image image to image](../../assets/templates/qwen-image-img2img.graft) | 1328x1328 | 153 s (141 s)\* | 14.7 GB | – |
+| [Qwen-Image text to image](../../assets/templates/qwen-image-text-to-image.graft) | 1328x1328 | 146 s (140 s)\* | 14.4 GB | 153 s, 11.4 GB\* |
+| [Qwen-Image-Edit edit a picture](../../assets/templates/qwen-image-edit.graft) | 1024x1024 | 153 s (141 s) | 15.0 GB | – |
+| [Qwen-Image-Edit edit that keeps the person](../../assets/templates/qwen-image-edit-identity.graft) | 1376x768 | 226 s (217 s)\* | 16.3 GB | – |
+| [Qwen-Image-Layered split a picture into layers](../../assets/templates/qwen-image-layered.graft) | 640x640 | 228 s (199 s)\* | 15.0 GB | – |
+| [Qwen-Image canny ControlNet](../../examples/qwen-image-fun-controlnet.graft) | 1024x1024 | 68 s (60 s)\* | 15.9 GB | – |
+| [Qwen-Image text to image with the Lightning LoRA, 8 steps](../../examples/qwen-image-lightning.graft) | 1024x1024 | 20 s (11 s)\* | 12.7 GB | – |
+| [Qwen-Image text to image, 30 steps](../../examples/qwen-image.graft) | 1024x1024 | 63 s (58 s)\* | 13.0 GB | – |
+| [Qwen-Image-Edit edit a picture, 20 steps](../../examples/qwen-image-edit.graft) | 1024x1024 | 79 s (71 s)\* | 13.8 GB | – |
+| [Qwen-Image-Edit edit with two pictures](../../examples/qwen-image-edit-two-images.graft) | 1024x1024 | 126 s (109 s) | 15.1 GB | – |
+| [Qwen-Image-Layered split a picture into layers, 30 steps](../../examples/qwen-image-layered.graft) | 640x640 | 127 s (121 s)\* | 13.6 GB | – |

@@ -4,6 +4,10 @@ twins serve them; the joint latent comes from Empty audio-video latent (arch ltx
 
 from __future__ import annotations
 
+import functools
+import os
+import subprocess
+import tempfile
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -12,12 +16,11 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.flux.descriptors import estimate_bytes, storage_dtype
-from graft_core.loading.state_dict import WeightsFormatError, is_gguf
-from graft_core.sampling.extensions import with_hook
-from graft_core.text import encoders
-from graft_core.video.guides import KIND as GUIDES_KIND, FrameGuides, map_guides, register_guide_mapper
+from graft_core.toolkit.descriptors import component, file_identity, handle
+from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
+from graft_core.toolkit.sampling import unread_settings, with_hook
+from graft_core.toolkit.text import encode_with, load_text_encoder, schedulable
+from graft_core.toolkit.video import find_ffmpeg, FRAME_GUIDES, FrameGuides, map_guides, register_guide_mapper, with_samples
 
 from graft_ltx import dfr as _dfr
 from graft_ltx import duration as _duration
@@ -78,14 +81,17 @@ def _variant(name: str, asked: str) -> str:
     version="1.0",
     title="Load LTX-2.5 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "ltx", "ltx-2", "ltx 2.5", "ltxv", "video model", "audio video model", "LTXVModelLoader"],
+    keywords=[
+        "UNETLoader", "ltx", "ltx-2", "ltx 2.5", "ltxv", "video model", "audio video model", "LTXVModelLoader", "load diffusion model",
+        "diffusion model loader", "load unet", "unet",
+    ],
     description="Load an LTX-2.5 audio-video transformer (22B, distilled or dev) from a single file: GGUF, fp8 or bf16 safetensors, kept "
                 "in the file's format. The text connectors in the file run with it. The distilled file samples 8 steps at CFG 1 on its "
                 "saved schedule; dev about 30 steps at CFG 3 with LTX guidance and a negative prompt. variant auto reads 'distilled' "
                 "in the file name.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "ltx2")),
         In("variant", "String", default="auto", choices=["auto", *_family.VARIANTS],
            description="distilled: the 8 saved sigmas; dev: the token-count shift (sampling defaults only, same network)."),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
@@ -116,7 +122,7 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
     nbytes = estimate_bytes(path, storage_dtype(weight_dtype))
     desc = component(LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=ARCH,
                      nbytes=nbytes, sampling=_family.sampling_block(var), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     memory_mode=memory_mode, storage=info.storage, variant=var, ltx_version=info.version)
+                     memory_mode=memory_mode, storage=info.storage, variant=var, options={"ltx_version": info.version})
     desc = g.with_residency(desc, residency)
     cfg = info.config
     ctx.log.info("transformer %s: LTX-%s %s (%d blocks, video %d / audio %d wide, text %d, connectors %s), file storage %s, held as %s, "
@@ -124,16 +130,16 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
                  cfg["audio_num_attention_heads"] * cfg["audio_attention_head_dim"], info.text_width,
                  "+".join(f"{k} {v['num_layers']}" for k, v in info.connector.items()) or "none", info.storage, weight_dtype, nbytes / 1e9,
                  memory_mode)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
 
 @g.node(
     id="LoadLTXTextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load LTX-2.5 text encoder",
-    category="loaders/text-encoder",
+    category="loaders/text-encoders",
     keywords=["CLIPLoader", "LTXVGemmaCLIPModelLoader", "gemma 4", "gemma4", "ltx text encoder", "gemma 3"],
     description="Load the Gemma 4 12B text encoder of LTX-2.5 (the single file with LTX's text projection; bf16, fp8 or int8 layouts). "
                 "All 48 blocks are built (the conditioning reads every hidden state); the vision and audio towers are never loaded. "
@@ -141,24 +147,24 @@ def load_ltx_model(ctx: g.Context, *, file: g.ModelFileRef, variant: str, weight
                 "storage asked.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "gemma4u_12b")),
-        In("storage", "String", default="auto", choices=list(encoders.STORAGES), advanced=True,
-           description="Storage of the linear weights (auto: as the file; fp8_e4m3fn halves a bf16 file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file; fp8_e4m3fn halves a bf16 file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=TE_MODES, advanced=True,
            description="auto follows the worker's memory mode; stream runs it block by block; cpu is very slow."),
         g.residency_input(),
     ],
-    outputs=[Out("clip", "Clip<ltx2>")],
+    outputs=[Out("clip", "Clip<ltx2>", label="Text encoder")],
     device="cpu",
     cache="memory",
 )
-def load_ltx_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+def load_ltx_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
     layers = _text.STATES - 1
-    return {"clip": encoders.load_handle(ctx, file, arch=ARCH, slot="text", layers=layers, storage=storage, device=device,
-                                         residency=residency, expect=("gemma4_unified", "gemma3"))}
+    return {"clip": load_text_encoder(ctx, file, arch=ARCH, layers=layers, weight_dtype=weight_dtype, device=device, residency=residency,
+                                      expect=("gemma4_unified", "gemma3"))}
 
 
 def _projection(ctx: g.Context, path: Path):
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     key = f"graft.ltx.text_projection:{path}:{path.stat().st_mtime_ns}"
     shapes = _text.projection_shapes(read_header(path)[0])
@@ -169,19 +175,19 @@ def _projection(ctx: g.Context, path: Path):
 
 @g.node(
     id="TextEncodeLTX",
-    version="1.0",
+    version="1.1",
     title="Text encode (LTX-2.5)",
     category="conditioning/text-encode",
     keywords=["CLIPTextEncode", "ltx prompt", "LTXVConditioning", "gemma prompt", "video prompt", "negative prompt"],
     description="Encode a prompt for LTX-2.5 with its Gemma text encoder: the prompt after the BOS token, left-padded to 1024 tokens, all "
                 "49 hidden states normalised per token and projected once for the video and once for the audio stream (the projection "
-                "in the text-encoder file). Describe the picture and the sound together; frame_rate is the clip's (the model times "
+                "in the text-encoder file). Describe the picture and the sound together; fps is the clip's (the model times "
                 "its positions in seconds). A negative prompt (dev) is a second encode.",
     inputs=[
         In("clip", "Clip<ltx2>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
-        In("frame_rate", "Float", default=24.0, min=1.0, max=120.0, step=0.01,
-           description="Frames per second of the clip (24, 25, 30 or 60 as trained); the audio length follows frames / fps."),
+        In("fps", "Float", default=24.0, min=1.0, max=120.0, step=0.01,
+           description="Frames per second of the clip (24, 25, 30 or 60 as trained); the audio length follows frames / fps.", was=["frame_rate"]),
     ],
     outputs=[Out("conditioning", "Conditioning<ltx2>")],
     device="gpu",
@@ -189,10 +195,11 @@ def _projection(ctx: g.Context, path: Path):
     chain=True,
     cache="disk",
 )
-def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, frame_rate: float = 24.0) -> dict:
-    from graft_core.image.tensors import compute_device
+@schedulable("text", switches=False)
+def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, fps: float = 24.0) -> dict:
+    from graft_core.toolkit.images import compute_device
 
-    out = encoders.encode_with(ctx, clip, _text.RECIPE, [text])
+    out = encode_with(ctx, clip, _text.RECIPE, [text])
     stacked = out.embeds if isinstance(out.embeds, torch.Tensor) else torch.stack(list(out.embeds))
     mask = out.mask if out.mask is not None else torch.ones(stacked.shape[0], stacked.shape[2], dtype=torch.bool)
     real = int(mask[0].sum())
@@ -204,7 +211,7 @@ def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, frame_rat
     ctx.log.info("LTX prompt: %d of %d tokens, %d hidden states -> video %s, audio %s", real, mask.shape[1], stacked.shape[1],
                  tuple(video.shape), tuple(audio.shape))
     cond = g.CondEntry(cross_attn=video.to(torch.bfloat16).cpu(),
-                       extras={AUDIO: audio.to(torch.bfloat16).cpu(), "attention_mask": mask[:1].cpu(), "frame_rate": float(frame_rate)})
+                       extras={AUDIO: audio.to(torch.bfloat16).cpu(), "attention_mask": mask[:1].cpu(), "frame_rate": float(fps)})
     return {"conditioning": g.ConditioningValue(arch=ARCH, entries=[cond])}
 
 
@@ -252,37 +259,70 @@ def _fit(pixels: torch.Tensor, width: int, height: int) -> torch.Tensor:
     return x[:, :, top : top + height, left : left + width].clamp(0, 1)
 
 
+_BASE = ["-nostdin", "-hide_banner", "-loglevel", "error"]
+
+
+def _url(path: Path) -> str:
+    """`file:` URL of an absolute path: ffmpeg never takes it for an option or another protocol."""
+    return "file:" + os.path.abspath(path)
+
+
+@functools.lru_cache(maxsize=None)
+def _encoders(exe: str) -> frozenset[str]:
+    """Names of the encoders this ffmpeg build offers."""
+    out = subprocess.run([exe, *_BASE, "-encoders"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=60).stdout
+    return frozenset(parts[1] for line in out.splitlines() if len(parts := line.split()) >= 2 and len(parts[0]) == 6 and parts[0][0] in "VAS")
+
+
+def _ffmpeg(argv: list[str], what: str, ctx: g.Context) -> None:
+    """Run ffmpeg on files only; a cancel kills it, a failure is a user error with ffmpeg's own words."""
+    with tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        try:
+            while True:
+                try:
+                    code = proc.wait(timeout=0.1)
+                    break
+                except subprocess.TimeoutExpired:
+                    ctx.check_cancelled()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        if code != 0:
+            err.seek(0)
+            text = err.read().decode("utf-8", "replace").strip()
+            raise g.UserError(f"{what} failed (exit {code}): {text[-4000:] if text else 'no error output'}")
+
+
 def _crf(frame: torch.Tensor, crf: int, ctx: g.Context) -> torch.Tensor:
     """One picture `[3, H, W]` through H.264 at `crf` and back (ltx-pipelines' image preprocessing: the model was trained on
-    compressed frames); unchanged without an ffmpeg that has libx264."""
-    import shutil
-    import subprocess
-
-    exe = None
+    compressed frames). Without an ffmpeg that has libx264 the graph would give another result, so that is an error."""
+    way_out = f"picture guides go through H.264 at CRF {crf} first; install an ffmpeg with libx264, or set crf to 0 to use the pictures as they are"
     try:
-        from graft_media import ffmpeg as ff
-
-        exe = ff.find("ffmpeg")
-    except Exception:  # noqa: BLE001 - graft.media is optional here
-        exe = shutil.which("ffmpeg")
-    if not exe:
-        ctx.log.warning("no ffmpeg found: the picture condition is not re-compressed at CRF %d", crf)
-        return frame
+        exe = find_ffmpeg()
+    except g.UserError as err:
+        raise g.UserError(f"{way_out} ({err})") from None
+    if "libx264" not in _encoders(exe):
+        raise g.UserError(f"this ffmpeg has no libx264: {way_out}")
     _, h, w = frame.shape
-    he, we = h + h % 2, w + w % 2
-    img = (frame.permute(1, 2, 0).clamp(0, 1) * 255 + 0.5).to(torch.uint8).numpy().tobytes()
-    enc = [exe, "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-i", "pipe:0", "-vf", f"pad={we}:{he}",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-f", "h264", "pipe:1"]
-    dec = [exe, "-v", "error", "-f", "h264", "-i", "pipe:0", "-vf", f"crop={w}:{h}:0:0", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"]
-    try:
-        stream = subprocess.run(enc, input=img, capture_output=True, check=True, timeout=60).stdout
-        raw = subprocess.run(dec, input=stream, capture_output=True, check=True, timeout=60).stdout
-    except (subprocess.SubprocessError, OSError) as err:
-        ctx.log.warning("CRF re-compression of the picture condition failed (%s); used as it is", err)
-        return frame
-    if len(raw) < h * w * 3:
-        return frame
-    return torch.frombuffer(bytearray(raw[: h * w * 3]), dtype=torch.uint8).reshape(h, w, 3).permute(2, 0, 1).float() / 255.0
+    even_h, even_w = h + h % 2, w + w % 2  # H.264 at 4:2:0 takes even sides
+    size = even_h * even_w * 3
+    with tempfile.TemporaryDirectory(prefix="graft-ltx-", ignore_cleanup_errors=True) as tmp:
+        raw, packed, back = (Path(tmp) / name for name in ("in.rgb", "picture.h264", "out.rgb"))
+        raw.write_bytes((frame.permute(1, 2, 0).clamp(0, 1) * 255 + 0.5).to(torch.uint8).numpy().tobytes())
+        _ffmpeg([exe, *_BASE, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-i", _url(raw), "-vf", f"pad={even_w}:{even_h}",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-f", "h264", _url(packed)],
+               "compressing a picture guide", ctx)
+        _ffmpeg([exe, *_BASE, "-y", "-f", "h264", "-i", _url(packed), "-f", "rawvideo", "-pix_fmt", "rgb24", _url(back)],
+               "reading a compressed picture guide", ctx)
+        data = back.read_bytes()
+    if len(data) < size:
+        raise g.UserError(f"ffmpeg gave back an incomplete picture guide ({len(data)} of {size} bytes)")
+    picture = torch.frombuffer(bytearray(data[:size]), dtype=torch.uint8).reshape(even_h, even_w, 3)[:h, :w]
+    return picture.permute(2, 0, 1).float() / 255.0
 
 
 def _valid_frames(n: int) -> int:
@@ -290,7 +330,7 @@ def _valid_frames(n: int) -> int:
 
 
 def _mapper(resolved, layout, frames, *, ctx, vae, width, height, crf, downscale):
-    from graft_core.components.vae.registry import vae_for
+    from graft_core.toolkit.family import vae_for
 
     entry = ctx.models.materialize(vae)
     out = []
@@ -329,8 +369,9 @@ register_guide_mapper(ARCH, _mapper)
         In("negative", "Conditioning<ltx2>", optional=True),
         In("vae", "Vae<ltx2>", label="VAE", requires=["encoder"]),
         In("latent", "Latent<ltx2>", description="The latent to sample (its size and frame count place the guides)."),
-        In("guides", f"Opaque<{GUIDES_KIND}>", label="Frame guides"),
-        In("crf", "Int", default=18, min=0, max=51, advanced=True, description="H.264 CRF for picture guides (18 for LTX-2.5; 0 skips)."),
+        In("guides", f"Opaque<{FRAME_GUIDES}>", label="Frame guides"),
+        In("crf", "Int", default=18, min=0, max=51, advanced=True, 
+           description="H.264 CRF for picture guides (18 for LTX-2.5). Needs an ffmpeg with libx264; 0 uses the pictures as they are."),
         In("downscale", "Int", default=1, min=1, max=8, advanced=True,
            description="Reference / control guides at 1/downscale of the clip's size (the IC-LoRA's reference_downscale_factor). "
                        "The wired model's IC-LoRA wins when it records one."),
@@ -400,30 +441,30 @@ def ltx_guidance(ctx: g.Context, *, model: g.ModelHandle, stg: float, modality: 
 
 @g.node(
     id="LTXDuration",
-    version="1.0",
+    version="1.1",
     title="LTX duration from the prompt",
     category="conditioning/video",
     keywords=["LTXVDurationPredictor", "duration head", "auto duration", "num_frames", "clip length", "ltx"],
     description="Predict how long the shot a prompt describes should last, with the LTX-2.5 duration head (a small file of "
                 "its own): the prompt's text features go through the model's text connectors, the head gives seconds, and "
-                "frames is that length at frame_rate, kept within min / max seconds and on the 8n+1 frame grid. Wire frames "
+                "frames is that length at fps, kept within min / max seconds and on the 8n+1 frame grid. Wire frames "
                 "into Empty LTX-2.5 latent.",
     inputs=[
         In("model", "Model<ltx2>", description="The LTX-2.5 model (its text connectors are used)."),
         In("positive", "Conditioning<ltx2>", description="The encoded prompt (Text encode (LTX-2.5))."),
         In("duration_head", "ModelFile<model_patch>", label="Duration head", widget=g.w.model("model_patch")),
-        In("frame_rate", "Float", default=24.0, min=1.0, max=120.0, step=0.01),
+        In("fps", "Float", default=24.0, min=1.0, max=120.0, step=0.01, was=["frame_rate"]),
         In("min_seconds", "Float", default=1.0, min=0.5, max=120.0, step=0.1),
         In("max_seconds", "Float", default=20.0, min=0.5, max=120.0, step=0.1),
     ],
     outputs=[Out("frames", "Int"), Out("seconds", "Float")],
     device="gpu",
-    models=["model"],
+    models=["model", "duration_head"],
 )
 def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, duration_head: g.ModelFileRef,
-                 frame_rate: float = 24.0, min_seconds: float = 1.0, max_seconds: float = 20.0) -> dict:
-    from graft_core.image.tensors import compute_device
-    from graft_core.sampling.models import compute_dtype
+                 fps: float = 24.0, min_seconds: float = 1.0, max_seconds: float = 20.0) -> dict:
+    from graft_core.toolkit.images import compute_device
+    from graft_core.toolkit.sampling import compute_dtype
 
     from graft_ltx.dit.adapter import LtxAdapter
 
@@ -431,7 +472,7 @@ def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditioni
         raise g.UserError("the duration head needs an encoded prompt")
     if max_seconds < min_seconds:
         raise g.UserError(f"max_seconds ({max_seconds:g}) is below min_seconds ({min_seconds:g})")
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     path = Path(ctx.resolve_model(duration_head))
     if not _duration.is_duration_head(read_header(path)[0]):
@@ -447,9 +488,9 @@ def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditioni
             video, audio = video[:1].float(), audio[:1].float()
     with ctx.models.use(head_entry, device=device), torch.inference_mode():
         seconds = float(head_entry.module(video.to(device), audio.to(device))[0])
-    frames = _duration.frames_for(seconds, float(frame_rate), float(min_seconds), float(max_seconds))
+    frames = _duration.frames_for(seconds, float(fps), float(min_seconds), float(max_seconds))
     note = "" if min_seconds <= seconds <= max_seconds else f" (outside {min_seconds:g}-{max_seconds:g} s, clamped)"
-    ctx.log.info("LTX duration: %.2f s%s -> %d frames at %g fps (%.2f s)", seconds, note, frames, frame_rate, frames / frame_rate)
+    ctx.log.info("LTX duration: %.2f s%s -> %d frames at %g fps (%.2f s)", seconds, note, frames, fps, frames / fps)
     return {"frames": int(frames), "seconds": seconds}
 
 
@@ -472,10 +513,10 @@ def ltx_duration(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditioni
     ],
     outputs=[Out("latent", "Latent<A>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "upscaler"],
 )
 def ltx_latent_upscale(ctx: g.Context, *, latent: g.LatentValue, upscaler: g.ModelFileRef, vae: g.ModelHandle, residency: str = "auto") -> dict:
-    from graft_core.image.tensors import compute_device
+    from graft_core.toolkit.images import compute_device
 
     joint = latent.parts is not None and "video" in latent.parts
     samples = latent.parts["video"] if joint else latent.samples
@@ -491,14 +532,11 @@ def ltx_latent_upscale(ctx: g.Context, *, latent: g.LatentValue, upscaler: g.Mod
     ctx.log.info("LTX latent upscale: %s -> %s", tuple(samples.shape), tuple(out.shape))
     temporal = getattr(entry.module, "temporal", False)
     fps = latent.fps * 2 if temporal and latent.fps else latent.fps
-    if joint:
-        if temporal:
-            raise g.UserError("the temporal upscaler doubles the frames, so the audio no longer matches: split the latent first")
-        parts = {**latent.parts, "video": out}
-        masks = {k: v for k, v in (latent.part_masks or {}).items() if k != "video"} or None
-        return {"latent": g.LatentValue(samples=out, arch=latent.arch, parts=parts, part_masks=masks, batch_index=latent.batch_index,
-                                        fps=fps, sample_rate=latent.sample_rate)}
-    return {"latent": g.LatentValue(samples=out, arch=latent.arch, fps=fps)}
+    if joint and temporal:
+        raise g.UserError("the temporal upscaler doubles the frames, so the audio no longer matches: split the latent first")
+    if latent.noise_mask is not None or "video" in (latent.part_masks or {}):
+        ctx.log.info("the picture's noise mask ends here: the next pass works on the whole picture")
+    return {"latent": with_samples(latent, out, noise_mask=None, fps=fps)}
 
 
 def _load(path: Path):
@@ -564,10 +602,10 @@ def _dfr_conditions(ctx: g.Context, positive: g.ConditioningValue, h: int, w: in
 @contextmanager
 def _network(ctx: g.Context, model: g.ModelHandle):
     """The transformer on the compute device with the model's LoRAs and memory mode (as the Sampler places it), its compute dtype."""
-    from graft_core.components import attention
-    from graft_core.image.tensors import compute_device
-    from graft_core.loras.engine import use_model
-    from graft_core.sampling.models import compute_dtype
+    from graft_core.toolkit import attention
+    from graft_core.toolkit.images import compute_device
+    from graft_core.toolkit.lora import use_model
+    from graft_core.toolkit.sampling import compute_dtype
 
     if model.descriptor.get("variant") == "dev":
         ctx.log.warning("DFR follows the distilled schedule at CFG 1; this is the dev model")
@@ -582,7 +620,16 @@ def _context(net, device, dtype, model: g.ModelHandle, positive: g.ConditioningV
 
 
 def _av(video: torch.Tensor, audio: torch.Tensor, latent: g.LatentValue, fps: float) -> g.LatentValue:
-    return g.LatentValue(samples=video, arch=ARCH, parts={"video": video, "audio": audio}, fps=float(fps), sample_rate=latent.sample_rate)
+    return with_samples(latent, video, noise_mask=None, parts={"video": video, "audio": audio}, part_masks=None, fps=float(fps))
+
+
+def _read(ctx: g.Context, model: g.ModelHandle, positive: g.ConditioningValue, latent: g.LatentValue) -> None:
+    """Names what a DFR node does not read of its inputs: it samples by itself, with one prompt and the model's attention choice."""
+    unread_settings(ctx, model, positive, reads=["attention"])
+    if len(positive.entries) > 1:
+        ctx.log.warning("This node reads one prompt: of the %d that Combine conditioning joined it takes the first", len(positive.entries))
+    if latent.noise_mask is not None or latent.part_masks:
+        ctx.log.warning("This node does not read the latent's noise mask: the whole clip is sampled. Use the Sampler to repaint a part")
 
 
 def _check_keyframes(state: _dfr.DfrKeyframes, h: int, w: int, what: str) -> None:
@@ -633,6 +680,7 @@ def _check_keyframes(state: _dfr.DfrKeyframes, h: int, w: int, what: str) -> Non
 def ltx_dfr_sample(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, latent: g.LatentValue, seed: int, sigmas: str,
                    mode: str, freeze_audio: bool, frame_tiles: int, keyframes: _dfr.DfrKeyframes | None = None,
                    reference: g.LatentValue | None = None, keyframe_strength: float = _dfr.EPILOGUE_STRENGTH) -> dict:
+    _read(ctx, model, positive, latent)
     if mode not in DFR_MODES:
         raise g.UserError(f"mode must be one of {DFR_MODES}, got {mode!r}")
     video, audio = _joint(latent, "LTX DFR pass")
@@ -721,14 +769,15 @@ def ltx_dfr_sample(ctx: g.Context, *, model: g.ModelHandle, positive: g.Conditio
     ],
     outputs=[Out("latent", "Latent<ltx2>"), Out("keyframes", DFR_KEYFRAMES, label="DFR keyframes")],
     device="gpu",
-    models=["model", "vae"],
+    models=["model", "vae", "upscaler"],
     chain=True,
 )
 def ltx_dfr_temporal(ctx: g.Context, *, model: g.ModelHandle, positive: g.ConditioningValue, latent: g.LatentValue,
                      keyframes: _dfr.DfrKeyframes, upscaler: g.ModelFileRef, vae: g.ModelHandle, seed: int, sigmas: str, eta: float = _dfr.ETA,
                      residency: str = "auto") -> dict:
-    from graft_core.image.tensors import compute_device
+    from graft_core.toolkit.images import compute_device
 
+    _read(ctx, model, positive, latent)
     video, audio = _joint(latent, "LTX DFR temporal refine")
     _, _, f, h, w = video.shape
     _check_keyframes(keyframes, h, w, "this latent")
@@ -794,12 +843,12 @@ def _lanczos2(pixels: torch.Tensor) -> torch.Tensor:
     ],
     outputs=[Out("latent", "Latent<ltx2>"), Out("keyframes", DFR_KEYFRAMES, label="DFR keyframes")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "upscaler"],
 )
 def ltx_dfr_upscale(ctx: g.Context, *, latent: g.LatentValue, keyframes: _dfr.DfrKeyframes, upscaler: g.ModelFileRef, vae: g.ModelHandle,
                     keyframes_method: str = "upscale", residency: str = "auto") -> dict:
-    from graft_core.components.vae.registry import vae_for
-    from graft_core.image.tensors import compute_device
+    from graft_core.toolkit.family import vae_for
+    from graft_core.toolkit.images import compute_device
 
     if keyframes_method not in KEYFRAME_METHODS:
         raise g.UserError(f"keyframes_method must be one of {KEYFRAME_METHODS}, got {keyframes_method!r}")

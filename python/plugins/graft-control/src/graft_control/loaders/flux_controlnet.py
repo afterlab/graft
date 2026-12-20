@@ -29,9 +29,7 @@ import torch
 
 from graft_control.loaders.controlnet import FP8, PREFIXES, Detected, _shape, _strip, file_hash, manager_key
 from graft_control.loaders.flux_keys import map_xlabs, report
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.quant import load_quantized
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, load_quantized, open_state_dict, read_header
 
 LOADER = "graft_control.flux_controlnet"
 FAMILY_XLABS, FAMILY_DIFFUSERS = "flux_xlabs", "flux_diffusers"

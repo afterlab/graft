@@ -1,7 +1,7 @@
 //! Typed edit operations and transactions. JSON shape (MCP `edit_graph`): `{"op": "connect", …}`.
 
 use crate::{
-    Bank, Diagnostic, Fragment, Frame, GraphMeta, Input, Interface, InterfaceInput,
+    Bank, Diagnostic, Extra, Fragment, Frame, GraphMeta, Input, Interface, InterfaceInput,
     InterfaceOutput, InterfacePort, Node, NodeLayout, NodeMode, Note, Scope, ScopeLayout,
     SubgraphOutput, Viewport,
 };
@@ -108,6 +108,14 @@ pub enum EditOp {
         scope: Scope,
         id: NodeId,
         to: NodeTypeRef,
+    },
+    /// Another node type in the place of a node: id, title, place, colour, mode and every input and output whose name
+    /// both have stay (values the new one does not take, and the wires of the others, go).
+    ReplaceNode {
+        scope: Scope,
+        id: NodeId,
+        #[serde(rename = "type")]
+        ty: NodeTypeRef,
     },
     /// `values` → adds an empty `values.N` after the last one stored; `values.4` → adds that one, when
     /// it is at most the next after what the node shows. Refused at the port's maximum.
@@ -316,6 +324,8 @@ pub struct SubgraphHeader {
     pub title: String,
     pub inputs: Vec<InterfacePort>,
     pub outputs: Vec<SubgraphOutput>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -345,7 +355,7 @@ pub struct ChangeSet {
     /// Links that existed before the edit and are gone: `(scope, destination, source)`.
     #[serde(default)]
     pub links_removed: Vec<(Scope, InPortRef, OutPortRef)>,
-    /// Socket types re-inferred (an arch variable resolved or changed).
+    /// Nodes of another type or version now, and those whose socket types were inferred anew (an arch variable resolved or changed).
     pub types_changed: Vec<(Scope, NodeId)>,
     pub subgraphs_changed: Vec<SubgraphId>,
     pub interface_changed: bool,

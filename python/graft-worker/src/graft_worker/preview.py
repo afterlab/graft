@@ -18,12 +18,15 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import graft as g
+import graft.preview
 import numpy as np
 
 from graft_worker import taehv, taesd
 
 _MATRICES: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 _LAYERS: dict[str, list[tuple[np.ndarray, np.ndarray, str | None]]] = {}
+_OWNERS: dict[str, str] = {}  # arch -> the plugin root whose map it is
 _ACTS = {None: lambda v: v, "silu": lambda v: v * 0.5 * (1.0 + np.tanh(0.5 * v))}
 
 
@@ -51,15 +54,20 @@ def register_layers(arch: str, layers: list[dict[str, Any]]) -> None:
 
 
 def load_matrices(plugin_root: Path) -> list[str]:
+    """Takes the maps of a plugin. Gives the architectures it has one for although a plugin before it had: the first map stays."""
     path = plugin_root / "preview_matrices.json"
     if not path.is_file():
         return []
     data = json.loads(path.read_text(encoding="utf-8"))
+    root = str(plugin_root)
+    taken = [arch for arch in data if _OWNERS.setdefault(arch, root) != root]
     for arch, m in data.items():
+        if arch in taken:
+            continue
         register_matrix(arch, m["factors"], m.get("bias"))
         if m.get("layers"):
             register_layers(arch, m["layers"])
-    return list(data)
+    return taken
 
 
 def _lookup(table: dict[str, Any], arch: str | None) -> Any:
@@ -189,6 +197,11 @@ def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
         out = _taesd_rgb(samples, arch, max_side)
         if out is not None:
             return out
+    return _mapped(samples, arch, max_side)
+
+
+def _mapped(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes]:
+    """Batch item 0 of a [B, C, h, w] latent through its architecture's map."""
     layers = _lookup(_LAYERS, arch)
     channels = samples.shape[1]
     if layers is not None and layers[0][0].shape[2] == channels:
@@ -208,6 +221,23 @@ def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
         norm = (sel - lo) / (hi - lo) if hi > lo else np.zeros_like(sel)
         rgb = np.repeat(norm, 3, axis=-1) if k == 1 else np.concatenate([norm, np.zeros((h, w, 3 - k), np.float32)], -1)
     return w, h, _to_u8(rgb)
+
+
+def _pictures(latent: g.LatentValue) -> g.ImageValue:
+    """`graft.latent_rgb`: every batch item through the map, one pixel per latent cell."""
+    import torch
+
+    samples = latent.samples[:, :, 0] if latent.samples.ndim == 5 else latent.samples
+    if samples.ndim != 4:
+        raise g.UserError(f"only image and video latents have a picture, got a latent of shape {tuple(latent.samples.shape)}")
+    out = []
+    for item in samples.split(1):
+        w, h, rgb = _mapped(item, latent.arch, max(item.shape[-2:]))
+        out.append(torch.frombuffer(bytearray(rgb), dtype=torch.uint8).reshape(h, w, 3).float() / 255.0)
+    return g.ImageValue(torch.stack(out))
+
+
+graft.preview.provide(_pictures)
 
 
 def image_rgb(image: Any, max_side: int) -> tuple[int, int, bytes]:

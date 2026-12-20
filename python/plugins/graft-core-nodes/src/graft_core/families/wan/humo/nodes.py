@@ -24,6 +24,7 @@ from graft_core.families.wan.nodes import MEMORY_MODES, WEIGHT_DTYPES, _nbytes
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
+from graft_core.latent.value import with_samples
 from graft_core.loading.state_dict import WeightsFormatError
 
 MAX_PICTURES = 4
@@ -32,18 +33,22 @@ for _v in HC.VARIANTS.values():
 
 
 @g.node(
-    id="LoadWanHuMo",
-    version="1.0",
+    id="LoadWanHuMoModel",
+    was=["LoadWanHuMo"],
+    version="1.1",
     title="Load Wan HuMo model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "humo", "HuMo", "audio driven", "talking", "lip sync", "human video", "wan"],
+    keywords=[
+        "UNETLoader", "humo", "HuMo", "audio driven", "talking", "lip sync", "human video", "wan", "load diffusion model",
+        "diffusion model loader", "load unet", "unet",
+    ],
     description="Load a HuMo video DiT (text + reference pictures + audio to human video) from a single file: HuMo 17B (the "
                 "Wan 2.1 14B layout with the conditioning channels) or HuMo 1.7B (the 1.3B layout), each with its audio "
                 "projection and per-block audio cross-attention; bf16, fp16, fp8, scaled fp8, the other quantised formats and "
                 "GGUF stay as stored. Wire it to the Sampler with the conditioning of Wan HuMo to video.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ("wan21.humo17b", "wan21.humo1_7b"))),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
            description="Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
@@ -68,15 +73,15 @@ def load_wan_humo(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, me
     v = HC.VARIANTS[variant]
     nbytes = _nbytes(path, info, weight_dtype)
     sampling = {"kind": "flow", "prediction": "flow", "shift": {"mode": "shift", "shift": v.shift}}
-    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch="wan21",
-                     nbytes=nbytes, variant=variant, sampling=sampling, compute_dtype="bf16", weight_dtype=weight_dtype, storage=info.storage,
-                     memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim, model_type="humo")
+    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype,
+                     arch="wan21", nbytes=nbytes, variant=variant, sampling=sampling, compute_dtype="bf16", weight_dtype=weight_dtype,
+                     storage=info.storage, memory_mode=memory_mode, options={"dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": "humo"})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s, %d blocks, width %d, %d input channels, audio %d tokens of %d per latent frame, file storage %s%s, "
                  "about %.2f GB; defaults: shift %g, %d steps, text scale (cfg) %g, audio scale %g%s, %g fps", name, v.title, cfg.num_layers,
                  cfg.dim, cfg.in_dim, info.config.audio_tokens, info.config.audio_dim, info.storage, f" ({info.quant})" if info.quant else "",
                  nbytes / 1e9, v.shift, v.steps, v.scale_t, v.scale_a, f", image scale {v.scale_i:g}" if v.scale_i else "", HC.FPS)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="wan21",
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="wan21",
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -89,7 +94,7 @@ def _encode(ctx: g.Context, codec: Any, entry: Any, clip: torch.Tensor) -> torch
 
 @g.node(
     id="WanHuMoToVideo",
-    version="1.0",
+    version="1.1",
     title="Wan HuMo to video",
     category="conditioning/video",
     keywords=["HuMo", "humo", "audio to video", "talking head", "lip sync", "speech driven", "human video", "subject reference",
@@ -112,7 +117,7 @@ def _encode(ctx: g.Context, codec: Any, entry: Any, clip: torch.Tensor) -> torch
            description="Reference pictures (at most 4 in all; a batch counts as several), each fitted to the video size on white."),
         In("width", "Int", default=832, min=32, max=4096, step=16),
         In("height", "Int", default=480, min=32, max=4096, step=16),
-        In("length", "Int", default=HC.FRAMES, min=1, max=1025, step=4, description="Pixel frames (4n+1) at 25 fps."),
+        In("frames", "Int", default=HC.FRAMES, min=1, max=1025, step=4, description="Pixel frames (4n+1) at 25 fps.", was=["length"]),
         In("audio_scale", "Float", default=HC.VARIANTS["wan21.humo17b"].scale_a, min=0.0, max=30.0, step=0.1,
            description="Audio guidance (HuMo 17B 5.5, HuMo 1.7B 7.5)."),
         In("image_scale", "Float", default=HC.VARIANTS["wan21.humo1_7b"].scale_i, min=0.0, max=30.0, step=0.1,
@@ -124,10 +129,10 @@ def _encode(ctx: g.Context, codec: Any, entry: Any, clip: torch.Tensor) -> torch
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "audio_encoder"],
 )
 def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle, width: int,
-                      height: int, length: int, audio_scale: float, image_scale: float, step_change: float, batch: int,
+                      height: int, frames: int, audio_scale: float, image_scale: float, step_change: float, batch: int,
                       audio: g.AudioValue | None = None, audio_encoder: g.ModelFileRef | None = None,
                       references: list[g.ImageValue] | None = None) -> dict:
     if vae.arch != "wan21":
@@ -140,11 +145,11 @@ def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative
         raise g.UserError(f"Wan HuMo takes at most {MAX_PICTURES} reference pictures, got {len(pictures)}")
     if audio is not None and audio_encoder is None:
         raise g.UserError("audio needs the audio encoder: set a Whisper-large-v3 file (whisper_large_v3) on audio encoder")
-    video = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=length))
+    video = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in video[2:])
-    frames = (latents - 1) * 4 + 1
-    if frames != length:
-        ctx.log.info("length %d rounded down to %d frames (4n+1)", length, frames)
+    asked, frames = frames, (latents - 1) * 4 + 1
+    if frames != asked:
+        ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     n = max(1, len(pictures))
     total = latents + n
     codec = vae_for(vae.descriptor)
@@ -206,4 +211,4 @@ def wan_humo_trim_latent(ctx: g.Context, *, latent: g.LatentValue, positive: g.C
     if s.ndim != 5 or s.shape[2] <= n:
         raise g.UserError(f"expected a video latent longer than {n} frames, got {tuple(s.shape)}")
     mask = latent.noise_mask[:, :, :-n] if latent.noise_mask is not None and latent.noise_mask.ndim == 5 else latent.noise_mask
-    return {"latent": g.LatentValue(samples=s[:, :, :-n].contiguous(), arch=latent.arch, noise_mask=mask, fps=latent.fps or HC.FPS)}
+    return {"latent": with_samples(latent, s[:, :, :-n].contiguous(), noise_mask=mask, fps=latent.fps or HC.FPS)}

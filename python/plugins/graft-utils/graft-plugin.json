@@ -3,7 +3,7 @@
   "name": "graft.utils",
   "version": "0.1.0",
   "title": "Graft utilities",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"
@@ -27,10 +27,10 @@
   "nodes": [
     {
       "id": "BakeLoRA",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Bake LoRAs into checkpoint",
       "category": "models/merge",
-      "description": "Add up to three LoRAs permanently to a checkpoint and save the result in `merges` inside the output folder, a model folder of Graft's own (or in the folder set on the node) (LoRA, LoCon, LoHa, LoKr, full diff and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 and the result is stored as chosen.",
+      "description": "Add up to three LoRAs permanently to a checkpoint and save the result in `merges` inside the output folder, a model folder of Graft's own (or in the folder set on the node) (LoRA, LoCon, LoHa, LoKr, full diff and DoRA). The LoRA must use the checkpoint's own module names (kohya names of the LDM layout, or the file's native layout); adapters that do not apply stop the bake unless skip_unmapped is set. Other layouts go through Load LoRA. Baking runs in float32 and the result is stored as chosen. The new file keeps the checkpoint's prediction type (eps or v-pred).",
       "inputs": [
         {
           "name": "model",
@@ -128,9 +128,12 @@
           "default": 1.0
         },
         {
-          "name": "filename",
+          "name": "filename_prefix",
           "ty": "String",
           "description": "Name of the saved file (`_NNNNN` is added); may name a sub-folder.",
+          "aliases": [
+            "filename"
+          ],
           "constraints": {},
           "default": "baked"
         },
@@ -219,11 +222,15 @@
         "lora into checkpoint",
         "LoraSave",
         "merge lora"
-      ]
+      ],
+      "category_labels": {
+        "models": "Models",
+        "models/merge": "Merge"
+      }
     },
     {
       "id": "Blend",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Blend images",
       "category": "image/blend",
       "description": "Blend the whole of image B over image A with a blend mode and an opacity, in float. B is resized to A with Lanczos when the sizes differ; a batch of one repeats against a longer batch. To place a smaller image at a position or through a mask, use Paste image.",
@@ -241,7 +248,7 @@
           "constraints": {}
         },
         {
-          "name": "blend_mode",
+          "name": "blend",
           "ty": "String",
           "label": "blend mode",
           "constraints": {
@@ -259,11 +266,15 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "blend_mode"
+          ],
           "default": "normal"
         },
         {
           "name": "opacity",
           "ty": "Float",
+          "description": "0 (only the first image) to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -345,6 +356,7 @@
         {
           "name": "radius",
           "ty": "Float",
+          "description": "In pixels.",
           "constraints": {
             "min": 0.0,
             "max": 100.0,
@@ -491,7 +503,8 @@
         "trigger words"
       ],
       "category_labels": {
-        "text": "Text and Prompts"
+        "text": "Text and Prompts",
+        "text/character": "Character"
       }
     },
     {
@@ -499,7 +512,7 @@
       "version": "1.0",
       "title": "Chromatic aberration",
       "category": "image/effects",
-      "description": "Shift the red channel by (strength, angle) and the blue channel the opposite way. Offsets are whole pixels and the channels wrap around the edge.",
+      "description": "Shift the red channel by (strength, angle) and the blue channel the opposite way. Offsets are whole pixels and the channels wrap around the edge. GLSL shader has a radial one.",
       "inputs": [
         {
           "name": "image",
@@ -509,6 +522,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "How far the channels move, in pixels.",
           "constraints": {
             "min": 0.0,
             "max": 50.0,
@@ -576,7 +590,7 @@
       "version": "1.0",
       "title": "Color filter",
       "category": "image/effects",
-      "description": "Sepia, grayscale or hard black-and-white (threshold 128), mixed with the original by intensity.",
+      "description": "Sepia, grayscale or hard black-and-white (threshold 128), mixed with the original by intensity. For a correction, use Adjust colors.",
       "inputs": [
         {
           "name": "image",
@@ -603,6 +617,7 @@
         {
           "name": "intensity",
           "ty": "Float",
+          "description": "Share of the result, 0 to 1 (0 = the original).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -681,6 +696,7 @@
         {
           "name": "intensity",
           "ty": "Float",
+          "description": "Share of the result, 0 to 1 (0 = the original).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -729,10 +745,10 @@
     },
     {
       "id": "CompressAndSave",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Compress and save",
       "category": "image/io",
-      "description": "Save every image of the batch to the output folder as `<filename>_NNNNN.<ext>` in JPEG, PNG or WebP. Quality is 1-100: JPEG and WebP quality (WebP is lossless from 95), for PNG it sets the compression effort (100 = fastest and largest, the pixels are never changed). PNG files embed the run manifest and graph like Save image. Reports every file with its size.",
+      "description": "Save every image of the batch to the output folder as `<filename_prefix>_NNNNN.<ext>` in JPEG, PNG or WebP. Quality is 1-100: JPEG and WebP quality (WebP is lossless from 95), for PNG it sets the compression effort (100 = fastest and largest, the pixels are never changed). PNG files embed the run manifest and graph like Save image. Reports every file with its size.",
       "inputs": [
         {
           "name": "images",
@@ -740,9 +756,12 @@
           "constraints": {}
         },
         {
-          "name": "filename",
+          "name": "filename_prefix",
           "ty": "String",
           "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "aliases": [
+            "filename"
+          ],
           "constraints": {},
           "default": "graft"
         },
@@ -832,7 +851,7 @@
       "version": "1.0",
       "title": "Dynamic string",
       "category": "text/select",
-      "description": "Pick one line of a multi-line list. The seed decides which: the same seed gives the same line, so the run is cached and reproducible. Use the seed widget's modes: fixed (always the same line), random (a new line each run) or increment (a different line on each run of the graph). Blank lines are ignored.",
+      "description": "Pick one line of a multi-line list. The seed decides which: the same seed gives the same line, so the run is cached and reproducible. Use the seed widget's modes: fixed (always the same line), random (a new line each run) or increment (a different line on each run of the graph). Blank lines are ignored. Random line from file reads the lines from a file; Wildcard expands choices inside a prompt.",
       "inputs": [
         {
           "name": "text_list",
@@ -1029,7 +1048,7 @@
     },
     {
       "id": "GLSLShader",
-      "version": "1.0",
+      "version": "1.1",
       "title": "GLSL shader",
       "category": "image/effects",
       "description": "Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; a shader that does not compile passes the image through and shows the compile log on the node. The alpha the shader writes comes out as the mask.",
@@ -1139,13 +1158,16 @@
         },
         {
           "name": "seed",
-          "ty": "Int",
-          "description": "uniform int seed; the bundled noise changes with it and with the frame.",
-          "constraints": {
-            "min": 0,
-            "step": 1
+          "ty": "Seed",
+          "description": "uniform int seed (the value modulo 2^31); the bundled noise changes with it and with the frame.",
+          "widget": {
+            "seed": {}
           },
-          "default": 0
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
         },
         {
           "name": "width",
@@ -1241,7 +1263,7 @@
     },
     {
       "id": "GLSLShaderVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "GLSL shader (video)",
       "category": "video/effects",
       "description": "Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; a shader that does not compile passes the video through and shows the compile log on the node.",
@@ -1351,13 +1373,16 @@
         },
         {
           "name": "seed",
-          "ty": "Int",
-          "description": "uniform int seed; the bundled noise changes with it and with the frame.",
-          "constraints": {
-            "min": 0,
-            "step": 1
+          "ty": "Seed",
+          "description": "uniform int seed (the value modulo 2^31); the bundled noise changes with it and with the frame.",
+          "widget": {
+            "seed": {}
           },
-          "default": 0
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
         },
         {
           "name": "width",
@@ -1438,6 +1463,7 @@
         {
           "name": "intensity",
           "ty": "Float",
+          "description": "How much of the glow is added, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -1453,6 +1479,7 @@
         {
           "name": "threshold",
           "ty": "Float",
+          "description": "Brightness from which a pixel glows, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -1520,7 +1547,7 @@
       "version": "1.0",
       "title": "Grain",
       "category": "image/effects",
-      "description": "Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per channel. The noise comes from the seed, so a run is reproducible.",
+      "description": "Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per channel. The noise comes from the seed, so a run is reproducible. GLSL shader has film grain with size and colour.",
       "inputs": [
         {
           "name": "image",
@@ -1530,6 +1557,7 @@
         {
           "name": "intensity",
           "ty": "Float",
+          "description": "Size of the noise as a share of the full range, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -1653,6 +1681,7 @@
         {
           "name": "spacing",
           "ty": "Int",
+          "description": "Gap between the images in pixels.",
           "constraints": {
             "min": 0,
             "max": 1024,
@@ -1729,6 +1758,7 @@
         {
           "name": "spacing",
           "ty": "Int",
+          "description": "Gap between the images in pixels.",
           "constraints": {
             "min": 0,
             "max": 1024,
@@ -1913,10 +1943,10 @@
     },
     {
       "id": "MergeCheckpoints",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Merge checkpoints",
       "category": "models/merge",
-      "description": "Merge two checkpoints of the same family into a new safetensors file in `merges` inside the output folder (or the folder set on the node); `merges` is a model folder of Graft's own, so the file is in the loaders' pickers when the run ends. weighted: A * (1 - ratio) + B * ratio. add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large checkpoints need little memory. Checkpoints of other families (different keys or shapes) are refused; quantised and pickled files are not merged.",
+      "description": "Merge two checkpoints of the same family into a new safetensors file in `merges` inside the output folder (or the folder set on the node); `merges` is a model folder of Graft's own, so the file is in the loaders' pickers when the run ends. weighted: A * (1 - ratio) + B * ratio. add_difference: A + (B - C) * ratio, where C is the base B was trained from. Tensors are streamed one at a time, so large checkpoints need little memory. Checkpoints of other families (different keys or shapes) and of another prediction type (eps and v-pred; read from the v_pred marker, the metadata or a YAML beside the file, else SD 1.x and SDXL files count as eps) are refused. When the type cannot be read, the log says so. Quantised and pickled files are not merged.",
       "inputs": [
         {
           "name": "model_a",
@@ -1987,9 +2017,12 @@
           "default": 0.5
         },
         {
-          "name": "filename",
+          "name": "filename_prefix",
           "ty": "String",
           "description": "Name of the saved file (`_NNNNN` is added); may name a sub-folder.",
+          "aliases": [
+            "filename"
+          ],
           "constraints": {},
           "default": "merge"
         },
@@ -2072,7 +2105,11 @@
         "model merge",
         "ModelMergeAdd",
         "ModelMergeSimple"
-      ]
+      ],
+      "category_labels": {
+        "models": "Models",
+        "models/merge": "Merge"
+      }
     },
     {
       "id": "Parallax",
@@ -2726,7 +2763,7 @@
       "version": "1.0",
       "title": "Random line from file",
       "category": "text/select",
-      "description": "Pick one non-blank line of a text file. The same seed always gives the same line of the same file (Python's random.Random(seed).choice over the stripped, non-empty lines).",
+      "description": "Pick one non-blank line of a text file. The same seed always gives the same line of the same file (Python's random.Random(seed).choice over the stripped, non-empty lines). Dynamic string takes the lines as text.",
       "inputs": [
         {
           "name": "file",
@@ -3551,12 +3588,13 @@
         "write card"
       ],
       "category_labels": {
-        "text": "Text and Prompts"
+        "text": "Text and Prompts",
+        "text/character": "Character"
       }
     },
     {
       "id": "SaveLayersPSD",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Save layers as PSD",
       "category": "image/io",
       "description": "Write a list of RGBA layers (for example from Qwen-Image-Layered decode) to a .psd file, one pixel layer each, top layer first, with the names you give. Pass the layers' alphas when the images carry only RGB. Offsets place layers of different sizes on the canvas; without them every layer sits at the top left. The canvas is the largest extent unless you set a size. Opens in Photoshop, Krita, GIMP, Affinity and Photopea.",
@@ -3596,9 +3634,12 @@
           "constraints": {}
         },
         {
-          "name": "filename",
+          "name": "filename_prefix",
           "ty": "String",
           "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "aliases": [
+            "filename"
+          ],
           "constraints": {},
           "default": "graft"
         },
@@ -3705,6 +3746,7 @@
         {
           "name": "radius",
           "ty": "Float",
+          "description": "In pixels (unsharp_mask).",
           "constraints": {
             "min": 0.0,
             "max": 10.0,
@@ -3735,6 +3777,7 @@
         {
           "name": "threshold",
           "ty": "Int",
+          "description": "Smallest difference that is sharpened, in levels of 0 to 255 (unsharp_mask).",
           "constraints": {
             "min": 0,
             "max": 255,
@@ -3786,7 +3829,7 @@
       "version": "1.0",
       "title": "Levels",
       "category": "image/adjust",
-      "description": "Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, then x ** (1 / gamma).",
+      "description": "Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, then x ** (1 / gamma). For a free tone curve, use Curves.",
       "inputs": [
         {
           "name": "image",
@@ -3929,6 +3972,7 @@
         {
           "name": "intensity",
           "ty": "Float",
+          "description": "Strength of the tint, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -4313,6 +4357,7 @@
           "name": "translate_x",
           "ty": "Int",
           "label": "translate x",
+          "description": "Shift to the right in pixels.",
           "constraints": {
             "min": -8192,
             "max": 8192,
@@ -4324,6 +4369,7 @@
           "name": "translate_y",
           "ty": "Int",
           "label": "translate y",
+          "description": "Shift down in pixels.",
           "constraints": {
             "min": -8192,
             "max": 8192,
@@ -4373,7 +4419,7 @@
     {
       "id": "Translate",
       "version": "1.0",
-      "title": "Translate",
+      "title": "Move image",
       "category": "image/transform",
       "description": "Move the image by (x_offset, y_offset) pixels on a same-size black canvas; what moves off the edge is cut.",
       "inputs": [
@@ -4393,6 +4439,7 @@
           "name": "x_offset",
           "ty": "Int",
           "label": "x offset",
+          "description": "Shift to the right in pixels.",
           "constraints": {
             "min": -8192,
             "max": 8192,
@@ -4404,6 +4451,7 @@
           "name": "y_offset",
           "ty": "Int",
           "label": "y offset",
+          "description": "Shift down in pixels.",
           "constraints": {
             "min": -8192,
             "max": 8192,
@@ -4466,6 +4514,7 @@
         {
           "name": "intensity",
           "ty": "Float",
+          "description": "How dark the corners get, 0 to 1 (1 = black).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -4481,6 +4530,7 @@
         {
           "name": "radius",
           "ty": "Float",
+          "description": "Where the darkening starts, as a fraction of the way from the centre to a corner.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -4544,7 +4594,7 @@
     },
     {
       "id": "XYGrid",
-      "version": "1.0",
+      "version": "1.1",
       "title": "XY grid",
       "category": "image/transform",
       "description": "An image grid with a label above every column and beside every row, for comparing a sweep. `images` are read row by row; the column count is `columns`, or the number of x labels when `columns` is 0. With no y labels there is one label row only. An optional title sits on top.",
@@ -4583,6 +4633,7 @@
           "name": "font_size",
           "ty": "Int",
           "label": "font size",
+          "description": "Height of the labels in pixels.",
           "constraints": {
             "min": 8,
             "max": 256,
@@ -4600,6 +4651,7 @@
         {
           "name": "spacing",
           "ty": "Int",
+          "description": "Gap between the images in pixels.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -4616,10 +4668,13 @@
           "default": "#202020"
         },
         {
-          "name": "text_colour",
+          "name": "text_color",
           "ty": "String",
-          "label": "text colour",
+          "label": "text color",
           "advanced": true,
+          "aliases": [
+            "text_colour"
+          ],
           "constraints": {},
           "default": "#f0f0f0"
         }
@@ -4692,14 +4747,17 @@
     "image/io": "Load and Save",
     "image/size": "Size",
     "image/transform": "Transform",
+    "models": "Models",
+    "models/merge": "Merge",
     "text": "Text and Prompts",
+    "text/character": "Character",
     "text/combine": "Combine",
-    "text/load": "Load",
+    "text/io": "Load and Save",
     "text/select": "Select and Random",
     "video/effects": "Effects",
     "video/parallax": "Parallax",
     "video/reframe": "Reframe"
   },
-  "manifest_hash": "645ae36e636d0bd11c6a234ab07cc4756ecc99f331ad1805f5333a3e502746d0",
-  "code_hash": "c30d89affb729bf9d51f55bf909fb8ba0d730e6ca43e006e2294e5236a558784"
+  "manifest_hash": "c1d07026674c7c7185a38e7e37fa6aa558909be1cec5ae43fc6dce278ee86ce2",
+  "code_hash": "68934891b90c10b1c3cfd99fa35c255c56c3bcf711ff0fa80c4f28872c55b2ad"
 }

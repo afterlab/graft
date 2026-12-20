@@ -4,7 +4,7 @@ people, the video so far to continue) and Wan InfiniteTalk decode (decodes a cli
 continues the video, appends it and muxes the speech). Text encoding, sampling and the VAE are the Wan and shared nodes
 (Load Wan text encoder, Text encode (Wan), Sampler with CFG = the text guidance, Load VAE with family wan21).
 
-A long speech is several clips (`clips` tells how many): clip 0 starts from the reference picture; clip k takes the
+A long speech is several clips (`segments` tells how many): clip 0 starts from the reference picture; clip k takes the
 video so far as `previous_video` and starts k x (length - motion frames) frames in. InfiniteTalk keeps the reference
 picture (or, for video dubbing, the reference video's frame at the clip's start) as each clip's conditioning frame and
 continues from the last 9 frames; MultiTalk's own streaming conditions each clip on the last 25 frames instead.
@@ -41,12 +41,16 @@ FACE_SCALE = 0.05  # the release's default regions of two people: the left and r
 
 
 @g.node(
-    id="LoadWanInfiniteTalk",
-    version="1.0",
+    id="LoadWanInfiniteTalkModel",
+    was=["LoadWanInfiniteTalk"],
+    version="1.1",
     title="Load Wan InfiniteTalk model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "wan", "wan 2.1", "infinitetalk", "infinite talk", "multitalk", "multi talk", "talking head", "lip sync",
-              "dubbing", "audio driven", "speech to video", "model patch"],
+    keywords=[
+        "UNETLoader", "wan", "wan 2.1", "infinitetalk", "infinite talk", "multitalk", "multi talk", "talking head", "lip sync",
+        "dubbing", "audio driven", "speech to video", "infinitetalk model patch", "load diffusion model", "diffusion model loader", "load unet",
+        "unet",
+    ],
     description="Load InfiniteTalk or MultiTalk (audio-driven talking video) on Wan 2.1 I2V 14B: the Wan 2.1 I2V 14B DiT (480p or "
                 "720p; bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored) and the InfiniteTalk or MultiTalk "
                 "file from model_patches (single or multi; fp32, fp16 or fp8 as stored), or one Wan file with the audio branch "
@@ -55,7 +59,7 @@ FACE_SCALE = 0.05  # the release's default regions of two people: the left and r
                 "card.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model"), description="Wan 2.1 I2V 14B (480p or 720p)."),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ("wan21.infinitetalk", "wan21.i2v14b", "wan21.magref14b", "wan21.fun14b")), description="Wan 2.1 I2V 14B (480p or 720p)."),
         In("patch", "ModelFile<model_patch>", label="InfiniteTalk file", optional=True, widget=g.w.model("model_patch"),
            description="The InfiniteTalk or MultiTalk audio branch (single for one speaker, multi for two); not needed when the Wan "
                        "file has it merged in."),
@@ -91,16 +95,17 @@ def load_wan_infinitetalk(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype:
         pid = file_identity(patch, ppath)
         identity = hashlib.sha256(f"{identity}+{pid}".encode()).hexdigest()
         extra["patch_path"] = str(ppath)
-    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=identity, dtype=weight_dtype, arch=FAM.ARCH, nbytes=nbytes,
-                     variant=FAM.ARCH, sampling=FAM.sampling_block(), compute_dtype="bf16", weight_dtype=weight_dtype, storage=info.storage,
-                     memory_mode=memory_mode, dim=cfg.base.dim, ffn_dim=cfg.base.ffn_dim, model_type="infinitetalk", **extra)
+    desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=identity, dtype=weight_dtype, arch=FAM.ARCH,
+                     nbytes=nbytes, variant=FAM.ARCH, sampling=FAM.sampling_block(), compute_dtype="bf16", weight_dtype=weight_dtype,
+                     storage=info.storage, memory_mode=memory_mode,
+                     options={"dim": cfg.base.dim, "ffn_dim": cfg.base.ffn_dim, "model_type": "infinitetalk", **extra})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: %s, %d blocks, width %d, file storage %s%s; audio branch from %s (%s, %d tokens per frame and person, "
                  "%d wav2vec2 values per frame); about %.2f GB; defaults: shift %g, %d steps, text CFG %g, audio CFG %g, %g fps",
                  name, FAM.TITLE, cfg.base.num_layers, cfg.base.dim, info.storage, f" ({info.quant})" if info.quant else "",
                  "the same file" if files.merged else (patch.name or ppath.name), files.patch_storage or info.storage, cfg.context_tokens,
                  cfg.feature_width, nbytes / 1e9, FAM.SHIFT, FAM.STEPS, FAM.CFG, FAM.AUDIO_CFG, FAM.FPS)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=FAM.ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=FAM.ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -149,17 +154,17 @@ def speech(audio: g.AudioValue, audio_2: g.AudioValue | None, order: str) -> lis
 
 @g.node(
     id="WanInfiniteTalkToVideo",
-    version="1.0",
+    version="1.1",
     title="Wan InfiniteTalk to video",
     category="conditioning/video",
     keywords=["WanInfiniteTalkToVideo", "MultiTalk", "InfiniteTalk", "talking head", "lip sync", "dubbing", "video dubbing", "speech to video",
               "audio to video", "two speakers", "conversation", "wav2vec2", "wan"],
-    description="Talking-video conditioning for InfiniteTalk / MultiTalk, one clip of length frames at 25 fps: the reference picture (or, "
+    description="Talking-video conditioning for InfiniteTalk / MultiTalk, one segment, frames long at 25 fps: the reference picture (or, "
                 "for video dubbing, the reference video's frame at the clip's start) as the start frame and CLIP features, the speech's "
                 "wav2vec2 features (chinese-wav2vec2-base) for the clip's frames, a second speaker with an InfiniteTalk multi or "
                 "MultiTalk file, and, to continue a longer video, the video so far (its last motion frames start the clip). The "
                 "negative side gets silence; the Sampler's CFG is the text guidance, audio guidance mixes in one more pass (the "
-                "prompt's negative with the speech). Decode with Wan InfiniteTalk decode; clips tells how many clips the speech fills.",
+                "prompt's negative with the speech). Decode with Wan InfiniteTalk decode; segments tells how many segments the speech fills.",
     type_params={"A": g.arch()},
     inputs=[
         In("positive", "Conditioning<A>"),
@@ -171,14 +176,14 @@ def speech(audio: g.AudioValue, audio_2: g.AudioValue | None, order: str) -> lis
         In("audio", "Audio", label="Speech", description="Person 1's speech (any language; 16 kHz mono after loudness normalisation)."),
         In("audio_2", "Audio", label="Speech (person 2)", optional=True,
            description="A second speaker (needs the multi file): person 1 is on the left, person 2 on the right unless masks say otherwise."),
-        In("ref_image", "Image", label="Reference image", optional=True),
+        In("reference_image", "Image", label="Reference image", optional=True, was=["ref_image"]),
         In("ref_video", "Video", label="Reference video", optional=True,
            description="Video dubbing: each clip's conditioning frame is this video's frame at the clip's start (25 fps timeline)."),
         In("previous_video", "Video", optional=True, description="The video so far (Wan InfiniteTalk decode of the clips before): continue it."),
-        In("clip", "Int", default=0, min=0, max=9999, description="Which clip of the speech; clip k starts k x (length - motion frames) frames in."),
+        In("segment", "Int", default=0, min=0, max=9999, description="Which segment of the speech; segment k starts k x (frames - motion frames) frames in.", was=["clip"]),
         In("width", "Int", default=832, min=64, max=4096, step=16),
         In("height", "Int", default=480, min=64, max=4096, step=16),
-        In("length", "Int", default=FAM.CLIP_FRAMES, min=5, max=401, step=4, description="Frames per clip (4n+1; the release uses 81)."),
+        In("frames", "Int", default=FAM.CLIP_FRAMES, min=5, max=401, step=4, description="Frames per segment (4n+1; the release uses 81).", was=["length"]),
         In("audio_cfg", "Float", default=FAM.AUDIO_CFG, min=0.0, max=30.0, step=0.1, label="Audio guidance",
            description="The release: 4 with text guidance (Sampler CFG) 5; with a step-distillation LoRA, CFG 1 and audio guidance 2."),
         In("mode", "String", default="infinitetalk", choices=MODES, advanced=True,
@@ -190,15 +195,15 @@ def speech(audio: g.AudioValue, audio_2: g.AudioValue | None, order: str) -> lis
         In("mask_1", "Mask", optional=True, advanced=True, description="Person 1's region in the reference picture (two speakers)."),
         In("mask_2", "Mask", optional=True, advanced=True, description="Person 2's region in the reference picture (two speakers)."),
     ],
-    outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"), Out("clips", "Int"),
+    outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>"), Out("segments", "Int", was=["clips"]),
              Out("audio", "Audio")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision", "audio_encoder"],
 )
 def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
-                              clip_vision: g.ModelFileRef, audio_encoder: g.ModelFileRef, audio: g.AudioValue, clip: int, width: int,
-                              height: int, length: int, audio_cfg: float, mode: str = "infinitetalk", motion_frames: int = 0,
-                              audio_order: str = "together", audio_2: g.AudioValue | None = None, ref_image: g.ImageValue | None = None,
+                              clip_vision: g.ModelFileRef, audio_encoder: g.ModelFileRef, audio: g.AudioValue, segment: int, width: int,
+                              height: int, frames: int, audio_cfg: float, mode: str = "infinitetalk", motion_frames: int = 0,
+                              audio_order: str = "together", audio_2: g.AudioValue | None = None, reference_image: g.ImageValue | None = None,
                               ref_video: g.VideoValue | None = None, previous_video: g.VideoValue | None = None,
                               mask_1: g.MaskValue | None = None, mask_2: g.MaskValue | None = None) -> dict:
     if vae.arch.split(".")[0] != "wan21":
@@ -207,16 +212,16 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
         raise g.UserError(f"mode must be one of {MODES}, audio_order one of {ORDERS}")
     if width % 16 or height % 16:
         raise g.UserError(f"InfiniteTalk needs sides that are multiples of 16 (the release uses multiples of 64), got {width}x{height}")
-    if ref_image is None and ref_video is None:
+    if reference_image is None and ref_video is None:
         raise g.UserError("set a reference image (or a reference video for dubbing)")
-    if (length - 1) % 4:
-        length -= (length - 1) % 4
-        ctx.log.info("length rounded down to %d frames (4n+1)", length)
+    if (frames - 1) % 4:
+        frames -= (frames - 1) % 4
+        ctx.log.info("frames rounded down to %d (4n+1)", frames)
     motion = motion_frames or (FAM.MOTION_FRAMES if mode == "infinitetalk" else FAM.MULTITALK_MOTION_FRAMES)
-    if (motion - 1) % 4 or motion >= length:
-        raise g.UserError(f"motion_frames must be 4n+1 and below length ({length}), got {motion}")
+    if (motion - 1) % 4 or motion >= frames:
+        raise g.UserError(f"motion_frames must be 4n+1 and below frames ({frames}), got {motion}")
     fps = FAM.FPS
-    latents, lh, lw = (length - 1) // 4 + 1, height // 8, width // 8
+    latents, lh, lw = (frames - 1) // 4 + 1, height // 8, width // 8
 
     waves = speech(audio, audio_2, audio_order)
     entry = ctx.models.materialize(wav2vec2_handle(ctx, audio_encoder))
@@ -224,11 +229,11 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
     with ctx.models.use(entry, device=device):
         states = [A.frame_states(entry.module, w, fps) for w in waves]
     total = max(s.shape[0] for s in states)
-    starts = A.clip_starts(total, length, motion)
-    if clip >= len(starts):
-        raise g.UserError(f"the speech fills {len(starts)} clip(s) of {length} frames with {motion} motion frames; clip {clip} is past its end")
-    start = starts[clip]
-    windows = torch.stack([A.windows(s, start, length) for s in states]).to(torch.bfloat16)  # [people, length, 5, layers, width]
+    starts = A.clip_starts(total, frames, motion)
+    if segment >= len(starts):
+        raise g.UserError(f"the speech fills {len(starts)} segment(s) of {frames} frames with {motion} motion frames; segment {segment} is past its end")
+    start = starts[segment]
+    windows = torch.stack([A.windows(s, start, frames) for s in states]).to(torch.bfloat16)  # [people, frames, 5, layers, width]
 
     if ref_video is not None:
         vframes = _frames(ref_video)
@@ -237,13 +242,13 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
         src = tuple(vframes.shape[1:3])
         picture = wan_nodes.fit(g.ImageValue(tensor=picture[None]), width, height)
     else:
-        src = tuple(ref_image.tensor.shape[1:3])
-        picture = wan_nodes.fit(ref_image, width, height)
+        src = tuple(reference_image.tensor.shape[1:3])
+        picture = wan_nodes.fit(reference_image, width, height)
 
     prev = None
-    if clip > 0:
+    if segment > 0:
         if previous_video is None:
-            raise g.UserError(f"clip {clip} continues the video so far: wire the previous clip's Wan InfiniteTalk decode to previous_video")
+            raise g.UserError(f"segment {segment} continues the video so far: wire the previous segment's Wan InfiniteTalk decode to previous_video")
         prev = resized(_frames(previous_video)[-motion:], width, height)
         if prev.shape[0] < motion:
             raise g.UserError(f"the video so far has {prev.shape[0]} frames; this clip takes over its last {motion}")
@@ -251,10 +256,10 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
     cond = picture[None]
     if prev is not None and mode == "multitalk":
         cond, keep = prev, list(range(motion))
-    pixels = torch.full((length, height, width, 3), 0.5)  # 0 in the VAE's -1..1 range: the release's zero frames
+    pixels = torch.full((frames, height, width, 3), 0.5)  # 0 in the VAE's -1..1 range: the release's zero frames
     pixels[: cond.shape[0]] = cond
     y = encode(ctx, vae, pixels)[:, :, :latents]
-    concat = torch.cat([wan_nodes.frame_mask(length, latents, lh, lw, keep), y], dim=1)
+    concat = torch.cat([wan_nodes.frame_mask(frames, latents, lh, lw, keep), y], dim=1)
     if prev is None:
         kept = y[:, :, :1]
     elif mode == "multitalk":
@@ -272,10 +277,11 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
 
     masks = regions(src, width, height, (lh, lw), [mask_1, mask_2]) if len(waves) > 1 else None
     common = {CONCAT_KEY: concat, CLIP_KEY: clip_tokens}
-    talk = {"audio": windows, "masks": masks, "start": start, "drop": 0 if prev is None else motion, "length": length}
-    spec = {"audio_cfg": float(audio_cfg), "negative": negative.entries[0].cross_attn}
-    ctx.log.info("InfiniteTalk clip %d of %d (%s): frames %d..%d of %d at %g fps, %dx%d (%d latent frames, %d kept), %d speaker(s), audio "
-                 "guidance %g", clip + 1, len(starts), mode, start, start + length - 1, total, fps, width, height, latents, kept.shape[2],
+    talk = {"audio": windows, "masks": masks, "start": start, "drop": 0 if prev is None else motion, "length": frames}
+    spec = {"audio_cfg": float(audio_cfg), "negative": negative.entries[0].cross_attn,
+            "schedule": {k: v for k, v in (negative.entries[0].extras or {}).items() if k.startswith(guidance.SCHEDULE)}}
+    ctx.log.info("InfiniteTalk segment %d of %d (%s): frames %d..%d of %d at %g fps, %dx%d (%d latent frames, %d kept), %d speaker(s), audio "
+                 "guidance %g", segment + 1, len(starts), mode, start, start + frames - 1, total, fps, width, height, latents, kept.shape[2],
                  len(waves), audio_cfg)
 
     def add(cond_value: g.ConditioningValue, extra: dict) -> g.ConditioningValue:
@@ -285,7 +291,7 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
     return {"positive": add(positive, {**common, KEY: talk, guidance.CFG_KEY: spec}),
             "negative": add(negative, {**common, KEY: {"audio": None, "masks": None}}),
             "latent": g.LatentValue(samples=samples, arch=vae.arch, noise_mask=noise_mask, fps=fps),
-            "clips": len(starts),
+            "segments": len(starts),
             "audio": g.AudioValue(waveform=mix[None, None].contiguous(), sample_rate=SAMPLE_RATE)}
 
 

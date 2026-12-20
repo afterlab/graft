@@ -4,7 +4,7 @@
   "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c43",
   "meta": {
     "title": "Krea 2 Turbo tiled upscale",
-    "description": "Upscale a picture two times and re-render it tile by tile with Krea 2 at denoise 0.35 (1024 px tiles, Turbo: 8 steps, no guidance); the Qwen-Image VAE encodes and decodes each tile.",
+    "description": "Upscale a picture two times and re-render it tile by tile with Krea 2 at denoise 0.15 (1024 px tiles, Turbo: 8 steps at CFG 1); the Qwen-Image VAE encodes and decodes each tile.",
     "tags": [
       "krea-2",
       "upscale",
@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadKrea2",
+      "type": "graft.core@2.0/LoadKrea2Model",
       "title": "Krea 2 model",
       "inputs": {
         "file": {
@@ -35,7 +35,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Text encoder (Qwen3-VL-4B)",
       "inputs": {
         "file": {
@@ -123,10 +123,10 @@
           "value": 1024
         },
         "tile_padding": {
-          "value": 32
+          "value": 128
         },
         "mask_blur": {
-          "value": 8
+          "value": 64
         },
         "seam_fix": {
           "value": "none"
@@ -138,7 +138,7 @@
           "value": 8
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"
@@ -147,7 +147,7 @@
           "value": "simple"
         },
         "denoise": {
-          "value": 0.35
+          "value": 0.15
         }
       }
     },

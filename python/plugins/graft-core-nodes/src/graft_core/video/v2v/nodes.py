@@ -63,7 +63,7 @@ def fit_frames(frames: torch.Tensor, width: int, height: int, fit: str) -> torch
         In("tiled", "Bool", default=False, widget=g.w.toggle(), description="Encode in overlapping spatial tiles."),
         In("tile_size", "Int", default=512, min=128, max=4096, step=32, advanced=True, description="Tile side in pixels."),
         In("temporal_chunk", "Int", default=0, min=0, max=1024, advanced=True,
-           description="Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory."),
+           description="Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice."),
     ],
     outputs=[Out("latent", "Latent<A>"), Out("video", "Video"), Out("frames", "Int")],
     device="gpu",

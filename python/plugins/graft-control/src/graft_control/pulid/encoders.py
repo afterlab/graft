@@ -15,7 +15,7 @@ import torch
 from torch import nn
 
 from graft_control.ipadapter.projection import PerceiverAttention, _feed_forward
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 ID_GROUPS = 5
 

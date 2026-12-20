@@ -5,6 +5,7 @@ Run in a worker environment: `python -m unittest discover -s python/graft-worker
 
 from __future__ import annotations
 
+import shutil
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ import numpy as np
 import torch
 
 from graft_restore.faces import align, network
+from graft_restore.prepass import ffmpeg as prepass_ffmpeg
 from graft_restore.relayvsr import config as relay, local, pipeline as relay_pipeline
 from graft_restore.relayvsr.flash import RelayFlash
 from graft_restore.relayvsr.wan import RelayWan
@@ -31,6 +33,21 @@ def randomize(module: torch.nn.Module, scale: float = 0.05) -> torch.nn.Module:
         noise = torch.randn(p.shape, generator=gen) * scale
         p.data = 1 + noise if name.endswith("weight") and p.ndim == 1 else noise
     return module.eval().requires_grad_(False)
+
+
+class Stabilize(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ffmpeg") and prepass_ffmpeg.has_filter("vidstabdetect"), "needs an ffmpeg with vidstab")
+    def test_the_same_clip_gives_the_same_camera_path(self):
+        """vidstab's threads wrote the motion they found in the order they finished, and the path fitted to it changed with it."""
+        scene = torch.nn.functional.interpolate(torch.rand(1, 3, 60, 80, generator=torch.Generator().manual_seed(3)), size=(480, 640), mode="bicubic")[0].clamp(0, 1)
+        shake = [(0, 0), (7, 3), (2, 8), (9, 1), (4, 6), (1, 2), (8, 8), (3, 0)]
+        clip = torch.stack([scene[:, y:y + 360, x:x + 480] for x, y in shake]).permute(0, 2, 3, 1)
+        found = set()
+        for _ in range(6):
+            with tempfile.TemporaryDirectory() as tmp:
+                prepass_ffmpeg.run_discard(mock.Mock(cancelled=False), clip, "format=rgb24,vidstabdetect=result=t.trf", what="analysis", cwd=tmp)
+                found.add(Path(tmp, "t.trf").read_bytes())
+        self.assertEqual(len(found), 1)
 
 
 class SeedVR2(unittest.TestCase):

@@ -8,7 +8,7 @@ import graft as g
 import torch
 
 KIND = "graft.detect.detections"
-ORDERS = ("left_to_right", "area", "confidence")
+ORDERS = ("left_right", "area", "score")  # the names of core FilterMasks
 
 
 @g.opaque(KIND)
@@ -45,6 +45,10 @@ class Detections:
             m[i, max(y0, 0) : max(y1, 0), max(x0, 0) : max(x1, 0)] = 1.0
         return m
 
+    def box_text(self) -> str:
+        """The boxes as `x0,y0,x1,y1; ...` in pixels: the text a `boxes` input (SAM 3) reads."""
+        return "; ".join(",".join(f"{v:.2f}" for v in box) for box in self.boxes.tolist())
+
     def union_mask(self) -> torch.Tensor:
         """`[1, H, W]` float: every instance together (all zero when nothing was found)."""
         if len(self) == 0:
@@ -55,7 +59,7 @@ class Detections:
         if order not in ORDERS:
             raise g.UserError(f"order must be one of {list(ORDERS)}, got {order!r}")
         idx = list(range(len(self)))
-        if order == "left_to_right":
+        if order == "left_right":
             return sorted(idx, key=lambda i: float(self.boxes[i, 0] + self.boxes[i, 2]))
         if order == "area":
             return sorted(idx, key=lambda i: -float((self.boxes[i, 2] - self.boxes[i, 0]) * (self.boxes[i, 3] - self.boxes[i, 1])))

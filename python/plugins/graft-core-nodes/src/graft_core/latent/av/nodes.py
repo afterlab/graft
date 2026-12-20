@@ -2,7 +2,7 @@
 
 A joint latent (layout kind "av", e.g. MiniMax H3) is a `LatentValue` whose `parts` hold one tensor per part in the
 family's order ("video" `[B, C, T, h, w]`, "audio" `[B, C, L]`); `samples` is the first (main) part and
-`part_masks` the per-part noise masks. The Sampler hands such a latent to `graft_core.sampling.state.sample_parts`.
+`part_masks` the per-part noise masks. The Sampler runs such a latent as a `graft_core.sampling.joint.Joint`.
 """
 
 from __future__ import annotations
@@ -11,8 +11,9 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family.latent import frames_to_latents, seconds_to_latents, shape_for
+from graft_core.family.latent import frames_to_latents, latents_to_frames, seconds_to_latents, shape_for
 from graft_core.family.registry import families, find_family
+from graft_core.sampling import settings
 
 AV_ARCHS = [f.arch for f in families() if f.layout().kind in ("av", "audio")]
 
@@ -72,14 +73,14 @@ def split_av_latent(ctx: g.Context, *, latent: g.LatentValue) -> dict:
 
 @g.node(
     id="JoinAVLatent",
-    version="1.0",
+    version="1.1",
     title="Join audio-video latent",
     category="latent/av",
     keywords=["concat av latent", "LTXVConcatAVLatent", "combine video and audio latent", "join latent"],
     description="One joint latent from a video latent and an audio latent of the same model family (their noise masks "
                 "become the parts' masks). A part whose mask is all 0 is kept as it is while the other is generated.",
-    type_params={"A": g.arch()},
-    inputs=[In("video", "Latent<A>"), In("audio", "Latent")],
+    type_params={"A": g.arch(), "B": g.arch()},
+    inputs=[In("video", "Latent<A>"), In("audio", "Latent<B>")],
     outputs=[Out("latent", "Latent<A>")],
     device="cpu",
 )
@@ -131,13 +132,14 @@ def empty_av_latent(ctx: g.Context, *, arch: str, width: int, height: int, frame
     vpart, apart = layout.parts[vname], layout.parts[aname]
     if width % vpart.pixel_multiple or height % vpart.pixel_multiple:
         raise g.UserError(f"{arch} video needs sides that are multiples of {vpart.pixel_multiple}, got {width}x{height}")
-    dur = float(frames) / float(fps)
+    cells = frames_to_latents(vpart, frames)
+    dur = max(frames, latents_to_frames(vpart, cells)) / float(fps)  # the sound covers the frames a family rounds up to
     shapes = {vname: shape_for(vpart, batch=batch, width=width, height=height, frames=frames),
               aname: (batch, apart.channels, seconds_to_latents(apart, dur))}
     parts = {n: torch.zeros(shapes[n]) for n in layout.parts}
     main = next(iter(parts))
-    ctx.log.info("%s: %d frames -> %d latent frames, %.3f s of audio -> %d audio latents", arch, frames,
-                 frames_to_latents(vpart, frames), dur, shapes[aname][-1])
+    ctx.log.info("%s: %d frames -> %d latent frames (%d frames), %.3f s of audio -> %d audio latents", arch, frames, cells,
+                 latents_to_frames(vpart, cells), dur, shapes[aname][-1])
     return {"latent": g.LatentValue(samples=parts[main], arch=arch, parts=parts, fps=float(fps),
                                     sample_rate=apart.sample_rate or layout.sample_rate)}
 
@@ -177,4 +179,5 @@ def av_part_sampling(ctx: g.Context, *, model, part: str, denoise: float, shift:
     per_part[part] = block
     sampling["per_part"] = per_part
     descriptor["sampling"] = sampling
+    descriptor = settings.note(descriptor, f"part_sampling.{part}", "Audio-video part sampling", block)
     return {"model": g.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)}

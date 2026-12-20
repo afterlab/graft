@@ -4,7 +4,7 @@ import torch
 import torch.nn as nn
 from einops import rearrange
 from einops.layers.torch import Rearrange
-from graft_core.components.attention import attention as shared_attention
+from graft_core.toolkit.attention import attention as shared_attention
 
 from graft_mmaudio.net.rotary_embeddings import apply_rope
 from graft_mmaudio.net.low_level import MLP, ChannelLastConv1d, ConvMLP

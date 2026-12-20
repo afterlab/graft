@@ -66,13 +66,16 @@ pub(super) fn level_ink(s: Severity) -> tk::ColorRole {
     }
 }
 
-/// UTC time of day, `HH:MM:SS`.
+/// The time of day here, `HH:MM:SS`, as the queue shows it (the log file keeps UTC and says so).
 pub(super) fn clock(at: SystemTime) -> String {
-    let secs = at
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-        % 86_400;
-    format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
+    clock_in(at, jiff::tz::TimeZone::system())
+}
+
+fn clock_in(at: SystemTime, zone: jiff::tz::TimeZone) -> String {
+    jiff::Timestamp::try_from(at).map_or_else(
+        |_| String::new(),
+        |t| t.to_zoned_datetime(zone).strftime("%H:%M:%S").to_string(),
+    )
 }
 
 pub struct LogPanel {
@@ -251,5 +254,15 @@ impl Panel for LogPanel {
 
     fn inner_padding(&self, _: &App) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_line_shows_the_time_of_day_here() {
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(86_400 + 3_723);
+        let east = jiff::tz::TimeZone::fixed(jiff::tz::offset(7));
+        assert_eq!(super::clock_in(at, east), "08:02:03");
     }
 }

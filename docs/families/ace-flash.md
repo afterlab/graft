@@ -12,7 +12,7 @@ The release folders, as published:
 | Folder or file | Kind / arch | Loader node |
 |---|---|---|
 | `lm/` (bf16, 3.9 GB), `lm-int8/`, `lm-int4/`, `lm-fp8/`, `lm-mxfp8/`: `model.safetensors`, `tokenizer.json`, `loop/weights.safetensors` | `llm` / `ace_flash_lm` | Load ACE Flash language model |
-| `dit/`: `weights.safetensors` (2B flow DiT, caption and lyrics encoders, silence latents), `config.json`, `tokenizer/` | `diffusion_model` / `ace_flash` | Load ACE Flash DiT |
+| `dit/`: `weights.safetensors` (2B flow DiT, caption and lyrics encoders, silence latents), `config.json`, `tokenizer/` | `diffusion_model` / `ace_flash` | Load ACE Flash model |
 | `decoder/weights.safetensors` (spectral decoder, 48 kHz stereo) | `vae` / `ace_flash` | Load ACE Flash decoder |
 
 - The language model is Qwen3.5-2B looped: 24 stored layers run as 32 (8 prelude, layers 8 to 15 twice, 8 coda; loop
@@ -26,7 +26,7 @@ The release folders, as published:
 
 ## Nodes
 
-- **ACE Flash Generate**: the language model writes a plan (BPM, key, time signature, length, language; what you set
+- **ACE Flash generate**: the language model writes a plan (BPM, key, time signature, length, language; what you set
   is kept), an optional ABC score (or uses the one you give), then 25 music tokens per second. The DiT renders 30.72 s
   windows while the tokens arrive: the first covers frames 0 to 256, each next one starts 256 frames back and adds 512,
   with 16 frames of the overlap re-rendered and blended (redo 12, 16 or 32). Each window's finished audio goes to the
@@ -35,7 +35,7 @@ The release folders, as published:
   euler and ab3 take one or three per step), music sampling temperature 1.0, top-k 100, top-p 0.95, repetition
   penalty 1.2 over the last 50 tokens; score temperature 0.7. Outputs the audio, the score, the plan, the song (to
   render again) and the 128-channel, 25 fps latent.
-- **ACE Flash Render**: renders a song's tokens again with another seed, sampler or step count.
+- **ACE Flash render**: renders a song's tokens again with another seed, sampler or step count.
 - **ACE Flash Check Score**: parses an ABC score (key header, complete bars, balanced chord quotes) and reports what is
   wrong.
 
@@ -57,3 +57,12 @@ A 60 s song with a plan (120 BPM, A minor, 4/4) and a score runs in 48 s (peak 1
 20.48 s, 20.48 s and 18.5 s reach the preview as each window finishes, the first 25.9 s after the start, and there is no step at 10.24, 20.48, 30.72,
 40.96 or 51.2 s. Check Score reports "ok: keyscale A minor, timesignature 4, bpm 120". A re-render with another seed takes 4.7 s and keeps length and tempo.
 The fla kernels were not installed, so the gated linear attention ran in its PyTorch form. The quantised language-model folders were not run.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [ACE Music V1 Flash song](../../assets/templates/ace-flash-song.graft) | 135.0 s of sound | 91 s | 11.9 GB |
+| [ACE Music V1 Flash streamed song with a score, then a re-render](../../python/plugins/graft-music/examples/ace-flash-streamed-song.graft) | 59.5 s of sound | 45 s | 11.8 GB |

@@ -1,6 +1,6 @@
-"""ACE Music V1 Flash nodes: the three loaders, ACE Flash Generate (plan, optional ABC score, music tokens and the
+"""ACE Music V1 Flash nodes: the three loaders, ACE Flash generate (plan, optional ABC score, music tokens and the
 streamed render: each 30.72 s window is rendered by the DiT and decoded as soon as its tokens exist and its stable
-audio is sent to the preview while the language model goes on), ACE Flash Render (the DiT and decoder again on a
+audio is sent to the preview while the language model goes on), ACE Flash render (the DiT and decoder again on a
 song's tokens, another seed or sampler) and ACE Flash check score.
 """
 
@@ -15,7 +15,8 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family import descriptor as d
+from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.sampling import unread_settings
 from graft_music.ace_flash import contract as C
 from graft_music.ace_flash import family as fam
 from graft_music.ace_flash import loader
@@ -24,7 +25,7 @@ from graft_music.ace_flash import timeline as TL
 ARCH = fam.ARCH
 LM_ARCH = fam.LM_ARCH
 AUDIO = "Audio"
-CAT = "music/ace_flash"
+CAT = "music/ace-flash"
 SONG_KIND = "graft.music.ace_flash_song"
 SONG = f"Opaque<{SONG_KIND}>"
 LANGUAGES = ["en", "zh", "ja", "ko", "es", "pt", "fr", "de", "ru", "it", "th", "vi", "id", "sv", "pl", "ms", "uk", "ro", "tl",
@@ -61,11 +62,11 @@ def _nbytes(path: Path) -> int:
 
 def _register(ctx: g.Context, loader_id: str, part: str, ref, path: Path, dtype: str, arch: str, residency: str, **extra) -> dict:
     desc = d.component(loader_id, part, ref=ref, path=path, identity=d.file_identity(ref, path), dtype=dtype, arch=arch,
-                       nbytes=_nbytes(path), **extra)
+                       nbytes=_nbytes(path), options=extra)
     if extra.get("depth"):
         desc["key"] += f":loop{extra['depth']}"
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=arch, residency=residency)
     return desc
 
@@ -80,20 +81,21 @@ def gated_delta_kernels() -> str:
 
 
 @g.node(
-    id="LoadAceFlashLM", version="1.0", title="Load ACE Flash language model", category=CAT,
+    id="LoadAceFlashLM", version="1.1", title="Load ACE Flash language model", category=CAT,
     keywords=["ace music", "flash", "looped", "qwen3.5", "language model"],
     description="Load an ACE Music V1 Flash language-model folder: lm (bf16), lm-int8, lm-int4 (group 32), lm-fp8 or lm-mxfp8, "
                 "with its tokenizer and loop weights. Loop depth: how many times the 8 core layers run per token "
                 "(2 as upstream; the model was trained at 1, 2 and 3).",
     inputs=[In("lm", "ModelDir<llm>", label="Language model", widget=g.w.model("llm", LM_ARCH)),
             In("loop_depth", "String", default="2", choices=["1", "2", "3"]),
-            In("dtype", "String", default="bf16", choices=["bf16", "fp16", "fp32"], advanced=True,
-               description="Compute dtype (bf16 as upstream on a GPU); quantised folders stay quantised and dequantise per layer."),
+            In("dtype", "String", default="auto", choices=["auto", "bf16", "fp16", "fp32"], advanced=True,
+               description="Compute dtype (auto: bf16, as upstream on a GPU); quantised folders stay quantised and dequantise per layer."),
             g.residency_input()],
     outputs=[Out("lm", f"Model<{LM_ARCH}>", label="LM")],
     device="cpu",
 )
 def load_lm(ctx: g.Context, *, lm: g.ModelDirRef, loop_depth: str, dtype: str, residency: str = "auto") -> dict:
+    dtype = "bf16" if dtype == "auto" else dtype
     from graft_music.ace_flash import quant
 
     path = Path(ctx.resolve_model(lm))
@@ -110,35 +112,37 @@ def load_lm(ctx: g.Context, *, lm: g.ModelDirRef, loop_depth: str, dtype: str, r
 
 
 @g.node(
-    id="LoadAceFlash", version="1.0", title="Load ACE Flash DiT", category=CAT, keywords=["ace music", "flash", "dit", "music model"],
+    id="LoadAceFlashModel", was=["LoadAceFlash"], version="1.1", title="Load ACE Flash model", category=CAT, keywords=["ace music", "flash", "dit", "music model", "load diffusion model", "UNETLoader"],
     description="Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow "
                 "transformer and the caption and lyrics encoders.",
-    type_params={"A": g.arch(bound=ARCH, from_model_file="model")},
-    inputs=[In("model", "ModelDir<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
-            In("dtype", "String", default="bf16", choices=["bf16", "fp16", "fp32"], advanced=True), g.residency_input()],
+    type_params={"A": g.arch(bound=ARCH, from_model_file="folder")},
+    inputs=[In("folder", "ModelDir<diffusion_model>", was=["model"], widget=g.w.model("diffusion_model", ARCH)),
+            In("dtype", "String", default="auto", choices=["auto", "bf16", "fp16", "fp32"], advanced=True, description="auto: bf16."), g.residency_input()],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
 )
-def load_dit(ctx: g.Context, *, model: g.ModelDirRef, dtype: str, residency: str = "auto") -> dict:
-    path = Path(ctx.resolve_model(model))
-    desc = _register(ctx, loader.DIT_LOADER, "DiT", model, path, dtype, ARCH, residency, family=ARCH)
+def load_dit(ctx: g.Context, *, folder: g.ModelDirRef, dtype: str, residency: str = "auto") -> dict:
+    dtype = "bf16" if dtype == "auto" else dtype
+    path = Path(ctx.resolve_model(folder))
+    desc = _register(ctx, loader.DIT_LOADER, "DiT", folder, path, dtype, ARCH, residency, family=ARCH)
     return {"model": d.handle(desc)}
 
 
 @g.node(
-    id="LoadAceFlashDecoder", version="1.0", title="Load ACE Flash audio decoder", category=CAT,
+    id="LoadAceFlashDecoder", version="1.1", title="Load ACE Flash audio decoder", category=CAT,
     keywords=["ace music", "flash", "decoder", "vocoder"],
     description="Load the ACE Music V1 Flash audio decoder (decoder/weights.safetensors): latents to 48 kHz stereo through a "
                 "predicted spectrum and an inverse STFT.",
     type_params={"A": g.arch(bound=ARCH, from_model_file="decoder")},
     inputs=[In("decoder", "ModelFile<vae>", label="Decoder", widget=g.w.model("vae", ARCH)),
-            In("dtype", "String", default="fp16", choices=["fp16", "fp32", "bf16"], advanced=True,
-               description="fp16 as upstream on a GPU (about 54 dB from fp32); the inverse STFT always runs in fp32."),
+            In("dtype", "String", default="auto", choices=["auto", "fp16", "fp32", "bf16"], advanced=True,
+               description="auto: fp16, as upstream on a GPU (about 54 dB from fp32); the inverse STFT always runs in fp32."),
             g.residency_input()],
     outputs=[Out("decoder", "Vae<A>", label="Decoder")],
     device="cpu",
 )
 def load_decoder(ctx: g.Context, *, decoder: g.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
+    dtype = "fp16" if dtype == "auto" else dtype
     path = ctx.resolve_model(decoder)
     desc = _register(ctx, loader.DECODER_LOADER, "decoder", decoder, path, dtype, ARCH, residency, standalone=True,
                      vae=loader.VAE_ID)
@@ -216,7 +220,7 @@ def _render_inputs() -> list[In]:
 
 
 @g.node(
-    id="AceFlashGenerate", version="1.0", title="ACE Flash Generate", category=CAT,
+    id="AceFlashGenerate", version="1.0", title="ACE Flash generate", category=CAT,
     keywords=["ace music", "flash", "song", "text to music", "lyrics", "abc", "score", "streaming", "music generation"],
     description="A whole song with ACE Music V1 Flash (up to 10 minutes of 48 kHz stereo). The language model writes a plan "
                 "(tempo, key, metre, length), an optional ABC score, then 25 music tokens per second; the DiT and the "
@@ -261,6 +265,7 @@ def generate(ctx: g.Context, *, lm, model, decoder, caption, lyrics, write_score
              plan_temperature=1.0) -> dict:
     from graft_music.ace_flash import lm as L
 
+    unread_settings(ctx, lm, model)
     if not str(caption).strip():
         raise g.UserError("ACE Flash needs a caption")
     if len(caption) + len(lyrics) > 4096:
@@ -333,7 +338,7 @@ def generate(ctx: g.Context, *, lm, model, decoder, caption, lyrics, write_score
 
 
 @g.node(
-    id="AceFlashRender", version="1.0", title="ACE Flash Render", category=CAT, keywords=["ace music", "flash", "render", "dit", "re-render"],
+    id="AceFlashRender", version="1.0", title="ACE Flash render", category=CAT, keywords=["ace music", "flash", "render", "dit", "re-render"],
     description="Render a song's music tokens again with the DiT and the decoder (another seed, sampler or number of steps), "
                 "without the language model.",
     type_params={"A": g.arch(bound=ARCH)},
@@ -343,6 +348,7 @@ def generate(ctx: g.Context, *, lm, model, decoder, caption, lyrics, write_score
     device="gpu", models=["model", "decoder"],
 )
 def render_song(ctx: g.Context, *, model, decoder, song: FlashSong, seed, steps=16, sampler="midpoint", redo="16", streaming=True) -> dict:
+    unread_settings(ctx, model)
     if not song.music_tokens:
         raise g.UserError("the song has no music tokens")
     entries = ctx.models.materialize(model), ctx.models.materialize(decoder)

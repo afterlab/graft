@@ -32,7 +32,7 @@ def default_config() -> Any:
 
 def build_sam3(state: dict[str, torch.Tensor], name: str, *, device: torch.device, dtype: torch.dtype, config: Any = None) -> torch.nn.Module:
     """The detector for a SAM 3 / 3.1 state dict; a file that is not one is refused before anything is built."""
-    from graft_core.loading.meta import LoadError, assign_weights, empty_module
+    from graft_core.toolkit.weights import LoadError, assign_weights, empty_module
     from transformers import Sam3Model
 
     probe = state.get(PROBE)

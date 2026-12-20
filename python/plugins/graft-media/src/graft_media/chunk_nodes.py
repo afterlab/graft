@@ -1,6 +1,6 @@
 """Long videos in chunks: Split video into chunks, Save video chunk and Join video chunks.
 
-A long clip (a lazy Video from Load video clip, or the video output of Load video) is cut into chunks of a fixed number
+A long clip (a lazy Video from Load video) is cut into chunks of a fixed number
 of frames; a Map over the chunks processes each one on its own (only that chunk's frames are decoded), Save video chunk
 writes each processed chunk into the job folder as soon as it finishes, and Join video chunks concatenates the segments
 without re-encoding and puts the source sound back. A run that stops leaves the finished chunks behind: the next run
@@ -167,7 +167,7 @@ def save_video_chunk(ctx: g.Context, *, video, job, index, format, quality, code
     finally:
         if stream is not None:
             stream.close()
-    info = ff.probe(seg)
+    info = ff.probe(seg, ctx)
     jobs.write_json(jobs.marker_path(folder, index), {
         "index": index, "file": seg.name, "frames": n - lead, "fps": fps, "ext": ext, "codec": encoder, "width": info.width,
         "height": info.height, "pix_fmt": "yuv422p10le" if format == "prores" else pixel_format})
@@ -223,7 +223,7 @@ def join_video_chunks(ctx: g.Context, *, job, chunks, filename_prefix, folder=""
         raise
     if not keep_chunks:
         jobs.remove(folder)
-    info = ff.probe(path)
+    info = ff.probe(path, ctx)
     mime = common.video_mime(info)
     ctx.log.info("joined %d chunks, %d frames at %.3f fps", result["chunks"], result["frames"], result["fps"])
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(info, mime))}

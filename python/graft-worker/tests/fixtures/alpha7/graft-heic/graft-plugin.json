@@ -1,0 +1,111 @@
+{
+  "manifest_version": 1,
+  "name": "graftext.heic",
+  "version": "0.1.0",
+  "title": "HEIC image loading",
+  "license": "Apache-2.0 (plugin code); pillow-heif BSD-3-Clause with libheif LGPL-3.0 bundled in its wheels",
+  "sdk": ">=0.1, <0.2",
+  "requires": {},
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cu126",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "LoadImageHEIC",
+      "version": "1.0",
+      "title": "Load image (HEIC)",
+      "category": "image/io",
+      "description": "Read a HEIC or HEIF photo (the format phones write) as an image and a mask. The pose is applied (EXIF orientation), 10-bit files are read at 8 bits, and the picture is converted from its embedded colour profile (usually Display P3) to sRGB unless icc is set to ignore. The mask is the image's transparency (transparent = selected) and empty when the file has none. Only the primary image is read.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/heic>",
+          "constraints": {
+            "extensions": [
+              ".heic",
+              ".heif",
+              ".hif"
+            ]
+          },
+          "widget": {
+            "image": {}
+          }
+        },
+        {
+          "name": "icc",
+          "ty": "String",
+          "label": "ICC profile",
+          "description": "What to do with the embedded colour profile: convert the pixels to sRGB, or use them as stored.",
+          "constraints": {
+            "choices": [
+              "convert to sRGB",
+              "ignore"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "convert to sRGB"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_heic.nodes:load_image_heic",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "heic",
+        "heif",
+        "import image",
+        "iphone",
+        "open image",
+        "photo"
+      ],
+      "category_labels": {
+        "image/io": "I/O"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "image/io": "I/O"
+  },
+  "manifest_hash": "7f0bf55da1166b5ee159225878b03074e739681867f606e688ec011c5fa4e4ea",
+  "code_hash": "7de2bcdafe0cbf8166d3ceb9e59baca8ff0753aac06fb52e40c86ce766c6ebcd"
+}

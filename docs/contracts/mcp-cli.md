@@ -1,5 +1,7 @@
 # Contract: app IPC, MCP tools, CLI
 
+**In 0.1.x:** the commands and MCP tools of 0.1.0 keep their names and meanings and new ones are added. So are the fields of what programs read (`--json`, the tools' answers, exit codes): none goes or changes its type or values, and a reader skips fields, values of an open set and event types it does not know. What a command prints for people may change. ([the promise](README.md#compatibility-in-01x))
+
 Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary).
 
 ## 1. App IPC (attach)
@@ -59,9 +61,9 @@ not protocol errors.
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked, and then `graph.frame_modes` lists each bypassed or muted frame: `{scope, frame, title, mode, nodes}`) |
 | `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust; an op without `scope` acts on `"root"`) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
-| `validate_graph` | `{doc?, graph?}` | `{ok, diagnostics}` |
+| `validate_graph` | `{doc?, path?, graph?}` (`path`: a workflow file or a Graft PNG, checked without opening it) | `{ok, diagnostics}` |
 | `save_graph` | `{doc?, path?}` | `{path}` |
-| `run` | `{doc?, graph?, inputs?, targets?, count?, wait?: bool}` (a size input takes `"WxH"`, below) | `{job_ids}`, or the final status when `wait` |
+| `run` | `{doc?, path?, graph?, inputs?, targets?, count?, wait?: bool}` (a size input takes `"WxH"`, below) | `{job_ids}`, or the final status when `wait` |
 | `job_status` | `{job_id, wait?: bool, timeout_s?}` | per-node states, progress, errors, outputs |
 | `cancel_job` | `{job_id}` | `{}` |
 | `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | one JSON block `{job_id, max_side, outputs}` (path, mime, size, manifest per output), then PNG image blocks (≤ `max_side`, default 512); the full-size file is at `path` (large media by path only) |
@@ -109,15 +111,15 @@ not protocol errors.
 - **Approvals.** Downloads, plugin installs from git, environment builds and an agent's runs with side-effect
   nodes raise an `ApprovalRequest` (side-effect nodes in runs from the app or the command line just run; removing
   unused plugin versions asks nothing). Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`: detectors, upscalers, SAM,
-  annotators) load normally, with no approval, in the app, the CLI and MCP. The policy (`crates/graft-core/src/approvals.rs`), in order:
+  annotators) need no approval in the app, the CLI and MCP: the nodes read them weights-only and refuse a file that holds more. The policy (`crates/graft-core/src/approvals.rs`), in order:
   1. **Remembered approvals** (`<data>/approvals.json`, keyed by kind and the hash of the subject: URL or
      repo, plugin, environment, `node:effect`) are honoured by every engine, attached or
      headless. Only the app writes them, when the user ticks "remember".
   2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied).
   3. **Headless `graft run`**: the user's own invocation may grant consent with
-     `--approve sync_environment[=<environment>]` (`side_effect` and `load_unsafe_model` from older scripts are
-     accepted and ignored; `download` and `install_plugin` are refused with the
-     command that asks for them: `graft models download`, `graft plugin add` / `sync`). Grants travel in
+     `--approve sync_environment[=<environment>]`. Any other kind is refused with the reason: `side_effect` and
+     `load_unsafe_model` need no approval, and `download` and `install_plugin` are asked for by their own commands (`graft models
+     download`, `graft plugin add` / `sync`). Grants travel in
      `RunRequest.approvals`, count only for requests with origin `cli`, last for that invocation and are
      never persisted. `graft env sync` is itself consent for the environment it names.
   4. **Headless MCP** denies everything not already remembered or allowed, with a message naming
@@ -142,7 +144,7 @@ not protocol errors.
 
 ```
 graft [<workflow>…]                          start the GUI (a name that is neither a command nor a file: exit 4)
-graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--targets n1,n2]
+graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--target n1[,n2]]…
                        [--count N (1-9999)] [--out DIR] [--cache use|refresh|off] [--json] [--logs] [--attach | --headless]
                        [--approve sync_environment[=<env>]]…
                        [--each <glob|csv> | --watch <folder>] [--each-input NAME] [--skip-existing]
@@ -154,11 +156,11 @@ graft models declared [--json]                       what plugins declare: size,
 graft models download <plugin> [<model>] [--yes] [--json]   prompt (size, source, licence), then resumable, hash-checked download
 graft models cancel <plugin> <model>                 stop a download in the running app (it resumes next time)
 graft models token set | clear | status              the Hugging Face token for gated models (OS keychain only; set reads stdin)
-graft env status | plan | sync [<plugin>] [-v]      status: id, state, Python version, interpreter, plugins; sync <plugin>: plans and builds that one only
-graft graph migrate <in> [-o out] | graph from-png <png> -o <out>   from-png refuses an existing <out>
+graft env status [--json] | plan [--json] | sync [<plugin>] [-v]      status: id, state, Python version, interpreter, plugins; sync <plugin>: plans and builds that one only
+graft graph migrate <in> [-o|--output <out>] | graph from-png <png> -o|--output <out>   from-png refuses an existing <out>
 graft graph export <graph|png> <out.zip|folder> [--vendor-plugins]   portable bundle: the graph, every input file it names (and the git plugins' sources)
 graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path
-graft plugin new <name> [--dir D] [--no-build]       scaffold a plugin that runs as is (name: acme.hello)
+graft plugin new <name> [--dir D] [--no-build] [--toolkit]   scaffold a plugin that runs as is (name: acme.hello); --toolkit: one that uses graft_core.toolkit and shares the core pack's environment
 graft plugin add <git path | URL | git repo path>[@version] [--version V] [--pin] [-y]   resolve, show repo/version/commit, ask, install
 graft plugin add <folder> [--link] [-y]               copy (or link) a plugin folder
 graft plugin versions <git source> [--json]          tags and branches
@@ -180,9 +182,9 @@ running app's queue (outputs appear in its Outputs panel). Exit codes: 0 success
 errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 usage error.
 
 **Implementation notes.**
-- `run` / `validate` read the file (or the graph embedded in a PNG, with a fresh graph id) and submit it as `GraphSource::Graph`, so attaching never opens documents in the running app. `--input name=value` / `--set node:port=value`: the value is JSON when it parses, else text. `--targets` takes node ids or `interface`: an interface run writes each interface output through a node added for it (Save Image and Save Audio into the outputs folder, Preview Text with the text in the record, Preview Mask, Preview Latent, else Preview Any; a file an output node made is that node's record), which is also how recipe tools run. `--out` sets the outputs folder of a headless run (a node's own `folder` input goes first; a relative one is inside it) and copies the files of an attached one; without it, a graph file inside a project folder (a `graft-project.json` in its folder or up to four folders above) writes to `<project>/outputs`, as in the app, and `--skip-existing` looks there. A relative `{"path": …}` in `--input` / `--set` is read from the current directory when the file is there; a plain number for a `Seed` input is that seed in fixed mode. Side-effect nodes run (the command line is the user's own run); `--approve side_effect` is accepted and ignored.
+- `run` / `validate` read the file (or the graph embedded in a PNG, with a fresh graph id) and submit it as `GraphSource::Graph`, so attaching never opens documents in the running app. `--input name=value` / `--set node:port=value`: the value is JSON when it parses, else text. `--targets` takes node ids or `interface`: an interface run writes each interface output through a node added for it (Save Image and Save Audio into the outputs folder, Preview Text with the text in the record, Preview Mask, Preview Latent, else Preview Any; a file an output node made is that node's record), which is also how recipe tools run. `--out` sets the outputs folder of a headless run (a node's own `folder` input goes first; a relative one is inside it) and copies the files of an attached one; without it, a graph file inside a project folder (a `graft-project.json` in its folder or up to four folders above) writes to `<project>/outputs`, as in the app, and `--skip-existing` looks there. A relative `{"path": …}` in `--input` / `--set` is read from the current directory when the file is there; a plain number for a `Seed` input is that seed in fixed mode. Side-effect nodes run (the command line is the user's own run); `--approve side_effect` and `--approve load_unsafe_model` are refused with that reason (exit 4).
 - Batch runs: `--each` takes a glob (`*`, `?`, `**`), a comma-separated list of files and globs, or a single `.csv` file, `--watch` a folder. A CSV is read as rows (RFC 4180: a header row naming the columns, quoted cells with `""` for a quote): the column named like the file input (`--each-input`, else the graph's only file input) holds the file, else the first column does; a relative file is read from the CSV's folder; every other named, non-empty cell of the row is applied as `--input <column>=<cell>` for that run (JSON when it parses, else text), over the command's own `--input`s. A missing file in any row fails the command before the first run. The graph runs once per file, sequentially, with the file as the interface input named by `--each-input` (default: the graph's only Image, Video, Audio or File input; several: the flag is required). Every node with a `filename_prefix` input at the top level of the graph gets the input file's stem, so outputs are `<stem>_NNNNN.<ext>` (inside a `Map`, wire `Path stem` into the prefix). `--skip-existing` skips a file when a folder the run saves into (a save node's own, else `--out`, else the configured one) already holds `<stem>_<digits>.*` or `<stem>.*`. A file that fails is reported and the rest run; the exit code is the worst one (1 when any failed, 3 when cancelled). `--watch` runs files that appear in the folder (hidden and `.part`, `.tmp`, `.crdownload` files are ignored, a file is taken once its size stops changing) until Ctrl-C; files already there run only with `--skip-existing`.
-- Portable mode: a file named `graft.portable` next to the executable keeps the user configuration (`config.toml`) and the data folder (`data`) next to it; `GRAFT_*` variables still win.
+- Portable mode: a file named `graft.portable` next to the executable keeps the user configuration (`config.toml`) and the data folder (`data`) next to it; `GRAFT_*` variables still win. In a copy that updates itself on Windows the marker goes next to `Update.exe`, one folder above the program: an update replaces the program's folder (`current`) as a whole. A marker, data, workflows and configuration found in `current` are moved up at the start and by an update; when that fails the copy gets no updates. Anything else in `current` that Graft did not ship moves to `My files` beside it before an update (`graft_core::program_folder`).
 - `validate` (and MCP `validate_graph`) is the run's pre-flight (core-api.md §4): what it reports as an error is what `run` refuses. `run` prints the pre-flight's warnings on stderr before it starts (ports it `--set`s left out) and, when refused, the errors with exit 2.
 - Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews left out; logs and worker states only with `--logs`, which prints them on stderr without `--json`) including approval events. Logs go to stderr (`GRAFT_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
 - Default mode attaches when an engine serves the data directory (app or another headless process), else starts a headless `LocalEngine`. `run`, `mcp` and `env sync` also serve the socket and hold the engine lock (so a second command attaches and an app can take over); `validate`, `nodes`, `models` and `graph migrate` do not. `models scan` / `env` work on an in-process engine; with an app running, `models scan` says the app keeps the index current and `env sync` refuses (the lock is taken).

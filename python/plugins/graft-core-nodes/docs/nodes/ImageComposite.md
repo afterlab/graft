@@ -6,11 +6,11 @@ Paste a source image onto a destination at (x, y) with a blend mode, an opacity 
 
 - **destination** (`Image`)
 - **source** (`Image`)
-- **x** (`Int`, default 0)
-- **y** (`Int`, default 0)
+- **x** (`Int`, default 0): Pixels from the left edge (below 0: partly outside).
+- **y** (`Int`, default 0): Pixels from the top edge (below 0: partly outside).
 - **mask** (`Mask`, optional)
 - **blend** (`String`, default normal)
-- **opacity** (`Float`, default 1.0)
+- **opacity** (`Float`, default 1.0): 0 (invisible) to 1 (opaque).
 
 ## Outputs
 

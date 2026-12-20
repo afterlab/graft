@@ -18,7 +18,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadQwenImage",
+      "type": "graft.core@1.1/LoadQwenImageModel",
       "title": "Qwen-Image model",
       "inputs": {
         "file": {
@@ -34,7 +34,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Text encoder (Qwen2.5-VL-7B)",
       "inputs": {
         "file": {
@@ -73,7 +73,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "a cozy bookshop on a rainy evening, warm light spilling onto the wet street, a hand-painted wooden sign above the door that reads \"Paper Moon Books\""
+          "value": "the same scene in warm evening light, long soft shadows, fine detail, photograph"
         }
       }
     },
@@ -222,7 +222,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "a cozy bookshop on a rainy evening, warm light spilling onto the wet street, a hand-painted wooden sign above the door that reads \"Paper Moon Books\"",
+        "default": "the same scene in warm evening light, long soft shadows, fine detail, photograph",
         "widget": {
           "prompt": {}
         }

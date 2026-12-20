@@ -28,7 +28,8 @@ from graft_3d.trellis2.sampler import sample
 from graft_3d.trellis2.sc_vae import shape_fields
 from graft_3d.trellis2.sparse import Sparse
 from graft_3d.trellis2.values import COND_KIND, LATENT_KIND, Trellis2Cond, Trellis2Latent, draw
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.images import mask_of, rgb_of
+from graft_core.toolkit.sampling import unread_settings
 
 MODEL = "Model<trellis2>"
 ENCODER = "Model<dinov3>"
@@ -54,13 +55,13 @@ def _sampler_inputs(which: str) -> list[In]:
     return [
         In("seed", "Seed", default=g.seed("fixed", 42), widget=g.w.seed()),
         In("steps", "Int", default=int(p["steps"]), min=1, max=100, widget=g.w.slider()),
-        In("guidance", "Float", default=float(p["guidance_strength"]), min=0.0, max=20.0, step=0.1, label="CFG",
-           description="Classifier-free guidance strength inside the guidance interval (1 = no negative pass)."),
-        In("guidance_rescale", "Float", default=float(p["guidance_rescale"]), min=0.0, max=1.0, step=0.05, advanced=True,
-           description="Pulls the guided prediction's spread back towards the conditional one (0 = off)."),
-        In("guidance_start", "Float", default=float(p["guidance_interval"][0]), min=0.0, max=1.0, step=0.05, advanced=True,
-           description="Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end."),
-        In("guidance_end", "Float", default=float(p["guidance_interval"][1]), min=0.0, max=1.0, step=0.05, advanced=True),
+        In("cfg", "Float", default=float(p["guidance_strength"]), min=0.0, max=20.0, step=0.1, label="CFG",
+           description="Classifier-free guidance strength inside the guidance interval (1 = no negative pass).", was=["guidance"]),
+        In("cfg_rescale", "Float", default=float(p["guidance_rescale"]), min=0.0, max=1.0, step=0.05, advanced=True,
+           description="Pulls the guided prediction's spread back towards the conditional one (0 = off).", was=["guidance_rescale"]),
+        In("cfg_start", "Float", default=float(p["guidance_interval"][0]), min=0.0, max=1.0, step=0.05, advanced=True,
+           description="Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.", was=["guidance_start"]),
+        In("cfg_end", "Float", default=float(p["guidance_interval"][1]), min=0.0, max=1.0, step=0.05, advanced=True, was=["guidance_end"]),
         In("rescale_t", "Float", default=float(p["rescale_t"]), min=0.1, max=20.0, step=0.1, advanced=True, label="Time warp",
            description="Spends more steps near the noise end (1 = uniform)."),
     ]
@@ -71,7 +72,7 @@ def _sampler_inputs(which: str) -> list[In]:
     version="1.0",
     title="Load TRELLIS.2 model",
     category="loaders/3d",
-    keywords=["trellis", "trellis2", "image to 3d", "sparse structure", "structured latent"],
+    keywords=["trellis", "trellis2", "image to 3d", "sparse structure", "structured latent", "load diffusion model", "UNETLoader"],
     description="Read one TRELLIS.2 checkpoint: the sparse-structure flow or its decoder, a shape or texture flow (512 or 1024), "
                 "or the shape or texture decoder (SC-VAE). The stage and network size come from the file. `auto` keeps the "
                 "release's compute precision (bf16 flows, fp16 decoders) on a GPU and uses fp32 on a CPU-only machine.",
@@ -100,7 +101,7 @@ def load_trellis2_model(ctx: g.Context, *, file, dtype, residency: str = "auto")
 
 @g.node(
     id="LoadDINOv3",
-    version="1.0",
+    version="1.1",
     title="Load DINOv3 encoder",
     category="loaders/3d",
     keywords=["dinov3", "dino", "image encoder", "vision encoder", "trellis conditioning"],
@@ -108,7 +109,7 @@ def load_trellis2_model(ctx: g.Context, *, file, dtype, residency: str = "auto")
                 "conditioner of TRELLIS.2 (ViT-L/16).",
     inputs=[
         In("folder", "ModelDir<image_encoder>", widget=g.w.model("image_encoder", "dinov3")),
-        In("dtype", "String", default="fp32", choices=list(dino.DTYPES), advanced=True),
+        In("dtype", "String", default="auto", choices=["auto", *dino.DTYPES], advanced=True, description="auto: fp32, as the release."),
         g.residency_input(),
     ],
     outputs=[Out("encoder", ENCODER)],
@@ -116,6 +117,7 @@ def load_trellis2_model(ctx: g.Context, *, file, dtype, residency: str = "auto")
     cache="memory",
 )
 def load_dinov3(ctx: g.Context, *, folder, dtype, residency: str = "auto") -> dict:
+    dtype = "fp32" if dtype == "auto" else dtype
     descriptor = g.with_residency(dino.describe(folder, dtype), residency)
     c = descriptor["config"]
     ctx.log.info("%s: DINOv3 %d layers x %d, patch %d, %s", descriptor["name"], c.get("num_hidden_layers", 0), c.get("hidden_size", 0),
@@ -147,6 +149,7 @@ def load_dinov3(ctx: g.Context, *, folder, dtype, residency: str = "auto") -> di
     cache="memory",
 )
 def trellis2_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is="object", resolution, crop) -> dict:
+    unread_settings(ctx, encoder)
     frames = rgb_of(image)
     if frames.shape[0] != 1:
         raise g.UserError(f"TRELLIS.2 takes one image prompt, got a batch of {frames.shape[0]}; convert the batch to a list and map over it")
@@ -166,7 +169,7 @@ def trellis2_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is=
     pixels, box = dino.prepare(frames[0], alpha, int(resolution), crop=bool(crop))
     entry = ctx.models.materialize(encoder)
     with ctx.models.use(entry):
-        device = next(entry.module.parameters()).device
+        device = g.module_device(entry.module)
         tokens = dino.features(entry.module, pixels.to(device))
     ctx.log.info("DINOv3 tokens %s at %d px%s", tuple(tokens.shape), resolution, f", crop box {box}" if box else "")
     return {"conditioning": Trellis2Cond(tokens.cpu(), int(resolution))}
@@ -179,7 +182,7 @@ def _steps(ctx: g.Context, total: int):
 
 @g.node(
     id="Trellis2SparseStructure",
-    version="1.0",
+    version="1.1",
     title="TRELLIS.2 sparse structure",
     category="3d/trellis2",
     keywords=["occupancy", "voxels", "sparse structure flow", "trellis"],
@@ -196,8 +199,9 @@ def _steps(ctx: g.Context, total: int):
     device="gpu", models=["flow", "decoder"], chain=True,
     cache="memory",
 )
-def trellis2_sparse_structure(ctx: g.Context, *, flow, decoder, conditioning, seed, steps, guidance, guidance_rescale, guidance_start,
-                              guidance_end, rescale_t, resolution) -> dict:
+def trellis2_sparse_structure(ctx: g.Context, *, flow, decoder, conditioning, seed, steps, cfg, cfg_rescale, cfg_start,
+                              cfg_end, rescale_t, resolution) -> dict:
+    unread_settings(ctx, flow, decoder)
     _stage(flow, "ss_flow", "flow")
     _stage(decoder, "ss_decoder", "decoder")
     grid = int(flow.descriptor["config"]["resolution"])
@@ -206,15 +210,15 @@ def trellis2_sparse_structure(ctx: g.Context, *, flow, decoder, conditioning, se
     f_entry = ctx.models.materialize(flow)
     with ctx.models.use(f_entry):
         model = f_entry.module
-        device = next(model.parameters()).device
+        device = g.module_device(model)
         cond = conditioning.tokens.to(device)
         z = sample(lambda x, t, c: model(x, t, c), noise.to(device), cond, torch.zeros_like(cond), batch=1, steps=int(steps),
-                   guidance=float(guidance), guidance_rescale=float(guidance_rescale), interval=(float(guidance_start), float(guidance_end)),
+                   guidance=float(cfg), guidance_rescale=float(cfg_rescale), interval=(float(cfg_start), float(cfg_end)),
                    rescale_t=float(rescale_t), on_step=_steps(ctx, int(steps)))
     d_entry = ctx.models.materialize(decoder)
     with ctx.models.use(d_entry):
         dec = d_entry.module
-        logits = dec(z.to(next(dec.parameters()).device).float())
+        logits = dec(z.to(g.module_device(dec)).float())
     occupied = logits > 0
     size = occupied.shape[2]
     if resolution > size or size % resolution:
@@ -241,7 +245,7 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, conditioning: Trellis2Cond, coord
     entry = ctx.models.materialize(flow)
     with ctx.models.use(entry):
         model = entry.module
-        device = next(model.parameters()).device
+        device = g.module_device(model)
         cond = conditioning.tokens.to(device)
         full = torch.cat([torch.zeros(coords.shape[0], 1, dtype=torch.int32), coords], dim=1).to(device)
         extra = None if concat is None else concat.to(device)
@@ -250,14 +254,14 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, conditioning: Trellis2Cond, coord
     return out.float().cpu()
 
 
-def _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t) -> dict:
-    return {"steps": int(steps), "guidance": float(guidance), "guidance_rescale": float(guidance_rescale),
-            "interval": (float(guidance_start), float(guidance_end)), "rescale_t": float(rescale_t)}
+def _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t) -> dict:
+    return {"steps": int(steps), "guidance": float(cfg), "guidance_rescale": float(cfg_rescale),
+            "interval": (float(cfg_start), float(cfg_end)), "rescale_t": float(rescale_t)}
 
 
 @g.node(
     id="Trellis2ShapeLatent",
-    version="1.0",
+    version="1.1",
     title="TRELLIS.2 shape latent",
     category="3d/trellis2",
     keywords=["structured latent", "shape flow", "geometry latent", "trellis"],
@@ -273,14 +277,15 @@ def _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, res
     device="gpu", models=["flow"], chain=True,
     cache="memory",
 )
-def trellis2_shape_latent(ctx: g.Context, *, flow, conditioning, voxels, seed, steps, guidance, guidance_rescale, guidance_start, guidance_end,
+def trellis2_shape_latent(ctx: g.Context, *, flow, conditioning, voxels, seed, steps, cfg, cfg_rescale, cfg_start, cfg_end,
                           rescale_t) -> dict:
+    unread_settings(ctx, flow)
     _stage(flow, "shape_flow", "flow")
     if len(voxels) == 0:
         raise g.UserError("the voxel set is empty")
-    cfg = flow.descriptor["config"]
-    noise, drawn = draw(ctx, seed, voxels.drawn, len(voxels), int(cfg["in_channels"]))
-    feats = _slat(ctx, flow, conditioning, voxels.coords, noise, None, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
+    net_cfg = flow.descriptor["config"]
+    noise, drawn = draw(ctx, seed, voxels.drawn, len(voxels), int(net_cfg["in_channels"]))
+    feats = _slat(ctx, flow, conditioning, voxels.coords, noise, None, _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t))
     mean, std = _norm("shape", torch.device("cpu"))
     latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution, drawn, voxels.up)
     ctx.log.info("%s at %d", latent.stats(), latent.resolution)
@@ -289,7 +294,7 @@ def trellis2_shape_latent(ctx: g.Context, *, flow, conditioning, voxels, seed, s
 
 @g.node(
     id="Trellis2TextureLatent",
-    version="1.0",
+    version="1.1",
     title="TRELLIS.2 texture latent",
     category="3d/trellis2",
     keywords=["structured latent", "texture flow", "pbr latent", "material latent", "trellis"],
@@ -305,19 +310,20 @@ def trellis2_shape_latent(ctx: g.Context, *, flow, conditioning, voxels, seed, s
     device="gpu", models=["flow"], chain=True,
     cache="memory",
 )
-def trellis2_texture_latent(ctx: g.Context, *, flow, conditioning, shape, seed, steps, guidance, guidance_rescale, guidance_start, guidance_end,
+def trellis2_texture_latent(ctx: g.Context, *, flow, conditioning, shape, seed, steps, cfg, cfg_rescale, cfg_start, cfg_end,
                             rescale_t) -> dict:
+    unread_settings(ctx, flow)
     _stage(flow, "tex_flow", "flow")
     if shape.kind != "shape":
         raise g.UserError("shape must be a shape latent (from TRELLIS.2 shape latent)")
-    cfg = flow.descriptor["config"]
+    net_cfg = flow.descriptor["config"]
     mean, std = _norm("shape", torch.device("cpu"))
     shape_norm = (shape.feats - mean) / std
-    extra = int(cfg["in_channels"]) - shape_norm.shape[1]
+    extra = int(net_cfg["in_channels"]) - shape_norm.shape[1]
     if extra <= 0:
-        raise g.UserError(f"this texture flow takes {cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
+        raise g.UserError(f"this texture flow takes {net_cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
     noise, drawn = draw(ctx, seed, shape.drawn, len(shape), extra)
-    feats = _slat(ctx, flow, conditioning, shape.coords, noise, shape_norm, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
+    feats = _slat(ctx, flow, conditioning, shape.coords, noise, shape_norm, _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t))
     t_mean, t_std = _norm("tex", torch.device("cpu"))
     latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution, drawn, shape.up)
     ctx.log.info("%s at %d", latent.stats(), latent.resolution)
@@ -328,7 +334,7 @@ def _decode(ctx: g.Context, decoder: g.ModelHandle, latent: Trellis2Latent, guid
     entry = ctx.models.materialize(decoder)
     with ctx.models.use(entry), torch.no_grad():
         dec = entry.module
-        device = next(dec.parameters()).device
+        device = g.module_device(dec)
         h, subs = dec(Sparse(latent.feats.to(device), latent.coords.to(device)), guide)
     return h, subs, dec.cfg, device
 
@@ -352,6 +358,7 @@ def _decode(ctx: g.Context, decoder: g.ModelHandle, latent: Trellis2Latent, guid
     cache="memory",
 )
 def trellis2_decode_shape(ctx: g.Context, *, decoder, latent) -> dict:
+    unread_settings(ctx, decoder)
     _stage(decoder, "shape_decoder", "decoder")
     if latent.kind != "shape":
         raise g.UserError("latent must be a shape latent (from TRELLIS.2 shape latent)")
@@ -389,6 +396,7 @@ def trellis2_decode_shape(ctx: g.Context, *, decoder, latent) -> dict:
     cache="memory",
 )
 def trellis2_decode_texture(ctx: g.Context, *, decoder, latent, shape) -> dict:
+    unread_settings(ctx, decoder)
     _stage(decoder, "tex_decoder", "decoder")
     if latent.kind != "texture":
         raise g.UserError("latent must be a texture latent (from TRELLIS.2 texture latent)")
@@ -437,6 +445,7 @@ def _pool(fine: torch.Tensor, lr: int, grid: int, up: str) -> torch.Tensor:
     cache="memory",
 )
 def trellis2_upsample_structure(ctx: g.Context, *, decoder, latent, resolution, max_tokens) -> dict:
+    unread_settings(ctx, decoder)
     _stage(decoder, "shape_decoder", "decoder")
     if latent.kind != "shape":
         raise g.UserError("latent must be a shape latent (from TRELLIS.2 shape latent)")
@@ -446,7 +455,7 @@ def trellis2_upsample_structure(ctx: g.Context, *, decoder, latent, resolution, 
     entry = ctx.models.materialize(decoder)
     with ctx.models.use(entry), torch.no_grad():
         dec = entry.module
-        device = next(dec.parameters()).device
+        device = g.module_device(dec)
         fine = dec.upsample_coords(Sparse(latent.feats.to(device), latent.coords.to(device))).float()
         up = dec.cfg.upscale
     lr = latent.grid * up

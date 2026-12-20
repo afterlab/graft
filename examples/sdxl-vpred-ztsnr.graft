@@ -4,7 +4,7 @@
   "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718294",
   "meta": {
     "title": "SDXL v-prediction text to image, fixed seed",
-    "description": "A v-prediction + zero-terminal-SNR SDXL checkpoint (prediction detected from the file), positive and negative prompts, 1024x1024, dpmpp_2m karras 25 steps, fixed seed, decode, save.",
+    "description": "A v-prediction + zero-terminal-SNR SDXL checkpoint (prediction detected from the file), positive and negative prompts, 1024x1024, euler 25 steps, CFG rescale 0.7, fixed seed, decode, save.",
     "tags": ["sdxl", "v-prediction", "example", "v-pred"]
   },
   "requires": {
@@ -103,10 +103,13 @@
           "value": 5
         },
         "sampler": {
-          "value": "dpmpp_2m"
+          "value": "euler"
         },
         "scheduler": {
-          "value": "karras"
+          "value": "normal"
+        },
+        "cfg_rescale": {
+          "value": 0.7
         },
         "denoise": {
           "value": 1

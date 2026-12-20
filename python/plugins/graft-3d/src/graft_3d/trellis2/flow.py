@@ -18,7 +18,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from graft_3d.trellis2.blocks import ModulatedCrossBlock, TimestepEmbedder, rope_phases
-from graft_core.patches import PatchContext, run_blocks
+from graft_core.toolkit.sampling import PatchContext, run_blocks
 
 
 @dataclass(frozen=True)

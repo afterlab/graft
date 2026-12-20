@@ -18,15 +18,15 @@ import graft as g
 from graft_core.components.vae.registry import register_vae
 from graft_core.families.h3 import audio_vae, video_vae
 from graft_core.families.h3 import config as C
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 FRAMES_RULE = "17n+5->5n+2"
 # Qwen3-VL-32B read at layer 50 (recipe "minimax_h3" in text.py, registered with the H3 nodes; kept out of this module so
 # the family registers without importing the text runtime). H3-Image uses the same slot.
-TEXT_SLOT = TextSlot("qwen", "decoder_llm", "qwen3vl_32b_h3", {"recipe": "minimax_h3"})
-VIDEO = LatentLayout(kind="video", channels=24, spatial=16, temporal=4, frames_rule=FRAMES_RULE, pixel_multiple=32)
+TEXT_SLOT = TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3vl_32b_h3", options={"recipe": "minimax_h3"})
+VIDEO = LatentLayout(kind="video", channels=24, spatial=16, temporal=4, frames_rule=FRAMES_RULE, pixel_multiple=32, fps=float(C.FPS))
 AUDIO = LatentLayout(kind="audio", channels=64, audio_rate=40.0, sample_rate=audio_vae.SAMPLE_RATE)
-LAYOUT = LatentLayout(kind="av", channels=24, spatial=16, temporal=4, frames_rule=FRAMES_RULE, pixel_multiple=32, audio_rate=40.0,
+LAYOUT = LatentLayout(kind="av", channels=24, spatial=16, temporal=4, frames_rule=FRAMES_RULE, pixel_multiple=32, fps=float(C.FPS), audio_rate=40.0,
                       sample_rate=audio_vae.SAMPLE_RATE, parts={"video": VIDEO, "audio": AUDIO})
 
 g.arch_spec("h3", "MiniMax H3", latent={"channels": 24, "downscale": 16, "size_step": 32, "kind": "av", "temporal": 4, "frames_rule": FRAMES_RULE,
@@ -66,11 +66,11 @@ RULES = [
 def _sampling(arch: str) -> SamplingDefaults:
     def part(shift: float) -> SamplingDefaults:
         return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": shift}, steps=C.STEPS, cfg=1.0,
-                                sampler="euler", scheduler="simple", cfg_mode="none")
+                                sampler="euler", scheduler="simple", distilled=True)
 
     video = part(C.VIDEO_SHIFT)
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(video.shift), steps=C.STEPS, cfg=1.0, sampler="euler",
-                            scheduler="simple", cfg_mode="none", per_part={"video": video, "audio": part(C.AUDIO_SHIFT)})
+                            scheduler="simple", distilled=True, per_part={"video": video, "audio": part(C.AUDIO_SHIFT)})
 
 
 def _inspect(path: Path) -> Any:
@@ -103,6 +103,10 @@ def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
     frames, h, w = (int(shape[2]), int(shape[-2]), int(shape[-1])) if len(shape) == 5 else (1, int(shape[-2]), int(shape[-1]))
     audio = C.STEREO * round(frames * C.FRAMES_PER_CHUNK / C.LATENTS_PER_CHUNK / C.FPS * C.AUDIO_LATENTS_PER_SECOND)
     tokens = frames * (h // C.PATCH) * (w // C.PATCH) + 300 + audio
+    from graft_core.families.minimax_dit.network import LONG_ROWS, PIECE_ROWS
+
+    if tokens > LONG_ROWS:  # the wide layers run in pieces: the states and q, k, v of every row, and one piece of the widest layer
+        return rows * (tokens * (21504 + 4 * 5376) + PIECE_ROWS * 3 * 28672) * 2
     return rows * tokens * (28672 + 21504 + 6 * 5376) * 2 * 2
 
 
@@ -115,6 +119,9 @@ SPEC = FamilySpec(
     arch="h3",
     title="MiniMax H3",
     latent=LAYOUT,
+    references=False,
+    reference_nodes="Text encode with keyframes (MiniMax H3 FL2VA) or Text encode with references (MiniMax H3 Ref2VA)",
+    token_extras={"token_tags": 1},  # a token without a tag is text
     sampling=_sampling,
     adapter=_adapter,
     rules=RULES,
@@ -128,4 +135,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)

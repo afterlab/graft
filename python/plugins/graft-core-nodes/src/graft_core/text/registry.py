@@ -22,6 +22,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import graft as g
+
+from graft_core import owners
 from graft_core.text.spec import EncoderSpec, Recipe
 
 
@@ -57,7 +60,7 @@ SIZES = {
 H3_META = "minimax_h3_te"  # safetensors metadata of the MiniMax H3 encoder export (truncated, unnormalised output)
 
 
-class NotAnEncoder(ValueError):
+class NotAnEncoder(g.ModelLoadError, ValueError):
     """The header is not a decoder-LLM text encoder the runtime knows."""
 
 
@@ -245,9 +248,11 @@ _recipes: dict[str, Recipe] = {}
 
 
 def register_recipe(recipe: Recipe) -> Recipe:
-    """Register a family's recipe by id (at import); the same id twice is an error unless it is the same recipe."""
+    """Register a family's recipe by id (at import). The id starts with your plugin's or your package's name; the same id twice is an error
+    unless it is the same recipe."""
     with _lock:
         known = _recipes.get(recipe.id)
+        owners.claim("text recipe", recipe.id, same=known == recipe)
         if known is not None and known is not recipe and known != recipe:
             raise ValueError(f"text recipe {recipe.id!r} is registered twice")
         _recipes[recipe.id] = recipe

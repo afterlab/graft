@@ -4,7 +4,7 @@ Restyle a clip by sampling from a partly noised copy of it: the clip is encoded 
 denoise below 1 by the Sampler, and denoised under a prompt. Its motion and layout stay; the prompt changes the look.
 Wan, HunyuanVideo 1.5 and LTX-2.5 use the same two steps.
 
-- **Video to video latent** (`graft.core`, category latent/vae) takes a Video (Load video clip in memory mode), the
+- **Video to video latent** (`graft.core`, category latent/vae) takes a Video (Load video in memory mode), the
   family's VAE and optionally a frame rate (frames dropped or repeated, the duration stays), a start frame and a frame
   limit, and a size (centre crop or stretch). It cuts the clip to the family's frames rule (Wan and HunyuanVideo 4n+1,
   LTX 8n+1) and encodes it. It outputs the latent, the prepared clip and its frame count. For LTX the latent is a joint

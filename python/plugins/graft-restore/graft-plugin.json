@@ -3,7 +3,7 @@
   "name": "graft.restore",
   "version": "0.1.0",
   "title": "Graft restoration",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"
@@ -610,8 +610,10 @@
       "keywords": [
         "2x",
         "4x",
+        "load diffusion model",
         "relayvsr",
         "streaming",
+        "UNETLoader",
         "video super resolution",
         "video upscale",
         "wan"
@@ -700,11 +702,13 @@
       "migrations": [],
       "comfy": null,
       "keywords": [
+        "load diffusion model",
         "one step",
         "restoration",
         "seedvr",
         "seedvr2",
         "super resolution",
+        "UNETLoader",
         "upscale",
         "video upscale"
       ],
@@ -998,7 +1002,7 @@
     },
     {
       "id": "RelayVSRUpscaleVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "RelayVSR upscale video",
       "category": "restore/relayvsr",
       "description": "Upscale a video clip 4x or 2x (as the model files are) with RelayVSR in one streaming pass: the reference model makes one reference frame every window - 1 frames and at the last frame, the decoder reconstructs every frame between two references from the frame and its predecessor. scale resizes the result below the native factor. Frame rate and audio are kept.",
@@ -1029,7 +1033,7 @@
           "default": 16
         },
         {
-          "name": "blend",
+          "name": "blend_frames",
           "ty": "Int",
           "label": "Window blend",
           "description": "Frames after each reference over which the old detail fades into the new one, so that texture does not jump there (0 = off, as the release).",
@@ -1038,6 +1042,9 @@
             "min": 0,
             "max": 32
           },
+          "aliases": [
+            "blend"
+          ],
           "default": 4
         },
         {
@@ -1141,7 +1148,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "yunet"
             }
           },
           "constraints": {}
@@ -1222,7 +1229,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "disk",
       "pure": false,
@@ -1247,7 +1257,7 @@
     },
     {
       "id": "SeedVR2Upscale",
-      "version": "1.0",
+      "version": "1.1",
       "title": "SeedVR2 upscale image",
       "category": "restore/seedvr2",
       "description": "Restore and upscale images with SeedVR2 in one step: each image is resized to the target size (scale, or the short side in px), encoded, cleaned by the transformer and decoded, then its colours are fixed against the resized input. Each image of a batch is a separate one-frame clip.",
@@ -1355,7 +1365,7 @@
           "default": 0.0
         },
         {
-          "name": "guidance",
+          "name": "cfg",
           "ty": "Float",
           "label": "CFG",
           "description": "Classifier-free guidance against the release's negative embedding (1 = off, one transformer pass).",
@@ -1365,6 +1375,9 @@
             "max": 10.0,
             "step": 0.1
           },
+          "aliases": [
+            "guidance"
+          ],
           "default": 1.0
         }
       ],
@@ -1414,7 +1427,7 @@
     },
     {
       "id": "SeedVR2UpscaleVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "SeedVR2 upscale video",
       "category": "restore/seedvr2",
       "description": "Restore and upscale a video clip with SeedVR2 in one step per batch of frames: frames are processed in batches of batch_frames (the transformer's temporal windows span 4 latent frames, about 16 frames), consecutive batches overlap by overlap frames and are cross-faded there. Frame rate and audio are kept.",
@@ -1522,7 +1535,7 @@
           "default": 0.0
         },
         {
-          "name": "guidance",
+          "name": "cfg",
           "ty": "Float",
           "label": "CFG",
           "description": "Classifier-free guidance against the release's negative embedding (1 = off, one transformer pass).",
@@ -1532,6 +1545,9 @@
             "max": 10.0,
             "step": 0.1
           },
+          "aliases": [
+            "guidance"
+          ],
           "default": 1.0
         },
         {
@@ -1711,6 +1727,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "0 (unchanged) to 1 (heavy grain).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -2039,6 +2056,7 @@
           "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
         }
       ],
+      "arch": "yunet",
       "required": true,
       "license": {
         "name": "mit",
@@ -2271,6 +2289,6 @@
       }
     }
   ],
-  "manifest_hash": "7bd99db460db4181d8fdfdaf1967ecb60264dce053846c23862c241242ff85cc",
-  "code_hash": "5a11d33377e04a6b0f5fb7552e9a03a242ed829de303209c5f9f5567a08d4be9"
+  "manifest_hash": "3dc177975820cfc42fef13fb93d04f3b6befae800d41dfbbf030c9023376b36a",
+  "code_hash": "e124adaeea6ec4e3407080515a04090184e77517acaf3549f97d9b54ba13a993"
 }

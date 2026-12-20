@@ -4,7 +4,7 @@
   "id": "fdea9c06-88e0-4927-a549-e07e75782615",
   "meta": {
     "title": "Krea 2 Raw text to image with the Turbo LoRA",
-    "description": "The Krea 2 Raw transformer with the Turbo (step-distillation) LoRA at strength 1, sampled as Turbo (variant turbo: fixed shift, 8 steps, no guidance) at 1024x1024, fixed seed 42. Pick the Raw file in the model loader.",
+    "description": "The Krea 2 Raw transformer with the Turbo (step-distillation) LoRA at strength 1, sampled as Turbo (variant turbo: fixed shift, 8 steps at CFG 1) at 1024x1024, fixed seed 42. Pick the Raw file in the model loader.",
     "tags": [
       "krea-2",
       "raw",
@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadKrea2",
+      "type": "graft.core@2.0/LoadKrea2Model",
       "title": "Krea 2 Raw model",
       "inputs": {
         "file": {
@@ -37,7 +37,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Text encoder (Qwen3-VL-4B)",
       "inputs": {
         "file": {
@@ -156,7 +156,7 @@
           "value": 8
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"

@@ -5,8 +5,8 @@ Glow: keep the pixels brighter than the threshold (mean of R, G, B), blur them w
 ## Inputs
 
 - **image** (`Image`)
-- **intensity** (`Float`, default 0.5)
-- **threshold** (`Float`, default 0.7)
+- **intensity** (`Float`, default 0.5): How much of the glow is added, 0 to 1.
+- **threshold** (`Float`, default 0.7): Brightness from which a pixel glows, 0 to 1.
 - **blur_radius** (`Float`, default 15.0)
 
 ## Outputs

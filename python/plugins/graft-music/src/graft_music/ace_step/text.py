@@ -128,7 +128,7 @@ def _qwen3_config(folder: Path, shapes: dict[str, tuple[int, ...]], fallback: st
 
 
 def _read(folder: Path) -> tuple[dict[str, torch.Tensor], dict[str, tuple[int, ...]]]:
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.weights import open_state_dict
 
     files = sorted(folder.glob("*.safetensors"))
     if not files:
@@ -146,16 +146,16 @@ def _dtype(descriptor: dict[str, Any]) -> torch.dtype:
 @g.model_loader(TE_LOADER)
 def load_text_encoder(descriptor: dict[str, Any]) -> TextEncoder:
     """A Qwen3-Embedding folder (weights and tokenizer.json; the config falls back to the published one)."""
-    from graft_core.components.attention import hf_impl
+    from graft_core.toolkit.attention import hf_impl
     from transformers import Qwen3Model
 
-    from graft_core.text.kinds import describe, refuse
+    from graft_core.toolkit.text import encoder_kind, encoder_refused
 
     folder = Path(descriptor["path"])
     first = next(iter(sorted(folder.glob("*.safetensors"))), folder)
-    kind = describe(first)
+    kind = encoder_kind(first)
     if first != folder and (kind is None or not kind.id.startswith("qwen3_")):
-        raise refuse(folder.name, first, "ACE-Step 1.5 needs the Qwen3-Embedding-0.6B folder here", kind)
+        raise encoder_refused(folder.name, first, "ACE-Step 1.5 needs the Qwen3-Embedding-0.6B folder here", kind)
     state, shapes = _read(folder)
     state = {k.removeprefix("model."): v for k, v in state.items()}
     cfg = _qwen3_config(folder, shapes, "qwen3_embedding_0.6b.json")
@@ -190,7 +190,7 @@ class Planner(torch.nn.Module):
 
 @g.model_loader(LM_LOADER)
 def load_planner(descriptor: dict[str, Any]) -> Planner:
-    from graft_core.components.attention import hf_impl
+    from graft_core.toolkit.attention import hf_impl
     from transformers import Qwen3ForCausalLM
 
     folder = Path(descriptor["path"])

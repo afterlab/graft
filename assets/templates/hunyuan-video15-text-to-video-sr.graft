@@ -47,7 +47,7 @@
       }
     },
     "n_te": {
-      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15TextEncoder",
+      "type": "graft.hunyuan_video@1.1/LoadHunyuanVideo15TextEncoder",
       "title": "Text encoder (Qwen2.5-VL-7B)",
       "inputs": {
         "file": {
@@ -57,7 +57,7 @@
             "arch": "qwen25vl_7b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -131,7 +131,7 @@
       }
     },
     "n_empty": {
-      "type": "graft.hunyuan_video@1.0/EmptyHunyuanVideo15Latent",
+      "type": "graft.hunyuan_video@1.1/EmptyHunyuanVideo15Latent",
       "inputs": {
         "width": {
           "value": 848
@@ -139,7 +139,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 49
         },
         "batch": {
@@ -183,12 +183,12 @@
       }
     },
     "n_up": {
-      "type": "graft.hunyuan_video@1.0/HunyuanVideo15LatentUpsample",
+      "type": "graft.hunyuan_video@1.1/HunyuanVideo15LatentUpsample",
       "inputs": {
         "latent": {
           "from": "n_sample:latent"
         },
-        "upsampler": {
+        "upscaler": {
           "value": {
             "name": "*upsampler*720p*",
             "kind": "latent_upscaler",
@@ -226,7 +226,7 @@
       }
     },
     "n_sr": {
-      "type": "graft.hunyuan_video@1.0/HunyuanVideo15SuperResolution",
+      "type": "graft.hunyuan_video@1.1/HunyuanVideo15SuperResolution",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -240,7 +240,7 @@
         "noise_augmentation": {
           "value": 0.7
         },
-        "noise_seed": {
+        "seed": {
           "value": 0
         }
       }
@@ -413,7 +413,7 @@
         "label": "Frames (4n+1)",
         "group": "Video",
         "bind": [
-          "n_empty:length"
+          "n_empty:frames"
         ],
         "default": 49,
         "widget": {
@@ -612,7 +612,7 @@
         "label": "Latent upsampler",
         "group": "Models",
         "bind": [
-          "n_up:upsampler"
+          "n_up:upscaler"
         ],
         "widget": {
           "model": {

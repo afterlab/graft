@@ -14,7 +14,8 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family import descriptor as d
+from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.sampling import unread_settings
 from graft_music.minimax_music3 import family, loader, pipeline
 from graft_music.minimax_music3 import protocol as p
 from graft_music.minimax_music3 import vocoder as voc
@@ -25,7 +26,7 @@ DIT = "Model<minimax_music3>"
 VAE = "Vae<minimax_music3>"
 FRAMES = f"Opaque<{FRAMES_KIND}>"
 LATENT = "Latent<minimax_music3>"
-CATEGORY = "music/minimax_music3"
+CATEGORY = "music/minimax-music3"
 
 
 @g.opaque(FRAMES_KIND)
@@ -56,14 +57,14 @@ def _dtype(choice: str) -> str:
 
 def _register(ctx: g.Context, desc: dict, loader_id: str, residency: str) -> dict:
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=family.ARCH, residency=residency)
     return desc
 
 
 @g.node(
     id="LoadMiniMaxMusic3", version="1.0", title="Load MiniMax Music 3", category=CATEGORY,
-    keywords=["minimax", "music 3", "song", "music generation", "lyrics to song"],
+    keywords=["minimax", "music 3", "song", "music generation", "lyrics to song", "load diffusion model", "UNETLoader"],
     description="Load the MiniMax Music 3 text encoder (global + local language models and the tokenizer), its DiT (flow "
                 "transformer + condition encoder) and its Flow-VAE decoder. bf16, fp16, fp32 and int8 files load as they are.",
     inputs=[
@@ -84,15 +85,14 @@ def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.
     dt = _dtype(dtype)
     lm_path, dit_path, vae_path = ctx.resolve_model(text_encoder), ctx.resolve_model(dit), ctx.resolve_model(vae)
     cfg = loader.lm_config(lm_path)
-    ldesc = d.component(loader.LM_LOADER, "language models", ref=text_encoder, path=lm_path, identity=d.file_identity(text_encoder, lm_path),
-                        dtype=dt, arch=family.ARCH, nbytes=lm_path.stat().st_size,
-                        config={"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden,
-                                "codebooks": cfg.codebooks})
+    ldesc = d.component(loader.LM_LOADER, "language models", ref=text_encoder, path=lm_path,
+                        identity=d.file_identity(text_encoder, lm_path), dtype=dt, arch=family.ARCH, nbytes=lm_path.stat().st_size,
+                        options={"config": {"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden, "codebooks": cfg.codebooks}})
     ldesc = _register(ctx, ldesc, loader.LM_LOADER, residency)
     dcfg = loader.dit_config(dit_path)
     ddesc = d.component(loader.DIT_LOADER, "DiT", ref=dit, path=dit_path, identity=d.file_identity(dit, dit_path), dtype=dt,
-                        arch=family.ARCH, nbytes=dit_path.stat().st_size, config={"layers": dcfg.layers, "cond_layers": dcfg.cond_layers,
-                                                                                  "cond_hidden": dcfg.cond_hidden})
+                        arch=family.ARCH, nbytes=dit_path.stat().st_size,
+                        options={"config": {"layers": dcfg.layers, "cond_layers": dcfg.cond_layers, "cond_hidden": dcfg.cond_hidden}})
     ddesc = _register(ctx, ddesc, loader.DIT_LOADER, residency)
     if dcfg.cond_layers != cfg.codebooks or dcfg.cond_hidden != cfg.hidden:
         raise g.UserError(f"the DiT conditions on {dcfg.cond_layers} x {dcfg.cond_hidden} hidden states, the text encoder makes "
@@ -103,7 +103,7 @@ def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.
         raise g.UserError(f"{vae.name or vae_path.name} is not a MiniMax Music 3 Flow-VAE decoder")
     found = {k: v for k, v in found.items() if k not in ("arch", "label")}
     vdesc = d.component(voc.LOADER, "VAE", ref=vae, path=vae_path, identity=d.file_identity(vae, vae_path), dtype="fp32", arch=family.ARCH,
-                        nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=voc.VAE_ID, **found)
+                        nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=voc.VAE_ID, options=found)
     vdesc = _register(ctx, vdesc, voc.LOADER, residency)
     ctx.log.info("MiniMax Music 3: LM %d layers (hidden %d, %d codebooks), DiT %d layers, %s", cfg.layers, cfg.hidden, cfg.codebooks,
                  dcfg.layers, dt)
@@ -127,7 +127,7 @@ def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.
         In("max_seconds", "Float", default=60.0, min=1.0, max=p.MAX_FRAMES / p.FRAME_RATE,
            description="Longest song, in seconds (up to 6 minutes); the model may end it earlier."),
         In("seed", "Seed", default=g.seed("random"), widget=g.w.seed()),
-        In("cfg", "Float", default=p.AR_CFG, min=0.0, max=10.0, advanced=True, label="guidance",
+        In("cfg", "Float", default=p.AR_CFG, min=0.0, max=10.0, advanced=True, label="CFG",
            description="Classifier-free guidance of the codes against the prompt with its words blanked (1.5 upstream)."),
         In("top_k", "Int", default=p.AR_TOP_K, min=1, max=1024, advanced=True),
     ],
@@ -173,7 +173,7 @@ def minimax_music3_generate(ctx: g.Context, *, text_encoder, caption: str, lyric
     inputs=[
         In("dit", DIT, label="DiT"), In("frames", FRAMES),
         In("steps", "Int", default=p.FLOW_STEPS, min=1, max=200, description="Euler steps per window (30 upstream)."),
-        In("cfg", "Float", default=p.FLOW_CFG, min=0.0, max=10.0, label="guidance",
+        In("cfg", "Float", default=p.FLOW_CFG, min=0.0, max=10.0, label="CFG",
            description="Classifier-free guidance against an empty condition (1.7 upstream)."),
         In("seed", "Int", default=-1, min=-1, max=2**63 - 1, advanced=True,
            description="-1: continue the generate node's random stream (one seed for the whole song, as upstream); else a seed "
@@ -183,6 +183,7 @@ def minimax_music3_generate(ctx: g.Context, *, text_encoder, caption: str, lyric
     device="gpu", models=["dit"],
 )
 def minimax_music3_synthesize(ctx: g.Context, *, dit, frames: MusicFrames, steps: int, cfg: float, seed: int = -1) -> dict:
+    unread_settings(ctx, dit)
     gen = torch.Generator("cpu")
     if int(seed) < 0:
         gen.set_state(frames.rng)

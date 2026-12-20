@@ -1,4 +1,4 @@
-"""MiniMax H3 (video with sound) nodes: LoadMiniMaxH3 (the transformer), TextEncodeMiniMaxH3 (T2VA prompt),
+"""MiniMax H3 (video with sound) nodes: LoadMiniMaxH3Model (the transformer), TextEncodeMiniMaxH3 (T2VA prompt),
 TextEncodeMiniMaxH3Keyframes (FL2VA: first and/or last keyframe from Frame guide nodes), MiniMaxH3Reference and
 TextEncodeMiniMaxH3References (Ref2VA: an ordered list of pictures, videos and sound) and EmptyMiniMaxH3Latent (the joint
 latent). The text encoder is LoadTextEncoder (family h3), the VAEs LoadVAE (the H3 video VAE and the audio VAE); sampling,
@@ -22,14 +22,15 @@ from graft_core.families.h3.ref2va import KIND as REFS_KIND
 from graft_core.families.h3.text import TEXT_TAG, encode_prompt
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
-from graft_core.video.guides import KIND as GUIDES_KIND
+from graft_core.text.schedule import schedulable
+from graft_core.video.guides import FRAME_GUIDES
 
 ARCH = "h3"
 TITLE = "MiniMax H3"
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 _BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1}
-GUIDES_TY = f"Opaque<{GUIDES_KIND}>"
+GUIDES_TY = f"Opaque<{FRAME_GUIDES}>"
 REFS_TY = f"Opaque<{REFS_KIND}>"
 _LONG = ("768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and "
          "5 s first.")
@@ -49,11 +50,15 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadMiniMaxH3",
-    version="1.0",
+    id="LoadMiniMaxH3Model",
+    was=["LoadMiniMaxH3"],
+    version="1.1",
     title="Load MiniMax H3 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "minimax", "h3", "t2va", "fl2va", "video with sound", "text to video", "diffusion model loader"],
+    keywords=[
+        "UNETLoader", "minimax", "h3", "t2va", "fl2va", "video with sound", "text to video", "diffusion model loader",
+        "load diffusion model", "load unet", "unet",
+    ],
     description="Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one "
                 "(its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 "
                 "and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, "
@@ -93,7 +98,7 @@ def load_minimax_h3(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, 
     ctx.log.info("transformer %s: %s %s, %d blocks, width %d, audio rows %d wide, %s timestep modulation, file storage %s%s, about %.2f GB",
                  name, TITLE, {"ref2va": "Ref2VA", "fl2va": "T2VA / FL2VA"}.get(variant, "(checkpoint not named: T2VA / FL2VA or Ref2VA)"), cfg.layers, cfg.hidden, cfg.audio_dim, "pruned (table)" if cfg.pruned else "full", info.storage,
                  f" ({info.quant})" if info.quant else "", nbytes / 1e9)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -108,7 +113,7 @@ def load_minimax_h3(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, 
                 "template, read at layer 50. H3 is guidance-distilled: there is no negative prompt. Describe the sound in the "
                 "prompt too.",
     inputs=[
-        In("clip", "Clip<h3>", label="CLIP"),
+        In("clip", "Clip<h3>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
     ],
     outputs=[Out("conditioning", "Conditioning<h3>")],
@@ -117,6 +122,7 @@ def load_minimax_h3(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, 
     chain=True,
     cache="disk",
 )
+@schedulable("text", switches=False)
 def text_encode_minimax_h3(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     return {"conditioning": encode_prompt(ctx, clip, text, "h3")}
 
@@ -201,7 +207,7 @@ def keyframes_of(guides: Any, frames: int) -> list[tuple[str, Any]]:
                 "and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in "
                 "the prompt if you like; describe the motion and the sound.",
     inputs=[
-        In("clip", "Clip<h3>", label="CLIP"),
+        In("clip", "Clip<h3>", label="Text encoder"),
         In("vae", "Vae<h3>", label="Video VAE", requires=["encoder"]),
         In("latent", "Latent<h3>", description="The latent to sample (its size and frame count place the keyframes)."),
         In("guides", GUIDES_TY, label="Frame guides"),
@@ -213,6 +219,7 @@ def keyframes_of(guides: Any, frames: int) -> list[tuple[str, Any]]:
     chain=True,
     cache="disk",
 )
+@schedulable("text", switches=False, literal=True)
 def text_encode_minimax_h3_keyframes(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, latent: g.LatentValue, guides: Any,
                                      text: str) -> dict:
     from graft_core.families.h3 import video_vae
@@ -283,7 +290,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
             out = out.add(Ref("image", pixels=pic[None].contiguous()))
     elif video is not None:
         if video.frames is None:
-            raise g.UserError("this video is not loaded into memory; load its frames first (Load video clip)")
+            raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
         fps = video.fps_num / video.fps_den if video.fps_num and video.fps_den else float(video.fps)
         sound = video.audio if video_sound else None
         wave = None if sound is None else (sound.waveform[0] if sound.waveform.ndim == 3 else sound.waveform).float()
@@ -309,7 +316,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
                 "all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The "
                 "latent sets the canvas and length (references never do).",
     inputs=[
-        In("clip", "Clip<h3>", label="CLIP"),
+        In("clip", "Clip<h3>", label="Text encoder"),
         In("vae", "Vae<h3>", label="Video VAE", requires=["encoder"]),
         In("audio_vae", "Vae<h3>", label="Audio VAE", requires=["encoder"], description="Used when a reference carries sound."),
         In("latent", "Latent<h3>", description="The latent to sample (Empty MiniMax H3 latent): canvas and frame count."),
@@ -326,6 +333,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
     chain=True,
     cache="disk",
 )
+@schedulable("text", switches=False, literal=True)
 def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, audio_vae: g.ModelHandle, latent: g.LatentValue,
                                       references: Any, text: str, picture_size: str = "match clip") -> dict:
     from graft_core.families.h3 import audio_vae as avae

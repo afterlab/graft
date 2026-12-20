@@ -14,11 +14,17 @@ are additions only (seam SM9).
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+import graft as g
+import torch
 
 from graft_core.text.registry import EncoderInfo, FAMILIES
 from graft_core.text.registry import inspect as _inspect
 from graft_core.text.spec import EncoderSpec, Recipe, TextOutput
+
+if TYPE_CHECKING:
+    from graft_core.text.vision.towers import ImageEncoder
 
 
 class NotReady(NotImplementedError):
@@ -78,29 +84,44 @@ def tokens_per_image(family: str, grid_thw: Any) -> int:
     return processing.tokens_per_image(grid_thw, processing.merge_size(family))
 
 
-def load_image_encoder(path: Any, *, device: Any = "cpu", dtype: Any = None) -> Any:
+def load_image_encoder(path: str | Path, *, device: str | torch.device = "cpu", dtype: torch.dtype | None = None) -> ImageEncoder:
+    """The CLIP, SigLIP or SigLIP2 vision encoder of a file, on `device`. `dtype`: what it computes in (default: float32 on the CPU,
+    the file's dtype on an accelerator)."""
     from graft_core.text.vision.towers import load_image_encoder as _load
 
     return _load(path, device=device, dtype=dtype)
 
 
-def encode_images(encoder: Any, images: list[Any], *, hidden_layer: int | None = None, **processor_kwargs: Any) -> dict[str, Any]:
+def encode_images(encoder: ImageEncoder, images: list[Any], *, hidden_layer: int | None = None, **processor_kwargs: Any) -> dict[str, torch.Tensor]:
+    """The features of pictures (tensors `[H, W, C]` in 0..1 or PIL images), in one forward: `last_hidden_state` `[N, T, D]`, and where
+    the encoder has them `pooled`, `image_embeds` (CLIP's projection), `hidden` (`hidden_states[hidden_layer]`, when asked) and
+    `spatial_shapes` (SigLIP2). Other keywords go to the release's image processor."""
     from graft_core.text.vision.towers import encode_images as _encode
 
     return _encode(encoder, images, hidden_layer=hidden_layer, **processor_kwargs)
 
 
-def encode_with(ctx: Any, clip: Any, recipe: Recipe, prompts: list[str], images: list[Any] | None = None,
+def encode_with(ctx: g.Context, clip: g.ModelHandle, recipe: Recipe, prompts: list[str], *, images: list[Any] | None = None,
                 videos: list[Any] | None = None) -> TextOutput:
-    """`encode` through the model manager for a LoadTextEncoder handle: the encoder runs where the handle's `device`
-    asks (auto: the CPU when it does not fit the free accelerator memory), with the handle's patches applied."""
+    """Encode `prompts` with a `Clip` handle inside a node, for every text encoder `load_text_encoder` opens. The encoder runs
+    where the handle's `device` asks (auto: the CPU when it does not fit the free accelerator memory), with the handle's
+    patches applied; a prompt that was encoded before comes from the cache without loading it.
+
+    `images` / `videos`: one entry per prompt (a picture, a list of pictures or None), for a VL encoder; the others raise
+    a `NotImplementedError`."""
     from graft_core.loading.memory import encoder_device
     from graft_core.loras.engine import use_model
+    from graft_core.text import encoders
     from graft_core.text.cache import cached_encode
 
     def run() -> TextOutput:
         slot = clip.descriptor.get("slot", "text")
         with use_model(ctx, clip, device=encoder_device(ctx, clip.descriptor)) as entry:
-            return encode(getattr(entry.module, slot), recipe, prompts, images, videos)
+            module = getattr(entry.module, slot)
+            if isinstance(module, encoders.Encoder):
+                if encoders.given(videos):
+                    raise NotReady(f"{module.info.title} takes no video inputs here")
+                return encoders.encode(module, recipe, prompts, images)
+            return encode(module, recipe, prompts, images, videos)
 
     return cached_encode(ctx, clip, recipe, prompts, images, videos, run)  # a hit never asks the manager for the encoder

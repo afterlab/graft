@@ -91,7 +91,7 @@ def _block(state: dict[str, torch.Tensor], layers: Any, tokens: torch.Tensor, de
     img, txt, temb = (torch.randn(*s, generator=g).to(device) for s in ((1, 256, 3072), (1, 64, 3072), (1, 3072)))
     from diffusers.models.transformers.transformer_flux import FluxPosEmbed
 
-    from graft_core.flux.sampling import image_ids
+    from graft_core.packs import flux_image_ids as image_ids
 
     ids = torch.cat([torch.zeros(64, 3), image_ids(32, 32)]).to(device)  # 64 text + 16x16 image tokens, the real rotary table
     rope = FluxPosEmbed(theta=10000, axes_dim=[16, 56, 56])(ids)
@@ -114,7 +114,7 @@ def _block(state: dict[str, torch.Tensor], layers: Any, tokens: torch.Tensor, de
 
 def _transformer(net: torch.nn.Module, state: dict[str, torch.Tensor], layers: Any, tokens: torch.Tensor, entry: Any,
                  device: torch.device) -> list[str]:
-    from graft_core.flux.sampling import image_ids, pack
+    from graft_core.packs import flux_image_ids as image_ids, flux_pack as pack
 
     dt = torch.bfloat16
     g = torch.Generator(device="cpu").manual_seed(3)

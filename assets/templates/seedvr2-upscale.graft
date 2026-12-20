@@ -62,7 +62,7 @@
       }
     },
     "n_up": {
-      "type": "graft.restore@1.0/SeedVR2Upscale",
+      "type": "graft.restore@1.1/SeedVR2Upscale",
       "title": "SeedVR2 upscale",
       "inputs": {
         "model": {
@@ -98,7 +98,7 @@
         "input_noise": {
           "value": 0
         },
-        "guidance": {
+        "cfg": {
           "value": 1
         }
       }

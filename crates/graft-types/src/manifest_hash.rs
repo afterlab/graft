@@ -1,6 +1,7 @@
-//! The hash of a plugin manifest's `nodes`, as the SDK computes it (`graft.manifest.manifest_hash`).
+//! The hashes of a plugin manifest's `nodes`, as the SDK computes them (`graft.manifest.manifest_hash` and
+//! `graft.manifest.interface_hash`).
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 /// sha256 of the canonical JSON of `nodes`: ordered by id, sorted keys, no whitespace, floats
@@ -15,6 +16,44 @@ pub fn nodes_hash(nodes: &Value) -> String {
         }
         other => write_value(other, &mut out),
     }
+    format!("{:x}", Sha256::digest(out.as_bytes()))
+}
+
+/// sha256 over what a run needs host and worker to agree on, per node: its entries, id and version, the
+/// name, type and list flag of every input, the name and type of every output. Texts, defaults, limits and
+/// port order are left out, so a plugin keeps working when the SDK words one of its own inputs anew.
+pub fn interface_hash(nodes: &Value) -> String {
+    let text = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_owned();
+    let list = |v: &Value, key: &str| v[key].as_array().cloned().unwrap_or_default();
+    let port = |p: &Value| {
+        let ty: String = text(p, "ty").split_whitespace().collect();
+        (text(p, "name"), ty)
+    };
+    let mut rows: Vec<_> = nodes
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|n| {
+            let mut inputs: Vec<_> = list(n, "inputs")
+                .iter()
+                .map(|p| (port(p), !p["variadic"].is_null()))
+                .collect();
+            let mut outputs: Vec<_> = list(n, "outputs").iter().map(port).collect();
+            inputs.sort();
+            outputs.sort();
+            let entries: Vec<_> = list(n, "implementations")
+                .iter()
+                .map(|i| text(i, "entry"))
+                .collect();
+            let inputs: Vec<_> = inputs.iter().map(|((n, t), l)| json!([n, t, l])).collect();
+            let key = (text(n, "id"), text(n, "version"));
+            let row = json!([key.0, key.1, entries, inputs, outputs]);
+            (key, row)
+        })
+        .collect();
+    rows.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut out = String::new();
+    write_array(rows.iter().map(|(_, row)| row), &mut out);
     format!("{:x}", Sha256::digest(out.as_bytes()))
 }
 
@@ -91,6 +130,21 @@ mod tests {
         for text in list.split(", ") {
             let v: Value = serde_json::from_str(text).expect(text);
             assert_eq!(float(v.as_f64().expect(text)), text);
+        }
+    }
+
+    /// The same file is checked against the SDK in `python/graft-worker/tests/test_plugins.py`.
+    #[test]
+    fn the_interface_hash_is_the_sdks() {
+        let file = include_str!("../../../python/graft-worker/tests/fixtures/interface_hash.json");
+        let cases: Value = serde_json::from_str(file).expect("fixture");
+        for case in cases.as_array().expect("cases") {
+            assert_eq!(
+                interface_hash(&case["nodes"]),
+                case["hash"].as_str().expect("hash"),
+                "{}",
+                case["why"]
+            );
         }
     }
 

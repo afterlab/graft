@@ -11,7 +11,7 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.image.tensors import check_side, rgb_of
+from graft_core.toolkit.images import check_side, rgb_of
 from graft_utils.parallax import camera
 
 g.category_label("video/parallax", "Parallax")

@@ -256,23 +256,25 @@ pub fn shadow(window: &mut Window, node: &CanvasNode, selected: bool, vp: &Viewp
     window.paint_drop_shadows(r, Corners::all(radius), &[shadow]);
 }
 
-/// The lock glyph of a locked node, or the plug of a node whose plugin is not installed, at the right end
+/// The mark of a node that warned when it last ran, the lock of a locked node, or the plug of a node whose plugin is not installed, at the right end
 /// of its title band (skipped when too small).
 pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let side = tk::size(Size::IconSmall) * vp.zoom;
     if side < tk::canvas::MIN_TEXT_PX {
         return;
     }
-    let glyph = if node.locked {
-        Icon::Lock
+    let (glyph, role) = if node.warned() {
+        (Icon::Warning, ColorRole::Warn)
+    } else if node.locked {
+        (Icon::Lock, ColorRole::Muted)
     } else if node.unavailable() {
-        Icon::Plug
+        (Icon::Plug, ColorRole::Muted)
     } else {
         return;
     };
     let c = vp.to_screen(geo::lock_center(node), canvas);
     let b = Bounds::new(point(c.x - px(side / 2.0), c.y - px(side / 2.0)), size(px(side), px(side)));
-    window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::color(ColorRole::Muted), cx).ok();
+    window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::color(role), cx).ok();
 }
 
 /// The sockets of one node: shape and colour from the socket palette, centred on the card edge with a

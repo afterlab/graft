@@ -13,9 +13,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from graft_core.text.recipe import chat
-from graft_core.text.registry import register_recipe
-from graft_core.text.spec import Recipe, TapSpec
+from graft_core.toolkit.text import chat, register_recipe, Recipe, TapSpec
 
 RECIPE_ID = "flux3"
 PAD_MULTIPLE = 80

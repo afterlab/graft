@@ -91,10 +91,17 @@ class PyramidFlow(nn.Module):
         return residuals[::-1]
 
 
+class FuseLevel(nn.Sequential):
+    """One level of the decoder: a convolution of what comes from below, then two over it and the level's features."""
+
+    def forward(self, net: torch.Tensor, features: torch.Tensor) -> torch.Tensor:
+        return self[2](self[1](torch.cat([features, self[0](net)], 1)))
+
+
 class Fuse(nn.Module):
     def __init__(self, groups: list[list[tuple[int, int, int]]], out_channels: int, out_in: int):
         super().__init__()
-        self.convs = nn.ModuleList([nn.Sequential(*[Conv(a, b, k) for a, b, k in g]) for g in groups])
+        self.convs = nn.ModuleList([FuseLevel(*[Conv(a, b, k) for a, b, k in g]) for g in groups])
         self.output_conv = nn.Conv2d(out_in, out_channels, 1)
 
     def forward(self, aligned: list[torch.Tensor]) -> torch.Tensor:
@@ -102,8 +109,7 @@ class Fuse(nn.Module):
         for j, group in enumerate(self.convs):
             level = len(self.convs) - 1 - j
             net = F.interpolate(net, size=aligned[level].shape[-2:], mode="nearest")
-            net = group[0](net)
-            net = group[2](group[1](torch.cat([aligned[level], net], 1)))
+            net = group(net, aligned[level])
         return self.output_conv(net)
 
 

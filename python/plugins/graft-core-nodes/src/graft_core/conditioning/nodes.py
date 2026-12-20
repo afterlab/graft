@@ -3,15 +3,20 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import graft as g
 import torch
 from graft import In, Out
 
 from graft_core.conditioning import references
 from graft_core.conditioning.sdxl_text import WEIGHTINGS, encode_sdxl
+from graft_core.family.registry import find_family
 from graft_core.loras.engine import use_model
+from graft_core.sampling import settings
 from graft_core.sampling.models import size_ids
 from graft_core.sdxl.descriptors import DEFAULT_LAST_LAYER
+from graft_core.text import schedule
 from graft_core.text.schedule import schedulable
 
 
@@ -25,7 +30,7 @@ from graft_core.text.schedule import schedulable
     description="Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, "
                 "and the size / crop / target micro-conditioning. A negative prompt is a second encode.",
     inputs=[
-        In("clip", "Clip<sdxl>", label="CLIP"),
+        In("clip", "Clip<sdxl>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("width", "Int", default=1024, min=64, max=16384, step=8, advanced=True, description="Original image width the model is told about."),
         In("height", "Int", default=1024, min=64, max=16384, step=8, advanced=True),
@@ -80,14 +85,33 @@ def _grow_batch(t: torch.Tensor, b: int) -> torch.Tensor:
     return t.expand(b, *t.shape[1:]) if t.shape[0] == 1 and b > 1 else t
 
 
+def _joined_rows(a: torch.Tensor | None, b: torch.Tensor | None, fill: Any, n_a: int, n_b: int) -> torch.Tensor | None:
+    """One per-token extra of two joined prompts of `n_a` and `n_b` tokens (`FamilySpec.token_extras`); None when neither has it."""
+    if fill is None or (a is None and b is None):
+        a, b = (b, None) if a is None else (a, b)
+        if b is None:
+            return a
+    like = a if a is not None else b
+    dim = 0 if like.ndim == 1 else 1
+    if a is None or b is None:
+        shape = list(like.shape)
+        shape[dim] = n_a if a is None else n_b
+        made = torch.full(shape, fill, dtype=like.dtype, device=like.device)
+        a, b = (made, b) if a is None else (a, made)
+    if dim:
+        rows = max(a.shape[0], b.shape[0])
+        a, b = _grow_batch(a, rows), _grow_batch(b, rows)
+    return torch.cat([a, b.to(a.device, a.dtype)], dim=dim)
+
+
 @g.node(
     id="ConditioningConcat",
     version="1.0",
     title="Concat conditioning",
     category="conditioning/combine",
     keywords=["ConditioningConcat", "join conditioning"],
-    description="Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; "
-                "pooled output and extras stay those of `to`.",
+    description="Append the tokens of `from` (its first entry) to every entry of `to` along the token axis, with what the family "
+                "keeps per token (the sound's text of LTX, masks); pooled output and everything else stay those of `to`.",
     type_params={"A": g.arch()},
     inputs=[In("to", "Conditioning<A>"), In("from", "Conditioning<A>")],
     outputs=[Out("conditioning", "Conditioning<A>")],
@@ -98,12 +122,23 @@ def conditioning_concat(ctx: g.Context, **ports) -> dict:
     to, source = ports["to"], ports["from"]
     if to.arch != source.arch:
         raise g.UserError(f"cannot concat conditionings of different archs: {to.arch} and {source.arch}")
-    tail = source.entries[0].cross_attn
+    tail, more = source.entries[0].cross_attn, source.entries[0].extras or {}
+    if references.KEY in more:
+        ctx.log.warning("the reference pictures of `from` are not taken over: add them to `to`")
+    if any(schedule.KEY in x for x in (more, *(e.extras or {} for e in to.entries))):
+        ctx.log.warning("a joined prompt does not switch during sampling: of a prompt schedule it keeps the first prompt")
+    family = find_family(to.arch)
+    fills = {"attention_mask": 1, **(family.token_extras if family is not None else {})}
     entries = []
     for e in to.entries:
         b = max(e.cross_attn.shape[0], tail.shape[0])
         joined = torch.cat([_grow_batch(e.cross_attn, b), _grow_batch(tail, b).to(e.cross_attn.dtype)], dim=1)
-        entries.append(g.CondEntry(cross_attn=joined, pooled=e.pooled, extras=dict(e.extras)))
+        extras = dict(e.extras or {})
+        for name, fill in fills.items():
+            row = _joined_rows(extras.get(name), more.get(name), fill, e.cross_attn.shape[1], tail.shape[1])
+            if row is not None:
+                extras[name] = row
+        entries.append(g.CondEntry(cross_attn=joined, pooled=e.pooled, extras=extras))
     return {"conditioning": g.ConditioningValue(arch=to.arch, entries=entries)}
 
 
@@ -115,7 +150,9 @@ def conditioning_concat(ctx: g.Context, **ports) -> dict:
     keywords=["reference latent", "edit reference", "multi reference", "image reference", "layout box"],
     description="Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families "
                 "that edit from references (several in a row make a multi-reference list, in order). Optional boxes "
-                "(x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one.",
+                "(x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. "
+                "FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. "
+                "FLUX.1 Kontext has its own node, FLUX.1 Kontext reference.",
     type_params={"A": g.arch()},
     inputs=[
         In("conditioning", "Conditioning<A>"),
@@ -129,6 +166,16 @@ def conditioning_concat(ctx: g.Context, **ports) -> dict:
 )
 def reference_latent(ctx: g.Context, *, conditioning: g.ConditioningValue, latent: g.LatentValue, desc: str = "", src_bbox: str = "",
                      tgt_bbox: str = "") -> dict:
+    family = find_family(conditioning.arch)
+    if family is not None and family.reference_nodes:
+        raise g.UserError(f"{family.title} takes its reference pictures from {family.reference_nodes}, with their places in the prompt: add this one there")
+    if family is None or family.references is None:
+        ctx.log.warning("%s does not say that it reads references: this one may do nothing", family.title if family is not None else conditioning.arch)
+    elif not family.references:
+        settings.did_nothing(ctx, "Reference latent", f"{family.title} does not read reference pictures", "Take it out. FLUX.1 Kontext takes "
+                             "pictures from FLUX.1 Kontext reference, MiniMax H3 and Qwen-Image 2.1 from their own text encode nodes; for the "
+                             "others use the family's image-to-image or control nodes.")
+        return {"conditioning": conditioning}
     if latent.samples.ndim not in (4, 5):
         raise g.UserError(f"a reference is an image or video latent, got {tuple(latent.samples.shape)}")
     out = references.add(conditioning, latent.samples.float(), desc=str(desc or ""), src_bbox=references.box(src_bbox),

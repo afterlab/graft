@@ -12,7 +12,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub(crate) const DETECT_VERSION: u32 = 20;
+pub(crate) const DETECT_VERSION: u32 = 22;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &[
@@ -34,22 +34,13 @@ pub(super) fn find<'a>(
         .find_map(|p| h.tensor(&format!("{p}{name}")).map(|t| (*p, t)))
 }
 
-/// Whether `a`'s architecture is a child of `b`'s (`wan22.relayvsr` of `wan22`).
-fn is_child(a: &Detected, b: &Detected) -> bool {
-    let (Some(a), Some(b)) = (&a.arch, &b.arch) else {
-        return false;
-    };
-    a.as_str()
-        .strip_prefix(b.as_str())
-        .is_some_and(|rest| rest.starts_with('.'))
-}
-
 /// Detection for a file whose header was read, or for formats that are never parsed.
 pub fn detect(format: FileFormat, header: Option<&Header>, hint: &FolderHint) -> Detected {
     detect_with(format, header, hint, &[])
 }
 
-/// [`detect`] with the rules plugins add; they are tried for files no built-in rule supports.
+/// [`detect`] with the rules plugins add. A file is everything a rule knows it as: a workflow keeps what it was saved
+/// with, whatever rules come later. Graft's own rules come first, then the plugins' in their order.
 pub(crate) fn detect_with(
     format: FileFormat,
     header: Option<&Header>,
@@ -59,55 +50,40 @@ pub(crate) fn detect_with(
     let Some(h) = header else {
         return detect_unparsed(format, hint);
     };
-    let builtin = detect_control(h)
-        .or_else(|| sdxl_checkpoint(h))
-        .or_else(|| sd15_checkpoint(h))
-        .or_else(|| other_checkpoint(h))
-        .or_else(|| flux_transformer(h))
-        .or_else(|| vae(h))
-        .or_else(|| detect_text_encoder(h))
-        .or_else(|| detect_adapter(h));
-    // A file a built-in rule supports keeps that answer; plugins may claim the rest: files nothing
-    // recognises and files a built-in rule names but lists unsupported (another family, a variant).
-    let mut d = match builtin {
-        Some(d) if d.unsupported.is_none() => d,
-        // A LoRA rule names the modules a LoRA trains, which the model itself has too: it only applies to adapter files.
-        other => {
-            let found: Vec<Detected> = plugin_rules
-                .iter()
-                .filter(|r| r.spec.kind.as_str() != "lora" || is_adapter(h))
-                .filter_map(|r| r.apply(h))
-                .collect();
-            let mut found = found.into_iter();
-            match found.next() {
-                // The first rule names the file, unless a later one knows it as a child architecture (RelayVSR's
-                // model has every tensor of the Wan 2.2 5B one it is made from); rules of other kinds that match
-                // too are its other roles (a checkpoint that holds its autoencoder), one per kind.
-                Some(mut d) => {
-                    for o in found {
-                        if o.kind == d.kind && is_child(&o, &d) {
-                            d = Detected { also: d.also, ..o };
-                        } else if o.kind != d.kind && !d.also.iter().any(|a| a.kind == o.kind) {
-                            d.also.push(o);
-                        }
-                    }
-                    d
-                }
-                None => other.unwrap_or_else(|| unrecognised(h, hint)),
-            }
-        }
+    let dtype = h.dominant_dtype();
+    let named = |mut d: Detected| {
+        d.dtype = dtype.clone();
+        flux_lineage(&mut d, hint);
+        wan_lineage(&mut d, hint);
+        vae_lineage(&mut d, hint);
+        d.subtype = d.subtype.or_else(|| hint.subtype.clone());
+        d
     };
-    d.dtype = h.dominant_dtype();
-    for o in &mut d.also {
-        o.dtype = d.dtype.clone();
-    }
-    flux_lineage(&mut d, hint);
-    wan_lineage(&mut d, hint);
-    vae_lineage(&mut d, hint);
-    if d.subtype.is_none() {
-        d.subtype = hint.subtype.clone();
-    }
-    d
+    // The first one is right; what the others say stays for the workflows that saved it (`Detected::offered`).
+    let rules = [
+        detect_control,
+        sdxl_checkpoint,
+        sd15_checkpoint,
+        other_checkpoint,
+        flux_transformer,
+        vae,
+        detect_text_encoder,
+        detect_adapter,
+    ];
+    let own: Vec<Detected> = rules.iter().filter_map(|r| r(h).map(named)).collect();
+    let supported = own.first().is_some_and(|d| d.unsupported.is_none());
+    let known = own.iter().filter(|d| supported && d.unsupported.is_none());
+    // A LoRA rule names the modules a LoRA trains, which the model itself has too: it only applies to adapter files.
+    let plugins = plugin_rules
+        .iter()
+        .filter(|r| r.spec.kind.as_str() != "lora" || is_adapter(h))
+        .filter_map(|r| r.apply(h).map(named));
+    known
+        .cloned()
+        .chain(plugins)
+        .reduce(Detected::and)
+        .or_else(|| own.first().cloned())
+        .unwrap_or_else(|| named(unrecognised(h, hint)))
 }
 
 /// A file whose header is damaged or cut short (an interrupted download).

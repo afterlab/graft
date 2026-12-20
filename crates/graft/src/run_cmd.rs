@@ -5,7 +5,7 @@ use crate::{
     cli::RunArgs,
     engine::{self, Mode, Session},
     exit::{self, CliError, CliResult},
-    graph_io,
+    graph_io, json_out,
 };
 use graft_core::{
     ApprovalDecision, EngineApi, EngineEvent, GraphSource, JobId, JobSnapshot, JobStatus,
@@ -529,6 +529,12 @@ impl Printer {
                 message,
             } if self.logs => eprintln!("[{level}] {source}: {message}"),
             RunEvent::WorkerState { env, state } if self.logs => eprintln!("worker {env}: {state}"),
+            // With --logs the log line says it.
+            RunEvent::NodeWarning { job, node, message } if !self.logs => {
+                if let Some(t) = self.tag(job) {
+                    eprintln!("{t}{node}: warning: {message}");
+                }
+            }
             RunEvent::NodeState { job, node, state } => {
                 let Some(t) = self.tag(job) else { return };
                 match state {
@@ -560,6 +566,7 @@ impl Printer {
                 | RunEvent::JobStarted { job }
                 | RunEvent::NodeState { job, .. }
                 | RunEvent::NodeProgress { job, .. }
+                | RunEvent::NodeWarning { job, .. }
                 | RunEvent::NodeOutputs { job, .. }
                 | RunEvent::JobFinished { job, .. } => self.ids.contains(job),
             },
@@ -567,8 +574,8 @@ impl Printer {
             EngineEvent::Memory { .. } => self.logs,
             _ => false,
         };
-        if ours && let Ok(line) = serde_json::to_string(event) {
-            println!("{line}");
+        if ours {
+            json_out::run(event);
         }
     }
 
@@ -583,9 +590,7 @@ impl Printer {
             outputs: snap.outputs.clone(),
             error: snap.error.clone(),
         };
-        if let Ok(line) = serde_json::to_string(&EngineEvent::Run { run }) {
-            println!("{line}");
-        }
+        json_out::run(&EngineEvent::Run { run });
     }
 }
 

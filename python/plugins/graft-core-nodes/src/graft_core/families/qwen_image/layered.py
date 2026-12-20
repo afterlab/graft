@@ -49,7 +49,7 @@ def _factory(info: Any, params: dict) -> LayeredShift | None:
     return LayeredShift(mu_for(int(shape[-2]), int(shape[-1])))
 
 
-extensions.register_hook(HOOK, _factory)
+extensions.register_hook(HOOK, _factory, title="Qwen-Image Layered's schedule")
 
 
 def bucket_size(width: int, height: int, resolution: int) -> tuple[int, int]:

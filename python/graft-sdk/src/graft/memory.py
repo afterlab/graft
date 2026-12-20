@@ -9,7 +9,7 @@ Every loader declares the residency the same way:
 
 - `auto`: the model manager places and evicts the model as it sees fit (the default).
 - `keep_loaded`: stays loaded across runs. It is never dropped from the worker, Free VRAM skips it, it leaves the
-  accelerator only when a call cannot fit otherwise, and its worker skips the idle shutdown. Unload Model and
+  accelerator only when a call cannot fit otherwise, and its worker skips the idle shutdown. Unload model and
   Unload All Models still drop it.
 - `unload_after_use`: the engine unloads it once the last node of the run that uses it has finished.
 
@@ -19,6 +19,7 @@ for a downstream node of a cached run) applies it too.
 
 from __future__ import annotations
 
+import sys
 import threading
 import weakref
 from dataclasses import dataclass
@@ -28,6 +29,22 @@ from graft.decl import In
 
 RESIDENCY = ("auto", "keep_loaded", "unload_after_use")
 PORT = "residency"
+
+
+_NO_MEMORY = ("out of memory", "ALLOC_FAILED", "can't allocate memory")  # CUDA's runtime, its libraries, torch on the CPU
+
+
+def is_out_of_memory(exc: BaseException | None) -> bool:
+    """Whether `exc` says the card or the host ran out of memory.
+
+    Not only torch's own class: the CUDA runtime and its libraries raise a plain RuntimeError, and torch.compile wraps what a
+    compiled block raised in an error of its own. Code that catches a wide error and then does without an ability (a backend, a
+    kernel, compilation) asks this first and raises it on: the memory manager frees room and the call runs again."""
+    while isinstance(exc, (MemoryError, RuntimeError)):
+        if isinstance(exc, MemoryError) or type(exc).__name__ == "OutOfMemoryError" or any(t in str(exc) for t in _NO_MEMORY):
+            return True
+        exc = exc.__cause__
+    return False
 
 
 def residency_input(default: str = "auto") -> In:
@@ -64,6 +81,7 @@ class HeldCache:
     label: str
     size: Callable[[], int]
     release: Callable[[], None]
+    package: str = ""  # whose cache it is
 
 
 _HELD: dict[str, HeldCache] = {}
@@ -75,9 +93,14 @@ def hold_cache(key: str, label: str, size: Callable[[], int], release: Callable[
 
     `size()` is the bytes held now; `release()` drops all of it (the next call rebuilds what it needs). The worker lists
     the cache with its models while it holds anything, so the memory card counts it, and releases it on Unload All Models,
-    Unload Model for its key and Free VRAM. Registering a key again replaces it."""
+    Unload model for its key and Free VRAM. `key` starts with your plugin's or your package's name. Registering a key again
+    replaces it; a key of another plugin is refused."""
+    package = str(sys._getframe(1).f_globals.get("__name__", "")).partition(".")[0]
     with _HELD_LOCK:
-        _HELD[key] = HeldCache(key, label, size, release)
+        known = _HELD.get(key)
+        if known is not None and known.package != package:
+            raise ValueError(f"the cache {key!r} is held by both {known.package} and {package}, and the first one keeps the name")
+        _HELD[key] = HeldCache(key, label, size, release, package)
 
 
 def held_caches() -> list[HeldCache]:

@@ -301,7 +301,7 @@ def save_png(ctx: g.Context, *, image):
     if sink is None:
         raise g.UserError("SavePng is an output node; the host gave it no sink")
     w, h, rgb = preview.image_rgb(image.tensor, 1 << 20)
-    folder = Path(sink["output_dir"])
+    folder = Path(sink.output_dir)
     folder.mkdir(parents=True, exist_ok=True)
-    path = png.write_png(folder / f"{sink['filename_prefix']}_{ctx.task_id}.png", w, h, rgb)
+    path = png.write_png(folder / f"{sink.filename_prefix}_{ctx.task_id}.png", w, h, rgb)
     return {"file": ctx.emit_file(path, "image/png", meta={"width": w, "height": h})}

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import graft as g
 import torch
 from graft import In, Out
 
 from graft_core.image.scale import resize_image, resize_mask
 from graft_core.image.tensors import rgb_of
+from graft_core.latent.value import joined_index, one_part
 
 CONVERTIBLE = ("Image", "Mask", "Latent<sdxl>", "Latent<flux1>")
 
@@ -41,10 +44,11 @@ def _split(value):
     if isinstance(value, g.MaskValue):
         return [g.MaskValue(t.unsqueeze(0)) for t in value.tensor]
     if isinstance(value, g.LatentValue):
+        one_part(value, "Batch to list")
         mask = value.noise_mask
-        return [g.LatentValue(samples=value.samples[i : i + 1], arch=value.arch,
-                               noise_mask=None if mask is None else mask[min(i, mask.shape[0] - 1) : min(i, mask.shape[0] - 1) + 1],
-                               batch_index=None if value.batch_index is None else [value.batch_index[i]])
+        return [replace(value, samples=value.samples[i : i + 1],
+                        noise_mask=None if mask is None else mask[min(i, mask.shape[0] - 1) : min(i, mask.shape[0] - 1) + 1],
+                        batch_index=None if value.batch_index is None else [value.batch_index[i]])
                 for i in range(value.samples.shape[0])]
     raise g.UserError(f"cannot split a {type(value).__name__} into a list")
 
@@ -59,12 +63,14 @@ def _join(items: list):
         h, w = first.tensor.shape[1:]
         return g.MaskValue(torch.cat([m.tensor if m.tensor.shape[1:] == (h, w) else resize_mask(m.tensor, w, h) for m in items]))
     if isinstance(first, g.LatentValue):
+        for v in items:
+            one_part(v, "List to batch")
         if any(v.arch != first.arch or v.samples.shape[1:] != first.samples.shape[1:] for v in items):
             raise g.UserError("latents of different shapes or architectures cannot be joined into one batch")
         masks = [v.noise_mask for v in items]
         if any(m is not None for m in masks):
             raise g.Unsupported("latents with a noise mask cannot be joined into one batch")
-        return g.LatentValue(samples=torch.cat([v.samples for v in items]), arch=first.arch)
+        return replace(first, samples=torch.cat([v.samples for v in items]), batch_index=joined_index(items))
     raise g.UserError(f"cannot join {type(first).__name__} values into a batch")
 
 

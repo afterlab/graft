@@ -45,7 +45,7 @@
       }
     },
     "n_te": {
-      "type": "graft.ltx@1.0/LoadLTXTextEncoder",
+      "type": "graft.ltx@1.1/LoadLTXTextEncoder",
       "title": "Load LTX-2.5 text encoder",
       "inputs": {
         "file": {
@@ -55,7 +55,7 @@
             "arch": "gemma4u_12b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -96,7 +96,7 @@
       }
     },
     "n_pos": {
-      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "type": "graft.ltx@1.1/TextEncodeLTX",
       "title": "Prompt",
       "inputs": {
         "clip": {
@@ -105,13 +105,13 @@
         "text": {
           "value": "Wildlife documentary footage of a red fox trotting through fresh snow in a pine forest at dawn, its breath steaming; the camera tracks beside it at shoulder height. Loud crunching footsteps, a howling wind in the branches and a crow that caws again and again."
         },
-        "frame_rate": {
+        "fps": {
           "value": 24
         }
       }
     },
     "n_neg": {
-      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "type": "graft.ltx@1.1/TextEncodeLTX",
       "title": "Negative prompt",
       "inputs": {
         "clip": {
@@ -120,7 +120,7 @@
         "text": {
           "value": "blurry, low quality, still frame, watermark, text, distorted audio"
         },
-        "frame_rate": {
+        "fps": {
           "value": 24
         }
       }
@@ -371,29 +371,26 @@
         }
       }
     },
-    "n_afile": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
       "inputs": {
-        "audio": {
-          "from": "n_adecode:audio"
-        },
-        "format": {
-          "value": "flac"
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
-      "title": "Save video",
-      "inputs": {
-        "frames": {
+        "images": {
           "from": "n_decode:image"
         },
         "fps": {
           "value": 24
         },
         "audio": {
-          "from": "n_afile:file"
+          "from": "n_adecode:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save video",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
         },
         "filename_prefix": {
           "value": "ltx-2.5-i2v-two-stage"
@@ -518,16 +515,16 @@
             725
           ]
         },
-        "n_afile": {
-          "pos": [
-            3375.0,
-            575
-          ]
-        },
         "n_save": {
           "pos": [
             3750.0,
             450
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            3375.0,
+            575
           ]
         }
       }

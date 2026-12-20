@@ -111,7 +111,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "image": up("dit", 3),
         "image_seed2": up("dit", 4),
         "fp8": up("dit_fp8", 3, color_fix="adain"),
-        "dit7b": up("dit7b", 3, color_fix="none", guidance=2.0),
+        "dit7b": up("dit7b", 3, color_fix="none", cfg=2.0),
         "tiled": up("dit", 3, big, tile_size=64, tile_overlap=16, input_noise=0.1),
         "video": [*loads("dit"), {"id": "up", "node": "SeedVR2UpscaleVideo", "inputs": {
             "model": {"$from": "dit.model"}, "vae": {"$from": "vae.vae"}, "video": video, "scale": 2.0, "seed": 5, "batch_frames": 5, "overlap": 2}}],

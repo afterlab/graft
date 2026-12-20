@@ -50,6 +50,7 @@ pub struct SetSelection {
 #[serde(deny_unknown_fields)]
 pub struct Validate {
     pub doc: Option<String>,
+    pub path: Option<PathBuf>,
     pub graph: Option<GraphDoc>,
 }
 
@@ -94,6 +95,7 @@ fn yes() -> bool {
 #[serde(deny_unknown_fields)]
 pub struct Run {
     pub doc: Option<String>,
+    pub path: Option<PathBuf>,
     pub graph: Option<GraphDoc>,
     #[serde(default)]
     pub inputs: BTreeMap<String, Value>,

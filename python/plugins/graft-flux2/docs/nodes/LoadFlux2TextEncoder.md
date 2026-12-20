@@ -5,12 +5,12 @@ Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comf
 ## Inputs
 
 - **file** (`ModelFile<text_encoder>`)
-- **storage** (`String`, default auto, advanced): Storage of the linear weights (auto: as the file; nvfp4 and GGUF stay as stored). Compute is bf16.
+- **weight_dtype** (`String`, default auto, advanced): Storage of the linear weights (auto: as the file; nvfp4 and GGUF stay as stored). Compute is bf16.
 - **device** (`String`, default auto, advanced): auto follows the worker's memory mode; stream runs it block by block from RAM; cpu is very slow.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
 ## Outputs
 
-- **clip** (`Clip<flux2>`)
+- **Text encoder** (`Clip<flux2>`)
 
-Node type `graft.flux2@1.0/LoadFlux2TextEncoder`, category `loaders/text-encoder`.
+Node type `graft.flux2@1.1/LoadFlux2TextEncoder`, category `loaders/text-encoders`.

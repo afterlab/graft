@@ -16,4 +16,8 @@ mkdir -p "$out"
 cp "$exe" "$out/"
 cd "$root"
 git ls-files -z python examples LICENSE 'assets/fonts/LICENSE-*' | xargs -0 cp --parents -t "$out"
+# The list by which an update tells Graft's files from the user's (crates/graft-core/src/program_folder).
+python=python3
+"$python" -c "" 2>/dev/null || python=python
+"$python" packaging/filelist.py "$out"
 echo "staged $(find "$out" -type f | wc -l) files in $out"

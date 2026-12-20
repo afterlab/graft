@@ -75,7 +75,7 @@ fn roundtrip(path: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     );
     for (bank, b) in &doc.banks {
         match b {
-            Bank::Embedded { entries } => println!(
+            Bank::Embedded { entries, .. } => println!(
                 "   bank {bank}: embedded, {} entries, first {:?}",
                 entries.len(),
                 entries.first()

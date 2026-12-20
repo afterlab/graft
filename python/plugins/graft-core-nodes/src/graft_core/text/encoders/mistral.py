@@ -6,9 +6,6 @@ rest is the release text config (RoPE base 1e9, RMS epsilon 1e-5, no sliding win
 block 30 (no final norm, so an identity norm stands in: tap 30 is block 29's output, as in the full model), stores the
 linears in mixed nvfp4 / fp8 / bf16 (`comfy_quant`, read by components.quant) and embeds the Tekken tokenizer
 (`tekken_model`, the tekken.json bytes), converted with transformers' Tekken converter (no mistral-common needed).
-
-`FLUX2_SYSTEM` and `flux2_template` give the prompt format of FLUX.2 dev's reference text encoder (one system turn and
-one user turn of the Mistral-Small-3 chat format, no generation prompt); the FLUX.2 family owns its recipe.
 """
 
 from __future__ import annotations
@@ -34,26 +31,6 @@ RULES = [
      "tensors": [{"name": "embed_tokens.weight", "shape": [131072, 5120]}, {"name": "layers.0.self_attn.k_proj.weight"},
                  {"name": "layers.0.post_attention_layernorm.weight", "shape": [5120]}]},
 ]
-
-FLUX2_SYSTEM = ("You are an AI that reasons about image descriptions. You give structured responses focusing on object relationships, "
-                "object\nattribution and actions without speculation.")
-
-
-def flux2_template(system: str = FLUX2_SYSTEM) -> str:
-    """The rendered prompt of FLUX.2 dev's text encoder with one `{}` for the prompt (`recipe.template`)."""
-    if "{}" in system:
-        raise ValueError("the system message may not hold {}")
-    return f"<s>[SYSTEM_PROMPT]{system}[/SYSTEM_PROMPT][INST]" + "{}[/INST]"
-
-
-def flux2_recipe(id: str = "flux2_mistral", system: str = FLUX2_SYSTEM) -> Any:
-    """FLUX.2 dev's reference conditioning: taps 10, 20, 30 concatenated ([B, 512, 15360]), padded to 512 tokens.
-    Padding side right with the pads kept (the reference passes the full padded sequence on)."""
-    from graft_core.text.recipe import template
-    from graft_core.text.spec import Recipe, TapSpec
-
-    return Recipe(id=id, version=1, render=template(flux2_template(system)),
-                  taps=TapSpec(layers=(10, 20, 30), combine="concat"), padding="right", max_length=512, post="keep_pads")
 
 
 def _prefix(header: dict[str, Any]) -> str | None:
@@ -139,7 +116,7 @@ def tekken(buf: bytes) -> Any:
 
     from transformers.integrations.mistral.tokenizer import convert_tekken_tokenizer
 
-    with tempfile.TemporaryDirectory(prefix="graft-tekken-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="graft-tekken-", ignore_cleanup_errors=True) as tmp:
         file = Path(tmp) / "tekken.json"
         file.write_bytes(buf)
         return convert_tekken_tokenizer(str(file), chat_template="")

@@ -3,7 +3,7 @@ build a context volume from the latents, then one denoising step (`x0` output, a
 patchified pixels. Original single-file key layout (fused `attn.qkv`, `type_emb`, `shared_adaln`).
 
 Ported from diffusers (Apache-2.0) `ltx2_diffusion_decoder.py`; see SOURCE.md. Neighbourhood attention runs through
-`graft_core.components.attention`: as one dense masked attention for small grids, and for larger ones block by block, each block
+`graft_core.toolkit.attention`: as one dense masked attention for small grids, and for larger ones block by block, each block
 of positions against the neighbourhood that holds all of their windows (the reference's mask over the whole grid would take
 41 GB for 33 x 64 x 96 positions).
 """
@@ -19,7 +19,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 from graft_ltx.vae.tiling import blend, tile_intervals
 

@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadWan",
+      "type": "graft.core@1.2/LoadWanModel",
       "title": "Wan model (Wan 2.1 FLF2V 14B)",
       "inputs": {
         "file": {
@@ -36,7 +36,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {
@@ -130,7 +130,7 @@
       }
     },
     "n_i2v": {
-      "type": "graft.core@1.0/WanImageToVideo",
+      "type": "graft.core@1.2/WanImageToVideo",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -160,7 +160,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 33
         },
         "batch": {

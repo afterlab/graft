@@ -14,6 +14,7 @@ import math
 import re
 from typing import Any
 
+import graft as g
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -169,7 +170,7 @@ class Network(nn.Module):
     def context(self, text: torch.Tensor, seconds: float) -> tuple[torch.Tensor, torch.Tensor]:
         """Cross-attention context `[1, L, 768]` and the duration vector `[1, 768]` for one prompt (`text`: `[n, 768]` real
         tokens): the text padded to 256 positions with the learned embedding (when the file has one), then one duration token."""
-        dev, dt = self.seconds.embedder.embedding[1].weight.device, self.seconds.embedder.embedding[1].weight.dtype
+        dev, dt = g.module_device(self), self.seconds.embedder.embedding[1].weight.dtype
         dur = self.seconds(torch.tensor([float(seconds)], device=dev)).to(dt)
         text = text.to(dev, dt) if text.numel() else torch.zeros(0, self.cfg["cond_dim"], device=dev, dtype=dt)
         if self.cfg["padding"] and text.shape[0] < TEXT_TOKENS:

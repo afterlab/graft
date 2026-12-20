@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadWan",
+      "type": "graft.core@1.2/LoadWanModel",
       "title": "Wan model (Wan 2.2 TI2V 5B)",
       "inputs": {
         "file": {
@@ -36,7 +36,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {
@@ -111,7 +111,7 @@
       "inputs": {}
     },
     "n_i2v": {
-      "type": "graft.core@1.0/WanImageToVideo",
+      "type": "graft.core@1.2/WanImageToVideo",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -131,7 +131,7 @@
         "height": {
           "value": 704
         },
-        "length": {
+        "frames": {
           "value": 81
         },
         "batch": {
@@ -309,7 +309,7 @@
         "label": "Frames (4n+1)",
         "group": "Video",
         "bind": [
-          "n_i2v:length"
+          "n_i2v:frames"
         ],
         "default": 81,
         "widget": {

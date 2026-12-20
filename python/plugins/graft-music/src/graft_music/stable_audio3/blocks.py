@@ -15,7 +15,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 ROPE_BASE = 10000.0
 WINDOW_CHUNK = 1024

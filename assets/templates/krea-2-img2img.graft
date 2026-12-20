@@ -4,7 +4,7 @@
   "id": "971ba551-b2db-4059-bbbd-c76fb685dd0d",
   "meta": {
     "title": "Krea 2 Turbo image to image",
-    "description": "Scale a picture to about one megapixel (sides a multiple of 16), encode it with the Qwen-Image VAE and sample it at denoise 0.6 under a prompt (Turbo: 8 steps, no guidance).",
+    "description": "Scale a picture to about one megapixel (sides a multiple of 16), encode it with the Qwen-Image VAE and sample it at denoise 0.6 under a prompt (Turbo: 8 steps at CFG 1).",
     "tags": [
       "krea-2",
       "img2img"
@@ -18,7 +18,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadKrea2",
+      "type": "graft.core@2.0/LoadKrea2Model",
       "title": "Krea 2 model",
       "inputs": {
         "file": {
@@ -34,7 +34,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Text encoder (Qwen3-VL-4B)",
       "inputs": {
         "file": {
@@ -149,7 +149,7 @@
           "value": 8
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"

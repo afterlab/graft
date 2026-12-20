@@ -4,7 +4,7 @@
   "id": "0193e1a0-4b10-7c20-9d31-5e6f70819201",
   "meta": {
     "title": "SDXL InstantID, keep a face",
-    "description": "A reference face is rendered first (SDXL, fixed seed); Apply InstantID then keeps that face in a new scene (IP-Adapter identity tokens at 0.8 and the IdentityNet on the face keypoints at 0.8). Face Similarity scores the result against the reference (ArcFace cosine). Model names are placeholders: pick your own files (the InstantID adapter, its IdentityNet ControlNet and the antelopev2 detector and recognizer in the annotators folder).",
+    "description": "A reference face is rendered first (SDXL, fixed seed); Apply InstantID then keeps that face in a new scene (IP-Adapter identity tokens at 0.8 and the IdentityNet on the face keypoints at 0.8). Face similarity scores the result against the reference (ArcFace cosine). Model names are placeholders: pick your own files (the InstantID adapter, its IdentityNet ControlNet and the antelopev2 detector and recognizer in the annotators folder).",
     "tags": [
       "sdxl",
       "instantid",
@@ -158,7 +158,7 @@
       }
     },
     "n_iid": {
-      "type": "graft.control@1.0/ApplyInstantID",
+      "type": "graft.control@1.1/ApplyInstantID",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -279,7 +279,7 @@
       "type": "graft.core@1.0/SaveImage",
       "inputs": {
         "images": {
-          "from": "n_iid:keypoints"
+          "from": "n_iid:keypoint_image"
         },
         "filename_prefix": {
           "value": "sdxl-instantid-keypoints"

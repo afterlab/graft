@@ -46,7 +46,8 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
 Edit operations (`EditOp`, JSON `{"op": "<snake_case>", …}`; full list in `ops.rs`): `add_node`,
 `remove_nodes` (`reconnect` splices through like bypass), `connect` (replaces an existing link on the
 target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_mode`, `set_node_title`,
-`set_node_props`, `change_node_version`, `add_variadic_port`, `remove_variadic_port`, `move_nodes`,
+`set_node_props`, `change_node_version`, `replace_node` (another type in the place of a node: id, title, place, colour, mode and every
+input and output both have by name stay; a value the new type does not take and a wire of another kind go), `add_variadic_port`, `remove_variadic_port`, `move_nodes`,
 `set_node_layout`, `set_node_color` (label token or `#RRGGBB`, `null` clears), `set_node_locked`,
 `dissolve_nodes` (remove and feed each consumer from the producer of the node's first linked input that
 fits it, the bypass rule; one undo step, the new links are in `links_added`), `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
@@ -105,7 +106,8 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 
 `Diagnostic { severity, code, message, scope, node?, port?, port_label?, hint?, fix? }` (`port` is the port name, always set when the message is about a port; `port_label` the label its node type declares for it, filled in by `validate` and compile). Codes: `type.mismatch`,
 `type.arch`, `type.unbound`, `input.required`, `input.range`, `input.choice`, `model.missing`,
-`model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
+`model.hash_changed`, `model.unsupported`, `model.wrong_loader` (the file is of a family this node does not load and an installed node
+does: the message names it and `fix` is a `replace_node`), `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments),
 `file.missing` (an input file a `File` constant names cannot be found: compile and `validate`, with a Locate `fix` when a copy is in an open document's input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`), `bank.hash_changed` (compile, a warning: a bank file the document references differs from its recorded `sha256`),
@@ -240,8 +242,8 @@ key = blake3( "graft.ck.1"
             ‖ for each input port in name order:
                   port name ‖ ( 0x00 ‖ canonical(constant) | 0x01 ‖ upstream key ‖ upstream port )
             ‖ for each ModelFile constant: its sha256 )
-impl_hash(plugin) = blake3( plugin version ‖ host-computed hash of the plugin's source tree
-                           ‖ environment lock hash )
+impl_hash(plugin) = the plugin's version, source tree and environment lock; for a Python plugin also the
+                    SDK's code and the same of every plugin it requires ([plugin-manifest.md §6](plugin-manifest.md))
 ```
 
 `canonical()` = msgpack with sorted map keys, minimal-width integers, floats as f64, NFC strings
@@ -265,7 +267,7 @@ hash is still computed, so region digests cover them). A region node (flow node 
 has no key when its body, or a region nested in it, holds a side-effect node, or when an output it hands
 back has no key: a cache hit on the region would skip the effect or replay a non-deterministic value. The idempotency key is
 `blake3(graph id ‖ node path ‖ node hash)`; the hash covers the input keys. Keys never include layout, titles or node ids (moving or renaming keeps the cache warm).
-Editing a node's Python code, bumping a dependency, replacing a model file (new hash) or a random seed
+Editing a node's Python code or that of a plugin it requires, bumping a dependency, replacing a model file (new hash) or a random seed
 all change keys. Disk-cached tensors are stored bit-exact (safetensors in the original dtype), so a
 hit equals a miss.
 
@@ -331,13 +333,14 @@ worker stop: the status bar's VRAM and RAM and the resident-model card stay live
 `node_state {Queued|Cached|Running|Done|Failed|Cancelled|Skipped}` (constant nodes the compiler folded, `Plan.folded`, are `Done` when the job starts; a node a cancel stopped is `Cancelled`; when a job ends no node is left `Queued` or `Running`: waiting nodes of a succeeded job are `Cached` (what they feed came from the cache), of a failed or cancelled one `Skipped`), `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_audio {node, port, sample_rate, channels, pcm}` (a chunk of the sound a node streams while it
 runs, `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
-file arrives; never dropped), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
+file arrives; never dropped), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
+runs again, `graft run` prints it; sent again when the result comes from the cache; also in `log`), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
 {status, outputs, error}`, `worker_state`, `log`. Delivery: every subscriber has its own unbounded queue, so no
 job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
 progress (`node_progress`, `node_preview`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
-freed and remaining VRAM and the models that moved; Unload Model: what it unloaded), for the node hover card.
-Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) load normally: nothing is asked for them before the job is
-queued and nothing about them travels in `ExecHints`.
+freed and remaining VRAM and the models that moved; Unload model: what it unloaded), for the node hover card.
+Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) need no approval: nothing is asked for them before the job is
+queued and nothing about them travels in `ExecHints`. The nodes read them weights-only.
 
 ## 8. Execution
 
@@ -527,8 +530,11 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   (the headless engine sends them too, for the MCP approval list). `request_approval_with` takes the run's
   consent explicitly; the trait method finds it through `details.job`.
 - **Recovery.** Documents with unsaved changes are written to `<data>/recovery/<doc>.recovery.json` every
-  `interval_secs` and at shutdown, and removed on save or close; `list_recovery` and `restore_recovery`
-  read them back (the app uses them for documents a headless engine hands over, not after a crash).
+  `interval_secs` and at shutdown, and removed on save or close. `forget_recovery` says that the state a document has
+  now needs no copy (the window saved it, or the user chose Discard); `release_document` closes a document whose window goes
+  and keeps what nobody gave up. At a start the app calls `tidy_recovery` once, then opens all that `list_recovery`
+  finds with `restore_recovery`: the same document id, unsaved, with its path. When the file at that path was saved later, the
+  document opens as "<title> (recovered)" without a path and the file stays as it is.
 - **Recipes.** `<recipes_dir>` (default `<data>/recipes`) is watched; `list_recipes` returns the graphs with
   `meta.recipe.publish`; a change sends `recipes_changed`.
 - **Failures.** `ErrorSummary.fix` carries the one-click transaction; `apply_failure_fix(job, doc, origin)`

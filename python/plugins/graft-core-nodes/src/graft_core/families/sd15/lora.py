@@ -39,7 +39,7 @@ def model_index(base: Path) -> t.ComponentIndex:
                 index.add((ldm,), index.sources[diffusers])
         return index
 
-    return t._cached(t._model_key("sd15", base), build)
+    return t.cached_index("sd15", base, build)
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

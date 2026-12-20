@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from graft import In, Out
 
-from graft_core.image.save import SAVE_FOLDER, next_path, safe_prefix
+from graft_core.toolkit.saving import SAVE_FOLDER, next_path, safe_prefix
 from graft_utils import psd
 
 MIME = "image/vnd.adobe.photoshop"
@@ -20,7 +20,7 @@ def _to_u8(t: torch.Tensor) -> np.ndarray:
 
 
 @g.node(
-    id="SaveLayersPSD", version="1.0", title="Save layers as PSD",
+    id="SaveLayersPSD", version="1.1", title="Save layers as PSD",
     category="image/io",
     keywords=["psd", "photoshop", "layers", "layered", "qwen image layered", "save layers"],
     description="Write a list of RGBA layers (for example from Qwen-Image-Layered decode) to a .psd file, one pixel layer each, "
@@ -33,7 +33,7 @@ def _to_u8(t: torch.Tensor) -> np.ndarray:
         In("names", "List<String>", optional=True, description="Layer names; missing ones become 'Layer N'."),
         In("offsets_x", "List<Int>", optional=True, advanced=True),
         In("offsets_y", "List<Int>", optional=True, advanced=True),
-        In("filename", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used.", was=["filename"]),
         SAVE_FOLDER,
         In("width", "Int", default=0, min=0, max=psd.MAX_SIDE, advanced=True, description="Canvas width; 0 = fit the layers."),
         In("height", "Int", default=0, min=0, max=psd.MAX_SIDE, advanced=True, description="Canvas height; 0 = fit the layers."),
@@ -41,7 +41,7 @@ def _to_u8(t: torch.Tensor) -> np.ndarray:
     outputs=[Out("file", "File<image/vnd.adobe.photoshop>"), Out("report", "String")],
     device="cpu", cache="none", output_node=True,
 )
-def save_layers_psd(ctx: g.Context, *, layers, alphas, names, offsets_x, offsets_y, filename, folder="", width, height) -> dict:
+def save_layers_psd(ctx: g.Context, *, layers, alphas, names, offsets_x, offsets_y, filename_prefix, folder="", width, height) -> dict:
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("Save layers as PSD is an output node; the host gave it no output folder")
@@ -72,8 +72,8 @@ def save_layers_psd(ctx: g.Context, *, layers, alphas, names, offsets_x, offsets
         out.append(psd.PsdLayer(name, left, top, np.concatenate([rgb, a[..., None]], axis=-1)))
     w = int(width) or max(max(l.left, 0) + l.rgba.shape[1] for l in out)
     h = int(height) or max(max(l.top, 0) + l.rgba.shape[0] for l in out)
-    sub, stem = safe_prefix(filename, sink.get("filename_prefix") or "graft")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename_prefix, sink.filename_prefix or "graft")
+    folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
     path = next_path(folder, stem, "psd")
     try:
         psd.write_psd(path, out, w, h)

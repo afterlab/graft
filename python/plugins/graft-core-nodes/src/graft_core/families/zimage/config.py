@@ -22,8 +22,8 @@ MAX_TOKENS = 512  # text tokens kept per prompt (the reference's max_sequence_le
 # Sampling per variant: Turbo is distilled (one pass, about 8 network calls), Base runs CFG. The sigma shift is the
 # FlowMatchEulerDiscreteScheduler's static shift (sigma = s t / (1 + (s - 1) t)).
 VARIANTS = {
-    "turbo": {"title": "Z-Image Turbo", "shift": 3.0, "steps": 9, "cfg": 0.0},
-    "base": {"title": "Z-Image Base", "shift": 6.0, "steps": 30, "cfg": 4.0},
+    "turbo": {"title": "Z-Image Turbo", "shift": 3.0, "steps": 9, "cfg": 1.0},
+    "base": {"title": "Z-Image Base", "shift": 6.0, "steps": 30, "cfg": 5.0},
 }
 
 

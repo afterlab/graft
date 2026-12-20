@@ -121,6 +121,8 @@ pub struct CanvasView {
     pub(super) pointer: Point<Pixels>,
     pub(super) palette: Option<Palette>,
     pub(super) context: Option<ContextMenu>,
+    /// The tabs that came back with unsaved work at the start, until the line about them is closed.
+    pub(super) recovered: Vec<super::recovered::Recovered>,
     pub(super) notice: Option<SharedString>,
     /// Bumped per notice; the toast timer clears only the notice it was started for.
     pub(super) notice_seq: u64,
@@ -256,7 +258,7 @@ impl CanvasView {
             viewport.center = c;
         }
         // A document that saved its view opens there (unless the launcher asked for a zoom or node).
-        let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport);
+        let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport.clone());
         if let Some(v) = saved.filter(|_| centred.is_none() && options.zoom.is_none()) {
             viewport = Viewport { center: point(v.center[0], v.center[1]), zoom: v.zoom.clamp(zoom::MIN, zoom::MAX) };
         }
@@ -339,6 +341,7 @@ impl CanvasView {
             pointer: Point::default(),
             palette: None,
             context: None,
+            recovered: Vec::new(),
             notice: None,
             notice_seq: 0,
             notice_due: false,
@@ -695,6 +698,7 @@ impl Render for CanvasView {
             .when(empty && self.palette.is_none() && self.context.is_none(), |d| d.child(super::empty_state()))
             .children(self.tabs_element(cx))
             .children(history)
+            .children(self.recovered_element(cx))
             .children(self.notice_element())
             .children(self.menu_element(cx))
             .children(self.palette_element(cx))

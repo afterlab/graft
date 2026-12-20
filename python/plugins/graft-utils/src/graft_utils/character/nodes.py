@@ -8,9 +8,8 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 
-from graft_core.image.load import load_frames
-from graft_core.image.save import Written, next_path
-from graft_core.image.tensors import rgb_of, to_pil
+from graft_core.toolkit.images import load_frames, rgb_of, to_pil
+from graft_core.toolkit.saving import Written, next_path
 from graft_utils.character.card import CARD_FILE, Card, folder_name, read_card, split_words
 
 JSON_EXT = ["json"]
@@ -81,7 +80,7 @@ def save_character(ctx: g.Context, *, folder, name, description, trigger_words, 
     sink = ctx.sink()
     if sink is None:
         raise g.UserError("Save character is an output node; the host gave it no output folder")
-    folder_path = Path(sink["output_dir"]) / folder_name(name)
+    folder_path = Path(sink.output_dir) / folder_name(name)
     folder_path.mkdir(parents=True, exist_ok=True)
     target, old = folder_path / CARD_FILE, list(folder_path.glob("ref_*.png"))
     ours = Written(ctx, folder)

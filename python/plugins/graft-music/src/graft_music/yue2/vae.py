@@ -154,7 +154,7 @@ def detect(shapes: dict[str, tuple[int, ...]]) -> dict[str, Any] | None:
 
 
 def _device(module: YuE2VAE) -> torch.device:
-    return module.decoder.layers[0].weight_v.device
+    return g.module_device(module)
 
 
 def encode(module: YuE2VAE, waveform: torch.Tensor, *, sample_rate: int | None = None, check: Callable | None = None,
@@ -169,7 +169,7 @@ def encode(module: YuE2VAE, waveform: torch.Tensor, *, sample_rate: int | None =
     if wave.shape[1] != 2:
         raise g.UserError(f"the YuE2 VAE takes mono or stereo audio, got {wave.shape[1]} channels")
     if sample_rate and int(sample_rate) != SAMPLE_RATE:
-        from graft_core.audio.dsp import resample
+        from graft_core.toolkit.audio import resample_sinc as resample
 
         wave = resample(wave, int(sample_rate), SAMPLE_RATE)
     if wave.shape[-1] < HOP:
@@ -209,7 +209,7 @@ def decode(module: YuE2VAE, samples: torch.Tensor, *, check: Callable | None = N
 
 @g.model_loader(LOADER)
 def load(descriptor: dict[str, Any]) -> YuE2VAE:
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.weights import open_state_dict
 
     state = open_state_dict(descriptor["path"], dtype=torch.float32)
     cfg = config({k: tuple(v.shape) for k, v in state.items()})

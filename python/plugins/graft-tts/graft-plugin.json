@@ -3,7 +3,7 @@
   "name": "graft.tts",
   "version": "0.1.0",
   "title": "Graft speech",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"
@@ -111,7 +111,7 @@
         {
           "name": "language",
           "ty": "String",
-          "description": "Multilingual model only.",
+          "description": "Multilingual model only. Japanese, Hebrew, Chinese and Russian are spoken from the text as it is written (the model's own text helpers for them are not part of Graft), so they can sound less clean.",
           "constraints": {
             "choices": [
               "ar",
@@ -2193,6 +2193,6 @@
       }
     }
   ],
-  "manifest_hash": "a124092eaac5123a5c17d6179969a80e013484dfb41b408c9f33579aee4943a7",
-  "code_hash": "b0197ad1f616dde0bd2ddedf171b360d8541684b498d5596c7d870f1374169ec"
+  "manifest_hash": "b5b2d27dfaa196e9a2a46ade7d24b87fe3687f997889f617876b9ae5f5943e1e",
+  "code_hash": "2b5a2104b80615b3b04c640e58a3135732cff8a5c00a670baedf803a6f0498a8"
 }

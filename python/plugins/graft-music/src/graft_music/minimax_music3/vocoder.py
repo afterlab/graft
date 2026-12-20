@@ -185,8 +185,8 @@ def decode(module: FlowVAEDecoder, samples: torch.Tensor, *, check: Callable | N
 
 @g.model_loader(LOADER)
 def load(descriptor: dict[str, Any]) -> FlowVAEDecoder:
-    from graft_core.family.descriptor import torch_dtype
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.descriptors import torch_dtype
+    from graft_core.toolkit.weights import open_state_dict
 
     dtype = torch_dtype(descriptor.get("dtype", "fp32"))
     try:

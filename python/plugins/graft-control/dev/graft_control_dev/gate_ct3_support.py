@@ -18,7 +18,7 @@ from PIL import Image
 
 from graft_control import hint as hints
 from graft_core_dev.image_gate_host import SinkHost, sheet
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from graft_core_dev.tools.gate_runner import PLUGIN_ROOT as CORE_ROOT
 from graft_core_dev.tools.parity.images import tensor_hash
 

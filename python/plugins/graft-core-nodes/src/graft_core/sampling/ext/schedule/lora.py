@@ -18,6 +18,7 @@ from typing import Any
 from graft_core.loras import engine
 from graft_core.loras.apply import Patch, sync
 from graft_core.sampling.ext.schedule import step_of, switch_step
+from graft_core.sampling.state import main_of
 
 HOOK = "lora_schedule"
 _PAIR = re.compile(r"^\s*(\d+(?:\.\d*)?|\.\d+)\s*:\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*$")
@@ -51,6 +52,8 @@ def _stem(name: str) -> str:
 
 
 class LoraSchedule:
+    first_expert = HOOK  # the second expert's own schedule is not read
+
     def __init__(self, info: Any, keyframes: list, selected: list[int]):
         self.info, self.keyframes, self.selected = info, keyframes, set(selected)
         self.patches: list[Patch] | None = None
@@ -70,7 +73,7 @@ class LoraSchedule:
             out.append(p if s == p.strength else Patch((p.signature[0], s, *p.signature[2:]), p.planned, s, p.side, p.bake))
         root = entry.module
         sync(root, engine.components(root, info.model.arch), out, str(info.model.descriptor.get("name") or info.model.key),
-             hooks=getattr(entry, "hooks", None))
+             hooks=getattr(entry, "hooks", None), host_copies=info.ctx.models.host_copies)
         self.current = m
 
     def _ours(self) -> bool:
@@ -82,7 +85,7 @@ class LoraSchedule:
             plan = [multiplier(self.keyframes, k, len(self.sigmas) - 1) for k in range(1, len(self.sigmas))]
             self.info.ctx.log.info("LoRA strength schedule over %d steps: %s", len(plan),
                                    ", ".join(f"step {k + 1}: x{plan[k]:g}" for k in range(len(plan)) if k == 0 or plan[k] != plan[k - 1]))
-        step, steps = step_of(self.sigmas, float(sigma))
+        step, steps = step_of(self.sigmas, float(main_of(sigma)))
         m = multiplier(self.keyframes, step, steps)
         if m != self.current and self._ours():
             self._apply(m)

@@ -25,13 +25,13 @@ node; text is umT5-XXL (Load Wan text encoder, Text encode (Wan)), sampling the 
 
 ## Nodes
 
-- **Load Wan S2V model**, **Wan sound to video** (reference picture, speech, optional pose video, `clip` index and the
+- **Load Wan S2V model**, **Wan sound to video** (reference picture, speech, optional pose video, `segment` index and the
   video so far for longer speech), **Wan S2V decode** (decodes behind the motion frames, appends, muxes the speech).
-- **Load Wan Animate model**, **Wan animate preprocess** (driving clip -> pose video, 512 x 512 face video and,
-  with a SAM2 file, the person mask and background videos), **Wan animate to video** (one segment: character, pose and
-  face, optional background and mask for replacement, `segment` and `overlap` with the video so far), **Wan animate
+- **Load Wan Animate model**, **Wan Animate preprocess** (driving clip -> pose video, 512 x 512 face video and,
+  with a SAM2 file, the person mask and background videos), **Wan Animate to video** (one segment: character, pose and
+  face, optional background and mask for replacement, `segment` and `overlap` with the video so far), **Wan Animate
   decode** (drops the reference frame and the overlap, appends).
-- **Load Wan Animate-2 model**, **Wan animate-2 to video** (character, driving clip, reference prompt), decoded with Wan
+- **Load Wan Animate-2 model**, **Wan Animate-2 to video** (character, driving clip, reference prompt), decoded with Wan
   animate decode.
 
 ## Defaults
@@ -55,5 +55,16 @@ to video, Wan 2.2 Animate replace a character.
 - Animate's pose retargeting (the release's `retarget_pose.py` with FLUX Kontext edits) is not ported: the driving pose
   is used as it is, fitted to the size (bars only when more than 5 % of a side would be cut).
 - Animate-2 keeps every layer's reference keys and values for a segment (about 27 GB in bf16 at 832x480 x 81 frames);
-  `kv_cache cpu` keeps them in RAM at the cost of transfers. No LoRA vocabulary for Animate-2.
+  `kv_cache_device cpu` keeps them in RAM at the cost of transfers. No LoRA vocabulary for Animate-2.
 - No inpainting.
+
+## Measured for 0.1.0
+
+Animate in int8, S2V in fp8, umT5-XXL in fp8. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [Wan 2.2 Animate replace a character](../../assets/templates/wan22-animate-replace.graft) | 832x480, 77 frames | 404 s (364 s)\* | 19.4 GB |
+| [Wan 2.2 S2V picture and speech to video](../../assets/templates/wan22-s2v-speech-to-video.graft) | 832x480, 77 frames | 19 min (18 min)\* | 20.8 GB |
+| [Wan 2.2 Animate a character](../../examples/wan22-animate-14b.graft) | 832x480, 77 frames | 370 s (349 s)\* | 19.9 GB |
+| [Wan 2.2 S2V picture and speech to video, 3 seconds](../../examples/wan22-s2v-14b.graft) | 832x480, 45 frames | 308 s (298 s)\* | 20.5 GB |

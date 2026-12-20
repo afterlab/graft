@@ -97,6 +97,7 @@ fn job_of(event: &RunEvent) -> Option<&JobId> {
         | RunEvent::NodeProgress { job, .. }
         | RunEvent::NodePreview { job, .. }
         | RunEvent::NodeAudio { job, .. }
+        | RunEvent::NodeWarning { job, .. }
         | RunEvent::JobFinished { job, .. }
         | RunEvent::NodeOutputs { job, .. } => Some(job),
         RunEvent::WorkerState { .. } | RunEvent::Log { .. } => None,
@@ -265,12 +266,13 @@ impl CanvasView {
             }
             return;
         };
-        let failures = log.failures().len();
+        let told = |log: &super::runinfo::RunLog| (log.failures().len(), log.warnings().values().map(Vec::len).sum::<usize>());
+        let before = told(log);
         log.apply(event);
         if let Some(Some(pending)) = pending {
             log.queue(pending);
         }
-        let failed = log.failures().len() != failures || matches!(event, RunEvent::JobFinished { error: Some(_), .. });
+        let failed = told(log) != before || matches!(event, RunEvent::JobFinished { error: Some(_), .. });
         let retired = log.take_retired();
         self.parked_retired.extend(retired);
         // The next paint releases these, but a window nobody sees is not painted while a long run goes on.
@@ -284,7 +286,7 @@ impl CanvasView {
             self.owners.end(job);
             self.fetch_run_info(job.clone(), uid, cx);
         }
-        // A failure joins (or leaves) the node's issues (its title accent and hover card).
+        // A failure or warning joins (or leaves) the node's issues (its title band and hover card).
         if on_screen && failed {
             self.refresh(cx);
         }

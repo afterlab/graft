@@ -20,7 +20,7 @@ from graft import In, Out
 from graft_control.loaders import siglip
 from graft_control.redux import extension
 from graft_control.redux import model as redux
-from graft_core.image.tensors import compute_device, rgb_of, to_pil
+from graft_core.toolkit.images import compute_device, rgb_of, to_pil
 
 STYLE_KIND = "graft.control.style_model"
 VISION_KIND = "graft.control.clip_vision"
@@ -78,28 +78,28 @@ class ClipVisionOutput:
 
 @g.node(
     id="LoadStyleModel",
-    version="1.0",
-    title="Load style model",
+    version="1.1",
+    title="Load style model (FLUX.1 Redux)",
     category="loaders/style-model",
     keywords=["StyleModelLoader", "redux", "flux redux", "style model loader"],
     description="Read a FLUX.1 Redux style model (flux1-redux-dev). It turns the tokens of a picture into extra text tokens "
                 "for FLUX.1 dev, schnell, Krea dev and Kontext dev; see Apply style model.",
-    inputs=[In("file", "ModelFile<style_model>", widget=g.w.model("style_model"))],
+    inputs=[In("file", "ModelFile<style_model>", widget=g.w.model("style_model")), g.residency_input()],
     outputs=[Out("style_model", f"Opaque<{STYLE_KIND}>")],
     device="cpu",
     models=["file"],
     comfy=g.comfy("StyleModelLoader", inputs={"style_model_name": "file"}, outputs=["style_model"], widgets=["file"]),
 )
-def load_style_model(ctx: g.Context, *, file: g.ModelFileRef) -> dict:
+def load_style_model(ctx: g.Context, *, file: g.ModelFileRef, residency: str = "auto") -> dict:
     path = ctx.resolve_model(file)
     descriptor = redux.redux_descriptor(path, sha256=file.sha256, name=file.name or path.name)
     ctx.log.info("style model %s: Redux, %d -> %d wide tokens", descriptor["name"], descriptor["in_dim"], descriptor["out_dim"])
-    return {"style_model": StyleModel(descriptor)}
+    return {"style_model": StyleModel(g.with_residency(descriptor, residency))}
 
 
 @g.node(
     id="LoadClipVision",
-    version="1.0",
+    version="1.1",
     title="Load CLIP vision",
     category="loaders/clip-vision",
     keywords=["CLIPVisionLoader", "siglip", "clip vision loader", "vision encoder"],
@@ -107,19 +107,21 @@ def load_style_model(ctx: g.Context, *, file: g.ModelFileRef) -> dict:
                 "Hugging Face layout.",
     inputs=[
         In("file", "ModelFile<clip_vision>", widget=g.w.model("clip_vision")),
-        In("dtype", "String", default="fp16", choices=list(siglip.DTYPES), advanced=True, description="Compute dtype of the tower."),
+        In("dtype", "String", default="auto", choices=["auto", *siglip.DTYPES], advanced=True, description="Compute dtype of the tower (auto: fp16)."),
+        g.residency_input(),
     ],
     outputs=[Out("clip_vision", f"Opaque<{VISION_KIND}>")],
     device="cpu",
     models=["file"],
     comfy=g.comfy("CLIPVisionLoader", inputs={"clip_name": "file"}, outputs=["clip_vision"], widgets=["file"]),
 )
-def load_clip_vision(ctx: g.Context, *, file: g.ModelFileRef, dtype: str) -> dict:
+def load_clip_vision(ctx: g.Context, *, file: g.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
+    dtype = "fp16" if dtype == "auto" else dtype
     path = ctx.resolve_model(file)
     descriptor = siglip.image_encoder_descriptor(path, sha256=file.sha256, dtype=dtype, name=file.name or path.name)
     ctx.log.info("image encoder %s: %s, %d tokens of %d, patch %d, %s", descriptor["name"], descriptor["subtype"], descriptor["tokens"],
                  descriptor["hidden"], descriptor["patch"], dtype)
-    return {"clip_vision": ClipVision(descriptor)}
+    return {"clip_vision": ClipVision(g.with_residency(descriptor, residency))}
 
 
 def _pictures(images: Any, crop: str) -> list[Any]:
@@ -150,7 +152,7 @@ def _pictures(images: Any, crop: str) -> list[Any]:
         In("crop", "String", default="center", choices=CROPS),
     ],
     outputs=[Out("clip_vision_output", f"Opaque<{OUTPUT_KIND}>", label="CLIP Vision Output")],
-    device="gpu",
+    device="gpu", models=["clip_vision"],
     comfy=g.comfy("CLIPVisionEncode", inputs={"clip_vision": "clip_vision", "image": "image"}, outputs=["clip_vision_output"], widgets=["crop"]),
 )
 def clip_vision_encode(ctx: g.Context, *, clip_vision: ClipVision, image, crop: str) -> dict:
@@ -173,7 +175,7 @@ def _bias_of(strength: float) -> float:
 @g.node(
     id="ApplyStyleModel",
     version="1.0",
-    title="Apply style model",
+    title="Apply style model (FLUX.1 Redux)",
     category="conditioning/style",
     keywords=["StyleModelApply", "redux", "style reference", "image variation"],
     description="Add the style of a picture to a FLUX.1 conditioning: Redux turns the encoder's 729 SigLIP tokens into 729 "
@@ -183,12 +185,12 @@ def _bias_of(strength: float) -> float:
         In("conditioning", "Conditioning<flux1>"),
         In("style_model", f"Opaque<{STYLE_KIND}>", label="Style Model"),
         In("clip_vision_output", f"Opaque<{OUTPUT_KIND}>", label="CLIP Vision Output"),
-        In("strength", "Float", default=1.0, min=0.0, max=10.0, step=0.001, widget=g.w.slider()),
+        In("strength", "Float", default=1.0, min=0.0, max=10.0, step=0.001, widget=g.w.slider(), description="How strongly the style guides: a factor (1 = as trained), applied as strength_type says."),
         In("strength_type", "String", default="multiply", choices=STRENGTH_TYPES,
            description="multiply scales the style tokens; attn_bias scales how much the image attends to them (the tokens keep their values)."),
     ],
     outputs=[Out("conditioning", "Conditioning<flux1>")],
-    device="gpu",
+    device="gpu", models=["style_model"],
     comfy=g.comfy("StyleModelApply", inputs={"conditioning": "conditioning", "style_model": "style_model", "clip_vision_output": "clip_vision_output"},
                   outputs=["conditioning"], widgets=["strength", "strength_type"]),
 )

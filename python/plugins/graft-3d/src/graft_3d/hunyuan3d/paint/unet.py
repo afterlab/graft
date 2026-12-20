@@ -7,7 +7,8 @@ layout and the Hunyuan3D 2.0/2.1 and MaterialMVP reports:
 * `attn_multiview`: self-attention over the tokens of every view of one material (rotary 3-D positions from the
   position map, see Conventions.rope); added in parallel with the block's self-attention, from the same normalised input.
 * `attn_refview`: attention from each view to the reference UNet's features of the same layer (the reference image,
-  encoded once at timestep 0); in parallel as well.
+  encoded once at timestep 0); in parallel as well. Both materials' values are joined before the split into heads, so each
+  material's output reads heads of both projections (Conventions.ref_values).
 * `attn_dino`: cross-attention to the projected DINOv2 tokens of the reference image, beside the text cross-attention
   and from the same normalised input.
 
@@ -28,7 +29,7 @@ import torch
 import torch.nn as nn
 
 from graft_3d.hunyuan3d.paint.config import CONTEXT_DIM, DINO_TOKENS_PER_FEATURE, Conventions
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 
 @dataclass
@@ -176,13 +177,17 @@ class Block(nn.Module):
         rows, length, c = n1.shape
         b = ref.shape[0]
         x = n1.view(b, st.materials, st.views * length, c)
-        k, v = r.to_k(ref), r.to_v(ref)
-        q_a = r.to_q(x[:, 0])
-        out = [r.to_out[0](_attend(q_a, k, v, self.heads))]
+        p = r.processor
+        q, k = _split(r.to_q(x[:, 0]), self.heads), _split(r.to_k(ref), self.heads)
+        v_a, v_m = r.to_v(ref), p.to_v_mr(ref)
+        if st.conv.ref_values == "joined":  # one value vector of both materials, split into heads, each head then halved
+            v_a, v_m = _split(torch.cat([v_a, v_m], dim=-1), self.heads).chunk(2, dim=-1)
+        else:
+            v_a, v_m = _split(v_a, self.heads), _split(v_m, self.heads)
+        out = [r.to_out[0](_merge(attention(q, k, v_a)))]
         if st.materials > 1:
-            p = r.processor
-            q_m = q_a if st.conv.ref_mr_query == "shared" else r.to_q(x[:, 1])
-            out.append(p.to_out_mr[0](_attend(q_m, k, p.to_v_mr(ref), self.heads)))
+            q_m = q if st.conv.ref_mr_query == "shared" else _split(r.to_q(x[:, 1]), self.heads)
+            out.append(p.to_out_mr[0](_merge(attention(q_m, k, v_m))))
         return torch.stack(out, 1).view(rows, length, c)
 
     def _dino(self, n2: torch.Tensor, dino: torch.Tensor) -> torch.Tensor:

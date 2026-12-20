@@ -38,10 +38,12 @@ F32 = torch.float32
 
 @dataclass
 class Adapter:
+    """One module's patch from a LoRA file, of any kind, and the weight change it makes."""
+
     kind: str  # lora | locon_tucker | loha | lokr | diff | bias | oft | boft | glora
     tensors: Mapping[str, torch.Tensor]  # normalised suffix -> tensor (CPU, file dtype)
 
-    def get(self, suffix: str, device=None) -> torch.Tensor | None:
+    def get(self, suffix: str, device: str | torch.device | None = None) -> torch.Tensor | None:
         t = self.tensors.get(suffix)
         return None if t is None else t.to(device, F32)
 
@@ -107,13 +109,13 @@ class Adapter:
             return (int(b1.shape[0]), int(b2.shape[1]), *b2.shape[2:])
         return tuple(t["diff"].shape)
 
-    def low_rank(self, device=None) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None] | None:
+    def low_rank(self, device: str | torch.device | None = None) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None] | None:
         """(down, up, mid) in float32 for lora / locon_tucker without DoRA; None for the other kinds."""
         if self.kind not in ("lora", "locon_tucker") or self.dora is not None:
             return None
         return self.get("lora_down.weight", device), self.get("lora_up.weight", device), self.get("lora_mid.weight", device)
 
-    def delta(self, device=None) -> torch.Tensor:
+    def delta(self, device: str | torch.device | None = None) -> torch.Tensor:
         """The weight change in float32 with `alpha / rank` applied, in `delta_shape` (no strength, no DoRA)."""
         g = lambda s: self.get(s, device)  # noqa: E731
         if self.kind == "lora":
@@ -152,7 +154,7 @@ class Adapter:
             d = g("diff")
         return d * self.scale
 
-    def weight_delta(self, weight: torch.Tensor, strength: float, device=None) -> torch.Tensor:
+    def weight_delta(self, weight: torch.Tensor, strength: float, device: str | torch.device | None = None) -> torch.Tensor:
         """The change `W' - W` in float32 for `weight` (any shape whose first axis is the output) at `strength`
         (weight-dependent kinds; strength is folded in, unlike `delta`)."""
         w = weight.to(device if device is not None else weight.device, F32)
@@ -182,7 +184,7 @@ class Adapter:
         alpha = self.tensors.get("alpha")
         return 0.0 if alpha is None else float(alpha) * int(w.shape[0])
 
-    def bias_delta(self, device=None) -> torch.Tensor | None:
+    def bias_delta(self, device: str | torch.device | None = None) -> torch.Tensor | None:
         return self.get("diff_b", device)
 
 

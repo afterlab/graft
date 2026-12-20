@@ -13,7 +13,9 @@
   of earlier calls leave the accelerator until the call's workspace (or, without an estimate, the auto
   headroom: a quarter of the card) is free, so a large decode after a sampler does not run out of memory with
   the sampler's model still resident. After an out-of-memory failure the host retries once with
-  `oom_retry`, which runs the call in `sequential_offload` (the only level that holds less than `gpu`).
+  `oom_retry`, which runs the call in `sequential_offload` (the only level that holds less than `gpu`) with at most half of what
+  the failed try held of each model and the memory the call was seen to need left free (`learned`). When that runs out too, the
+  worker tries a last time with every block streamed, unless the try before it did that already.
 """
 
 from __future__ import annotations

@@ -1,13 +1,13 @@
 """The guidance methods: sampler hooks (from the model descriptor, `extensions.register_hook`) and extensions (from a
-conditioning entry's extras, `extensions.register`), all through the sampler's guider hook (`guide(step)` after the CFG
+conditioning entry's extras, `register_extension`), all through the sampler's guider hook (`guide(step)` after the CFG
 mix, `sampling.guidance.GuideStep`), its network-call wrapper (`model_call`) and the attention call site (`site.py`).
 
-Every method works on the x0 estimates the guider hook gives, or on the model's native prediction (`ms.from_x0`) where
-the method is defined there; the x0 map is affine with the same coefficients for every pass of a step, so differences
-and projections carry over exactly. Methods that change the CFG mix need a negative side (`step.uncond`); without one
-(cfg 1, distilled models) they leave the step alone. Where a method re-mixes, it uses the model's CFG mode: standard
-u + s (c - u) or cond_anchored c + s (c - u) (`mix`); true_cfg's per-token renorm, CFG normalization and CFG rescale of
-the original mix are not applied again.
+Every method works on the x0 estimates of the step, or on the model's native prediction (`ms.from_x0`) where the method is
+defined there; the x0 map is affine with the same coefficients for every pass of a step, so differences and projections carry
+over exactly. APG, CFG-Zero*, TCFG, FreSca and Perp-Neg replace the CFG formula (`mix`): one of them acts in a run, CFG rescale and the
+methods that add to the result (`guide`: Mahiro, PAG, SLG, SAG) come after it. They need a negative side (`step.uncond`); without one
+(CFG 1, distilled models) they leave the step alone and the run names them. They mix with u + s (c - u) (`mix`), without true_cfg's
+per-token renorm and CFG normalization; Perp-Neg goes through the model's whole formula. On a joint audio-video latent they run part by part (`GuideStep.each`).
 
 Hooks (descriptor `sampler_hooks` ids):
 
@@ -41,8 +41,9 @@ Extensions (conditioning extras):
   network call with the negative context (and the positive's pooled vector and extras). At every attention call the
   tokens whose queries are still equal in both rows (the latent tokens; all of them at a UNet's cross-attention) get
   `site.nag` of the two outputs in both rows, so the twin stays in lock-step. Works with cfg 1 (one pass) and with CFG.
-- `perp_neg` Perp-Neg (Armandpour et al. 2023): one more pass with the empty prompt e; with p = c - e, n = u - e, the
-  part of n orthogonal to p is subtracted: e + s (p - neg_scale (n - <n, p> / |p|^2 p)).
+- `perp_neg` Perp-Neg (Armandpour et al. 2023): one more pass with the empty prompt e, run as the negative side runs; with p = c - e,
+  n = u - e, the part of n orthogonal to p is taken off the difference of the model's formula over c and e; for standard CFG that is
+  e + s (p - neg_scale (n - <n, p> / |p|^2 p)).
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ import torch.nn.functional as F
 
 from graft_core.sampling import extensions
 from graft_core.sampling.ext.guiders import site as S
+from graft_core.sampling.state import PartState, main_of, part_of, rows_of
 
 NAG_KEY, PERP_NEG_KEY = "nag", "perp_neg"
 
@@ -69,9 +71,9 @@ def _mode(info: Any) -> str:
         return "standard"
 
 
-def mix(mode: str, cfg: float, cond: torch.Tensor, uncond: torch.Tensor) -> torch.Tensor:
-    """The CFG mix of the model's mode: cond_anchored c + s (c - u), else u + s (c - u)."""
-    return cond + (cond - uncond) * (cfg if mode == "cond_anchored" else cfg - 1.0)
+def mix(cfg: float, cond: torch.Tensor, uncond: torch.Tensor) -> torch.Tensor:
+    """u + s (c - u), computed from the conditional side."""
+    return cond + (cond - uncond) * (cfg - 1.0)
 
 
 def _dims(t: torch.Tensor) -> tuple[int, ...]:
@@ -94,46 +96,52 @@ class _Hook:
         return float(self.params.get(name, default))
 
 
-class APG(_Hook):
+class _Formula(_Hook):
+    """A method that replaces the CFG formula: `remix(step, part)` on one tensor with both sides, once per part of a joint latent."""
+
+    def mix(self, step):
+        return None if step.uncond is None else step.each(self.remix)
+
+
+class APG(_Formula):
     def __init__(self, info, params):
         super().__init__(info, params)
         self.eta, self.threshold, self.momentum = self.p("eta", 1.0), self.p("norm_threshold", 5.0), self.p("momentum", -0.5)
-        self.avg: torch.Tensor | None = None
+        self.avg: dict[str, torch.Tensor] = {}
 
-    def guide(self, step):
-        if step.uncond is None:
-            return None
+    def remix(self, step, part):
         cond = step.cond.float()
         diff = cond - step.uncond.float()
         if self.momentum:
-            self.avg = diff if self.avg is None else diff + self.momentum * self.avg
-            diff = self.avg
+            diff = self.avg[part] = diff if part not in self.avg else diff + self.momentum * self.avg[part]
         if self.threshold > 0:
             diff = diff * (self.threshold / _norm(diff).clamp_min(1e-12)).clamp(max=1.0)
         unit = cond / _norm(cond).clamp_min(1e-12)
         parallel = _dot(diff, unit) * unit
         update = (diff - parallel) + parallel * self.eta
-        k = step.cfg if self.mode == "cond_anchored" else step.cfg - 1.0
-        return cond + update * k
+        return cond + update * (step.cfg - 1.0)
 
 
-class CFGZeroStar(_Hook):
+class CFGZeroStar(_Formula):
     def __init__(self, info, params):
         super().__init__(info, params)
         n = int(self.params.get("zero_init_steps", 1))
         sigmas = info.sigmas
         self.zero_from = float(sigmas[min(n, len(sigmas) - 1) - 1]) if n > 0 and len(sigmas) > 1 else math.inf
+        self.zero = False
 
-    def guide(self, step):
-        if step.uncond is None:
-            return None
+    def mix(self, step):
+        self.zero = float(main_of(step.sigma)) >= self.zero_from * (1.0 - 1e-6)  # the parts share the step
+        return super().mix(step)
+
+    def remix(self, step, part):
         ms, x, sigma = step.ms, step.x, step.sigma
-        if float(sigma) >= self.zero_from * (1.0 - 1e-6):
+        if self.zero:
             return ms.to_x0(torch.zeros_like(x), x, sigma)
         pc, pu = ms.from_x0(step.cond, x, sigma).float(), ms.from_x0(step.uncond, x, sigma).float()
         scaled = pu * (_dot(pc, pu) / (_dot(pu, pu) + 1e-8))
-        if self.mode == "cond_anchored":
-            pred = pc + (pc - scaled) * step.cfg
+        if self.mode == "from_cond":  # the same, rounded as the model's own formula
+            pred = pc + (pc - scaled) * (step.cfg - 1.0)
         else:
             pred = scaled + (pc - scaled) * step.cfg
         return ms.to_x0(pred, x, sigma)
@@ -152,13 +160,11 @@ def tangential(pu: torch.Tensor, pc: torch.Tensor) -> torch.Tensor:
     return ((flat @ v1.transpose(-1, -2)) * v1).reshape(pu.shape)
 
 
-class TCFG(_Hook):
-    def guide(self, step):
-        if step.uncond is None:
-            return None
+class TCFG(_Formula):
+    def remix(self, step, part):
         ms, x, sigma = step.ms, step.x, step.sigma
         pc, pu = ms.from_x0(step.cond, x, sigma).float(), ms.from_x0(step.uncond, x, sigma).float()
-        return mix(self.mode, step.cfg, step.cond, ms.to_x0(tangential(pu, pc), x, sigma))
+        return mix(step.cfg, step.cond, ms.to_x0(tangential(pu, pc), x, sigma))
 
 
 def _signed_sqrt(t: torch.Tensor) -> torch.Tensor:
@@ -170,8 +176,9 @@ class Mahiro(_Hook):
         if step.uncond is None:
             return None
         guided = step.guided.float()
-        leap = step.cond.float() * step.cfg
-        reference = _signed_sqrt(step.uncond.float() * step.cfg)
+        cfg = step.cfg if step._cfg_input is None else step._cfg_input
+        leap = step.cond.float() * cfg
+        reference = _signed_sqrt(step.uncond.float() * cfg)
         merged = _signed_sqrt((leap + guided) / 2)
         sim = F.cosine_similarity(reference, merged, dim=1).mean()
         w = 2.0 * (sim + 1.0)  # [0, 4]
@@ -180,7 +187,9 @@ class Mahiro(_Hook):
 
 def frequency_scaled(t: torch.Tensor, low: float, high: float, cutoff: int) -> torch.Tensor:
     """`t` with its centred low frequencies (a square of half-width `cutoff` over the last two dims) scaled by `low`
-    and the rest by `high` (FreSca)."""
+    and the rest by `high` (FreSca); sound `[B, C, L]` has one such dim."""
+    if t.ndim == 3:
+        return frequency_scaled(t[..., None, :], low, high, cutoff)[..., 0, :]
     dims = (-2, -1)
     spec = torch.fft.fftshift(torch.fft.fftn(t.float(), dim=dims), dim=dims)
     h, w = t.shape[-2:]
@@ -191,13 +200,11 @@ def frequency_scaled(t: torch.Tensor, low: float, high: float, cutoff: int) -> t
     return torch.fft.ifftn(torch.fft.ifftshift(spec, dim=dims), dim=dims).real.to(t.dtype)
 
 
-class FreSca(_Hook):
-    def guide(self, step):
-        if step.uncond is None:
-            return None
+class FreSca(_Formula):
+    def remix(self, step, part):
         diff = frequency_scaled(step.cond - step.uncond, self.p("scale_low", 1.0), self.p("scale_high", 1.25),
                                 int(self.params.get("freq_cutoff", 20)))
-        return mix(self.mode, step.cfg, step.uncond + diff, step.uncond)
+        return mix(step.cfg, step.uncond + diff, step.uncond)
 
 
 class _SiteHook(_Hook):
@@ -207,6 +214,16 @@ class _SiteHook(_Hook):
         super().__init__(info, params)
         self.handles: list[Any] = []
         self.test = None
+        self.reached = 0
+
+    def perturbed(self, step, kind):
+        """The positive side once more with `kind` in place of the chosen self-attention calls."""
+        site = S.site()
+        before = site.perturbed
+        with S.setting(perturb=(kind, self.test)):
+            out = step.predict(step.positive)
+        self.reached += site.perturbed - before
+        return out
 
     def install(self):
         S.acquire()
@@ -224,14 +241,15 @@ class _SiteHook(_Hook):
             return call(x_in, t, sigma, rows, extra)
 
 
+NO_LAYER = "no self-attention layer of this model is among the layers {}"
+
+
 class PAG(_SiteHook):
     def guide(self, step):
-        scale = self.p("scale", 3.0)
-        if scale == 0.0:
-            return None
-        with S.setting(perturb=("identity", self.test)):
-            perturbed = step.predict(step.positive)
-        return step.guided + (step.cond - perturbed) * scale
+        return step.guided + (step.cond - self.perturbed(step, "identity")) * self.p("scale", 3.0)
+
+    def idle(self):
+        return None if self.reached else NO_LAYER.format(self.params.get("layers", "auto"))
 
 
 def takes_skip_layers(arch: str) -> bool:
@@ -259,6 +277,7 @@ class SLG(_SiteHook):
         self.native = takes_skip_layers(info.arch)
         self.top = float(info.ms.percent_to_sigma(self.p("start", 0.01)))
         self.bottom = float(info.ms.percent_to_sigma(self.p("end", 0.15)))
+        self.steps = 0
 
     def install(self):
         if not self.native:
@@ -270,16 +289,16 @@ class SLG(_SiteHook):
             S.release()
 
     def guide(self, step):
-        scale = self.p("scale", 3.0)
-        s = float(step.sigma)
-        if scale == 0.0 or not (self.bottom < s <= self.top):
+        if not (self.bottom < float(main_of(step.sigma)) <= self.top):
             return None
-        if self.native:
-            skipped = step.predict(step.positive, {"skip_layers": list(self.layers)})
-        else:
-            with S.setting(perturb=("skip", self.test)):
-                skipped = step.predict(step.positive)
-        return step.guided + (step.cond - skipped) * scale
+        self.steps += 1
+        skipped = step.predict(step.positive, {"skip_layers": list(self.layers)}) if self.native else self.perturbed(step, "skip")
+        return step.guided + (step.cond - skipped) * self.p("scale", 3.0)
+
+    def idle(self):
+        if not self.steps:
+            return "no step of this run lies between its start and end: make the window wider, or use more steps"
+        return None if self.native or self.reached else NO_LAYER.format(self.params.get("layers", "7,8,9"))
 
 
 def gaussian_blur(x: torch.Tensor, sigma: float) -> torch.Tensor:
@@ -327,7 +346,7 @@ class SAG(_SiteHook):
     def guide(self, step):
         scale = self.p("scale", 0.5)
         x = step.x
-        if scale == 0.0 or x.ndim != 4:
+        if x.ndim != 4:
             return None
         side, x0 = (step.negative, step.uncond) if step.uncond is not None else (step.positive, step.cond)
         sal = self.maps.get(id(side[0]))
@@ -369,18 +388,17 @@ class NAG:
     def __init__(self, info: Any) -> None:
         self.info, self.device = info, info.device
         self.twins: dict[int, Any] = {}
-        self.calls = self.hits = 0
-        self.warned = False
+        self.hits = 0
+        self.alone = False  # the network refused prompts of different lengths in one call
 
     def install(self):
         S.acquire()
 
     def restore(self):
         S.release()
-        if self.calls and not self.hits and not self.warned:
-            self.warned = True
-            self.info.ctx.log.warning("NAG changed nothing: no attention call had the positive and negative rows in step "
-                                      "(the network does not run them in one call)")
+
+    def idle(self):
+        return None if self.hits else "this model reads every prompt in a call of its own, and NAG compares two prompts inside one"
 
     def _twin(self, row: Any) -> Any:
         twin = self.twins.get(id(row.extras))
@@ -395,16 +413,17 @@ class NAG:
 
     def model_call(self, call, x_in, t, sigma, rows, extra):
         tagged = [i for i, r in enumerate(rows) if NAG_KEY in (r.extras or {})]
-        if not tagged:
+        if not tagged or self.alone:
             return call(x_in, t, sigma, rows, extra)
         n = len(rows)
-        b = x_in.shape[0] // n
+        total = main_of(x_in).shape[0]
+        b = total // n
 
-        def block(v: torch.Tensor, i: int) -> torch.Tensor:
-            return v[i * b : (i + 1) * b]
+        def block(v: Any, i: int) -> Any:
+            return rows_of(v, i * b, (i + 1) * b)
 
         x2 = torch.cat([x_in, *(block(x_in, i) for i in tagged)])
-        per_row = t.ndim > 0 and t.shape[0] == x_in.shape[0]
+        per_row = t.ndim > 0 and main_of(t).shape[0] == total
         t2 = torch.cat([t, *(block(t, i) for i in tagged)]) if per_row else t
         pairs = []
         for k, i in enumerate(tagged):
@@ -413,11 +432,16 @@ class NAG:
                           float(spec["alpha"])))
         s = S.site()
         before = s.nag_hits
-        with S.setting(pairs=pairs):
-            out = call(x2, t2, sigma, [*rows, *(self._twin(rows[i]) for i in tagged)], extra)
-        self.calls += 1
+        try:
+            with S.setting(pairs=pairs):
+                out = call(x2, t2, sigma, [*rows, *(self._twin(rows[i]) for i in tagged)], extra)
+        except (RuntimeError, ValueError) as err:  # a network that takes no prompts of different lengths together (another error comes again)
+            if g.is_out_of_memory(err) or all(rows[i].cross_attn.shape[1] == rows[i].extras[NAG_KEY]["context"].shape[1] for i in tagged):
+                raise
+            self.alone = True
+            return call(x_in, t, sigma, rows, extra)
         self.hits += s.nag_hits - before
-        return out[: n * b]
+        return rows_of(PartState.of(out) if isinstance(out, dict) else out, 0, n * b)
 
 
 class PerpNeg:
@@ -427,7 +451,7 @@ class PerpNeg:
         self.device = info.device
         self.empty: dict[int, Any] = {}
 
-    def guide(self, step):
+    def mix(self, step):
         if step.uncond is None:
             return None
         spec = next((e.extras[PERP_NEG_KEY] for e in step.positive if PERP_NEG_KEY in (e.extras or {})), None)
@@ -439,18 +463,31 @@ class PerpNeg:
             entry = self.empty[id(spec)] = g.CondEntry(cross_attn=spec["cross_attn"].to(self.device),
                                                         pooled=None if pooled is None else pooled.to(self.device),
                                                         extras=dict(spec.get("extras") or {}))
-        empty = step.predict([entry])
-        pos, neg = step.cond - empty, step.uncond - empty
-        perp = neg - pos * (_dot(neg, pos) / _dot(pos, pos).clamp_min(1e-12))
-        return empty + (pos - perp * float(spec.get("neg_scale", 1.0))) * step.cfg
+        empty = step.predict([entry], uncond=True)
+
+        def perpendicular(step, part):
+            e = part_of(empty, part)
+            pos, neg = step.cond - e, step.uncond - e
+            return neg - pos * (_dot(neg, pos) / _dot(pos, pos).clamp_min(1e-12))
+
+        return step.formula(step.cond, empty, step.each(perpendicular) * float(spec.get("neg_scale", 1.0)))
 
 
-HOOKS = {"guider.apg": APG, "guider.cfg_zero_star": CFGZeroStar, "guider.tcfg": TCFG, "guider.mahiro": Mahiro,
-         "guider.fresca": FreSca, "guider.pag": PAG, "guider.slg": SLG, "guider.sag": SAG, "guider.freeu": FreeU}
+def _unless_off(cls: type, name: str) -> Any:
+    """The hook of `cls`, or none when its strength is 0: the user turned it off."""
+    return lambda info, params: cls(info, params) if float(params.get(name, 1.0)) != 0.0 else None
+
+
+HOOKS = {  # with the title of the node that sets it, which is what a warning calls it
+    "guider.apg": (APG, "APG (adaptive projected guidance)"), "guider.cfg_zero_star": (CFGZeroStar, "CFG-Zero*"),
+    "guider.tcfg": (TCFG, "TCFG (tangential damping CFG)"), "guider.mahiro": (Mahiro, "Mahiro guidance"),
+    "guider.fresca": (FreSca, "FreSca (frequency-scaled guidance)"), "guider.pag": (_unless_off(PAG, "scale"), "PAG (perturbed-attention guidance)"),
+    "guider.slg": (_unless_off(SLG, "scale"), "SLG (skip layer guidance)"),
+    "guider.sag": (_unless_off(SAG, "scale"), "SAG (self-attention guidance, SD 1.x and SDXL)"), "guider.freeu": (FreeU, "FreeU (SD 1.x, SDXL)")}
 
 
 def register_all() -> None:
-    for hook_id, cls in HOOKS.items():
-        extensions.register_hook(hook_id, cls)
-    extensions.register(NAG_KEY, lambda info, rows: NAG(info))
-    extensions.register(PERP_NEG_KEY, lambda info, rows: PerpNeg(info))
+    for hook_id, (factory, title) in HOOKS.items():
+        extensions.register_hook(hook_id, factory, title=title)
+    extensions.register_extension(NAG_KEY, lambda info, rows: NAG(info), title="NAG (normalized attention guidance)")
+    extensions.register_extension(PERP_NEG_KEY, lambda info, rows: PerpNeg(info), title="Perp-Neg")

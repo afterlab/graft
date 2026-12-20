@@ -10,7 +10,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
-from graft_core.image.tensors import check_side, mask_of, rgb_of
+from graft_core.toolkit.images import check_side, mask_of, rgb_of
 from graft_utils.reframe import track
 
 g.category_label("video/reframe", "Reframe")
@@ -126,7 +126,7 @@ def reframe_images(ctx: g.Context, *, image, fps, aspect, subject=None, zoom, sm
 )
 def reframe_video(ctx: g.Context, *, video, aspect, subject=None, zoom, smoothing, max_speed, follow, threshold, height) -> dict:
     if video.frames is None:
-        raise g.UserError("this video is not loaded into memory; load its frames (Load video clip) before reframing it")
+        raise g.UserError("this video is not loaded into memory; load its frames (Load video) before reframing it")
     frames = video.frames if video.frames.ndim == 4 else video.frames.unsqueeze(0)
     out, info = reframe(ctx, rgb_of(frames), video.fps, aspect=aspect, subject=subject, zoom=zoom, smoothing=smoothing,
                         max_speed=max_speed, follow=follow, threshold=threshold, height=height)

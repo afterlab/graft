@@ -12,14 +12,15 @@ import graft as g
 import numpy as np
 import torch
 
-from graft_control.preprocess import common as c
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.preprocess.edge_nets import PiDiNet
 
 TAG = "pidinet"
+g.model_rule("annotator", subtype="pidinet", description="PiDiNet soft edges", tensors=[{"name": "init_block.weight"}, {"name": "block1_1.conv1.weight"}])
 
 
 def build(path: Path) -> torch.nn.Module:
-    state = c.read_weights(path)
+    state = read_state_dict(path)
     if "init_block.weight" not in state or "block1_1.conv1.weight" not in state:
         raise g.UserError(f"{path.name} is not a PiDiNet annotator (expected init_block and block1_1..block4_4 tensors)")
     net = PiDiNet(inplane=int(state["init_block.weight"].shape[0]), dil=int(state["dilations.0.conv1.weight"].shape[0]))

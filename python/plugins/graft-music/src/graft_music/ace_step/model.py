@@ -21,7 +21,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from graft_core.components.attention import attention as _attention
+from graft_core.toolkit.attention import attention as _attention
 
 _ATTN_ARGS = set(inspect.signature(_attention).parameters)
 
@@ -372,6 +372,14 @@ class TimestepEmbedding(nn.Module):
         return temb, self.time_proj(F.silu(temb)).unflatten(1, (6, -1))
 
 
+@dataclass
+class CrossKV:
+    """The embedded condition and, once each layer ran, its cross-attention keys and values (fixed over a sampling run)."""
+
+    condition: torch.Tensor
+    kv: dict[int, tuple[torch.Tensor, torch.Tensor]] = field(default_factory=dict)
+
+
 class DiTLayer(nn.Module):
     def __init__(self, cfg: AceConfig, layer: int) -> None:
         super().__init__()
@@ -383,13 +391,15 @@ class DiTLayer(nn.Module):
         self.mlp_norm = RMSNorm(d, cfg.rms_norm_eps)
         self.mlp = MLP(d, cfg.intermediate_size)
         self.scale_shift_table = nn.Parameter(torch.zeros(1, 6, d))
-        self.layer_type = cfg.layer_types[layer]
+        self.layer_type, self.index = cfg.layer_types[layer], layer
 
-    def forward(self, x, pos, temb, masks, kv) -> torch.Tensor:
+    def forward(self, x, pos, temb, masks, cross: CrossKV) -> torch.Tensor:
         shift, scale, gate, c_shift, c_scale, c_gate = (self.scale_shift_table + temb).chunk(6, dim=1)
         h = (self.self_attn_norm(x) * (1 + scale) + shift).type_as(x)
         x = (x + self.self_attn(h, mask=masks[self.layer_type], pos=pos) * gate).type_as(x)
-        x = x + self.cross_attn(self.cross_attn_norm(x).type_as(x), kv=kv)
+        if self.index not in cross.kv:  # once per condition, here: a streamed layer has its weights only during its own call
+            cross.kv[self.index] = self.cross_attn.kv(cross.condition)
+        x = x + self.cross_attn(self.cross_attn_norm(x).type_as(x), kv=cross.kv[self.index])
         h = (self.mlp_norm(x) * (1 + c_scale) + c_shift).type_as(x)
         return (x + self.mlp(h) * c_gate).type_as(x)
 
@@ -408,12 +418,11 @@ class DiT(nn.Module):
         self.proj_out = nn.Sequential(nn.Identity(), nn.ConvTranspose1d(d, cfg.audio_acoustic_hidden_dim, cfg.patch_size, stride=cfg.patch_size))
         self.scale_shift_table = nn.Parameter(torch.zeros(1, 2, d))
 
-    def cross_kv(self, condition: torch.Tensor) -> list[tuple[torch.Tensor, torch.Tensor]]:
-        """The cross-attention keys and values of every layer (fixed over a sampling run)."""
-        c = self.condition_embedder(condition)
-        return [layer.cross_attn.kv(c) for layer in self.layers]
+    def cross_kv(self, condition: torch.Tensor) -> CrossKV:
+        """What the cross-attentions read, for every call with this condition."""
+        return CrossKV(self.condition_embedder(condition))
 
-    def forward(self, x: torch.Tensor, t: torch.Tensor, context: torch.Tensor, kv: list) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, t: torch.Tensor, context: torch.Tensor, kv: CrossKV) -> torch.Tensor:
         """Noisy latents `[B, T, 64]`, flow time `[B]`, context (source latents and chunk mask) `[B, T, 128]` ->
         velocity `[B, T, 64]`."""
         temb_t, proj_t = self.time_embed(t)
@@ -430,8 +439,8 @@ class DiT(nn.Module):
                  "sliding_attention": additive_mask(m, h.dtype, h.device, window=self.cfg.sliding_window)
                  if self.cfg.sliding_window is not None else None}
         pos = rope(m, self.cfg.head_dim, self.cfg.rope_theta, h.device, h.dtype)
-        for layer, layer_kv in zip(self.layers, kv):
-            h = layer(h, pos, proj, masks, layer_kv)
+        for layer in self.layers:
+            h = layer(h, pos, proj, masks, kv)
         shift, scale = (self.scale_shift_table + temb.unsqueeze(1)).chunk(2, dim=1)
         h = (self.norm_out(h) * (1 + scale) + shift).type_as(h)
         h = self.proj_out[1](h.transpose(1, 2)).transpose(1, 2)

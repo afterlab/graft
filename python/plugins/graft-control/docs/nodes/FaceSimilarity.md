@@ -1,6 +1,6 @@
-# Face Similarity
+# Face similarity
 
-How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores a JSON list with one score per image (null where no face was found).
+How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedding; different people are usually below 0.3, the same person above 0.5). The largest face of the reference is compared with the largest face of every image of the batch: similarity is the mean over the images with a face (0 when none has one), scores_text a JSON list with one score per image (null where no face was found).
 
 ## Inputs
 
@@ -14,6 +14,6 @@ How alike two faces are: the cosine of their ArcFace embeddings (1 = same embedd
 ## Outputs
 
 - **similarity** (`Float`)
-- **scores** (`String`)
+- **scores_text** (`String`)
 
-Node type `graft.control@1.0/FaceSimilarity`, category `conditioning/identity`.
+Node type `graft.control@1.1/FaceSimilarity`, category `conditioning/identity`.

@@ -48,33 +48,11 @@
         }
       }
     },
-    "n_e1": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_vocals": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_sep:stem"
-        },
-        "format": {
-          "value": "flac"
-        }
-      }
-    },
-    "n_e2": {
-      "type": "graft.media@1.0/EncodeAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_sep:remainder"
-        },
-        "format": {
-          "value": "flac"
-        }
-      }
-    },
-    "n_vocals": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_e1:file"
         },
         "filename_prefix": {
           "value": "vocals"
@@ -85,10 +63,10 @@
       }
     },
     "n_inst": {
-      "type": "graft.media@1.0/SaveAudio",
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
-          "from": "n_e2:file"
+          "from": "n_sep:remainder"
         },
         "filename_prefix": {
           "value": "instrumental"
@@ -114,27 +92,15 @@
             0
           ]
         },
-        "n_e1": {
-          "pos": [
-            750,
-            0
-          ]
-        },
-        "n_e2": {
-          "pos": [
-            750,
-            300
-          ]
-        },
         "n_vocals": {
           "pos": [
-            1125,
+            750,
             0
           ]
         },
         "n_inst": {
           "pos": [
-            1125,
+            750,
             375
           ]
         }

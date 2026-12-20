@@ -42,7 +42,10 @@ def _nbytes(path, prefix: str, weight_dtype: str) -> int:
     version="1.0",
     title="Load MOSS-Image model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "moss", "moss-image", "moss image", "kromoss", "openmoss", "diffusion model loader"],
+    keywords=[
+        "UNETLoader", "LoadMoss", "moss", "moss-image", "moss image", "kromoss", "openmoss", "diffusion model loader",
+        "load diffusion model", "load unet", "unet",
+    ],
     description="Load a MOSS-Image diffusion model (Base, SFT or a fine-tune such as Kromoss; bf16, fp8 or int8 / ConvRot "
                 "safetensors), kept in its storage format. Pair it with Load text encoder (family moss, Qwen3.5-9B) and Load VAE "
                 "(family moss, the FLUX.2 VAE). Defaults: Euler, 50 steps, CFG 3, sigma shift 5, the negative side skipping block "
@@ -87,7 +90,7 @@ def load_moss_model(ctx: g.Context, *, file: g.ModelFileRef, uncond_skip_layer: 
     ctx.log.info("MOSS-Image %s %s: %d blocks x %d, text refiner %d blocks on %d-wide states, %s layout, file storage %s, held as %s, "
                  "about %.2f GB, negative side skips %s", _VARIANTS[info.variant], name, cfg.layers, cfg.dim, cfg.text_blocks,
                  cfg.text_dim, info.layout, info.storage, weight_dtype, nbytes / 1e9, f"block {skip}" if uncond else "nothing")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 

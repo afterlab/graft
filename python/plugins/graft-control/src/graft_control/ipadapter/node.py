@@ -23,7 +23,7 @@ from graft_control.ipadapter.records import IpAdapter, with_adapter_all
 from graft_control.ipadapter.weights import FLUX_WEIGHT_TYPES, SD15_WEIGHT_TYPES, WEIGHT_TYPES
 from graft_control.loaders.clip_vision import clip_vision_descriptor
 from graft_control.loaders.ipadapter import FLUX_XLABS, SD15_FAMILIES, ipadapter_descriptors
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.images import mask_of, rgb_of
 
 
 def _conditioning(value: g.ConditioningValue | None, side: str) -> g.ConditioningValue | None:
@@ -67,7 +67,7 @@ def _check_encoder(proj: dict, vision: dict) -> None:
            description="Comma-separated weight per reference image; empty = all 1."),
         In("combine", "String", default="concat", choices=list(ref.COMBINES),
            description="How several references merge: concat (all tokens), average, or norm_average (weights normalised)."),
-        In("weight", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, widget=g.w.slider()),
+        In("weight", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, widget=g.w.slider(), description="How strongly the picture guides: a factor on its attention (1 = as trained, below 0 pushes away)."),
         In("weight_type", "String", default="linear", choices=list(WEIGHT_TYPES),
            description="Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle "
                        "style / composition blocks (SDXL). SD 1.x takes no InstantStyle types. FLUX takes linear and the eased "
@@ -92,7 +92,7 @@ def apply_ipadapter(ctx: g.Context, *, positive, negative, ipadapter: g.ModelFil
                     image_weights, combine, weight, weight_type, weight_composition, start_percent, end_percent, attn_mask, crop,
                     noise, residency: str = "auto") -> dict:
     if not extension.REGISTERED:
-        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
+        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.toolkit.sampling): "
                              "an IP-Adapter would be ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     if weight_type not in WEIGHT_TYPES:

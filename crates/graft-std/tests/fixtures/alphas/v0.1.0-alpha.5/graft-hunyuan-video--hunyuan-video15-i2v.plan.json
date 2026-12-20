@@ -1,0 +1,83 @@
+{
+  "n_decode": {"type": "graft.core@1/VAEDecodeVideo", "inputs": {
+    "crop_to": {"value":""},
+    "fps": {"value":0.0},
+    "latent": {"from":"n_sample:latent"},
+    "overlap": {"value":64},
+    "temporal_chunk": {"value":0},
+    "tile_size": {"value":512},
+    "tiled": {"value":false},
+    "vae": {"from":"n_vae:vae"}}},
+  "n_frames": {"type": "graft.core@1/VideoFrames", "inputs": {
+    "video": {"from":"n_decode:video"}}},
+  "n_glyph": {"type": "graft.hunyuan_video@1/LoadHunyuanVideo15GlyphEncoder", "inputs": {
+    "device": {"value":"auto"},
+    "file": {"value":{"arch":"byt5_small","kind":"text_encoder","name":"*"}},
+    "residency": {"value":"auto"}}},
+  "n_i2v": {"type": "graft.hunyuan_video@1/HunyuanVideo15ImageToVideo", "inputs": {
+    "batch": {"value":1},
+    "frames": {"value":49},
+    "height": {"value":480},
+    "image_encoder": {"value":{"arch":"siglip","kind":"clip_vision","name":"*"}},
+    "negative": {"from":"n_neg:conditioning"},
+    "positive": {"from":"n_pos:conditioning"},
+    "residency": {"value":"auto"},
+    "start_image": {"from":"n_image:image"},
+    "vae": {"from":"n_vae:vae"},
+    "width": {"value":848}}},
+  "n_image": {"type": "graft.core@1/LoadImage", "inputs": {
+    "file": {"value":{"path":"input/fox.jpg","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}},
+    "icc": {"value":"convert to sRGB"},
+    "mask_from": {"value":"alpha"}}},
+  "n_model": {"type": "graft.hunyuan_video@1/LoadHunyuanVideo15Model", "inputs": {
+    "file": {"value":{"arch":"hunyuan_video15","kind":"diffusion_model","name":"*480p*i2v*step*"}},
+    "memory_mode": {"value":"auto"},
+    "residency": {"value":"auto"},
+    "variant": {"value":"auto"},
+    "weight_dtype": {"value":"auto"}}},
+  "n_neg": {"type": "graft.hunyuan_video@1/TextEncodeHunyuanVideo15", "inputs": {
+    "clip": {"from":"n_te:clip"},
+    "text": {"value":""}}},
+  "n_pos": {"type": "graft.hunyuan_video@1/TextEncodeHunyuanVideo15", "inputs": {
+    "clip": {"from":"n_te:clip"},
+    "glyph": {"from":"n_glyph:glyph"},
+    "text": {"value":"The fox turns its head toward the camera, then trots forward through the snow; the camera slowly pushes in, soft morning light."}}},
+  "n_sample": {"type": "graft.core@1/Sampler", "inputs": {
+    "cfg": {"value":1.0},
+    "cfg_2": {"value":-1.0},
+    "cfg_rescale": {"value":0.0},
+    "denoise": {"value":1.0},
+    "latent": {"from":"n_i2v:latent"},
+    "model": {"from":"n_model:model"},
+    "negative": {"from":"n_i2v:negative"},
+    "positive": {"from":"n_i2v:positive"},
+    "sampler": {"value":"euler"},
+    "scheduler": {"value":"simple"},
+    "seed": {"value":{"mode":"fixed","value":42}},
+    "steps": {"value":8}}},
+  "n_save": {"type": "graft.media@1/SaveVideo", "inputs": {
+    "codec": {"value":"auto"},
+    "dither": {"value":"bayer"},
+    "filename_prefix": {"value":"hunyuan-video15-i2v"},
+    "folder": {"value":""},
+    "format": {"value":"mp4"},
+    "fps": {"from":"n_frames:fps"},
+    "frames": {"from":"n_frames:images"},
+    "loop": {"value":0},
+    "lossless": {"value":false},
+    "ping_pong": {"value":false},
+    "pixel_format": {"value":"yuv420p"},
+    "preset": {"value":"custom"},
+    "prores_profile": {"value":"hq"},
+    "quality": {"value":90}}},
+  "n_te": {"type": "graft.hunyuan_video@1/LoadHunyuanVideo15TextEncoder", "inputs": {
+    "device": {"value":"auto"},
+    "file": {"value":{"arch":"qwen25vl_7b","kind":"text_encoder","name":"*"}},
+    "residency": {"value":"unload_after_use"},
+    "weight_dtype": {"value":"auto"}}},
+  "n_vae": {"type": "graft.core@1/LoadVAE", "inputs": {
+    "dtype": {"value":"bf16"},
+    "family": {"value":"auto"},
+    "residency": {"value":"auto"},
+    "vae": {"value":{"arch":"hunyuan_video15","kind":"vae","name":"*"}}}}
+}

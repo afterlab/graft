@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a21",
   "meta": {
     "title": "Scale a clip and keep its sound",
-    "description": "Loads a clip, scales each frame to half size and saves it as mp4 with the source audio. The clip is input/driving.mp4; pick your own on the Load video node.",
+    "description": "Loads a clip, scales each frame to half size and saves it as mp4 with the source audio. The clip is input/dance-drums.mp4, a dance with a drum beat; pick your own on the Load video node.",
     "tags": [
       "media",
       "video",
@@ -19,11 +19,11 @@
   },
   "nodes": {
     "n_video": {
-      "type": "graft.media@1.0/LoadVideo",
+      "type": "graft.media@1.1/LoadVideoClip",
       "inputs": {
         "file": {
           "value": {
-            "path": "input/driving.mp4"
+            "path": "input/dance-drums.mp4"
           }
         },
         "frame_count": {
@@ -34,11 +34,19 @@
         }
       }
     },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        }
+      }
+    },
     "n_scale": {
       "type": "graft.core@1.0/ImageScale",
       "inputs": {
         "image": {
-          "from": "n_video:frames"
+          "from": "n_frames:images"
         },
         "mode": {
           "value": "by_factor"
@@ -51,17 +59,25 @@
         }
       }
     },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
       "inputs": {
-        "frames": {
+        "images": {
           "from": "n_scale:image"
         },
         "fps": {
-          "from": "n_video:fps"
+          "from": "n_frames:fps"
         },
         "audio": {
-          "from": "n_video:audio"
+          "from": "n_frames:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
         },
         "filename_prefix": {
           "value": "scaled"
@@ -75,16 +91,10 @@
       }
     },
     "n_prev": {
-      "type": "graft.media@1.0/PreviewVideo",
+      "type": "graft.media@1.0/PreviewVideoClip",
       "inputs": {
-        "frames": {
-          "from": "n_scale:image"
-        },
-        "fps": {
-          "from": "n_video:fps"
-        },
-        "audio": {
-          "from": "n_video:audio"
+        "video": {
+          "from": "n_clip:video"
         }
       }
     }
@@ -100,20 +110,32 @@
         },
         "n_scale": {
           "pos": [
-            375,
+            750,
             0
           ]
         },
         "n_save": {
           "pos": [
-            750,
+            1500,
             0
           ]
         },
         "n_prev": {
           "pos": [
-            750,
+            1500,
             500
+          ]
+        },
+        "n_frames": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            1125,
+            0
           ]
         }
       }

@@ -20,9 +20,8 @@ import torch
 from torch import nn
 
 from graft_core.configs import load_config
+from graft_core.loading.storage import storage_dtype
 from graft_core.text.registry import FAMILIES, EncoderInfo, inspect
-
-STORAGES = {"auto": None, "bf16": torch.bfloat16, "fp16": torch.float16, "fp8_e4m3fn": torch.float8_e4m3fn}
 
 
 class TextEncoder(nn.Module):
@@ -127,8 +126,9 @@ def build(info: EncoderInfo, path: str | Path, *, layers: int | None = None, dev
     the file's VL vision tower (otherwise it is attached on the first picture, `TextEncoder.ensure_vision`)."""
     import transformers
 
-    from graft_core.components.quant import detect_scheme, load_quantized
+    from graft_core.components.quant import detect_scheme
     from graft_core.loading.meta import LoadError, empty_module
+    from graft_core.loading.quant import load_quantized
     from graft_core.text.gguf import read_header, read_quant_state
 
     n = info.layers if layers is None else max(1, min(int(layers), info.layers))
@@ -171,6 +171,6 @@ def _wanted_keys(info: EncoderInfo, header: dict[str, Any], layers: int) -> set[
 
 def load_file(path: str | Path, *, prefer: str | None = None, layers: int | None = None, device: str | torch.device = "cpu",
               storage: str = "auto", vision: bool = False) -> TextEncoder:
-    """Detect and build in one call (`storage` one of STORAGES)."""
+    """Detect and build in one call (`storage`: a `loading.storage.storage_dtype` label)."""
     info = inspect(path, prefer=prefer)
-    return build(info, path, layers=layers, device=device, storage=STORAGES[storage], vision=vision)
+    return build(info, path, layers=layers, device=device, storage=storage_dtype(storage), vision=vision)

@@ -22,8 +22,7 @@ import torch
 
 from graft_control.loaders.controlnet import file_hash, manager_key
 from graft_control.loaders.ipadapter import DTYPES, IpLayers
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, load_pickled, open_state_dict, read_header
 
 LAYERS_LOADER = "graft_control.identity_layers"
 PICKLE_SUFFIXES = (".bin", ".pt", ".pth", ".ckpt")
@@ -46,11 +45,7 @@ def read_state(path: str | Path) -> dict[str, torch.Tensor]:
     path = Path(path)
     if path.suffix.lower() not in PICKLE_SUFFIXES:
         return open_state_dict(path)
-    try:
-        raw = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
-    except Exception as exc:  # noqa: BLE001 - torch raises several types for a refused or damaged pickle
-        raise g.ModelLoadError(f"{path.name} does not load weights-only ({type(exc).__name__}: {str(exc)[:160]}); only plain state "
-                               "dicts are read") from exc
+    raw = load_pickled(path, mmap=True)
     if not isinstance(raw, Mapping):
         raise g.ModelLoadError(f"{path.name} does not hold a state dict")
     state = _flatten(raw)

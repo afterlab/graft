@@ -35,7 +35,7 @@ pub use plan::*;
 pub use print::short_key;
 pub use seed_state::JsonSeedState;
 
-use graft_graph::{Diagnostics, GraphDoc, Scope, SpecSource};
+use graft_graph::{Diagnostics, GraphDoc, Loader, Scope, SpecSource};
 use graft_types::*;
 use std::{
     cell::RefCell,
@@ -46,6 +46,18 @@ use std::{
 /// Resolves a model reference to its hash, size and detected architecture.
 pub trait ModelResolver: Send + Sync {
     fn resolve(&self, model: &ModelRef) -> Option<ResolvedModel>;
+    /// Whether the installed file is of an architecture (`graft_graph::ModelTypes::fits`).
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        let _ = (model, arch);
+        None
+    }
+    /// The architecture of the file for this loader (see [`graft_graph::ModelTypes::arch_for`]).
+    fn arch_for(&self, model: &ModelRef, loader: &Loader) -> Option<ArchId> {
+        let _ = loader;
+        self.resolve(model)
+            .and_then(|r| r.arch)
+            .or_else(|| model.arch.clone())
+    }
     /// For a missing model a plugin declares: how to download it (`graft models download <plugin> <id>`).
     fn download_hint(&self, model: &ModelRef) -> Option<String> {
         let _ = model;
@@ -122,6 +134,19 @@ pub(crate) struct Ctx<'a> {
     pub specs: &'a dyn SpecSource,
     pub opts: &'a CompileOptions<'a>,
     models: RefCell<HashMap<ModelRef, Option<ResolvedModel>>>,
+}
+
+/// The resolver as the graph crate reads models.
+pub(crate) struct Types<'a>(pub &'a dyn ModelResolver);
+
+impl graft_graph::ModelTypes for Types<'_> {
+    fn arch_of(&self, model: &ModelRef) -> Option<ArchId> {
+        let found = self.0.resolve(model).and_then(|r| r.arch);
+        found.or_else(|| model.arch.clone())
+    }
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        self.0.fits(model, arch)
+    }
 }
 
 impl Ctx<'_> {

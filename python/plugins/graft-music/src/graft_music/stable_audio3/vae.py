@@ -15,7 +15,7 @@ import torch
 from graft_music.stable_audio3 import same
 
 VAE_ID = "stable_audio3"
-ARCH = "stable_audio"  # the audio latent table's id for this 4096x autoencoder (graft_core.audio.latent)
+ARCH = "stable_audio"  # the id Empty audio latent stores for this 4096x autoencoder
 LOADER = "graft_music.stable_audio3_vae"
 SAMPLE_RATE = same.SAMPLE_RATE
 RATIO = same.RATIO
@@ -51,25 +51,23 @@ def encode(module, waveform: torch.Tensor, *, sample_rate: int | None = None, ch
     if wave.shape[1] == 1:
         wave = wave.expand(-1, 2, -1)
     if sample_rate and int(sample_rate) != SAMPLE_RATE:
-        from graft_core.audio.dsp import resample
+        from graft_core.toolkit.audio import resample_sinc as resample
 
         wave = resample(wave.float(), int(sample_rate), SAMPLE_RATE)
     pad = (-wave.shape[-1]) % RATIO
     if pad:
         wave = torch.nn.functional.pad(wave, (0, pad))
-    p = next(module.parameters())
-    return module.encode(wave.clamp(-1.0, 1.0).to(p.device, p.dtype), check=check).float()
+    return module.encode(wave.clamp(-1.0, 1.0).to(g.module_device(module), next(module.parameters()).dtype), check=check).float()
 
 
 def decode(module, samples: torch.Tensor, *, check: Callable | None = None, seed: int = 0, **_: Any) -> torch.Tensor:
     """Latents `[B, 256, L]` -> stereo waveform `[B, 2, L * 4096]` at 44.1 kHz."""
-    p = next(module.parameters())
-    return module.decode(samples.to(p.device, p.dtype), seed=seed, check=check).float()
+    return module.decode(samples.to(g.module_device(module), next(module.parameters()).dtype), seed=seed, check=check).float()
 
 
 @g.model_loader(LOADER)
 def load(descriptor: dict[str, Any]):
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.weights import open_state_dict
 
     state = open_state_dict(descriptor["path"])
     p = prefix_of(state)

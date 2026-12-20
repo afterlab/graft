@@ -1,0 +1,194 @@
+# Checks: what nobody ran by hand before, on every push and pull request.
+#
+# - Python: the tests of the SDK, the worker and the packs (tools/run_python_tests.py) on Linux and Windows, with the CPU build
+#   of PyTorch (no GPU, no model weights, no network for the tests), then `graft check` on all 14 packs and the two sample plugins
+#   (it fails on a stale manifest, a duplicate id, a bad entry, an undeclared architecture), then the sample plugins copied out
+#   of the repository must still lock. The uv cache (the wheels, CPU PyTorch included) is kept between runs.
+# - The freeze of 0.1.x (tools/freeze.py): the SDK and the toolkit in the Python jobs, everything else in Generated files. A change that
+#   breaks a plugin, a workflow, a script or an agent made for an earlier 0.1.x fails, with the way to do it properly.
+# - Generated files: the schemas under protocol/, the Python protocol module, the plugin manifests (Rust parses them, `graft check`
+#   above compares them with the code), docs/nodes.md and a help page for every node are what their generators write now.
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  UV_LINK_MODE: copy
+  PYTHONUTF8: "1"
+  HF_HUB_OFFLINE: "1"
+  CUDA_VISIBLE_DEVICES: ""
+  # Where releases are made from, whatever is new must be in the snapshots as well; elsewhere it is only noted.
+  FREEZE: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && '--complete' || '' }}
+
+jobs:
+  python:
+    name: Python (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-22.04
+          # Every family with every block streamed: half an hour on a fast runner, so it runs beside the rest.
+          - name: Linux, streamed models
+            os: ubuntu-22.04
+            only: test_streamed_families.py
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.only && 180 || 60 }}
+    env:
+      GRAFT_STREAMED_APART: ${{ !matrix.only && '1' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: true
+          cache-suffix: python-${{ matrix.os }}
+          cache-dependency-glob: |
+            python/**/pyproject.toml
+            examples/plugins/**/pyproject.toml
+            tools/ci_python.py
+          prune-cache: true
+
+      # The CPU build of the PyTorch version in Graft's lock first, so that nothing below pulls a CUDA one; then what the packs import.
+      - name: Environment
+        run: |
+          python tools/ci_python.py torch > "$RUNNER_TEMP/torch.txt"
+          uv pip install --index-url https://download.pytorch.org/whl/cpu -r "$RUNNER_TEMP/torch.txt"
+          python tools/ci_python.py requirements > "$RUNNER_TEMP/requirements.txt"
+          uv pip install -r "$RUNNER_TEMP/requirements.txt"
+          python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+
+      - name: Tests
+        if: "!matrix.only"
+        run: python tools/run_python_tests.py
+
+      - name: Streamed models
+        if: matrix.only
+        run: PYTHONPATH="$(python tools/ci_python.py pythonpath)" python -m unittest discover -s python/plugins/graft-core-nodes/tests -p ${{ matrix.only }}
+
+      # Every relative link and anchor of README.md and docs/, and the code the guides quote from the sample plugins (under a second).
+      - name: Docs links and examples
+        if: (success() || failure()) && !matrix.only
+        run: python tools/check_docs.py
+
+      - name: graft check, every pack and sample plugin
+        if: (success() || failure()) && !matrix.only
+        run: |
+          export PYTHONPATH="$(python tools/ci_python.py pythonpath)"
+          failed=0
+          for dir in python/plugins/*/ examples/plugins/*/; do
+            echo "== $dir"
+            python -m graft check "$dir" || failed=1
+          done
+          exit $failed
+
+      # docs/building.md, "When the freeze check fails", says what to do.
+      - name: "0.1.x freeze: SDK and toolkit"
+        if: (success() || failure()) && !matrix.only
+        run: python tools/freeze.py check sdk $FREEZE
+
+      # A sample plugin copied anywhere locks by itself (no path into the checkout).
+      - name: Sample plugins lock outside the repository
+        if: (success() || failure()) && !matrix.only
+        run: |
+          for dir in examples/plugins/*/; do
+            copy="$RUNNER_TEMP/sample-$(basename "$dir")"
+            rm -rf "$copy"
+            cp -r "$dir" "$copy"
+            (cd "$copy" && uv lock --check)
+          done
+
+  generated:
+    name: Generated files
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+
+      # Python 3.13 for the generators of docs/nodes.md and the help pages (the runner's own is older).
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: false
+
+      - name: Linux packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
+            libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev
+
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: generated
+
+      - name: Schemas under protocol/
+        run: |
+          cargo xtask schema all
+          git diff --exit-code -- protocol || { echo "::error::protocol/*.schema.json are out of date: run cargo xtask schema all"; exit 1; }
+
+      - name: Python protocol
+        if: success() || failure()
+        run: cargo xtask python-protocol check
+
+      # The manifests are built from the code by `python -m graft build-manifest` (checked as `graft check` above); here the host's
+      # own types must read every one of them, the packs' and the frozen ones of earlier releases.
+      - name: Manifests parse with the Rust types
+        if: success() || failure()
+        run: |
+          for file in python/plugins/*/graft-plugin.json examples/plugins/*/graft-plugin.json python/graft-worker/tests/compat/*/graft-plugin.json; do
+            cargo xtask check-manifest "$file"
+          done
+
+      # graft.core ^0.1 in a plugin or a document means the app's version.
+      - name: Packs have the app's version
+        if: success() || failure()
+        run: cargo xtask check-packs
+
+      - name: Build graft
+        if: success() || failure()
+        run: cargo build --locked -p graft
+
+      # The node catalog the binary reads from the packs' manifests: docs/nodes.md lists it, every node has a help page.
+      - name: docs/nodes.md and node help pages
+        if: success() || failure()
+        run: |
+          export GRAFT_PLUGIN_DIRS="$(python tools/ci_python.py plugins)"
+          export GRAFT_DATA_DIR="$RUNNER_TEMP/graft-data"
+          python tools/nodes_page.py target/debug/graft --check
+          python tools/node_help_pages.py target/debug/graft --check
+
+      # docs/building.md, "When the freeze check fails", says what to do.
+      - name: "0.1.x freeze: nodes, formats, command line and MCP tools"
+        if: success() || failure()
+        run: python tools/freeze.py check app $FREEZE
+
+      # The snapshots themselves only grow: compared with those of the last 0.1.x release.
+      - name: "0.1.x freeze: the snapshots hold what the last release had"
+        if: success() || failure()
+        run: python tools/freeze.py released

@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a31",
   "meta": {
     "title": "Title, lower third and subtitles on a clip",
-    "description": "Loads a short clip, adds a title, a lower third and subtitles pasted as SRT, and saves an mp4. The clip is input/driving.mp4; pick your own on the Load video clip node. Put fonts in a folder and set fonts_folder to use them.",
+    "description": "Loads a short clip, adds a title, a lower third and subtitles pasted as SRT, and saves an mp4. The clip is input/driving.mp4; pick your own on the Load video node. Put fonts in a folder and set fonts_folder to use them.",
     "tags": [
       "media",
       "video",
@@ -78,7 +78,7 @@
           "from": "n_third:video"
         },
         "text": {
-          "value": "1\n00:00:00,500 --> 00:00:02,000\nWelcome to the show.\n\n2\n00:00:02,500 --> 00:00:04,500\nToday: titles, lower thirds and subtitles."
+          "value": "1\n00:00:00,500 --> 00:00:02,000\nWelcome to the show.\n\n2\n00:00:02,500 --> 00:00:04,500\nToday: titles and subtitles."
         }
       }
     },

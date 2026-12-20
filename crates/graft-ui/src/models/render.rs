@@ -9,7 +9,7 @@ use gpui_kit::*;
 use graft_tokens as tk;
 use std::sync::Arc;
 
-use super::loader::{DragGhost, LoaderRequest, ModelDrag};
+use super::loader::{DragGhost, ModelDrag};
 use super::panel::{Fold, Group, Line, ModelsPanel, Page};
 use super::view::Row;
 use crate::actions::ctx;
@@ -172,7 +172,7 @@ impl ModelsPanel {
         // Nearly every file is one: the others keep their ending.
         let name = row.leaf.strip_suffix(".safetensors").unwrap_or(&row.leaf);
         let (path, right) = (row.entry.path.clone(), row.entry.path.clone());
-        let request = LoaderRequest::for_entry(&row.entry).map(Arc::new);
+        let request = self.loader_request(&row.entry, cx).map(Arc::new);
         let label = row.leaf.clone();
         rows::row(("model", ix), selected)
             .h(theme::px_size(tk::Size::ModelsRow))
@@ -221,7 +221,7 @@ impl ModelsPanel {
         let Some(row) = self.rows.iter().find(|r| r.entry.path == path) else {
             return Vec::new();
         };
-        let request = LoaderRequest::for_entry(&row.entry).map(Arc::new);
+        let request = self.loader_request(&row.entry, cx).map(Arc::new);
         let (add, trash) = (cx.entity(), cx.entity());
         let (can_add, whole) = (request.is_some(), self.whole_model(&row.entry));
         let (reveal, gone) = (path.to_path_buf(), path.to_path_buf());
@@ -287,7 +287,7 @@ impl ModelsPanel {
             tk::ColorRole::Foreground
         };
         let why: SharedString = row.why().into();
-        let path = row.entry.path.clone();
+        let entry = row.entry.clone();
         let hash = match row.short_sha() {
             Some(s) => div()
                 .type_role(tk::TypeRole::Value)
@@ -374,7 +374,7 @@ impl ModelsPanel {
                 d.hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             })
             .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
-            .on_click(cx.listener(move |this, _, _, cx| this.pick(&path, cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.pick(&entry, cx)))
             .child(top)
             .child(bottom)
     }

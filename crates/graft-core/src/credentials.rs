@@ -3,7 +3,18 @@
 //! hold one, and nothing in this module prints a secret (`Debug` shows the service name only).
 //! No prototype node uses it; it is the one place a later API-key setting would go through.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
 use keyring::Error as KeyError;
+
+/// Held for one whole keychain operation, a delete together with the read that confirms it. The keychains do
+/// not order calls that come from several threads at once: on Windows a secret deleted on one thread could be
+/// read again after another thread had saved a different one.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum CredentialError {
@@ -68,29 +79,30 @@ impl CredentialStore {
     }
 
     pub fn set(&self, account: &str, secret: &str) -> Result<(), CredentialError> {
-        self.entry(account)?.set_password(secret).map_err(map)
+        let entry = self.entry(account)?;
+        let _turn = one_at_a_time();
+        entry.set_password(secret).map_err(map)
     }
 
     /// `Ok(None)` when nothing is stored under this name.
     pub fn get(&self, account: &str) -> Result<Option<String>, CredentialError> {
-        match self.entry(account)?.get_password() {
-            Ok(secret) => Ok(Some(secret)),
-            Err(KeyError::NoEntry) => Ok(None),
-            Err(e) => Err(map(e)),
-        }
+        let entry = self.entry(account)?;
+        let _turn = one_at_a_time();
+        read(&entry)
     }
 
     /// True when an entry existed and was removed.
     pub fn delete(&self, account: &str) -> Result<bool, CredentialError> {
         let entry = self.entry(account)?;
+        let _turn = one_at_a_time();
         let remove = || match entry.delete_credential() {
             Ok(()) => Ok(true),
             Err(KeyError::NoEntry) => Ok(false),
             Err(e) => Err(map(e)),
         };
         if cfg!(windows) {
-            // The Credential Manager is another process and can answer before the entry is gone.
-            delete_until_gone(remove, || Ok(self.get(account)?.is_none()))
+            // The Credential Manager is another process, and other programs write to it too.
+            delete_until_gone(remove, || Ok(read(&entry)?.is_none()))
         } else {
             remove()
         }
@@ -110,6 +122,14 @@ impl CredentialStore {
     pub async fn delete_async(&self, account: String) -> Result<bool, CredentialError> {
         let me = self.clone();
         blocking(move || me.delete(&account)).await
+    }
+}
+
+fn read(entry: &keyring::Entry) -> Result<Option<String>, CredentialError> {
+    match entry.get_password() {
+        Ok(secret) => Ok(Some(secret)),
+        Err(KeyError::NoEntry) => Ok(None),
+        Err(e) => Err(map(e)),
     }
 }
 

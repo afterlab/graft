@@ -6,7 +6,7 @@ import math
 import torch
 from torch import nn
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 
 class RelativePositionBias(nn.Module):

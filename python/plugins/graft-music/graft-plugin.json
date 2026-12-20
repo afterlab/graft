@@ -3,7 +3,7 @@
   "name": "graft.music",
   "version": "0.1.0",
   "title": "Graft music",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"
@@ -17,6 +17,7 @@
       "indexes": [
         "cu130",
         "cu128",
+        "cu126",
         "cpu"
       ]
     }
@@ -113,7 +114,7 @@
       "id": "AceFlashCheckScore",
       "version": "1.0",
       "title": "ACE Flash check score",
-      "category": "music/ace_flash",
+      "category": "music/ace-flash",
       "description": "Check an ABC score the way ACE Flash reads it: a K: header, complete bars (an unfinished last bar is cut), balanced chord quotes; outputs the score as the model will follow it and its key, metre and tempo.",
       "inputs": [
         {
@@ -167,14 +168,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_flash": "ACE Music Flash"
+        "music/ace-flash": "ACE Music Flash"
       }
     },
     {
       "id": "AceFlashGenerate",
       "version": "1.0",
-      "title": "ACE Flash Generate",
-      "category": "music/ace_flash",
+      "title": "ACE Flash generate",
+      "category": "music/ace-flash",
       "description": "A whole song with ACE Music V1 Flash (up to 10 minutes of 48 kHz stereo). The language model writes a plan (tempo, key, metre, length), an optional ABC score, then 25 music tokens per second; the DiT and the decoder render 30.72 s windows as soon as their tokens exist and the preview plays them while the rest is written. A score on the score input is followed instead of writing one (an edited score, or a cover's).",
       "inputs": [
         {
@@ -540,14 +541,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_flash": "ACE Music Flash"
+        "music/ace-flash": "ACE Music Flash"
       }
     },
     {
       "id": "AceFlashRender",
       "version": "1.0",
-      "title": "ACE Flash Render",
-      "category": "music/ace_flash",
+      "title": "ACE Flash render",
+      "category": "music/ace-flash",
       "description": "Render a song's music tokens again with the DiT and the decoder (another seed, sampler or number of steps), without the language model.",
       "inputs": [
         {
@@ -682,14 +683,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_flash": "ACE Music Flash"
+        "music/ace-flash": "ACE Music Flash"
       }
     },
     {
       "id": "AceStepAudioToCodes",
       "version": "1.0",
       "title": "ACE-Step audio to codes",
-      "category": "music/ace_step",
+      "category": "music/ace-step",
       "description": "The 5 Hz audio codes of a clip (VAE latents through the DiT's FSQ tokenizer), for covers driven by codes or editing them.",
       "inputs": [
         {
@@ -757,14 +758,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_step": "ACE-Step"
+        "music/ace-step": "ACE-Step"
       }
     },
     {
       "id": "AceStepGenerate",
-      "version": "1.0",
-      "title": "ACE-Step Generate",
-      "category": "music/ace_step",
+      "version": "1.1",
+      "title": "ACE-Step generate",
+      "category": "music/ace-step",
       "description": "Generate music with ACE-Step 1.5. text2music from caption and lyrics (with the LM's audio codes when wired); cover re-sings the source's structure (strength: how long the source steers); repaint regenerates start..end of the source; lego writes one track over the source, extract pulls one track out, complete adds tracks (base / sft models). A reference audio sets the timbre.",
       "inputs": [
         {
@@ -974,13 +975,16 @@
           "default": 3.0
         },
         {
-          "name": "guidance",
+          "name": "cfg",
           "ty": "Float",
           "description": "base / sft only (turbo is CFG-distilled).",
           "constraints": {
             "min": 1.0,
             "max": 15.0
           },
+          "aliases": [
+            "guidance"
+          ],
           "default": 7.0
         },
         {
@@ -1296,15 +1300,15 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_step": "ACE-Step"
+        "music/ace-step": "ACE-Step"
       }
     },
     {
       "id": "AceStepPlan",
-      "version": "1.0",
+      "version": "1.1",
       "title": "ACE-Step plan and audio codes",
-      "category": "music/ace_step",
-      "description": "The 5 Hz language model plans the song (BPM, key, time signature, duration, language and a rewritten caption, for what is not set) and writes its 5 Hz audio codes (5 per second). Feed the codes and the plan into ACE-Step Generate.",
+      "category": "music/ace-step",
+      "description": "The 5 Hz language model plans the song (BPM, key, time signature, duration, language and a rewritten caption, for what is not set) and writes its 5 Hz audio codes (5 per second). Feed the codes and the plan into ACE-Step generate.",
       "inputs": [
         {
           "name": "lm",
@@ -1512,10 +1516,13 @@
           "default": 0.9
         },
         {
-          "name": "negative",
+          "name": "negative_prompt",
           "ty": "String",
           "description": "The codes phase's unconditional prompt.",
           "advanced": true,
+          "aliases": [
+            "negative"
+          ],
           "constraints": {},
           "default": "NO USER INPUT"
         }
@@ -1588,7 +1595,7 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_step": "ACE-Step"
+        "music/ace-step": "ACE-Step"
       }
     },
     {
@@ -1855,110 +1862,10 @@
       }
     },
     {
-      "id": "LoadAceFlash",
-      "version": "1.0",
-      "title": "Load ACE Flash DiT",
-      "category": "music/ace_flash",
-      "description": "Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow transformer and the caption and lyrics encoders.",
-      "inputs": [
-        {
-          "name": "model",
-          "ty": "ModelDir<diffusion_model>",
-          "widget": {
-            "model": {
-              "kind": "diffusion_model",
-              "arch": "ace_flash"
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "dtype",
-          "ty": "String",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "bf16",
-              "fp16",
-              "fp32"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "bf16"
-        },
-        {
-          "name": "residency",
-          "ty": "String",
-          "label": "Residency",
-          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "keep_loaded",
-              "unload_after_use"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model",
-          "ty": "Model<A>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": "ace_flash"
-            }
-          },
-          "bind": {
-            "from_model_file": "model"
-          }
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_music.ace_flash.nodes:load_dit",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "ace music",
-        "dit",
-        "flash",
-        "music model"
-      ],
-      "category_labels": {
-        "music": "Music",
-        "music/ace_flash": "ACE Music Flash"
-      }
-    },
-    {
       "id": "LoadAceFlashDecoder",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load ACE Flash audio decoder",
-      "category": "music/ace_flash",
+      "category": "music/ace-flash",
       "description": "Load the ACE Music V1 Flash audio decoder (decoder/weights.safetensors): latents to 48 kHz stereo through a predicted spectrum and an inverse STFT.",
       "inputs": [
         {
@@ -1976,10 +1883,11 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "fp16 as upstream on a GPU (about 54 dB from fp32); the inverse STFT always runs in fp32.",
+          "description": "auto: fp16, as upstream on a GPU (about 54 dB from fp32); the inverse STFT always runs in fp32.",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "fp16",
               "fp32",
               "bf16"
@@ -1988,7 +1896,7 @@
           "widget": {
             "select": {}
           },
-          "default": "fp16"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2054,14 +1962,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_flash": "ACE Music Flash"
+        "music/ace-flash": "ACE Music Flash"
       }
     },
     {
       "id": "LoadAceFlashLM",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load ACE Flash language model",
-      "category": "music/ace_flash",
+      "category": "music/ace-flash",
       "description": "Load an ACE Music V1 Flash language-model folder: lm (bf16), lm-int8, lm-int4 (group 32), lm-fp8 or lm-mxfp8, with its tokenizer and loop weights. Loop depth: how many times the 8 core layers run per token (2 as upstream; the model was trained at 1, 2 and 3).",
       "inputs": [
         {
@@ -2094,10 +2002,11 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "Compute dtype (bf16 as upstream on a GPU); quantised folders stay quantised and dequantise per layer.",
+          "description": "Compute dtype (auto: bf16, as upstream on a GPU); quantised folders stay quantised and dequantise per layer.",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "bf16",
               "fp16",
               "fp32"
@@ -2106,7 +2015,7 @@
           "widget": {
             "select": {}
           },
-          "default": "bf16"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2161,51 +2070,38 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_flash": "ACE Music Flash"
+        "music/ace-flash": "ACE Music Flash"
       }
     },
     {
-      "id": "LoadAceStep",
-      "version": "1.0",
-      "title": "Load ACE-Step 1.5",
-      "category": "music/ace_step",
-      "description": "Load an ACE-Step 1.5 DiT file (turbo, base, sft or XL; the ACE-Music and the Comfy-Org files share the layout). The variant comes from the config.json beside the file or its name unless set; a silence_latent.pt beside it is used, else the silence latent is made with the VAE.",
+      "id": "LoadAceFlashModel",
+      "version": "1.1",
+      "title": "Load ACE Flash model",
+      "category": "music/ace-flash",
+      "description": "Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow transformer and the caption and lyrics encoders.",
       "inputs": [
         {
-          "name": "model",
-          "ty": "ModelFile<diffusion_model>",
+          "name": "folder",
+          "ty": "ModelDir<diffusion_model>",
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": "ace_step"
+              "arch": "ace_flash"
             }
           },
+          "aliases": [
+            "model"
+          ],
           "constraints": {}
-        },
-        {
-          "name": "variant",
-          "ty": "String",
-          "description": "turbo: CFG-distilled, 8 steps. base / sft: guidance, 32 / 50 steps, and the lego, extract and complete tasks.",
-          "constraints": {
-            "choices": [
-              "auto",
-              "turbo",
-              "base",
-              "sft"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
         },
         {
           "name": "dtype",
           "ty": "String",
-          "description": "Weights and compute dtype (bf16 as upstream on a GPU).",
+          "description": "auto: bf16.",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "bf16",
               "fp16",
               "fp32"
@@ -2214,7 +2110,7 @@
           "widget": {
             "select": {}
           },
-          "default": "bf16"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2246,18 +2142,18 @@
           "name": "A",
           "kind": {
             "arch": {
-              "bound": null
+              "bound": "ace_flash"
             }
           },
           "bind": {
-            "from_model_file": "model"
+            "from_model_file": "folder"
           }
         }
       ],
       "implementations": [
         {
           "worker": "python",
-          "entry": "graft_music.ace_step.nodes:load_ace_step",
+          "entry": "graft_music.ace_flash.nodes:load_dit",
           "priority": 0
         }
       ],
@@ -2272,21 +2168,26 @@
       "migrations": [],
       "comfy": null,
       "keywords": [
-        "ace step",
-        "acestep",
+        "ace music",
         "dit",
-        "music model"
+        "flash",
+        "load diffusion model",
+        "music model",
+        "UNETLoader"
+      ],
+      "aliases": [
+        "LoadAceFlash"
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_step": "ACE-Step"
+        "music/ace-flash": "ACE Music Flash"
       }
     },
     {
       "id": "LoadAceStepLM",
-      "version": "1.0",
-      "title": "Load ACE-Step 5 Hz LM",
-      "category": "music/ace_step",
+      "version": "1.1",
+      "title": "Load ACE-Step language model",
+      "category": "music/ace-step",
       "description": "Load an ACE-Step 5 Hz language model folder (0.6B, 1.7B or 4B; Qwen3 with the audio-code vocabulary).",
       "inputs": [
         {
@@ -2304,10 +2205,11 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "Weights and compute dtype (bf16 as upstream on a GPU).",
+          "description": "Weights and compute dtype (auto: bf16, as upstream on a GPU).",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "bf16",
               "fp16",
               "fp32"
@@ -2316,7 +2218,7 @@
           "widget": {
             "select": {}
           },
-          "default": "bf16"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2369,14 +2271,141 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_step": "ACE-Step"
+        "music/ace-step": "ACE-Step"
+      }
+    },
+    {
+      "id": "LoadAceStepModel",
+      "version": "1.1",
+      "title": "Load ACE-Step 1.5 model",
+      "category": "music/ace-step",
+      "description": "Load an ACE-Step 1.5 DiT file (turbo, base, sft or XL; the ACE-Music and the Comfy-Org files share the layout). The variant comes from the config.json beside the file or its name unless set; a silence_latent.pt beside it is used, else the silence latent is made with the VAE.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "ace_step"
+            }
+          },
+          "aliases": [
+            "model"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "turbo: CFG-distilled, 8 steps. base / sft: guidance, 32 / 50 steps, and the lego, extract and complete tasks.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "base",
+              "sft"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "Weights and compute dtype (auto: bf16, as upstream on a GPU).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.ace_step.nodes:load_ace_step",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ace step",
+        "acestep",
+        "dit",
+        "load diffusion model",
+        "music model",
+        "UNETLoader"
+      ],
+      "aliases": [
+        "LoadAceStep"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/ace-step": "ACE-Step"
       }
     },
     {
       "id": "LoadAceStepTextEncoder",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load ACE-Step text encoder",
-      "category": "music/ace_step",
+      "category": "music/ace-step",
       "description": "Load the Qwen3-Embedding-0.6B folder ACE-Step 1.5 encodes captions and lyrics with (weights and tokenizer.json).",
       "inputs": [
         {
@@ -2394,10 +2423,11 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "Weights and compute dtype (bf16 as upstream on a GPU).",
+          "description": "Weights and compute dtype (auto: bf16, as upstream on a GPU).",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "bf16",
               "fp16",
               "fp32"
@@ -2406,7 +2436,7 @@
           "widget": {
             "select": {}
           },
-          "default": "bf16"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2458,14 +2488,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_step": "ACE-Step"
+        "music/ace-step": "ACE-Step"
       }
     },
     {
       "id": "LoadAceStepVAE",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load ACE-Step VAE",
-      "category": "music/ace_step",
+      "category": "music/ace-step",
       "description": "Load the ACE-Step 1.5 audio VAE (Oobleck, 48 kHz stereo, 64 channels at 25 frames per second; the diffusers and the stable-audio-tools layouts). The core Load VAE node loads the same files.",
       "inputs": [
         {
@@ -2483,10 +2513,11 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "fp32 as upstream (the decoder is sensitive to half precision).",
+          "description": "auto: fp32, as upstream (the decoder is sensitive to half precision).",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "fp32",
               "bf16",
               "fp16"
@@ -2495,7 +2526,7 @@
           "widget": {
             "select": {}
           },
-          "default": "fp32"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2548,14 +2579,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/ace_step": "ACE-Step"
+        "music/ace-step": "ACE-Step"
       }
     },
     {
       "id": "LoadMiniMaxMusic3",
       "version": "1.0",
       "title": "Load MiniMax Music 3",
-      "category": "music/minimax_music3",
+      "category": "music/minimax-music3",
       "description": "Load the MiniMax Music 3 text encoder (global + local language models and the tokenizer), its DiT (flow transformer + condition encoder) and its Flow-VAE decoder. bf16, fp16, fp32 and int8 files load as they are.",
       "inputs": [
         {
@@ -2671,26 +2702,28 @@
       "migrations": [],
       "comfy": null,
       "keywords": [
+        "load diffusion model",
         "lyrics to song",
         "minimax",
         "music 3",
         "music generation",
-        "song"
+        "song",
+        "UNETLoader"
       ],
       "category_labels": {
         "music": "Music",
-        "music/minimax_music3": "MiniMax Music 3"
+        "music/minimax-music3": "MiniMax Music 3"
       }
     },
     {
-      "id": "LoadStableAudio3",
-      "version": "1.0",
-      "title": "Load Stable Audio 3",
-      "category": "music/stable_audio3",
+      "id": "LoadStableAudio3Model",
+      "version": "1.1",
+      "title": "Load Stable Audio 3 model",
+      "category": "music/stable-audio3",
       "description": "Load a Stable Audio 3 checkpoint (small music, small sfx or medium; the file also holds the SAME autoencoder, which Load Stable Audio 3 VAE reads). variant auto takes 'base' from the file name: distilled models sample in 8 ping-pong steps without guidance, base models in about 50 steps with guidance.",
       "inputs": [
         {
-          "name": "model",
+          "name": "file",
           "ty": "ModelFile<diffusion_model>",
           "widget": {
             "model": {
@@ -2698,6 +2731,9 @@
               "arch": "stable_audio"
             }
           },
+          "aliases": [
+            "model"
+          ],
           "constraints": {}
         },
         {
@@ -2718,9 +2754,11 @@
         {
           "name": "dtype",
           "ty": "String",
+          "description": "auto: bf16.",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "bf16",
               "fp16",
               "fp32"
@@ -2729,7 +2767,7 @@
           "widget": {
             "select": {}
           },
-          "default": "bf16"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2765,7 +2803,7 @@
             }
           },
           "bind": {
-            "from_model_file": "model"
+            "from_model_file": "file"
           }
         }
       ],
@@ -2787,22 +2825,27 @@
       "migrations": [],
       "comfy": null,
       "keywords": [
+        "load diffusion model",
         "music model",
         "sa3",
         "sfx",
         "stable audio",
-        "stable audio 3"
+        "stable audio 3",
+        "UNETLoader"
+      ],
+      "aliases": [
+        "LoadStableAudio3"
       ],
       "category_labels": {
         "music": "Music",
-        "music/stable_audio3": "Stable Audio 3"
+        "music/stable-audio3": "Stable Audio 3"
       }
     },
     {
       "id": "LoadStableAudio3TextEncoder",
       "version": "1.0",
       "title": "Load Stable Audio 3 text encoder",
-      "category": "music/stable_audio3",
+      "category": "music/stable-audio3",
       "description": "Load the T5Gemma b-b-ul2 encoder (one safetensors file with the tokenizer inside) that Stable Audio 3 reads prompts with.",
       "inputs": [
         {
@@ -2883,14 +2926,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/stable_audio3": "Stable Audio 3"
+        "music/stable-audio3": "Stable Audio 3"
       }
     },
     {
       "id": "LoadStableAudio3VAE",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load Stable Audio 3 VAE",
-      "category": "music/stable_audio3",
+      "category": "music/stable-audio3",
       "description": "Load the SAME autoencoder of Stable Audio 3 (44.1 kHz stereo, 256 channels, 4096x), from its own file or from the checkpoint that holds it (pretransform.model.*). The core Load VAE node loads the same files.",
       "inputs": [
         {
@@ -2908,9 +2951,11 @@
         {
           "name": "dtype",
           "ty": "String",
+          "description": "auto: bf16.",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "bf16",
               "fp16",
               "fp32"
@@ -2919,7 +2964,7 @@
           "widget": {
             "select": {}
           },
-          "default": "bf16"
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -2971,7 +3016,7 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/stable_audio3": "Stable Audio 3"
+        "music/stable-audio3": "Stable Audio 3"
       }
     },
     {
@@ -3073,9 +3118,11 @@
       "migrations": [],
       "comfy": null,
       "keywords": [
+        "load diffusion model",
         "lyrics to song",
         "music generation",
         "song",
+        "UNETLoader",
         "yue"
       ],
       "category_labels": {
@@ -3087,7 +3134,7 @@
       "id": "MiniMaxMusic3Decode",
       "version": "1.0",
       "title": "MiniMax Music 3 decode",
-      "category": "music/minimax_music3",
+      "category": "music/minimax-music3",
       "description": "Decode MiniMax Music 3 latents to 44.1 kHz stereo audio with the Flow-VAE decoder (in exact tiles, so long songs fit).",
       "inputs": [
         {
@@ -3137,14 +3184,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/minimax_music3": "MiniMax Music 3"
+        "music/minimax-music3": "MiniMax Music 3"
       }
     },
     {
       "id": "MiniMaxMusic3Generate",
       "version": "1.0",
       "title": "MiniMax Music 3 generate",
-      "category": "music/minimax_music3",
+      "category": "music/minimax-music3",
       "description": "Generate a song's frames (25 per second) from a music description and lyrics: the global language model writes one semantic code per frame, the local one the seven residual codes; the song ends where the model ends it or at max seconds.",
       "inputs": [
         {
@@ -3205,7 +3252,7 @@
         {
           "name": "cfg",
           "ty": "Float",
-          "label": "guidance",
+          "label": "CFG",
           "description": "Classifier-free guidance of the codes against the prompt with its words blanked (1.5 upstream).",
           "advanced": true,
           "constraints": {
@@ -3265,14 +3312,14 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/minimax_music3": "MiniMax Music 3"
+        "music/minimax-music3": "MiniMax Music 3"
       }
     },
     {
       "id": "MiniMaxMusic3Synthesize",
       "version": "1.0",
       "title": "MiniMax Music 3 synthesize",
-      "category": "music/minimax_music3",
+      "category": "music/minimax-music3",
       "description": "Turn the frames into Flow-VAE latents by flow matching, in 8 s windows blended into each other; decode them with MiniMax Music 3 decode or VAE decode audio.",
       "inputs": [
         {
@@ -3299,7 +3346,7 @@
         {
           "name": "cfg",
           "ty": "Float",
-          "label": "guidance",
+          "label": "CFG",
           "description": "Classifier-free guidance against an empty condition (1.7 upstream).",
           "constraints": {
             "min": 0.0,
@@ -3354,13 +3401,13 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/minimax_music3": "MiniMax Music 3"
+        "music/minimax-music3": "MiniMax Music 3"
       }
     },
     {
       "id": "MusicCaption",
       "version": "1.0",
-      "title": "Music caption",
+      "title": "Build music caption",
       "category": "music",
       "description": "A structured music caption (genre, BPM, key, vocals, mood, ...) in the layout a music model reads, plus its BPM, key, time signature, language and duration as separate values for the model's metas inputs.",
       "inputs": [
@@ -3447,8 +3494,8 @@
     {
       "id": "StableAudio3Generate",
       "version": "1.0",
-      "title": "Stable Audio 3 Generate",
-      "category": "music/stable_audio3",
+      "title": "Stable Audio 3 generate",
+      "category": "music/stable-audio3",
       "description": "Generate audio with Stable Audio 3 from a prompt (T5Gemma). text2audio makes duration seconds from noise. audio2audio varies the source (init_noise_level: 1 = from scratch, small = close to the source). inpaint regenerates region_start..region_end of the source and keeps the rest; continue keeps the source and writes on to duration seconds. Distilled models: 8 steps, no guidance. Base models: about 50 steps with guidance (negative prompt optional).",
       "inputs": [
         {
@@ -3694,7 +3741,7 @@
       ],
       "category_labels": {
         "music": "Music",
-        "music/stable_audio3": "Stable Audio 3"
+        "music/stable-audio3": "Stable Audio 3"
       }
     },
     {
@@ -4025,7 +4072,7 @@
         {
           "name": "cfg",
           "ty": "Float",
-          "label": "guidance",
+          "label": "CFG",
           "description": "Classifier-free guidance against the bare instruction; 0 = the model default (1.0, or 1.01 with cot off).",
           "advanced": true,
           "constraints": {
@@ -4182,10 +4229,10 @@
   "subgraph_nodes": [],
   "category_labels": {
     "music": "Music",
-    "music/ace_flash": "ACE Music Flash",
-    "music/ace_step": "ACE-Step",
-    "music/minimax_music3": "MiniMax Music 3",
-    "music/stable_audio3": "Stable Audio 3",
+    "music/ace-flash": "ACE Music Flash",
+    "music/ace-step": "ACE-Step",
+    "music/minimax-music3": "MiniMax Music 3",
+    "music/stable-audio3": "Stable Audio 3",
     "music/tools": "Tools",
     "music/yue2": "YuE2"
   },
@@ -4699,6 +4746,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "bea325ea8f60195269ea95b2c11bd36b7c76d33da4735ebe1322d3b971021159",
-  "code_hash": "40cdd342e205e6355eda084702c6e4d46b154b0ae84b7f885e602cfd1521fb77"
+  "manifest_hash": "580a0046eed50b7b264ac54737ff51b2fdcb5bd46f4c7c7ac27cb33905176b8d",
+  "code_hash": "983de0c3b05460e0a2b7d121b3a1cf9f9e1840e4cf2cdc430bb61dcd17923d81"
 }

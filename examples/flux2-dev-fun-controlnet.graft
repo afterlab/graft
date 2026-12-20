@@ -42,7 +42,7 @@
       }
     },
     "n_te": {
-      "type": "graft.flux2@1.0/LoadFlux2TextEncoder",
+      "type": "graft.flux2@1.1/LoadFlux2TextEncoder",
       "title": "Mistral text encoder",
       "inputs": {
         "file": {
@@ -52,7 +52,7 @@
             "arch": "mistral3_24b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -228,7 +228,7 @@
       }
     },
     "n_map": {
-      "type": "graft.control@1.0/DepthMapDA3",
+      "type": "graft.control@1.1/DepthMapDA3",
       "inputs": {
         "image": {
           "from": "n_fit:image"
@@ -246,7 +246,7 @@
         "mapping": {
           "value": "inverse"
         },
-        "normalise": {
+        "normalize": {
           "value": "percentile"
         },
         "near_white": {

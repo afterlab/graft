@@ -1,8 +1,8 @@
 //! The model registry: scan, list, resolve, hash.
 
 use super::{
-    FileFormat, ModelEntry, ModelQuery, ModelRoot, ScanReport,
-    declared::{self, DeclaredEntry, from_declaration},
+    Detected, FileFormat, ModelEntry, ModelQuery, ModelRoot, ScanReport,
+    declared::{self, DeclaredEntry, from_declaration, with_declared},
     detect::{DETECT_VERSION, detect_unreadable, detect_with},
     detect_folder::detect_folder,
     detect_plugin::{PluginModelRule, rules_fingerprint},
@@ -13,7 +13,7 @@ use super::{
     walk::{self, Candidate},
 };
 use crate::{FolderWatcher, RegistryError};
-use graft_graph::{DeclaredModelRef, ModelStatus, ModelTypes};
+use graft_graph::{DeclaredModelRef, Loader, ModelStatus, ModelTypes};
 use graft_types::{ArchId, ModelRef, Sha256};
 use std::{
     collections::BTreeMap,
@@ -251,14 +251,10 @@ impl ModelRegistry {
             Some(Ok(h)) => (detect_with(c.format, Some(&h), &hint, rules), true),
             None => (detect_with(c.format, None, &hint, rules), true),
         };
-        // A downloaded single-file model no rule claims takes what its plugin declares.
-        if readable
-            && d.unsupported.is_some()
-            && !d.rule.starts_with("plugin ")
-            && let Some(mut decl) = from_declaration(&c.name(), false, declared)
-        {
-            decl.dtype = d.dtype.take();
-            d = decl;
+        // A downloaded single-file model is what its plugin declares, too.
+        if readable && let Some(mut said) = from_declaration(&c.name(), false, declared) {
+            said.dtype = d.dtype.clone();
+            d = with_declared(Some(d).filter(|d| d.unsupported.is_none()), said);
         }
         (d, readable, None)
     }
@@ -286,10 +282,10 @@ impl ModelRegistry {
         let needle = q.query.as_ref().map(|s| s.to_lowercase());
         let arch = q.arch.as_ref().map(ArchId::new);
         let s = self.inner.state.read().expect("registry state");
-        // A query for a kind sees every role of a file (a checkpoint that holds its autoencoder is a VAE too);
-        // the full list has each file once.
+        // A query for a kind or an architecture sees every role of a file (a checkpoint that holds its autoencoder
+        // is a VAE too); the full list has each file once.
         let roles = |e: &ModelEntry| -> Vec<ModelEntry> {
-            if q.kind.is_some() {
+            if q.kind.is_some() || q.arch.is_some() {
                 e.roles().collect()
             } else {
                 vec![e.clone()]
@@ -325,24 +321,27 @@ impl ModelRegistry {
         self.lookup(model).map(|(e, _)| e)
     }
 
-    /// The entry and whether it is the exact file the reference names.
+    /// The entry as what the reference means, and whether it is the exact file it names.
     fn lookup(&self, model: &ModelRef) -> Option<(ModelEntry, bool)> {
+        let (e, same) = self.entry(model)?;
+        Some((e.for_ref(model).unwrap_or(e), same))
+    }
+
+    /// The index's entry and whether it is the exact file the reference names.
+    fn entry(&self, model: &ModelRef) -> Option<(ModelEntry, bool)> {
         let s = self.inner.state.read().expect("registry state");
         if let Some(hash) = &model.sha256
             && let Some(e) = s.entries.values().find(|e| e.sha256.as_ref() == Some(hash))
         {
-            // The role the reference asks for, when the file has it (a checkpoint referenced as its autoencoder).
-            let e = e
-                .roles()
-                .find(|r| r.detected.kind == model.kind)
-                .unwrap_or_else(|| e.clone());
-            return Some((e, true));
+            return Some((e.clone(), true));
         }
         let e = s
             .entries
             .values()
-            .flat_map(ModelEntry::roles)
-            .find(|e| e.name == model.name && e.detected.kind == model.kind)?;
+            .find(|e| {
+                e.name == model.name && e.detected.identities().any(|d| d.kind == model.kind)
+            })?
+            .clone();
         let same = match (&model.sha256, &e.sha256) {
             (Some(want), Some(have)) => want == have,
             // Not hashed yet (either side): the name is all there is to go on.
@@ -525,7 +524,9 @@ impl ModelRegistry {
             .filter(|p| p.is_dir())
             .collect();
         let reg = self.clone();
-        let inner = FolderWatcher::start(&paths, debounce, is_model_path, move |_changed| {
+        let roots = paths.clone();
+        let ours = move |path: &Path| is_model_path(&roots, path);
+        let inner = FolderWatcher::start(&paths, debounce, ours, move |_changed| {
             if let Ok(report) = reg.scan() {
                 drop(reg.start_hashing(2, |_| {}));
                 on_update(report);
@@ -541,14 +542,17 @@ pub struct ModelWatcher {
 }
 
 /// Model files, and anything else that is not hidden: a model folder changes through its `config.json`,
-/// tokenizer files or a finished download being moved into place (a folder rename).
-fn is_model_path(path: &Path) -> bool {
-    let hidden = path.components().any(|c| {
-        c.as_os_str()
-            .to_str()
-            .is_some_and(|s| s.starts_with('.') && s.len() > 1)
-    });
-    !hidden
+/// tokenizer files or a finished download being moved into place (a folder rename). Only the part below the
+/// watched folder counts: the default folder itself lies in a hidden one (`~/.local/share`).
+fn is_model_path(roots: &[PathBuf], path: &Path) -> bool {
+    let hidden = |c: std::path::Component| {
+        let name = c.as_os_str().to_str();
+        name.is_some_and(|s| s.starts_with('.') && s.len() > 1)
+    };
+    roots
+        .iter()
+        .filter_map(|root| path.strip_prefix(root).ok())
+        .any(|below| !below.components().any(hidden))
 }
 
 struct Guard<'a>(&'a AtomicBool);
@@ -566,6 +570,30 @@ impl ModelTypes for ModelRegistry {
             .and_then(|e| e.detected.arch)
             .or_else(|| model.arch.clone())
     }
+    fn arch_for(&self, model: &ModelRef, loader: &Loader) -> Option<ArchId> {
+        let Some((e, _)) = self.entry(model) else {
+            return model.arch.clone();
+        };
+        let of_kind = || e.detected.identities().filter(|d| d.kind == model.kind);
+        let saved = model.arch.as_ref();
+        let saved = saved.filter(|a| of_kind().any(|d| d.arch.as_ref() == Some(*a)));
+        let fits = |d: &&Detected| {
+            let arch = d.arch.as_ref();
+            loader.archs.is_empty()
+                || arch.is_some_and(|a| loader.archs.iter().any(|l| a.is_within(l)))
+        };
+        // A loader means what its own plugin calls the file; then the order of the rules decides.
+        let mut offered: Vec<&Detected> = e
+            .detected
+            .offered()
+            .filter(|d| d.kind == model.kind)
+            .collect();
+        offered.sort_by_key(|d| (!fits(d), d.plugin != loader.plugin));
+        saved
+            .cloned()
+            .or_else(|| offered.first().and_then(|d| d.arch.clone()))
+            .or_else(|| self.arch_of(model))
+    }
     fn status(&self, model: &ModelRef) -> ModelStatus {
         match self.lookup(model) {
             None => ModelStatus::Missing,
@@ -575,6 +603,9 @@ impl ModelTypes for ModelRegistry {
             Some((_, false)) => ModelStatus::HashChanged,
             Some((_, true)) => ModelStatus::Present,
         }
+    }
+    fn fits(&self, model: &ModelRef, arch: &ArchId) -> Option<bool> {
+        self.entry(model)?.0.fits_ref(model, arch)
     }
     fn declared(&self, model: &ModelRef) -> Option<DeclaredModelRef> {
         self.declared_for(model).map(|d| d.as_ref())
@@ -635,6 +666,34 @@ mod tests {
         reg.save().unwrap();
         assert!(!index.exists());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The default model folder is `~/.local/share/graft/models`: a file that arrives there shows up by itself.
+    #[test]
+    fn a_model_folder_inside_a_hidden_one_is_watched() {
+        let (dir, index) = index_in("watch");
+        let path = dir.join(".local/share/models");
+        std::fs::create_dir_all(&path).unwrap();
+        let root = ModelRoot {
+            path: path.clone(),
+            layout: RootLayout::Flat,
+            read_only: false,
+        };
+        let reg = ModelRegistry::open(vec![root], index).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let quiet = Duration::from_millis(50);
+        let watcher = reg.watch(quiet, move |report| {
+            let _ = tx.send(report.files);
+        });
+        std::fs::write(path.join(".part.safetensors"), b"x").unwrap();
+        std::fs::write(path.join("new.safetensors"), b"x").unwrap();
+        let seen = rx.recv_timeout(Duration::from_secs(20));
+        assert_eq!(seen, Ok(1), "only the file that is not hidden");
+        drop(watcher);
+        reg.close();
+        let roots = [path.clone()];
+        assert!(!is_model_path(&roots, &path.join(".cache/a.safetensors")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -985,9 +1044,9 @@ mod tests {
         let mut doc: graft_graph::GraphDoc = serde_json::from_value(serde_json::json!({
             "format": "graft.graph", "version": 1, "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1a21",
             "nodes": {
-                "dit": {"type": "graft.music@1.0/LoadStableAudio3", "inputs": {"model": {"value": {"name": "*small*music*", "kind": "diffusion_model", "arch": "stable_audio"}}}},
+                "dit": {"type": "graft.music@1.1/LoadStableAudio3Model", "inputs": {"file": {"value": {"name": "*small*music*", "kind": "diffusion_model", "arch": "stable_audio"}}}},
                 "vae": {"type": "graft.music@1.0/LoadStableAudio3VAE", "inputs": {"vae": {"value": {"name": "*small*music*", "kind": "vae", "arch": "stable_audio"}}}},
-                "flash": {"type": "graft.music@1.0/LoadAceFlash", "inputs": {"model": {"value": {"name": "*", "kind": "diffusion_model", "arch": "ace_flash", "folder": true}}}},
+                "flash": {"type": "graft.music@1.1/LoadAceFlashModel", "inputs": {"folder": {"value": {"name": "*", "kind": "diffusion_model", "arch": "ace_flash", "folder": true}}}},
                 "lm": {"type": "graft.music@1.0/LoadAceFlashLM", "inputs": {"lm": {"value": {"name": "*", "kind": "llm", "arch": "ace_flash_lm", "folder": true}}}},
                 "demucs": {"type": "graft.stems@1.0/DemucsStems", "inputs": {"model": {"value": {"name": "*htdemucs_ft*", "kind": "stems", "arch": "demucs"}}}}
             }
@@ -1007,10 +1066,10 @@ mod tests {
         };
         assert_eq!(picked("vae", "vae"), (sa3.to_owned(), "vae".to_owned()));
         assert_eq!(
-            picked("dit", "model"),
+            picked("dit", "file"),
             (sa3.to_owned(), "diffusion_model".to_owned())
         );
-        assert_eq!(picked("flash", "model").0, format!("{flash}/dit"));
+        assert_eq!(picked("flash", "folder").0, format!("{flash}/dit"));
         assert_eq!(picked("lm", "lm").0, format!("{flash}/lm"));
         assert!(
             picked("demucs", "model")

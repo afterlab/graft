@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadQwenImage21",
+      "type": "graft.core@1.1/LoadQwenImage21Model",
       "title": "Qwen-Image 2.1 model",
       "inputs": {
         "file": {
@@ -35,7 +35,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Text encoder (Qwen3-VL-8B)",
       "inputs": {
         "file": {

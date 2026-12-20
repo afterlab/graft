@@ -29,12 +29,12 @@ def arr_image(a: np.ndarray) -> Image.Image:
          keywords=["gaussian blur", "ImageBlur", "soften"],
          device="cpu", description="Gaussian or box blur with a radius in pixels (0 leaves the image unchanged).",
          inputs=[In("image", "Image"), In("blur_type", "String", default="gaussian", choices=["gaussian", "box"], label="blur type"),
-                 f("radius", 5.0, 0.0, 100.0, 0.1)], outputs=[Out("image", "Image")])
+                 f("radius", 5.0, 0.0, 100.0, 0.1, description="In pixels.")], outputs=[Out("image", "Image")])
 def blur(ctx: g.Context, *, image, blur_type, radius) -> dict:
     if radius == 0:
-        return {"image": map_frames(image, lambda im: im)}
+        return {"image": map_frames(ctx, image, lambda im: im)}
     flt = ImageFilter.GaussianBlur(radius) if blur_type == "gaussian" else ImageFilter.BoxBlur(radius)
-    return {"image": map_frames(image, lambda im: im.filter(flt))}
+    return {"image": map_frames(ctx, image, lambda im: im.filter(flt))}
 
 
 @g.node(id="ChromaticAberration", version="1.0", title="Chromatic aberration",
@@ -42,8 +42,8 @@ def blur(ctx: g.Context, *, image, blur_type, radius) -> dict:
          keywords=["rgb split", "lens fringe", "aberration"],
          device="cpu",
          description="Shift the red channel by (strength, angle) and the blue channel the opposite way. Offsets are whole pixels "
-                     "and the channels wrap around the edge.",
-         inputs=[In("image", "Image"), f("strength", 5.0, 0.0, 50.0, 0.1), f("angle", 0.0, 0.0, 360.0, 1.0)],
+                     "and the channels wrap around the edge. GLSL shader has a radial one.",
+         inputs=[In("image", "Image"), f("strength", 5.0, 0.0, 50.0, 0.1, description="How far the channels move, in pixels."), f("angle", 0.0, 0.0, 360.0, 1.0)],
          outputs=[Out("image", "Image")])
 def chromatic_aberration(ctx: g.Context, *, image, strength, angle) -> dict:
     dx, dy = int(strength * np.cos(np.radians(angle))), int(strength * np.sin(np.radians(angle)))
@@ -56,7 +56,7 @@ def chromatic_aberration(ctx: g.Context, *, image, strength, angle) -> dict:
         out[:, :, 0] = np.roll(a[:, :, 0], (dy, dx), axis=(0, 1))
         out[:, :, 2] = np.roll(a[:, :, 2], (-dy, -dx), axis=(0, 1))
         return Image.fromarray(out)
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}
 
 
 SEPIA = np.array([[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0.131]])
@@ -66,9 +66,9 @@ SEPIA = np.array([[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0
          category="image/effects",
          keywords=["tint", "color overlay", "colour filter"],
          device="cpu", description="Sepia, grayscale or hard black-and-white (threshold 128), mixed "
-         "with the original by intensity.",
+         "with the original by intensity. For a correction, use Adjust colors.",
          inputs=[In("image", "Image"), In("filter_type", "String", default="sepia", choices=["none", "sepia", "grayscale", "black_and_white"],
-                                          label="filter type"), f("intensity", 1.0, 0.0, 1.0)],
+                                          label="filter type"), f("intensity", 1.0, 0.0, 1.0, description="Share of the result, 0 to 1 (0 = the original).")],
          outputs=[Out("image", "Image")])
 def color_filter(ctx: g.Context, *, image, filter_type, intensity) -> dict:
     def run(img: Image.Image) -> Image.Image:
@@ -81,7 +81,7 @@ def color_filter(ctx: g.Context, *, image, filter_type, intensity) -> dict:
         else:
             out = arr_image(np.asarray(img, dtype=np.float32) @ SEPIA.T)
         return Image.blend(img, out, intensity) if intensity < 1.0 else out
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}
 
 
 EDGE = {"edge_enhance": ImageFilter.EDGE_ENHANCE, "edge_enhance_more": ImageFilter.EDGE_ENHANCE_MORE, "find_edges": ImageFilter.FIND_EDGES}
@@ -94,7 +94,7 @@ EDGE = {"edge_enhance": ImageFilter.EDGE_ENHANCE, "edge_enhance_more": ImageFilt
          inputs=[In("image", "Image"), In("method", "String", default="edge_enhance", choices=list(EDGE))],
          outputs=[Out("image", "Image")])
 def edge_enhance(ctx: g.Context, *, image, method) -> dict:
-    return {"image": map_frames(image, lambda im: im.filter(EDGE[method]))}
+    return {"image": map_frames(ctx, image, lambda im: im.filter(EDGE[method]))}
 
 
 @g.node(id="Glare", version="1.0", title="Glare",
@@ -102,7 +102,7 @@ def edge_enhance(ctx: g.Context, *, image, method) -> dict:
          keywords=["glow", "halation", "star glare"],
          device="cpu", description="Glow: keep the pixels brighter than the threshold (mean of R, G, B), blur "
          "them with a Gaussian of blur_radius and add the result to the image scaled by intensity.",
-         inputs=[In("image", "Image"), f("intensity", 0.5, 0.0, 1.0), f("threshold", 0.7, 0.0, 1.0),
+         inputs=[In("image", "Image"), f("intensity", 0.5, 0.0, 1.0, description="How much of the glow is added, 0 to 1."), f("threshold", 0.7, 0.0, 1.0, description="Brightness from which a pixel glows, 0 to 1."),
                  f("blur_radius", 15.0, 1.0, 50.0, 0.5)],
          outputs=[Out("image", "Image")])
 def glare(ctx: g.Context, *, image, intensity, threshold, blur_radius) -> dict:
@@ -113,15 +113,15 @@ def glare(ctx: g.Context, *, image, intensity, threshold, blur_radius) -> dict:
         bright = a * (a.mean(axis=2, keepdims=True) > threshold)
         glow = np.asarray(Image.fromarray((bright * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(blur_radius)), dtype=np.float32) / 255.0
         return arr_image((a + glow * intensity) * 255)
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}
 
 
 @g.node(id="Grain", version="1.0", title="Grain",
          category="image/effects",
          keywords=["film grain", "noise", "ImageAddNoise"],
          device="cpu", description="Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per "
-         "channel. The noise comes from the seed, so a run is reproducible.",
-         inputs=[In("image", "Image"), f("intensity", 0.1, 0.0, 1.0), In("grain_type", "String", default="gaussian", choices=["gaussian", "uniform"], label="grain type"),
+         "channel. The noise comes from the seed, so a run is reproducible. GLSL shader has film grain with size and colour.",
+         inputs=[In("image", "Image"), f("intensity", 0.1, 0.0, 1.0, description="Size of the noise as a share of the full range, 0 to 1."), In("grain_type", "String", default="gaussian", choices=["gaussian", "uniform"], label="grain type"),
                  In("monochrome", "Bool", default=True), In("seed", "Seed", default=g.seed("fixed", 0), widget=g.w.seed())],
          outputs=[Out("image", "Image")])
 def grain(ctx: g.Context, *, image, intensity, grain_type, monochrome, seed) -> dict:
@@ -135,7 +135,7 @@ def grain(ctx: g.Context, *, image, intensity, grain_type, monochrome, seed) -> 
         shape = a.shape[:2] + (1,) if monochrome else a.shape
         noise = rng.normal(0, amp, shape) if grain_type == "gaussian" else rng.uniform(-amp, amp, shape)
         return arr_image(a + noise)
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}
 
 
 @g.node(id="Invert", version="1.0", title="Invert",
@@ -144,7 +144,7 @@ def grain(ctx: g.Context, *, image, intensity, grain_type, monochrome, seed) -> 
          device="cpu", description="Invert the colours (negative).",
          inputs=[In("image", "Image")], outputs=[Out("image", "Image")])
 def invert(ctx: g.Context, *, image) -> dict:
-    return {"image": map_frames(image, ImageOps.invert)}
+    return {"image": map_frames(ctx, image, ImageOps.invert)}
 
 
 @g.node(id="Pixelate", version="1.0", title="Pixelate",
@@ -164,7 +164,7 @@ def pixelate(ctx: g.Context, *, image, pixel_size, sampling) -> dict:
         w, h = img.size
         small = img.resize((max(1, w // pixel_size), max(1, h // pixel_size)), Image.NEAREST)
         return small.resize((w, h), up)
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}
 
 
 @g.node(id="Posterize", version="1.0", title="Posterize",
@@ -174,7 +174,7 @@ def pixelate(ctx: g.Context, *, image, pixel_size, sampling) -> dict:
          inputs=[In("image", "Image"), In("bits", "Int", default=4, min=1, max=8, step=1, widget=slider())],
          outputs=[Out("image", "Image")])
 def posterize(ctx: g.Context, *, image, bits) -> dict:
-    return {"image": map_frames(image, lambda im: ImageOps.posterize(im, int(bits)))}
+    return {"image": map_frames(ctx, image, lambda im: ImageOps.posterize(im, int(bits)))}
 
 
 @g.node(id="Sharpen", version="1.0", title="Sharpen",
@@ -182,12 +182,12 @@ def posterize(ctx: g.Context, *, image, bits) -> dict:
          keywords=["ImageSharpen", "unsharp mask"],
          device="cpu", description="A fixed sharpen kernel, or an unsharp mask with radius, percent and threshold.",
          inputs=[In("image", "Image"), In("method", "String", default="sharpen", choices=["sharpen", "unsharp_mask"]),
-                 f("radius", 2.0, 0.0, 10.0, 0.1), In("percent", "Int", default=150, min=0, max=500, step=1, widget=slider()),
-                 In("threshold", "Int", default=3, min=0, max=255, step=1, widget=slider())],
+                 f("radius", 2.0, 0.0, 10.0, 0.1, description="In pixels (unsharp_mask)."), In("percent", "Int", default=150, min=0, max=500, step=1, widget=slider()),
+                 In("threshold", "Int", default=3, min=0, max=255, step=1, widget=slider(), description="Smallest difference that is sharpened, in levels of 0 to 255 (unsharp_mask).")],
          outputs=[Out("image", "Image")])
 def sharpen(ctx: g.Context, *, image, method, radius, percent, threshold) -> dict:
     flt = ImageFilter.SHARPEN if method == "sharpen" else ImageFilter.UnsharpMask(radius=radius, percent=int(percent), threshold=int(threshold))
-    return {"image": map_frames(image, lambda im: im.filter(flt))}
+    return {"image": map_frames(ctx, image, lambda im: im.filter(flt))}
 
 
 @g.node(id="Vignette", version="1.0", title="Vignette",
@@ -195,7 +195,7 @@ def sharpen(ctx: g.Context, *, image, method, radius, percent, threshold) -> dic
          keywords=["darken edges", "lens vignette"],
          device="cpu", description="Darken towards the corners. Distance from the centre is normalised to the "
          "corner; the darkening starts at radius and reaches full intensity softness later.",
-         inputs=[In("image", "Image"), f("intensity", 0.5, 0.0, 1.0), f("radius", 0.8, 0.0, 1.0), f("softness", 0.5, 0.01, 1.0)],
+         inputs=[In("image", "Image"), f("intensity", 0.5, 0.0, 1.0, description="How dark the corners get, 0 to 1 (1 = black)."), f("radius", 0.8, 0.0, 1.0, description="Where the darkening starts, as a fraction of the way from the centre to a corner."), f("softness", 0.5, 0.01, 1.0)],
          outputs=[Out("image", "Image")])
 def vignette(ctx: g.Context, *, image, intensity, radius, softness) -> dict:
     def run(img: Image.Image) -> Image.Image:
@@ -207,4 +207,4 @@ def vignette(ctx: g.Context, *, image, intensity, radius, softness) -> dict:
         dist = np.sqrt((x - cx) ** 2 + (y - cy) ** 2) / np.sqrt(cx**2 + cy**2)
         mask = 1 - np.clip((dist - radius) / softness, 0, 1) * intensity
         return arr_image(np.asarray(img, dtype=np.float32) * mask[..., None])
-    return {"image": map_frames(image, run)}
+    return {"image": map_frames(ctx, image, run)}

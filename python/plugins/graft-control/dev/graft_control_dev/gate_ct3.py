@@ -7,7 +7,7 @@
 
 Every step is a real node on the in-process worker host: LoadCheckpoint, TextEncodeSDXL, LoadImage, Canny, DepthMap,
 ApplyControlNet, EmptyLatent, Sampler, LatentUpscale, VAEDecode, TiledUpscale and the FaceDetailer file node by node.
-The controls act through the core sampler's extension hook (`graft_core.sampling.extensions`). The face section
+The controls act through the core sampler's extension hook (`graft_core.toolkit.sampling`). The face section
 needs the detect plugin importable (its environment on PYTHONPATH).
 """
 
@@ -22,7 +22,7 @@ import torch
 from graft_control_dev.gate_ct3_more import MaskAndMemory
 from graft_control_dev.gate_ct3_support import DETECT_ROOT, GIB, HintTap, Hosts, detailer_run, img, labelled_sheet, short
 from graft_core_dev.image_gate_host import SinkHost
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 
 SEED = 20261212
 W, H = 896, 1152
@@ -43,7 +43,7 @@ class Gate(MaskAndMemory):
             self.h.core.set_vram_budget(int(float(a.vram_cap_gib) * GIB))
         self.c, self.p = self.h.core, self.h.control
         self.say = self.h.say
-        self.say("sampler hook: graft_core.sampling.extensions")
+        self.say("sampler hook: graft_core.toolkit.sampling")
         self.tap = HintTap()
         self.results: dict[str, torch.Tensor] = {}
         self.sheet: list = []
@@ -146,7 +146,7 @@ class Gate(MaskAndMemory):
 
     def fp8(self) -> None:
         self.say("== dtype: canny 0.8 with fp8_e4m3fn storage (cast-on-call linears) against fp16")
-        p, n = self.control(self.pos, self.neg, "canny", self.canny, strength=0.8, dtype="fp8_e4m3fn")
+        p, n = self.control(self.pos, self.neg, "canny", self.canny, strength=0.8, weight_dtype="fp8_e4m3fn")
         lat, _ = self.sample(p, n, self.latent, "canny 0.8 fp8")
         image = self.decode(lat, "render-canny-fp8", "canny 0.8, fp8 ControlNet")
         if "render-canny" in self.results:
@@ -179,7 +179,7 @@ class Gate(MaskAndMemory):
         labelled_sheet(crops, columns=4, cell=512).save(self.out / "tiled-compare.png")
 
     def face(self) -> None:
-        from graft_core.image.tensors import pil_to_tensor
+        from graft_core.toolkit.images import pil_to_tensor
         from PIL import Image
 
         self.say("== FaceDetailer (the shipped subgraph file, node by node) with a canny control vs without")

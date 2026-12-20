@@ -9,7 +9,9 @@ from __future__ import annotations
 import io
 import struct
 import zlib
+from collections.abc import Iterable
 from functools import lru_cache
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -34,7 +36,7 @@ def srgb_profile() -> bytes:
     return ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 
 
-def png16(path, pixels: np.ndarray, chunks=(), dpi: int = 0, icc: bytes | None = None) -> None:
+def png16(path: str | Path, pixels: np.ndarray, *, chunks: Iterable[tuple] = (), dpi: int = 0, icc: bytes | None = None) -> None:
     """Write a 16-bit RGB or RGBA PNG. `chunks` are `PngInfo.chunks` tuples (text chunks go before the pixel data)."""
     h, w, c = pixels.shape
     raw = pixels.astype(">u2").view(np.uint8).reshape(h, w * c * 2)
@@ -61,7 +63,7 @@ def png16(path, pixels: np.ndarray, chunks=(), dpi: int = 0, icc: bytes | None =
         f.write(b"".join(out))
 
 
-def tiff(path, pixels: np.ndarray, dpi: int = 0, icc: bytes | None = None, description: str | None = None, xmp: bytes | None = None) -> None:
+def tiff(path: str | Path, pixels: np.ndarray, *, dpi: int = 0, icc: bytes | None = None, description: str | None = None, xmp: bytes | None = None) -> None:
     """Write an 8 or 16-bit RGB or RGBA TIFF: little endian, deflate strips, resolution and ICC tags."""
     h, w, c = pixels.shape
     bits = pixels.dtype.itemsize * 8

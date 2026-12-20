@@ -8,7 +8,7 @@ Sizes come from the file's shapes.
 
 Latents in model space are the posterior mean times the release's scaling factor (1.03682). Pixels are 0..1 outside,
 -1..1 inside. Spatial tiles (256 px, 64 px overlap: the release's tiling defaults) blend with linear ramps; long clips
-decode in overlapping time tiles (`graft_core.video.tiling.temporal_run`) because the VAE carries no state between chunks.
+decode in overlapping time tiles (`graft_core.toolkit.video.temporal_run`) because the VAE carries no state between chunks.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 from graft_hunyuan_video.config import ARCH, LATENT_CHANNELS, SPATIAL, TEMPORAL
 
@@ -301,10 +301,8 @@ def detect(shapes: dict[str, tuple[int, ...]]) -> dict[str, Any] | None:
 
 @g.model_loader(LOADER)
 def load(descriptor: dict[str, Any]) -> HunyuanVideo15VAE:
-    from graft_core.family.descriptor import torch_dtype
-    from graft_core.loading.meta import assign_weights, empty_module
-    from graft_core.loading.state_dict import open_state_dict, select_prefix
-    from graft_core.sdxl.loaders import VAE_PREFIXES
+    from graft_core.toolkit.descriptors import torch_dtype
+    from graft_core.toolkit.weights import assign_weights, empty_module, open_state_dict, select_prefix, VAE_PREFIXES
 
     state = dict(select_prefix(open_state_dict(descriptor["path"]), VAE_PREFIXES))
     shapes = {k: tuple(v.shape) for k, v in state.items()}
@@ -342,7 +340,7 @@ def _geometry(tile: int | None, overlap: int, side: int) -> tuple[int, int] | No
 def _spatial(fn: Callable[[torch.Tensor], torch.Tensor], x: torch.Tensor, cells: tuple[int, int], *, scale_in: int, scale_out: int,
              geometry: tuple[int, int] | None, check: Callable | None) -> torch.Tensor:
     """Run `fn` on overlapping spatial tiles of `x` laid out in latent cells (`cells` = h, w) and blend the outputs."""
-    from graft_core.video.tiling import Canvas, tile_weight, tiles
+    from graft_core.toolkit.video import Canvas, tile_weight, tiles
 
     if geometry is None:
         return fn(x).float().cpu()
@@ -376,11 +374,11 @@ def _tile_bytes(latents: int, h: int, w: int, itemsize: int = 2, tile: int | Non
 def workspace(shape: tuple[int, ...], module: Any = None) -> int:
     """Bytes a decode of a latent needs beside the weights, one tile of one time chunk, with the slack `device_budget` takes off.
     Idle models make room for it."""
-    from graft_core.video import tiling
+    from graft_core.packs import room_for
 
     itemsize = 2 if module is None else _dtype(module)[1].itemsize
     need = _tile_bytes(min(int(shape[2]) if len(shape) == 5 else 1, TIME_TILE), shape[-2], shape[-1], itemsize)
-    return int(need / tiling.SHARE["auto"]) + tiling.RESERVE
+    return room_for(need)
 
 
 def _encode_chunk(latents: int, h: int, w: int, itemsize: int, tile: int | None, budget: int | None) -> int:
@@ -395,7 +393,8 @@ def _encode_chunk(latents: int, h: int, w: int, itemsize: int, tile: int | None,
 def encode(module: HunyuanVideo15VAE, pixels: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            temporal_chunk: int = 0, **_: Any) -> torch.Tensor:
     """Pixels 0..1 `[B, 3, F, H, W]` (or `[B, 3, H, W]`, one frame) -> model-space latents `[B, 32, (F - 1) / 4 + 1, H / 16, W / 16]`."""
-    from graft_core.video.tiling import device_budget, spans
+    from graft_core.packs import device_budget
+    from graft_core.toolkit.video import spans
 
     if module.encoder is None:
         raise g.UserError("this HunyuanVideo 1.5 VAE file has no encoder (decoder only)")
@@ -439,7 +438,7 @@ def encode(module: HunyuanVideo15VAE, pixels: torch.Tensor, *, tile: int | None 
 def decode(module: HunyuanVideo15VAE, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable | None = None,
            temporal_chunk: int = 0, **_: Any) -> torch.Tensor:
     """Model-space latents `[B, 32, T, h, w]` -> pixels 0..1 `[B, 3, 4 (T - 1) + 1, 16 h, 16 w]`."""
-    from graft_core.video.tiling import temporal_run
+    from graft_core.toolkit.video import temporal_run
 
     dev, dt = _dtype(module)
     z = samples if samples.ndim == 5 else samples.unsqueeze(2)
@@ -473,7 +472,7 @@ def layout(arch: str) -> Any:
 
 
 def _register() -> None:
-    from graft_core.components.vae.registry import register_vae
+    from graft_core.toolkit.family import register_vae
 
     register_vae(VAE_ID, detect=detect, load=LOADER, encode=encode, decode=decode, layout=layout, workspace=workspace)
 

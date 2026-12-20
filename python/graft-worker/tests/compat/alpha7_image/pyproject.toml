@@ -1,0 +1,17 @@
+[project]
+name = "compat-image"
+version = "0.1.1"
+description = "Compatibility fixture: an image loader as an outside plugin built it with 0.1.0-alpha.7."
+requires-python = ">=3.13,<3.14"
+dependencies = ["torch>=2.9"]
+
+[tool.graft]
+name = "graftext.compat_image"
+title = "Compatibility image loader"
+license = "Apache-2.0"
+sdk = ">=0.1, <0.2"
+modules = ["compat_image.nodes"]
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+
+[tool.graft.category_labels]
+"image/io" = "I/O"

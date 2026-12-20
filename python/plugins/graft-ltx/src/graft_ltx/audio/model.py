@@ -19,7 +19,7 @@ import graft as g
 import torch
 from torch import nn
 
-from graft_core.components.vae.registry import register_vae
+from graft_core.toolkit.family import register_vae
 
 from graft_ltx.audio import mel, vae as avae, vocoder as voc
 from graft_ltx.common import assign, read_state
@@ -100,7 +100,7 @@ def encode(module: LtxAudioVAE, waveform: torch.Tensor, *, sample_rate: int | No
         raise g.UserError(f"the LTX-2.5 audio VAE takes mono or stereo audio, got {wave.shape[1]} channels")
     rate = int(sample_rate or SAMPLE_RATE)
     if rate != MEL_RATE:
-        from graft_core.audio.dsp import resample
+        from graft_core.toolkit.audio import resample_sinc as resample
 
         wave = resample(wave, rate, MEL_RATE)
     out = []

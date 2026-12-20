@@ -1,5 +1,7 @@
 # Contract: graph document format
 
+**In 0.1.x:** a workflow saved by any 0.1 release opens in every later one and means the same, and graph version 1 stays readable. ([the promise](README.md#compatibility-in-01x))
+
 Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated).
 
 One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft` (the content is JSON; plain `.json`, `.graft.json` from the first releases still open,
@@ -97,6 +99,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   subgraph call. Resolution picks the installed version with the same major and ≥ minor; an older
   major runs the spec's declarative migration chain on load (Info diagnostic `migration.applied`,
   document marked dirty, inspector shows "Upgraded from …").
+  A node type, input, output or choice that a plugin has renamed (`aliases`, [plugin-manifest.md §5](plugin-manifest.md)) is read as its current name,
+  also in recipe fields (`interface` binds), reroutes and row heights; the document then holds the current names and the same diagnostic is
+  reported. If a node stores both the former and the current name of an input, the current one is used.
 - **`mode`**: `active` (default, omitted) | `bypass` (each output is fed from the first input of an
   assignable type, without a map; error if none and the output is read) | `muted` (the node and
   everything only it feeds are pruned, as is a node that would lose a required input to it; an optional
@@ -165,12 +170,15 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   place. Unpacking accepts only `workflow.graft`, `inputs/…` and `plugins/…` entries with portable names
   (no absolute paths, no `..`), at most 100,000 entries and 64 GiB, and checks this before writing.
   Model files are never bundled.
-- **Unknown fields** at the top level and on nodes are preserved on load and save.
+- **Unknown fields** are preserved on load and save everywhere in a document, also inside a recipe field (the input, its constraints and its
+  widget) and a model's source. A recipe field with a widget this Graft does not know opens with the default control of its type; the
+  widget stays in the file until another one is chosen.
 - **Recovery.** The engine writes a copy of every document with unsaved changes to
-  `<data>/recovery/<doc id>.recovery.json` (format `graft.recovery`: title, path and the `graph`) every
-  `[recovery] interval_secs` and at shutdown, and removes it on save or close. The app restores these copies
-  when a headless engine hands its documents over; after a crash it does not offer them, so a lost document
-  is recovered by hand from the `graph` field of its file.
+  `<data>/recovery/<doc id>.recovery.json` (format `graft.recovery`: `graft`, the version that wrote it, title, path and the
+  `graph`) every `[recovery] interval_secs` and at shutdown, and removes it on save, close or Discard. What is there when the app
+  starts is unsaved work: it opens again, migrated like any document. Files without `graft` are from an alpha, which left them behind
+  for other reasons too: the ones of a session that crashed open, the others become `<doc id>.recovery.old.json`. Those, and
+  files that cannot be read, are removed after 30 days.
 
 ## 3. Subgraphs (functions)
 

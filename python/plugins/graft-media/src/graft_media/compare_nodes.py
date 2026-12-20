@@ -7,7 +7,7 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from graft_media import common
 
 

@@ -3,7 +3,7 @@
     python -m graft_core_dev.tiny.stream_gpu_proof --dit <FLUX.1 dev fp8> --gguf <FLUX.1 dev Q8_0> \
         --clip-l <CLIP-L> --t5 <T5-XXL> --ae <FLUX autoencoder> --out <dir> [--budget-gib 6] [--steps 20] [--size 1024]
 
-For each transformer file the FLUX graph (LoadDiffusionModel, LoadFluxTextEncoders, TextEncodeFlux, Sampler, VAEDecode)
+For each transformer file the FLUX graph (LoadFluxModel, LoadFluxTextEncoders, TextEncodeFlux, Sampler, VAEDecode)
 runs node by node on the in-process host twice with the same seed: resident (memory mode gpu, the real card) and
 streamed (sequential_offload with the card emulated at `--budget-gib`: torch refuses allocations past it, so the
 streamer's partial residency has to fit). Per run it prints the load time of the transformer (into the cpu tier),

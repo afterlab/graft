@@ -40,10 +40,13 @@ def _nbytes(path, prefix: str, weight_dtype: str) -> int:
     version="1.0",
     title="Load Anima model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "anima", "cosmos predict2", "anime model", "diffusion model loader", "load diffusion model"],
+    keywords=[
+        "UNETLoader", "LoadAnima", "anima", "cosmos predict2", "anime model", "diffusion model loader", "load diffusion model",
+        "load unet", "unet",
+    ],
     description="Load an Anima diffusion model (base, aesthetic, turbo or a Civitai merge; bf16 or fp8 safetensors): the "
                 "Cosmos-Predict2 2B DiT with its LLM adapter. Pair it with Load text encoder (family anima, Qwen3 0.6B) and the "
-                "Qwen-Image VAE through Anima VAE. Turbo files sample at CFG 1 with 8-12 steps.",
+                "Qwen-Image VAE through Qwen-Image VAE for Anima. Turbo files sample at CFG 1 with 8-12 steps.",
     inputs=[
         In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ARCH)),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
@@ -76,7 +79,7 @@ def load_anima_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
                  f", {len(info.ignored)} training-state tensors ignored" if info.ignored else "")
     if "turbo" in name.lower():
         ctx.log.info("%s looks like a turbo model: sample it at CFG 1 with 8-12 steps", name)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -91,7 +94,7 @@ def load_anima_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
                 "Danbooru tags and natural language both work; (tag:1.5) weights scale the tag's tokens (use larger weights than "
                 "for SDXL) and \\( \\) write literal parentheses. A negative prompt is a second encode.",
     inputs=[
-        In("clip", f"Clip<{ARCH}>", label="CLIP"),
+        In("clip", f"Clip<{ARCH}>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
     ],
     outputs=[Out("conditioning", f"Conditioning<{ARCH}>")],
@@ -115,7 +118,7 @@ def text_encode_anima(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict
 @g.node(
     id="AnimaVAE",
     version="1.0",
-    title="Anima VAE",
+    title="Qwen-Image VAE for Anima",
     category="loaders/vae",
     keywords=["qwen image vae", "wan vae", "anima vae", "vae for anima"],
     description="Use the Qwen-Image VAE (the Wan 2.1 VAE file, from Load VAE) with Anima: the same weights, typed for Anima "

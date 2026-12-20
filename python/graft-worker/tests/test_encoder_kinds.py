@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 PLUGINS = Path(__file__).parents[2] / "plugins"
 for pack in ("graft-core-nodes", "graft-flux2", "graft-ltx", "graft-hunyuan-video", "graft-music"):
@@ -20,7 +21,7 @@ for pack in ("graft-core-nodes", "graft-flux2", "graft-ltx", "graft-hunyuan-vide
 import graft as g
 from graft_core.families.wan import nodes as wan
 from graft_core.flux import nodes as flux
-from graft_core.text import kinds
+from graft_core.text import kinds, loader
 from graft_core.text import nodes as text
 
 T5 = "encoder.block.{}.layer.0.SelfAttention."
@@ -86,12 +87,12 @@ class Kinds(unittest.TestCase):
         self.assertEqual(str(error.exception), want)
 
     def test_each_file_has_its_name(self):
-        titles = {name: getattr(kinds.describe(self.path(name)), "title", None) for name in FILES}
+        titles = {name: getattr(kinds.encoder_kind(self.path(name)), "title", None) for name in FILES}
         self.assertEqual(titles, {"clip_l": "CLIP-L", "clip_g": "CLIP-G", "t5xxl": "T5-XXL", "umt5_xxl": "umT5", "qwen3_4b": "Qwen3-4B",
                                   "qwen3_8b": "Qwen3-8B", "vae": None})
 
     def test_a_language_model_slot_names_both(self):
-        load = lambda file, family: {"file": file, "family": family, "storage": "auto", "device": "auto", "vision": "auto"}
+        load = lambda file, family: {"file": file, "family": family, "weight_dtype": "auto", "device": "auto", "vision": "auto"}
         for file, family, want in (
             ("clip_l", "qwen_image21", "clip_l.safetensors is a CLIP-L text encoder; Qwen-Image 2.1 needs a Qwen3-VL-8B text encoder"),
             ("t5xxl", "qwen_image21", "t5xxl.safetensors is a T5-XXL text encoder; Qwen-Image 2.1 needs a Qwen3-VL-8B text encoder"),
@@ -106,21 +107,35 @@ class Kinds(unittest.TestCase):
     def test_every_family_names_its_encoder(self):
         for family in text.ARCHS:
             with self.subTest(family):
-                want = text._needs(family)
+                want = loader.needed(family)
                 self.assertRegex(want, r"^\S.* needs a Qwen\S+-\S+B text encoder$")
                 self.refused(text.load_text_encoder, f"clip_l.safetensors is a CLIP-L text encoder; {want}", file="clip_l", family=family,
-                             storage="auto", device="auto", vision="auto")
+                             weight_dtype="auto", device="auto", vision="auto")
 
     def test_the_other_loaders_name_both(self):
         self.refused(wan.load_wan_text_encoder, "t5xxl.safetensors is a T5-XXL text encoder; Wan 2.1 needs a umT5 text encoder here",
-                     file="t5xxl", family="wan21", storage="auto", device="auto")
+                     file="t5xxl", family="wan21", weight_dtype="auto", device="auto")
         flux_args = {"t5_dtype": "auto", "device": "auto"}
         self.refused(flux.load_flux_text_encoders, "clip_g.safetensors is a CLIP-G text encoder; FLUX.1 needs a CLIP-L text encoder here",
                      clip_l="clip_g", t5="t5xxl", **flux_args)
         self.refused(flux.load_flux_text_encoders, "umt5_xxl.safetensors is a umT5 text encoder; FLUX.1 needs a T5-XXL text encoder here",
                      clip_l="clip_l", t5="umt5_xxl", **flux_args)
         self.refused(text.load_llm_node, "clip_l.safetensors is a CLIP-L text encoder; Load LLM needs a Qwen language model "
-                     "(Qwen3, Qwen3.5, Qwen3-VL or Qwen2.5-VL)", file="clip_l", storage="auto", device="auto")
+                     "(Qwen3, Qwen3.5, Qwen3-VL or Qwen2.5-VL)", file="clip_l", weight_dtype="auto", device="auto")
+
+    def test_family_auto_is_the_one_the_file_serves(self):
+        ctx = SimpleNamespace(resolve_model=lambda ref: ref.path)
+        ref = SimpleNamespace(path=self.path("qwen3_4b"), name="qwen3_4b.safetensors")
+        with mock.patch.object(loader, "load_text_encoder", side_effect=lambda _ctx, _file, *, arch, **_: arch):
+            self.assertEqual(text.load_text_encoder(ctx, file=ref, family="auto", weight_dtype="auto", device="auto", vision="auto")["clip"], "zimage")
+        both = SimpleNamespace(id=text.SUBTYPES["h3"], title="Qwen3-VL-32B")
+        with mock.patch.object(text, "encoder_kind", return_value=both):
+            self.refused(text.load_text_encoder, "qwen3_4b.safetensors serves MiniMax H3 and MiniMax H3-Image: set family to h3 or h3_image",
+                         file="qwen3_4b", family="auto", weight_dtype="auto", device="auto", vision="auto")
+        self.refused(text.load_text_encoder, "clip_l.safetensors is a CLIP-L text encoder; set family to the model it is for",
+                     file="clip_l", family="auto", weight_dtype="auto", device="auto", vision="auto")
+        self.refused(wan.load_wan_text_encoder, "umt5_xxl.safetensors serves Wan 2.1 / 2.2 A14B and Wan 2.2 TI2V 5B, and no model is wired to "
+                     "tell which: set family to wan21 or wan22", file="umt5_xxl", family="auto", weight_dtype="auto", device="auto")
 
     def test_the_packs_loaders_name_both(self):
         from graft_flux2 import nodes as flux2
@@ -129,7 +144,7 @@ class Kinds(unittest.TestCase):
         from graft_ltx import nodes as ltx
         from graft_music.stable_audio3 import nodes as sa3
 
-        both = {"storage": "auto", "device": "auto"}
+        both = {"weight_dtype": "auto", "device": "auto"}
         was = "clip_l.safetensors is a CLIP-L text encoder; "
         for node, needs, args in (
             (flux2.load_flux2_text_encoder, "FLUX.2 needs a Mistral-Small-3 text encoder here", both),

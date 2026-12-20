@@ -28,6 +28,7 @@ static STD: LazyLock<PluginManifest> = LazyLock::new(|| {
         kind: OpaqueKind::new(SECRET_KIND),
         title: "Secret".to_owned(),
         description: "A variable's secret, carried by name: its value is read from the system keychain only when a request is sent.".to_owned(),
+        handle: false,
     }];
     m
 });
@@ -80,6 +81,7 @@ fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
         model_rules: Vec::new(),
         manifest_hash,
         code_hash: String::new(),
+        interface_hash: String::new(),
     }
 }
 

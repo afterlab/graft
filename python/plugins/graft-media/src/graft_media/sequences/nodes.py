@@ -8,10 +8,8 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.image import encode
-from graft_core.image.load import load_frames
-from graft_core.image.save import Written, safe_prefix
-from graft_core.image.tensors import check_side, rgb_of, to_pil, to_pil_rgba
+from graft_core.toolkit.images import png16, quantize, tiff, load_frames, check_side, rgb_of, to_pil, to_pil_rgba
+from graft_core.toolkit.saving import Written, safe_prefix
 from graft_media import common, sinks
 from graft_media import ffmpeg as ff
 from graft_media import video_io as vio
@@ -34,7 +32,7 @@ DEEP = ("png", "tiff")
                 "file); step keeps every n-th number. A missing frame number stops the load with the numbers named, unless gaps is "
                 "skip (the frame is left out) or hold (the previous frame repeats). All frames must have the same size. The mask is "
                 "the files' alpha (1 = opaque, 1 where a file has none). first_number and timecode say where the loaded range "
-                "starts, so a Save image sequence after the edit can keep the numbering.",
+                "starts, so a Save image sequence after the edit can keep the numbering. For pictures that are no sequence, use Load images from folder.",
     inputs=[
         In("file", "File<image/*>", optional=True, description="Any frame of the sequence."),
         In("pattern", "String", default="", description="Alternative to file: a path like /frames/shot.####.png or shot_%04d.tif."),
@@ -154,8 +152,8 @@ def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, 
         if a.shape[0] not in (1, n) or tuple(a.shape[1:]) != (h, w):
             raise g.UserError(f"alpha is {tuple(a.shape)}; it must be one mask or one per frame at {w}x{h}")
         alphas = a.expand(n, h, w)
-    sub, stem = safe_prefix(filename_prefix, sink.get("filename_prefix") or "graft")
-    folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])
+    sub, stem = safe_prefix(filename_prefix, sink.filename_prefix or "graft")
+    folder = Path(sink.output_dir) / sub if sub else Path(sink.output_dir)
     folder.mkdir(parents=True, exist_ok=True)
     ext, mime = FORMATS[format]
     first = int(start_number)
@@ -176,9 +174,9 @@ def save_image_sequence(ctx: g.Context, *, images=None, video=None, alpha=None, 
             frame = batch[i]
             al = None if alphas is None else alphas[i]
             if format == "tiff":
-                encode.tiff(path, encode.quantize(frame, al, bits))
+                tiff(path, quantize(frame, al, bits))
             elif format == "png" and bits == 16:
-                encode.png16(path, encode.quantize(frame, al, 16))
+                png16(path, quantize(frame, al, 16))
             else:
                 img = to_pil(frame) if al is None else to_pil_rgba(frame, al)
                 if format == "png":
@@ -244,7 +242,7 @@ def timecode_node(ctx: g.Context, *, mode, frame, timecode, fps, drop_frame, off
     device="cpu",
 )
 def read_video_timecode(ctx: g.Context, *, file) -> dict:
-    tags = tc.read_tags(Path(file.path))
+    tags = tc.read_tags(Path(file.path), ctx)
     start = 0
     if tags.timecode:
         try:
@@ -277,7 +275,7 @@ def read_video_timecode(ctx: g.Context, *, file) -> dict:
 )
 def set_video_timecode(ctx: g.Context, *, file, timecode, reel_name, filename_prefix, folder="") -> dict:
     src = Path(file.path)
-    info = ff.probe(src)
+    info = ff.probe(src, ctx)
     if not info.has_video:
         raise g.UserError(f"{src.name!r} has no video stream")
     if timecode.strip():
@@ -300,6 +298,6 @@ def set_video_timecode(ctx: g.Context, *, file, timecode, reel_name, filename_pr
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    out = ff.probe(path)
+    out = ff.probe(path, ctx)
     mime = common.video_mime(out)
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(out, mime))}

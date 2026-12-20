@@ -24,7 +24,7 @@ def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
 
 
 def model_index(base: Path) -> t.ComponentIndex:
-    return t._cached(t._model_key("h3_image", base),
+    return t.cached_index("h3_image", base,
                      lambda: vocab.vocab_index("transformer", _shapes(base), vocab.VOCABS["minimax_h3"], live="reference"))
 
 

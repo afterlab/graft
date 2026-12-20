@@ -12,8 +12,9 @@ pub fn run(
 ) -> Result<Vec<NodeSummary>, RegistryError> {
     let accepts = parse_type(q.accepts.as_deref(), "accepts")?;
     let produces = parse_type(q.produces.as_deref(), "produces")?;
-    let words: Vec<String> = q.query.split_whitespace().map(str::to_lowercase).collect();
-    let category = q.category.as_ref().map(|c| c.to_lowercase());
+    // Paths are kebab case; `loaders/diffusion_model` is the same path.
+    let path = |c: &str| c.to_lowercase().replace('_', "-");
+    let category = q.category.as_deref().map(path);
 
     let mut hits: Vec<(u32, NodeSummary)> = Vec::new();
     let subgraphs = reg.subgraph_specs(models);
@@ -25,7 +26,7 @@ pub fn run(
             continue;
         }
         if let Some(c) = &category {
-            let have = spec.category.to_lowercase();
+            let have = path(&spec.category);
             if have != *c && !have.starts_with(&format!("{c}/")) {
                 continue;
             }
@@ -35,7 +36,7 @@ pub fn run(
         {
             continue;
         }
-        let Some(score) = score(spec, &words) else {
+        let Some(score) = rank(spec, &q.query) else {
             continue;
         };
         let ty = NodeTypeRef::Plugin {
@@ -51,6 +52,7 @@ pub fn run(
                 category: spec.category.clone(),
                 description: spec.description.clone(),
                 signature: signature(spec),
+                aliases: spec.aliases.clone(),
             },
         ));
     }
@@ -71,6 +73,36 @@ fn parse_type(text: Option<&str>, what: &str) -> Result<Option<Type>, RegistryEr
     .transpose()
 }
 
+/// How well a node answers a search, `None` when a word of it appears nowhere: the window and MCP order by this. The title
+/// as it was typed comes first ("load image"), then the node that had this name before or has it in ComfyUI ("load
+/// diffusion model", "UNETLoader"), then titles and keywords that go on from there.
+pub fn rank(spec: &NodeSpec, query: &str) -> Option<u32> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let phrase = words.join(" ");
+    let score = score(spec, &words)?;
+    if phrase.is_empty() {
+        return Some(score);
+    }
+    let squash = |s: &str| s.to_lowercase().replace([' ', '-', '_'], "");
+    let typed = squash(&phrase);
+    let title = spec.title.to_lowercase();
+    let names = || {
+        let class = spec.comfy.iter().map(|c| &c.class_type);
+        spec.aliases.iter().chain(class).map(|n| squash(n))
+    };
+    let bonus = if title == phrase {
+        1000
+    } else if names().any(|n| n == typed) {
+        500
+    } else if title.starts_with(&phrase) || spec.keywords.iter().any(|k| squash(k) == typed) {
+        50
+    } else {
+        0
+    };
+    let begins = names().any(|n| n.starts_with(&typed));
+    Some(score + bonus + if begins { 25 } else { 0 })
+}
+
 /// Every word must appear somewhere; the score favours id and title hits.
 fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
     if words.is_empty() {
@@ -80,10 +112,11 @@ fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
     let title = spec.title.to_lowercase();
     let category = spec.category.to_lowercase();
     let description = spec.description.to_lowercase();
-    // Other tools' names for the node: its keywords and its ComfyUI class, also without spaces ("ultimate sd upscale").
+    // Other names for the node: its keywords, the ids it had before and its ComfyUI class, also without spaces ("ultimate sd upscale").
     let aliases: Vec<String> = spec
         .keywords
         .iter()
+        .chain(&spec.aliases)
         .map(|k| k.to_lowercase())
         .chain(spec.comfy.iter().map(|c| c.class_type.to_lowercase()))
         .collect();

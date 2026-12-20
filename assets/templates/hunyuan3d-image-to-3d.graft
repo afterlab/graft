@@ -90,7 +90,7 @@
       }
     },
     "n_latent": {
-      "type": "graft.mesh3d@1.0/Hunyuan3DShapeLatent",
+      "type": "graft.mesh3d@1.1/Hunyuan3DShapeLatent",
       "title": "Shape latent",
       "inputs": {
         "model": {
@@ -108,7 +108,7 @@
         "steps": {
           "value": 50
         },
-        "guidance": {
+        "cfg": {
           "value": 5
         }
       }
@@ -181,7 +181,7 @@
       }
     },
     "n_paint": {
-      "type": "graft.mesh3d@1.0/Hunyuan3DPaint",
+      "type": "graft.mesh3d@1.1/Hunyuan3DPaint",
       "title": "Paint views",
       "inputs": {
         "paint": {
@@ -214,8 +214,8 @@
         "steps": {
           "value": 30
         },
-        "guidance": {
-          "value": 3
+        "cfg": {
+          "value": 2
         }
       }
     },

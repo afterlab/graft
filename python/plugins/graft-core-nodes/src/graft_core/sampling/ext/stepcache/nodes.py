@@ -9,7 +9,7 @@ from graft_core.family import descriptor as d
 from graft_core.sampling import extensions
 from graft_core.sampling.ext.stepcache import cache
 
-extensions.register_hook(cache.HOOK, cache.factory)
+extensions.register_hook(cache.HOOK, cache.factory, title="Step cache")
 
 
 @g.node(
@@ -24,7 +24,7 @@ extensions.register_hook(cache.HOOK, cache.factory)
                 "input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and "
                 "SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and "
                 "change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.1 to 0.2); 0 never skips and "
-                "gives the same picture as without this node. The first step, the last step and steps outside start to end "
+                "gives the same picture as without this node. The first step, the last step and steps outside start to end percent "
                 "(progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % "
                 "(fine detail) uncached; max consecutive skips (0: no limit) forces a full step after "
                 "that many skips. The log says how many network calls were skipped.",
@@ -32,7 +32,8 @@ extensions.register_hook(cache.HOOK, cache.factory)
     inputs=[
         In("model", "Model<A>"),
         In("method", "String", default="auto", choices=list(cache.METHODS)),
-        In("threshold", "Float", default=0.1, min=0.0, max=5.0, step=0.01),
+        In("threshold", "Float", default=0.1, min=0.0, max=5.0, step=0.01,
+           description="A step is skipped while the change stays under this; 0 never skips."),
         In("start_percent", "Float", default=0.2, min=0.0, max=1.0, step=0.01,
            description="No call is skipped before this much progress: the composition forms in the first steps."),
         In("end_percent", "Float", default=0.9, min=0.0, max=1.0, step=0.01,

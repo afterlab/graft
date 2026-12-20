@@ -28,7 +28,8 @@ from graft_3d.pixal3d.flow import ProjContext
 from graft_3d.pixal3d.values import PROMPT_KIND, Pixal3DPrompt
 from graft_3d.trellis2.sampler import sample
 from graft_3d.trellis2.values import LATENT_KIND, Trellis2Latent, draw
-from graft_core.image.tensors import mask_of, rgb_of
+from graft_core.toolkit.images import mask_of, rgb_of
+from graft_core.toolkit.sampling import unread_settings
 
 MODEL = "Model<pixal3d>"
 ENCODER = "Model<pixal3d_encoder>"
@@ -84,13 +85,13 @@ def _sampler_inputs(which: str) -> list[In]:
     return [
         In("seed", "Seed", default=g.seed("fixed", 42), widget=g.w.seed()),
         In("steps", "Int", default=int(p["steps"]), min=1, max=100, widget=g.w.slider()),
-        In("guidance", "Float", default=float(p["guidance_strength"]), min=0.0, max=20.0, step=0.1, label="CFG",
-           description="Classifier-free guidance strength inside the guidance interval (1 = no negative pass)."),
-        In("guidance_rescale", "Float", default=float(p["guidance_rescale"]), min=0.0, max=1.0, step=0.05, advanced=True,
-           description="Pulls the guided prediction's spread back towards the conditional one (0 = off)."),
-        In("guidance_start", "Float", default=float(p["guidance_interval"][0]), min=0.0, max=1.0, step=0.05, advanced=True,
-           description="Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end."),
-        In("guidance_end", "Float", default=float(p["guidance_interval"][1]), min=0.0, max=1.0, step=0.05, advanced=True),
+        In("cfg", "Float", default=float(p["guidance_strength"]), min=0.0, max=20.0, step=0.1, label="CFG",
+           description="Classifier-free guidance strength inside the guidance interval (1 = no negative pass).", was=["guidance"]),
+        In("cfg_rescale", "Float", default=float(p["guidance_rescale"]), min=0.0, max=1.0, step=0.05, advanced=True,
+           description="Pulls the guided prediction's spread back towards the conditional one (0 = off).", was=["guidance_rescale"]),
+        In("cfg_start", "Float", default=float(p["guidance_interval"][0]), min=0.0, max=1.0, step=0.05, advanced=True,
+           description="Guidance applies while the flow time t (1 = noise, 0 = done) is between start and end.", was=["guidance_start"]),
+        In("cfg_end", "Float", default=float(p["guidance_interval"][1]), min=0.0, max=1.0, step=0.05, advanced=True, was=["guidance_end"]),
         In("rescale_t", "Float", default=float(p["rescale_t"]), min=0.1, max=20.0, step=0.1, advanced=True, label="Time warp",
            description="Spends more steps near the noise end (1 = uniform)."),
     ]
@@ -104,9 +105,9 @@ _ENCODE_INPUTS = [
 ]
 
 
-def _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t) -> dict:
-    return {"steps": int(steps), "guidance": float(guidance), "guidance_rescale": float(guidance_rescale),
-            "interval": (float(guidance_start), float(guidance_end)), "rescale_t": float(rescale_t)}
+def _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t) -> dict:
+    return {"steps": int(steps), "guidance": float(cfg), "guidance_rescale": float(cfg_rescale),
+            "interval": (float(cfg_start), float(cfg_end)), "rescale_t": float(rescale_t)}
 
 
 def _steps(ctx: g.Context, total: int):
@@ -136,7 +137,7 @@ def _context(ctx: g.Context, enc: g.ModelHandle, prompt: Pixal3DPrompt, flow: g.
         raise g.UserError(f"image_size {size} must be a multiple of the {patch} px patch, and upsample {up} a multiple of {size // patch}")
     entry = ctx.models.materialize(enc)
     with ctx.models.use(entry):
-        device = next(entry.module.parameters()).device
+        device = g.module_device(entry.module)
         glob, proj = conditioner.condition(entry.module, prompt.images(size).to(device), prompt.c2w, prompt.fov, prompt.mesh_scale, grid=grid,
                                        coords=coords, upsample=up)
     ctx.log.info("Pixal3D %s context: %d view(s) at %d px%s, %d cells of %d^3, %d channels", stage, prompt.views, size,
@@ -149,7 +150,10 @@ def _context(ctx: g.Context, enc: g.ModelHandle, prompt: Pixal3DPrompt, flow: g.
     version="1.0",
     title="Load Pixal3D model",
     category="loaders/3d",
-    keywords=["pixal3d", "image to 3d", "pixel aligned", "sparse structure", "structured latent", "multiview"],
+    keywords=[
+        "pixal3d", "image to 3d", "pixel aligned", "sparse structure", "structured latent", "multiview", "load diffusion model",
+        "UNETLoader",
+    ],
     description="Read one Pixal3D stage: the sparse-structure flow, the shape flow (512 or 1024) or the texture flow (1024). A "
                 "repackaged file holds all four stages; choose one. Multi-view checkpoints load the same way. `auto` computes in "
                 "bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine.",
@@ -175,7 +179,7 @@ def load_pixal3d_model(ctx: g.Context, *, file, stage, dtype, residency: str = "
 
 @g.node(
     id="LoadPixal3DEncoder",
-    version="1.0",
+    version="1.1",
     title="Load Pixal3D encoder",
     category="loaders/3d",
     keywords=["pixal3d", "dinov3", "naf", "feature upsampler", "image encoder"],
@@ -183,8 +187,8 @@ def load_pixal3d_model(ctx: g.Context, *, file, stage, dtype, residency: str = "
                 "(dino_v3_L_naf). A DINOv3 file without NAF only serves the sparse-structure stage.",
     inputs=[
         In("file", "ModelFile<image_encoder>", widget=g.w.model("image_encoder", "dinov3")),
-        In("dtype", "String", default="fp32", choices=list(conditioner.DTYPES), advanced=True,
-           description="DINOv3's precision (the release runs it in fp32); NAF always runs in fp32."),
+        In("dtype", "String", default="auto", choices=["auto", *conditioner.DTYPES], advanced=True,
+           description="DINOv3's precision (auto: fp32, as the release); NAF always runs in fp32."),
         g.residency_input(),
     ],
     outputs=[Out("encoder", ENCODER)],
@@ -192,6 +196,7 @@ def load_pixal3d_model(ctx: g.Context, *, file, stage, dtype, residency: str = "
     cache="memory",
 )
 def load_pixal3d_encoder(ctx: g.Context, *, file, dtype, residency: str = "auto") -> dict:
+    dtype = "fp32" if dtype == "auto" else dtype
     path = Path(ctx.resolve_model(file))
     descriptor = g.with_residency(conditioner.describe(path, ref=file, dtype=dtype), residency)
     descriptor["arch"] = "pixal3d_encoder"
@@ -249,9 +254,9 @@ def prepare_single(rgba: np.ndarray, *, margin: float = 1.1) -> np.ndarray:
     category="3d/pixal3d",
     keywords=["pixal3d", "image prompt", "camera", "field of view", "single view"],
     description="One object image as the Pixal3D prompt: cropped square around the object (1.1 x its box), composited on black, "
-                "with the camera Pixal3D projects through. The field of view is the photo's horizontal one; the release's default "
-                "49.13 degrees suits most product shots, a narrow one (about 11 degrees) removes perspective distortion of "
-                "telephoto shots. Remove the background first (a background-removal node gives the mask).",
+                "with the camera Pixal3D projects through. The field of view is that of the cropped square, not of the whole photo, "
+                "and it is not estimated: 20 degrees is a good start, and the template uses it. Remove the background first (a "
+                "background-removal node gives the mask).",
     inputs=[
         In("image", "Image"),
         In("mask", "Mask", optional=True, description="The object's alpha, or its inverse (see mask_is)."),
@@ -259,7 +264,9 @@ def prepare_single(rgba: np.ndarray, *, margin: float = 1.1) -> np.ndarray:
            description="object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. "
                        "background: 1 = background."),
         In("fov", "Float", default=round(math.degrees(camera.DEFAULT_FOV), 2), min=1.0, max=120.0, step=0.1, label="Field of view",
-           description="Horizontal field of view of the photo in degrees."),
+           description="Horizontal field of view in degrees of the square around the object, which is narrower than the photo's. Product "
+                       "pictures and shots from a distance: 10 to 20. A phone photo: about 40 when the object fills half of its width, 25 "
+                       "when it fills a third. Too wide a value bends the object and can leave loose parts beside it."),
         In("mesh_scale", "Float", default=1.0, min=0.25, max=4.0, step=0.05, advanced=True,
            description="Object scale in the unit cube (the release uses 1)."),
     ],
@@ -343,7 +350,7 @@ def pixal3d_multiview_prompt(ctx: g.Context, *, images, masks=None, mask_is="obj
 
 @g.node(
     id="Pixal3DSparseStructure",
-    version="1.0",
+    version="1.1",
     title="Pixal3D sparse structure",
     category="3d/pixal3d",
     keywords=["occupancy", "voxels", "sparse structure flow", "pixal3d"],
@@ -363,27 +370,28 @@ def pixal3d_multiview_prompt(ctx: g.Context, *, images, masks=None, mask_is="obj
     device="gpu", models=["flow", "decoder", "encoder"], chain=True,
     cache="memory",
 )
-def pixal3d_sparse_structure(ctx: g.Context, *, flow, decoder, encoder, prompt, seed, steps, guidance, guidance_rescale, guidance_start,
-                             guidance_end, rescale_t, resolution, image_size=0, upsample=0) -> dict:
+def pixal3d_sparse_structure(ctx: g.Context, *, flow, decoder, encoder, prompt, seed, steps, cfg, cfg_rescale, cfg_start,
+                             cfg_end, rescale_t, resolution, image_size=0, upsample=0) -> dict:
+    unread_settings(ctx, flow, decoder, encoder)
     _stage(flow, ("ss_flow",), "flow")
     if decoder.descriptor.get("stage") != "ss_decoder":
         raise g.UserError("decoder must be the TRELLIS sparse-structure decoder (ss_dec_conv3d_16l8)")
-    cfg = flow.descriptor["config"]["flow"]
-    grid, cin = int(cfg["resolution"]), int(cfg["in_channels"])
+    net_cfg = flow.descriptor["config"]["flow"]
+    grid, cin = int(net_cfg["resolution"]), int(net_cfg["in_channels"])
     cond = _context(ctx, encoder, prompt, flow, grid, None, image_size, upsample)
     noise = ctx.noise(int(seed), (1, cin, grid, grid, grid))
     f_entry = ctx.models.materialize(flow)
     with ctx.models.use(f_entry):
         model = f_entry.module
-        device = next(model.parameters()).device
+        device = g.module_device(model)
         c = cond.to(device)
-        z = sample(lambda x, t, k: model(x, t, k), noise.to(device), c, c.zeros(), batch=1, steps=int(steps), guidance=float(guidance),
-                   guidance_rescale=float(guidance_rescale), interval=(float(guidance_start), float(guidance_end)), rescale_t=float(rescale_t),
+        z = sample(lambda x, t, k: model(x, t, k), noise.to(device), c, c.zeros(), batch=1, steps=int(steps), guidance=float(cfg),
+                   guidance_rescale=float(cfg_rescale), interval=(float(cfg_start), float(cfg_end)), rescale_t=float(rescale_t),
                    on_step=_steps(ctx, int(steps)))
     d_entry = ctx.models.materialize(decoder)
     with ctx.models.use(d_entry):
         dec = d_entry.module
-        occupied = dec(z.to(next(dec.parameters()).device).float()) > 0
+        occupied = dec(z.to(g.module_device(dec)).float()) > 0
     size = occupied.shape[2]
     if resolution > size or size % resolution:
         raise g.UserError(f"resolution {resolution} does not divide the decoder's {size}^3 occupancy")
@@ -403,7 +411,7 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, cond: ProjContext, coords: torch.
     entry = ctx.models.materialize(flow)
     with ctx.models.use(entry):
         model = entry.module
-        device = next(model.parameters()).device
+        device = g.module_device(model)
         c = cond.to(device)
         full = torch.cat([torch.zeros(coords.shape[0], 1, dtype=torch.int32), coords], dim=1).to(device)
         extra = None if concat is None else concat.to(device)
@@ -414,7 +422,7 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, cond: ProjContext, coords: torch.
 
 @g.node(
     id="Pixal3DShapeLatent",
-    version="1.0",
+    version="1.1",
     title="Pixal3D shape latent",
     category="3d/pixal3d",
     keywords=["structured latent", "shape flow", "geometry latent", "pixal3d"],
@@ -433,14 +441,15 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, cond: ProjContext, coords: torch.
     device="gpu", models=["flow", "encoder"], chain=True,
     cache="memory",
 )
-def pixal3d_shape_latent(ctx: g.Context, *, flow, encoder, prompt, voxels, seed, steps, guidance, guidance_rescale, guidance_start, guidance_end,
+def pixal3d_shape_latent(ctx: g.Context, *, flow, encoder, prompt, voxels, seed, steps, cfg, cfg_rescale, cfg_start, cfg_end,
                          rescale_t, image_size=0, upsample=0) -> dict:
+    unread_settings(ctx, flow, encoder)
     _stage(flow, ("shape_512", "shape_1024"), "flow")
     if len(voxels) == 0:
         raise g.UserError("the voxel set is empty")
     cond = _context(ctx, encoder, prompt, flow, voxels.resolution, voxels.coords, image_size, upsample)
     noise, drawn = draw(ctx, seed, voxels.drawn, len(voxels), int(flow.descriptor["config"]["flow"]["in_channels"]))
-    feats = _slat(ctx, flow, cond, voxels.coords, noise, None, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
+    feats = _slat(ctx, flow, cond, voxels.coords, noise, None, _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t))
     mean, std = _norm("shape")
     latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution, drawn, voxels.up)
     ctx.log.info("Pixal3D %s at %d", latent.stats(), latent.resolution)
@@ -449,7 +458,7 @@ def pixal3d_shape_latent(ctx: g.Context, *, flow, encoder, prompt, voxels, seed,
 
 @g.node(
     id="Pixal3DTextureLatent",
-    version="1.0",
+    version="1.1",
     title="Pixal3D texture latent",
     category="3d/pixal3d",
     keywords=["structured latent", "texture flow", "pbr latent", "material latent", "pixal3d"],
@@ -467,20 +476,21 @@ def pixal3d_shape_latent(ctx: g.Context, *, flow, encoder, prompt, voxels, seed,
     device="gpu", models=["flow", "encoder"], chain=True,
     cache="memory",
 )
-def pixal3d_texture_latent(ctx: g.Context, *, flow, encoder, prompt, shape, seed, steps, guidance, guidance_rescale, guidance_start, guidance_end,
+def pixal3d_texture_latent(ctx: g.Context, *, flow, encoder, prompt, shape, seed, steps, cfg, cfg_rescale, cfg_start, cfg_end,
                            rescale_t, image_size=0, upsample=0) -> dict:
+    unread_settings(ctx, flow, encoder)
     _stage(flow, ("tex_1024",), "flow")
     if shape.kind != "shape":
         raise g.UserError("shape must be a shape latent (from Pixal3D or TRELLIS.2 shape latent)")
-    cfg = flow.descriptor["config"]["flow"]
+    net_cfg = flow.descriptor["config"]["flow"]
     mean, std = _norm("shape")
     shape_norm = (shape.feats - mean) / std
-    extra = int(cfg["in_channels"]) - shape_norm.shape[1]
+    extra = int(net_cfg["in_channels"]) - shape_norm.shape[1]
     if extra <= 0:
-        raise g.UserError(f"this texture flow takes {cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
+        raise g.UserError(f"this texture flow takes {net_cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
     cond = _context(ctx, encoder, prompt, flow, shape.grid, shape.coords, image_size, upsample)
     noise, drawn = draw(ctx, seed, shape.drawn, len(shape), extra)
-    feats = _slat(ctx, flow, cond, shape.coords, noise, shape_norm, _params(steps, guidance, guidance_rescale, guidance_start, guidance_end, rescale_t))
+    feats = _slat(ctx, flow, cond, shape.coords, noise, shape_norm, _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t))
     t_mean, t_std = _norm("tex")
     latent = Trellis2Latent(feats * t_std + t_mean, shape.coords, shape.grid, "texture", shape.resolution, drawn, shape.up)
     ctx.log.info("Pixal3D %s at %d", latent.stats(), latent.resolution)

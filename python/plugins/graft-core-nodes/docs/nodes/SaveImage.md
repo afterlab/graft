@@ -6,6 +6,7 @@ Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`
 
 - **images** (`Image`)
 - **filename_prefix** (`String`, default graft): May name sub-folders (a/b/name); only plain names are used. Tokens: %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %counter%, %node:<title>.<input>%.
+- **folder** (`String`, default ""): Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.
 - **format** (`String`, default png)
 - **quality** (`Int`, default 95, advanced): webp, jpeg and avif quality (100 = lossless webp).
 - **bit_depth** (`String`, default 8, advanced): Bits per channel. 16 is for png and tiff; other formats stay at 8.

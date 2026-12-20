@@ -50,6 +50,7 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
             graft_ipc::endpoint::recovery_dir(&config.data_dir).join("handover.json"),
         );
     }
+    let crashed = graft_ipc::lock::crashed_session(&config.data_dir);
     let server = rt
         // The app counts the agents that attach and refuses them while Preferences > Agents and Approvals says so.
         .block_on(IpcServer::serve_with(
@@ -60,7 +61,10 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
                 ..ServeOptions::default()
             },
         ))
-        .map_err(|e| CliError::failed(format!("cannot serve the engine socket: {e}")))?;
+        .map_err(|e| engine::cannot_serve(&config.data_dir, &e))?;
+    // This is the only engine of the data folder now: what the last one left behind is sorted, then the window
+    // opens the unsaved work in it.
+    local.tidy_recovery(crashed);
     // The window runs on this thread (the platform requires it); the socket runs on `rt`.
     // With no file to open (and none handed over) the window opens on the start screen.
     graft_ui::run_with(graft_ui::Launch {

@@ -88,8 +88,11 @@ pub(crate) struct LaunchArgs<'a> {
     pub shm_prefix: &'a str,
 }
 
-/// Spawn, handshake and wait for `ready`. A worker that dies during start-up counts as a crash.
-pub(crate) async fn launch(a: LaunchArgs<'_>) -> Result<Arc<Conn>, WorkerError> {
+/// Spawn, handshake and wait for `ready`; gives the worker and the plugins it left out. A worker that dies
+/// during start-up counts as a crash.
+pub(crate) async fn launch(
+    a: LaunchArgs<'_>,
+) -> Result<(Arc<Conn>, Vec<PluginFailure>), WorkerError> {
     let config = &a.shared.config;
     let cmd = WorkerLaunch::for_env(a.info)?.command(config)?;
     let child = process::spawn(cmd)
@@ -128,6 +131,7 @@ pub(crate) async fn launch(a: LaunchArgs<'_>) -> Result<Arc<Conn>, WorkerError> 
                 version: p.version.clone(),
                 root: p.root.to_string_lossy().into_owned(),
                 manifest_hash: p.manifest_hash.clone(),
+                interface_hash: p.interface_hash.clone(),
             })
             .collect(),
         settings: config.settings.clone(),
@@ -155,10 +159,13 @@ pub(crate) async fn launch(a: LaunchArgs<'_>) -> Result<Arc<Conn>, WorkerError> 
                     for warning in &ready.warnings {
                         conn.note(&format!("plugin warning: {warning}"));
                     }
+                    for f in &ready.failed {
+                        conn.note(&format!("plugin {} is left out: {}", f.plugin, f.error.message));
+                    }
                     conn.note(&format!("ready after {:.1} s with {} node types", conn.elapsed().as_secs_f64(), ready.nodes.len()));
                     conn.on_ready();
                     tokio::spawn(conn.clone().supervise());
-                    return Ok(conn);
+                    return Ok((conn, ready.failed));
                 }
                 Some(WorkerMsg::InitFailed { error }) => {
                     conn.note(&format!("init failed: {}", error.message));

@@ -1,0 +1,606 @@
+[
+ {
+  "why": "one node",
+  "hash": "bf67e45f3e6bd7d74871d78a881d7d02fbc208e9f928b3d829ccf66ec9ee93b7",
+  "nodes": [
+   {
+    "id": "Blur",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     },
+     {
+      "name": "amount",
+      "ty": "Float",
+      "default": 0.5
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "why": "texts, defaults, limits and the order of ports do not count",
+  "hash": "bf67e45f3e6bd7d74871d78a881d7d02fbc208e9f928b3d829ccf66ec9ee93b7",
+  "nodes": [
+   {
+    "id": "Blur",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "amount",
+      "ty": "Float",
+      "default": 1e-05,
+      "constraints": {
+       "max": 2.0
+      }
+     },
+     {
+      "name": "image",
+      "ty": "Image",
+      "label": "Picture"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ],
+    "title": "Blur × 2",
+    "description": "other words"
+   }
+  ]
+ },
+ {
+  "why": "a type reads the same with other spaces",
+  "hash": "48c0ecd21af6bb0e1ab665c4cf2907b3f49d6717b16b51651e1c0f14e6b4d7d3",
+  "nodes": [
+   {
+    "id": "Blur",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "model",
+      "ty": "Model<A:flux1>"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "why": "and as the app writes it",
+  "hash": "48c0ecd21af6bb0e1ab665c4cf2907b3f49d6717b16b51651e1c0f14e6b4d7d3",
+  "nodes": [
+   {
+    "id": "Blur",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "model",
+      "ty": "Model<A: flux1>"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "why": "another type",
+  "hash": "12fe80274b57e39e6f16dbbea2f327024df5c0bb0ec127111fbbbb67ccd0d0a2",
+  "nodes": [
+   {
+    "id": "Blur",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     },
+     {
+      "name": "amount",
+      "ty": "Float",
+      "default": 0.5
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "List<Image>"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "why": "a list input",
+  "hash": "7204d8e9e7465a220b4c132a656845a696613f9bcf300109907fafeb9395eb26",
+  "nodes": [
+   {
+    "id": "Blur",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "image",
+      "ty": "Image",
+      "variadic": {
+       "min": 1,
+       "max": null
+      }
+     },
+     {
+      "name": "amount",
+      "ty": "Float"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "why": "another entry",
+  "hash": "0d3c5be226f53b4e95ff67d5b7f1780ad8b1f0e6e629308c59975a3e495c6407",
+  "nodes": [
+   {
+    "id": "Blur",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     },
+     {
+      "name": "amount",
+      "ty": "Float",
+      "default": 0.5
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.other:blur",
+      "priority": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "why": "two versions and another node, in any order",
+  "hash": "f9178dd9e9c683f9bd5d09a6004c554a6838656b9f2ab046c33534c0115f2f1d",
+  "nodes": [
+   {
+    "id": "Blur",
+    "version": "2.0",
+    "inputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     },
+     {
+      "name": "amount",
+      "ty": "Float",
+      "default": 0.5
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ]
+   },
+   {
+    "id": "Add",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     },
+     {
+      "name": "amount",
+      "ty": "Float",
+      "default": 0.5
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ]
+   },
+   {
+    "id": "Blur",
+    "version": "1.0",
+    "inputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     },
+     {
+      "name": "amount",
+      "ty": "Float",
+      "default": 0.5
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     }
+    ],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "acme.nodes:blur",
+      "priority": 0
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "why": "no nodes",
+  "hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "nodes": []
+ },
+ {
+  "why": "graftext.heic as published for alpha.7",
+  "hash": "338c19d56587f7466135e11f4ca0850b708fdbc6bb04197f691d74350561ec6b",
+  "nodes": [
+   {
+    "id": "LoadImageHEIC",
+    "version": "1.0",
+    "title": "Load image (HEIC)",
+    "category": "image/io",
+    "description": "Read a HEIC or HEIF photo (the format phones write) as an image and a mask. The pose is applied (EXIF orientation), 10-bit files are read at 8 bits, and the picture is converted from its embedded colour profile (usually Display P3) to sRGB unless icc is set to ignore. The mask is the image's transparency (transparent = selected) and empty when the file has none. Only the primary image is read.",
+    "inputs": [
+     {
+      "name": "file",
+      "ty": "File<image/heic>",
+      "constraints": {
+       "extensions": [
+        ".heic",
+        ".heif",
+        ".hif"
+       ]
+      },
+      "widget": {
+       "image": {}
+      }
+     },
+     {
+      "name": "icc",
+      "ty": "String",
+      "label": "ICC profile",
+      "description": "What to do with the embedded colour profile: convert the pixels to sRGB, or use them as stored.",
+      "constraints": {
+       "choices": [
+        "convert to sRGB",
+        "ignore"
+       ]
+      },
+      "widget": {
+       "select": {}
+      },
+      "default": "convert to sRGB"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "image",
+      "ty": "Image"
+     },
+     {
+      "name": "mask",
+      "ty": "Mask"
+     }
+    ],
+    "type_params": [],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "graft_heic.nodes:load_image_heic",
+      "priority": 0
+     }
+    ],
+    "resources": {
+     "device": "cpu"
+    },
+    "cache": "memory",
+    "pure": false,
+    "effect": null,
+    "output_node": false,
+    "deprecated": null,
+    "migrations": [],
+    "comfy": null,
+    "keywords": [
+     "heic",
+     "heif",
+     "import image",
+     "iphone",
+     "open image",
+     "photo"
+    ],
+    "category_labels": {
+     "image/io": "I/O"
+    }
+   }
+  ]
+ },
+ {
+  "why": "graftext.diarize as published for alpha.7",
+  "hash": "d56e0d3fd844366eaa257c8de134c062f00d49c89393ebcc64e2b42121778367",
+  "nodes": [
+   {
+    "id": "DiarizeSpeakers",
+    "version": "1.0",
+    "title": "Speaker diarization (pyannote)",
+    "category": "audio/speech",
+    "description": "Find who speaks when with a pyannote.audio pipeline (speaker-diarization-community-1 or 3.1, which you download yourself after accepting its terms on Hugging Face). Turns are exclusive by default (one speaker at a time, the form transcripts need); allow overlaps for every turn. Give Whisper speech to text's cues, or its starts and ends, to get the speaker of each segment (the speaker overlapping it longest): speakers has one entry per segment for a Map node and cues comes back with a speaker field (and the label before the text when label_text is on). Runs offline; pyannote's usage metrics are switched off.",
+    "inputs": [
+     {
+      "name": "audio",
+      "ty": "Audio",
+      "constraints": {}
+     },
+     {
+      "name": "pipeline",
+      "ty": "File<application/yaml>",
+      "label": "Pipeline config",
+      "description": "config.yaml of the downloaded pyannote pipeline folder (with its segmentation, embedding and plda sub-folders).",
+      "constraints": {
+       "extensions": [
+        ".yaml",
+        ".yml"
+       ]
+      }
+     },
+     {
+      "name": "speakers",
+      "ty": "Int",
+      "description": "Number of speakers when known; 0 = estimate.",
+      "constraints": {
+       "min": 0,
+       "max": 32
+      },
+      "default": 0
+     },
+     {
+      "name": "min_speakers",
+      "ty": "Int",
+      "description": "Lower bound when estimating; 0 = none.",
+      "advanced": true,
+      "constraints": {
+       "min": 0,
+       "max": 32
+      },
+      "default": 0
+     },
+     {
+      "name": "max_speakers",
+      "ty": "Int",
+      "description": "Upper bound when estimating; 0 = none.",
+      "advanced": true,
+      "constraints": {
+       "min": 0,
+       "max": 32
+      },
+      "default": 0
+     },
+     {
+      "name": "overlaps",
+      "ty": "Bool",
+      "description": "Keep overlapping speech (several speakers at once) instead of one speaker per moment.",
+      "constraints": {},
+      "default": false
+     },
+     {
+      "name": "label_prefix",
+      "ty": "String",
+      "description": "Speakers are named this plus 1, 2, ... in order of first appearance; empty keeps pyannote's SPEAKER_00 labels.",
+      "advanced": true,
+      "constraints": {},
+      "default": "Speaker "
+     },
+     {
+      "name": "cues",
+      "ty": "String",
+      "description": "Whisper's cues JSON ([{start, end, text}, ...]) to label.",
+      "optional": true,
+      "constraints": {},
+      "default": ""
+     },
+     {
+      "name": "starts",
+      "ty": "List<Float>",
+      "description": "Segment starts in seconds (Whisper's starts), with ends.",
+      "optional": true,
+      "constraints": {}
+     },
+     {
+      "name": "ends",
+      "ty": "List<Float>",
+      "description": "Segment ends in seconds (Whisper's ends), with starts.",
+      "optional": true,
+      "constraints": {}
+     },
+     {
+      "name": "label_text",
+      "ty": "Bool",
+      "description": "Put the speaker before each cue's text (\"Speaker 1: ...\").",
+      "advanced": true,
+      "constraints": {},
+      "default": false
+     },
+     {
+      "name": "residency",
+      "ty": "String",
+      "label": "Residency",
+      "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+      "advanced": true,
+      "constraints": {
+       "choices": [
+        "auto",
+        "keep_loaded",
+        "unload_after_use"
+       ]
+      },
+      "widget": {
+       "select": {}
+      },
+      "default": "auto"
+     }
+    ],
+    "outputs": [
+     {
+      "name": "turns",
+      "ty": "String"
+     },
+     {
+      "name": "turn_starts",
+      "ty": "List<Float>"
+     },
+     {
+      "name": "turn_ends",
+      "ty": "List<Float>"
+     },
+     {
+      "name": "turn_speakers",
+      "ty": "List<String>"
+     },
+     {
+      "name": "speakers",
+      "ty": "List<String>"
+     },
+     {
+      "name": "cues",
+      "ty": "String"
+     },
+     {
+      "name": "speaker_count",
+      "ty": "Int"
+     }
+    ],
+    "type_params": [],
+    "implementations": [
+     {
+      "worker": "python",
+      "entry": "graft_diarize.nodes:diarize_speakers",
+      "priority": 0
+     }
+    ],
+    "resources": {
+     "device": "gpu"
+    },
+    "cache": "memory",
+    "pure": false,
+    "effect": null,
+    "output_node": false,
+    "deprecated": null,
+    "migrations": [],
+    "comfy": null,
+    "keywords": [
+     "diarization",
+     "diarize",
+     "dubbing",
+     "pyannote",
+     "speaker labels",
+     "speakers",
+     "transcript speakers",
+     "who spoke"
+    ],
+    "category_labels": {
+     "audio/speech": "Speech"
+    }
+   }
+  ]
+ }
+]

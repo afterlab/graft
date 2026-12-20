@@ -3,7 +3,7 @@
   "name": "graft.core",
   "version": "0.1.0",
   "title": "Graft core nodes",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {},
   "environment": {
@@ -309,7 +309,8 @@
     },
     {
       "kind": "graft.core.llm",
-      "title": "Language model"
+      "title": "Language model",
+      "handle": true
     }
   ],
   "nodes": [
@@ -512,13 +513,14 @@
         "oversaturation"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
       "id": "AnimaVAE",
       "version": "1.0",
-      "title": "Anima VAE",
+      "title": "Qwen-Image VAE for Anima",
       "category": "loaders/vae",
       "description": "Use the Qwen-Image VAE (the Wan 2.1 VAE file, from Load VAE) with Anima: the same weights, typed for Anima latents so VAE encode / decode connect to Anima's sampler.",
       "inputs": [
@@ -762,6 +764,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "Share of the result, 0 to 1 (0 = the original).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -814,7 +817,7 @@
     {
       "id": "ApplyModelPatch",
       "version": "1.0",
-      "title": "Apply Model Patch",
+      "title": "Apply model patch",
       "category": "loaders/patches",
       "description": "Attach a model patch file (from the model_patches folder: control-union patches, VACE, LLLite and other patch networks a plugin supports) to the model's patch points. The patch runs inside the network during sampling and is detached afterwards; chain several to stack them. The file's kind is detected unless given.",
       "inputs": [
@@ -838,6 +841,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "A factor on what the patch adds (1 = as trained, 0 = nothing).",
           "constraints": {
             "min": -4.0,
             "max": 4.0,
@@ -903,14 +907,15 @@
         "patch"
       ],
       "category_labels": {
-        "loaders": "Loaders"
+        "loaders": "Loaders",
+        "loaders/patches": "Patches"
       }
     },
     {
       "id": "AsciiArt",
       "version": "1.0",
       "title": "ASCII art",
-      "category": "image/stylize",
+      "category": "image/effects",
       "description": "Redraw the image in text characters: each cell takes the character whose weight matches the cell's brightness, drawn in the cell's own colour (`source`) or in white, green or amber on black. The character ramp runs from dark to bright; the image keeps its size.",
       "inputs": [
         {
@@ -1144,12 +1149,13 @@
         "optimized scale"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
       "id": "Caption",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Caption (Florence-2)",
       "category": "text/llm",
       "description": "Caption, detect objects or read text with Microsoft's Florence-2 (MIT). Pick the model.safetensors of a Florence-2 release; its config.json and tokenizer files must sit beside it. Tasks without input: caption, detailed and more detailed captions, object detection, dense region caption, region proposal, OCR, OCR with regions. Tasks with a text input: phrase grounding (a caption), open-vocabulary detection (what to find). Region tasks take a box as x1,y1,x2,y2 pixels. Boxes come out as text lines and as JSON (pixels).",
@@ -1161,7 +1167,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "florence2"
             }
           },
           "constraints": {}
@@ -1241,6 +1247,24 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -1269,7 +1293,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -1286,7 +1313,11 @@
         "image to text",
         "object detection",
         "ocr"
-      ]
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/llm": "Language Model"
+      }
     },
     {
       "id": "ClipSetLastLayer",
@@ -1298,7 +1329,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -1320,7 +1351,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP"
+          "label": "Text encoder"
         }
       ],
       "type_params": [
@@ -1612,6 +1643,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "Share of the result, 0 to 1 (0 = the original).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -1814,7 +1846,7 @@
       "version": "1.0",
       "title": "Concat conditioning",
       "category": "conditioning/combine",
-      "description": "Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; pooled output and extras stay those of `to`.",
+      "description": "Append the tokens of `from` (its first entry) to every entry of `to` along the token axis, with what the family keeps per token (the sound's text of LTX, masks); pooled output and everything else stay those of `to`.",
       "inputs": [
         {
           "name": "to",
@@ -1895,6 +1927,7 @@
         {
           "name": "x",
           "ty": "Int",
+          "description": "Left edge in pixels.",
           "constraints": {
             "min": 0,
             "max": 16384,
@@ -1905,6 +1938,7 @@
         {
           "name": "y",
           "ty": "Int",
+          "description": "Top edge in pixels.",
           "constraints": {
             "min": 0,
             "max": 16384,
@@ -1935,6 +1969,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "Weight of this prompt in its area (1 = normal).",
           "constraints": {
             "min": 0.0,
             "max": 10.0,
@@ -2016,6 +2051,7 @@
         {
           "name": "x",
           "ty": "Float",
+          "description": "Left edge as a fraction of the width, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -2026,6 +2062,7 @@
         {
           "name": "y",
           "ty": "Float",
+          "description": "Top edge as a fraction of the height, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -2056,6 +2093,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "Weight of this prompt in its area (1 = normal).",
           "constraints": {
             "min": 0.0,
             "max": 10.0,
@@ -2142,6 +2180,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "Weight of this prompt under its mask (1 = normal).",
           "constraints": {
             "min": 0.0,
             "max": 10.0,
@@ -2462,6 +2501,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "Share of the result, 0 to 1 (0 = the original).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -2559,13 +2599,14 @@
         "sigmas"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/sigmas": "Sigmas"
       }
     },
     {
       "id": "DeepShrink",
-      "version": "1.0",
-      "title": "Deep Shrink",
+      "version": "1.1",
+      "title": "Deep shrink (SD 1.x, SDXL)",
       "category": "sampling/resolution",
       "description": "Render an SD UNet (SD 1.5, SDXL) above its native size in one pass: for the first part of the run the features after one input block are downscaled, so the deep blocks lay out one subject at the size they know, and are scaled back up on the way out. A factor of 1 leaves the model unchanged.",
       "inputs": [
@@ -2595,7 +2636,7 @@
           "default": 2.0
         },
         {
-          "name": "start",
+          "name": "start_percent",
           "ty": "Float",
           "description": "Run progress where shrinking starts.",
           "constraints": {
@@ -2603,10 +2644,13 @@
             "max": 1.0,
             "step": 0.01
           },
+          "aliases": [
+            "start"
+          ],
           "default": 0.0
         },
         {
-          "name": "end",
+          "name": "end_percent",
           "ty": "Float",
           "description": "Run progress where it stops.",
           "constraints": {
@@ -2614,6 +2658,9 @@
             "max": 1.0,
             "step": 0.01
           },
+          "aliases": [
+            "end"
+          ],
           "default": 0.35
         },
         {
@@ -2703,8 +2750,8 @@
         "widgets": [
           "block",
           "factor",
-          "start",
-          "end",
+          "start_percent",
+          "end_percent",
           "after_skip",
           "downscale_method",
           "upscale_method"
@@ -2712,7 +2759,7 @@
       },
       "keywords": [
         "beyond native",
-        "Deep Shrink",
+        "Deep shrink",
         "downscale",
         "high resolution fix",
         "hires",
@@ -2720,7 +2767,8 @@
         "PatchModelAddDownscale"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/resolution": "Resolution"
       }
     },
     {
@@ -2912,7 +2960,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "llm"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -2929,14 +2980,18 @@
         "qwen2.5-vl",
         "qwen3-vl",
         "vision language"
-      ]
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/llm": "Language Model"
+      }
     },
     {
       "id": "DetailDaemon",
-      "version": "1.0",
-      "title": "Detail Daemon",
+      "version": "1.1",
+      "title": "Detail daemon",
       "category": "sampling/sigmas",
-      "description": "Adds or removes fine detail: for the sampling progress between start and end the network is told a lower sigma than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount of 0 leaves the model unchanged. The image shows the curve over the run.",
+      "description": "Adds or removes fine detail: for the sampling progress between start_percent and end_percent the network is told a lower sigma than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount of 0 leaves the model unchanged. The image shows the curve over the run.",
       "inputs": [
         {
           "name": "model",
@@ -2954,23 +3009,31 @@
           "default": 0.1
         },
         {
-          "name": "start",
+          "name": "start_percent",
           "ty": "Float",
+          "description": "Where it begins, as a fraction of the sampling progress (0 = first step).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
             "step": 0.01
           },
+          "aliases": [
+            "start"
+          ],
           "default": 0.2
         },
         {
-          "name": "end",
+          "name": "end_percent",
           "ty": "Float",
+          "description": "Where it ends, as a fraction of the sampling progress (1 = last step).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
             "step": 0.01
           },
+          "aliases": [
+            "end"
+          ],
           "default": 0.8
         },
         {
@@ -3019,6 +3082,7 @@
         {
           "name": "fade",
           "ty": "Float",
+          "description": "Scales the whole effect down: 0 = full, 1 = none.",
           "advanced": true,
           "constraints": {
             "min": 0.0,
@@ -3085,14 +3149,15 @@
         "sigma"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/sigmas": "Sigmas"
       }
     },
     {
       "id": "Dissolve",
       "version": "1.0",
       "title": "Dissolve",
-      "category": "image/stylize",
+      "category": "image/effects",
       "description": "Transition from the first image to the second through random pixels (or blocks of `grain` pixels): at amount 0 the result is the first image, at 1 the second. `softness` widens the fade of each pixel. A second image of another size is resized to the first.",
       "inputs": [
         {
@@ -3108,6 +3173,7 @@
         {
           "name": "amount",
           "ty": "Float",
+          "description": "How far the transition is, 0 (first image) to 1 (second image).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -3228,6 +3294,7 @@
         {
           "name": "amount",
           "ty": "Float",
+          "description": "How strong the move is, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -3415,7 +3482,8 @@
         "YaRN"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/resolution": "Resolution"
       }
     },
     {
@@ -3579,7 +3647,8 @@
               "wan21.animate2",
               "wan21.s2v",
               "wan21.infinitetalk"
-            ]
+            ],
+            "arch_choices": "latent"
           },
           "widget": {
             "select": {}
@@ -3944,7 +4013,7 @@
     {
       "id": "FluxGuidance",
       "version": "1.0",
-      "title": "FLUX guidance",
+      "title": "FLUX.1 guidance",
       "category": "conditioning/guidance",
       "description": "Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it).",
       "inputs": [
@@ -4010,7 +4079,7 @@
     {
       "id": "FluxKontextImageScale",
       "version": "1.0",
-      "title": "Scale image for Kontext",
+      "title": "Scale image for FLUX.1 Kontext",
       "category": "image/transform",
       "description": "Scale an image to the Kontext training resolution closest to its aspect ratio (Lanczos), so the reference encodes at a size the model knows.",
       "inputs": [
@@ -4064,9 +4133,9 @@
     {
       "id": "FluxKontextReference",
       "version": "1.0",
-      "title": "Kontext reference",
+      "title": "FLUX.1 Kontext reference",
       "category": "conditioning/guidance",
-      "description": "Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence the transformer attends to; the output keeps the target's size. Use guidance 2.5.",
+      "description": "Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence the transformer attends to; the output keeps the target's size. Use guidance 2.5. Other edit models take Reference latent.",
       "inputs": [
         {
           "name": "conditioning",
@@ -4155,6 +4224,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "How closely the clip keeps to the guide, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -4312,13 +4382,14 @@
         "FreSca"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
       "id": "FreeU",
       "version": "1.0",
-      "title": "FreeU",
+      "title": "FreeU (SD 1.x, SDXL)",
       "category": "sampling/guidance",
       "description": "UNet models: scale the up-stage backbone features (b1, b2) and damp the low frequencies of their skip features (s1, s2). SDXL 1.3 / 1.4 / 0.9 / 0.2; SD 1.5 1.5 / 1.6 / 0.9 / 0.2.",
       "inputs": [
@@ -4423,13 +4494,14 @@
         "FreeU_V2"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
       "id": "HyperTile",
-      "version": "1.0",
-      "title": "HyperTile",
+      "version": "1.1",
+      "title": "HyperTile (SD 1.x, SDXL)",
       "category": "sampling/resolution",
       "description": "Run the self-attention of an SD UNet (SD 1.5, SDXL) on tiles of about tile_size pixels at the top UNet levels: much faster at large sizes, with the local detail kept. SDXL's first level has no attention, so it needs max_depth 1 or more. A tile size as large as the picture leaves the model unchanged.",
       "inputs": [
@@ -4480,13 +4552,17 @@
         },
         {
           "name": "seed",
-          "ty": "Int",
+          "ty": "Seed",
+          "description": "Which tile layouts are drawn.",
           "advanced": true,
-          "constraints": {
-            "min": 0,
-            "max": 2147483647
+          "widget": {
+            "seed": {}
           },
-          "default": 0
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
         }
       ],
       "outputs": [
@@ -4547,7 +4623,8 @@
         "tiled attention"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/resolution": "Resolution"
       }
     },
     {
@@ -4630,6 +4707,7 @@
         {
           "name": "x",
           "ty": "Int",
+          "description": "Pixels from the left edge (below 0: partly outside).",
           "constraints": {
             "min": -16384,
             "max": 16384
@@ -4639,6 +4717,7 @@
         {
           "name": "y",
           "ty": "Int",
+          "description": "Pixels from the top edge (below 0: partly outside).",
           "constraints": {
             "min": -16384,
             "max": 16384
@@ -4676,6 +4755,7 @@
         {
           "name": "opacity",
           "ty": "Float",
+          "description": "0 (invisible) to 1 (opaque).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -4775,6 +4855,7 @@
         {
           "name": "y",
           "ty": "Int",
+          "description": "Top edge in pixels.",
           "constraints": {
             "min": 0,
             "max": 16384
@@ -4918,7 +4999,8 @@
         "width height"
       ],
       "category_labels": {
-        "image": "Image"
+        "image": "Image",
+        "image/info": "Info"
       }
     },
     {
@@ -5190,7 +5272,7 @@
     },
     {
       "id": "JoinAVLatent",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Join audio-video latent",
       "category": "latent/av",
       "description": "One joint latent from a video latent and an audio latent of the same model family (their noise masks become the parts' masks). A part whose mask is all 0 is kept as it is while the other is generated.",
@@ -5202,7 +5284,7 @@
         },
         {
           "name": "audio",
-          "ty": "Latent",
+          "ty": "Latent<B>",
           "constraints": {}
         }
       ],
@@ -5215,6 +5297,15 @@
       "type_params": [
         {
           "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        },
+        {
+          "name": "B",
           "kind": {
             "arch": {
               "bound": null
@@ -5247,12 +5338,13 @@
         "LTXVConcatAVLatent"
       ],
       "category_labels": {
-        "latent": "Latent"
+        "latent": "Latent",
+        "latent/av": "Audio and Video"
       }
     },
     {
       "id": "JoinImageAlpha",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Join image and alpha",
       "category": "image/blend",
       "description": "Combine an image with an alpha mask (1 = opaque). With background 'none' the pair is kept (the image is resized-free, the mask is resampled to its size); 'colour' or 'image' composes the cut-out onto that background and returns an opaque result. Decontaminate removes the old background colour from soft edges.",
@@ -5284,9 +5376,12 @@
           "default": "none"
         },
         {
-          "name": "colour",
+          "name": "color",
           "ty": "String",
           "description": "Hex colour used when background is 'colour'.",
+          "aliases": [
+            "colour"
+          ],
           "constraints": {},
           "default": "#ffffff"
         },
@@ -5658,7 +5753,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "llm"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -5676,14 +5774,18 @@
         "rewrite prompt",
         "text generation",
         "upsampler"
-      ]
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/llm": "Language Model"
+      }
     },
     {
       "id": "LatentBatch",
       "version": "1.0",
       "title": "Batch latents",
       "category": "latent/batch",
-      "description": "Concatenate latents into one batch; later items are resized to the first one's size (bilinear).",
+      "description": "Concatenate latents into one batch; later items are resized to the first one's size (bilinear). A clip's frame rate is the first one's.",
       "inputs": [
         {
           "name": "items",
@@ -5821,7 +5923,8 @@
         "width height"
       ],
       "category_labels": {
-        "latent": "Latent"
+        "latent": "Latent",
+        "latent/info": "Info"
       }
     },
     {
@@ -5829,7 +5932,7 @@
       "version": "1.0",
       "title": "Upscale latent",
       "category": "latent/upscale",
-      "description": "Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it.",
+      "description": "Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it. A joint audio-video latent keeps its sound.",
       "inputs": [
         {
           "name": "latent",
@@ -6011,7 +6114,7 @@
       "version": "1.0",
       "title": "Load Anima model",
       "category": "loaders/diffusion-model",
-      "description": "Load an Anima diffusion model (base, aesthetic, turbo or a Civitai merge; bf16 or fp8 safetensors): the Cosmos-Predict2 2B DiT with its LLM adapter. Pair it with Load text encoder (family anima, Qwen3 0.6B) and the Qwen-Image VAE through Anima VAE. Turbo files sample at CFG 1 with 8-12 steps.",
+      "description": "Load an Anima diffusion model (base, aesthetic, turbo or a Civitai merge; bf16 or fp8 safetensors): the Cosmos-Predict2 2B DiT with its LLM adapter. Pair it with Load text encoder (family anima, Qwen3 0.6B) and the Qwen-Image VAE through Qwen-Image VAE for Anima. Turbo files sample at CFG 1 with 8-12 steps.",
       "inputs": [
         {
           "name": "file",
@@ -6108,6 +6211,9 @@
         "cosmos predict2",
         "diffusion model loader",
         "load diffusion model",
+        "load unet",
+        "LoadAnima",
+        "unet",
         "UNETLoader"
       ],
       "category_labels": {
@@ -6118,7 +6224,7 @@
     {
       "id": "LoadCheckpoint",
       "version": "1.0",
-      "title": "Load checkpoint",
+      "title": "Load checkpoint (SD 1.x, SDXL)",
       "category": "loaders/checkpoint",
       "description": "Load an SDXL or SD 1.x single-file checkpoint as UNet, text encoder(s) and VAE; the family comes from the file. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers (SD 1.x: or its sidecar YAML) unless set.",
       "inputs": [
@@ -6196,7 +6302,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP"
+          "label": "Text encoder"
         },
         {
           "name": "vae",
@@ -6249,9 +6355,11 @@
         ]
       },
       "keywords": [
+        "checkpoint",
         "checkpoint loader",
         "CheckpointLoader",
         "CheckpointLoaderSimple",
+        "load diffusion model",
         "load model",
         "sdxl checkpoint"
       ],
@@ -6261,9 +6369,9 @@
       }
     },
     {
-      "id": "LoadDiffusionModel",
-      "version": "1.0",
-      "title": "Load diffusion model",
+      "id": "LoadFluxModel",
+      "version": "1.1",
+      "title": "Load FLUX.1 model",
       "category": "loaders/diffusion-model",
       "description": "Load a FLUX.1 dev, schnell, Krea dev or Kontext dev transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.",
       "inputs": [
@@ -6273,7 +6381,7 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": null
+              "arch": "flux1"
             }
           },
           "constraints": {}
@@ -6371,7 +6479,7 @@
       "implementations": [
         {
           "worker": "python",
-          "entry": "graft_core.flux.nodes:load_diffusion_model",
+          "entry": "graft_core.flux.nodes:load_flux_model",
           "priority": 0
         }
       ],
@@ -6400,9 +6508,14 @@
       "keywords": [
         "diffusion model loader",
         "flux transformer",
+        "load diffusion model",
         "load unet",
+        "unet",
         "unet loader",
         "UNETLoader"
+      ],
+      "aliases": [
+        "LoadDiffusionModel"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -6412,7 +6525,7 @@
     {
       "id": "LoadFluxTextEncoders",
       "version": "1.0",
-      "title": "Load FLUX text encoders",
+      "title": "Load FLUX.1 text encoders",
       "category": "loaders/text-encoders",
       "description": "Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. t5_dtype re-stores plain weights; device auto runs the encoders on the CPU when they do not fit the card's free memory.",
       "inputs": [
@@ -6498,7 +6611,7 @@
         {
           "name": "clip",
           "ty": "Clip<flux1>",
-          "label": "CLIP"
+          "label": "Text encoder"
         }
       ],
       "type_params": [],
@@ -6659,7 +6772,7 @@
       "version": "1.0",
       "title": "Load images from folder",
       "category": "image/io",
-      "description": "Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream nodes run once per image. Images of different sizes stay a list. The masks mark transparent pixels as selected (the 'selection' mode of Load Image). Sort by name, natural order (img2 before img10), modified time or a seeded shuffle; start skips files and limit caps the count (0 = all).",
+      "description": "Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream nodes run once per image. Images of different sizes stay a list. The masks mark transparent pixels as selected (the 'selection' mode of Load Image). Sort by name, natural order (img2 before img10), modified time or a seeded shuffle; start skips files and limit caps the count (0 = all). For the numbered frames of a clip, use Load image sequence.",
       "inputs": [
         {
           "name": "folder",
@@ -6784,11 +6897,143 @@
       }
     },
     {
-      "id": "LoadKrea2",
-      "version": "1.0",
+      "id": "LoadKrea2Model",
+      "version": "1.1",
+      "title": "Load Krea 2 model (older CFG scale)",
+      "category": "loaders/diffusion-model",
+      "description": "Loads a model as Load Krea 2 model does, with the CFG scale of the Graft 0.1.0 alphas: 0 is one pass per step, and every number is one lower than on other models. Workflows saved by an alpha keep it where their CFG cannot be raised by 1 when they are opened, so that their pictures stay the same.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "krea2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "auto: turbo when the file name says so, else raw. Pick turbo for a Raw file with the Turbo LoRA.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "raw"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.krea2.nodes:load_krea2_1",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": "it counts CFG from 0, so CFG 3.5 here is 4.5 on every other model. A workflow keeps it when its CFG comes over a wire, or when Perp-Neg or Mahiro guidance reads the number. To change, place a new Load Krea 2 model and raise the CFG by 1",
+      "migrations": [],
+      "comfy": null,
+      "aliases": [
+        "LoadKrea2"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadKrea2Model",
+      "version": "2.0",
       "title": "Load Krea 2 model",
       "category": "loaders/diffusion-model",
-      "description": "Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with guidance 3.5 in the templates; Turbo: a fixed shift, 8 steps without guidance); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
+      "description": "Load a Krea 2 transformer (Turbo or Raw) from a single file: bf16, scaled fp8, int8 / ConvRot int8 and the other quantised formats stay as stored. variant picks the schedule (Raw: the resolution-aware shift, 52 steps with CFG 4.5 in the templates; Turbo: a fixed shift, 8 steps at CFG 1, one pass each); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-4B file) and Load VAE (the Qwen-Image VAE, family krea2).",
       "inputs": [
         {
           "name": "file",
@@ -6912,9 +7157,11 @@
         "krea 2",
         "krea-2",
         "krea2",
+        "load diffusion model",
         "load unet",
         "raw",
         "turbo",
+        "unet",
         "UNETLoader"
       ],
       "category_labels": {
@@ -6924,8 +7171,8 @@
     },
     {
       "id": "LoadLLM",
-      "version": "1.0",
-      "title": "Load LLM",
+      "version": "1.1",
+      "title": "Load LLM (Qwen)",
       "category": "loaders/llm",
       "description": "Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen2.5-VL; bf16, fp16 or fp8 safetensors) for text generation. All layers and lm_head are loaded (a file without lm_head uses the input embeddings, as the small releases tie them); sampling defaults and end tokens come from a generation_config.json beside the file. Text encoder files of the same models load here too.",
       "inputs": [
@@ -6957,7 +7204,7 @@
           "constraints": {}
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
           "advanced": true,
@@ -6971,6 +7218,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -7045,7 +7295,8 @@
         "text generation"
       ],
       "category_labels": {
-        "loaders": "Loaders"
+        "loaders": "Loaders",
+        "loaders/llm": "Language Model"
       }
     },
     {
@@ -7063,7 +7314,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "description": "Leave empty to patch the model only.",
           "optional": true,
           "constraints": {}
@@ -7155,7 +7406,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP"
+          "label": "Text encoder"
         }
       ],
       "type_params": [
@@ -7215,131 +7466,8 @@
       }
     },
     {
-      "id": "LoadMiniMaxH3",
-      "version": "1.0",
-      "title": "Load MiniMax H3 model",
-      "category": "loaders/diffusion-model",
-      "description": "Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 20 steps, 8 for a draft, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
-      "inputs": [
-        {
-          "name": "file",
-          "ty": "ModelFile<diffusion_model>",
-          "widget": {
-            "model": {
-              "kind": "diffusion_model",
-              "arch": "h3"
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "weight_dtype",
-          "ty": "String",
-          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "bf16",
-              "fp8_e4m3fn"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "memory_mode",
-          "ty": "String",
-          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "gpu",
-              "model_offload",
-              "sequential_offload"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "residency",
-          "ty": "String",
-          "label": "Residency",
-          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "keep_loaded",
-              "unload_after_use"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model",
-          "ty": "Model<A>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": null
-            }
-          },
-          "bind": {
-            "from_model_file": "file"
-          }
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_core.families.h3.nodes:load_minimax_h3",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "diffusion model loader",
-        "fl2va",
-        "h3",
-        "minimax",
-        "t2va",
-        "text to video",
-        "UNETLoader",
-        "video with sound"
-      ],
-      "category_labels": {
-        "loaders": "Loaders",
-        "loaders/diffusion-model": "Diffusion Model"
-      }
-    },
-    {
-      "id": "LoadMiniMaxH3Image",
-      "version": "1.0",
+      "id": "LoadMiniMaxH3ImageModel",
+      "version": "1.1",
       "title": "Load MiniMax H3-Image model",
       "category": "loaders/diffusion-model",
       "description": "Load a MiniMax H3-Image transformer from a single file: bf16, w4a8 / int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. The model is step-distilled: it samples its own 6-step grid (one output head per step) without guidance, so steps 6 and no negative prompt. Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file) and Load VAE (the H3-Image VAE).",
@@ -7449,9 +7577,143 @@
         "diffusion model loader",
         "h3 image",
         "h3-image",
+        "load diffusion model",
         "load unet",
         "minimax",
+        "unet",
         "UNETLoader"
+      ],
+      "aliases": [
+        "LoadMiniMaxH3Image"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadMiniMaxH3Model",
+      "version": "1.1",
+      "title": "Load MiniMax H3 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a MiniMax H3 transformer (video with sound) from a single file: the T2VA / FL2VA checkpoint, or the Ref2VA one (its own file, named ref2va) for Text encode with references. bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 20 steps, 8 for a draft, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "h3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:load_minimax_h3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "fl2va",
+        "h3",
+        "load diffusion model",
+        "load unet",
+        "minimax",
+        "t2va",
+        "text to video",
+        "unet",
+        "UNETLoader",
+        "video with sound"
+      ],
+      "aliases": [
+        "LoadMiniMaxH3"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -7580,10 +7842,14 @@
       "keywords": [
         "diffusion model loader",
         "kromoss",
+        "load diffusion model",
+        "load unet",
+        "LoadMoss",
         "moss",
         "moss image",
         "moss-image",
         "openmoss",
+        "unet",
         "UNETLoader"
       ],
       "category_labels": {
@@ -7592,167 +7858,8 @@
       }
     },
     {
-      "id": "LoadQwenImage",
-      "version": "1.0",
-      "title": "Load Qwen-Image model",
-      "category": "loaders/diffusion-model",
-      "description": "Load a Qwen-Image transformer (20B) from a single file: Qwen-Image, 2512, Qwen-Image-Edit 2509 / 2511 or Qwen-Image-Layered. bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE, or the Layered RGBA VAE for Layered). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest.",
-      "inputs": [
-        {
-          "name": "file",
-          "ty": "ModelFile<diffusion_model>",
-          "widget": {
-            "model": {
-              "kind": "diffusion_model",
-              "arch": "qwen_image"
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "variant",
-          "ty": "String",
-          "description": "Which release the file is. Edit and text-to-image files have the same weights: auto reads layered (and a 2511 marker some conversions carry) from the file, then edit_2511 / edit_2509 (a name with edit and no 2511) and 2512 from the file name. edit_2511 modulates the edit pictures at t = 0; base and 2512 sample the same way.",
-          "constraints": {
-            "choices": [
-              "auto",
-              "base",
-              "2512",
-              "edit_2509",
-              "edit_2511",
-              "layered"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "weight_dtype",
-          "ty": "String",
-          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "bf16",
-              "fp8_e4m3fn"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "memory_mode",
-          "ty": "String",
-          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "gpu",
-              "model_offload",
-              "sequential_offload"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "budget_gb",
-          "ty": "Float",
-          "label": "VRAM budget (GB)",
-          "description": "0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency).",
-          "advanced": true,
-          "constraints": {
-            "min": 0.0,
-            "max": 256.0,
-            "step": 0.5
-          },
-          "default": 0.0
-        },
-        {
-          "name": "residency",
-          "ty": "String",
-          "label": "Residency",
-          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "keep_loaded",
-              "unload_after_use"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model",
-          "ty": "Model<A>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": null
-            }
-          },
-          "bind": {
-            "from_model_file": "file"
-          }
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_core.families.qwen_image.nodes:load_qwen_image",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "20b",
-        "2509",
-        "2511",
-        "diffusion model loader",
-        "gguf",
-        "load unet",
-        "qwen image",
-        "qwen image 2512",
-        "qwen image edit",
-        "qwen image layered",
-        "qwen-image",
-        "UNETLoader"
-      ],
-      "category_labels": {
-        "loaders": "Loaders",
-        "loaders/diffusion-model": "Diffusion Model"
-      }
-    },
-    {
-      "id": "LoadQwenImage21",
-      "version": "1.0",
+      "id": "LoadQwenImage21Model",
+      "version": "1.1",
       "title": "Load Qwen-Image 2.1 model",
       "category": "loaders/diffusion-model",
       "description": "Load a Qwen-Image 2.1 transformer (base or Turbo) from a single file: bf16, fp8, int8 / ConvRot int8 and the other quantised formats stay as stored, GGUF stays GGUF. variant picks the schedule (base: 40 steps with the release's shift; Turbo: its 8 saved sigmas); auto reads it from the file name. Use with Load text encoder (a Qwen3-VL-8B file) and Load VAE (the Qwen-Image 2.1 VAE).",
@@ -7886,11 +7993,16 @@
       "comfy": null,
       "keywords": [
         "diffusion model loader",
+        "load diffusion model",
         "load unet",
         "qwen image 2.1",
         "qwen-image-2.1",
         "turbo",
+        "unet",
         "UNETLoader"
+      ],
+      "aliases": [
+        "LoadQwenImage21"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -7898,8 +8010,176 @@
       }
     },
     {
-      "id": "LoadScail",
-      "version": "1.0",
+      "id": "LoadQwenImageModel",
+      "version": "1.1",
+      "title": "Load Qwen-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Qwen-Image transformer (20B) from a single file: Qwen-Image, 2512, Qwen-Image-Edit 2509 / 2511 or Qwen-Image-Layered. bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE, or the Layered RGBA VAE for Layered). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null,
+              "archs": [
+                "qwen_image",
+                "qwen_image.layered"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "Which release the file is. Edit and text-to-image files have the same weights: auto reads layered (and a 2511 marker some conversions carry) from the file, then edit_2511 / edit_2509 (a name with edit and no 2511) and 2512 from the file name. edit_2511 modulates the edit pictures at t = 0; base and 2512 sample the same way.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "base",
+              "2512",
+              "edit_2509",
+              "edit_2511",
+              "layered"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "budget_gb",
+          "ty": "Float",
+          "label": "VRAM budget (GB)",
+          "description": "0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 256.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:load_qwen_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "20b",
+        "2509",
+        "2511",
+        "diffusion model loader",
+        "gguf",
+        "load diffusion model",
+        "load unet",
+        "qwen image",
+        "qwen image 2512",
+        "qwen image edit",
+        "qwen image layered",
+        "qwen-image",
+        "unet",
+        "UNETLoader"
+      ],
+      "aliases": [
+        "LoadQwenImage"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadScail2Model",
+      "version": "1.1",
       "title": "Load SCAIL-2 model",
       "category": "loaders/diffusion-model",
       "description": "Load SCAIL-2 (character animation and replacement on Wan 2.1 14B) from a single file: fp16, scaled fp8, int8 / ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as stored. Its DPO and relight LoRAs load with Load LoRA. Condition it with SCAIL-2 animate.",
@@ -7910,7 +8190,7 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": "wan21"
+              "arch": "wan21.scail2"
             }
           },
           "constraints": {}
@@ -7993,13 +8273,20 @@
       "comfy": null,
       "keywords": [
         "character animation",
+        "diffusion model loader",
+        "load diffusion model",
+        "load unet",
         "pose to video",
         "replace character",
         "scail",
         "scail-2",
         "scail2",
+        "unet",
         "UNETLoader",
         "wan animate"
+      ],
+      "aliases": [
+        "LoadScail"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -8008,8 +8295,8 @@
     },
     {
       "id": "LoadTextEncoder",
-      "version": "1.0",
-      "title": "Load text encoder",
+      "version": "1.1",
+      "title": "Load text encoder (Qwen3, Qwen-VL)",
       "category": "loaders/text-encoders",
       "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
       "inputs": [
@@ -8020,6 +8307,15 @@
             "model": {
               "kind": "text_encoder",
               "arch": null,
+              "archs": [
+                "qwen3_06b",
+                "qwen3vl_32b_h3",
+                "qwen3vl_4b",
+                "qwen35_9b",
+                "qwen25vl_7b",
+                "qwen3vl_8b",
+                "qwen3_4b"
+              ],
               "arch_from": {
                 "input": "family",
                 "archs": {
@@ -8040,10 +8336,11 @@
         {
           "name": "family",
           "ty": "String",
-          "description": "The model family this encoder conditions (its text slot decides the recipe and depth).",
+          "description": "The model family this encoder conditions (its text slot decides the recipe and depth). auto: from the file, and from the model it is wired with when one encoder serves several families.",
           "const_only": true,
           "constraints": {
             "choices": [
+              "auto",
               "anima",
               "h3",
               "h3_image",
@@ -8052,12 +8349,13 @@
               "qwen_image",
               "qwen_image21",
               "zimage"
-            ]
+            ],
+            "arch_choices": "text_encoder"
           },
           "widget": {
             "select": {}
           },
-          "default": "anima"
+          "default": "auto"
         },
         {
           "name": "mmproj",
@@ -8068,7 +8366,7 @@
           "constraints": {}
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
           "advanced": true,
@@ -8082,6 +8380,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -8141,7 +8442,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP"
+          "label": "Text encoder"
         }
       ],
       "type_params": [
@@ -8153,7 +8454,10 @@
             }
           },
           "bind": {
-            "from_input": "family"
+            "from_input_or_model_file": {
+              "input": "family",
+              "file": "file"
+            }
           }
         }
       ],
@@ -8205,7 +8509,7 @@
       "version": "1.0",
       "title": "Load upscale model",
       "category": "loaders/upscale-model",
-      "description": "Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). Safetensors and pickle (.pth, .pt) files both load, with no approval.",
+      "description": "Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). Safetensors files load, and pickle files (.pth, .pt) that hold only weights.",
       "inputs": [
         {
           "name": "file",
@@ -8327,7 +8631,8 @@
               "wan21.s2v",
               "wan22",
               "zimage"
-            ]
+            ],
+            "arch_choices": "vae"
           },
           "widget": {
             "select": {}
@@ -8433,8 +8738,741 @@
       }
     },
     {
-      "id": "LoadWan",
+      "id": "LoadWanAnimate2Model",
       "version": "1.1",
+      "title": "Load Wan Animate-2 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load the Wan 2.2 Animate-2 14B DiT from a single file (blocks.N.block.* names). Animate-2 copies the motion of a driving clip in context (no pose or face videos). Its defaults: shift 5, 40 steps, CFG 3, 81-frame segments at 24 fps. Its reference keys and values are large (about 27 GB in bf16 for 81 frames at 832x480): kv_cache_device cpu keeps them in RAM.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "wan21.animate2"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "kv_cache_device",
+          "ty": "String",
+          "description": "Where the reference pass's keys and values are kept.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "aliases": [
+            "kv_cache"
+          ],
+          "default": "gpu"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.animate.nodes:load_wan_animate2",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate 2",
+        "animate-2",
+        "character animation",
+        "diffusion model loader",
+        "load diffusion model",
+        "load unet",
+        "motion transfer",
+        "unet",
+        "UNETLoader",
+        "wan",
+        "wan 2.2"
+      ],
+      "aliases": [
+        "LoadWanAnimate2"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanAnimateModel",
+      "version": "1.1",
+      "title": "Load Wan Animate model",
+      "category": "loaders/diffusion-model",
+      "description": "Load the Wan 2.2 Animate 14B DiT from a single file (bf16, fp16, scaled fp8, int8 and the other quantised formats and GGUF stay as stored). Its defaults: shift 5, 20 steps, CFG 1 (above 1 only for expression control), 30 fps. The relight LoRA (replacement lighting) loads with Load LoRA.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "wan21.animate"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.animate.nodes:load_wan_animate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "animate",
+        "character animation",
+        "character replacement",
+        "diffusion model loader",
+        "load diffusion model",
+        "load unet",
+        "mocap",
+        "motion transfer",
+        "unet",
+        "UNETLoader",
+        "wan",
+        "wan 2.2"
+      ],
+      "aliases": [
+        "LoadWanAnimate"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanFunModel",
+      "version": "1.1",
+      "title": "Load Wan Fun model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Wan 2.2 Fun network from a single file: Fun Control (a control video such as depth, pose, canny or lines, plus an optional reference picture) or Fun Control-Camera (a camera trajectory), for 5B (Wan 2.2 VAE) or A14B (Wan 2.1 VAE, a high-noise and a low-noise expert: wire the high-noise one to the Sampler's model and the low-noise one to model_2). Quantised files and GGUF stay as stored. Condition it with Wan Fun control.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null,
+              "archs": [
+                "wan21.fun_control_a14b",
+                "wan21.fun_camera_a14b",
+                "wan22.fun_control5b",
+                "wan22.fun_camera5b"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "expert",
+          "ty": "String",
+          "description": "A14B only: auto reads high_noise / low_noise from the file name (high when it says neither).",
+          "constraints": {
+            "choices": [
+              "auto",
+              "high_noise",
+              "low_noise"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.fun.nodes:load_wan_fun",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera control",
+        "control camera",
+        "control video",
+        "diffusion model loader",
+        "fun camera",
+        "fun control",
+        "load diffusion model",
+        "load unet",
+        "unet",
+        "UNETLoader",
+        "videox-fun",
+        "wan fun",
+        "wan2.2 fun"
+      ],
+      "aliases": [
+        "LoadWanFun"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanHuMoModel",
+      "version": "1.1",
+      "title": "Load Wan HuMo model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a HuMo video DiT (text + reference pictures + audio to human video) from a single file: HuMo 17B (the Wan 2.1 14B layout with the conditioning channels) or HuMo 1.7B (the 1.3B layout), each with its audio projection and per-block audio cross-attention; bf16, fp16, fp8, scaled fp8, the other quantised formats and GGUF stay as stored. Wire it to the Sampler with the conditioning of Wan HuMo to video.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null,
+              "archs": [
+                "wan21.humo17b",
+                "wan21.humo1_7b"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.humo.nodes:load_wan_humo",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio driven",
+        "diffusion model loader",
+        "human video",
+        "HuMo",
+        "humo",
+        "lip sync",
+        "load diffusion model",
+        "load unet",
+        "talking",
+        "unet",
+        "UNETLoader",
+        "wan"
+      ],
+      "aliases": [
+        "LoadWanHuMo"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanInfiniteTalkModel",
+      "version": "1.1",
+      "title": "Load Wan InfiniteTalk model",
+      "category": "loaders/diffusion-model",
+      "description": "Load InfiniteTalk or MultiTalk (audio-driven talking video) on Wan 2.1 I2V 14B: the Wan 2.1 I2V 14B DiT (480p or 720p; bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored) and the InfiniteTalk or MultiTalk file from model_patches (single or multi; fp32, fp16 or fp8 as stored), or one Wan file with the audio branch merged in. Defaults: shift 7 (11 suits 720p), 40 steps, text guidance 5 (the Sampler's CFG) and audio guidance 4, 25 fps, 81-frame clips. A model larger than the card streams block by block; a VRAM budget keeps that much on the card.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "description": "Wan 2.1 I2V 14B (480p or 720p).",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null,
+              "archs": [
+                "wan21.infinitetalk",
+                "wan21.i2v14b",
+                "wan21.magref14b",
+                "wan21.fun14b"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "patch",
+          "ty": "ModelFile<model_patch>",
+          "label": "InfiniteTalk file",
+          "description": "The InfiniteTalk or MultiTalk audio branch (single for one speaker, multi for two); not needed when the Wan file has it merged in.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "model_patch",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the files; quantised files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "budget_gb",
+          "ty": "Float",
+          "label": "VRAM budget (GB)",
+          "description": "0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 256.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.infinitetalk.nodes:load_wan_infinitetalk",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio driven",
+        "diffusion model loader",
+        "dubbing",
+        "infinite talk",
+        "infinitetalk",
+        "infinitetalk model patch",
+        "lip sync",
+        "load diffusion model",
+        "load unet",
+        "multi talk",
+        "multitalk",
+        "speech to video",
+        "talking head",
+        "unet",
+        "UNETLoader",
+        "wan",
+        "wan 2.1"
+      ],
+      "aliases": [
+        "LoadWanInfiniteTalk"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadWanModel",
+      "version": "1.2",
       "title": "Load Wan model",
       "category": "loaders/diffusion-model",
       "description": "Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert tells Wan 2.1 14B from a Wan 2.2 A14B expert when the file name does not. Wire the high-noise expert to the Sampler's model and the low-noise one to model_2. A 14B model larger than the card streams block by block; a VRAM budget keeps that much of it on the card and streams the rest.",
@@ -8445,7 +9483,18 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": null
+              "arch": null,
+              "archs": [
+                "wan21.t2v1_3b",
+                "wan21.t2v14b",
+                "wan21.i2v14b",
+                "wan21.flf2v14b",
+                "wan21.magref14b",
+                "wan21.fun14b",
+                "wan21.a14b_t2v",
+                "wan21.a14b_i2v",
+                "wan22.ti2v5b"
+              ]
             }
           },
           "constraints": {}
@@ -8576,10 +9625,12 @@
         "flf2v",
         "high noise",
         "i2v",
+        "load diffusion model",
         "load unet",
         "low noise",
         "t2v",
         "ti2v",
+        "unet",
         "UNETLoader",
         "video model",
         "wan",
@@ -8588,128 +9639,8 @@
         "wan2.1",
         "wan2.2"
       ],
-      "category_labels": {
-        "loaders": "Loaders",
-        "loaders/diffusion-model": "Diffusion Model"
-      }
-    },
-    {
-      "id": "LoadWanAnimate",
-      "version": "1.0",
-      "title": "Load Wan Animate model",
-      "category": "loaders/diffusion-model",
-      "description": "Load the Wan 2.2 Animate 14B DiT from a single file (bf16, fp16, scaled fp8, int8 and the other quantised formats and GGUF stay as stored). Its defaults: shift 5, 20 steps, CFG 1 (above 1 only for expression control), 30 fps. The relight LoRA (replacement lighting) loads with Load LoRA.",
-      "inputs": [
-        {
-          "name": "file",
-          "ty": "ModelFile<diffusion_model>",
-          "widget": {
-            "model": {
-              "kind": "diffusion_model",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "weight_dtype",
-          "ty": "String",
-          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "bf16",
-              "fp8_e4m3fn"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "memory_mode",
-          "ty": "String",
-          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "gpu",
-              "model_offload",
-              "sequential_offload"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "residency",
-          "ty": "String",
-          "label": "Residency",
-          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "keep_loaded",
-              "unload_after_use"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model",
-          "ty": "Model<A>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": null
-            }
-          },
-          "bind": {
-            "from_model_file": "file"
-          }
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_core.families.wan.animate.nodes:load_wan_animate",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "animate",
-        "character animation",
-        "character replacement",
-        "mocap",
-        "motion transfer",
-        "UNETLoader",
-        "wan",
-        "wan 2.2"
+      "aliases": [
+        "LoadWan"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -8717,564 +9648,8 @@
       }
     },
     {
-      "id": "LoadWanAnimate2",
-      "version": "1.0",
-      "title": "Load Wan Animate-2 model",
-      "category": "loaders/diffusion-model",
-      "description": "Load the Wan 2.2 Animate-2 14B DiT from a single file (blocks.N.block.* names). Animate-2 copies the motion of a driving clip in context (no pose or face videos). Its defaults: shift 5, 40 steps, CFG 3, 81-frame segments at 24 fps. Its reference keys and values are large (about 27 GB in bf16 for 81 frames at 832x480): kv_cache cpu keeps them in RAM.",
-      "inputs": [
-        {
-          "name": "file",
-          "ty": "ModelFile<diffusion_model>",
-          "widget": {
-            "model": {
-              "kind": "diffusion_model",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "weight_dtype",
-          "ty": "String",
-          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "bf16",
-              "fp8_e4m3fn"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "memory_mode",
-          "ty": "String",
-          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "gpu",
-              "model_offload",
-              "sequential_offload"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "kv_cache",
-          "ty": "String",
-          "description": "Where the reference pass's keys and values are kept.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "gpu",
-              "cpu"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "gpu"
-        },
-        {
-          "name": "residency",
-          "ty": "String",
-          "label": "Residency",
-          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "keep_loaded",
-              "unload_after_use"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model",
-          "ty": "Model<A>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": null
-            }
-          },
-          "bind": {
-            "from_model_file": "file"
-          }
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_core.families.wan.animate.nodes:load_wan_animate2",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "animate 2",
-        "animate-2",
-        "character animation",
-        "motion transfer",
-        "UNETLoader",
-        "wan",
-        "wan 2.2"
-      ],
-      "category_labels": {
-        "loaders": "Loaders",
-        "loaders/diffusion-model": "Diffusion Model"
-      }
-    },
-    {
-      "id": "LoadWanFun",
-      "version": "1.0",
-      "title": "Load Wan Fun model",
-      "category": "loaders/diffusion-model",
-      "description": "Load a Wan 2.2 Fun network from a single file: Fun Control (a control video such as depth, pose, canny or lines, plus an optional reference picture) or Fun Control-Camera (a camera trajectory), for 5B (Wan 2.2 VAE) or A14B (Wan 2.1 VAE, a high-noise and a low-noise expert: wire the high-noise one to the Sampler's model and the low-noise one to model_2). Quantised files and GGUF stay as stored. Condition it with Wan Fun control.",
-      "inputs": [
-        {
-          "name": "file",
-          "ty": "ModelFile<diffusion_model>",
-          "widget": {
-            "model": {
-              "kind": "diffusion_model",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "expert",
-          "ty": "String",
-          "description": "A14B only: auto reads high_noise / low_noise from the file name (high when it says neither).",
-          "constraints": {
-            "choices": [
-              "auto",
-              "high_noise",
-              "low_noise"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "weight_dtype",
-          "ty": "String",
-          "description": "Storage of the plain linear weights (auto: as the file). Compute is bf16.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "bf16",
-              "fp8_e4m3fn"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "memory_mode",
-          "ty": "String",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "gpu",
-              "model_offload",
-              "sequential_offload"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "residency",
-          "ty": "String",
-          "label": "Residency",
-          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "keep_loaded",
-              "unload_after_use"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model",
-          "ty": "Model<A>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": null
-            }
-          },
-          "bind": {
-            "from_model_file": "file"
-          }
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_core.families.wan.fun.nodes:load_wan_fun",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "camera control",
-        "control camera",
-        "control video",
-        "fun camera",
-        "fun control",
-        "UNETLoader",
-        "videox-fun",
-        "wan fun",
-        "wan2.2 fun"
-      ],
-      "category_labels": {
-        "loaders": "Loaders",
-        "loaders/diffusion-model": "Diffusion Model"
-      }
-    },
-    {
-      "id": "LoadWanHuMo",
-      "version": "1.0",
-      "title": "Load Wan HuMo model",
-      "category": "loaders/diffusion-model",
-      "description": "Load a HuMo video DiT (text + reference pictures + audio to human video) from a single file: HuMo 17B (the Wan 2.1 14B layout with the conditioning channels) or HuMo 1.7B (the 1.3B layout), each with its audio projection and per-block audio cross-attention; bf16, fp16, fp8, scaled fp8, the other quantised formats and GGUF stay as stored. Wire it to the Sampler with the conditioning of Wan HuMo to video.",
-      "inputs": [
-        {
-          "name": "file",
-          "ty": "ModelFile<diffusion_model>",
-          "widget": {
-            "model": {
-              "kind": "diffusion_model",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "weight_dtype",
-          "ty": "String",
-          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay as stored). Compute is bf16.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "bf16",
-              "fp8_e4m3fn"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "memory_mode",
-          "ty": "String",
-          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "gpu",
-              "model_offload",
-              "sequential_offload"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "residency",
-          "ty": "String",
-          "label": "Residency",
-          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "keep_loaded",
-              "unload_after_use"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model",
-          "ty": "Model<A>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": null
-            }
-          },
-          "bind": {
-            "from_model_file": "file"
-          }
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_core.families.wan.humo.nodes:load_wan_humo",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "audio driven",
-        "human video",
-        "HuMo",
-        "humo",
-        "lip sync",
-        "talking",
-        "UNETLoader",
-        "wan"
-      ],
-      "category_labels": {
-        "loaders": "Loaders",
-        "loaders/diffusion-model": "Diffusion Model"
-      }
-    },
-    {
-      "id": "LoadWanInfiniteTalk",
-      "version": "1.0",
-      "title": "Load Wan InfiniteTalk model",
-      "category": "loaders/diffusion-model",
-      "description": "Load InfiniteTalk or MultiTalk (audio-driven talking video) on Wan 2.1 I2V 14B: the Wan 2.1 I2V 14B DiT (480p or 720p; bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored) and the InfiniteTalk or MultiTalk file from model_patches (single or multi; fp32, fp16 or fp8 as stored), or one Wan file with the audio branch merged in. Defaults: shift 7 (11 suits 720p), 40 steps, text guidance 5 (the Sampler's CFG) and audio guidance 4, 25 fps, 81-frame clips. A model larger than the card streams block by block; a VRAM budget keeps that much on the card.",
-      "inputs": [
-        {
-          "name": "file",
-          "ty": "ModelFile<diffusion_model>",
-          "description": "Wan 2.1 I2V 14B (480p or 720p).",
-          "widget": {
-            "model": {
-              "kind": "diffusion_model",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "patch",
-          "ty": "ModelFile<model_patch>",
-          "label": "InfiniteTalk file",
-          "description": "The InfiniteTalk or MultiTalk audio branch (single for one speaker, multi for two); not needed when the Wan file has it merged in.",
-          "optional": true,
-          "widget": {
-            "model": {
-              "kind": "model_patch",
-              "arch": null
-            }
-          },
-          "constraints": {}
-        },
-        {
-          "name": "weight_dtype",
-          "ty": "String",
-          "description": "Storage of the plain linear weights (auto: as the files; quantised files stay as stored). Compute is bf16.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "bf16",
-              "fp8_e4m3fn"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "memory_mode",
-          "ty": "String",
-          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "gpu",
-              "model_offload",
-              "sequential_offload"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        },
-        {
-          "name": "budget_gb",
-          "ty": "Float",
-          "label": "VRAM budget (GB)",
-          "description": "0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency).",
-          "advanced": true,
-          "constraints": {
-            "min": 0.0,
-            "max": 256.0,
-            "step": 0.5
-          },
-          "default": 0.0
-        },
-        {
-          "name": "residency",
-          "ty": "String",
-          "label": "Residency",
-          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
-          "advanced": true,
-          "constraints": {
-            "choices": [
-              "auto",
-              "keep_loaded",
-              "unload_after_use"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "auto"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "model",
-          "ty": "Model<A>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": null
-            }
-          },
-          "bind": {
-            "from_model_file": "file"
-          }
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_core.families.wan.infinitetalk.nodes:load_wan_infinitetalk",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null,
-      "keywords": [
-        "audio driven",
-        "dubbing",
-        "infinite talk",
-        "infinitetalk",
-        "lip sync",
-        "model patch",
-        "multi talk",
-        "multitalk",
-        "speech to video",
-        "talking head",
-        "UNETLoader",
-        "wan",
-        "wan 2.1"
-      ],
-      "category_labels": {
-        "loaders": "Loaders",
-        "loaders/diffusion-model": "Diffusion Model"
-      }
-    },
-    {
-      "id": "LoadWanS2V",
-      "version": "1.0",
+      "id": "LoadWanS2VModel",
+      "version": "1.1",
       "title": "Load Wan S2V model",
       "category": "loaders/diffusion-model",
       "description": "Load the Wan 2.2 S2V 14B speech-to-video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored). Its defaults: shift 3, 40 steps, CFG 4.5, 16 fps.",
@@ -9285,7 +9660,7 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": null
+              "arch": "wan21.s2v"
             }
           },
           "constraints": {}
@@ -9382,14 +9757,21 @@
       "comfy": null,
       "keywords": [
         "audio driven",
+        "diffusion model loader",
         "lip sync",
+        "load diffusion model",
+        "load unet",
         "s2v",
         "sound to video",
         "speech to video",
         "talking head",
+        "unet",
         "UNETLoader",
         "wan",
         "wan 2.2"
+      ],
+      "aliases": [
+        "LoadWanS2V"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -9398,10 +9780,10 @@
     },
     {
       "id": "LoadWanTextEncoder",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load Wan text encoder",
       "category": "loaders/text-encoders",
-      "description": "Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF; the file's embedded tokenizer or the bundled one). family: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B.",
+      "description": "Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF; the file's embedded tokenizer or the bundled one). family auto follows the model it is wired with: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B.",
       "inputs": [
         {
           "name": "file",
@@ -9409,7 +9791,14 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": "umt5_xxl"
+              "arch": "umt5_xxl",
+              "arch_from": {
+                "input": "family",
+                "archs": {
+                  "wan21": "umt5_xxl",
+                  "wan22": "umt5_xxl"
+                }
+              }
             }
           },
           "constraints": {}
@@ -9417,10 +9806,11 @@
         {
           "name": "family",
           "ty": "String",
-          "description": "wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent).",
+          "description": "auto: the family of the model it is wired with. wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent).",
           "const_only": true,
           "constraints": {
             "choices": [
+              "auto",
               "wan21",
               "wan22"
             ]
@@ -9428,10 +9818,10 @@
           "widget": {
             "select": {}
           },
-          "default": "wan21"
+          "default": "auto"
         },
         {
-          "name": "storage",
+          "name": "weight_dtype",
           "ty": "String",
           "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
           "advanced": true,
@@ -9445,6 +9835,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "storage"
+          ],
           "default": "auto"
         },
         {
@@ -9488,7 +9881,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP"
+          "label": "Text encoder"
         }
       ],
       "type_params": [
@@ -9500,7 +9893,10 @@
             }
           },
           "bind": {
-            "from_input": "family"
+            "from_input_or_model_file": {
+              "input": "family",
+              "file": "file"
+            }
           }
         }
       ],
@@ -9535,8 +9931,8 @@
       }
     },
     {
-      "id": "LoadWanVace",
-      "version": "1.0",
+      "id": "LoadWanVaceModel",
+      "version": "1.1",
       "title": "Load Wan VACE model",
       "category": "loaders/diffusion-model",
       "description": "Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B expert (wire the high-noise one to the Sampler's model and the low-noise one to model_2). The Wan network and its VACE branch come from the same file. Quantised files and GGUF stay as stored. Condition it with Wan VACE (reference pictures, a control video).",
@@ -9547,7 +9943,12 @@
           "widget": {
             "model": {
               "kind": "diffusion_model",
-              "arch": null
+              "arch": null,
+              "archs": [
+                "wan21.vace1_3b",
+                "wan21.vace14b",
+                "wan21.vace_a14b"
+              ]
             }
           },
           "constraints": {}
@@ -9660,7 +10061,11 @@
       "comfy": null,
       "keywords": [
         "control video",
+        "diffusion model loader",
+        "load diffusion model",
+        "load unet",
         "reference to video",
+        "unet",
         "UNETLoader",
         "vace",
         "vace fun",
@@ -9668,6 +10073,9 @@
         "wan2.1 vace",
         "wan2.2 vace fun",
         "WanVaceToVideo"
+      ],
+      "aliases": [
+        "LoadWanVace"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -9677,9 +10085,163 @@
     {
       "id": "LoadZImageModel",
       "version": "1.0",
+      "title": "Load Z-Image model (older CFG scale)",
+      "category": "loaders/diffusion-model",
+      "description": "Loads a model as Load Z-Image model does, with the CFG scale of the Graft 0.1.0 alphas: 0 is one pass per step, and every number is one lower than on other models. Workflows saved by an alpha keep it where their CFG cannot be raised by 1 when they are opened, so that their pictures stay the same.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "zimage"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "Turbo and Base files have the same shapes; auto takes the variant from the file name.",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "turbo",
+              "base"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of plain linear weights (auto: as the file; quantised and GGUF files stay as they are). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "cfg_normalization",
+          "ty": "Float",
+          "description": "Base: cap the guided prediction's norm at this times the conditional one's (0 = off; the reference pipeline's cfg_normalization).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "cfg_truncation",
+          "ty": "Float",
+          "description": "Base: stop CFG (one pass per step) once the denoising progress 1 - sigma exceeds this (1 = never).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "zimage"
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.zimage.nodes:load_zimage_model_1",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": "it counts CFG from 0, so CFG 3.5 here is 4.5 on every other model. A workflow keeps it when its CFG comes over a wire, or when Perp-Neg or Mahiro guidance reads the number. To change, place a new Load Z-Image model and raise the CFG by 1",
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
+      "id": "LoadZImageModel",
+      "version": "2.0",
       "title": "Load Z-Image model",
       "category": "loaders/diffusion-model",
-      "description": "Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 0, Base in 28-50 steps with CFG 3-5. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
+      "description": "Load a Z-Image Turbo or Base diffusion model from a single file (bf16, fp8, int8 / ConvRot, nvfp4 safetensors or GGUF), kept in its storage format. variant auto reads the file name (base -> Base, else Turbo): Turbo samples in about 9 steps with CFG 1 (one pass), Base in 28-50 steps with CFG 4-6. Use LoadTextEncoder (family zimage, Qwen3-4B) and LoadVAE (family zimage, the FLUX.1 autoencoder) with it.",
       "inputs": [
         {
           "name": "file",
@@ -9825,7 +10387,11 @@
       "comfy": null,
       "keywords": [
         "diffusion model loader",
+        "load diffusion model",
+        "load unet",
+        "LoadZImage",
         "lumina2",
+        "unet",
         "UNETLoader",
         "z image base",
         "z image turbo",
@@ -9852,7 +10418,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "description": "Leave empty to patch the model only.",
           "optional": true,
           "constraints": {}
@@ -9948,7 +10514,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP"
+          "label": "Text encoder"
         },
         {
           "name": "trigger_words",
@@ -10138,7 +10704,8 @@
         "mahiro cfg"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
@@ -10156,6 +10723,7 @@
         {
           "name": "radius",
           "ty": "Int",
+          "description": "Width of the soft edge in pixels.",
           "constraints": {
             "min": 0,
             "max": 1024
@@ -10333,7 +10901,8 @@
         "width height"
       ],
       "category_labels": {
-        "mask": "Mask"
+        "mask": "Mask",
+        "mask/info": "Info"
       }
     },
     {
@@ -10602,7 +11171,7 @@
     },
     {
       "id": "ModelSamplingOverride",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Model sampling override",
       "category": "sampling/schedulers",
       "description": "Override how a model is sampled: its prediction (eps, v, v with zero terminal SNR, flow) and, for flow models, the time shift (none, fixed mu, dynamic by image size, or the SD3 / Wan sigma shift). auto keeps the model's own. Changes the descriptor only.",
@@ -10638,8 +11207,11 @@
               "none",
               "fixed",
               "dynamic",
-              "shift"
-            ]
+              "sigma_shift"
+            ],
+            "choice_aliases": {
+              "shift": "sigma_shift"
+            }
           },
           "widget": {
             "select": {}
@@ -10649,7 +11221,7 @@
         {
           "name": "shift",
           "ty": "Float",
-          "description": "mu when the mode is fixed; the sigma shift s when it is shift.",
+          "description": "mu when the mode is fixed; the sigma shift s when it is sigma_shift.",
           "constraints": {
             "min": -4.0,
             "max": 100.0,
@@ -10786,7 +11358,8 @@
         "sigmas"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/sigmas": "Sigmas"
       }
     },
     {
@@ -10882,7 +11455,8 @@
         "normalized attention guidance"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
@@ -10955,7 +11529,8 @@
         "PerpNegGuider"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
@@ -11041,7 +11616,8 @@
         "PerturbedAttentionGuidance"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
@@ -11172,7 +11748,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "description": "Leave empty to patch the model only.",
           "optional": true,
           "constraints": {}
@@ -11237,7 +11813,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
-          "label": "CLIP"
+          "label": "Text encoder"
         },
         {
           "name": "text",
@@ -11480,6 +12056,7 @@
       ],
       "category_labels": {
         "conditioning": "Conditioning",
+        "conditioning/image": "Image",
         "image": "Image"
       }
     },
@@ -11513,6 +12090,7 @@
         {
           "name": "x",
           "ty": "Float",
+          "description": "Left edge as a fraction of the width, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -11523,6 +12101,7 @@
         {
           "name": "y",
           "ty": "Float",
+          "description": "Top edge as a fraction of the height, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -11601,7 +12180,7 @@
       "version": "1.0",
       "title": "Reference latent",
       "category": "conditioning/guidance",
-      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one.",
+      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one. FLUX.2, FLUX 3, Krea 2, Qwen-Image Edit, MOSS-Image and MiniMax H3-Image read them. FLUX.1 Kontext has its own node, FLUX.1 Kontext reference.",
       "inputs": [
         {
           "name": "conditioning",
@@ -11817,7 +12396,7 @@
           "name": "cfg",
           "ty": "Float",
           "label": "CFG",
-          "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
+          "description": "Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt, more follows the prompt closer (FLUX takes its guidance from the conditioning).",
           "constraints": {
             "min": 0.0,
             "max": 30.0,
@@ -12057,7 +12636,7 @@
           "name": "cfg",
           "ty": "Float",
           "label": "CFG",
-          "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
+          "description": "Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt, more follows the prompt closer (FLUX takes its guidance from the conditioning).",
           "constraints": {
             "min": 0.0,
             "max": 30.0,
@@ -12590,14 +13169,18 @@
         "training caption",
         "txt",
         "write text"
-      ]
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/io": "Load and Save"
+      }
     },
     {
       "id": "ScailAnimate",
-      "version": "1.0",
+      "version": "1.1",
       "title": "SCAIL-2 animate",
       "category": "conditioning/video",
-      "description": "Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames of the driving clip itself with driving_person, SCAIL-2's recommended way, or a pose render such as OpenPose (DWPose)). Masks tie the character to the motion: character_mask marks the character on the reference picture and driving_person the person on every driving frame (both from Remove background). Or wire colour-coded pictures, one colour per character: reference_mask and driving_mask (white background shows, black does not). Without a driving mask the drawn pose is used. replace: put the character into the driving clip instead of the driving clip's motion into the picture (pose_video is the driving clip and driving_person the person to replace). Sides are multiples of 32.",
+      "description": "Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_frames shows (frames of the driving clip itself with driving_person, SCAIL-2's recommended way, or a pose render such as OpenPose (DWPose)). Masks tie the character to the motion: character_mask marks the character on the reference picture and driving_person the person on every driving frame (both from Remove background). Or wire colour-coded pictures, one colour per character: reference_mask and driving_mask (white background shows, black does not). Without a driving mask the drawn pose is used. replace: put the character into the driving clip instead of the driving clip's motion into the picture (pose_frames is the driving clip and driving_person the person to replace). Sides are multiples of 32.",
       "inputs": [
         {
           "name": "positive",
@@ -12624,9 +13207,12 @@
           "constraints": {}
         },
         {
-          "name": "pose_video",
+          "name": "pose_frames",
           "ty": "Image",
-          "description": "The driving clip's frames (with driving_person) or pose pictures of it, one per frame; fewer than length: the last one is held.",
+          "description": "The driving clip's frames (with driving_person) or pose pictures of it, one per frame; fewer than frames: the last one is held.",
+          "aliases": [
+            "pose_video"
+          ],
           "constraints": {}
         },
         {
@@ -12652,7 +13238,7 @@
         {
           "name": "driving_person",
           "ty": "Mask",
-          "description": "The person on each frame of the driving clip (from Remove background on its frames), when pose_video is the clip itself.",
+          "description": "The person on each frame of the driving clip (from Remove background on its frames), when pose_frames is the clip itself.",
           "optional": true,
           "constraints": {}
         },
@@ -12719,7 +13305,7 @@
         {
           "name": "pose_start",
           "ty": "Int",
-          "description": "First frame of pose_video and its masks for this segment (long clips: previous pose_start + length - overlap).",
+          "description": "First frame of pose_frames and its masks for this segment (long clips: previous pose_start + frames - overlap).",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -12755,7 +13341,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Pixel frames (4n+1).",
           "constraints": {
@@ -12763,6 +13349,9 @@
             "max": 1025,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 81
         },
         {
@@ -12801,7 +13390,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -12949,13 +13539,14 @@
         "timesteps"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/sigmas": "Sigmas"
       }
     },
     {
       "id": "SelfAttentionGuidance",
       "version": "1.0",
-      "title": "SAG (self-attention guidance)",
+      "title": "SAG (self-attention guidance, SD 1.x and SDXL)",
       "category": "sampling/guidance",
       "description": "UNet models: blur the regions the mid-block self-attention looks at, predict again there and push the result away from that blurred prediction.",
       "inputs": [
@@ -13039,12 +13630,13 @@
         "SelfAttentionGuidance"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
       "id": "SetFlowShift",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Set flow shift",
       "category": "sampling/schedulers",
       "description": "Override a flow model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096), fixed (mu = shift at every size) or sigma_shift (Wan / SD3 style: sigma = s t / (1 + (s - 1) t) with s = shift). Changes the descriptor only.",
@@ -13055,7 +13647,7 @@
           "constraints": {}
         },
         {
-          "name": "mode",
+          "name": "shift_mode",
           "ty": "String",
           "constraints": {
             "choices": [
@@ -13067,6 +13659,9 @@
           "widget": {
             "select": {}
           },
+          "aliases": [
+            "mode"
+          ],
           "default": "dynamic"
         },
         {
@@ -13155,7 +13750,7 @@
       "version": "1.0",
       "title": "Set latent noise mask",
       "category": "latent/inpaint",
-      "description": "Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original.",
+      "description": "Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original. On a joint audio-video latent it is the picture's mask; the sound stays as it is.",
       "inputs": [
         {
           "name": "latent",
@@ -13224,7 +13819,7 @@
     },
     {
       "id": "SkipLayerGuidance",
-      "version": "1.0",
+      "version": "1.1",
       "title": "SLG (skip layer guidance)",
       "category": "sampling/guidance",
       "description": "Within a window of the schedule, one more conditional pass without some layers; the result is pushed away from it. Layers are skipped whole on networks that take a skip list, else their attention is skipped.",
@@ -13252,7 +13847,7 @@
           "default": 3.0
         },
         {
-          "name": "start",
+          "name": "start_percent",
           "ty": "Float",
           "description": "Start of the window (fraction of the schedule).",
           "constraints": {
@@ -13260,10 +13855,13 @@
             "max": 1.0,
             "step": 0.001
           },
+          "aliases": [
+            "start"
+          ],
           "default": 0.01
         },
         {
-          "name": "end",
+          "name": "end_percent",
           "ty": "Float",
           "description": "End of the window.",
           "constraints": {
@@ -13271,6 +13869,9 @@
             "max": 1.0,
             "step": 0.001
           },
+          "aliases": [
+            "end"
+          ],
           "default": 0.15
         }
       ],
@@ -13312,18 +13913,15 @@
       "migrations": [],
       "comfy": {
         "class_type": "SkipLayerGuidanceSD3",
-        "inputs": {
-          "start_percent": "start",
-          "end_percent": "end"
-        },
+        "inputs": {},
         "outputs": [
           "model"
         ],
         "widgets": [
           "layers",
           "scale",
-          "start",
-          "end"
+          "start_percent",
+          "end_percent"
         ]
       },
       "keywords": [
@@ -13333,7 +13931,8 @@
         "SLG"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
@@ -13394,7 +13993,8 @@
         "video and audio latent"
       ],
       "category_labels": {
-        "latent": "Latent"
+        "latent": "Latent",
+        "latent/av": "Audio and Video"
       }
     },
     {
@@ -13454,7 +14054,8 @@
         "two stage"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/sigmas": "Sigmas"
       }
     },
     {
@@ -13462,7 +14063,7 @@
       "version": "1.0",
       "title": "Step cache",
       "category": "sampling/advanced",
-      "description": "Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.1 to 0.2); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped.",
+      "description": "Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.1 to 0.2); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end percent (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped.",
       "inputs": [
         {
           "name": "model",
@@ -13487,6 +14088,7 @@
         {
           "name": "threshold",
           "ty": "Float",
+          "description": "A step is skipped while the change stays under this; 0 never skips.",
           "constraints": {
             "min": 0.0,
             "max": 5.0,
@@ -13652,7 +14254,7 @@
     },
     {
       "id": "TagImage",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Tag image (WD tagger)",
       "category": "text/llm",
       "description": "Booru-style tags of a picture with the WD EVA02 large tagger v3 (Apache-2.0). Pick its model.safetensors; selected_tags.csv must sit beside it. Tags above the general threshold, and character tags above the character threshold, come out most likely first as a comma-separated line (a training caption), with the rating.",
@@ -13664,7 +14266,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "wd_tagger"
             }
           },
           "constraints": {}
@@ -13738,6 +14340,24 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -13766,7 +14386,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -13783,7 +14406,11 @@
         "tagger",
         "wd tagger",
         "wd14"
-      ]
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/llm": "Language Model"
+      }
     },
     {
       "id": "TangentialDampingCFG",
@@ -13848,7 +14475,8 @@
         "TCFG"
       ],
       "category_labels": {
-        "sampling": "Sampling"
+        "sampling": "Sampling",
+        "sampling/guidance": "Guidance"
       }
     },
     {
@@ -13861,7 +14489,7 @@
         {
           "name": "clip",
           "ty": "Clip<anima>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -13920,14 +14548,14 @@
     {
       "id": "TextEncodeFlux",
       "version": "1.0",
-      "title": "Text encode (FLUX)",
+      "title": "Text encode (FLUX.1)",
       "category": "conditioning/text-encode",
       "description": "Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens (512 for dev, 256 for schnell; auto picks it from the sampler's model). guidance is the distilled guidance value for dev and is ignored by schnell.",
       "inputs": [
         {
           "name": "clip",
           "ty": "Clip<flux1>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -14043,7 +14671,7 @@
       "version": "1.0",
       "title": "Text encode (Krea 2)",
       "category": "conditioning/text-encode",
-      "description": "Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples without guidance; a negative prompt is read when guidance is above 0 (Raw).",
+      "description": "Encode a prompt for Krea 2 with its Qwen3-VL-4B text encoder (the release's template, 12 tapped layers, up to 507 prompt tokens). Plain text: weight markup is removed. Turbo samples at CFG 1, without a negative prompt; Raw reads one at a CFG above 1.",
       "inputs": [
         {
           "name": "clip",
@@ -14117,10 +14745,10 @@
     },
     {
       "id": "TextEncodeKrea2Edit",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Text encode (Krea 2 edit)",
       "category": "conditioning/text-encode",
-      "description": "Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 edit reference (same pictures, same order) and an edit LoRA. With guidance above 0 (Raw) wire a second one with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower (Load text encoder, vision auto).",
+      "description": "Encode an edit instruction for Krea 2 reference editing with Qwen3-VL-4B looking at the reference pictures (one or two: the scene, then the subject), as the Krea 2 edit LoRAs were trained. Use with Krea 2 edit reference (same pictures, same order) and an edit LoRA. With CFG above 1 (Raw) wire a second one with an empty instruction and the same pictures as the negative. The text encoder needs its vision tower (Load text encoder, vision auto).",
       "inputs": [
         {
           "name": "clip",
@@ -14146,10 +14774,13 @@
           "constraints": {}
         },
         {
-          "name": "image_b",
+          "name": "image_2",
           "ty": "Image",
           "description": "A second reference (two-picture edits: the subject).",
           "optional": true,
+          "aliases": [
+            "image_b"
+          ],
           "constraints": {}
         },
         {
@@ -14227,7 +14858,7 @@
         {
           "name": "clip",
           "ty": "Clip<h3>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -14294,7 +14925,7 @@
         {
           "name": "clip",
           "ty": "Clip<h3_image>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -14351,7 +14982,7 @@
     },
     {
       "id": "TextEncodeMiniMaxH3ImageEdit",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Text encode with pictures (MiniMax H3-Image edit)",
       "category": "conditioning/text-encode",
       "description": "Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refers to them as Picture 1, Picture 2 and Picture 3. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, sides a multiple of 32). The output size is the canvas's, not the pictures'.",
@@ -14359,7 +14990,7 @@
         {
           "name": "clip",
           "ty": "Clip<h3_image>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -14383,20 +15014,29 @@
           "default": ""
         },
         {
-          "name": "picture_1",
+          "name": "image_1",
           "ty": "Image",
+          "aliases": [
+            "picture_1"
+          ],
           "constraints": {}
         },
         {
-          "name": "picture_2",
+          "name": "image_2",
           "ty": "Image",
           "optional": true,
+          "aliases": [
+            "picture_2"
+          ],
           "constraints": {}
         },
         {
-          "name": "picture_3",
+          "name": "image_3",
           "ty": "Image",
           "optional": true,
+          "aliases": [
+            "picture_3"
+          ],
           "constraints": {}
         }
       ],
@@ -14454,7 +15094,7 @@
         {
           "name": "clip",
           "ty": "Clip<h3>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -14545,7 +15185,7 @@
         {
           "name": "clip",
           "ty": "Clip<h3>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -14872,7 +15512,7 @@
     },
     {
       "id": "TextEncodeQwenImage21Edit",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Text encode with images (Qwen-Image 2.1)",
       "category": "conditioning/text-encode",
       "description": "Encode an instruction with one or more condition images for Qwen-Image 2.1 (edit, combine, restyle). Each picture is resized to about resolution x resolution pixels at its own aspect ratio (sides multiples of 32); that one picture goes to the Qwen3-VL-8B text encoder (alpha composited over white) and through the VAE (with alpha) into the latent tokens the transformer sees. Every picture of a batch is its own condition image, in input order. latent is an empty target sized like the last picture; encode a negative prompt with the same pictures when CFG is above 1.",
@@ -14904,80 +15544,116 @@
           "default": ""
         },
         {
-          "name": "image1",
+          "name": "image_1",
           "ty": "Image",
+          "aliases": [
+            "image1"
+          ],
           "constraints": {}
         },
         {
-          "name": "image2",
-          "ty": "Image",
-          "optional": true,
-          "constraints": {}
-        },
-        {
-          "name": "image3",
+          "name": "image_2",
           "ty": "Image",
           "optional": true,
+          "aliases": [
+            "image2"
+          ],
           "constraints": {}
         },
         {
-          "name": "image4",
+          "name": "image_3",
           "ty": "Image",
           "optional": true,
+          "aliases": [
+            "image3"
+          ],
           "constraints": {}
         },
         {
-          "name": "image5",
+          "name": "image_4",
           "ty": "Image",
           "optional": true,
+          "aliases": [
+            "image4"
+          ],
           "constraints": {}
         },
         {
-          "name": "image6",
+          "name": "image_5",
           "ty": "Image",
           "optional": true,
+          "aliases": [
+            "image5"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha1",
-          "ty": "Mask",
-          "description": "Alpha of image1: 1 = opaque (none: opaque).",
+          "name": "image_6",
+          "ty": "Image",
           "optional": true,
+          "aliases": [
+            "image6"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha2",
+          "name": "alpha_1",
           "ty": "Mask",
-          "description": "Alpha of image2: 1 = opaque (none: opaque).",
+          "description": "Alpha of image_1: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha1"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha3",
+          "name": "alpha_2",
           "ty": "Mask",
-          "description": "Alpha of image3: 1 = opaque (none: opaque).",
+          "description": "Alpha of image_2: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha2"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha4",
+          "name": "alpha_3",
           "ty": "Mask",
-          "description": "Alpha of image4: 1 = opaque (none: opaque).",
+          "description": "Alpha of image_3: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha3"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha5",
+          "name": "alpha_4",
           "ty": "Mask",
-          "description": "Alpha of image5: 1 = opaque (none: opaque).",
+          "description": "Alpha of image_4: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha4"
+          ],
           "constraints": {}
         },
         {
-          "name": "alpha6",
+          "name": "alpha_5",
           "ty": "Mask",
-          "description": "Alpha of image6: 1 = opaque (none: opaque).",
+          "description": "Alpha of image_5: 1 = opaque (none: opaque).",
           "optional": true,
+          "aliases": [
+            "alpha5"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "alpha_6",
+          "ty": "Mask",
+          "description": "Alpha of image_6: 1 = opaque (none: opaque).",
+          "optional": true,
+          "aliases": [
+            "alpha6"
+          ],
           "constraints": {}
         },
         {
@@ -15165,7 +15841,7 @@
         {
           "name": "clip",
           "ty": "Clip<sd15>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -15248,7 +15924,7 @@
         {
           "name": "clip",
           "ty": "Clip<sdxl>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -15482,7 +16158,7 @@
         {
           "name": "clip",
           "ty": "Clip<zimage>",
-          "label": "CLIP",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -15710,6 +16386,7 @@
           "name": "cfg",
           "ty": "Float",
           "label": "CFG",
+          "description": "Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt.",
           "constraints": {
             "min": 0.0,
             "max": 30.0,
@@ -15810,7 +16487,8 @@
         "device": "gpu",
         "models": [
           "model",
-          "vae"
+          "vae",
+          "upscale_model"
         ],
         "chain": true
       },
@@ -15888,10 +16566,10 @@
     },
     {
       "id": "UpscaleWithModel",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Upscale with model",
       "category": "image/upscale",
-      "description": "Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile of 0 runs the whole image at once; an out-of-memory error halves the tile and retries.",
+      "description": "Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile_size of 0 runs the whole image at once; an out-of-memory error halves the tile and retries.",
       "inputs": [
         {
           "name": "upscale_model",
@@ -15904,7 +16582,7 @@
           "constraints": {}
         },
         {
-          "name": "tile",
+          "name": "tile_size",
           "ty": "Int",
           "description": "Tile side in input pixels; 0 = no tiling.",
           "constraints": {
@@ -15912,6 +16590,9 @@
             "max": 4096,
             "step": 8
           },
+          "aliases": [
+            "tile"
+          ],
           "default": 512
         },
         {
@@ -15941,7 +16622,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "upscale_model"
+        ]
       },
       "cache": "disk",
       "pure": false,
@@ -15971,7 +16655,7 @@
     },
     {
       "id": "VAEDecode",
-      "version": "1.0",
+      "version": "1.1",
       "title": "VAE decode",
       "category": "latent/vae",
       "description": "Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE).",
@@ -16089,7 +16773,7 @@
     },
     {
       "id": "VAEDecodeAlpha",
-      "version": "1.0",
+      "version": "1.1",
       "title": "VAE decode with alpha",
       "category": "latent/vae",
       "description": "Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque).",
@@ -16168,7 +16852,7 @@
     },
     {
       "id": "VAEDecodeVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "VAE decode video",
       "category": "latent/vae",
       "description": "Decode a video latent into a clip at the latent's fps (or the one given), with optional audio fitted to the clip's length. Long latents run in time chunks; tiled (or short of memory) in spatial tiles.",
@@ -16188,7 +16872,7 @@
           "name": "fps",
           "ty": "Float",
           "label": "FPS",
-          "description": "0 = the latent's fps (else 24).",
+          "description": "0 = the latent's fps (else the model family's).",
           "constraints": {
             "min": 0.0,
             "max": 1000.0,
@@ -16238,7 +16922,7 @@
         {
           "name": "temporal_chunk",
           "ty": "Int",
-          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.",
+          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -16528,7 +17212,7 @@
         {
           "name": "temporal_chunk",
           "ty": "Int",
-          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.",
+          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -16589,8 +17273,8 @@
       "id": "VHS",
       "version": "1.0",
       "title": "VHS",
-      "category": "image/stylize",
-      "description": "A worn video-tape look: colour bleeding and a small colour offset (chroma runs in YIQ), softened luma, wobbling lines, a dragged tracking band at the bottom, scanlines, noise and bright dropout streaks. Every frame of a batch draws its own noise from the seed.",
+      "category": "image/effects",
+      "description": "A worn video-tape look: colour bleeding and a small colour offset (chroma runs in YIQ), softened luma, wobbling lines, a dragged tracking band at the bottom, scanlines, noise and bright dropout streaks. Every frame of a batch draws its own noise from the seed. GLSL shader has a lighter VHS look.",
       "inputs": [
         {
           "name": "image",
@@ -16781,6 +17465,7 @@
         {
           "name": "strength",
           "ty": "Float",
+          "description": "Share of the second noise, 0 to 1.",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -17000,6 +17685,7 @@
         {
           "name": "seconds",
           "ty": "Float",
+          "description": "Length of the clip in seconds.",
           "constraints": {
             "min": 0.0,
             "max": 36000.0,
@@ -17202,7 +17888,7 @@
         {
           "name": "temporal_chunk",
           "ty": "Int",
-          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory.",
+          "description": "Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice.",
           "advanced": true,
           "constraints": {
             "min": 0,
@@ -17271,10 +17957,10 @@
     },
     {
       "id": "WanAnimate2ToVideo",
-      "version": "1.0",
-      "title": "Wan animate-2 to video",
+      "version": "1.1",
+      "title": "Wan Animate-2 to video",
       "category": "conditioning/video",
-      "description": "Wan 2.2 Animate-2 conditioning for one segment of length frames: the reference character (letterboxed to the size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a longer clip the video so far (its last overlap frames start this segment). Decode with Wan animate decode.",
+      "description": "Wan 2.2 Animate-2 conditioning for one segment, frames long: the reference character (letterboxed to the size) and its CLIP vision features, the segment's frames of the driving clip (its motion is copied in context, with the reference prompt and the CLIP features of the clip's first frame), and to continue a longer clip the video so far (its last overlap frames start this segment). Decode with Wan Animate decode.",
       "inputs": [
         {
           "name": "positive",
@@ -17315,9 +18001,12 @@
           "constraints": {}
         },
         {
-          "name": "ref_image",
+          "name": "reference_image",
           "ty": "Image",
           "label": "Reference image",
+          "aliases": [
+            "ref_image"
+          ],
           "constraints": {}
         },
         {
@@ -17329,7 +18018,7 @@
         {
           "name": "previous_video",
           "ty": "Video",
-          "description": "The video so far (Wan animate decode of the previous segment).",
+          "description": "The video so far (Wan Animate decode of the previous segment).",
           "optional": true,
           "constraints": {}
         },
@@ -17373,7 +18062,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Frames per segment (4n+1).",
           "constraints": {
@@ -17381,6 +18070,9 @@
             "max": 401,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 81
         }
       ],
@@ -17423,7 +18115,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -17448,7 +18141,7 @@
     {
       "id": "WanAnimateDecode",
       "version": "1.0",
-      "title": "Wan animate decode",
+      "title": "Wan Animate decode",
       "category": "latent/vae",
       "description": "Decode a Wan Animate or Animate-2 segment: the reference latent frame is dropped, a continuing segment drops its overlap frames, and the result is appended to the video so far. max_frames (0 = all) cuts the video to the driving clip's length; optional audio is fitted to it.",
       "inputs": [
@@ -17466,7 +18159,7 @@
         {
           "name": "positive",
           "ty": "Conditioning<A>",
-          "description": "The positive output of the segment's Wan animate to video node.",
+          "description": "The positive output of the segment's Wan Animate to video node.",
           "constraints": {}
         },
         {
@@ -17541,7 +18234,7 @@
     {
       "id": "WanAnimatePreprocess",
       "version": "1.0",
-      "title": "Wan animate preprocess",
+      "title": "Wan Animate preprocess",
       "category": "conditioning/video",
       "description": "The Wan 2.2 Animate inputs from a driving clip, as the release makes them: the clip at no more than fps, the person found with the YOLOv10m detector, whole-body keypoints with ViTPose-H (both ONNX graphs, run by onnxruntime), the pose video (the release's skeleton and hands on black) and the 512 x 512 face video. With a SAM2 checkpoint also the replacement inputs: the person's mask per frame (SAM2 tracking from body keypoints, grown) and the background video with the person cut out.",
       "inputs": [
@@ -17558,7 +18251,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "dwpose_det"
             }
           },
           "constraints": {}
@@ -17570,7 +18263,7 @@
           "widget": {
             "model": {
               "kind": "annotator",
-              "arch": null
+              "arch": "dwpose_pose"
             }
           },
           "constraints": {}
@@ -17698,10 +18391,10 @@
     },
     {
       "id": "WanAnimateToVideo",
-      "version": "1.0",
-      "title": "Wan animate to video",
+      "version": "1.1",
+      "title": "Wan Animate to video",
       "category": "conditioning/video",
-      "description": "Wan 2.2 Animate conditioning for one segment of length frames: the reference character (fitted to the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan animate preprocess makes both from a driving clip); the clip plays at the pose video's frame rate. Replace mode: with a background video and a person mask the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer clip, give the video so far: its last overlap frames start this segment. Decode with Wan animate decode.",
+      "description": "Wan 2.2 Animate conditioning for one segment, frames long: the reference character (fitted to the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan Animate preprocess makes both from a driving clip); the clip plays at the pose video's frame rate. Replace mode: with a background video and a person mask the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer clip, give the video so far: its last overlap frames start this segment. Decode with Wan Animate decode.",
       "inputs": [
         {
           "name": "positive",
@@ -17736,9 +18429,12 @@
           "constraints": {}
         },
         {
-          "name": "ref_image",
+          "name": "reference_image",
           "ty": "Image",
           "label": "Reference image",
+          "aliases": [
+            "ref_image"
+          ],
           "constraints": {}
         },
         {
@@ -17769,14 +18465,14 @@
         {
           "name": "previous_video",
           "ty": "Video",
-          "description": "The video so far (Wan animate decode of the previous segment).",
+          "description": "The video so far (Wan Animate decode of the previous segment).",
           "optional": true,
           "constraints": {}
         },
         {
           "name": "segment",
           "ty": "Int",
-          "description": "Which segment: it starts at frame segment x (length - overlap).",
+          "description": "Which segment: it starts at frame segment x (frames - overlap).",
           "constraints": {
             "min": 0,
             "max": 9999
@@ -17814,7 +18510,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Frames per segment (4n+1; the release uses 77).",
           "constraints": {
@@ -17822,6 +18518,9 @@
             "max": 401,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 77
         }
       ],
@@ -17864,7 +18563,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -18049,10 +18749,10 @@
     },
     {
       "id": "WanFunControl",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Wan Fun control",
       "category": "conditioning/video",
-      "description": "Conditioning for the Wan 2.2 Fun networks (Load Wan Fun model), on both prompts. control_video: the control frames (depth, pose, canny, lines ... from the preprocessors, one picture per frame) for Fun Control. start_image / end_image: pictures the clip starts / ends on. reference_image: a picture whose look the clip takes (Fun Control). camera: a trajectory from Wan Fun camera (Control-Camera). What the loaded network does not read is ignored. The latent is the clip to sample: length pixel frames (4n+1).",
+      "description": "Conditioning for the Wan 2.2 Fun networks (Load Wan Fun model), on both prompts. control_frames: the control frames (depth, pose, canny, lines ... from the preprocessors, one picture per frame) for Fun Control. start_image / end_image: pictures the clip starts / ends on. reference_image: a picture whose look the clip takes (Fun Control). camera: a trajectory from Wan Fun camera (Control-Camera). What the loaded network does not read is ignored. The latent is the clip to sample; frames counts its pictures (4n+1).",
       "inputs": [
         {
           "name": "positive",
@@ -18074,10 +18774,13 @@
           "constraints": {}
         },
         {
-          "name": "control_video",
+          "name": "control_frames",
           "ty": "Image",
-          "description": "Control frames; fewer than length: the last one is held.",
+          "description": "Control frames; fewer than frames: the last one is held.",
           "optional": true,
+          "aliases": [
+            "control_video"
+          ],
           "constraints": {}
         },
         {
@@ -18127,7 +18830,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Pixel frames (4n+1).",
           "constraints": {
@@ -18135,6 +18838,9 @@
             "max": 1025,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 81
         },
         {
@@ -18212,7 +18918,7 @@
     },
     {
       "id": "WanHuMoToVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Wan HuMo to video",
       "category": "conditioning/video",
       "description": "Conditioning for HuMo: up to four reference pictures of the person (or props) and an audio track (speech or singing, encoded with Whisper-large-v3) on the positive prompt, and HuMo's guidance mix of text, picture and audio passes (the Sampler's cfg is the text scale; audio_scale and image_scale are the others). Without pictures the clip follows text and audio; without audio, text and pictures. The latent holds the clip and one latent frame per picture after it: sample it, then Wan HuMo trim references before VAE decode video. HuMo was trained on 97-frame clips at 25 fps (480p and 720p).",
@@ -18288,7 +18994,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Pixel frames (4n+1) at 25 fps.",
           "constraints": {
@@ -18296,6 +19002,9 @@
             "max": 1025,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 97
         },
         {
@@ -18378,7 +19087,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "audio_encoder"
         ]
       },
       "cache": "memory",
@@ -18466,15 +19176,16 @@
       ],
       "category_labels": {
         "latent": "Latent",
+        "latent/video": "Video",
         "video": "Video"
       }
     },
     {
       "id": "WanImageToVideo",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Wan image to video",
       "category": "conditioning/video",
-      "description": "Image-to-video conditioning for Wan. With the Wan 2.1 VAE (I2V 14B, FLF2V 14B, Wan 2.2 I2V A14B): the start picture (and the end picture for first/last frame) is encoded with gray frames between into the conditioning channels, with its frame mask, on both prompts; the CLIP vision file (clip_vision_h) adds the pictures' CLIP features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). Keyframe guides (Frame guide nodes) place pictures at any frame the same way: frame 0 is the start picture, -1 the end picture. With the Wan 2.2 VAE (TI2V 5B): the start picture becomes latent frame 0, kept clean while the rest is generated. Without pictures the latent is empty (text to video). The latent is the clip to sample: length pixel frames (4n+1).",
+      "description": "Image-to-video conditioning for Wan. With the Wan 2.1 VAE (I2V 14B, FLF2V 14B, Wan 2.2 I2V A14B): the start picture (and the end picture for first/last frame) is encoded with gray frames between into the conditioning channels, with its frame mask, on both prompts; the CLIP vision file (clip_vision_h) adds the pictures' CLIP features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). Keyframe guides (Frame guide nodes) place pictures at any frame the same way: frame 0 is the start picture, -1 the end picture. With the Wan 2.2 VAE (TI2V 5B): the start picture becomes latent frame 0, kept clean while the rest is generated. Without pictures the latent is empty (text to video). The latent is the clip to sample; frames counts its pictures (4n+1).",
       "inputs": [
         {
           "name": "positive",
@@ -18551,7 +19262,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Pixel frames (4n+1).",
           "constraints": {
@@ -18559,6 +19270,9 @@
             "max": 1025,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 81
         },
         {
@@ -18607,7 +19321,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -18724,10 +19439,10 @@
     },
     {
       "id": "WanInfiniteTalkToVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Wan InfiniteTalk to video",
       "category": "conditioning/video",
-      "description": "Talking-video conditioning for InfiniteTalk / MultiTalk, one clip of length frames at 25 fps: the reference picture (or, for video dubbing, the reference video's frame at the clip's start) as the start frame and CLIP features, the speech's wav2vec2 features (chinese-wav2vec2-base) for the clip's frames, a second speaker with an InfiniteTalk multi or MultiTalk file, and, to continue a longer video, the video so far (its last motion frames start the clip). The negative side gets silence; the Sampler's CFG is the text guidance, audio guidance mixes in one more pass (the prompt's negative with the speech). Decode with Wan InfiniteTalk decode; clips tells how many clips the speech fills.",
+      "description": "Talking-video conditioning for InfiniteTalk / MultiTalk, one segment, frames long at 25 fps: the reference picture (or, for video dubbing, the reference video's frame at the clip's start) as the start frame and CLIP features, the speech's wav2vec2 features (chinese-wav2vec2-base) for the clip's frames, a second speaker with an InfiniteTalk multi or MultiTalk file, and, to continue a longer video, the video so far (its last motion frames start the clip). The negative side gets silence; the Sampler's CFG is the text guidance, audio guidance mixes in one more pass (the prompt's negative with the speech). Decode with Wan InfiniteTalk decode; segments tells how many segments the speech fills.",
       "inputs": [
         {
           "name": "positive",
@@ -18789,10 +19504,13 @@
           "constraints": {}
         },
         {
-          "name": "ref_image",
+          "name": "reference_image",
           "ty": "Image",
           "label": "Reference image",
           "optional": true,
+          "aliases": [
+            "ref_image"
+          ],
           "constraints": {}
         },
         {
@@ -18811,13 +19529,16 @@
           "constraints": {}
         },
         {
-          "name": "clip",
+          "name": "segment",
           "ty": "Int",
-          "description": "Which clip of the speech; clip k starts k x (length - motion frames) frames in.",
+          "description": "Which segment of the speech; segment k starts k x (frames - motion frames) frames in.",
           "constraints": {
             "min": 0,
             "max": 9999
           },
+          "aliases": [
+            "clip"
+          ],
           "default": 0
         },
         {
@@ -18841,14 +19562,17 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
-          "description": "Frames per clip (4n+1; the release uses 81).",
+          "description": "Frames per segment (4n+1; the release uses 81).",
           "constraints": {
             "min": 5,
             "max": 401,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 81
         },
         {
@@ -18938,8 +19662,11 @@
           "ty": "Latent<A>"
         },
         {
-          "name": "clips",
-          "ty": "Int"
+          "name": "segments",
+          "ty": "Int",
+          "aliases": [
+            "clips"
+          ]
         },
         {
           "name": "audio",
@@ -18967,7 +19694,9 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision",
+          "audio_encoder"
         ]
       },
       "cache": "memory",
@@ -18999,7 +19728,7 @@
     },
     {
       "id": "WanMagrefToVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Wan MAGREF reference to video",
       "category": "conditioning/video",
       "description": "Reference-to-video conditioning for Wan MAGREF (a Wan 2.1 I2V 14B model: load it with Load Wan model). Up to eight subject pictures (people, objects, a background) are laid out on one white canvas at the video size, in the order given, each scaled to fit its block with white padding; the canvas is encoded as the first frame with the region mask of the pictures, and its CLIP ViT-H features feed the image branch, on both prompts. Describe how the subjects appear and move in the prompt. The latent is the clip to sample.",
@@ -19067,7 +19796,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Pixel frames (4n+1).",
           "constraints": {
@@ -19075,6 +19804,9 @@
             "max": 1025,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 81
         },
         {
@@ -19128,7 +19860,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "clip_vision"
         ]
       },
       "cache": "memory",
@@ -19241,10 +19974,10 @@
     },
     {
       "id": "WanSoundToVideo",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Wan sound to video",
       "category": "conditioning/video",
-      "description": "Speech-to-video conditioning for Wan 2.2 S2V, one clip of length frames at 16 fps: the reference picture (the person, kept at model time 0), the speech's wav2vec2 features for this clip's time window, an optional pose video (16 fps) and, to continue a longer video, the video so far (its last 73 frames are the motion frames). The negative side gets the same inputs with silent audio. Decode with Wan S2V decode. clips tells how many clips the speech fills.",
+      "description": "Speech-to-video conditioning for Wan 2.2 S2V, one segment, frames long at 16 fps: the reference picture (the person, kept at model time 0), the speech's wav2vec2 features for this clip's time window, an optional pose video (16 fps) and, to continue a longer video, the video so far (its last 73 frames are the motion frames). The negative side gets the same inputs with silent audio. Decode with Wan S2V decode. segments tells how many segments the speech fills.",
       "inputs": [
         {
           "name": "positive",
@@ -19283,9 +20016,12 @@
           "constraints": {}
         },
         {
-          "name": "ref_image",
+          "name": "reference_image",
           "ty": "Image",
           "label": "Reference image",
+          "aliases": [
+            "ref_image"
+          ],
           "constraints": {}
         },
         {
@@ -19303,13 +20039,16 @@
           "constraints": {}
         },
         {
-          "name": "clip",
+          "name": "segment",
           "ty": "Int",
-          "description": "Which clip of the speech: frames clip x length .. (clip + 1) x length.",
+          "description": "Which segment of the speech: pictures segment x frames .. (segment + 1) x frames.",
           "constraints": {
             "min": 0,
             "max": 999
           },
+          "aliases": [
+            "clip"
+          ],
           "default": 0
         },
         {
@@ -19333,14 +20072,17 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
-          "description": "Frames per clip (4n; the release uses 80).",
+          "description": "Frames per segment (4n; the release uses 80).",
           "constraints": {
             "min": 4,
             "max": 400,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 80
         }
       ],
@@ -19358,8 +20100,11 @@
           "ty": "Latent<A>"
         },
         {
-          "name": "clips",
-          "ty": "Int"
+          "name": "segments",
+          "ty": "Int",
+          "aliases": [
+            "clips"
+          ]
         }
       ],
       "type_params": [
@@ -19383,7 +20128,8 @@
       "resources": {
         "device": "gpu",
         "models": [
-          "vae"
+          "vae",
+          "audio_encoder"
         ]
       },
       "cache": "memory",
@@ -19400,6 +20146,7 @@
         "speech to video",
         "talking head",
         "wan",
+        "WanS2VToVideo",
         "WanSoundImageToVideo",
         "WanSoundImageToVideoExtend",
         "wav2vec2"
@@ -19411,10 +20158,10 @@
     },
     {
       "id": "WanVace",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Wan VACE",
       "category": "conditioning/video",
-      "description": "The VACE context for a Wan VACE model (Load Wan VACE model), on both prompts. reference_image: pictures whose subject, character or style the clip takes (every picture of the batch is one reference, up to 4). control_video: control frames (pose, depth, lines, gray scale, a layout ... one picture per frame) the clip follows. Either, both or neither. The latent is the clip to sample with one latent frame per reference before it: after sampling, Wan VACE trim references drops them. Chain the node to stack contexts.",
+      "description": "The VACE context for a Wan VACE model (Load Wan VACE model), on both prompts. reference_image: pictures whose subject, character or style the clip takes (every picture of the batch is one reference, up to 4). control_frames: control frames (pose, depth, lines, gray scale, a layout ... one picture per frame) the clip follows. Either, both or neither. The latent is the clip to sample with one latent frame per reference before it: after sampling, Wan VACE trim references drops them. Chain the node to stack contexts.",
       "inputs": [
         {
           "name": "positive",
@@ -19436,10 +20183,13 @@
           "constraints": {}
         },
         {
-          "name": "control_video",
+          "name": "control_frames",
           "ty": "Image",
-          "description": "Control frames, scaled to cover the size and centre-cropped; fewer than length: the rest is gray (no control).",
+          "description": "Control frames, scaled to cover the size and centre-cropped; fewer than frames: the rest is gray (no control).",
           "optional": true,
+          "aliases": [
+            "control_video"
+          ],
           "constraints": {}
         },
         {
@@ -19470,7 +20220,7 @@
           "default": 480
         },
         {
-          "name": "length",
+          "name": "frames",
           "ty": "Int",
           "description": "Pixel frames (4n+1).",
           "constraints": {
@@ -19478,6 +20228,9 @@
             "max": 1025,
             "step": 4
           },
+          "aliases": [
+            "length"
+          ],
           "default": 81
         },
         {
@@ -19645,6 +20398,7 @@
       ],
       "category_labels": {
         "latent": "Latent",
+        "latent/video": "Video",
         "video": "Video"
       }
     }
@@ -19660,6 +20414,7 @@
     "conditioning": "Conditioning",
     "conditioning/combine": "Combine and Concat",
     "conditioning/guidance": "Guidance",
+    "conditioning/image": "Image",
     "conditioning/text-encode": "Text Encode",
     "detail": "Detail and Restore",
     "detail/crop-stitch": "Crop and Stitch",
@@ -19667,27 +20422,40 @@
     "image/adjust": "Adjust",
     "image/batch": "Batch and List",
     "image/blend": "Blend and Composite",
+    "image/info": "Info",
     "image/io": "Load and Save",
     "image/transform": "Transform",
     "image/upscale": "Upscale",
     "latent": "Latent",
+    "latent/av": "Audio and Video",
     "latent/batch": "Batch",
     "latent/empty": "Empty Latent",
+    "latent/info": "Info",
     "latent/inpaint": "Inpaint",
     "latent/upscale": "Upscale",
     "latent/vae": "VAE Encode and Decode",
+    "latent/video": "Video",
     "loaders": "Loaders",
     "loaders/checkpoint": "Checkpoint",
     "loaders/diffusion-model": "Diffusion Model",
+    "loaders/llm": "Language Model",
     "loaders/lora": "LoRA",
+    "loaders/patches": "Patches",
     "loaders/text-encoders": "Text Encoders",
     "loaders/upscale-model": "Upscale Model",
     "loaders/vae": "VAE",
     "mask": "Mask",
+    "mask/info": "Info",
     "preview": "Preview and Compare",
     "sampling": "Sampling",
     "sampling/advanced": "Advanced",
+    "sampling/guidance": "Guidance",
+    "sampling/resolution": "Resolution",
     "sampling/schedulers": "Schedulers and Sigmas",
+    "sampling/sigmas": "Sigmas",
+    "text": "Text and Prompts",
+    "text/io": "Load and Save",
+    "text/llm": "Language Model",
     "video": "Video"
   },
   "model_rules": [
@@ -23821,6 +24589,6 @@
       }
     }
   ],
-  "manifest_hash": "845814866b03cf9788ea51fb2b15ed6ea4328e4850c88c0afa50c16db92ac39d",
-  "code_hash": "68fd56997e4304d4ff51a4da3e8dcd390f40ef14cf439a88c86f1682349995a6"
+  "manifest_hash": "0e61877ef7cff356c251d7153a1def464be724be46a35c609b54b39e99107bd1",
+  "code_hash": "e0c498bffe0152abc55dd57259ec6d687de7c1dff7540aad867da5f66e64b242"
 }

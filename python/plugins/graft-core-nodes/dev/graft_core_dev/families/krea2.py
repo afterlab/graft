@@ -200,16 +200,16 @@ def _file(path: Path, kind: str, arch: str = NAME) -> dict:
 
 def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
     def load(role: str = "model", variant: str = "turbo") -> list[dict]:
-        return [{"id": "load", "node": "LoadKrea2", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
+        return [{"id": "load", "node": "LoadKrea2Model", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
                                                                "weight_dtype": "auto", "memory_mode": "auto"}},
                 {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": NAME,
-                                                                   "storage": "auto", "device": "cpu", "vision": "off"}},
+                                                                   "weight_dtype": "auto", "device": "cpu", "vision": "off"}},
                 {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "qwen_image"), "family": NAME, "dtype": "fp32"}},
                 {"id": "cond", "node": "TextEncodeKrea2", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox in snow"}},
                 {"id": "neg", "node": "TextEncodeKrea2", "inputs": {"clip": {"$from": "te.clip"}, "text": ""}},
                 {"id": "empty", "node": "EmptyLatent", "inputs": {"arch": NAME, "preset": "custom", "width": SIZE, "height": SIZE, "batch": 1}}]
 
-    def sample(sid: str, model: str, latent: str, *, steps: int = 3, cfg: float = 0.0, denoise: float = 1.0, seed: int = 7) -> dict:
+    def sample(sid: str, model: str, latent: str, *, steps: int = 3, cfg: float = 1.0, denoise: float = 1.0, seed: int = 7) -> dict:
         return {"id": sid, "node": "Sampler", "inputs": {"model": {"$from": model}, "positive": {"$from": "cond.conditioning"},
                                                         "negative": {"$from": "neg.conditioning"}, "latent": {"$from": latent}, "seed": seed,
                                                         "steps": steps, "cfg": cfg, "sampler": "euler", "scheduler": "simple",
@@ -234,18 +234,18 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
 
     # reference editing: the turbo picture (decode.image) is the source; a 2:1 copy is the subject (the fit protocol's
     # aspect-mismatch branch: a 64 x 32 reference centred in the 64 x 64 output)
-    def edit_chain(*, refs: int = 1, grounded: int = 1, boost: float = 1.0, position: str = "aligned", cfg: float = 0.0,
+    def edit_chain(*, refs: int = 1, grounded: int = 1, boost: float = 1.0, position: str = "aligned", cfg: float = 1.0,
                    neg_ref: bool = False, text_only: bool = False) -> list[dict]:
         pics = ["decode.image", "big.image"][:max(refs, grounded)]
         nodes = [{"id": "tev", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text_vl"], "text_encoder", "-"), "family": NAME,
-                                                                     "storage": "auto", "device": "cpu", "vision": "auto"}},
+                                                                     "weight_dtype": "auto", "device": "cpu", "vision": "auto"}},
                  {"id": "big", "node": "ImageScale", "inputs": {"image": {"$from": "decode.image"}, "mode": "to_size", "width": 96, "height": 48,
                                                                 "factor": 1.0, "method": "bicubic", "crop": "none"}}]
 
         def grounded_cond(gid: str, text: str) -> dict:
             ins = {"clip": {"$from": "tev.clip"}, "text": text, "image": {"$from": pics[0]}, "grounding_px": 48}
             if grounded > 1:
-                ins["image_b"] = {"$from": pics[1]}
+                ins["image_2"] = {"$from": pics[1]}
             return {"id": gid, "node": "TextEncodeKrea2Edit", "inputs": ins}
 
         def reference(rid: str, cond: str, pic: str, pos: str = "aligned", bst: float = 1.0) -> dict:
@@ -273,7 +273,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return [*nodes, decode("decode3", "sample3.latent")]
     return {
         "turbo": [*load(), *plain],
-        "raw_cfg": [*load(variant="raw"), sample("sample", "load.model", "empty.latent", cfg=3.5), decode("decode", "sample.latent")],
+        "raw_cfg": [*load(variant="raw"), sample("sample", "load.model", "empty.latent", cfg=4.5), decode("decode", "sample.latent")],
         "lora0": [*load(), lora(0.0), *with_lora],
         "lora1": [*load(), lora(1.0), *with_lora],
         "lora_aitk": [*load(), lora(1.0, "lora_aitk"), *with_lora],
@@ -287,8 +287,8 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "edit_two": [*load(), *plain, *edit_chain(refs=2, grounded=2)],
         "edit_boost": [*load(), *plain, *edit_chain(boost=3.0)],
         "edit_beside": [*load(), *plain, *edit_chain(position="beside")],
-        "edit_cfg": [*load(variant="raw"), *plain, *edit_chain(cfg=2.0)],
-        "edit_cfg_negref": [*load(variant="raw"), *plain, *edit_chain(cfg=2.0, neg_ref=True)],
+        "edit_cfg": [*load(variant="raw"), *plain, *edit_chain(cfg=3.0)],
+        "edit_cfg_negref": [*load(variant="raw"), *plain, *edit_chain(cfg=3.0, neg_ref=True)],
     }
 
 

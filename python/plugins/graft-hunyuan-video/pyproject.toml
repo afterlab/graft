@@ -2,6 +2,7 @@
 name = "graft-hunyuan-video-nodes"
 version = "0.1.0"
 description = "Graft HunyuanVideo 1.5 pack: text and image to video and super-resolution on the core pack's shared nodes."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -24,6 +25,7 @@ explicit = true
 [tool.graft]
 name = "graft.hunyuan_video"
 title = "Graft HunyuanVideo"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect declarations (python -m graft build-manifest .).
 modules = ["graft_hunyuan_video.nodes"]

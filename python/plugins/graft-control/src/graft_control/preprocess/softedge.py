@@ -15,16 +15,18 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.preprocess import common as c
 from graft_control.preprocess.networks import HedNet
 
 TAG = "hed"
+g.model_rule("annotator", subtype="hed", description="HED soft edges", tensors=[{"name": "norm"}, {"name": "block1.convs.0.weight"}, {"name": "block5.convs.0.weight"}])
 SAFE_STEP = 2
 SAFE_SIGMA = 1.5  # at a 1024 short side; scaled with the frame
 
 
 def build(path: Path) -> torch.nn.Module:
-    state = c.read_weights(path)
+    state = read_state_dict(path)
     if "norm" not in state or "block1.convs.0.weight" not in state:
         raise g.UserError(f"{path.name} is not a HED annotator (expected norm and block1..block5 tensors)")
     net = HedNet()
@@ -59,17 +61,17 @@ def hed_edge(net: torch.nn.Module, frame: np.ndarray, device: torch.device, safe
     category="control/preprocessors",
     keywords=["HEDPreprocessor", "hed", "pidinet", "soft edge"],
     description="HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the "
-                "reference preprocessor. Pickle and safetensors weights both load, with no approval.",
+                "reference preprocessor. The weights are a safetensors file or a pickle that holds only weights.",
     inputs=[
         c.image_input(),
-        c.model_input("model", "HED annotator weights."),
+        c.model_input("model", "HED annotator weights.", "hed"),
         In("safe", "Bool", default=True, description="Quantise and blur the edges (fewer noisy fine edges)."),
         c.resolution_input(),
         c.device_input(),
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def soft_edge(ctx: g.Context, *, image, model, safe, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)

@@ -17,25 +17,26 @@ Both Python plugins share the core pack's environment group so `Image`, `Latent`
 values never cross environments. Removing `graft.control` or `graft.media` removes only their own
 nodes; no core node depends on them.
 
-## 2. Type decisions
+## 2. Types these packs use
 
-- **Video in a graph is an `Image` batch plus `fps: Float`** (frames `[F,H,W,3]`, the existing image
-  layout), optionally with an audio track. **Video and audio on disk are `File<video/*>` and
-  `File<audio/*>`.** The audio track of a loaded video is a `File<audio/*>` too.
-- The declared `Audio` and `Video` value types (types.md §1) stay product scope (in-memory waveforms for
-  TTS and audio processing; streamed long video from video models). Reasons: no node in this group
-  processes samples, so a file is zero-copy and hash-addressable; every image node already works on
-  frames; the plugin model already defines new media as "type + container + viewer" with `File<mime>` previewed by an
-  app viewer; the loader outputs requested for this group are files. No type, socket or ValueMeta change
-  is needed; a later `Audio` value type adds conversion nodes, it does not change these ports.
-- `File<…>` values carry their concrete mime and media metadata in `FileValue.meta` (§5.1), so a port
-  declared `File<video/*>` still records `video/mp4` in outputs.
-- New opaque types: none. ControlNet, IP-Adapter, CLIP-vision and annotator files are `ModelFile<kind>`
-  inputs of the nodes that use them (§3); the worker's model manager loads and keeps them by file hash.
-  Arch safety: `type_params: {A: arch(from_model_file = "<port>")}` binds `A` to the file's detected
-  arch and the node's `Conditioning<A>` inputs then refuse the other family while editing.
-- Constant forms: `File<video/*>`, `File<audio/*>` and `File<text/*>` constants are
-  `{"path", "sha256"?}` as for every `File` (types.md §5), so loader file inputs can be interface inputs.
+- **A clip in a graph is a `Video`**: frames with their rate and, when there is one, the sound, in memory or as a file and a frame range that
+  is read on demand ([types.md §1](types.md#1-types)). `LoadVideoClip` gives one, and the nodes that trim, crop, join, title, preview and save
+  take one. Nodes that work on pictures take the frames as an `Image` batch: `VideoFrames` and `VideoFromFrames` of the core pack go
+  between the two, the rate and the sound beside the frames.
+- **Sound in a graph is an `Audio`**: samples at a sample rate. `LoadAudioClip` gives one; `AudioFromFile` and `EncodeAudio` go between an
+  `Audio` and a file.
+- **A file on disk is a `File<…>`**: what a loader reads, what a saved or previewed clip is, and what a node takes that copies streams or
+  works on the container without decoding it (`RemuxVideo`, `MuxSubtitles`, `SetVideoTimecode`, `JoinVideoChunks`). The value has its concrete mime and media
+  metadata in `FileValue.meta` (§5.1), so a port declared `File<video/*>` still records `video/mp4` in outputs.
+- **The six older nodes** `LoadVideo`, `SaveVideo`, `PreviewVideo`, `LoadAudio`, `SaveAudio` and `PreviewAudio` pass frames or files instead of
+  clips. They are deprecated: saved workflows run them as before, and new graphs use the nodes with `Clip` in their id (§4.4).
+- **Opaque types** of `graft.control`: `graft.control.style_model`, `graft.control.clip_vision` and `graft.control.clip_vision_output`, for the FLUX
+  Redux chain (`LoadStyleModel`, `LoadClipVision`, `ClipVisionEncode`, `ApplyStyleModel`). `graft.media` has none. ControlNet, IP-Adapter, identity and annotator files
+  are `ModelFile<kind>` inputs of the nodes that use them (§3); the worker's model manager loads and keeps them by file hash.
+- **A file of another family is refused while editing.** `type_params: {A: arch(from_model_file = "<port>")}` binds `A` to the file's detected
+  arch, and the node's `Conditioning<A>` inputs then refuse the other family.
+- **Constants.** `File<video/*>`, `File<audio/*>` and `File<text/*>` constants are `{"path", "sha256"?}` as for every `File` (types.md §5), so
+  a loader's file input can be an interface input.
 
 ## 3. Model kinds and detection
 
@@ -61,9 +62,10 @@ by their weights file; the loader reads the sibling `config.json` as JSON (never
 | `clip_vision` / `eva02_clip` | — | a pickle in `clip_vision` whose name starts with `EVA02_CLIP` (never parsed here; PuLID's face encoder, read weights-only by the node) |
 | `annotator` / `depth_anything_v2` | — | `backbone.embeddings.patch_embeddings.projection.weight` + `neck.` / `head.` keys (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.` keys (original layout) |
 | `annotator` / `dwpose_det`, `dwpose_pose` | — | `.onnx` files under `annotators` (never parsed; subtype from the file stem pattern `det` / `pose`, else unset) |
-| `annotator` / `lineart`, `lineart_coarse`, `hed` | — | pickles under `annotators`: kind from the folder; loaded with `torch.load(weights_only=True)` when the file allows it, else with the full unpickler (no approval) |
+| `annotator` / `scrfd`, `yunet`, `arcface` | — | `.onnx` face models under `annotators`, subtype from the file stem |
+| `annotator` / `lineart`, `lineart_coarse`, `lineart_anime`, `hed`, `pidinet`, `mlsd`, `upernet`, `bisenet` | — | pickles under `annotators`: kind from the folder; read weights-only (`graft_core.loading.pickled`), refused when they hold anything else |
 
-Annotator files that are never parsed (pickles, ONNX) take their subtype from the name: `dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a folder named `*pose*`, `hed`, `lineart_coarse` and `lineart` by stem; the standard line-art pickles whose names say neither get no subtype (kind `annotator`). The preprocessor nodes therefore accept any `annotator` file for their `ModelFile` input and validate the content when they build the network.
+Annotator files that are never parsed (pickles, ONNX) take their subtype from the name: `dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a folder named `*pose*`, `scrfd` for `scrfd*` and InsightFace's `det_<digits>*`, `arcface` for `arcface`, `glintr*` and `w600k*`, `yunet`; `hed`, `pidinet`, `mlsd`, `upernet`, `bisenet`, `lineart_anime` (also `netG`), `lineart_coarse` (also `sk_model2`) and `lineart` (also `sk_model`) by stem, or by the folder of a `model` / `pytorch_model` file. Any other name gets no subtype (kind `annotator`). A node's file list leaves out only files whose subtype says they are something else; the node accepts any `annotator` file and validates the content when it builds the network.
 
 `.onnx` is a new never-parsed format (ONNX graphs do not execute arbitrary code; onnxruntime runs them).
 
@@ -102,7 +104,7 @@ GPU per `device: auto|gpu|cpu` (advanced). A pre-made map needs no node: wire an
 | `vae` | `Vae<A>` (optional) | required by `flux_diffusers` ControlNets (the hint is VAE-encoded at sampling size); error naming the port otherwise |
 | `mask` | `Mask` (optional, advanced) | spatial weight on the residuals, frame space |
 | `resize` | `String = crop` (`crop`, `fit`, `stretch`; advanced) | how the hint meets a latent of another aspect |
-| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16 for SDXL, bf16 for FLUX; fp8 = linear weights stored in fp8, cast per call to the compute dtype (fp16 SDXL, bf16 FLUX; `loading.quant.CastLinear`) |
+| `weight_dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16 for SDXL, bf16 for FLUX; fp8 = linear weights stored in fp8, cast per call to the compute dtype (fp16 SDXL, bf16 FLUX; `loading.quant.CastLinear`) |
 | out `positive`, `negative` | `Conditioning<A>` | the inputs with one more control appended to every entry |
 
 As built: the node runs on the CPU and loads nothing (it reads the file header into the descriptor); it
@@ -177,21 +179,25 @@ refused by the arch check.
 
 Preview nodes are output nodes that write session-temp files (`ctx.temp_path`: `<session>/<job>/t<task>-<n>.<ext>`), so they appear as
 `OutputKind::Preview` records inline on the node and in the Outputs tab. Save nodes write to the outputs
-directory (`ctx.sink()`) with the usual sidecar manifest.
+directory (`ctx.sink()`) with the usual sidecar manifest. The six video and audio nodes that pass frames and files ("deprecated") run as before in saved
+workflows and are hidden from Add Node.
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
 | core/PreviewImage (exists) | `images: Image` | `files: List<File<image/png>>` | unchanged |
-| media/LoadVideo | `file: File<video/*>` (widget `video`), `start_frame: Int = 0`, `frame_count: Int = 0` (0 = to the end), `every_nth: Int = 1`, `resize: none\|to_width\|to_height\|to_size`, `width, height: Int`, `force_fps: Float = 0` (0 = source), `load_frames: Bool = true` | `frames: Image`, `fps: Float`, `frame_count: Int`, `width, height: Int`, `duration: Float`, `audio: File<audio/*>`, `has_audio: Bool`, `source: File<video/*>`, `video: Video` | frames decoded by ffmpeg (rgb24); fps = source fps / every_nth (or forced); audio = the matching time range extracted losslessly to FLAC (a silent track of the clip's length when the source has none, `has_audio = false`); refuses a frame batch above a memory budget with a message naming `every_nth`, `frame_count`, `resize` and the lazy path; `video` = the same range as a lazy Video (below; it shares the decoded frames when `load_frames` is on); `load_frames` off decodes only the first frame into `frames`, so a clip of any length loads |
-| media/SaveVideo (images to video) | `frames: Image`, `fps: Float = 24`, `audio: File<audio/*>` (optional), `filename_prefix: String`, `format: mp4\|webm\|gif\|webp\|apng\|prores`, `quality: Int = 80` (0–100), `codec: auto\|h264\|h265\|vp9\|av1` (advanced), `pixel_format: yuv420p\|yuv444p` (advanced), `preset: custom\|web_h264\|web_small\|web_vp9\|high_quality_h264\|archive_h265\|master_prores_hq\|master_prores_4444\|share_gif\|share_webp` (a preset overrides format, codec, quality and pixel format), `prores_profile: proxy\|lt\|standard\|hq\|4444` (advanced), `alpha: Mask` (optional; 1 = opaque; ProRes 4444, webp, apng), `loop: Int = 0` (plays of gif/webp/apng, 0 = forever), `ping_pong: Bool` (n frames become 2n−2), `dither: bayer\|floyd_steinberg\|sierra2_4a\|none` (gif), `lossless: Bool` (webp) | `file: File<video/*>` | output node; frames piped as rgb24 (rgba with an alpha mask) to ffmpeg; quality → CRF per codec; odd sizes padded to even; mp4 gets `+faststart`; gif uses palettegen/paletteuse (centisecond frame delays, so 24 fps reads back as 25); prores is `prores_ks` in a mov (4444 = yuva444p10le); `fps` only sets the written rate (no resampling); audio muxed (AAC in mp4, Opus in webm, PCM in prores, cut to the video length) and left out with a log note for gif/webp/apng |
+| media/LoadVideoClip (Load video), LoadAudioClip (Load audio) | `file`, the range; video also `resize`, `width`, `height`, `force_fps`, `mode: lazy\|memory` | `video: Video`; `audio: Audio` | typed values, the ones new graphs use; Video frames and Video from frames go between a Video and an image batch |
+| media/SaveVideoClip (Save video), SaveAudioClip (Save audio) | `video: Video` / `audio: Audio`, and the options of SaveVideo and SaveAudio below (tags `title`, `prompt`, `lyrics`, `workflow` on audio); `fps: Float = 0` = the clip's | `file` | output nodes; what dropping a wire and "save this output" create |
+| media/PreviewVideoClip (Preview video), PreviewAudioClip (Preview audio) | `video: Video` / `audio: Audio` | `file` | temp encode §5.2 |
+| media/LoadVideo, deprecated | `file: File<video/*>` (widget `video`), `start_frame: Int = 0`, `frame_count: Int = 0` (0 = to the end), `every_nth: Int = 1`, `resize: none\|to_width\|to_height\|to_size`, `width, height: Int`, `force_fps: Float = 0` (0 = source), `load_frames: Bool = true` | `frames: Image`, `fps: Float`, `frame_count: Int`, `width, height: Int`, `duration: Float`, `audio: File<audio/*>`, `has_audio: Bool`, `source: File<video/*>`, `video: Video` | frames decoded by ffmpeg (rgb24); fps = source fps / every_nth (or forced); audio = the matching time range extracted losslessly to FLAC (a silent track of the clip's length when the source has none, `has_audio = false`); refuses a frame batch above a memory budget with a message naming `every_nth`, `frame_count`, `resize` and the lazy path; `video` = the same range as a lazy Video (below; it shares the decoded frames when `load_frames` is on); `load_frames` off decodes only the first frame into `frames`, so a clip of any length loads |
+| media/SaveVideo (images to video), deprecated | `frames: Image`, `fps: Float = 24`, `audio: File<audio/*>` (optional), `filename_prefix: String`, `format: mp4\|webm\|gif\|webp\|apng\|prores`, `quality: Int = 80` (0–100), `codec: auto\|h264\|h265\|vp9\|av1` (advanced), `pixel_format: yuv420p\|yuv444p` (advanced), `preset: custom\|web_h264\|web_small\|web_vp9\|high_quality_h264\|archive_h265\|master_prores_hq\|master_prores_4444\|share_gif\|share_webp` (a preset overrides format, codec, quality and pixel format), `prores_profile: proxy\|lt\|standard\|hq\|4444` (advanced), `alpha: Mask` (optional; 1 = opaque; ProRes 4444, webp, apng), `loop: Int = 0` (plays of gif/webp/apng, 0 = forever), `ping_pong: Bool` (n frames become 2n−2), `dither: bayer\|floyd_steinberg\|sierra2_4a\|none` (gif), `lossless: Bool` (webp) | `file: File<video/*>` | output node; frames piped as rgb24 (rgba with an alpha mask) to ffmpeg; quality → CRF per codec; odd sizes padded to even; mp4 gets `+faststart`; gif uses palettegen/paletteuse (centisecond frame delays, so 24 fps reads back as 25); prores is `prores_ks` in a mov (4444 = yuva444p10le); `fps` only sets the written rate (no resampling); audio muxed (AAC in mp4, Opus in webm, PCM in prores, cut to the video length) and left out with a log note for gif/webp/apng |
 | media/RemuxVideo | `file: File<video/*>`, `filename_prefix: String`, `format: mp4\|mov\|mkv\|webm`, `start: Float = 0`, `duration: Float = 0` (0 = to the end), `drop_audio: Bool`, `audio: File<audio/*>` (optional, replaces the sound) | `file: File<video/*>` | output node; stream copy of the picture (and of the source sound unless dropped or replaced; a replacement is encoded to AAC, Opus for webm); a start or duration cuts at the keyframe before it; a codec the container cannot hold is refused with ffmpeg's message |
-| media/PreviewVideo | `frames: Image`, `fps: Float = 24`, `audio: File<audio/*>` (optional) | `file: File<video/*>` | temp encode §5.2 |
+| media/PreviewVideo, deprecated | `frames: Image`, `fps: Float = 24`, `audio: File<audio/*>` (optional) | `file: File<video/*>` | temp encode §5.2 |
 | media/SplitVideoChunks | `video: Video`, `chunk_frames: Int = 120`, `overlap: Int = 0`, `job: String` (empty = the file's name), `resume: Bool = true` | `chunks: List<Video>`, `indexes: List<Int>`, `job: String`, `total: Int`, `remaining: Int` | `cache: none`; job folder `<outputs>/<job>-chunks/` with `plan.json` (source identity: path, size, mtime, range, size and fps; chunk ranges); a lazy video gives lazy chunks (nothing decoded); each chunk but the first starts `overlap` frames early; with `resume` the chunks whose marker and segment exist are left out of the lists; another plan, or `resume` off, empties the folder first |
 | media/SaveVideoChunk | `video: Video`, `job: String`, `index: Int`, `format: mp4\|webm\|prores`, `quality: Int = 80`, `codec`, `pixel_format` (advanced) | `file: File<video/*>` | inside the Map body; drops the lead-in (`overlap` scaled by frames out / frames in), encodes without sound to `chunk_NNNNN.<ext>.part`, renames it, then writes the marker `chunk_NNNNN.json`; a lazy chunk is streamed |
 | media/JoinVideoChunks | `job: String`, `chunks: List<File<video/*>>` (the Map's files: ordering only), `filename_prefix: String` (empty = job name), `sound: source\|none`, `audio: File<audio/*>` (optional, replaces the sound), `keep_chunks: Bool = true` | `file: File<video/*>` | output node; ffmpeg concat demuxer, picture stream-copied; a missing or unfinished chunk is a user error naming it; chunks of different format, codec, size or fps are refused; the source sound of the chunked range is cut from the source file (or from `audio.flac` in the job folder for an in-memory video) |
-| media/LoadAudio | `file: File<audio/*>` (widget `audio`), `start: Float = 0`, `duration: Float = 0` (0 = to the end) | `audio: File<audio/*>`, `sample_rate: Int`, `channels: Int`, `duration: Float` | untrimmed = the source path; trimmed = a FLAC in temp |
-| media/SaveAudio | `audio: File<audio/*>`, `filename_prefix: String`, `format: flac\|wav\|mp3\|opus`, `quality: Int = 80` | `file: File<audio/*>` | output node |
-| media/PreviewAudio | `audio: File<audio/*>` | `file: File<audio/*>` | temp copy (wav, flac, mp3, ogg vorbis kept; anything else to FLAC so the app can decode it) |
+| media/LoadAudio, deprecated | `file: File<audio/*>` (widget `audio`), `start: Float = 0`, `duration: Float = 0` (0 = to the end) | `audio: File<audio/*>`, `sample_rate: Int`, `channels: Int`, `duration: Float` | untrimmed = the source path; trimmed = a FLAC in temp |
+| media/SaveAudio, deprecated | `audio: File<audio/*>`, `filename_prefix: String`, `format: flac\|wav\|mp3\|opus`, `quality: Int = 80` | `file: File<audio/*>` | output node |
+| media/PreviewAudio, deprecated | `audio: File<audio/*>` | `file: File<audio/*>` | temp copy (wav, flac, mp3, ogg vorbis kept; anything else to FLAC so the app can decode it) |
 | media/LoadText | `file: File<text/*>` (optional, widget `text_file`, extensions txt md json csv), `text: String` (optional, multiline: pasted text), `skip_empty: Bool = true`, `comment_prefix: String = "#"`, `encoding: auto\|utf-8\|utf-16\|latin-1` (advanced) | `text: String`, `lines: List<String>` | file text, then pasted text after a newline; at least one must be set (`input.required` names both); `lines` drops empty lines and comment lines per the options |
 | media/PreviewMask | `mask: Mask`, `image: Image` (optional), `mode: mask\|overlay`, `color: String = "#FF3B30AA"` (color widget) | `files: List<File<image/png>>` | mask = 8-bit grayscale (white = 1); overlay = the image with the mask tinted on top |
 | media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch preview map (`preview_matrices.json`: linear, or the convolution map for SDXL), bilinear ×8 to pixel size; no VAE |
@@ -202,7 +208,7 @@ directory (`ctx.sink()`) with the usual sidecar manifest.
 `graft.VideoValue` whose `source` names the file and frame range (types.md: lazy source); `frames` is decoded the first time a node
 reads it (under the same memory budget, which names Split video into chunks when it refuses) and held only while a value still
 references the tensor, and the sound stays in the file until read. `ValueMeta` describes a lazy value without decoding it; a
-tensor bundle (another environment) decodes it. Save and Preview video clip stream a lazy value (decode and encode block by block,
+tensor bundle (another environment) decodes it. Save and Preview video stream a lazy value (decode and encode block by block,
 bounded memory; `ping_pong` needs it in memory). A long clip goes `LoadVideoClip → SplitVideoChunks → Map (body: VideoFrames →
 … → VideoFromFrames → SaveVideoChunk) → JoinVideoChunks`: the run queue prefers deeper tasks, so a chunk is normally finished before the
 next one is decoded; every chunk is written as it finishes, and a stopped run resumes at the first unfinished chunk. Resume trusts the job
@@ -230,7 +236,7 @@ manifest is right. Add Node shows two sections:
 | `control` | ApplyControlNet (Apply ControlNet) | CPU (reads the file header; the weights load with the sampler) | `control_net` |
 | `control` | ApplyIPAdapter (Apply IP-Adapter) | GPU (vision encoder and projection) | `ipadapter`, `clip_vision` |
 | `control/preprocessors` | Canny (Canny edges) | CPU always | — |
-| `control/preprocessors` | DepthMap (Depth map) | GPU when there is one | annotator (`model`) |
+| `control/preprocessors` | DepthMap (Depth map (Depth Anything V2)) | GPU when there is one | annotator (`model`) |
 | `control/preprocessors` | Lineart (Line art) | GPU when there is one | annotator (`model`) |
 | `control/preprocessors` | OpenPose (OpenPose (DWPose)) | onnxruntime: CPU unless its CUDA provider is installed | annotators (`detector`, `pose`) |
 | `control/preprocessors` | SoftEdge (Soft edges (HED)) | GPU when there is one | annotator (`model`) |
@@ -241,9 +247,9 @@ manifest is right. Add Node shows two sections:
 - Every preprocessor has `resolution: Int = 1024` (0–16384, step 8; 0 = input size) and an advanced `device`
   (`auto|gpu|cpu`), also Canny and TileResample, which ignore it. TileResample: `downscale` 1–16 (step 0.1), `blur` 0–64
   (Gaussian sigma in pixels). Canny `low` / `high` 0–255.
-- The annotator pickers filter by kind only (`ModelFile<annotator>`, every annotator file is listed); a file without the layout
+- The annotator pickers leave out files the registry knows to be something else; a file it does not know is still listed (kind `annotator`). One without the layout
   the node needs (checked on its tensors or folder, not on the registry subtype) is a `UserError` naming the file when the node runs.
-- ApplyControlNet: `strength` is a 0–2 slider; `mask`, `resize` and `dtype` are advanced; `vae` is an ordinary optional
+- ApplyControlNet: `strength` is a 0–2 slider; `mask`, `resize` and `weight_dtype` are advanced; `vae` is an ordinary optional
   input. It carries an import mapping from the reference `ControlNetApplyAdvanced` (strength, start, end).
 - ApplyIPAdapter: `weight` is a −1–3 slider; `image_weights`, `weight_composition` (−1–3), `crop` and `noise` (0–1) are
   advanced; `combine`, `weight_type` and `attn_mask` are not. No import mapping.
@@ -356,7 +362,9 @@ the region (or the whole sound): timecodes, integrated loudness (BS.1770, gated)
 
 ## 8. Sampling extension seam and how control uses it
 
-The core pack adds `graft_core/sampling/extensions.py` and threads it through `sample()`:
+The core pack's `graft_core/sampling/extensions.py` lets a pack act inside every sampling run; `sample()` calls it. A plugin gets the same names from
+`graft_core.toolkit.sampling`, where they are **provisional**: a later 0.1.x may change them ([the promise](README.md#compatibility-in-01x)). The key or id it
+registers starts with its own name (`acme_style.look`): names without a prefix are those of Graft's packs, and a name that another package has is refused.
 
 ```python
 @dataclass(frozen=True)
@@ -364,21 +372,28 @@ class Region:                      # where the sampled latent sits in a larger f
     x: int; y: int; width: int; height: int; frame_width: int; frame_height: int
 
 @dataclass
-class SampleInfo:
+class SampleInfo:                  # made by Graft; a later version can have more fields
     ctx: g.Context; model: g.ModelHandle; kind: str; arch: str     # kind: "discrete" | "flow"
-    ms: ModelSampling                                               # incl. percent_to_sigma(p)
-    sigmas: torch.Tensor; latent_shape: tuple[int, int, int, int]
+    ms: ModelSampling                                              # incl. percent_to_sigma(p)
+    sigmas: torch.Tensor; latent_shape: tuple[int, ...]            # of a joint latent: the picture part
     device: torch.device; dtype: torch.dtype; network: torch.nn.Module
     region: Region | None
 
-class Extension(Protocol):
+class Extension(Protocol):                             # every method is optional; step values are tensors, or a PartState per part
+    def sigmas(self, sigmas, ms) -> torch.Tensor: ...  # the schedule, before the first step
+    def noise(self, noise, draw) -> torch.Tensor: ...  # the starting noise; draw(seed) gives another seed's
     def entries(self) -> list[ModelEntry]: ...         # joined into the sampler's ctx.models.use(...)
     def install(self) -> None: ...                     # e.g. attention processors; restore() always runs
     def restore(self) -> None: ...
-    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor,
-               rows: list[g.CondEntry]) -> dict[str, Any]: ...   # batch-aligned, per network call
+    def kwargs(self, x_in, t, sigma, rows) -> dict[str, Any]: ...             # batch-aligned, per network call
+    def model_call(self, call, x_in, t, sigma, rows, extra) -> Any: ...       # wraps the network call
+    def entry_weights(self, entries, like, sigma) -> list | None: ...         # how the prompts of one side blend
+    def mix(self, step: GuideStep) -> Any: ...         # replaces the CFG formula; one acts in a run
+    def guide(self, step: GuideStep) -> Any: ...       # changes the guided estimate
+    def idle(self) -> str | None: ...                  # after the run: why it had no effect
 
-def register(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None]) -> None
+def register_extension(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None], *, title: str | None = None) -> None
+def register_hook(hook_id: str, factory: Callable[[SampleInfo, dict[str, Any]], Extension | None], *, title: str | None = None) -> None
 ```
 
 - `sample(..., region=None)` builds one extension per registered key present in any entry, keeps their
@@ -470,9 +485,8 @@ to a null sink when `GRAFT_AUDIO_OUT=null` (evidence runs never play sound); no 
 
 ## 11. Security
 
-Safetensors, ONNX through onnxruntime, and annotator pickles read with `torch.load(weights_only=True)`
-when the file allows it, else with the full unpickler: pickle files load like any other model file, with
-no approval. No network access at load (no hub calls; configs vendored or read from the sibling `config.json`).
+Safetensors, ONNX through onnxruntime, and annotator pickles read with `torch.load(weights_only=True)`:
+a pickle that holds more than weights is refused with a message that names what it holds. No network access at load (no hub calls; configs vendored or read from the sibling `config.json`).
 ffmpeg runs without a shell (§7). Dropped and picked media files are untrusted: probes are bounded
 (duration, frame count, dimensions ≤ 16384), and the app's decoders run off the UI thread.
 
@@ -484,17 +498,15 @@ resolve through the registry rules of §3 and run through `graft run` headless w
 
 | file | shows |
 |---|---|
-| `sdxl-canny-depth-hires-face` | Canny and DepthMap maps of one photo, two stacked ApplyControlNet (a canny ControlNet at 0.7 until 80 %, a union ControlNet set to `depth` at 0.5 until 70 %), a 1.5x hires pass and FaceDetailer, all on the same conditioning; the detailer's face crop cuts the maps to its region |
-| `sdxl-ip-adapter-control` | canny ControlNet for the layout of one photo, IP-Adapter plus (ViT-H) for the look of another image, one sampler; needs an epsilon-prediction checkpoint to look clean (see below) |
+| `sdxl-canny-depth-hires-face` | Canny and DepthMap maps of one photo, two stacked ApplyControlNet (a union ControlNet set to `canny` at 0.7 until 80 %, and to `depth` at 0.5 until 70 %), a 1.5x hires pass and FaceDetailer, all on the same conditioning; the detailer's face crop cuts the maps to its region |
+| `sdxl-ip-adapter-control` | union ControlNet set to `canny` for the layout of one photo, IP-Adapter plus (ViT-H) for the look of another image, one sampler; needs an epsilon-prediction checkpoint to look clean (see below) |
 | `flux-union-ip-adapter-offload` | FLUX.1 dev fp8 with a diffusers-layout union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (ViT-L/14), transformer under `sequential_offload` |
 
 As built:
 
-- **Environment sharing needs matching locks.** The host puts `graft.control` into the core environment only while the locks agree
-  on every shared package. `graft-control/uv.lock` had drifted (two packages newer than the core pack's pins), so the planner gave
-  control its own environment and its own worker, where the core sampler can never see the control extensions. The lock is now
-  resolved with the core pack's versions (`uv lock -P <package>==<core version>`); `graft env status` shows one environment for
-  `graft.core`, `graft.detect` and `graft.control`. Whoever bumps a pin in core or detect must re-lock control the same way.
+- **One environment, one set of versions.** `graft.control` requires `graft.core`, so it always runs in the core environment, where
+  the core sampler sees its extensions. The built-in packs are still locked to the same versions (`uv lock -P <package>==<core
+  version>`), so that each is tested with what it runs with: whoever bumps a pin in core or detect re-locks control the same way.
 - **Emulated cards.** The worker setting `vram_budget_mb` only steers model placement; activations could still use the whole card.
   For the 8 / 12 / 16 GB runs the PyTorch allocator was also capped at the same size (`set_per_process_memory_fraction`),
   so an attempt that would not fit such a card fails with an out-of-memory error as it would there (the CUDA context is not counted).

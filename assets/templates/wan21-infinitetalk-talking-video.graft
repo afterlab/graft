@@ -20,7 +20,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadWanInfiniteTalk",
+      "type": "graft.core@1.1/LoadWanInfiniteTalkModel",
       "title": "InfiniteTalk on Wan 2.1 I2V 14B",
       "inputs": {
         "file": {
@@ -46,7 +46,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {
@@ -133,7 +133,7 @@
       }
     },
     "n_it0": {
-      "type": "graft.core@1.0/WanInfiniteTalkToVideo",
+      "type": "graft.core@1.1/WanInfiniteTalkToVideo",
       "title": "Clip 1",
       "inputs": {
         "positive": {
@@ -162,10 +162,10 @@
         "audio": {
           "from": "n_audio:audio"
         },
-        "ref_image": {
+        "reference_image": {
           "from": "n_ref:image"
         },
-        "clip": {
+        "segment": {
           "value": 0
         },
         "width": {
@@ -174,7 +174,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 81
         },
         "audio_cfg": {

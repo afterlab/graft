@@ -108,7 +108,7 @@
     "label": "Frames (4n+1)",
     "group": "Video",
     "bind": [
-     "n_vace:length"
+     "n_vace:frames"
     ],
     "default": 81,
     "widget": {
@@ -297,7 +297,7 @@
  },
  "nodes": {
   "n_model": {
-   "type": "graft.core@1.0/LoadWanVace",
+   "type": "graft.core@1.1/LoadWanVaceModel",
    "title": "Wan VACE model",
    "inputs": {
     "file": {
@@ -313,7 +313,7 @@
    }
   },
   "n_te": {
-   "type": "graft.core@1.0/LoadWanTextEncoder",
+   "type": "graft.core@1.1/LoadWanTextEncoder",
    "title": "Text encoder (umT5-XXL)",
    "inputs": {
     "file": {
@@ -436,7 +436,7 @@
    }
   },
   "n_vace": {
-   "type": "graft.core@1.0/WanVace",
+   "type": "graft.core@1.1/WanVace",
    "inputs": {
     "positive": {
      "from": "n_pos:conditioning"
@@ -447,7 +447,7 @@
     "vae": {
      "from": "n_vae:vae"
     },
-    "control_video": {
+    "control_frames": {
      "from": "n_pre:map"
     },
     "reference_image": {
@@ -459,7 +459,7 @@
     "height": {
      "value": 480
     },
-    "length": {
+    "frames": {
      "value": 81
     },
     "batch": {

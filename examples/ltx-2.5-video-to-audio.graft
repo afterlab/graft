@@ -44,7 +44,7 @@
       }
     },
     "n_te": {
-      "type": "graft.ltx@1.0/LoadLTXTextEncoder",
+      "type": "graft.ltx@1.1/LoadLTXTextEncoder",
       "title": "Load LTX-2.5 text encoder",
       "inputs": {
         "file": {
@@ -54,7 +54,7 @@
             "arch": "gemma4u_12b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -95,7 +95,7 @@
       }
     },
     "n_pos": {
-      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "type": "graft.ltx@1.1/TextEncodeLTX",
       "title": "Prompt",
       "inputs": {
         "clip": {
@@ -104,13 +104,13 @@
         "text": {
           "value": "The sound of the scene in the video: footsteps, ambience and anything that moves or speaks, in time with the picture."
         },
-        "frame_rate": {
+        "fps": {
           "value": 24
         }
       }
     },
     "n_neg": {
-      "type": "graft.ltx@1.0/TextEncodeLTX",
+      "type": "graft.ltx@1.1/TextEncodeLTX",
       "title": "Negative prompt",
       "inputs": {
         "clip": {
@@ -119,7 +119,7 @@
         "text": {
           "value": "blurry, low quality, still frame, watermark, text, distorted audio"
         },
-        "frame_rate": {
+        "fps": {
           "value": 24
         }
       }
@@ -154,7 +154,7 @@
       }
     },
     "n_video": {
-      "type": "graft.media@1.1/LoadVideo",
+      "type": "graft.media@1.1/LoadVideoClip",
       "title": "Video",
       "inputs": {
         "file": {
@@ -182,9 +182,14 @@
         },
         "force_fps": {
           "value": 24
-        },
-        "load_frames": {
-          "value": true
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
         }
       }
     },
@@ -196,7 +201,7 @@
           "from": "n_vae:vae"
         },
         "image": {
-          "from": "n_video:frames"
+          "from": "n_frames:images"
         }
       }
     },
@@ -288,29 +293,26 @@
         }
       }
     },
-    "n_afile": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
       "inputs": {
-        "audio": {
-          "from": "n_adecode:audio"
-        },
-        "format": {
-          "value": "flac"
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
-      "title": "Save video",
-      "inputs": {
-        "frames": {
-          "from": "n_video:frames"
+        "images": {
+          "from": "n_frames:images"
         },
         "fps": {
           "value": 24
         },
         "audio": {
-          "from": "n_afile:file"
+          "from": "n_adecode:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save video",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
         },
         "filename_prefix": {
           "value": "ltx-2.5-video-to-audio"
@@ -329,13 +331,13 @@
       "nodes": {
         "n_te": {
           "pos": [
-            0,
+            375,
             0
           ]
         },
         "n_vae": {
           "pos": [
-            0,
+            375,
             400
           ]
         },
@@ -347,86 +349,92 @@
         },
         "n_latent": {
           "pos": [
-            0,
+            375,
             1425
           ]
         },
         "n_model": {
           "pos": [
-            0,
+            375,
             1800
           ]
         },
         "n_pos": {
           "pos": [
-            375.0,
+            750.0,
             225
           ]
         },
         "n_neg": {
           "pos": [
-            375.0,
+            750.0,
             550
           ]
         },
         "n_venc": {
           "pos": [
-            375.0,
+            750.0,
             850
           ]
         },
         "n_empty": {
           "pos": [
-            375.0,
+            750.0,
             1100
           ]
         },
         "n_part": {
           "pos": [
-            375.0,
+            750.0,
             1300
           ]
         },
         "n_join": {
           "pos": [
-            750.0,
+            1125.0,
             850
           ]
         },
         "n_sample": {
           "pos": [
-            1125.0,
+            1500.0,
             675
           ]
         },
         "n_split": {
           "pos": [
-            1500.0,
+            1875.0,
             850
           ]
         },
         "n_avae": {
           "pos": [
-            1500.0,
+            1875.0,
             1050
           ]
         },
         "n_adecode": {
           "pos": [
-            1875.0,
-            975
-          ]
-        },
-        "n_afile": {
-          "pos": [
             2250.0,
-            925
+            975
           ]
         },
         "n_save": {
           "pos": [
-            2625.0,
+            3000.0,
             800
+          ]
+        },
+        "n_frames": {
+          "pos": [
+            375,
+            650
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            2625.0,
+            925
           ]
         }
       }

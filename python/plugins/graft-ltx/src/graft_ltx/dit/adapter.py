@@ -1,6 +1,6 @@
 """The LTX-2.5 network call (`FamilySpec.adapter`): one forward of the audio-video transformer on a batch of conditioning entries.
 
-The sampler (`graft_core.sampling.state.sample_parts`) hands a joint latent as PartStates: video `[N, 128, F, h, w]` (one token per
+The sampler (`graft_core.sampling.joint`) hands a joint latent as PartStates: video `[N, 128, F, h, w]` (one token per
 latent cell, frame-major) and audio `[N, 128, L]` (one token per latent frame; the 128 values are channel * 16 + mel bin, as
 diffusers packs `[B, 8, L, 16]`). Model time t (flow: sigma) is scaled by 1000 for the timestep embedders; `sigma` (prompt
 AdaLN) and the cross-modal timesteps follow diffusers' `use_cross_timestep=True` (LTX-2.3 and later). RoPE positions are
@@ -34,6 +34,7 @@ import torch
 DEFAULT_FPS = 24.0
 GUIDES = "ltx_guides"
 AUDIO = "ltx_audio"
+GUIDE_NOISE_SEED = 1000  # of the first guide below full strength; the next ones count on
 TIME_SCALE = 1000.0
 
 
@@ -82,7 +83,7 @@ class LtxAdapter:
         self.reference_scale = reference_scale(descriptor)
         self.text_width = int(network.config.cross_attention_dim)
         self._context: dict[int, tuple[torch.Tensor, torch.Tensor, Any]] = {}
-        self._noise: dict[tuple, torch.Tensor] = {}
+        self._noise: dict[int, torch.Tensor] = {}
 
     # -- text -------------------------------------------------------------------------------------------------------
     def context(self, entry: Any) -> tuple[torch.Tensor, torch.Tensor]:
@@ -111,12 +112,12 @@ class LtxAdapter:
     def _keyframe_coords(self, f: int, h: int, w: int, pixel_frame: int, pixels: int, fps: float) -> torch.Tensor:
         return keyframe_coords(f, h, w, pixel_frame, pixels, fps, self.device)
 
-    def _fixed_noise(self, key: tuple, like: torch.Tensor) -> torch.Tensor:
-        n = self._noise.get(key)
+    def _guide_noise(self, index: int, like: torch.Tensor) -> torch.Tensor:
+        """The noise of guide `index` for the batch rows `like`: the same on every step, in every run and for every prompt of a call."""
+        n = self._noise.get(index)
         if n is None or n.shape != like.shape:
-            gen = torch.Generator(device="cpu").manual_seed(hash(key) & 0x7FFFFFFF)
-            n = torch.randn(like.shape, generator=gen, dtype=torch.float32).to(like.device)
-            self._noise[key] = n
+            gen = torch.Generator(device="cpu").manual_seed(GUIDE_NOISE_SEED + index)
+            n = self._noise[index] = torch.randn(like.shape, generator=gen, dtype=torch.float32).to(like.device)
         return n
 
     # -- call -------------------------------------------------------------------------------------------------------
@@ -169,7 +170,7 @@ class LtxAdapter:
             c = self._keyframe_coords(gf, gh, gw, int(guide["frame"]), int(guide.get("pixels", 1)), fps).expand(nb, -1, -1, -1)
             level = (tv * (1.0 - strength)).view(nb, 1, 1)
             if strength < 1.0:
-                packed = packed * (1.0 - level) + self._fixed_noise(("kf", gi, tuple(packed.shape)), packed) * level
+                packed = packed * (1.0 - level) + self._guide_noise(gi, packed[:b]).repeat(len(entries), 1, 1) * level
             extra_coords.append(c)
             extra_tokens.append(packed)
             extra_t.append((tv * (1.0 - strength)).view(nb, 1).expand(nb, packed.shape[1]))

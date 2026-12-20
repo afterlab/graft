@@ -1,4 +1,4 @@
-"""Wan nodes: LoadWan (the DiT), LoadWanTextEncoder (umT5-XXL), TextEncodeWan and WanImageToVideo (start picture,
+"""Wan nodes: LoadWanModel (the DiT), LoadWanTextEncoder (umT5-XXL), TextEncodeWan and WanImageToVideo (start picture,
 end picture and CLIP vision features for image to video and first/last frame to video). Sampling, latents, LoRA and the
 video VAE nodes are the shared ones: Load VAE (family wan21 for the Wan 2.1 VAE, wan22 for the Wan 2.2 VAE),
 Empty latent (frames) for text to video, Sampler (model_2 = the low-noise expert of Wan 2.2 A14B), VAE decode video."""
@@ -23,19 +23,23 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError, read_header
-from graft_core.video.guides import KIND as GUIDES_KIND
+from graft_core.text.schedule import schedulable
+from graft_core.video.guides import FRAME_GUIDES
 
 ARCHS = ("wan21", "wan22")
-FPS = {"wan21": 16.0, "wan22": 24.0}
+FPS = C.FPS
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 TE_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
 TE_DEVICES = ["auto", "gpu", "stream", "cpu"]
+# The plain networks; every other Wan network (VACE, Fun, Animate, ...) has a loader of its own.
+PLAIN = ("wan21.t2v1_3b", "wan21.t2v14b", "wan21.i2v14b", "wan21.flf2v14b", "wan21.magref14b", "wan21.fun14b", "wan21.a14b_t2v", "wan21.a14b_i2v",
+         "wan22.ti2v5b")
 CLIP_LOADER = "graft_core.wan_clip_vision"
 CLIP_SIZE = 224  # the reference resizes the pictures to 224 x 224 (bicubic) for CLIP ViT-H/14 (the tower's image size)
 CLIP_MEAN = (0.48145466, 0.4578275, 0.40821073)
 CLIP_STD = (0.26862954, 0.26130258, 0.27577711)
-GUIDES_TY = f"Opaque<{GUIDES_KIND}>"
+GUIDES_TY = f"Opaque<{FRAME_GUIDES}>"
 _BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1}
 
 
@@ -56,12 +60,15 @@ def _nbytes(path, info, weight_dtype: str) -> int:
 
 
 @g.node(
-    id="LoadWan",
-    version="1.1",
+    id="LoadWanModel",
+    was=["LoadWan"],
+    version="1.2",
     title="Load Wan model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "wan", "wan 2.1", "wan 2.2", "wan2.1", "wan2.2", "t2v", "i2v", "flf2v", "ti2v", "a14b", "high noise",
-              "low noise", "video model", "diffusion model loader", "load unet"],
+    keywords=[
+        "UNETLoader", "wan", "wan 2.1", "wan 2.2", "wan2.1", "wan2.2", "t2v", "i2v", "flf2v", "ti2v", "a14b", "high noise",
+        "low noise", "video model", "diffusion model loader", "load unet", "load diffusion model", "unet",
+    ],
     description="Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and "
                 "GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and "
                 "I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert "
@@ -70,7 +77,7 @@ def _nbytes(path, info, weight_dtype: str) -> int:
                 "a VRAM budget keeps that much of it on the card and streams the rest.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", PLAIN)),
         In("expert", "String", default="auto", choices=C.CHOICES,
            description="auto: read from the file name (high_noise / low_noise); wan2.1 for a Wan 2.1 14B file."),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
@@ -101,9 +108,9 @@ def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype:
     nbytes = _nbytes(path, info, weight_dtype)
     extra = {"budget_gb": float(budget_gb)} if budget_gb and budget_gb > 0 else {}
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=arch,
-                     nbytes=nbytes, variant=variant, expert=role, sampling=sampling_block(variant), compute_dtype="bf16",
-                     weight_dtype=weight_dtype, storage=info.storage, memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim,
-                     model_type=cfg.model_type, **extra)
+                     nbytes=nbytes, variant=variant, sampling=sampling_block(variant), compute_dtype="bf16", weight_dtype=weight_dtype,
+                     storage=info.storage, memory_mode=memory_mode,
+                     options={"expert": role, "dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": cfg.model_type, **extra})
     desc = g.with_residency(desc, residency)
     v = C.VARIANTS[variant]
     ctx.log.info("transformer %s: %s%s (%s), %d blocks, width %d, %d input channels, file storage %s%s, about %.2f GB; defaults: "
@@ -113,40 +120,42 @@ def load_wan(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dtype:
                  f"; VRAM budget {budget_gb:g} GB (the rest streams)" if extra else "")
     if role == "low":
         ctx.log.info("this is the low-noise expert: wire it to the Sampler's model_2 and the high-noise expert to model")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
                    residency=residency)
     return {"model": handle(desc)}
 
 
 @g.node(
     id="LoadWanTextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load Wan text encoder",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "umt5", "umt5-xxl", "umt5_xxl", "t5", "wan text encoder"],
     description="Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF; the file's embedded "
-                "tokenizer or the bundled one). family: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B.",
-    type_params={"A": g.arch(from_input="family")},
+                "tokenizer or the bundled one). family auto follows the model it is wired with: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B.",
+    type_params={"A": g.arch(from_input_or_model_file=("family", "file"))},
     inputs=[
-        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "umt5_xxl")),
-        In("family", "String", default="wan21", choices=list(ARCHS), const_only=True,
-           description="wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent)."),
-        In("storage", "String", default="auto", choices=TE_STORAGE, advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "umt5_xxl", arch_from=("family", dict.fromkeys(ARCHS, "umt5_xxl")))),
+        In("family", "String", default="auto", choices=["auto", *ARCHS], const_only=True,
+           description="auto: the family of the model it is wired with. wan21: Wan 2.1 and Wan 2.2 A14B (16-channel latent); wan22: Wan 2.2 TI2V 5B (48-channel latent)."),
+        In("weight_dtype", "String", default="auto", choices=TE_STORAGE, advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=TE_DEVICES, advanced=True,
            description="auto follows the worker's memory mode; stream runs it block by block from RAM; cpu never uses the card."),
         g.residency_input(),
     ],
-    outputs=[Out("clip", "Clip<A>", label="CLIP")],
+    outputs=[Out("clip", "Clip<A>", label="Text encoder")],
     device="cpu",
     cache="memory",
 )
-def load_wan_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, storage: str, device: str, residency: str = "auto") -> dict:
-    from graft_core.text.encoders import load_handle
+def load_wan_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, weight_dtype: str, device: str, residency: str = "auto") -> dict:
+    from graft_core.text.loader import load_text_encoder
 
+    if family == "auto":
+        raise g.UserError(f"{file.name or 'this file'} serves Wan 2.1 / 2.2 A14B and Wan 2.2 TI2V 5B, and no model is wired to tell which: set family to wan21 or wan22")
     if family not in ARCHS:
-        raise g.UserError(f"family must be one of {list(ARCHS)}, got {family!r}")
-    return {"clip": load_handle(ctx, file, arch=family, slot="t5", storage=storage, device=device, residency=residency, expect=("umt5",))}
+        raise g.UserError(f"family must be auto or one of {list(ARCHS)}, got {family!r}")
+    return {"clip": load_text_encoder(ctx, file, arch=family, slot="t5", weight_dtype=weight_dtype, device=device, residency=residency, expect=("umt5",))}
 
 
 @g.node(
@@ -169,6 +178,7 @@ def load_wan_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, 
     chain=True,
     cache="disk",
 )
+@schedulable("text")
 def text_encode_wan(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
     if clip.arch not in ARCHS:
         raise g.UserError(f"Text encode (Wan) takes a Wan text encoder (family wan21 or wan22), got {clip.arch}")
@@ -242,7 +252,7 @@ def _clip_descriptor(ctx: g.Context, ref: g.ModelFileRef, device: torch.device) 
 
 @g.node(
     id="WanImageToVideo",
-    version="1.1",
+    version="1.2",
     title="Wan image to video",
     category="conditioning/video",
     keywords=["WanImageToVideo", "WanFirstLastFrameToVideo", "image to video", "i2v", "flf2v", "first last frame", "start frame",
@@ -253,7 +263,7 @@ def _clip_descriptor(ctx: g.Context, ref: g.ModelFileRef, device: torch.device) 
                 "features, which Wan 2.1 I2V and FLF2V need (Wan 2.2 A14B does not read them). Keyframe guides (Frame guide "
                 "nodes) place pictures at any frame the same way: frame 0 is the start picture, -1 the end picture. With the "
                 "Wan 2.2 VAE (TI2V 5B): the start picture becomes latent frame 0, kept clean while the rest is generated. "
-                "Without pictures the latent is empty (text to video). The latent is the clip to sample: length pixel frames (4n+1).",
+                "Without pictures the latent is empty (text to video). The latent is the clip to sample; frames counts its pictures (4n+1).",
     type_params={"A": g.arch()},
     inputs=[
         In("positive", "Conditioning<A>"),
@@ -269,15 +279,15 @@ def _clip_descriptor(ctx: g.Context, ref: g.ModelFileRef, device: torch.device) 
            description="CLIP ViT-H/14 (clip_vision_h): needed by Wan 2.1 I2V and FLF2V."),
         In("width", "Int", default=832, min=32, max=4096, step=16),
         In("height", "Int", default=480, min=32, max=4096, step=16),
-        In("length", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1)."),
+        In("frames", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1).", was=["length"]),
         In("batch", "Int", default=1, min=1, max=16, advanced=True),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision"],
 )
 def wan_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
-                       width: int, height: int, length: int, batch: int, start_image: g.ImageValue | None = None,
+                       width: int, height: int, frames: int, batch: int, start_image: g.ImageValue | None = None,
                        end_image: g.ImageValue | None = None, guides: Any = None, clip_vision: g.ModelFileRef | None = None) -> dict:
     arch = vae.arch
     if arch not in ARCHS:
@@ -286,11 +296,11 @@ def wan_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
     mult = layout.pixel_multiple
     if width % mult or height % mult:
         raise g.UserError(f"Wan ({arch}) needs sides that are multiples of {mult}, got {width}x{height}")
-    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=length))
+    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    frames = (latents - 1) * 4 + 1
-    if frames != length:
-        ctx.log.info("length %d rounded down to %d frames (4n+1)", length, frames)
+    asked, frames = frames, (latents - 1) * 4 + 1
+    if frames != asked:
+        ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     fps = FPS[arch]
     if end_image is not None and start_image is None:
         raise g.UserError("an end picture needs a start picture as well")

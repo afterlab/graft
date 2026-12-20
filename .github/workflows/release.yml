@@ -1,16 +1,17 @@
 # Release: on a v* tag, builds Graft on Windows and Linux, packs each with Velopack (full and delta
 # packages, the Windows Setup.exe, the Linux AppImage and the update feed) and publishes one GitHub Release
-# whose notes are the version's CHANGELOG.md section. Tags with -alpha, -beta or -rc are pre-releases.
+# whose notes are the version's CHANGELOG.md section. Tags with -beta or -rc are pre-releases.
 # On pull requests and on pushes to branches other than main it builds and packs only (no release), and
 # keeps the packages as workflow artifacts for a week.
 #
 # Every run also checks a real first start on Windows and Linux (first-run): the staged program, a fresh
 # data folder, `graft env plan`, `graft env sync` (uv, Python and the CPU build of PyTorch downloaded) and a
 # graph with a Python node that must write a PNG, then removing a linked plugin; on Windows also a plan with a
-# stand-in nvidia-smi, which must choose the CUDA build. The tests job runs the downloader tests (first
-# download, resume, a server that ignores the range), the nvidia-smi lookup, the Windows file-handling
-# tests, the graph and built-in node tests and the app's window tests (drawn without a display or a GPU)
-# on both systems. A release is published only when both pass.
+# stand-in nvidia-smi, which must choose the CUDA build, an update of the published alpha.7 to this build, and
+# updates, Setup.exe and the uninstaller with a user's files in the program's folder.
+# The tests job runs the downloader tests (first download, resume, a server that ignores the range), the
+# nvidia-smi lookup, the Windows file-handling tests, the graph and built-in node tests and the app's window
+# tests (drawn without a display or a GPU) on both systems. A release is published only when both pass.
 name: Release
 
 on:
@@ -243,6 +244,58 @@ jobs:
             exit 1
           fi
 
+      # An update as a user gets it: the published alpha.7 with settings, a workflow and two plugins, then its own
+      # updater with the package of this build (packaging/update-smoke.sh).
+      - uses: actions/download-artifact@v8
+        if: runner.os == 'Windows'
+        with:
+          name: graft-${{ matrix.channel }}
+          path: Releases
+      - name: Update from 0.1.0-alpha.7
+        if: runner.os == 'Windows'
+        timeout-minutes: 12
+        env:
+          # The packages the first run downloaded are not downloaded again.
+          GRAFT_UV_CACHE_DIR: ${{ runner.temp }}/first-run/data/uvc
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors -o alpha7.zip \
+            "https://github.com/afterlab/graft/releases/download/v0.1.0-alpha.7/graft-app-win-Portable.zip"
+          echo "f3472798f55dd9435893b8cafdaa275229f45122fc911f4cc425b35d87d181c2  alpha7.zip" | sha256sum -c
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$GITHUB_WORKSPACE/Cargo.toml" | head -1)
+          package=$(ls "$GITHUB_WORKSPACE"/Releases/*"-$version-full.nupkg" | head -1)
+          "$GITHUB_WORKSPACE/packaging/update-smoke.sh" alpha7.zip "$package" "$version" "$RUNNER_TEMP/update"
+
+      # What a user keeps in the program's folder, which every update replaces, with the real Update.exe and Setup.exe of
+      # every version that updates to this one (packaging/update-files-smoke.sh).
+      - name: No update loses a file (from alpha.5, alpha.5.1, alpha.6 and alpha.7)
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$GITHUB_WORKSPACE/Cargo.toml" | head -1)
+          package=$(ls "$GITHUB_WORKSPACE"/Releases/*"-$version-full.nupkg" | head -1)
+          setup="$GITHUB_WORKSPACE/Releases/graft-app-win-Setup.exe"
+          mkdir -p update-files
+          while read -r old sum; do
+            [ -f "$old.zip" ] || curl -fsSL --retry 5 --retry-all-errors -o "$old.zip" \
+              "https://github.com/afterlab/graft/releases/download/v0.1.0-$old/graft-app-win-Portable.zip"
+            echo "$sum  $old.zip" | sha256sum -c
+            echo "::group::$old"
+            "$GITHUB_WORKSPACE/packaging/update-files-smoke.sh" "$old.zip" "$package" "$setup" "$version" \
+              "$RUNNER_TEMP/update-files/$old" 2>&1 </dev/null | tee "update-files/$old.txt"
+            echo "::endgroup::"
+          done <<'OLD'
+          alpha.5 842da350993947cd12d15c1b3dc9872de0cee9a2b85951f2cadc2f72affe5b73
+          alpha.5.1 685e781b7db3fe03ce3e199c54e7ff10368c6513bfebd9daa97ffd9a9c47e487
+          alpha.6 fd6b0b9c3c862b4df4f384491519c8c38c2909746ab58336e8863b0e73ab6dd4
+          alpha.7 f3472798f55dd9435893b8cafdaa275229f45122fc911f4cc425b35d87d181c2
+          OLD
+          # Each of the four ran to its end.
+          [ "$(grep -lx "files OK" update-files/*.txt | wc -l)" = 4 ]
+
       - name: Keep the logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -252,6 +305,10 @@ jobs:
             ${{ runner.temp }}/first-run/*.txt
             ${{ runner.temp }}/first-run/data/logs/
             ${{ runner.temp }}/first-run/data/*.log
+            ${{ runner.temp }}/update/*.txt
+            ${{ runner.temp }}/update/*.json
+            ${{ runner.temp }}/update-files/*.txt
+            ${{ runner.temp }}/update-files/*/*.log
           retention-days: 7
           if-no-files-found: ignore
 
@@ -314,7 +371,8 @@ jobs:
       # - core: folder junctions for linked plugins (Windows), project files, the config file.
       # - engine: the result cache's limits (bytes, entries, the memory the system has left), on both systems
       #   because each asks for its RAM in its own way.
-      # - graph and built-in nodes: documents and their edits, and what the nodes give.
+      # - graph and built-in nodes: documents and their edits, and what the nodes give; workflows of every alpha compile to the
+      #   recorded plan (crates/graft-std/tests/fixtures/alphas).
       # - compiler: the size that is sampled and the crop, for every template and way to ask.
       # - MCP: every tool called over the protocol, and a graph built from the tool descriptions.
       # - publishing nodes: HTTP request, object storage and metadata stripping against local servers only.
@@ -322,7 +380,7 @@ jobs:
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Engine, graph and windows
-        run: cargo test --locked -p graft-core -p graft-engine -p graft-graph -p graft-compile -p graft-mcp -p graft-std -p graft-publish -p graft-ui --tests
+        run: cargo test --locked -p graft -p graft-core -p graft-engine -p graft-graph -p graft-compile -p graft-mcp -p graft-std -p graft-publish -p graft-ui --tests
 
       # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
       # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a
@@ -359,7 +417,7 @@ jobs:
           version=${tag#v}
           packaging/notes.sh "$version" > notes.md
           pre=()
-          # Alphas ship as normal releases (owner decision); only betas and release candidates are pre-releases.
+          # A version with -beta or -rc is published as a pre-release, every other one as a normal release.
           case "$version" in *-beta*|*-rc*) pre=(--prerelease) ;; esac
           ls -la Releases
           gh release create "$tag" --verify-tag --title "Graft $version" --notes-file notes.md "${pre[@]}" Releases/*

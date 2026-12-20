@@ -6,6 +6,7 @@ import graft as g
 from graft import In, Out
 
 from graft_core.mask.crop import KIND as CROP
+from graft_core.sampling import settings
 from graft_core.sampling.extensions import region_of
 from graft_core.family.registry import find_family
 from graft_core.sampling.model_sampling import BASE_SHIFT, MAX_SHIFT
@@ -24,7 +25,8 @@ def _common_inputs() -> list[In]:
         In("seed", "Seed", default=g.seed("random"), widget=g.w.seed()),
         In("steps", "Int", default=28, min=1, max=200, widget=g.w.slider()),
         In("cfg", "Float", label="CFG", default=6.0, min=0.0, max=30.0, step=0.1,
-           description="Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning)."),
+           description="Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt, more follows "
+                       "the prompt closer (FLUX takes its guidance from the conditioning)."),
         In("sampler", "String", default="euler", choices=list(SAMPLERS)),
         In("scheduler", "String", default="normal", choices=list(SCHEDULERS)),
         In("denoise", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
@@ -123,7 +125,7 @@ SHIFT_NODE_MODES = ["dynamic", "fixed", "sigma_shift"]
 
 @g.node(
     id="SetFlowShift",
-    version="1.1",
+    version="1.2",
     title="Set flow shift",
     category="sampling/schedulers",
     keywords=["ModelSamplingFlux", "ModelSamplingSD3", "ModelSamplingAuraFlow", "flow shift", "sigma shift"],
@@ -133,7 +135,7 @@ SHIFT_NODE_MODES = ["dynamic", "fixed", "sigma_shift"]
     type_params={"A": g.arch()},
     inputs=[
         In("model", "Model<A>"),
-        In("mode", "String", default="dynamic", choices=SHIFT_NODE_MODES),
+        In("shift_mode", "String", default="dynamic", choices=SHIFT_NODE_MODES, was=["mode"]),
         In("base_shift", "Float", default=BASE_SHIFT, min=-4.0, max=8.0, step=0.01),
         In("max_shift", "Float", default=MAX_SHIFT, min=-4.0, max=8.0, step=0.01),
         In("shift", "Float", default=MAX_SHIFT, min=-4.0, max=100.0, step=0.01,
@@ -143,18 +145,18 @@ SHIFT_NODE_MODES = ["dynamic", "fixed", "sigma_shift"]
     device="cpu",
     models=["model"],
 )
-def set_flow_shift(ctx: g.Context, *, model, mode, base_shift, max_shift, shift) -> dict:
-    if mode not in SHIFT_NODE_MODES:
-        raise g.UserError(f"mode must be one of {SHIFT_NODE_MODES}, got {mode!r}")
+def set_flow_shift(ctx: g.Context, *, model, shift_mode, base_shift, max_shift, shift) -> dict:
+    if shift_mode not in SHIFT_NODE_MODES:
+        raise g.UserError(f"shift_mode must be one of {SHIFT_NODE_MODES}, got {shift_mode!r}")
     family = find_family(model.arch)
     if family is not None and family.sampling(model.arch).kind != "flow":
         raise g.UserError(f"a {model.arch} model is not a flow model: it has no flow shift")
-    if mode == "dynamic":
+    if shift_mode == "dynamic":
         shift_block = {"mode": "dynamic", "base_shift": float(base_shift), "max_shift": float(max_shift)}
         own = dict(family.sampling(model.arch).shift) if family is not None else {}
         if own.get("mode") == "dynamic":  # keep the family's token range and terminal (Qwen-Image: 8192, 0.02)
             shift_block = {**own, **shift_block}
-    elif mode == "fixed":
+    elif shift_mode == "fixed":
         shift_block = {"mode": "fixed", "mu": float(shift)}
     else:
         if float(shift) <= 0.0:
@@ -162,4 +164,5 @@ def set_flow_shift(ctx: g.Context, *, model, mode, base_shift, max_shift, shift)
         shift_block = {"mode": "shift", "shift": float(shift)}
     descriptor = dict(model.descriptor)
     descriptor["sampling"] = {**(descriptor.get("sampling") or {}), "kind": "flow", "shift": shift_block}
+    descriptor = settings.note(descriptor, "flow_shift", "Set flow shift", shift_block)
     return {"model": g.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)}

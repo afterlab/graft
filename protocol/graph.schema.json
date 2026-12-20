@@ -92,6 +92,7 @@
               }
             }
           },
+          "additionalProperties": true,
           "required": [
             "entries"
           ]
@@ -110,12 +111,14 @@
               ]
             },
             "sources": {
+              "description": "[`ModelSource`]s as written, so one of a kind this build does not know stays.",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/ModelSource"
               }
             }
           },
+          "additionalProperties": true,
           "required": [
             "name"
           ]
@@ -125,6 +128,20 @@
     "Constraints": {
       "type": "object",
       "properties": {
+        "arch_choices": {
+          "description": "The choices are model families: the registry adds those of the installed plugins to them, with an image or a video\nlatent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "choice_aliases": {
+          "description": "What a choice was called before → the choice it is now.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "choices": {
           "type": "array",
           "items": {
@@ -204,6 +221,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "rect",
         "title",
@@ -303,12 +321,20 @@
             "$ref": "#/$defs/InterfaceOutput"
           }
         }
-      }
+      },
+      "additionalProperties": true
     },
     "InterfaceInput": {
       "description": "Overrides the constants of every bound node input; the graph stays runnable on its own.",
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Names this port of a plugin's subgraph node had before ([`PortSpec::aliases`]).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "bind": {
           "type": "array",
           "items": {
@@ -348,6 +374,7 @@
           ]
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "type",
@@ -357,6 +384,13 @@
     "InterfaceOutput": {
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Names this output of a plugin's subgraph node had before ([`OutPortSpec::aliases`]).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "from": {
           "type": "string"
         },
@@ -370,14 +404,23 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "from"
       ]
     },
     "InterfacePort": {
+      "description": "Read and written in `unknown.rs`: a widget this build does not have is `None` here (the port gets the default control of\nits type) and stays in `extra` under `widget`, like what is unknown in a widget or the constraints.",
       "type": "object",
       "properties": {
+        "aliases": {
+          "description": "Names this port of a plugin's subgraph node had before ([`PortSpec::aliases`]).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "constraints": {
           "$ref": "#/$defs/Constraints"
         },
@@ -411,6 +454,7 @@
           ]
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "type"
@@ -492,6 +536,7 @@
       ]
     },
     "Node": {
+      "description": "Read and written in `unknown.rs`, which keeps what this build does not know of an input in `extra` under `inputs`.",
       "type": "object",
       "properties": {
         "inputs": {
@@ -574,6 +619,7 @@
           "format": "float"
         }
       },
+      "additionalProperties": true,
       "required": [
         "pos"
       ]
@@ -621,6 +667,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "rect",
         "text",
@@ -661,6 +708,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "source",
         "version"
@@ -695,6 +743,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "slug"
       ]
@@ -709,7 +758,8 @@
             "$ref": "#/$defs/PluginRequirement"
           }
         }
-      }
+      },
+      "additionalProperties": true
     },
     "RowCell": {
       "description": "The control of one `RepeatRows` cell.",
@@ -879,7 +929,8 @@
             }
           ]
         }
-      }
+      },
+      "additionalProperties": true
     },
     "Subgraph": {
       "type": "object",
@@ -906,6 +957,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "title",
         "inputs",
@@ -936,6 +988,7 @@
           "type": "string"
         }
       },
+      "additionalProperties": true,
       "required": [
         "name",
         "type"
@@ -958,6 +1011,7 @@
           "format": "float"
         }
       },
+      "additionalProperties": true,
       "required": [
         "center",
         "zoom"
@@ -1265,6 +1319,13 @@
                     }
                   ]
                 },
+                "archs": {
+                  "description": "Instead of one `arch`: the input takes files of any of these (FLUX.2 klein's encoder is\n`qwen3_4b` or `qwen3_8b`).",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "kind": {
                   "type": "string"
                 }
@@ -1429,7 +1490,7 @@
           ]
         },
         {
-          "description": "On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
+          "description": "Host only (the Variable node). On a `String` port of a Variable node: the name of a variable saved in Preferences > Variables, typed or\npicked from a list that says whether each is a secret; a name that is not saved yet can be typed and added.",
           "type": "object",
           "properties": {
             "variable": {
@@ -1442,7 +1503,7 @@
           ]
         },
         {
-          "description": "On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
+          "description": "Host only (the HTTP request node). On a `String` port holding JSON rows `[{\"name\": \"title\", \"value\": \"Sunset\", \"kind\": \"text\"}]` (HTTP request's\nfields): edited as rows (name, value typed or wired, kind text / yes-no / list) in a dialog, the stored\ntext staying that JSON.",
           "type": "object",
           "properties": {
             "fields": {

@@ -68,6 +68,37 @@ fn previews_mirrors_and_worker_settings_apply_to_a_running_engine() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Commands start the engine inside an async runtime: a start that fails says why there, too.
+#[tokio::test]
+async fn a_start_that_fails_in_an_async_command_says_why() {
+    let dir = temp("fails");
+    let config = config(&dir);
+    std::fs::create_dir_all(config.data_dir.join("seed-state.json")).unwrap();
+    let error = LocalEngine::start(config, true).err().unwrap().to_string();
+    assert!(error.contains("seed state"), "{error}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_read_only_data_folder_says_what_to_do() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp("readonly");
+    let config = config(&dir);
+    let data = config.data_dir.clone();
+    std::fs::create_dir_all(config.wildcards_folder()).unwrap();
+    let mode = |m| std::fs::set_permissions(&data, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o555);
+    let started = LocalEngine::start(config, true);
+    mode(0o755);
+    let error = started.err().unwrap().to_string();
+    assert!(
+        error.contains("GRAFT_DATA_DIR") && error.contains(&data.display().to_string()),
+        "{error}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Downloads a four-byte LoRA from a server on this machine into the engine's download folder.
 fn download_into(engine: &LocalEngine, name: &str) -> PathBuf {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

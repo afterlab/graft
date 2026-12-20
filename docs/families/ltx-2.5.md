@@ -33,7 +33,8 @@ decode, VAE decode audio.
 | dev | about 30 | 3 (STG 1, modality 3, audio CFG 7 with LTX guidance) | shift from the token count |
 
 Sizes are multiples of 32, lengths 8n+1 frames (49 and 121 in the examples), 24 fps; audio has 25 latents per second.
-Single pictures given as guides are re-compressed at H.264 CRF 18 first, as the model was trained.
+Single pictures given as guides are re-compressed at H.264 CRF 18 first, as the model was trained. That needs an ffmpeg with
+libx264: without one the node stops and says so, and `crf` 0 uses the pictures as they are.
 
 ## Workflows
 
@@ -52,10 +53,24 @@ canvas). Templates: LTX-2.5 text to video with sound, LTX-2.5 video to video.
   little softer than the others, in the reference implementation too.
 - The diffusion decoder takes about 8 GB for 49 frames of 768x512, and runs in overlapping tiles when a clip does not fit. The
   convolutional one and the encoder work in chunks of frames sized by the free VRAM, with the same result as in one pass.
-- Peak VRAM and speed per workflow are read from the release's GPU batch runs, not from this page.
 - Not in the pack: the long multi-prompt mode and LTX-2.0 text conditioning.
 
 ## Licence and watermark
 
 The code is Apache-2.0. The weights are under the LTX-2.x Community License that comes with them; Graft never bundles them. The LTX-2 pipelines this pack follows apply no audio or video watermark by default,
 so Graft adds none.
+
+## Measured for 0.1.0
+
+The distilled transformer as Q4 GGUF, the text encoder in bf16 (26 GB, streamed). What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [LTX-2.5 text to video with sound](../../assets/templates/ltx-2.5-text-to-video.graft) | 768x512, 121 frames | 34 s (20 s)\* | 15.6 GB | 31 s, 11.2 GB, 35 dB\* |
+| [LTX-2.5 video to video](../../assets/templates/ltx-2.5-video-to-video.graft) | 768x512, 121 frames | 30 s (20 s)\* | 19.1 GB | – |
+| [LTX-2.5 audio to video](../../examples/ltx-2.5-audio-to-video.graft) | 768x512, 121 frames | 27 s (19 s)\* | 19.9 GB | – |
+| [LTX-2.5 control video to video](../../examples/ltx-2.5-ic-lora-control.graft) | 768x512, 49 frames | 28 s (13 s)\* | 16.7 GB | – |
+| [LTX-2.5 image to video with sound, two stages](../../examples/ltx-2.5-i2v-two-stage.graft) | 1536x1024, 49 frames | 32 s (23 s)\* | 19.4 GB | – |
+| [LTX-2.5 text to video with sound, 1536x1024 at 48 fps](../../examples/ltx-2.5-dfr.graft) | 1536x1024, 97 frames | 115 s (101 s)\* | 19.2 GB | – |
+| [LTX-2.5 text to video with sound, 2 seconds](../../examples/ltx-2.5-t2v-distilled.graft) | 768x512, 49 frames | 19 s (11 s)\* | 16.7 GB | – |
+| [LTX-2.5 video to audio](../../examples/ltx-2.5-video-to-audio.graft) | 768x512, 121 frames | 34 s (20 s)\* | 17.7 GB | – |

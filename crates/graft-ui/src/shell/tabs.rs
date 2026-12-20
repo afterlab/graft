@@ -489,13 +489,10 @@ impl Shell {
     /// Opens the tabs of the last session and keeps them written down from here on. Returns how many there are.
     pub(crate) fn restore_tabs(&mut self, cx: &mut Context<Self>) -> usize {
         let saved = self.tabs.store.load();
-        let count = if saved.tabs.is_empty() {
-            0
-        } else {
-            self.panels
-                .graph()
-                .update(cx, |c, cx| c.restore_tabs(&saved, cx))
-        };
+        let count = self
+            .panels
+            .graph()
+            .update(cx, |c, cx| c.restore_tabs(&saved, cx));
         self.tabs.written = Some(saved);
         count
     }

@@ -98,7 +98,7 @@ class AceStepModel(torch.nn.Module):
 
 @g.model_loader(DIT_LOADER)
 def load(descriptor: dict[str, Any]) -> AceStepModel:
-    from graft_core.loading.state_dict import open_state_dict
+    from graft_core.toolkit.weights import open_state_dict
 
     path = Path(descriptor["path"])
     dtype = {"fp32": torch.float32, "fp16": torch.float16}.get(str(descriptor.get("dtype")), torch.bfloat16)

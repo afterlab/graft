@@ -1,6 +1,8 @@
-# Preview video
+# Preview video (file)
 
 Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a poster frame, so the viewer can play them without saving to the output folder.
+
+Old workflows still run with this node, but it is hidden from Add Node: use Video from frames, then Preview video.
 
 ## Inputs
 

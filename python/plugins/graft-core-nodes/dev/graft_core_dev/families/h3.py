@@ -252,8 +252,8 @@ def av_chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"path": str(files[role]), "name": files[role].name, "kind": kind, "arch": arch}
 
     def load(role: str = "model") -> list[dict]:
-        return [{"id": "load", "node": "LoadMiniMaxH3", "inputs": {"file": f(role, "diffusion_model"), "weight_dtype": "auto", "memory_mode": "auto"}},
-                {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": f("text", "text_encoder", "-"), "family": "h3", "storage": "auto",
+        return [{"id": "load", "node": "LoadMiniMaxH3Model", "inputs": {"file": f(role, "diffusion_model"), "weight_dtype": "auto", "memory_mode": "auto"}},
+                {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": f("text", "text_encoder", "-"), "family": "h3", "weight_dtype": "auto",
                                                                    "device": "cpu", "vision": "auto"}},
                 {"id": "vae", "node": "LoadVAE", "inputs": {"vae": f("video", "vae"), "dtype": "fp32"}},
                 {"id": "latent", "node": "EmptyMiniMaxH3Latent", "inputs": {"width": SIZE, "height": SIZE, "frames": FRAMES, "batch": 1}}]

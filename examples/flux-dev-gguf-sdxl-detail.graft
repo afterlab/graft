@@ -16,7 +16,7 @@
   },
   "nodes": {
     "n_unet": {
-      "type": "graft.core@1.0/LoadDiffusionModel",
+      "type": "graft.core@1.1/LoadFluxModel",
       "inputs": {
         "file": {
           "value": {
@@ -77,12 +77,12 @@
       }
     },
     "n_shift": {
-      "type": "graft.core@1.0/SetFlowShift",
+      "type": "graft.core@1.2/SetFlowShift",
       "inputs": {
         "model": {
           "from": "n_unet:model"
         },
-        "mode": {
+        "shift_mode": {
           "value": "dynamic"
         },
         "base_shift": {
@@ -288,7 +288,7 @@
       }
     },
     "n_up": {
-      "type": "graft.core@1.0/UpscaleWithModel",
+      "type": "graft.core@1.1/UpscaleWithModel",
       "inputs": {
         "upscale_model": {
           "from": "n_upmodel:upscale_model"
@@ -296,7 +296,7 @@
         "image": {
           "from": "n_face:image"
         },
-        "tile": {
+        "tile_size": {
           "value": 512
         },
         "overlap": {

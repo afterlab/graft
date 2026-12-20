@@ -1,6 +1,6 @@
 # Line art (anime)
 
-Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; pickle and safetensors weights both load, with no approval.
+Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless invert is off. Uses the Anime2Sketch generator; the weights are a safetensors file or a pickle that holds only weights.
 
 ## Inputs
 

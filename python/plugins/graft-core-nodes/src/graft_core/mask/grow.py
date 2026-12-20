@@ -90,7 +90,7 @@ def mask_grow(ctx: g.Context, *, mask, pixels, tapered) -> dict:
     category="mask",
     keywords=["FeatherMask", "blur mask", "soften mask"],
     description="Soften the edge of a mask with a Gaussian blur; the radius is in pixels (sigma = radius / 2).",
-    inputs=[In("mask", "Mask"), In("radius", "Int", default=8, min=0, max=MAX_PIXELS)],
+    inputs=[In("mask", "Mask"), In("radius", "Int", default=8, min=0, max=MAX_PIXELS, description="Width of the soft edge in pixels.")],
     outputs=[Out("mask", "Mask")],
     device="any",
     comfy=g.comfy("FeatherMask", inputs={}, outputs=["mask"], widgets=["radius"]),

@@ -12,10 +12,10 @@ import graft as g
 
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 PATCH_POINTS = ("wan.pre_blocks", "wan.blocks", "wan.post_blocks")
-TEXT_SLOT = TextSlot("t5", "umt5", "umt5_xxl", {"recipe": "wan_umt5"})
+TEXT_SLOT = TextSlot(name="t5", runtime="umt5", subtype="umt5_xxl", options={"recipe": "wan_umt5"})
 
 g.arch_spec("wan21", "Wan 2.1", latent=dict(C.WAN21_LATENT))
 g.arch_spec("wan22", "Wan 2.2 TI2V", latent=dict(C.WAN22_LATENT))
@@ -66,13 +66,15 @@ def _lora(arch: str, base: Path | None) -> dict[str, Any]:
 
 def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
     """Peak transient bytes of one call: the video tokens through the feed-forward (bf16) and the float32 residual stream
-    and modulation of a block. SCAIL-2 also runs the reference picture (one latent frame) and the driving video at half size."""
+    and modulation of a block. SCAIL-2 also runs the reference picture (one latent frame) and the driving video at half size. TI2V with a
+    start picture has a model time per token: the six modulation rows of a block are then one per token, in float32, twice."""
     frames = int(shape[2])
     if descriptor.get("model_type") == "scail2":
         frames = 1 + frames + frames / 4
     tokens = int(frames * (int(shape[-2]) // 2) * (int(shape[-1]) // 2))
     dim, ffn = int(descriptor.get("dim") or 5120), int(descriptor.get("ffn_dim") or 13824)
-    return rows * tokens * (ffn * 2 * 2 + dim * 4 * 6)
+    per_token = descriptor.get("model_type") == "ti2v" and (descriptor.get("call") or {}).get("masked")
+    return rows * tokens * (ffn * 2 * 2 + dim * 4 * 6 + (2 * 6 * dim * 4 if per_token else 0))
 
 
 def _spec(arch: str, title: str, latent: dict, vae: str) -> FamilySpec:
@@ -81,7 +83,8 @@ def _spec(arch: str, title: str, latent: dict, vae: str) -> FamilySpec:
         title=title,
         variants={v.arch: v.title for v in C.VARIANTS.values() if v.arch.startswith(arch + ".")},
         latent=LatentLayout(kind="video", channels=latent["channels"], spatial=latent["downscale"], temporal=4, frames_rule=C.FRAMES_RULE,
-                            pixel_multiple=latent["downscale"] * 2),
+                            pixel_multiple=latent["downscale"] * 2, fps=C.FPS[arch]),
+        references=False,
         sampling=_sampling,
         adapter=_adapter,
         rules=[r for r in R.PLAIN if r["arch"] == arch],
@@ -98,5 +101,5 @@ def _spec(arch: str, title: str, latent: dict, vae: str) -> FamilySpec:
 
 WAN21 = _spec("wan21", "Wan 2.1", C.WAN21_LATENT, "wan21")
 WAN22 = _spec("wan22", "Wan 2.2 TI2V", C.WAN22_LATENT, "wan22")
-register(WAN21)
-register(WAN22)
+register_family(WAN21)
+register_family(WAN22)

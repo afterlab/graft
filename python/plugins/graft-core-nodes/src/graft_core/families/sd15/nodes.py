@@ -22,7 +22,7 @@ from graft_core.text.schedule import schedulable
     description="Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. "
                 "Clip skip comes from the CLIP input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode.",
     inputs=[
-        In("clip", "Clip<sd15>", label="CLIP"),
+        In("clip", "Clip<sd15>", label="Text encoder"),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
         In("weighting", "String", default="comfy", choices=list(WEIGHTINGS), advanced=True,
            description="comfy: z = empty + (z - empty) * w; a1111: z * w, rescaled to the unweighted mean."),

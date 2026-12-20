@@ -22,7 +22,7 @@ def _shapes(base: Path) -> dict[str, tuple[int, ...]]:
 
 
 def model_index(base: Path) -> t.ComponentIndex:
-    return t._cached(t._model_key("krea2", base), lambda: t.direct_index("transformer", _shapes(base)))
+    return t.cached_index("krea2", base, lambda: t.direct_index("transformer", _shapes(base)))
 
 
 def lora(arch: str, base: Path | None) -> dict[str, Any]:

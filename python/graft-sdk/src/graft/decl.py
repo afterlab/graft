@@ -4,7 +4,7 @@ side effects. The JSON produced here is exactly the Rust `NodeSpec` (protocol/pl
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import KW_ONLY, dataclass, field
 from typing import Any, Callable
 
 _REGISTRY: list[dict[str, Any]] = []
@@ -27,6 +27,7 @@ class In:
     name: str
     ty: str
     default: Any = None
+    _: KW_ONLY
     optional: bool = False
     label: str | None = None
     description: str | None = None
@@ -34,6 +35,7 @@ class In:
     max: float | None = None
     step: float | None = None
     choices: list[str] | None = None
+    regex: str | None = None  # what a String must match
     multiline: bool = False
     extensions: list[str] | None = None
     widget: dict[str, Any] | None = None
@@ -44,6 +46,10 @@ class In:
     variadic: tuple[int, int | None] | None = None
     requires: list[str] | None = None
     arch_defaults: dict[str, Any] | None = None
+    was: list[str] | None = None  # names this input had before: saved values and links under one come here
+    choices_were: dict[str, str] | None = None  # {what a choice was called before: the choice it is now}
+    # The app adds the families of installed plugins to the choices: "latent" (an image or a video latent), "text_encoder", "vae" (arch_spec)
+    arch_choices: str | None = None
 
     def spec(self) -> dict[str, Any]:
         constraints = _drop_empty(
@@ -52,6 +58,9 @@ class In:
                 "max": self.max,
                 "step": self.step,
                 "choices": self.choices or [],
+                "choice_aliases": self.choices_were or {},
+                "arch_choices": self.arch_choices,
+                "regex": self.regex,
                 "multiline": self.multiline,
                 "extensions": self.extensions or [],
             }
@@ -74,6 +83,7 @@ class In:
             "variadic": {"min": self.variadic[0], "max": self.variadic[1]} if self.variadic else None,
             "requires": self.requires or [],
             "arch_defaults": self.arch_defaults or {},
+            "aliases": self.was or [],
         }
         out = _drop_empty(out)
         out["constraints"] = constraints
@@ -86,13 +96,19 @@ class In:
 
 @dataclass
 class Out:
+    """An output port."""
+
     name: str
     ty: str
+    _: KW_ONLY
     label: str | None = None
-    caps_from: str | None = None
+    description: str | None = None
+    caps_from: str | None = None  # the model file input whose capabilities this output has
+    was: list[str] | None = None  # names this output had before
 
     def spec(self) -> dict[str, Any]:
-        return _drop_empty({"name": self.name, "ty": self.ty, "label": self.label, "caps_from": self.caps_from})
+        return _drop_empty({"name": self.name, "ty": self.ty, "label": self.label, "description": self.description,
+                            "caps_from": self.caps_from, "aliases": self.was or []})
 
 
 class w:
@@ -191,7 +207,7 @@ class w:
     @staticmethod
     def folder() -> dict[str, Any]:
         """A folder, with a button that opens the folder dialog. On a `String` input of an output node: the folder it
-        saves into. The engine makes it and gives it as `ctx.sink()["output_dir"]` (empty: the outputs folder; a relative
+        saves into. The engine makes it and gives it as `ctx.sink().output_dir` (empty: the outputs folder; a relative
         one is inside that), so the node never reads the input itself. On any other node: a folder the node reads; the
         engine gives a relative one as the full path inside the workflow's folder (as relative input files are)."""
         return {"folder": {}}
@@ -223,6 +239,8 @@ class w:
         """`String` music caption edited as a form (genre, BPM, key, …); the value is the composed
         `Label: value` lines (control-media.md §6)."""
         return {"structured_caption": {}}
+
+    @staticmethod
     def rows(*columns: dict[str, Any], files: str | None = None, tags_from: str | None = None) -> dict[str, Any]:
         """Rows the user adds, removes and reorders, one cell per column (`w.row_model`, `w.row_toggle`,
         `w.row_number`). On a `String` port the value is a JSON array of row objects keyed by column name;
@@ -294,10 +312,13 @@ def tvar(*one_of: str) -> dict[str, Any]:
 
 
 def seed(mode: str = "random", value: int = 0) -> dict[str, Any]:
+    """The default of a `Seed` input: `random` (a new seed every run), `increment` or `fixed`, with the value to start from."""
     return {"mode": mode, "value": value}
 
 
 def comfy(class_type: str, inputs: dict[str, str] | None = None, outputs: list[str] | None = None, widgets: list[str] | None = None) -> dict[str, Any]:
+    """The ComfyUI node this one stands for when a ComfyUI workflow is imported: its input names to ours, its outputs in order, its
+    widget values in order."""
     return {"class_type": class_type, "inputs": inputs or {}, "outputs": outputs or [], "widgets": widgets or []}
 
 
@@ -330,11 +351,15 @@ def node(
     view: dict[str, Any] | None = None,
     category_labels: dict[str, str] | None = None,
     keywords: list[str] | None = None,
+    was: list[str] | None = None,
+    require_any: list[list[str]] | None = None,
 ) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
     """Declare a Python node. The entry is `<module>:<function name>`. `view` comes from `views`
     (`views.compare(...)`); `category_labels` gives display labels for this node's category path or its
     segments (the plugin-wide table in `[tool.graft].category_labels` is merged in by the manifest builder);
-    `keywords` are extra search words (synonyms and the names other tools use, e.g. "KSampler")."""
+    `keywords` are extra search words (synonyms and the names other tools use, e.g. "KSampler"). `was` lists the ids
+    this node had before: a rename of a node, port or choice needs `was` (`choices_were`) and a minor version.
+    `require_any` lists groups of optional inputs of which at least one must be set (`[["bank", "bank_file"]]`)."""
 
     def wrap(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
         spec = {
@@ -362,6 +387,10 @@ def node(
             spec["keywords"] = sorted({k.strip() for k in keywords if k.strip()}, key=lambda k: (k.lower(), k))
         if category_labels:
             spec["category_labels"] = dict(sorted(category_labels.items()))
+        if was:
+            spec["aliases"] = list(was)
+        if require_any:
+            spec["require_any"] = [list(group) for group in require_any]
         _REGISTRY.append({"spec": spec, "fn": fn})
         fn.__graft_spec__ = spec  # type: ignore[attr-defined]
         return fn
@@ -390,7 +419,8 @@ def _record(table: str, value: Any) -> Any:
     return value
 
 
-def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None) -> dict[str, Any]:
+def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None,
+              text_encoder: str | None = None, vae: bool = False) -> dict[str, Any]:
     """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale`,
     `size_step` (the sides are a multiple of it, when that is more than `downscale`), `max_pixels` (the largest size it is made for) and,
     for video and audio latents, `kind` (image | video | audio | av), `temporal`, `frames_rule`, `audio_rate`,
@@ -400,6 +430,10 @@ def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[st
         spec["parent"] = parent
     if latent:
         spec["latent"] = dict(latent)
+    if text_encoder:
+        spec["text_encoder"] = text_encoder
+    if vae:
+        spec["vae"] = True
     return _record("archs", spec)
 
 

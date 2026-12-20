@@ -77,7 +77,7 @@ def vae_encode_alpha(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue,
 
 @g.node(
     id="VAEDecodeAlpha",
-    version="1.0",
+    version="1.1",
     title="VAE decode with alpha",
     category="latent/vae",
     keywords=["decode rgba", "latent to transparent image", "alpha", "layered"],
@@ -94,7 +94,7 @@ def vae_decode_alpha(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValu
     if latent.samples.dim() != 4:
         raise g.UserError("VAE decode with alpha takes image latents [B, C, h, w]")
     entry = ctx.models.materialize(vae)
-    with ctx.models.use(entry):
+    with ctx.models.use(entry, workspace=wan.workspace(tuple(latent.samples.shape), entry.module)):  # else a model at rest leaves it tiles
         rgba = wan.decode_all(entry.module, latent.samples, check=ctx.check_cancelled, memory_mode=ctx.memory_mode)
     rgba = crop_back(ctx, rgba, crop_to, vae.arch)
     return {"image": g.ImageValue(tensor=rgba[:, :3].permute(0, 2, 3, 1).contiguous()), "alpha": g.MaskValue(rgba[:, 3].contiguous())}

@@ -131,7 +131,7 @@ def paint(net: PaintNet, geo: torch.Tensor, views: PaintViews, ref_latent: torch
           on_step: Callable[[int, torch.Tensor], None] | None = None) -> torch.Tensor:
     """[2, N, 4, h, w] latents of the albedo and metallic-roughness views from the views' geometry latents `geo`."""
     side = geo.shape[-1]
-    vox = {k: v.to(next(net.parameters()).device) for k, v in voxels(views, side, conv).items()}
+    vox = {k: v.to(g.module_device(net)) for k, v in voxels(views, side, conv).items()}
     conds = Conditions(net, ref_latent, dino, conv)
     x = sample(model_fn(net, geo, conds, vox), noise, scheduler, steps=steps, guidance=guidance, on_step=on_step)
     return x.view(2, views.count, *x.shape[1:])

@@ -20,10 +20,10 @@
   },
   "nodes": {
     "n_dit": {
-      "type": "graft.music@1.0/LoadStableAudio3",
+      "type": "graft.music@1.1/LoadStableAudio3Model",
       "title": "Stable Audio 3",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*small*music*",
             "kind": "diffusion_model",
@@ -266,10 +266,10 @@
       }
     },
     "n_sfx_dit": {
-      "type": "graft.music@1.0/LoadStableAudio3",
+      "type": "graft.music@1.1/LoadStableAudio3Model",
       "title": "Stable Audio 3 sfx",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*small*sfx*",
             "kind": "diffusion_model",
@@ -348,10 +348,10 @@
       }
     },
     "n_med_dit": {
-      "type": "graft.music@1.0/LoadStableAudio3",
+      "type": "graft.music@1.1/LoadStableAudio3Model",
       "title": "Stable Audio 3 medium",
       "inputs": {
-        "model": {
+        "file": {
           "value": {
             "name": "*medium*",
             "kind": "diffusion_model",
@@ -429,25 +429,11 @@
         }
       }
     },
-    "n_save_enc": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_save": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_gen:audio"
-        },
-        "format": {
-          "value": "flac"
-        },
-        "quality": {
-          "value": 80
-        }
-      }
-    },
-    "n_save": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_save_enc:file"
         },
         "filename_prefix": {
           "value": "sa3-music"
@@ -457,25 +443,11 @@
         }
       }
     },
-    "n_save_inpaint_enc": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_save_inpaint": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_inpaint:audio"
-        },
-        "format": {
-          "value": "flac"
-        },
-        "quality": {
-          "value": 80
-        }
-      }
-    },
-    "n_save_inpaint": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_save_inpaint_enc:file"
         },
         "filename_prefix": {
           "value": "sa3-inpaint"
@@ -485,25 +457,11 @@
         }
       }
     },
-    "n_save_vary_enc": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_save_vary": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_vary:audio"
-        },
-        "format": {
-          "value": "flac"
-        },
-        "quality": {
-          "value": 80
-        }
-      }
-    },
-    "n_save_vary": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_save_vary_enc:file"
         },
         "filename_prefix": {
           "value": "sa3-vary"
@@ -513,25 +471,11 @@
         }
       }
     },
-    "n_save_continue_enc": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_save_continue": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_continue:audio"
-        },
-        "format": {
-          "value": "flac"
-        },
-        "quality": {
-          "value": 80
-        }
-      }
-    },
-    "n_save_continue": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_save_continue_enc:file"
         },
         "filename_prefix": {
           "value": "sa3-continue"
@@ -541,25 +485,11 @@
         }
       }
     },
-    "n_save_sfx_enc": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_save_sfx": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_sfx:audio"
-        },
-        "format": {
-          "value": "flac"
-        },
-        "quality": {
-          "value": 80
-        }
-      }
-    },
-    "n_save_sfx": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_save_sfx_enc:file"
         },
         "filename_prefix": {
           "value": "sa3-sfx"
@@ -569,25 +499,11 @@
         }
       }
     },
-    "n_save_med_enc": {
-      "type": "graft.media@1.0/EncodeAudio",
+    "n_save_med": {
+      "type": "graft.media@1.1/SaveAudioClip",
       "inputs": {
         "audio": {
           "from": "n_med:audio"
-        },
-        "format": {
-          "value": "flac"
-        },
-        "quality": {
-          "value": 80
-        }
-      }
-    },
-    "n_save_med": {
-      "type": "graft.media@1.0/SaveAudio",
-      "inputs": {
-        "audio": {
-          "from": "n_save_med_enc:file"
         },
         "filename_prefix": {
           "value": "sa3-medium"
@@ -661,12 +577,6 @@
             2875
           ]
         },
-        "n_save_enc": {
-          "pos": [
-            750.0,
-            50
-          ]
-        },
         "n_inpaint": {
           "pos": [
             750.0,
@@ -685,40 +595,10 @@
             1775
           ]
         },
-        "n_save_sfx_enc": {
-          "pos": [
-            750.0,
-            2500
-          ]
-        },
-        "n_save_med_enc": {
-          "pos": [
-            750.0,
-            2875
-          ]
-        },
         "n_save": {
           "pos": [
             1125.0,
             0
-          ]
-        },
-        "n_save_inpaint_enc": {
-          "pos": [
-            1125.0,
-            525
-          ]
-        },
-        "n_save_vary_enc": {
-          "pos": [
-            1125.0,
-            1250
-          ]
-        },
-        "n_save_continue_enc": {
-          "pos": [
-            1125.0,
-            1975
           ]
         },
         "n_save_sfx": {

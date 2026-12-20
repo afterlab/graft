@@ -4,27 +4,28 @@ frame guides, context windows and the video VAE nodes.
 A Video value (`graft.VideoValue`) is one clip: frames `[F, H, W, 3]` in 0..1, its fps and optional audio at the
 audio's own rate. Wherever a clip and its audio are put together the audio is fitted to the frames by sample count:
 `round(frames * sample_rate / fps)` samples, cut or padded with silence (`fit_audio`). graft.media saves, previews
-and loads Video values (Save video clip muxes the audio at its native rate).
+and loads Video values (Save video muxes the audio at its native rate).
 """
 
 from __future__ import annotations
 
-import inspect
 import math
 
 import graft as g
 import torch
 from graft import In, Out
 
+from graft_core import callbacks
 from graft_core.components.vae.registry import vae_for
 from graft_core.family.registry import families, find_family
 from graft_core.family.descriptor import derive
 from graft_core.latent.size import crop_input, crop_to as crop_back
 from graft_core.sampling import extensions
 from graft_core.video import context, frames as vf
-from graft_core.video.guides import KIND as GUIDES, ROLES, FrameGuides, Guide
+from graft_core.audio.ops import fit_audio
+from graft_core.video.guides import FRAME_GUIDES, ROLES, FrameGuides, Guide
 
-GUIDES_TY = f"Opaque<{GUIDES}>"
+GUIDES_TY = f"Opaque<{FRAME_GUIDES}>"
 SILENT_RATE = 48000
 
 
@@ -34,23 +35,9 @@ def _fps(video: g.VideoValue) -> float:
     return float(video.fps)
 
 
-def fit_audio(audio: g.AudioValue | None, frames: int, fps: float) -> g.AudioValue | None:
-    """The audio cut or padded with silence to `round(frames * rate / fps)` samples at its own rate."""
-    if audio is None:
-        return None
-    w = audio.waveform if audio.waveform.ndim == 3 else audio.waveform.reshape(1, -1, audio.waveform.shape[-1])
-    want = max(1, round(int(frames) * int(audio.sample_rate) / float(fps)))
-    have = int(w.shape[-1])
-    if have > want:
-        w = w[..., :want]
-    elif have < want:
-        w = torch.cat([w, w.new_zeros(*w.shape[:-1], want - have)], dim=-1)
-    return g.AudioValue(waveform=w.contiguous(), sample_rate=int(audio.sample_rate), labels=audio.labels)
-
-
 def _frames_of(video: g.VideoValue) -> torch.Tensor:
     if video.frames is None:
-        raise g.UserError("this video is not loaded into memory; load its frames first (Load video clip)")
+        raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
     f = video.frames
     if f.ndim != 4 or f.shape[-1] not in (1, 3, 4):
         raise g.UserError(f"video frames must be [frames, height, width, channels], got {tuple(f.shape)}")
@@ -162,7 +149,7 @@ def _video_layout(arch: str):
     inputs=[
         In("arch", "String", default="wan21", description="The video family's architecture id (wan21, wan22, ltx2, h3, ...)."),
         In("mode", "String", default="seconds", choices=["seconds", "frames"]),
-        In("seconds", "Float", default=5.0, min=0.0, max=36000.0, step=0.01),
+        In("seconds", "Float", default=5.0, min=0.0, max=36000.0, step=0.01, description="Length of the clip in seconds."),
         In("frames", "Int", default=81, min=1, max=1000000),
         In("fps", "Float", label="FPS", default=16.0, min=0.01, max=1000.0, step=0.001),
         In("rounding", "String", default="nearest", choices=list(vf.MODES)),
@@ -193,7 +180,7 @@ def video_length(ctx: g.Context, *, arch: str, mode: str, seconds: float, frames
         In("guides", GUIDES_TY, optional=True, description="Guides to add to (none: a new list)."),
         In("image", "Image", description="One picture, or a batch of consecutive frames starting at the frame index."),
         In("frame_index", "Int", default=0, min=-1000000, max=1000000, description="Pixel frame; negative counts from the end."),
-        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
+        In("strength", "Float", default=1.0, min=0.0, max=1.0, step=0.01, description="How closely the clip keeps to the guide, 0 to 1."),
         In("role", "String", default="keyframe", choices=list(ROLES)),
     ],
     outputs=[Out("guides", GUIDES_TY)],
@@ -242,23 +229,19 @@ def context_windows(ctx: g.Context, *, model, window_frames: int, overlap_frames
 # --- video VAE nodes ---------------------------------------------------------------------------------------------
 
 
-def _accepts(fn, name: str) -> bool:
-    params = inspect.signature(fn).parameters.values()
-    return any(p.name == name or p.kind is inspect.Parameter.VAR_KEYWORD for p in params)
-
-
 def _codec_kwargs(fn, ctx: g.Context, chunk: int) -> dict:
-    kw = {}
-    if _accepts(fn, "memory_mode"):
-        kw["memory_mode"] = ctx.memory_mode
-    if chunk and _accepts(fn, "chunk"):
-        kw["chunk"] = int(chunk)
-    return kw
+    return callbacks.named(fn, memory_mode=ctx.memory_mode, **({"chunk": int(chunk)} if chunk else {}))
 
 
 def _video_vae(vae: g.ModelHandle) -> None:
     if str(vae.descriptor.get("vae") or "kl") == "kl":
         raise g.UserError("this is an image VAE: encode or decode the frames as an image batch with VAE encode / VAE decode")
+
+
+def family_fps(arch: str) -> float:
+    """The frame rate the clips of `arch`'s family play at; 24 when the family does not say."""
+    family = find_family(arch)
+    return (family.layout(arch).fps if family is not None else None) or 24.0
 
 
 def _vae_layout(vae: g.ModelHandle):
@@ -288,7 +271,7 @@ def _vae_layout(vae: g.ModelHandle):
         In("tiled", "Bool", default=False, widget=g.w.toggle(), description="Encode in overlapping spatial tiles."),
         In("tile_size", "Int", default=512, min=128, max=4096, step=32, advanced=True, description="Tile side in pixels."),
         In("temporal_chunk", "Int", default=0, min=0, max=1024, advanced=True,
-           description="Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory."),
+           description="Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice."),
     ],
     outputs=[Out("latent", "Latent<A>")],
     device="gpu",
@@ -328,7 +311,7 @@ def vae_encode_video(ctx: g.Context, *, vae: g.ModelHandle, video: g.VideoValue,
 
 @g.node(
     id="VAEDecodeVideo",
-    version="1.0",
+    version="1.1",
     title="VAE decode video",
     category="latent/vae",
     keywords=["decode video", "latent to video", "video vae decode", "VAEDecode video"],
@@ -338,13 +321,13 @@ def vae_encode_video(ctx: g.Context, *, vae: g.ModelHandle, video: g.VideoValue,
     inputs=[
         In("vae", "Vae<A>", label="VAE"),
         In("latent", "Latent<A>"),
-        In("fps", "Float", label="FPS", default=0.0, min=0.0, max=1000.0, step=0.001, description="0 = the latent's fps (else 24)."),
+        In("fps", "Float", label="FPS", default=0.0, min=0.0, max=1000.0, step=0.001, description="0 = the latent's fps (else the model family's)."),
         In("audio", "Audio", optional=True),
         In("tiled", "Bool", default=False, widget=g.w.toggle()),
         In("tile_size", "Int", default=512, min=128, max=4096, step=32, advanced=True, description="Tile side in pixels."),
         In("overlap", "Int", default=64, min=0, max=1024, step=8, advanced=True, description="Tile overlap in pixels."),
         In("temporal_chunk", "Int", default=0, min=0, max=1024, advanced=True,
-           description="Latent frames per time chunk after the first (VAEs that chunk in time); 0 = by memory."),
+           description="Latent frames per time chunk after the first (VAEs that chunk in time); 0 = the VAE's own choice."),
         crop_input(),
     ],
     outputs=[Out("video", "Video")],
@@ -370,7 +353,7 @@ def vae_decode_video(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValu
                            **_codec_kwargs(codec.decode, ctx, temporal_chunk))
     if out.ndim != 5:
         raise g.UserError(f"this VAE decoded a {out.ndim}-D result; it is not a video VAE")
-    rate = float(fps) or float(latent.fps or 0.0) or 24.0
+    rate = float(fps) or float(latent.fps or 0.0) or family_fps(latent.arch)
     out = crop_back(ctx, out[0, :3], crop_to, vae.arch)  # [3, F, H, W]
     frames = out.permute(1, 2, 3, 0).float().cpu().clamp_(0.0, 1.0)
     return {"video": _clip(frames, rate, audio)}

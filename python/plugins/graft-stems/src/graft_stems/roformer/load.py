@@ -7,27 +7,14 @@ import re
 from pathlib import Path
 
 import graft as g
-import torch
 import yaml
+
+from graft_core.toolkit.weights import read_state_dict
 
 from . import model as rm
 
 _CONFIGS = Path(__file__).parent / "configs"
 _ROTARY = re.compile(r"(^|\.)rotary_embed\.freqs$")
-
-
-def read_state(path: Path) -> dict[str, torch.Tensor]:
-    """Tensors of a .safetensors file, or of a torch file read weights-only (a plain tensor dict, optionally under 'state_dict')."""
-    if path.suffix.lower() == ".safetensors":
-        from safetensors.torch import load_file
-
-        return load_file(str(path))
-    obj = torch.load(str(path), map_location="cpu", weights_only=True)
-    if isinstance(obj, dict) and isinstance(obj.get("state_dict"), dict):
-        obj = obj["state_dict"]
-    if not isinstance(obj, dict) or not all(isinstance(v, torch.Tensor) for v in obj.values()):
-        raise g.UserError(f"{path.name} is not a plain weights file (expected a dictionary of tensors)")
-    return obj
 
 
 def _strip(state: dict) -> dict:
@@ -42,10 +29,10 @@ def detect(state: dict[str, tuple], *, arch_hint: str | None = None) -> rm.Confi
     keys = list(state)
     if any(k.endswith(".temperature") for k in keys):
         raise g.Unsupported("this checkpoint uses linear-attention transformers (linear_transformer_depth > 0), which are not ported")
-    if len({m.group(1) for k in keys if (m := re.match(r"mask_estimators\.(\d+)\.", k))}) != 1:
-        raise g.Unsupported("only single-stem RoFormer checkpoints (one mask estimator) are supported")
     if "band_split.to_features.0.1.weight" not in state:
         raise g.UserError("this is not a BS-RoFormer or Mel-Band RoFormer checkpoint (no band_split tensors)")
+    if len({m.group(1) for k in keys if (m := re.match(r"mask_estimators\.(\d+)\.", k))}) != 1:
+        raise g.Unsupported("only single-stem RoFormer checkpoints (one mask estimator) are supported")
     arch = "bs_roformer" if "final_norm.gamma" in state else "mel_band_roformer"
     dim = state["band_split.to_features.0.1.weight"][0]
     depth = 1 + max(int(m.group(1)) for k in keys if (m := re.match(r"layers\.(\d+)\.", k)))
@@ -108,7 +95,7 @@ def _safe_yaml(path: Path) -> dict:
 
 
 def build(weights: Path) -> tuple[rm.Roformer, dict]:
-    state = _strip(read_state(weights))
+    state = _strip(read_state_dict(weights))
     cfg = detect({k: tuple(v.shape) for k, v in state.items()})
     conf = settings(cfg, weights)
     audio = conf["audio"]

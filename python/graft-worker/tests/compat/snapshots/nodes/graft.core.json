@@ -1,0 +1,2838 @@
+{
+  "AVPartSampling@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "part": {"type": "String", "default": "audio", "choices": ["video", "audio"]},
+      "denoise": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "shift": {"type": "Float", "default": 0.0, "min": 0.0, "max": 100.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "AdaptiveProjectedGuidance@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "eta": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "norm_threshold": {"type": "Float", "default": 5.0, "min": 0.0, "max": 50.0},
+      "momentum": {"type": "Float", "default": -0.5, "min": -1.5, "max": 0.5}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "APG", "outputs": ["model"], "widgets": ["eta", "norm_threshold", "momentum"]}
+  },
+  "AnimaVAE@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>"}
+    },
+    "outputs": {
+      "vae": {"type": "Vae<anima>", "caps_from": "vae"}
+    }
+  },
+  "ApplyControlPatch@1": {
+    "version": "1.0",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "patch": {"type": "ModelFile<model_patch>"},
+      "image": {"type": "Image"},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 2.0},
+      "start_percent": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "end_percent": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "vae": {"type": "Vae<A>", "optional": true},
+      "resize": {"type": "String", "default": "crop", "choices": ["crop", "fit", "stretch"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"}
+    }
+  },
+  "ApplyLUT@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "lut": {"type": "ModelFile<lut>"},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "ApplyModelPatch@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "patch": {"type": "ModelFile<model_patch>"},
+      "strength": {"type": "Float", "default": 1.0, "min": -4.0, "max": 4.0},
+      "kind": {"type": "String", "default": "auto"}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "AsciiArt@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "cell": {"type": "Int", "default": 8, "min": 3.0, "max": 64.0},
+      "characters": {"type": "String", "default": " .:-=+*#%@"},
+      "color": {"type": "String", "default": "source", "choices": ["source", "white", "green", "amber"]},
+      "contrast": {"type": "Float", "default": 1.0, "min": 0.2, "max": 4.0},
+      "invert": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "BatchToList@1": {
+    "version": "1.0",
+    "inputs": {
+      "batch": {"type": "T"}
+    },
+    "outputs": {
+      "items": {"type": "List<T>"}
+    },
+    "type_params": {
+      "T": {"one_of": ["Image", "Mask", "Latent<sdxl>", "Latent<flux1>"]}
+    }
+  },
+  "CFGZeroStar@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "zero_init_steps": {"type": "Int", "default": 1, "min": 0.0, "max": 20.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "CFGZeroStar", "outputs": ["model"]}
+  },
+  "Caption@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "ModelFile<annotator>"},
+      "images": {"type": "Image"},
+      "task": {
+        "type": "String",
+        "default": "detailed_caption",
+        "choices": ["caption", "detailed_caption", "more_detailed_caption", "object_detection", "dense_region_caption", "region_proposal", "ocr", "ocr_with_region", "phrase_grounding", "open_vocabulary_detection", "region_to_category", "region_to_description", "region_to_ocr"]
+      },
+      "text": {"type": "String", "default": ""},
+      "max_new_tokens": {"type": "Int", "default": 1024, "min": 8.0, "max": 4096.0},
+      "num_beams": {"type": "Int", "default": 3, "min": 1.0, "max": 8.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "texts": {"type": "List<String>"},
+      "text": {"type": "String"},
+      "data": {"type": "String"}
+    }
+  },
+  "ClipSetLastLayer@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "last_layer": {"type": "Int", "default": -2, "min": -24.0, "max": -1.0}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<A>"}
+    },
+    "comfy": {
+      "class_type": "CLIPSetLastLayer",
+      "inputs": {"stop_at_clip_layer": "last_layer"},
+      "outputs": ["clip"],
+      "widgets": ["last_layer"]
+    }
+  },
+  "ColorAdjust@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "exposure": {"type": "Float", "default": 0.0, "min": -5.0, "max": 5.0},
+      "brightness": {"type": "Float", "default": 0.0, "min": -1.0, "max": 1.0},
+      "contrast": {"type": "Float", "default": 1.0, "min": 0.0, "max": 3.0},
+      "saturation": {"type": "Float", "default": 1.0, "min": 0.0, "max": 3.0},
+      "gamma": {"type": "Float", "default": 1.0, "min": 0.1, "max": 5.0},
+      "hue": {"type": "Float", "default": 0.0, "min": -180.0, "max": 180.0},
+      "temperature": {"type": "Float", "default": 0.0, "min": -1.0, "max": 1.0},
+      "tint": {"type": "Float", "default": 0.0, "min": -1.0, "max": 1.0},
+      "sharpness": {"type": "Float", "default": 1.0, "min": 0.0, "max": 2.0},
+      "curve": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "ColorMatch@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "reference": {"type": "Image"},
+      "method": {"type": "String", "default": "mean_std", "choices": ["mean_std", "reinhard_lab", "mkl", "histogram"]},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "CompileModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "mode": {"type": "String", "default": "blocks", "choices": ["off", "blocks"]},
+      "dynamic": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "ConditioningCombine@1": {
+    "version": "1.0",
+    "inputs": {
+      "items": {"type": "Conditioning<A>", "variadic": [2, null]}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    }
+  },
+  "ConditioningConcat@1": {
+    "version": "1.0",
+    "inputs": {
+      "to": {"type": "Conditioning<A>"},
+      "from": {"type": "Conditioning<A>"}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "comfy": {
+      "class_type": "ConditioningConcat",
+      "inputs": {"conditioning_from": "from", "conditioning_to": "to"},
+      "outputs": ["conditioning"]
+    }
+  },
+  "ConditioningSetArea@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<A>"},
+      "x": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "y": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "width": {"type": "Int", "default": 512, "min": 8.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 512, "min": 8.0, "max": 16384.0},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "comfy": {"class_type": "ConditioningSetArea", "outputs": ["conditioning"], "widgets": ["width", "height", "x", "y", "strength"]}
+  },
+  "ConditioningSetAreaPercent@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<A>"},
+      "x": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "y": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "width": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "height": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "comfy": {"class_type": "ConditioningSetAreaPercent", "outputs": ["conditioning"], "widgets": ["width", "height", "x", "y", "strength"]}
+  },
+  "ConditioningSetMask@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<A>"},
+      "mask": {"type": "Mask"},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0},
+      "set_cond_area": {"type": "String", "default": "default", "choices": ["default", "mask_bounds"]}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "comfy": {"class_type": "ConditioningSetMask", "outputs": ["conditioning"], "widgets": ["strength", "set_cond_area"]}
+  },
+  "ContextWindows@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "window_frames": {"type": "Int", "default": 81, "min": 1.0, "max": 100000.0},
+      "overlap_frames": {"type": "Int", "default": 16, "min": 0.0, "max": 100000.0},
+      "schedule": {"type": "String", "default": "uniform", "choices": ["uniform", "looped"]},
+      "fuse": {"type": "String", "default": "pyramid", "choices": ["pyramid", "linear", "flat"]},
+      "causal_anchor": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "CropToMask@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "padding": {"type": "Int", "default": 32, "min": 0.0, "max": 16384.0},
+      "target_side": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "multiple_of": {"type": "Int", "default": 8, "min": 1.0, "max": 256.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "crop": {"type": "Opaque<graft.core.crop>"}
+    }
+  },
+  "Curves@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "curve": {"type": "String", "default": "{\"master\": [[0, 0], [1, 1]]}"},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "CustomSigmas@1": {
+    "version": "1.0",
+    "inputs": {
+      "text": {"type": "String", "default": "14.6, 6.5, 2.7, 1.0, 0.3, 0.0"}
+    },
+    "outputs": {
+      "sigmas": {"type": "List<Float>"}
+    }
+  },
+  "DeepShrink@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "block": {"type": "Int", "default": 3, "min": 0.0, "max": 32.0},
+      "factor": {"type": "Float", "default": 2.0, "min": 1.0, "max": 8.0},
+      "start_percent": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0, "aliases": ["start"]},
+      "end_percent": {"type": "Float", "default": 0.35, "min": 0.0, "max": 1.0, "aliases": ["end"]},
+      "after_skip": {"type": "Bool", "default": true},
+      "downscale_method": {"type": "String", "default": "bicubic", "choices": ["bicubic", "bilinear", "area", "nearest-exact"]},
+      "upscale_method": {"type": "String", "default": "bicubic", "choices": ["bicubic", "bilinear", "nearest-exact"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {
+      "class_type": "PatchModelAddDownscale",
+      "outputs": ["model"],
+      "widgets": ["block", "factor", "start_percent", "end_percent", "after_skip", "downscale_method", "upscale_method"]
+    }
+  },
+  "Describe@1": {
+    "version": "1.0",
+    "inputs": {
+      "llm": {"type": "Opaque<graft.core.llm>"},
+      "images": {"type": "Image"},
+      "prompt": {"type": "String", "default": "Describe this image."},
+      "system": {"type": "String", "default": ""},
+      "preset": {
+        "type": "String",
+        "default": "none",
+        "choices": ["none", "generic_caption", "qwen_image_layered_caption", "qwen_image21_pe_t2i", "qwen_image21_pe_i2i", "flux3_upsampler_t2i", "flux3_upsampler_edit", "h3_image_pe", "ltx25_enhance_t2v", "ltx25_enhance_i2v", "hunyuan15_rewrite"]
+      },
+      "max_new_tokens": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "temperature": {"type": "Float", "default": -1.0, "min": -1.0, "max": 5.0},
+      "top_p": {"type": "Float", "default": -1.0, "min": -1.0, "max": 1.0},
+      "top_k": {"type": "Int", "default": -1, "min": -1.0, "max": 1000.0},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "greedy": {"type": "Bool", "default": false},
+      "stop": {"type": "String", "default": ""},
+      "thinking": {"type": "Bool", "default": false},
+      "fast_decode": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "texts": {"type": "List<String>"},
+      "text": {"type": "String"}
+    }
+  },
+  "DetailDaemon@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "detail_amount": {"type": "Float", "default": 0.1, "min": -1.0, "max": 1.0},
+      "start_percent": {"type": "Float", "default": 0.2, "min": 0.0, "max": 1.0, "aliases": ["start"]},
+      "end_percent": {"type": "Float", "default": 0.8, "min": 0.0, "max": 1.0, "aliases": ["end"]},
+      "bias": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "exponent": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0},
+      "start_offset": {"type": "Float", "default": 0.0, "min": -1.0, "max": 1.0},
+      "end_offset": {"type": "Float", "default": 0.0, "min": -1.0, "max": 1.0},
+      "fade": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "smooth": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"},
+      "curve": {"type": "Image"}
+    }
+  },
+  "DetailPass@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "masks": {"type": "List<Mask>"},
+      "labels": {"type": "List<String>", "optional": true},
+      "scores": {"type": "List<Float>", "optional": true},
+      "model": {"type": "Model<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "vae": {"type": "Vae<A>"},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}, "optional": true},
+      "steps": {"type": "Int", "default": 20, "optional": true, "min": 1.0, "max": 200.0},
+      "cfg": {"type": "Float", "default": 6, "optional": true, "min": 0.0, "max": 30.0},
+      "sampler": {
+        "type": "String",
+        "default": "dpmpp_2m",
+        "optional": true,
+        "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "res_multistep", "er_sde", "heun", "lcm"]
+      },
+      "scheduler": {
+        "type": "String",
+        "default": "karras",
+        "optional": true,
+        "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]
+      },
+      "denoise": {"type": "Float", "default": 0.4, "optional": true, "min": 0.0, "max": 1.0},
+      "padding": {"type": "Int", "default": 32, "optional": true, "min": 0.0, "max": 1024.0},
+      "target_side": {"type": "Int", "default": 1024, "optional": true, "min": 0.0, "max": 4096.0},
+      "feather": {"type": "Int", "default": 16, "optional": true, "min": 0.0, "max": 1024.0},
+      "grow": {"type": "Int", "default": 8, "optional": true, "min": -1024.0, "max": 1024.0},
+      "min_area": {"type": "Float", "default": 0, "optional": true, "min": 0.0, "max": 1.0},
+      "max_area": {"type": "Float", "default": 1, "optional": true, "min": 0.0, "max": 1.0},
+      "order": {"type": "String", "default": "left_right", "optional": true, "choices": ["none", "area", "left_right", "top_bottom", "score"]},
+      "limit": {"type": "Int", "default": 0, "optional": true, "min": 0.0, "max": 1000.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "count": {"type": "Int"}
+    }
+  },
+  "Dissolve@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "other": {"type": "Image"},
+      "amount": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "grain": {"type": "Int", "default": 1, "min": 1.0, "max": 64.0},
+      "softness": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "DodgeBurn@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "mode": {"type": "String", "default": "dodge", "choices": ["dodge", "burn"]},
+      "amount": {"type": "Float", "default": 0.3, "min": 0.0, "max": 1.0},
+      "range": {"type": "String", "default": "midtones", "choices": ["all", "shadows", "midtones", "highlights"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "DyPE@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "method": {"type": "String", "default": "yarn", "choices": ["yarn", "ntk", "pi"]},
+      "base_size": {"type": "Int", "default": 1024, "min": 256.0, "max": 4096.0},
+      "lambda_s": {"type": "Float", "default": 1.0, "min": 0.0, "max": 4.0},
+      "lambda_t": {"type": "Float", "default": 2.0, "min": 0.0, "max": 8.0},
+      "attention_scale": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "EmptyAVLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "arch": {"type": "String", "default": "h3", "choices": ["h3"], "const_only": true},
+      "width": {"type": "Int", "default": 768, "min": 32.0, "max": 8192.0},
+      "height": {"type": "Int", "default": 512, "min": 32.0, "max": 8192.0},
+      "frames": {"type": "Int", "default": 97, "min": 1.0, "max": 4096.0},
+      "fps": {"type": "Float", "default": 24.0, "min": 1.0, "max": 240.0},
+      "seconds": {"type": "Float", "default": 5.0, "min": 0.01, "max": 3600.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 64.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_input": "arch"}
+      }
+    }
+  },
+  "EmptyLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "arch": {
+        "type": "String",
+        "default": "sdxl",
+        "choices": ["anima", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "sd15", "zimage", "sdxl", "flux1", "wan21", "wan22", "wan21.animate", "wan21.animate2", "wan21.s2v", "wan21.infinitetalk"],
+        "const_only": true
+      },
+      "preset": {
+        "type": "String",
+        "default": "1024x1024",
+        "choices": ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640", "1920x1080", "1080x1920", "2560x1440", "1440x2560", "3840x2160", "2160x3840", "custom"]
+      },
+      "width": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 64.0},
+      "frames": {"type": "Int", "default": 33, "min": 1.0, "max": 4096.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_input": "arch"}
+      }
+    },
+    "comfy": {
+      "class_type": "EmptyLatentImage",
+      "inputs": {"batch_size": "batch"},
+      "outputs": ["latent"],
+      "widgets": ["width", "height", "batch"]
+    }
+  },
+  "EmptyMiniMaxH3Latent@1": {
+    "version": "1.0",
+    "inputs": {
+      "width": {"type": "Int", "default": 1344, "min": 32.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 768, "min": 32.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 124, "min": 22.0, "max": 345.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<h3>"},
+      "frames": {"type": "Int"}
+    }
+  },
+  "FilterMasks@1": {
+    "version": "1.0",
+    "inputs": {
+      "masks": {"type": "List<Mask>"},
+      "labels": {"type": "List<String>", "optional": true},
+      "scores": {"type": "List<Float>", "optional": true},
+      "min_area": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "max_area": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "keep_labels": {"type": "String", "default": ""},
+      "drop_labels": {"type": "String", "default": ""},
+      "order": {"type": "String", "default": "left_right", "choices": ["none", "area", "left_right", "top_bottom", "score"]},
+      "limit": {"type": "Int", "default": 0, "min": 0.0, "max": 1000.0}
+    },
+    "outputs": {
+      "masks": {"type": "List<Mask>"},
+      "labels": {"type": "List<String>"},
+      "scores": {"type": "List<Float>"},
+      "count": {"type": "Int"}
+    }
+  },
+  "FluxGuidance@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<flux1>"},
+      "guidance": {"type": "Float", "default": 3.5, "min": 0.0, "max": 100.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<flux1>"}
+    },
+    "comfy": {"class_type": "FluxGuidance", "outputs": ["conditioning"], "widgets": ["guidance"]}
+  },
+  "FluxKontextImageScale@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    },
+    "comfy": {"class_type": "FluxKontextImageScale", "outputs": ["image"]}
+  },
+  "FluxKontextReference@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<flux1>"},
+      "latent": {"type": "Latent<flux1>"}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<flux1>"}
+    },
+    "comfy": {"class_type": "ReferenceLatent", "outputs": ["conditioning"]}
+  },
+  "FrameGuide@1": {
+    "version": "1.0",
+    "inputs": {
+      "guides": {"type": "Opaque<graft.core.frame_guides>", "optional": true},
+      "image": {"type": "Image"},
+      "frame_index": {"type": "Int", "default": 0, "min": -1000000.0, "max": 1000000.0},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "role": {"type": "String", "default": "keyframe", "choices": ["keyframe", "reference", "control"]}
+    },
+    "outputs": {
+      "guides": {"type": "Opaque<graft.core.frame_guides>"}
+    }
+  },
+  "FreSca@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "scale_low": {"type": "Float", "default": 1.0, "min": -10.0, "max": 10.0},
+      "scale_high": {"type": "Float", "default": 1.25, "min": -10.0, "max": 10.0},
+      "freq_cutoff": {"type": "Int", "default": 20, "min": 1.0, "max": 10000.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "FreSca", "outputs": ["model"], "widgets": ["scale_low", "scale_high", "freq_cutoff"]}
+  },
+  "FreeU@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "b1": {"type": "Float", "default": 1.3, "min": 0.0, "max": 10.0},
+      "b2": {"type": "Float", "default": 1.4, "min": 0.0, "max": 10.0},
+      "s1": {"type": "Float", "default": 0.9, "min": 0.0, "max": 10.0},
+      "s2": {"type": "Float", "default": 0.2, "min": 0.0, "max": 10.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "FreeU", "outputs": ["model"], "widgets": ["b1", "b2", "s1", "s2"]}
+  },
+  "HyperTile@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "tile_size": {"type": "Int", "default": 256, "min": 32.0, "max": 2048.0},
+      "swap_size": {"type": "Int", "default": 2, "min": 1.0, "max": 128.0},
+      "max_depth": {"type": "Int", "default": 1, "min": 0.0, "max": 10.0},
+      "scale_depth": {"type": "Bool", "default": false},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "HyperTile", "outputs": ["model"], "widgets": ["tile_size", "swap_size", "max_depth", "scale_depth"]}
+  },
+  "ImageBatch@1": {
+    "version": "1.0",
+    "inputs": {
+      "items": {"type": "Image", "variadic": [1, null]}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    },
+    "comfy": {
+      "class_type": "ImageBatch",
+      "inputs": {"image1": "items"},
+      "outputs": ["image"]
+    }
+  },
+  "ImageComposite@1": {
+    "version": "1.0",
+    "inputs": {
+      "destination": {"type": "Image"},
+      "source": {"type": "Image"},
+      "x": {"type": "Int", "default": 0, "min": -16384.0, "max": 16384.0},
+      "y": {"type": "Int", "default": 0, "min": -16384.0, "max": 16384.0},
+      "mask": {"type": "Mask", "optional": true},
+      "blend": {
+        "type": "String",
+        "default": "normal",
+        "choices": ["normal", "multiply", "screen", "overlay", "soft_light", "add", "subtract", "difference", "lighten", "darken"]
+      },
+      "opacity": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    },
+    "comfy": {
+      "class_type": "ImageCompositeMasked",
+      "inputs": {"destination": "destination", "source": "source"},
+      "outputs": ["image"],
+      "widgets": ["x", "y"]
+    }
+  },
+  "ImageCrop@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "x": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "y": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "width": {"type": "Int", "default": 512, "min": 1.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 512, "min": 1.0, "max": 16384.0},
+      "from_center": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    },
+    "comfy": {"class_type": "ImageCrop", "outputs": ["image"], "widgets": ["width", "height", "x", "y"]}
+  },
+  "ImageInfo@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"}
+    },
+    "outputs": {
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "batch": {"type": "Int"},
+      "channels": {"type": "Int"}
+    }
+  },
+  "ImageScale@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "mode": {
+        "type": "String",
+        "default": "by_factor",
+        "choices": ["to_size", "by_factor", "fit_inside", "fill_crop", "longest_side", "shortest_side", "megapixels"]
+      },
+      "width": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 1024, "min": 0.0, "max": 16384.0},
+      "factor": {"type": "Float", "default": 2.0, "min": 0.05, "max": 16.0},
+      "size": {"type": "Int", "default": 1024, "min": 1.0, "max": 16384.0},
+      "megapixels": {"type": "Float", "default": 1.0, "min": 0.01, "max": 268.0},
+      "method": {"type": "String", "default": "lanczos", "choices": ["lanczos", "bicubic", "bilinear", "area", "nearest"]},
+      "crop": {"type": "String", "default": "none", "choices": ["none", "center"]},
+      "divisible_by": {"type": "Int", "default": 1, "min": 1.0, "max": 128.0},
+      "round": {"type": "String", "default": "nearest", "choices": ["nearest", "up", "down"]},
+      "pad": {"type": "Bool", "default": false},
+      "pad_mode": {"type": "String", "default": "color", "choices": ["color", "edge", "reflect"]},
+      "pad_color": {"type": "String", "default": "#000000"}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "pad_mask": {"type": "Mask"},
+      "x": {"type": "Int"},
+      "y": {"type": "Int"},
+      "content_width": {"type": "Int"},
+      "content_height": {"type": "Int"}
+    },
+    "comfy": {
+      "class_type": "ImageScale",
+      "inputs": {"upscale_method": "method"},
+      "outputs": ["image"],
+      "widgets": ["method", "width", "height", "crop"]
+    }
+  },
+  "JoinAVLatent@1": {
+    "version": "1.1",
+    "inputs": {
+      "video": {"type": "Latent<A>"},
+      "audio": {"type": "Latent<B>"}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "JoinImageAlpha@1": {
+    "version": "1.1",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "background": {"type": "String", "default": "none", "choices": ["none", "colour", "image"]},
+      "color": {"type": "String", "default": "#ffffff", "aliases": ["colour"]},
+      "background_image": {"type": "Image", "optional": true},
+      "decontaminate": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    }
+  },
+  "Krea2EditReference@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "image": {"type": "Image"},
+      "target": {"type": "Latent<A>"},
+      "fit": {"type": "String", "default": "fit", "choices": ["fit", "crop"]},
+      "position": {"type": "String", "default": "aligned", "choices": ["aligned", "beside", "bag of features"]},
+      "boost": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "krea2"}
+    }
+  },
+  "LLMGenerate@1": {
+    "version": "1.0",
+    "inputs": {
+      "llm": {"type": "Opaque<graft.core.llm>"},
+      "system": {"type": "String", "default": ""},
+      "prompt": {"type": "String", "default": ""},
+      "images": {"type": "Image", "optional": true},
+      "preset": {
+        "type": "String",
+        "default": "none",
+        "choices": ["none", "generic_caption", "qwen_image_layered_caption", "qwen_image21_pe_t2i", "qwen_image21_pe_i2i", "flux3_upsampler_t2i", "flux3_upsampler_edit", "h3_image_pe", "ltx25_enhance_t2v", "ltx25_enhance_i2v", "hunyuan15_rewrite"]
+      },
+      "max_new_tokens": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "temperature": {"type": "Float", "default": -1.0, "min": -1.0, "max": 5.0},
+      "top_p": {"type": "Float", "default": -1.0, "min": -1.0, "max": 1.0},
+      "top_k": {"type": "Int", "default": -1, "min": -1.0, "max": 1000.0},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "greedy": {"type": "Bool", "default": false},
+      "stop": {"type": "String", "default": ""},
+      "thinking": {"type": "Bool", "default": false},
+      "fast_decode": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "LatentBatch@1": {
+    "version": "1.0",
+    "inputs": {
+      "items": {"type": "Latent<A>", "variadic": [2, null]}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "LatentInfo@1": {
+    "version": "1.0",
+    "inputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "outputs": {
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "batch": {"type": "Int"},
+      "frames": {"type": "Int"},
+      "seconds": {"type": "Float"},
+      "channels": {"type": "Int"},
+      "arch": {"type": "String"}
+    }
+  },
+  "LatentUpscale@1": {
+    "version": "1.0",
+    "inputs": {
+      "latent": {"type": "Latent<A>"},
+      "method": {"type": "String", "default": "bicubic", "choices": ["nearest", "bilinear", "bicubic", "area", "bislerp"]},
+      "mode": {"type": "String", "default": "by_factor", "choices": ["by_factor", "to_size"]},
+      "factor": {"type": "Float", "default": 1.5, "min": 0.1, "max": 8.0},
+      "width": {"type": "Int", "default": 1536, "min": 64.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 1536, "min": 64.0, "max": 16384.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "ListToBatch@1": {
+    "version": "1.0",
+    "inputs": {
+      "items": {"type": "List<T>"}
+    },
+    "outputs": {
+      "batch": {"type": "T"}
+    },
+    "type_params": {
+      "T": {"one_of": ["Image", "Mask", "Latent<sdxl>", "Latent<flux1>"]}
+    }
+  },
+  "LoadAnimaModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<anima>"}
+    }
+  },
+  "LoadCheckpoint@1": {
+    "version": "1.0",
+    "inputs": {
+      "ckpt": {"type": "ModelFile<checkpoint>"},
+      "prediction": {"type": "String", "default": "auto", "choices": ["auto", "eps", "v", "v_ztsnr"]},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp16", "bf16"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>"},
+      "vae": {"type": "Vae<A>", "caps_from": "ckpt"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "ckpt"}
+      }
+    },
+    "comfy": {
+      "class_type": "CheckpointLoaderSimple",
+      "inputs": {"ckpt_name": "ckpt"},
+      "outputs": ["model", "clip", "vae"],
+      "widgets": ["ckpt"]
+    }
+  },
+  "LoadFluxModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadDiffusionModel"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn", "fp8_e5m2"]},
+      "quantize": {"type": "String", "default": "none", "choices": ["none", "nf4"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    },
+    "comfy": {
+      "class_type": "UNETLoader",
+      "inputs": {"unet_name": "file"},
+      "outputs": ["model"],
+      "widgets": ["file", "weight_dtype"]
+    }
+  },
+  "LoadFluxTextEncoders@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip_l": {"type": "ModelFile<text_encoder>"},
+      "t5": {"type": "ModelFile<text_encoder>"},
+      "t5_dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp16", "fp8_e4m3fn"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<flux1>"}
+    },
+    "comfy": {
+      "class_type": "DualCLIPLoader",
+      "inputs": {"clip_name1": "clip_l", "clip_name2": "t5"},
+      "outputs": ["clip"],
+      "widgets": ["clip_l", "t5"]
+    }
+  },
+  "LoadImage@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "File<image/*>"},
+      "mask_file": {"type": "File<image/png>", "optional": true},
+      "icc": {"type": "String", "default": "convert to sRGB", "choices": ["convert to sRGB", "ignore"]},
+      "mask_from": {"type": "String", "default": "alpha", "choices": ["alpha", "selection"]}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    },
+    "comfy": {
+      "class_type": "LoadImage",
+      "inputs": {"image": "file"},
+      "outputs": ["image", "mask"],
+      "widgets": ["file", "~upload"]
+    }
+  },
+  "LoadImagesFromFolder@1": {
+    "version": "1.0",
+    "inputs": {
+      "folder": {"type": "String", "default": ""},
+      "glob": {"type": "String", "default": "*"},
+      "sort": {"type": "String", "default": "natural", "choices": ["name", "natural", "mtime", "random"]},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
+      "start": {"type": "Int", "default": 0, "min": 0.0, "max": 1000000.0},
+      "limit": {"type": "Int", "default": 0, "min": 0.0, "max": 1000000.0},
+      "recursive": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "images": {"type": "List<Image>"},
+      "masks": {"type": "List<Mask>"},
+      "filenames": {"type": "List<String>"},
+      "count": {"type": "Int"}
+    }
+  },
+  "LoadKrea2Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadKrea2"],
+    "deprecated": true,
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "raw"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadKrea2Model@2": {
+    "version": "2.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "raw"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadLLM@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"], "aliases": ["storage"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "llm": {"type": "Opaque<graft.core.llm>"}
+    }
+  },
+  "LoadLoRA@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>", "optional": true},
+      "lora": {"type": "ModelFile<lora>"},
+      "strength_model": {"type": "Float", "default": 1.0, "min": -4.0, "max": 4.0},
+      "strength_clip": {"type": "Float", "default": 1.0, "min": -4.0, "max": 4.0},
+      "apply": {"type": "String", "default": "auto", "choices": ["auto", "side_path", "bake"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>"}
+    },
+    "comfy": {
+      "class_type": "LoraLoader",
+      "inputs": {"lora_name": "lora"},
+      "outputs": ["model", "clip"],
+      "widgets": ["lora", "strength_model", "strength_clip"]
+    }
+  },
+  "LoadMiniMaxH3ImageModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadMiniMaxH3Image"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadMiniMaxH3Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadMiniMaxH3"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadMossModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "uncond_skip_layer": {"type": "Int", "default": 22, "min": -1.0, "max": 63.0},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bound": "moss",
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadQwenImage21Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadQwenImage21"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "base", "turbo", "8step", "5step"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "kv_cache": {"type": "Bool", "default": true},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadQwenImageModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadQwenImage"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "base", "2512", "edit_2509", "edit_2511", "layered"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "budget_gb": {"type": "Float", "default": 0.0, "min": 0.0, "max": 256.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadScail2Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadScail"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<wan21>"}
+    }
+  },
+  "LoadTextEncoder@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "family": {
+        "type": "String",
+        "default": "auto",
+        "choices": ["auto", "anima", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "zimage"],
+        "const_only": true
+      },
+      "mmproj": {"type": "ModelFile<text_encoder>", "optional": true},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"], "aliases": ["storage"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "vision": {"type": "String", "default": "auto", "choices": ["auto", "off"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {
+          "from_input_or_model_file": {"input": "family", "file": "file"}
+        }
+      }
+    },
+    "comfy": {
+      "class_type": "CLIPLoader",
+      "inputs": {"clip_name": "file"},
+      "outputs": ["clip"],
+      "widgets": ["file"]
+    }
+  },
+  "LoadUpscaleModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<upscale>"},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "upscale_model": {"type": "Opaque<graft.core.upscale_model>"}
+    },
+    "comfy": {
+      "class_type": "UpscaleModelLoader",
+      "inputs": {"model_name": "file"},
+      "outputs": ["upscale_model"],
+      "widgets": ["file"]
+    }
+  },
+  "LoadVAE@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "ModelFile<vae>"},
+      "family": {
+        "type": "String",
+        "default": "auto",
+        "choices": ["auto", "sdxl", "sd15", "anima", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "wan21", "wan21.animate", "wan21.animate2", "wan21.infinitetalk", "wan21.s2v", "wan22", "zimage"],
+        "const_only": true
+      },
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "vae": {"type": "Vae<A>", "caps_from": "vae"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {
+          "from_input_or_model_file": {"input": "family", "file": "vae"}
+        }
+      }
+    },
+    "comfy": {
+      "class_type": "VAELoader",
+      "inputs": {"vae_name": "vae"},
+      "outputs": ["vae"],
+      "widgets": ["vae"]
+    }
+  },
+  "LoadWanAnimate2Model@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanAnimate2"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "kv_cache_device": {"type": "String", "default": "gpu", "choices": ["gpu", "cpu"], "aliases": ["kv_cache"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanAnimateModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanAnimate"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanFunModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanFun"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "expert": {"type": "String", "default": "auto", "choices": ["auto", "high_noise", "low_noise"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanHuMoModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanHuMo"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanInfiniteTalkModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanInfiniteTalk"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "patch": {"type": "ModelFile<model_patch>", "optional": true},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "budget_gb": {"type": "Float", "default": 0.0, "min": 0.0, "max": 256.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanModel@1": {
+    "version": "1.2",
+    "aliases": ["LoadWan"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "expert": {"type": "String", "default": "auto", "choices": ["auto", "wan2.1", "wan2.2_high_noise", "wan2.2_low_noise"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "budget_gb": {"type": "Float", "default": 0.0, "min": 0.0, "max": 256.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanS2VModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanS2V"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadWanTextEncoder@1": {
+    "version": "1.1",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "family": {"type": "String", "default": "auto", "choices": ["auto", "wan21", "wan22"], "const_only": true},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"], "aliases": ["storage"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {
+          "from_input_or_model_file": {"input": "family", "file": "file"}
+        }
+      }
+    }
+  },
+  "LoadWanVaceModel@1": {
+    "version": "1.1",
+    "aliases": ["LoadWanVace"],
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "expert": {"type": "String", "default": "auto", "choices": ["auto", "wan2.1", "wan2.2_high_noise", "wan2.2_low_noise"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadZImageModel@1": {
+    "version": "1.0",
+    "deprecated": true,
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "base"], "const_only": true},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "cfg_normalization": {"type": "Float", "default": 0.0, "min": 0.0, "max": 10.0},
+      "cfg_truncation": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bound": "zimage",
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadZImageModel@2": {
+    "version": "2.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "auto", "choices": ["auto", "turbo", "base"], "const_only": true},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "cfg_normalization": {"type": "Float", "default": 0.0, "min": 0.0, "max": 10.0},
+      "cfg_truncation": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bound": "zimage",
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoraStack@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>", "optional": true},
+      "rows": {"type": "String", "default": "[]", "const_only": true},
+      "loras": {"type": "List<ModelFile<lora>>", "optional": true},
+      "apply": {"type": "String", "default": "auto", "choices": ["auto", "side_path"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>"},
+      "trigger_words": {"type": "List<String>"}
+    }
+  },
+  "LoraStrengthSchedule@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "keyframes": {"type": "String", "default": "0: 1, 0.5: 0"},
+      "lora": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "MahiroGuidance@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "Mahiro", "outputs": ["model"]}
+  },
+  "MaskFeather@1": {
+    "version": "1.0",
+    "inputs": {
+      "mask": {"type": "Mask"},
+      "radius": {"type": "Int", "default": 8, "min": 0.0, "max": 1024.0}
+    },
+    "outputs": {
+      "mask": {"type": "Mask"}
+    },
+    "comfy": {"class_type": "FeatherMask", "outputs": ["mask"], "widgets": ["radius"]}
+  },
+  "MaskGrow@1": {
+    "version": "1.0",
+    "inputs": {
+      "mask": {"type": "Mask"},
+      "pixels": {"type": "Int", "default": 8, "min": -1024.0, "max": 1024.0},
+      "tapered": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "mask": {"type": "Mask"}
+    },
+    "comfy": {
+      "class_type": "GrowMask",
+      "inputs": {"expand": "pixels", "tapered_corners": "tapered"},
+      "outputs": ["mask"],
+      "widgets": ["pixels", "tapered"]
+    }
+  },
+  "MaskInfo@1": {
+    "version": "1.0",
+    "inputs": {
+      "mask": {"type": "Mask"}
+    },
+    "outputs": {
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "batch": {"type": "Int"}
+    }
+  },
+  "MiniMaxH3ImageCanvas@1": {
+    "version": "1.0",
+    "inputs": {
+      "width": {"type": "Int", "default": 2048, "min": 32.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 2048, "min": 32.0, "max": 4096.0},
+      "min_megapixels": {"type": "Float", "default": 4.19, "min": 0.001, "max": 16.77},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<h3_image>"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"}
+    }
+  },
+  "MiniMaxH3Reference@1": {
+    "version": "1.0",
+    "inputs": {
+      "references": {"type": "Opaque<graft.core.h3_references>", "optional": true},
+      "image": {"type": "Image", "optional": true},
+      "video": {"type": "Video", "optional": true},
+      "audio": {"type": "Audio", "optional": true},
+      "video_sound": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "references": {"type": "Opaque<graft.core.h3_references>"},
+      "count": {"type": "Int"}
+    }
+  },
+  "ModelAttention@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "backend": {"type": "String", "default": "auto", "choices": ["auto", "sdpa", "sage", "flash"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "ModelSamplingOverride@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "prediction": {"type": "String", "default": "auto", "choices": ["auto", "eps", "v", "v_ztsnr", "flow"]},
+      "shift_mode": {
+        "type": "String",
+        "default": "auto",
+        "choices": ["auto", "none", "fixed", "dynamic", "sigma_shift"],
+        "choice_aliases": {"shift": "sigma_shift"}
+      },
+      "shift": {"type": "Float", "default": 3.0, "min": -4.0, "max": 100.0},
+      "base_shift": {"type": "Float", "default": 0.5, "min": -4.0, "max": 8.0},
+      "max_shift": {"type": "Float", "default": 1.15, "min": -4.0, "max": 8.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "MultiplySigmas@1": {
+    "version": "1.0",
+    "inputs": {
+      "sigmas": {"type": "List<Float>"},
+      "factor": {"type": "Float", "default": 1.0, "min": 0.01, "max": 10.0}
+    },
+    "outputs": {
+      "sigmas": {"type": "List<Float>"}
+    }
+  },
+  "NormalizedAttentionGuidance@1": {
+    "version": "1.0",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "scale": {"type": "Float", "default": 5.0, "min": 1.0, "max": 20.0},
+      "tau": {"type": "Float", "default": 2.5, "min": 1.0, "max": 10.0},
+      "alpha": {"type": "Float", "default": 0.25, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"}
+    }
+  },
+  "PerpNegGuidance@1": {
+    "version": "1.0",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "empty": {"type": "Conditioning<A>"},
+      "neg_scale": {"type": "Float", "default": 1.0, "min": 0.0, "max": 100.0}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"}
+    }
+  },
+  "PerturbedAttentionGuidance@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "scale": {"type": "Float", "default": 3.0, "min": 0.0, "max": 100.0},
+      "layers": {"type": "String", "default": "auto"}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "PerturbedAttentionGuidance", "outputs": ["model"], "widgets": ["scale"]}
+  },
+  "Premultiply@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "PreviewImage@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "images": {"type": "Image"},
+      "alpha": {"type": "Mask", "optional": true}
+    },
+    "outputs": {
+      "files": {"type": "List<File<image/png>>"}
+    },
+    "comfy": {
+      "class_type": "PreviewImage",
+      "inputs": {"images": "images"}
+    }
+  },
+  "PromptLoras@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>", "optional": true},
+      "text": {"type": "String", "default": ""},
+      "loras": {"type": "List<ModelFile<lora>>", "optional": true},
+      "apply": {"type": "String", "default": "auto", "choices": ["auto", "side_path"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"},
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String"}
+    }
+  },
+  "QwenImageLayeredDecode@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "outputs": {
+      "layers": {"type": "List<Image>"},
+      "alphas": {"type": "List<Mask>"},
+      "count": {"type": "Int"}
+    },
+    "type_params": {
+      "A": {"bound": "qwen_image"}
+    }
+  },
+  "QwenImageLayeredInput@1": {
+    "version": "1.0",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>"},
+      "image": {"type": "Image"},
+      "alpha": {"type": "Mask", "optional": true},
+      "layers": {"type": "Int", "default": 4, "min": 1.0, "max": 16.0},
+      "resolution": {"type": "String", "default": "640", "choices": ["640", "1024"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "qwen_image"}
+    }
+  },
+  "RectangleMask@1": {
+    "version": "1.0",
+    "inputs": {
+      "width": {"type": "Int", "default": 1024, "min": 8.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 1024, "min": 8.0, "max": 16384.0},
+      "x": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "y": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "rect_width": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "rect_height": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "feather": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0}
+    },
+    "outputs": {
+      "mask": {"type": "Mask"}
+    }
+  },
+  "ReferenceLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "conditioning": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "desc": {"type": "String", "default": ""},
+      "src_bbox": {"type": "String", "default": ""},
+      "tgt_bbox": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    }
+  },
+  "ResampleFps@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.01, "max": 1000.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"},
+      "frame_count": {"type": "Int"}
+    }
+  },
+  "Sampler@1": {
+    "version": "1.3",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "latent": {"type": "Latent<A>"},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "steps": {"type": "Int", "default": 28, "min": 1.0, "max": 200.0},
+      "cfg": {"type": "Float", "default": 6.0, "min": 0.0, "max": 30.0},
+      "sampler": {
+        "type": "String",
+        "default": "euler",
+        "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "res_multistep", "er_sde", "heun", "lcm"]
+      },
+      "scheduler": {"type": "String", "default": "normal", "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]},
+      "denoise": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "cfg_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "region": {"type": "Opaque<graft.core.crop>", "optional": true},
+      "sigmas": {"type": "List<Float>", "optional": true},
+      "model_2": {"type": "Model<A>", "optional": true},
+      "cfg_2": {"type": "Float", "default": -1.0, "min": -1.0, "max": 30.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "comfy": {
+      "class_type": "KSampler",
+      "inputs": {"latent_image": "latent", "sampler_name": "sampler"},
+      "outputs": ["latent"],
+      "widgets": ["seed", "~control_after_generate", "steps", "cfg", "sampler", "scheduler", "denoise"]
+    }
+  },
+  "SamplerAdvanced@1": {
+    "version": "1.3",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "latent": {"type": "Latent<A>"},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "steps": {"type": "Int", "default": 28, "min": 1.0, "max": 200.0},
+      "cfg": {"type": "Float", "default": 6.0, "min": 0.0, "max": 30.0},
+      "sampler": {
+        "type": "String",
+        "default": "euler",
+        "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "res_multistep", "er_sde", "heun", "lcm"]
+      },
+      "scheduler": {"type": "String", "default": "normal", "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]},
+      "denoise": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "cfg_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
+      "region": {"type": "Opaque<graft.core.crop>", "optional": true},
+      "sigmas": {"type": "List<Float>", "optional": true},
+      "model_2": {"type": "Model<A>", "optional": true},
+      "cfg_2": {"type": "Float", "default": -1.0, "min": -1.0, "max": 30.0},
+      "add_noise": {"type": "Bool", "default": true},
+      "start_step": {"type": "Int", "default": 0, "min": 0.0, "max": 10000.0},
+      "end_step": {"type": "Int", "default": 10000, "min": 0.0, "max": 10000.0},
+      "return_leftover_noise": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "comfy": {
+      "class_type": "KSamplerAdvanced",
+      "inputs": {
+        "end_at_step": "end_step",
+        "latent_image": "latent",
+        "noise_seed": "seed",
+        "return_with_leftover_noise": "return_leftover_noise",
+        "sampler_name": "sampler",
+        "start_at_step": "start_step"
+      },
+      "outputs": ["latent"],
+      "widgets": ["add_noise", "seed", "~control_after_generate", "steps", "cfg", "sampler", "scheduler", "start_step", "end_step", "return_leftover_noise"]
+    }
+  },
+  "SaveImage@1": {
+    "version": "1.2",
+    "output_node": true,
+    "inputs": {
+      "images": {"type": "Image"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "png", "choices": ["png", "webp", "jpeg", "tiff", "avif"]},
+      "quality": {"type": "Int", "default": 95, "min": 1.0, "max": 100.0},
+      "bit_depth": {"type": "String", "default": "8", "choices": ["8", "16"]},
+      "dpi": {"type": "Int", "default": 0, "min": 0.0, "max": 3200.0},
+      "icc_profile": {"type": "String", "default": "none", "choices": ["none", "srgb"]},
+      "alpha": {"type": "Mask", "optional": true},
+      "metadata": {"type": "String", "default": "graft+a1111", "choices": ["graft", "graft+a1111", "none"]},
+      "ai_label": {"type": "Bool", "default": false},
+      "content_credentials": {"type": "String", "default": "off", "choices": ["off", "unsigned", "signed"]},
+      "credentials_cert": {"type": "String", "default": ""},
+      "credentials_key": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "files": {"type": "List<File<image/*>>"}
+    },
+    "comfy": {
+      "class_type": "SaveImage",
+      "inputs": {"images": "images"},
+      "widgets": ["filename_prefix"]
+    }
+  },
+  "SaveText@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "texts": {"type": "List<String>", "optional": true},
+      "text": {"type": "String", "default": "", "optional": true},
+      "files": {"type": "List<File<image/*>>", "optional": true},
+      "filename_prefix": {"type": "String", "default": "graft_text"},
+      "folder": {"type": "String", "default": ""},
+      "mode": {"type": "String", "default": "overwrite", "choices": ["overwrite", "append"]}
+    },
+    "outputs": {
+      "files": {"type": "List<File<text/plain>>"}
+    }
+  },
+  "ScailAnimate@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<wan21>"},
+      "negative": {"type": "Conditioning<wan21>"},
+      "vae": {"type": "Vae<wan21>", "requires": ["encoder"]},
+      "reference_image": {"type": "Image"},
+      "pose_frames": {"type": "Image", "aliases": ["pose_video"]},
+      "clip_vision": {"type": "ModelFile<clip_vision>"},
+      "character_mask": {"type": "Mask", "optional": true},
+      "driving_person": {"type": "Mask", "optional": true},
+      "reference_mask": {"type": "Image", "optional": true},
+      "driving_mask": {"type": "Image", "optional": true},
+      "extra_references": {"type": "Image", "optional": true},
+      "extra_masks": {"type": "Mask", "optional": true},
+      "extra_reference_masks": {"type": "Image", "optional": true},
+      "history": {"type": "Image", "optional": true},
+      "overlap": {"type": "Int", "default": 5, "min": 1.0, "max": 33.0},
+      "pose_start": {"type": "Int", "default": 0, "min": 0.0, "max": 100000.0},
+      "replace": {"type": "Bool", "default": false},
+      "width": {"type": "Int", "default": 832, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 64.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 81, "min": 5.0, "max": 1025.0, "aliases": ["length"]},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<wan21>"},
+      "negative": {"type": "Conditioning<wan21>"},
+      "latent": {"type": "Latent<wan21>"}
+    }
+  },
+  "SchedulerSigmas@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "scheduler": {"type": "String", "default": "normal", "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]},
+      "steps": {"type": "Int", "default": 28, "min": 1.0, "max": 200.0},
+      "denoise": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
+      "width": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0}
+    },
+    "outputs": {
+      "sigmas": {"type": "List<Float>"}
+    }
+  },
+  "SelfAttentionGuidance@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "scale": {"type": "Float", "default": 0.5, "min": -2.0, "max": 5.0},
+      "blur_sigma": {"type": "Float", "default": 2.0, "min": 0.1, "max": 10.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "SelfAttentionGuidance", "outputs": ["model"], "widgets": ["scale", "blur_sigma"]}
+  },
+  "SetFlowShift@1": {
+    "version": "1.2",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "shift_mode": {"type": "String", "default": "dynamic", "choices": ["dynamic", "fixed", "sigma_shift"], "aliases": ["mode"]},
+      "base_shift": {"type": "Float", "default": 0.5, "min": -4.0, "max": 8.0},
+      "max_shift": {"type": "Float", "default": 1.15, "min": -4.0, "max": 8.0},
+      "shift": {"type": "Float", "default": 1.15, "min": -4.0, "max": 100.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "SetLatentNoiseMask@1": {
+    "version": "1.0",
+    "inputs": {
+      "latent": {"type": "Latent<A>"},
+      "mask": {"type": "Mask"}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "comfy": {
+      "class_type": "SetLatentNoiseMask",
+      "inputs": {"samples": "latent"},
+      "outputs": ["latent"]
+    }
+  },
+  "SkipLayerGuidance@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "layers": {"type": "String", "default": "7,8,9"},
+      "scale": {"type": "Float", "default": 3.0, "min": 0.0, "max": 10.0},
+      "start_percent": {"type": "Float", "default": 0.01, "min": 0.0, "max": 1.0, "aliases": ["start"]},
+      "end_percent": {"type": "Float", "default": 0.15, "min": 0.0, "max": 1.0, "aliases": ["end"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "SkipLayerGuidanceSD3", "outputs": ["model"], "widgets": ["layers", "scale", "start_percent", "end_percent"]}
+  },
+  "SplitAVLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "outputs": {
+      "video": {"type": "Latent<A>"},
+      "audio": {"type": "Latent<A>"}
+    }
+  },
+  "SplitSigmas@1": {
+    "version": "1.0",
+    "inputs": {
+      "sigmas": {"type": "List<Float>"},
+      "step": {"type": "Int", "default": 10, "min": 1.0, "max": 1000.0}
+    },
+    "outputs": {
+      "high": {"type": "List<Float>"},
+      "low": {"type": "List<Float>"}
+    }
+  },
+  "StepCache@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "method": {"type": "String", "default": "auto", "choices": ["auto", "fbcache", "teacache"]},
+      "threshold": {"type": "Float", "default": 0.1, "min": 0.0, "max": 5.0},
+      "start_percent": {"type": "Float", "default": 0.2, "min": 0.0, "max": 1.0},
+      "end_percent": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0},
+      "max_consecutive_skips": {"type": "Int", "default": 3, "min": 0.0, "max": 100.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "StitchCrops@1": {
+    "version": "1.0",
+    "inputs": {
+      "base": {"type": "Image"},
+      "images": {"type": "List<Image>"},
+      "masks": {"type": "List<Mask>"},
+      "crops": {"type": "List<Opaque<graft.core.crop>>"},
+      "feather": {"type": "Int", "default": 16, "min": 0.0, "max": 1024.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "TagImage@1": {
+    "version": "1.1",
+    "inputs": {
+      "model": {"type": "ModelFile<annotator>"},
+      "images": {"type": "Image"},
+      "general_threshold": {"type": "Float", "default": 0.35, "min": 0.0, "max": 1.0},
+      "character_threshold": {"type": "Float", "default": 0.85, "min": 0.0, "max": 1.0},
+      "exclude": {"type": "String", "default": ""},
+      "underscores": {"type": "Bool", "default": false},
+      "prefix": {"type": "String", "default": ""},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "texts": {"type": "List<String>"},
+      "text": {"type": "String"},
+      "rating": {"type": "String"}
+    }
+  },
+  "TangentialDampingCFG@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "comfy": {"class_type": "TCFG", "outputs": ["model"]}
+  },
+  "TextEncodeAnima@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<anima>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<anima>"}
+    }
+  },
+  "TextEncodeFlux@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<flux1>"},
+      "clip_text": {"type": "String", "default": ""},
+      "t5_text": {"type": "String", "default": ""},
+      "guidance": {"type": "Float", "default": 3.5, "min": 0.0, "max": 100.0},
+      "max_length": {"type": "String", "default": "auto", "choices": ["auto", "256", "512"], "arch_defaults": {"flux1": 512, "flux1.schnell": 256}}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<flux1>"}
+    },
+    "comfy": {"class_type": "CLIPTextEncodeFlux", "outputs": ["conditioning"], "widgets": ["clip_text", "t5_text", "guidance"]}
+  },
+  "TextEncodeKrea2@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "krea2"}
+    }
+  },
+  "TextEncodeKrea2Edit@1": {
+    "version": "1.1",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""},
+      "image": {"type": "Image"},
+      "image_2": {"type": "Image", "optional": true, "aliases": ["image_b"]},
+      "grounding_px": {"type": "Int", "default": 768, "min": 0.0, "max": 2048.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "krea2"}
+    }
+  },
+  "TextEncodeMiniMaxH3@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<h3>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<h3>"}
+    }
+  },
+  "TextEncodeMiniMaxH3Image@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<h3_image>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<h3_image>"}
+    }
+  },
+  "TextEncodeMiniMaxH3ImageEdit@1": {
+    "version": "1.1",
+    "inputs": {
+      "clip": {"type": "Clip<h3_image>"},
+      "vae": {"type": "Vae<h3_image>", "requires": ["encoder"]},
+      "text": {"type": "String", "default": ""},
+      "image_1": {"type": "Image", "aliases": ["picture_1"]},
+      "image_2": {"type": "Image", "optional": true, "aliases": ["picture_2"]},
+      "image_3": {"type": "Image", "optional": true, "aliases": ["picture_3"]}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<h3_image>"}
+    }
+  },
+  "TextEncodeMiniMaxH3Keyframes@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<h3>"},
+      "vae": {"type": "Vae<h3>", "requires": ["encoder"]},
+      "latent": {"type": "Latent<h3>"},
+      "guides": {"type": "Opaque<graft.core.frame_guides>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<h3>"}
+    }
+  },
+  "TextEncodeMiniMaxH3References@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<h3>"},
+      "vae": {"type": "Vae<h3>", "requires": ["encoder"]},
+      "audio_vae": {"type": "Vae<h3>", "requires": ["encoder"]},
+      "latent": {"type": "Latent<h3>"},
+      "references": {"type": "Opaque<graft.core.h3_references>"},
+      "text": {"type": "String", "default": ""},
+      "picture_size": {"type": "String", "default": "match clip", "choices": ["match clip", "release (2048)"]}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<h3>"}
+    }
+  },
+  "TextEncodeMoss@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<moss>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<moss>"}
+    }
+  },
+  "TextEncodeQwenImage@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "qwen_image"}
+    }
+  },
+  "TextEncodeQwenImage21@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "qwen_image21"}
+    }
+  },
+  "TextEncodeQwenImage21Edit@1": {
+    "version": "1.1",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "text": {"type": "String", "default": ""},
+      "image_1": {"type": "Image", "aliases": ["image1"]},
+      "image_2": {"type": "Image", "optional": true, "aliases": ["image2"]},
+      "image_3": {"type": "Image", "optional": true, "aliases": ["image3"]},
+      "image_4": {"type": "Image", "optional": true, "aliases": ["image4"]},
+      "image_5": {"type": "Image", "optional": true, "aliases": ["image5"]},
+      "image_6": {"type": "Image", "optional": true, "aliases": ["image6"]},
+      "alpha_1": {"type": "Mask", "optional": true, "aliases": ["alpha1"]},
+      "alpha_2": {"type": "Mask", "optional": true, "aliases": ["alpha2"]},
+      "alpha_3": {"type": "Mask", "optional": true, "aliases": ["alpha3"]},
+      "alpha_4": {"type": "Mask", "optional": true, "aliases": ["alpha4"]},
+      "alpha_5": {"type": "Mask", "optional": true, "aliases": ["alpha5"]},
+      "alpha_6": {"type": "Mask", "optional": true, "aliases": ["alpha6"]},
+      "resolution": {"type": "Int", "default": 1024, "min": 256.0, "max": 2048.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "qwen_image21"}
+    }
+  },
+  "TextEncodeQwenImageEdit@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""},
+      "image_1": {"type": "Image", "optional": true},
+      "image_2": {"type": "Image", "optional": true},
+      "image_3": {"type": "Image", "optional": true},
+      "vae": {"type": "Vae<A>", "optional": true}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "qwen_image"}
+    }
+  },
+  "TextEncodeSD15@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<sd15>"},
+      "text": {"type": "String", "default": ""},
+      "weighting": {"type": "String", "default": "comfy", "choices": ["comfy", "a1111"]}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<sd15>"}
+    }
+  },
+  "TextEncodeSDXL@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<sdxl>"},
+      "text": {"type": "String", "default": ""},
+      "width": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0},
+      "height": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0},
+      "crop_w": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "crop_h": {"type": "Int", "default": 0, "min": 0.0, "max": 16384.0},
+      "target_width": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0},
+      "target_height": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0},
+      "weighting": {"type": "String", "default": "comfy", "choices": ["comfy", "a1111"]}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<sdxl>"}
+    },
+    "comfy": {"class_type": "CLIPTextEncode", "outputs": ["conditioning"], "widgets": ["text"]}
+  },
+  "TextEncodeWan@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    }
+  },
+  "TextEncodeZImage@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<zimage>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<zimage>"}
+    }
+  },
+  "TiledUpscale@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "model": {"type": "Model<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>", "optional": true},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "upscale_model": {"type": "Opaque<graft.core.upscale_model>", "optional": true},
+      "upscale_by": {"type": "Float", "default": 2.0, "min": 1.0, "max": 8.0},
+      "tile_width": {"type": "Int", "default": 1024, "min": 256.0, "max": 4096.0},
+      "tile_height": {"type": "Int", "default": 1024, "min": 256.0, "max": 4096.0},
+      "tile_padding": {"type": "Int", "default": 32, "min": 0.0, "max": 512.0},
+      "mask_blur": {"type": "Int", "default": 8, "min": 0.0, "max": 128.0},
+      "seam_fix": {"type": "String", "default": "none", "choices": ["none", "band", "half_tile", "half_tile_intersections"]},
+      "seam_fix_denoise": {"type": "Float", "default": 0.35, "min": 0.0, "max": 1.0},
+      "seam_fix_width": {"type": "Int", "default": 64, "min": 8.0, "max": 512.0},
+      "seam_fix_padding": {"type": "Int", "default": 32, "min": 0.0, "max": 512.0},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "steps": {"type": "Int", "default": 20, "min": 1.0, "max": 200.0},
+      "cfg": {"type": "Float", "default": 6.0, "min": 0.0, "max": 30.0},
+      "sampler": {
+        "type": "String",
+        "default": "dpmpp_2m",
+        "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "res_multistep", "er_sde", "heun", "lcm"]
+      },
+      "scheduler": {"type": "String", "default": "karras", "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]},
+      "denoise": {"type": "Float", "default": 0.35, "min": 0.0, "max": 1.0},
+      "tiled_decode": {"type": "Bool", "default": false}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "Unpremultiply@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "UpscaleWithModel@1": {
+    "version": "1.1",
+    "inputs": {
+      "upscale_model": {"type": "Opaque<graft.core.upscale_model>"},
+      "image": {"type": "Image"},
+      "tile_size": {"type": "Int", "default": 512, "min": 0.0, "max": 4096.0, "aliases": ["tile"]},
+      "overlap": {"type": "Int", "default": 32, "min": 0.0, "max": 512.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    },
+    "comfy": {
+      "class_type": "ImageUpscaleWithModel",
+      "inputs": {"upscale_model": "upscale_model"},
+      "outputs": ["image"]
+    }
+  },
+  "VAEDecode@1": {
+    "version": "1.1",
+    "inputs": {
+      "vae": {"type": "Vae<A>"},
+      "latent": {"type": "Latent<A>"},
+      "tiled": {"type": "Bool", "default": false},
+      "tile_size": {"type": "Int", "default": 512, "min": 128.0, "max": 2048.0},
+      "overlap": {"type": "Int", "default": 64, "min": 0.0, "max": 512.0},
+      "crop_to": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    },
+    "comfy": {
+      "class_type": "VAEDecode",
+      "inputs": {"samples": "latent"},
+      "outputs": ["image"]
+    }
+  },
+  "VAEDecodeAlpha@1": {
+    "version": "1.1",
+    "inputs": {
+      "vae": {"type": "Vae<A>"},
+      "latent": {"type": "Latent<A>"},
+      "crop_to": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "alpha": {"type": "Mask"}
+    }
+  },
+  "VAEDecodeVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "vae": {"type": "Vae<A>"},
+      "latent": {"type": "Latent<A>"},
+      "fps": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1000.0},
+      "audio": {"type": "Audio", "optional": true},
+      "tiled": {"type": "Bool", "default": false},
+      "tile_size": {"type": "Int", "default": 512, "min": 128.0, "max": 4096.0},
+      "overlap": {"type": "Int", "default": 64, "min": 0.0, "max": 1024.0},
+      "temporal_chunk": {"type": "Int", "default": 0, "min": 0.0, "max": 1024.0},
+      "crop_to": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "VAEEncode@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "image": {"type": "Image"},
+      "tiled": {"type": "Bool", "default": false},
+      "tile_size": {"type": "Int", "default": 512, "min": 128.0, "max": 2048.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    },
+    "comfy": {
+      "class_type": "VAEEncode",
+      "inputs": {"pixels": "image"},
+      "outputs": ["latent"]
+    }
+  },
+  "VAEEncodeAlpha@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "image": {"type": "Image"},
+      "alpha": {"type": "Mask", "optional": true}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "VAEEncodeVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "video": {"type": "Video"},
+      "tiled": {"type": "Bool", "default": false},
+      "tile_size": {"type": "Int", "default": 512, "min": 128.0, "max": 4096.0},
+      "temporal_chunk": {"type": "Int", "default": 0, "min": 0.0, "max": 1024.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "VHS@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "bleed": {"type": "Int", "default": 6, "min": 0.0, "max": 40.0},
+      "chroma_shift": {"type": "Float", "default": 3.0, "min": -30.0, "max": 30.0},
+      "softness": {"type": "Int", "default": 1, "min": 0.0, "max": 10.0},
+      "jitter": {"type": "Float", "default": 0.4, "min": 0.0, "max": 5.0},
+      "tracking": {"type": "Float", "default": 0.3, "min": 0.0, "max": 1.0},
+      "scanlines": {"type": "Float", "default": 0.25, "min": 0.0, "max": 1.0},
+      "noise": {"type": "Float", "default": 0.2, "min": 0.0, "max": 1.0},
+      "dropouts": {"type": "Float", "default": 0.2, "min": 0.0, "max": 1.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "VariationSeed@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<A>"},
+      "variation_seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "strength": {"type": "Float", "default": 0.1, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    }
+  },
+  "VideoFrames@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"}
+    },
+    "outputs": {
+      "images": {"type": "Image"},
+      "fps": {"type": "Float"},
+      "frame_count": {"type": "Int"},
+      "audio": {"type": "Audio"},
+      "has_audio": {"type": "Bool"}
+    }
+  },
+  "VideoFromFrames@1": {
+    "version": "1.0",
+    "inputs": {
+      "images": {"type": "Image"},
+      "fps": {"type": "Float", "default": 24.0, "min": 0.01, "max": 1000.0},
+      "audio": {"type": "Audio", "optional": true}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "VideoLength@1": {
+    "version": "1.0",
+    "inputs": {
+      "arch": {"type": "String", "default": "wan21"},
+      "mode": {"type": "String", "default": "seconds", "choices": ["seconds", "frames"]},
+      "seconds": {"type": "Float", "default": 5.0, "min": 0.0, "max": 36000.0},
+      "frames": {"type": "Int", "default": 81, "min": 1.0, "max": 1000000.0},
+      "fps": {"type": "Float", "default": 16.0, "min": 0.01, "max": 1000.0},
+      "rounding": {"type": "String", "default": "nearest", "choices": ["down", "up", "nearest"]}
+    },
+    "outputs": {
+      "frames": {"type": "Int"},
+      "latent_frames": {"type": "Int"},
+      "seconds": {"type": "Float"}
+    }
+  },
+  "VideoToVideoLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "video": {"type": "Video"},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "fit": {"type": "String", "default": "crop", "choices": ["crop", "stretch"]},
+      "fps": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1000.0},
+      "start_frame": {"type": "Int", "default": 0, "min": 0.0, "max": 1000000.0},
+      "max_frames": {"type": "Int", "default": 0, "min": 0.0, "max": 100000.0},
+      "tiled": {"type": "Bool", "default": false},
+      "tile_size": {"type": "Int", "default": 512, "min": 128.0, "max": 4096.0},
+      "temporal_chunk": {"type": "Int", "default": 0, "min": 0.0, "max": 1024.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"},
+      "video": {"type": "Video"},
+      "frames": {"type": "Int"}
+    }
+  },
+  "WanAnimate2ToVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "reference": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "clip_vision": {"type": "ModelFile<clip_vision>"},
+      "reference_image": {"type": "Image", "aliases": ["ref_image"]},
+      "driving_video": {"type": "Video"},
+      "previous_video": {"type": "Video", "optional": true},
+      "segment": {"type": "Int", "default": 0, "min": 0.0, "max": 9999.0},
+      "overlap": {"type": "Int", "default": 1, "min": 0.0, "max": 40.0},
+      "width": {"type": "Int", "default": 832, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 64.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 81, "min": 5.0, "max": 401.0, "aliases": ["length"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "segments": {"type": "Int"}
+    }
+  },
+  "WanAnimateDecode@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>"},
+      "latent": {"type": "Latent<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "previous_video": {"type": "Video", "optional": true},
+      "max_frames": {"type": "Int", "default": 0, "min": 0.0, "max": 100000.0},
+      "audio": {"type": "Audio", "optional": true}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "WanAnimatePreprocess@1": {
+    "version": "1.0",
+    "inputs": {
+      "video": {"type": "Video"},
+      "detector": {"type": "ModelFile<annotator>"},
+      "pose_model": {"type": "ModelFile<annotator>"},
+      "sam": {"type": "ModelFile<sam>", "optional": true},
+      "fps": {"type": "Float", "default": 30.0, "min": 0.0, "max": 240.0},
+      "mask_grow": {"type": "Int", "default": 3, "min": 0.0, "max": 20.0},
+      "mask_grid": {"type": "Int", "default": 1, "min": 1.0, "max": 64.0},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "cpu"]}
+    },
+    "outputs": {
+      "pose_video": {"type": "Video"},
+      "face_video": {"type": "Video"},
+      "background_video": {"type": "Video"},
+      "mask_video": {"type": "Video"}
+    }
+  },
+  "WanAnimateToVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "clip_vision": {"type": "ModelFile<clip_vision>"},
+      "reference_image": {"type": "Image", "aliases": ["ref_image"]},
+      "pose_video": {"type": "Video"},
+      "face_video": {"type": "Video"},
+      "background_video": {"type": "Video", "optional": true},
+      "mask_video": {"type": "Video", "optional": true},
+      "previous_video": {"type": "Video", "optional": true},
+      "segment": {"type": "Int", "default": 0, "min": 0.0, "max": 9999.0},
+      "overlap": {"type": "Int", "default": 1, "min": 1.0, "max": 5.0},
+      "width": {"type": "Int", "default": 832, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 64.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 77, "min": 5.0, "max": 401.0, "aliases": ["length"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "segments": {"type": "Int"}
+    }
+  },
+  "WanFunCamera@1": {
+    "version": "1.0",
+    "inputs": {
+      "move": {
+        "type": "String",
+        "default": "zoom in",
+        "choices": ["static", "pan up", "pan down", "pan left", "pan right", "zoom in", "zoom out", "rotate anticlockwise", "rotate clockwise"]
+      },
+      "move_2": {
+        "type": "String",
+        "default": "static",
+        "choices": ["static", "pan up", "pan down", "pan left", "pan right", "zoom in", "zoom out", "rotate anticlockwise", "rotate clockwise"]
+      },
+      "speed": {"type": "Float", "default": 1.0, "min": 0.0, "max": 10.0},
+      "frames": {"type": "Int", "default": 81, "min": 1.0, "max": 1025.0},
+      "fx": {"type": "Float", "default": 0.474812461, "min": 0.01, "max": 10.0},
+      "fy": {"type": "Float", "default": 0.844111024, "min": 0.01, "max": 10.0},
+      "cx": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0},
+      "cy": {"type": "Float", "default": 0.5, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "camera": {"type": "String"}
+    }
+  },
+  "WanFunControl@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "control_frames": {"type": "Image", "optional": true, "aliases": ["control_video"]},
+      "start_image": {"type": "Image", "optional": true},
+      "end_image": {"type": "Image", "optional": true},
+      "reference_image": {"type": "Image", "optional": true},
+      "camera": {"type": "String", "optional": true},
+      "width": {"type": "Int", "default": 832, "min": 32.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 32.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 81, "min": 1.0, "max": 1025.0, "aliases": ["length"]},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "WanHuMoToVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "audio": {"type": "Audio", "optional": true},
+      "audio_encoder": {"type": "ModelFile<audio_encoder>", "optional": true},
+      "references": {"type": "Image", "optional": true, "variadic": [1, 4]},
+      "width": {"type": "Int", "default": 832, "min": 32.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 32.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 97, "min": 1.0, "max": 1025.0, "aliases": ["length"]},
+      "audio_scale": {"type": "Float", "default": 5.5, "min": 0.0, "max": 30.0},
+      "image_scale": {"type": "Float", "default": 4.0, "min": 0.0, "max": 30.0},
+      "step_change": {"type": "Float", "default": 980.0, "min": 0.0, "max": 1000.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "WanHuMoTrimLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "latent": {"type": "Latent<A>"},
+      "positive": {"type": "Conditioning<A>"}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "WanImageToVideo@1": {
+    "version": "1.2",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "start_image": {"type": "Image", "optional": true},
+      "end_image": {"type": "Image", "optional": true},
+      "guides": {"type": "Opaque<graft.core.frame_guides>", "optional": true},
+      "clip_vision": {"type": "ModelFile<clip_vision>", "optional": true},
+      "width": {"type": "Int", "default": 832, "min": 32.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 32.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 81, "min": 1.0, "max": 1025.0, "aliases": ["length"]},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "WanInfiniteTalkDecode@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>"},
+      "latent": {"type": "Latent<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "previous_video": {"type": "Video", "optional": true},
+      "audio": {"type": "Audio", "optional": true}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "WanInfiniteTalkToVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "clip_vision": {"type": "ModelFile<clip_vision>"},
+      "audio_encoder": {"type": "ModelFile<audio_encoder>"},
+      "audio": {"type": "Audio"},
+      "audio_2": {"type": "Audio", "optional": true},
+      "reference_image": {"type": "Image", "optional": true, "aliases": ["ref_image"]},
+      "ref_video": {"type": "Video", "optional": true},
+      "previous_video": {"type": "Video", "optional": true},
+      "segment": {"type": "Int", "default": 0, "min": 0.0, "max": 9999.0, "aliases": ["clip"]},
+      "width": {"type": "Int", "default": 832, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 64.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 81, "min": 5.0, "max": 401.0, "aliases": ["length"]},
+      "audio_cfg": {"type": "Float", "default": 4.0, "min": 0.0, "max": 30.0},
+      "mode": {"type": "String", "default": "infinitetalk", "choices": ["infinitetalk", "multitalk"]},
+      "motion_frames": {"type": "Int", "default": 0, "min": 0.0, "max": 97.0},
+      "audio_order": {"type": "String", "default": "together", "choices": ["together", "one after the other"]},
+      "mask_1": {"type": "Mask", "optional": true},
+      "mask_2": {"type": "Mask", "optional": true}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "segments": {"type": "Int", "aliases": ["clips"]},
+      "audio": {"type": "Audio"}
+    }
+  },
+  "WanMagrefToVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "clip_vision": {"type": "ModelFile<clip_vision>"},
+      "references": {"type": "Image", "variadic": [1, 8]},
+      "width": {"type": "Int", "default": 832, "min": 32.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 32.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 81, "min": 1.0, "max": 1025.0, "aliases": ["length"]},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "canvas": {"type": "Image"}
+    }
+  },
+  "WanS2VDecode@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "Vae<A>"},
+      "latent": {"type": "Latent<A>"},
+      "positive": {"type": "Conditioning<A>"},
+      "previous_video": {"type": "Video", "optional": true},
+      "audio": {"type": "Audio", "optional": true}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "WanSoundToVideo@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "audio_encoder": {"type": "ModelFile<audio_encoder>"},
+      "audio": {"type": "Audio"},
+      "reference_image": {"type": "Image", "aliases": ["ref_image"]},
+      "pose_video": {"type": "Video", "optional": true},
+      "previous_video": {"type": "Video", "optional": true},
+      "segment": {"type": "Int", "default": 0, "min": 0.0, "max": 999.0, "aliases": ["clip"]},
+      "width": {"type": "Int", "default": 832, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 64.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 80, "min": 4.0, "max": 400.0, "aliases": ["length"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"},
+      "segments": {"type": "Int", "aliases": ["clips"]}
+    }
+  },
+  "WanVace@1": {
+    "version": "1.1",
+    "inputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "vae": {"type": "Vae<A>", "requires": ["encoder"]},
+      "control_frames": {"type": "Image", "optional": true, "aliases": ["control_video"]},
+      "reference_image": {"type": "Image", "optional": true},
+      "width": {"type": "Int", "default": 832, "min": 32.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 480, "min": 32.0, "max": 4096.0},
+      "frames": {"type": "Int", "default": 81, "min": 1.0, "max": 1025.0, "aliases": ["length"]},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0},
+      "strength": {"type": "Float", "default": 1.0, "min": 0.0, "max": 4.0},
+      "reference_fit": {"type": "String", "default": "pad", "choices": ["pad", "crop"]}
+    },
+    "outputs": {
+      "positive": {"type": "Conditioning<A>"},
+      "negative": {"type": "Conditioning<A>"},
+      "latent": {"type": "Latent<A>"}
+    }
+  },
+  "WanVaceTrimLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "latent": {"type": "Latent<A>"},
+      "positive": {"type": "Conditioning<A>"}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<A>"}
+    }
+  }
+}

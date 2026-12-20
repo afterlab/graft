@@ -19,10 +19,11 @@ from os import getenv
 import numpy as np
 import torch
 from graft_worker import _protocol as p
+from graft_worker.preview import load_matrices
 from PIL import Image
 
 from graft_core_dev.image_gate_host import SinkHost, sheet
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from graft_core_dev.tools.gate_runner import PLUGIN_ROOT as CORE_ROOT
 from graft_core_dev.tools.node_harness import NodeHost
 from graft_media_dev import gate as gm
@@ -162,6 +163,7 @@ class Md2:
         img = [g.ImageValue(saved["img0"]), g.ImageValue(saved["img1"])]
         z, dec = g.LatentValue(samples=saved["z"], arch=saved["z_arch"]), g.ImageValue(saved["dec"])
         print("== PreviewLatent")
+        load_matrices(CORE_ROOT)  # the worker does this for each plugin it loads
         cells, labels = [], []
         pv_sdxl = self.run("PreviewLatent", latent=(lat[0], "Latent<sdxl>"))["files"]
         self.show_latent("sdxl", img[0].tensor[0], pv_sdxl[0], cells, labels)

@@ -150,8 +150,20 @@ when you look at the tab. Two workflows with one name show their folders. Rest o
 - **Right-click** a tab also for Copy Path, Show in Folder, Rename (the file in its folder, or the title of a workflow that
   has no file yet) and Duplicate (an unsaved copy in a new tab).
 
-The open tabs, their order, the pinned ones and the one on screen are there again at the next start. Only workflows that are
-in a file can come back; Graft asks about unsaved changes before it quits.
+The open tabs, their order, the pinned ones and the one on screen are there again at the next start. Graft asks about unsaved
+changes before it quits.
+
+### After a crash
+
+Every 30 seconds Graft writes a copy of each workflow with unsaved changes. After a crash, a power cut or the end of the desktop
+session the next start opens these tabs again as they were, still unsaved, and one line over the canvas says which. Nothing has to
+be answered: go on working, save or close them as usual. **Discard** in that line shows the saved files again and closes what has
+none; Ctrl+Shift+T takes that back. What you saved, closed or discarded yourself does not come back.
+
+When the file of a workflow was saved later, in another program for example, its tab shows the file, and the unsaved work opens
+beside it as "name (recovered)".
+
+The copies are in the `recovery` folder of Graft's data folder. If Graft ever fails to start because of one, move it out of there.
 
 | Keys | What they do |
 |---|---|
@@ -229,8 +241,12 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 |---|---|
 | `--input name=value` | set an interface input of the workflow |
 | `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
-| `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
+| `--target n1` | (repeat for more, or `n1,n2`; `--targets` is the same) run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
 | `--count N` | queue the workflow N times, 1 to 9999: a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays |
+| `--each FILES` | run the workflow once per file: a pattern (`'photos/*.png'`), a list with commas, or a `.csv` file with a row per run, whose columns are the workflow's inputs. The outputs carry the name of the file |
+| `--watch DIR` | run the workflow for each file that appears in a folder, until Ctrl+C |
+| `--each-input name` | the input that gets the file of `--each` or `--watch`, when the workflow has more than one file input |
+| `--skip-existing` | with `--each` or `--watch`: skip a file whose outputs are there already. With `--watch` it also runs the files that are in the folder at the start |
 | `--out DIR` | write the outputs to this folder (a save node with a folder of its own writes there; a relative one is inside DIR). Change a node's folder with `--set 'n_save:folder="shots"'` |
 | `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
 | `--json` | print one JSON event per line on stdout instead of progress lines |
@@ -244,12 +260,13 @@ Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ct
 (`inputs/photo.png`) are read relative to the workflow file. A `Seed` input takes a plain number
 (`--input seed=7`: that seed, fixed). Side-effect nodes run on your own runs without a question; a run an
 agent starts over MCP asks first (Preferences > Agents and Approvals, "Agent actions"). The publishing nodes read the
-variables Graft keeps (`graft vars list`, `set` and `delete`; [Variables and secrets](variables.md)).
+variables Graft keeps (`graft vars list`, `set` and `remove`; [Variables and secrets](variables.md)).
 
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
 exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes
 before it starts, so a workflow that validates is not refused; `graft run` prints the same warnings (a
-changed bank file, `bank.hash_changed`) before it runs.
+changed bank file, `bank.hash_changed`) before it runs. What a node warns about during the run, such as a
+setting that had no effect, is printed as `<node>: warning: ...`.
 
 ## Workflows inside images
 
@@ -304,12 +321,12 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `flux-krea-dev` | FLUX.1 Krea dev at 1024x1024, 28 steps, guidance 4.5 |
 | `flux-kontext-edit` | FLUX.1 Kontext dev edits a picture from an instruction |
 | `flux-speed-lora` | FLUX.1 dev with a published speed LoRA at 8 steps |
-| `zimage-turbo` | Z-Image Turbo at 1024x1024, 9 steps, CFG 0 |
+| `zimage-turbo` | Z-Image Turbo at 1024x1024, 9 steps, CFG 1 |
 | `zimage-turbo-lora` | Z-Image Turbo with a Z-Image LoRA at strength 0.8 |
 | `sdxl-lora` | SDXL with one LoRA |
 | `sdxl-lora-stack` | SDXL with a LoRA Stack node |
 | `sd15-basic` | the smallest Stable Diffusion 1.5 text-to-image graph |
-| `zimage-turbo-nag` | Z-Image Turbo with NAG guidance, giving a negative prompt at CFG 0 |
+| `zimage-turbo-nag` | Z-Image Turbo with NAG guidance, giving a negative prompt at CFG 1 |
 | `krea-2-turbo` | Krea 2 Turbo, few steps |
 | `krea-2-raw-turbo-lora` | Krea 2 Raw text to image with the Turbo LoRA |
 | `krea-2-raw-apg` | Krea 2 Raw with APG guidance |
@@ -354,17 +371,17 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `qwen-image-lightning` | Qwen-Image text to image with the Lightning LoRA, 8 steps: 8 steps, CFG 1, fixed shift mu = ln 3 (set the LoRA file) |
 | `regional-flux-schnell` | FLUX.1 schnell regional prompts, two characters: FLUX.1 schnell fp8 (4 euler steps, one pass) with regional conditioning: a scene prompt and one prompt per half, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the scene prompt fills what the masks leave. 1024x1024, fixed seed |
 | `regional-sdxl` | SDXL regional prompts, two characters: sdxl-basic with regional conditioning: a background prompt for the scene and one prompt per half of the picture, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the background fills what the masks leave. 1024x1024, 30 dpmpp_2m karras steps, CFG 6, fixed seed |
-| `regional-zimage-area` | Z-Image Turbo regional prompts, one area: Z-Image Turbo (9 euler steps, CFG 0) with an area entry: the scene prompt covers the picture and a second prompt is limited to the right 40% (Conditioning set area (percent)); the model runs that prompt on the cropped latent and pastes it back with a soft edge. 1024x1024, fixed seed |
+| `regional-zimage-area` | Z-Image Turbo regional prompts, one area: Z-Image Turbo (9 euler steps, CFG 1) with an area entry: the scene prompt covers the picture and a second prompt is limited to the right 40% (Conditioning set area (percent)); the model runs that prompt on the cropped latent and pastes it back with a soft edge. 1024x1024, fixed seed |
 | `sam3-segment` | SAM 3: every instance of a text prompt, and an exemplar box with a negative point, previewed as mask overlays |
 | `sam3-track-video` | SAM 3: find an object on one frame of `input/pan.mp4` and follow it both ways |
-| `sdxl-detail-daemon` | SDXL with a Detail Daemon (amount 0.3) on the model and its schedule curve saved; set the amount to 0 for the plain render |
+| `sdxl-detail-daemon` | SDXL with a Detail daemon (amount 0.3) on the model and its schedule curve saved; set the amount to 0 for the plain render |
 | `sdxl-detail-pass` | SDXL group image, SAM 3 finds the people, Detail Pass redraws each at denoise 0.4, then a 2x upscale colour matched back (needs a SAM 3 file) |
 | `sdxl-instantid` | SDXL InstantID, keep a face: A reference face is rendered first (SDXL, fixed seed); Apply InstantID then keeps that face in a new scene (IP-Adapter identity tokens at 0.8 and the IdentityNet on the face keypoints at 0.8) |
 | `sdxl-named-wires` | SDXL text to image with named wires: sdxl-basic with the checkpoint's model, clip and vae carried by Set and Get (named wires) instead of long links: it compiles to the same plan as the wired graph |
 | `sdxl-prompt-schedule` | SDXL with a scheduled prompt (`[cabin:castle:0.4]`) and a Variation seed at strength 0.15 |
 | `sdxl-pulid` | SDXL PuLID, keep a face: A reference face is rendered first (SDXL, fixed seed); Apply PuLID (v1.1, fidelity, weight 1.0) keeps that face in a new scene |
 | `sdxl-step-cache` | SDXL with a step cache: sdxl-basic, 30 dpmpp_2m karras steps at CFG 6 and a fixed seed, with Step cache (TeaCache, threshold 0.1) on the model: while the estimated change of the UNet output (its input change times the rate measured between computed calls) stays under the threshold the call is skipped and the last denoised estimate is reused |
-| `zimage-turbo-dype-2048` | Z-Image Turbo text to image at 2048x2048 with DyPE: Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 0; Qwen3-4B text encoder and the FLUX.1 autoencoder |
+| `zimage-turbo-dype-2048` | Z-Image Turbo text to image at 2048x2048 with DyPE: Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 1; Qwen3-4B text encoder and the FLUX.1 autoencoder |
 | `zimage-turbo-fun-controlnet` | Z-Image Turbo following the canny edges of `input/source.png` through the Fun ControlNet Union 2.1 lite patch (Apply control patch, strength 0.75) |
 | `flux2-dev-fun-controlnet` | FLUX.2 dev (Q3 or Q4 GGUF or fp8, memory mode auto: the transformer partly resident, the rest streamed) following a Depth Anything 3 depth map of input/source.png through the FLUX.2 dev Fun ControlNet Union patch (Apply control patch, strength 0.75): Mistral-Small-3 text encoder, 1024x1024, 20 steps at guidance 4 (CFG 1), FLUX.2 VAE. The control map is saved beside the picture. |
 | `h3-continue` | Continues a clip (input/fox-walk.mp4, 81 frames at 640x384 without sound; or the output of the h3-t2va example) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 20 steps at CFG 1, joined after it without the repeated frame. |
@@ -376,14 +393,14 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `h3-ref2va-turbo` | The h3-ref2va example with the 4-step Ref2V turbo LoRA at 4 steps: input/source.png as Picture 1, 3 s of input/speech.wav as Audio 1, 640x384, 124 frames, CFG 1. |
 | `h3-ref2va` | MiniMax H3 Ref2VA (its own transformer file): input/source.png as Picture 1 and 3 s of input/speech.wav as Audio 1 (MiniMax H3 reference nodes, in that order), 640x384, 124 frames at 24 fps with stereo 32 kHz sound, 20 steps at CFG 1. The picture is read by the Qwen3-VL encoder (a vision block after "<Picture 1>: ") and encoded by the video VAE at the clip's pixel area; the speech is encoded by the audio VAE; both anchor the whole run. |
 | `h3-t2va` | MiniMax H3 (T2VA, guidance-distilled; GGUF or another single file) with the Qwen3-VL-32B text encoder (unloaded after the prompt): 448x256, 90 frames at 24 fps (3.75 s) with stereo 32 kHz sound, 20 steps at CFG 1 (video on a sigma shift of 12, sound on 3, one pass per step), decoded by the H3 video VAE and the H3 audio VAE into one MP4. No negative prompt. |
-| `ltx-2.5-audio-to-video` | Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The sound is input/drums.flac, a drum beat; pick your own on Load audio clip. |
+| `ltx-2.5-audio-to-video` | Video made for a given sound: the audio clip is encoded by the LTX audio VAE and joined with the video part of an empty LTX-2.5 latent; Audio-video part sampling (part audio, denoise 0) keeps the audio as it is while the video is generated to follow it. 768x512, 121 frames at 24 fps (5.04 s of audio), 8 distilled steps at CFG 1; the saved MP4 carries the original sound. The sound is input/drums.flac, a drum beat; pick your own on Load audio. |
 | `ltx-2.5-dfr` | DFR text to video with sound: stage 1 at 384x256 generates the clip (49 frames at 24 fps) with one extra keyframe at every segment border; the spatial upscaler doubles the canvas and its keyframes and stage 2 refines it at 768x512; one temporal round doubles the frames (97 at 48 fps) in tiles cut on the keyframe seams, the stage-1 sound frozen; the canvas is doubled again with the keyframes rebuilt as pictures, and the spatial epilogue refines 1536x1024 in 2 x 2 x 2 tiles with the keyframes pinned. LTX DFR trim cuts the padded canvas before decoding. |
 | `ltx-2.5-i2v-two-stage` | Image to video with sound: the picture is the first frame (strength 1, re-compressed at H.264 CRF 18 as LTX was trained). Stage 1 samples 768x512, 49 frames, 8 distilled steps; the spatial latent upscaler doubles it to 1536x1024 and stage 2 refines on the last three distilled sigmas (0.909375, 0.725, 0.421875) with the picture placed again at the new size. The picture is input/fox.jpg; pick your own on Load image. |
 | `ltx-2.5-ic-lora-control` | Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video is input/depth.mp4, the depth map of the dance in input/driving.mp4; pick your own on Load video. |
 | `ltx-2.5-t2v-distilled` | LTX-2.5 22B distilled (GGUF) with the Gemma 4 12B text encoder: 768x512, 49 frames at 24 fps with matching audio, 8 steps at CFG 1 on the saved distilled schedule, decoded by the LTX video VAE and the audio VAE (48 kHz stereo) into one MP4. The negative prompt is not used at CFG 1. |
 | `ltx-2.5-video-to-audio` | Sound made for a given video: the clip (121 frames at 768x512, 24 fps) is encoded by the LTX video VAE and joined with the audio part of an empty LTX-2.5 latent; Audio-video part sampling (part video, denoise 0) keeps the video as it is while the audio is generated to follow it. 8 distilled steps at CFG 1; the saved MP4 is the original frames with the new sound. The video is input/driving.mp4; pick your own on Load video. |
 | `parallax-from-depth` | Turns one still into a short camera move: Depth Anything 3 makes the depth map and Parallax (video) renders a slow dolly in with real parallax; the background that the move uncovers is continued from what is around it. The picture is input/source.png; pick your own on the Load image node. Needs a Depth Anything 3 model.safetensors. |
-| `reframe-follow-person` | Finds the person in every frame of a clip (a segmentation detector run once per frame through Map), turns the per-frame masks into a batch and crops the clip to 9:16 with a smoothed window that follows them; also saves the clip cropped to 1:1 for comparison. The clip is input/driving.mp4; pick your own on the Load video clip node. Needs a detector model with a person class. |
+| `reframe-follow-person` | Finds the person in every frame of a clip (a segmentation detector run once per frame through Map), turns the per-frame masks into a batch and crops the clip to 9:16 with a smoothed window that follows them; also saves the clip cropped to 1:1 for comparison. The clip is input/driving.mp4; pick your own on the Load video node. Needs a detector model with a person class. |
 | `sdxl-pick` | Four SDXL candidates stop at Pick. Pick one (or several) by number and run again: the sampler and decode come from the cache and only the picked image is saved. |
 | `wan-humo-1.7b` | HuMo 1.7B: input/speaker.jpg as the reference picture and input/speech.wav (its first 4 s) for a 97-frame 832x480 clip at 25 fps, 50 UniPC steps, text scale 7, audio scale 7.5, image scale 4; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4. |
 | `wan-humo-17b` | HuMo 17B: input/speaker.jpg as the reference picture and input/speech.wav (its first 4 s) for a 97-frame 832x480 clip at 25 fps, 30 UniPC steps, text scale 5, audio scale 5.5; Whisper-large-v3 audio features; the reference frame is trimmed before decoding and the speech is muxed into the mp4. |
@@ -395,7 +412,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `wan21-scail2-long` | SCAIL-2 animation of a 61-frame clip in two 33-frame segments, as SCAIL-2's own long-clip sampling: the character of input/character.jpg (its mask from Remove background) moves as the first 61 frames of input/driving.mp4 show: the clip itself drives the character, with the mask of its person from Remove background. The second segment starts at clip frame 28 with the first segment's last 5 decoded frames as clean history; its first 5 frames are trimmed and the two segments joined. 704x704, 30 UniPC steps at CFG 5 (shift 3), empty negative prompt, 16 fps. Use your own by choosing a full-body picture of a person and a clip of one person moving. Needs graft.detect and graft.media, a BiRefNet file and CLIP vision H. |
 | `wan21-t2v-1.3b` | Wan 2.1 T2V 1.3B: 33 frames at 832x480 (9 latent frames), 20 UniPC steps at CFG 6 on the 1.3B schedule (shift 8), umT5-XXL prompt and the release's negative prompt, the Wan 2.1 VAE; saved as mp4 at the model's 16 fps. |
 | `wan21-vace-1.3b` | Wan 2.1 VACE 1.3B: input/fox.jpg is the reference picture and becomes a 33-frame dolly-in depth video (Depth Anything 3 + Parallax) that drives the motion; 832x480, 20 UniPC steps at CFG 5 (shift 16), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the depth video. Needs graft.control, graft.utils and graft.media, a Depth Anything 3 model. |
-| `wan21-video-vae-tiling` | Encodes 49 frames of a clip at 832x480 with the Wan 2.1 / Qwen-Image VAE (13 latent frames) and decodes the same latent twice: with the default memory plan, and one latent frame per chunk in 256 px spatial tiles. Both decodes and the input are saved (mp4, quality 100, yuv444p) for a PSNR comparison; the run log gives each plan and time. The clip is input/driving.mp4; pick your own on the Load video clip node. |
+| `wan21-video-vae-tiling` | Encodes 49 frames of a clip at 832x480 with the Wan 2.1 / Qwen-Image VAE (13 latent frames) and decodes the same latent twice: with the default memory plan, and one latent frame per chunk in 256 px spatial tiles. Both decodes and the input are saved (mp4, quality 100, yuv444p) for a PSNR comparison; the run log gives each plan and time. The clip is input/driving.mp4; pick your own on the Load video node. |
 | `wan22-animate-14b` | Wan 2.2 Animate 14B: the character in input/character-close.jpg performs the motion of a driving clip (input/driving-close.mp4, one person) at its own frame rate: YOLOv10m + ViTPose-H (ONNX) give the pose and 512x512 face videos, one 77-frame segment at 832x480, 20 DPM++ steps at CFG 1 (shift 5), the CLIP ViT-H features of the character, the Wan 2.1 VAE. |
 | `wan22-fun-control-5b` | Wan 2.2 Fun Control 5B: input/fox.jpg becomes a 33-frame dolly-in clip (Depth Anything 3 + Parallax), its depth video drives the motion and the still is the reference picture; 832x480, 25 Euler steps at CFG 6 (shift 5), saved as mp4 at 24 fps next to the depth video. Needs graft.control, graft.utils and graft.media, a Depth Anything 3 model.safetensors. |
 | `wan22-fun-vace-a14b` | Wan 2.2 VACE Fun A14B (high- and low-noise experts, hand-off at 0.875): the person of input/character.jpg moves as the first 33 frames of input/driving.mp4 show, through a DWPose pose video; 832x480, 20 Euler steps at CFG 5 (shift 12), the reference frame trimmed after sampling, saved as mp4 at 16 fps next to the pose video. Use your own by choosing a full-body picture of a person and a clip of one person moving. Needs graft.control and graft.media and the DWPose ONNX files. |
@@ -440,5 +457,5 @@ and `face-restore`. The 3D ones start from an ordinary photo and cut the object 
 background is already transparent.
 
 <p align="center">
-  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas: a photo of a fox, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
+  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas: a photo of a leather boot, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
 </p>

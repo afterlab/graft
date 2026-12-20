@@ -19,7 +19,7 @@ from typing import Any
 import torch
 from torch import nn
 
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 PREFIXES = ("model.diffusion_model.duration_head.", "diffusion_model.duration_head.", "duration_head.")
 MARKER = "video_modality_emb"
@@ -93,7 +93,7 @@ def is_duration_head(names: Any) -> bool:
 
 
 def load(path: str | Path, dtype: torch.dtype = torch.float32, heads: int | None = None) -> DurationHead:
-    from graft_core.loading.state_dict import open_state_dict, read_header
+    from graft_core.toolkit.weights import open_state_dict, read_header
 
     _, meta = read_header(path)
     state = convert({k: v for k, v in open_state_dict(path).items()})

@@ -24,7 +24,7 @@ from graft_worker import context as worker_context
 from PIL import Image, ImageDraw
 
 from graft_core_dev.image_gate_host import SinkHost, sheet
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from graft_media import ffmpeg as ff
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]

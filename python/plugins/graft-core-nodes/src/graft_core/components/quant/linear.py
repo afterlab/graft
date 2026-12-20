@@ -13,6 +13,7 @@ from typing import Any
 
 import torch
 import torch.nn.functional as F
+from graft import is_out_of_memory
 from torch import nn
 
 from graft_core.components.quant import native, policy
@@ -21,6 +22,7 @@ from graft_core.components.quant.spec import QuantBuffers
 
 
 PART = 64 << 20  # numbers of the widest side an int8 matmul works on at once (256 MB each in float32)
+MIN_ROWS = 256  # tokens a matmul short of memory still takes at once
 
 
 @torch.compiler.disable
@@ -90,50 +92,67 @@ class QuantLinear(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         w, dt = self.qweight, self.compute_dtype
         rotate_input = bool(w.convrot and w.rotated_forward)
-        native_route = self.route(x.device) == policy.NATIVE
-        if native_route and not torch.compiler.is_compiling() and self._rows_at_once(x):
+        if self.route(x.device) == policy.NATIVE:
             try:
-                return self._native_in_parts(x, w, dt, rotate_input)
-            except RuntimeError as e:  # dequantise this call
-                policy.fallback(w.spec.fmt, e)
-                native_route = False
-        if rotate_input:
-            x = rotate(x.to(torch.float32), w.convrot)
-        if native_route:
-            try:
-                y = self._native(x, w, dt)
-            except RuntimeError as e:  # a shape or driver the kernel refuses: dequantise this call
-                policy.fallback(w.spec.fmt, e)
+                y = self._run_native(x, w, dt, rotate_input)
+            except RuntimeError as e:
+                if is_out_of_memory(e):  # says nothing about the kernel: the memory manager makes room and runs the call again
+                    raise
+                policy.fallback(w.spec.fmt, e)  # a shape or driver the kernel refuses: dequantise this call
                 y = None
             if y is not None:
                 policy.note(w.spec.fmt, "native")
                 return y
         policy.note(w.spec.fmt, "dequant")
+        if rotate_input:
+            x = rotate(x.to(torch.float32), w.convrot)
         x = x.to(dt)
         weight = dequant_weight(w, dt, x.device, rotate_input)
         bias = None if self.bias is None else self.bias.to(device=x.device, dtype=dt)
         return F.linear(x, weight, bias)
 
-    def _rows_at_once(self, x: torch.Tensor) -> int:
-        """Tokens per int8 matmul when `x` has too many for one (a video's feed-forward), else 0. The matmul holds its result
-        three times over in 4-byte numbers: 5 GB for 81 frames at 832x480 of a 14B model."""
-        w = self.qweight
-        if getattr(w, "weight", None) is None or w.weight.dtype != torch.int8 or hasattr(w, "decode_int8"):
-            return 0
-        rows = PART // max(self.in_features, self.out_features) // 8 * 8
-        return rows if rows >= 32 and x.numel() // self.in_features > rows else 0
+    def _run_native(self, x: torch.Tensor, w: QuantBuffers, dt: torch.dtype, rotate_input: bool) -> torch.Tensor | None:
+        """The native matmul, whole or a part of the tokens at a time; when the card is short of memory, in smaller parts."""
+        if torch.compiler.is_compiling() or not self._splits():
+            return self._native(rotate(x.to(torch.float32), w.convrot) if rotate_input else x, w, dt)
+        tokens = x.numel() // self.in_features
+        rows = min(self._rows(), tokens)
+        while True:
+            try:
+                if rows >= tokens:
+                    return self._native(rotate(x.to(torch.float32), w.convrot) if rotate_input else x, w, dt)
+                return self._native_in_parts(x, w, dt, rotate_input, rows)
+            except RuntimeError as e:
+                if rows <= MIN_ROWS or not is_out_of_memory(e):
+                    raise
+            rows = max(MIN_ROWS, rows // 2 // 8 * 8)  # outside the except block: the failed attempt's tensors are gone
 
-    def _native_in_parts(self, x: torch.Tensor, w: QuantBuffers, dt: torch.dtype, rotate_input: bool) -> torch.Tensor:
-        """The native int8 matmul a part of the tokens at a time: the same numbers (activations are quantised per token)."""
-        flat, rows = x.reshape(-1, self.in_features), self._rows_at_once(x)
+    def _splits(self) -> bool:
+        """Whether the matmul can take its tokens in parts: int8 weights as they are (packed ones would decode once per part)."""
+        weight = getattr(self.qweight, "weight", None)
+        return weight is not None and weight.dtype == torch.int8 and not hasattr(self.qweight, "decode_int8")
+
+    def _rows(self) -> int:
+        """Tokens per int8 matmul. It holds its result twice over in 4-byte numbers: 3.4 GB for 81 frames at 832x480 of a 14B
+        model in one go."""
+        return max(32, PART // max(self.in_features, self.out_features) // 8 * 8)
+
+    def matmul_bytes(self) -> int:
+        """Device bytes a native int8 call holds at most beside its input and output (0 for a layer on another route)."""
+        if not self._splits() or not torch.cuda.is_available() or self.route("cuda") != policy.NATIVE:
+            return 0
+        return self._rows() * (8 * self.out_features + 13 * self.in_features)  # the result as int32 and float32; the input as float32 (3) and int8
+
+    def _native_in_parts(self, x: torch.Tensor, w: QuantBuffers, dt: torch.dtype, rotate_input: bool, rows: int) -> torch.Tensor | None:
+        """The native int8 matmul `rows` tokens at a time: the same numbers (activations are quantised per token)."""
+        flat = x.reshape(-1, self.in_features)
         out = torch.empty(flat.shape[0], self.out_features, device=x.device, dtype=dt)
         for i in range(0, flat.shape[0], rows):
             part = flat[i : i + rows]
             y = self._native(rotate(part.to(torch.float32), w.convrot) if rotate_input else part, w, dt)
             if y is None:
-                raise RuntimeError("the int8 kernel does not take this layer")
+                return None
             out[i : i + rows] = y
-        policy.note(w.spec.fmt, "native")
         return out.reshape(*x.shape[:-1], self.out_features)
 
     def _native(self, x: torch.Tensor, w: QuantBuffers, dt: torch.dtype) -> torch.Tensor | None:
@@ -148,6 +167,12 @@ class QuantLinear(nn.Module):
 
     def extra_repr(self) -> str:
         return f"in_features={self.in_features}, out_features={self.out_features}, bias={self.bias is not None}, compute={self.compute_dtype}"
+
+
+def matmul_bytes(module: nn.Module) -> int:
+    """The most device memory one native int8 matmul of `module` holds beside the layer's input and output: what a call needs on top
+    of an activation estimate made for plain weights."""
+    return max((m.matmul_bytes() for m in module.modules() if isinstance(m, QuantLinear)), default=0)
 
 
 def settle(module: nn.Module, device: Any) -> int:

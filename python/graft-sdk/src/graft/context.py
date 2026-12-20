@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Protocol
 
+from graft.deprecation import deprecated
+
 if TYPE_CHECKING:
     import torch
 
@@ -24,7 +26,32 @@ class EffectInfo:
     idempotency_key: str
 
 
+@dataclass(frozen=True)
+class Sink:
+    """What an output node saves with (`ctx.sink()`)."""
+
+    output_dir: str  # the folder to save in: the run's outputs folder, or the one the node's `w.folder()` input chose
+    filename_prefix: str = ""  # the host's default name for this node's files
+    manifest_json: str = ""  # the run's manifest, to embed in a file
+    graph_json: str = ""  # the workflow, to embed in a file
+    model_roots: tuple[str, ...] = ()  # the folders searched for models
+
+    def __getitem__(self, key: str) -> Any:
+        """Deprecated: `sink()` returned a dict before 0.1.0."""
+        deprecated(f"ctx.sink()[{key!r}]", f"ctx.sink().{key}")
+        if key not in self.__dataclass_fields__:
+            raise KeyError(key)
+        return getattr(self, key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Deprecated: `sink()` returned a dict before 0.1.0."""
+        deprecated(f"ctx.sink().get({key!r})", f"ctx.sink().{key}")
+        return getattr(self, key) if key in self.__dataclass_fields__ else default
+
+
 class ModelEntry(Protocol):
+    """A model the manager holds. `module` is the live module, where `ctx.models.use` put it."""
+
     key: str
     label: str
     tier: str  # gpu | cpu | mmap
@@ -65,8 +92,15 @@ class ModelManager(Protocol):
         """Offload least recently used unpinned accelerator entries until `target_free` bytes are free."""
         ...
 
+    def host_copies(self, module: Any) -> "dict[tuple[int, str], torch.Tensor]":
+        """The CPU tensors that the weights of a module on the accelerator were copied from, where the manager still has them:
+        by `(id(submodule), tensor name)`. A patch that is undone later can keep these instead of a copy of its own."""
+        ...
+
 
 class Context(Protocol):
+    """What a node gets as `ctx`: the run it belongs to, the models, the files, progress and cancel."""
+
     task_id: int
     node_path: str
     device: "torch.device"
@@ -89,7 +123,7 @@ class Context(Protocol):
     @property
     def cancelled(self) -> bool: ...
 
-    def step_callback(self, total: int, *, arch: str | None) -> Callable[[int, "torch.Tensor"], None]:
+    def step_callback(self, total: int, *, arch: str | None = None) -> Callable[[int, "torch.Tensor"], None]:
         """Progress + throttled preview + cancel check, for samplers (step, x0 estimate)."""
         ...
 
@@ -105,12 +139,17 @@ class Context(Protocol):
 
     def temp_path(self, suffix: str) -> Path: ...
     @property
-    def cache_dir(self) -> Path:
-        """A folder for small files a plugin keeps between runs."""
+    def outputs_dir(self) -> Path:
+        """The outputs folder of the run, for any node. An output node saves in `sink().output_dir`, which may be another one."""
         ...
 
-    def sink(self) -> dict[str, Any] | None:
-        """Output nodes: manifest_json, graph_json, output_dir, filename_prefix, model_roots (the folders searched for models)."""
+    @property
+    def cache_dir(self) -> Path:
+        """A folder of the plugin's own, for small files it keeps between runs and can make again."""
+        ...
+
+    def sink(self) -> Sink | None:
+        """What an output node saves with; None for any other node."""
         ...
 
     def emit_file(self, path: Path, mime: str, *, meta: dict[str, Any] | None = None) -> "FileValue": ...

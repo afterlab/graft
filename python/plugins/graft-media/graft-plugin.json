@@ -3,7 +3,7 @@
   "name": "graft.media",
   "version": "0.1.0",
   "title": "Graft media",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"
@@ -17,6 +17,7 @@
       "indexes": [
         "cu130",
         "cu128",
+        "cu126",
         "cpu"
       ]
     }
@@ -216,7 +217,7 @@
       "category_labels": {
         "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/text": "Titles"
       }
     },
     {
@@ -446,7 +447,7 @@
       "category_labels": {
         "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/text": "Titles"
       }
     },
     {
@@ -454,7 +455,7 @@
       "version": "1.0",
       "title": "Audio from file",
       "category": "audio",
-      "description": "Read an audio file (or the sound of a video) as lossless audio: an optional time range, a target sample rate and a mono or stereo layout.",
+      "description": "Load audio for a path that arrives as text or a file: an optional time range, a target sample rate and a mono or stereo layout, with the rate, channels and length as outputs. To pick a file by hand, use Load audio.",
       "inputs": [
         {
           "name": "file",
@@ -624,19 +625,20 @@
     },
     {
       "id": "AudioLatentMask",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Audio latent mask",
       "category": "audio/latent",
       "description": "Mark a time range of an audio latent to be regenerated (1) and keep the rest (0): sets the latent's noise mask from start and end seconds (end 0 = to the end). Needs the latent's frame rate: the sample rate of its family, or the custom rate.",
       "inputs": [
         {
           "name": "latent",
-          "ty": "Latent",
+          "ty": "Latent<A>",
           "constraints": {}
         },
         {
           "name": "start",
           "ty": "Float",
+          "description": "Start of the region in seconds.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -646,6 +648,7 @@
         {
           "name": "end",
           "ty": "Float",
+          "description": "End of the region in seconds; 0 = to the end.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -667,10 +670,20 @@
       "outputs": [
         {
           "name": "latent",
-          "ty": "Latent"
+          "ty": "Latent<A>"
         }
       ],
-      "type_params": [],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
       "implementations": [
         {
           "worker": "python",
@@ -702,7 +715,7 @@
       "id": "BurnSubtitles",
       "version": "1.0",
       "title": "Burn subtitles",
-      "category": "video/text",
+      "category": "video/subtitles",
       "description": "Draw subtitles into the frames. Give an SRT or WebVTT file, or paste SRT / WebVTT text or a JSON list of {start, end, text} cues (seconds); offset shifts every cue (seconds, negative = earlier). Cues are drawn at the anchor with the chosen font, outline and box; size and margin are percentages of the frame height. Audio is kept.",
       "inputs": [
         {
@@ -919,9 +932,8 @@
         "vtt"
       ],
       "category_labels": {
-        "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/subtitles": "Subtitles"
       }
     },
     {
@@ -1619,6 +1631,7 @@
         {
           "name": "seconds",
           "ty": "Float",
+          "description": "Length of the overlap in seconds.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -1676,7 +1689,7 @@
     },
     {
       "id": "EmptyAudioLatent",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Empty audio latent",
       "category": "audio/latent",
       "description": "A zero audio latent of a model family for this many seconds (the sampler adds the noise). Frames per second and the latent layout come from the family.",
@@ -1699,6 +1712,7 @@
         {
           "name": "seconds",
           "ty": "Float",
+          "description": "Length in seconds.",
           "constraints": {
             "min": 0.01,
             "step": 0.01
@@ -1752,14 +1766,26 @@
       "outputs": [
         {
           "name": "latent",
-          "ty": "Latent"
+          "ty": "Latent<A>"
         },
         {
           "name": "frames",
           "ty": "Int"
         }
       ],
-      "type_params": [],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_input": "arch"
+          }
+        }
+      ],
       "implementations": [
         {
           "worker": "python",
@@ -1791,7 +1817,7 @@
       "version": "1.0",
       "title": "Encode audio",
       "category": "audio",
-      "description": "Encode an Audio value to FLAC, WAV, MP3, Opus or Ogg Vorbis in the temp folder, with the prompt, lyrics and workflow written as tags (Vorbis comments, or ID3 in MP3). The file goes on to Save audio, Preview audio or a video mux.",
+      "description": "Encode an Audio value to FLAC, WAV, MP3, Opus or Ogg Vorbis in the temp folder, with the prompt, lyrics and workflow written as tags (Vorbis comments, or ID3 in MP3). The file goes on to a node that takes an audio file, such as Remux video.",
       "inputs": [
         {
           "name": "audio",
@@ -2035,6 +2061,7 @@
         {
           "name": "fade_in",
           "ty": "Float",
+          "description": "Length of the fade at the start, in seconds (0 = none).",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -2044,6 +2071,7 @@
         {
           "name": "fade_out",
           "ty": "Float",
+          "description": "Length of the fade at the end, in seconds (0 = none).",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -2113,6 +2141,7 @@
         {
           "name": "seconds",
           "ty": "Float",
+          "description": "Length of the result in seconds.",
           "constraints": {
             "min": 0.01,
             "step": 0.01
@@ -2173,7 +2202,7 @@
     {
       "id": "Gain",
       "version": "1.0",
-      "title": "Gain",
+      "title": "Audio gain",
       "category": "audio/edit",
       "description": "Change the level by a number of decibels.",
       "inputs": [
@@ -2322,7 +2351,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -2347,7 +2379,7 @@
     {
       "id": "JoinChannels",
       "version": "1.0",
-      "title": "Join channels",
+      "title": "Join audio channels",
       "category": "audio/edit",
       "description": "Two clips become the left and right channel of one stereo clip (each is averaged to mono first; the shorter is padded with silence).",
       "inputs": [
@@ -2623,13 +2655,13 @@
       "category_labels": {
         "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/text": "Titles"
       }
     },
     {
       "id": "LoadAudio",
       "version": "1.0",
-      "title": "Load audio",
+      "title": "Load audio (file)",
       "category": "audio",
       "description": "Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one (or the sound of a video file) becomes a FLAC in the session temp folder.",
       "inputs": [
@@ -2695,7 +2727,7 @@
       "pure": false,
       "effect": null,
       "output_node": false,
-      "deprecated": null,
+      "deprecated": "use Load audio, whose sound every audio node takes (Audio info tells its rate, channels and length)",
       "migrations": [],
       "comfy": null,
       "keywords": [
@@ -2710,7 +2742,7 @@
     {
       "id": "LoadAudioClip",
       "version": "1.0",
-      "title": "Load audio clip",
+      "title": "Load audio",
       "category": "audio",
       "description": "Decode an audio file (or the sound of a video file) into an Audio value: float32 samples [1, channels, samples] in -1..1 at the file's sample rate, or at the rate given. The time range is applied while decoding.",
       "inputs": [
@@ -2793,7 +2825,7 @@
       "version": "1.0",
       "title": "Load image sequence",
       "category": "image/io",
-      "description": "Read frame-numbered image files (shot.0101.png, shot_0101.tif, ...) as a batch of frames and a Video value at the given fps. Give one frame of the sequence in file (the rest of the set is found next to it), or a pattern path with #### or %04d where the number goes. first_frame and last_frame are frame numbers, not positions (0 = from the first / to the last file); step keeps every n-th number. A missing frame number stops the load with the numbers named, unless gaps is skip (the frame is left out) or hold (the previous frame repeats). All frames must have the same size. The mask is the files' alpha (1 = opaque, 1 where a file has none). first_number and timecode say where the loaded range starts, so a Save image sequence after the edit can keep the numbering.",
+      "description": "Read frame-numbered image files (shot.0101.png, shot_0101.tif, ...) as a batch of frames and a Video value at the given fps. Give one frame of the sequence in file (the rest of the set is found next to it), or a pattern path with #### or %04d where the number goes. first_frame and last_frame are frame numbers, not positions (0 = from the first / to the last file); step keeps every n-th number. A missing frame number stops the load with the numbers named, unless gaps is skip (the frame is left out) or hold (the previous frame repeats). All frames must have the same size. The mask is the files' alpha (1 = opaque, 1 where a file has none). first_number and timecode say where the loaded range starts, so a Save image sequence after the edit can keep the numbering. For pictures that are no sequence, use Load images from folder.",
       "inputs": [
         {
           "name": "file",
@@ -3033,7 +3065,7 @@
       "id": "LoadText",
       "version": "1.0",
       "title": "Load text",
-      "category": "text/load",
+      "category": "text/io",
       "description": "Read a text file (txt, md, json, csv) and/or pasted text. The text output is the file's text, then the pasted text after a newline; at least one of the two must be given. The lines output splits it into lines, dropping comment lines (starting with the comment prefix) and, when skip_empty is on, blank lines.",
       "inputs": [
         {
@@ -3139,13 +3171,13 @@
       ],
       "category_labels": {
         "text": "Text and Prompts",
-        "text/load": "Load"
+        "text/io": "Load and Save"
       }
     },
     {
       "id": "LoadVideo",
       "version": "1.1",
-      "title": "Load video",
+      "title": "Load video (file)",
       "category": "video",
       "description": "Decode a video file (ffmpeg) into a batch of frames. The frame range (start, count, every nth frame) and a resize are applied while decoding; fps is the source fps divided by every_nth (or the forced fps). The audio output is the matching time range as FLAC, or a silent track of the same length when the file has no audio (has_audio is false). A batch above the memory budget is refused with a message naming every_nth, frame_count and resize. The video output is the same range as a Video value that stays in the file (Split video into chunks processes a long clip with it); with load_frames off only the first frame is decoded into frames, so a clip of any length loads.",
       "inputs": [
@@ -3303,7 +3335,7 @@
       "pure": false,
       "effect": null,
       "output_node": false,
-      "deprecated": null,
+      "deprecated": "use Load video, then Video frames for its pictures, frame rate and sound",
       "migrations": [],
       "comfy": null,
       "keywords": [
@@ -3320,9 +3352,9 @@
     {
       "id": "LoadVideoClip",
       "version": "1.1",
-      "title": "Load video clip",
+      "title": "Load video",
       "category": "video",
-      "description": "Open a video file as a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio when the file has any. Range, every nth frame and resize are applied while decoding, as in Load video. Mode lazy (the default) keeps the frames in the file until a node reads them, so a clip of any length loads at once: Save and Preview video clip stream it with bounded memory, and Split video into chunks cuts it for a Map. Mode memory decodes the range here (it must fit the memory budget).",
+      "description": "Open a video file as a Video value: frames [frames, height, width, 3] in 0..1, the frame rate, and the matching audio when the file has any. Range, every nth frame and resize are applied while decoding. Mode lazy (the default) keeps the frames in the file until a node reads them, so a clip of any length loads at once: Save video and Preview video stream it with bounded memory, and Split video into chunks cuts it for a Map. Mode memory decodes the range here (it must fit the memory budget).",
       "inputs": [
         {
           "name": "file",
@@ -3893,7 +3925,7 @@
       "version": "1.0",
       "title": "Overlay video",
       "category": "video",
-      "description": "Lay a video or an image over a base video at a pixel position (from the top-left), optionally scaled, with an opacity, a blend mode and an optional mask (1 = opaque). start_frame sets the base frame it appears on; a still overlay stays on to the end, a video overlay plays once (or loops). The base audio is kept. Give the overlay as a video or as an image.",
+      "description": "Lay a video or an image over a base video at a pixel position (from the top-left), optionally scaled, with an opacity, a blend mode and an optional mask (1 = opaque). start_frame sets the base frame it appears on; a still overlay stays on to the end, a video overlay plays once (or loops). The base audio is kept. Give the overlay as a video or as an image. For single pictures, use Paste image.",
       "inputs": [
         {
           "name": "base",
@@ -3923,6 +3955,7 @@
         {
           "name": "x",
           "ty": "Int",
+          "description": "Pixels from the left edge (below 0: partly outside).",
           "constraints": {
             "min": -16384,
             "max": 16384,
@@ -3933,6 +3966,7 @@
         {
           "name": "y",
           "ty": "Int",
+          "description": "Pixels from the top edge (below 0: partly outside).",
           "constraints": {
             "min": -16384,
             "max": 16384,
@@ -3953,6 +3987,7 @@
         {
           "name": "opacity",
           "ty": "Float",
+          "description": "0 (invisible) to 1 (opaque).",
           "constraints": {
             "min": 0.0,
             "max": 1.0,
@@ -3979,6 +4014,7 @@
         {
           "name": "start_frame",
           "ty": "Int",
+          "description": "Frame of the base video at which the overlay begins.",
           "constraints": {
             "min": 0,
             "step": 1
@@ -4046,6 +4082,7 @@
         {
           "name": "before",
           "ty": "Float",
+          "description": "Silence before the sound, in seconds.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -4055,6 +4092,7 @@
         {
           "name": "after",
           "ty": "Float",
+          "description": "Silence after the sound, in seconds.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -4110,6 +4148,7 @@
         {
           "name": "offset",
           "ty": "Float",
+          "description": "Where the sound begins, in seconds.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -4119,6 +4158,7 @@
         {
           "name": "length",
           "ty": "Float",
+          "description": "Length of the result in seconds; 0 = just long enough.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -4163,7 +4203,7 @@
     {
       "id": "PreviewAudio",
       "version": "1.0",
-      "title": "Preview audio",
+      "title": "Preview audio (file)",
       "category": "preview",
       "description": "Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is transcoded to FLAC so the app can decode it.",
       "inputs": [
@@ -4194,7 +4234,7 @@
       "pure": false,
       "effect": null,
       "output_node": true,
-      "deprecated": null,
+      "deprecated": "use Preview audio, which takes the sound itself",
       "migrations": [],
       "comfy": null,
       "keywords": [
@@ -4208,7 +4248,7 @@
     {
       "id": "PreviewAudioClip",
       "version": "1.0",
-      "title": "Preview audio clip",
+      "title": "Preview audio",
       "category": "preview",
       "description": "Show an Audio value in the viewer: it is written as a FLAC in the temp folder, not in the output folder.",
       "inputs": [
@@ -4387,7 +4427,7 @@
     {
       "id": "PreviewVideo",
       "version": "1.0",
-      "title": "Preview video",
+      "title": "Preview video (file)",
       "category": "preview",
       "description": "Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a poster frame, so the viewer can play them without saving to the output folder.",
       "inputs": [
@@ -4434,7 +4474,7 @@
       "pure": false,
       "effect": null,
       "output_node": true,
-      "deprecated": null,
+      "deprecated": "use Video from frames, then Preview video",
       "migrations": [],
       "comfy": null,
       "keywords": [
@@ -4448,7 +4488,7 @@
     {
       "id": "PreviewVideoClip",
       "version": "1.0",
-      "title": "Preview video clip",
+      "title": "Preview video",
       "category": "preview",
       "description": "Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it.",
       "inputs": [
@@ -4784,7 +4824,7 @@
     {
       "id": "SaveAudio",
       "version": "1.1",
-      "title": "Save audio",
+      "title": "Save audio (file)",
       "category": "audio",
       "description": "Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100).",
       "inputs": [
@@ -4892,7 +4932,7 @@
       "pure": false,
       "effect": null,
       "output_node": true,
-      "deprecated": null,
+      "deprecated": "use Save audio, which takes the sound itself",
       "migrations": [],
       "comfy": null,
       "keywords": [
@@ -4906,8 +4946,8 @@
     },
     {
       "id": "SaveAudioClip",
-      "version": "1.0",
-      "title": "Save audio clip",
+      "version": "1.1",
+      "title": "Save audio",
       "category": "audio",
       "description": "Encode an Audio value to `<prefix>_NNNNN.<ext>` in the output folder (FLAC and WAV lossless, MP3 and Opus by quality).",
       "inputs": [
@@ -4953,13 +4993,45 @@
         {
           "name": "quality",
           "ty": "Int",
-          "description": "mp3 and opus only.",
+          "description": "mp3, opus and vorbis only.",
           "constraints": {
             "min": 0,
             "max": 100,
             "step": 1
           },
           "default": 80
+        },
+        {
+          "name": "title",
+          "ty": "String",
+          "description": "Written as the title tag.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "description": "Written as a prompt tag (the text that made the audio).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "lyrics",
+          "ty": "String",
+          "description": "Written as lyrics (a Vorbis LYRICS comment, an ID3 USLT frame).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "workflow",
+          "ty": "String",
+          "description": "Written as a workflow tag (for example the graph JSON).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -5266,7 +5338,7 @@
     {
       "id": "SaveVideo",
       "version": "1.0",
-      "title": "Save video",
+      "title": "Save video (file)",
       "category": "video",
       "description": "Encode the frames to `<prefix>_NNNNN.<ext>` in the output folder (ffmpeg): mp4 (H.264 yuv420p with fast start, H.265 or AV1 when the build has them), webm (VP9), animated gif, animated webp, apng, or ProRes in a mov (alpha plane with 4444 and an alpha mask). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. fps only sets the rate written (no resampling). Audio is muxed for mp4, webm and prores and left out, with a note, for gif, webp and apng. ping_pong appends the frames reversed (2n-2 frames); loop sets the play count of gif, webp and apng. A preset picks a ready-made delivery format.",
       "inputs": [
@@ -5487,7 +5559,7 @@
       "pure": false,
       "effect": null,
       "output_node": true,
-      "deprecated": null,
+      "deprecated": "use Video from frames, then Save video",
       "migrations": [],
       "comfy": null,
       "keywords": [
@@ -5626,9 +5698,9 @@
     {
       "id": "SaveVideoClip",
       "version": "1.0",
-      "title": "Save video clip",
+      "title": "Save video",
       "category": "video",
-      "description": "Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when the format carries one, as Save video does. fps 0 writes the clip's own rate. A video still in its file (Load video clip in mode lazy) is streamed: decoded and encoded block by block, so its length is not limited by memory (ping_pong needs every frame in memory).",
+      "description": "Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when the format carries one. fps 0 writes the clip's own rate. A video still in its file (Load video in mode lazy) is streamed: decoded and encoded block by block, so its length is not limited by memory (ping_pong needs every frame in memory).",
       "inputs": [
         {
           "name": "video",
@@ -5879,6 +5951,7 @@
         {
           "name": "seconds",
           "ty": "Float",
+          "description": "Length in seconds.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -6032,7 +6105,7 @@
     {
       "id": "SplitChannels",
       "version": "1.0",
-      "title": "Split channels",
+      "title": "Split audio channels",
       "category": "audio/edit",
       "description": "The left and right channel of a stereo clip as two mono clips (a mono clip gives the same clip twice).",
       "inputs": [
@@ -6470,7 +6543,7 @@
       "category_labels": {
         "text": "Text and Prompts",
         "video": "Video",
-        "video/text": "Titles and subtitles"
+        "video/text": "Titles"
       }
     },
     {
@@ -6577,7 +6650,7 @@
     {
       "id": "ToMono",
       "version": "1.0",
-      "title": "To mono",
+      "title": "Audio to mono",
       "category": "audio/edit",
       "description": "Average all channels into one.",
       "inputs": [
@@ -6623,7 +6696,7 @@
     {
       "id": "ToStereo",
       "version": "1.0",
-      "title": "To stereo",
+      "title": "Audio to stereo",
       "category": "audio/edit",
       "description": "Copy a mono clip to left and right; a clip with more than two channels keeps its first two.",
       "inputs": [
@@ -6668,8 +6741,8 @@
       }
     },
     {
-      "id": "Trim",
-      "version": "1.0",
+      "id": "TrimAudio",
+      "version": "1.1",
       "title": "Trim audio",
       "category": "audio/edit",
       "description": "Keep the part between start and end (seconds); end 0 = to the end.",
@@ -6682,6 +6755,7 @@
         {
           "name": "start",
           "ty": "Float",
+          "description": "Start in seconds.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -6691,6 +6765,7 @@
         {
           "name": "end",
           "ty": "Float",
+          "description": "End in seconds; 0 = to the end.",
           "constraints": {
             "min": 0.0,
             "step": 0.01
@@ -6737,6 +6812,9 @@
         "crop audio",
         "cut",
         "range"
+      ],
+      "aliases": [
+        "Trim"
       ],
       "category_labels": {
         "audio": "Audio",
@@ -6974,10 +7052,10 @@
     "preview": "Preview and Compare",
     "preview/compare": "Compare",
     "text": "Text and Prompts",
-    "text/load": "Load",
+    "text/io": "Load and Save",
     "video": "Video",
     "video/subtitles": "Subtitles",
-    "video/text": "Titles and subtitles"
+    "video/text": "Titles"
   },
   "model_rules": [
     {
@@ -7010,6 +7088,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "c0045a2d91f06dc613a9a900462a5cd85035ada90bea3c2aa90163a4c6266e89",
-  "code_hash": "701381b99c4ea96e96d93869cc869841b889be27b80df8114380fe6493b823a0"
+  "manifest_hash": "1a8fbe077847083d362b08f2957f8d8f505f467281f8dbb622b1710943d2d432",
+  "code_hash": "ff7aa41b007d03f1d676f3e6df357b169b23aee157af348ebe4d2486424b12c7"
 }

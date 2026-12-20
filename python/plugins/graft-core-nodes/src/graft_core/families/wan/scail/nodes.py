@@ -42,16 +42,20 @@ RULE = R.SCAIL2
 
 
 @g.node(
-    id="LoadScail",
-    version="1.0",
+    id="LoadScail2Model",
+    was=["LoadScail"],
+    version="1.1",
     title="Load SCAIL-2 model",
     category="loaders/diffusion-model",
-    keywords=["scail", "scail-2", "scail2", "character animation", "pose to video", "replace character", "wan animate", "UNETLoader"],
+    keywords=[
+        "scail", "scail-2", "scail2", "character animation", "pose to video", "replace character", "wan animate", "UNETLoader",
+        "load diffusion model", "diffusion model loader", "load unet", "unet",
+    ],
     description="Load SCAIL-2 (character animation and replacement on Wan 2.1 14B) from a single file: fp16, scaled fp8, int8 / "
                 "ConvRot int8, nvfp4 / mxfp8 mixes and GGUF stay as stored. Its DPO and relight LoRAs load with Load LoRA. Condition "
                 "it with SCAIL-2 animate.",
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", arch=ARCH)),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", f"{ARCH}.scail2")),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True),
         g.residency_input(),
@@ -76,12 +80,12 @@ def load_scail(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, memor
     block = {"kind": "flow", "prediction": "flow", "shift": {"mode": "shift", "shift": SHIFT}}
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=ARCH,
                      nbytes=nbytes, sampling=block, compute_dtype="bf16", weight_dtype=weight_dtype, storage=info.base.storage,
-                     memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim, model_type="scail2")
+                     memory_mode=memory_mode, options={"dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": "scail2"})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: SCAIL-2, %d blocks, width %d, mask channels %d, file storage %s%s; defaults: shift %g, %d steps, "
                  "CFG %g, %g fps", name, cfg.num_layers, cfg.dim, cfg.mask_dim, info.base.storage,
                  f" ({info.base.quant})" if info.base.quant else "", SHIFT, STEPS, CFG, FPS)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=ARCH,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -98,29 +102,29 @@ def _fit_mask(mask: g.MaskValue, width: int, height: int) -> torch.Tensor:
 
 @g.node(
     id="ScailAnimate",
-    version="1.0",
+    version="1.1",
     title="SCAIL-2 animate",
     category="conditioning/video",
     keywords=["scail", "scail-2", "animate character", "pose to video", "dance", "motion transfer", "character replacement", "WanSCAILToVideo"],
-    description="Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_video shows (frames "
+    description="Conditioning for SCAIL-2 on both prompts: the character of reference_image moves as pose_frames shows (frames "
                 "of the driving clip itself with driving_person, SCAIL-2's recommended way, or a pose render such as OpenPose "
                 "(DWPose)). Masks tie the character to the motion: character_mask marks the character on the reference picture and "
                 "driving_person the person on every driving frame (both from Remove background). Or wire colour-coded pictures, one "
                 "colour per character: reference_mask and driving_mask (white background shows, black does not). Without a driving "
                 "mask the drawn pose is used. replace: put the character into the driving clip instead of the driving clip's motion "
-                "into the picture (pose_video is the driving clip and driving_person the person to replace). Sides are multiples of 32.",
+                "into the picture (pose_frames is the driving clip and driving_person the person to replace). Sides are multiples of 32.",
     inputs=[
         In("positive", "Conditioning<wan21>"),
         In("negative", "Conditioning<wan21>"),
         In("vae", "Vae<wan21>", label="VAE", requires=["encoder"]),
         In("reference_image", "Image"),
-        In("pose_video", "Image", description="The driving clip's frames (with driving_person) or pose pictures of it, one per frame; "
-                                              "fewer than length: the last one is held."),
+        In("pose_frames", "Image", description="The driving clip's frames (with driving_person) or pose pictures of it, one per frame; "
+                                              "fewer than frames: the last one is held.", was=["pose_video"]),
         In("clip_vision", "ModelFile<clip_vision>", label="CLIP vision", widget=g.w.model("clip_vision"),
            description="CLIP ViT-H/14 (clip_vision_h): the reference picture's features."),
         In("character_mask", "Mask", optional=True, description="The character on the reference picture (from Remove background or a segmenter)."),
         In("driving_person", "Mask", optional=True, description="The person on each frame of the driving clip (from Remove background on its "
-                                                                 "frames), when pose_video is the clip itself."),
+                                                                 "frames), when pose_frames is the clip itself."),
         In("reference_mask", "Image", optional=True, advanced=True, description="Colour-coded reference mask (overrides character_mask)."),
         In("driving_mask", "Image", optional=True, advanced=True,
            description="Colour-coded driving mask frames (overrides driving_person; default: the pose in blue)."),
@@ -133,20 +137,20 @@ def _fit_mask(mask: g.MaskValue, width: int, height: int) -> torch.Tensor:
            description="Long clips: the previous segment's decoded frames; its last overlap frames start this segment unchanged."),
         In("overlap", "Int", default=5, min=1, max=33, step=4, advanced=True, description="History frames shared with the previous segment (4n+1)."),
         In("pose_start", "Int", default=0, min=0, max=100000, advanced=True,
-           description="First frame of pose_video and its masks for this segment (long clips: previous pose_start + length - overlap)."),
+           description="First frame of pose_frames and its masks for this segment (long clips: previous pose_start + frames - overlap)."),
         In("replace", "Bool", default=False, description="Put the character into the driving clip, in place of its person."),
         In("width", "Int", default=832, min=64, max=4096, step=32),
         In("height", "Int", default=480, min=64, max=4096, step=32),
-        In("length", "Int", default=81, min=5, max=1025, step=4, description="Pixel frames (4n+1)."),
+        In("frames", "Int", default=81, min=5, max=1025, step=4, description="Pixel frames (4n+1).", was=["length"]),
         In("batch", "Int", default=1, min=1, max=16, advanced=True),
     ],
     outputs=[Out("positive", "Conditioning<wan21>"), Out("negative", "Conditioning<wan21>"), Out("latent", "Latent<wan21>")],
     device="gpu",
-    models=["vae"],
+    models=["vae", "clip_vision"],
 )
 def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle,
-                  reference_image: g.ImageValue, pose_video: g.ImageValue, clip_vision: g.ModelFileRef, replace: bool, width: int, height: int,
-                  length: int, batch: int, character_mask: g.MaskValue | None = None, driving_person: g.MaskValue | None = None,
+                  reference_image: g.ImageValue, pose_frames: g.ImageValue, clip_vision: g.ModelFileRef, replace: bool, width: int, height: int,
+                  frames: int, batch: int, character_mask: g.MaskValue | None = None, driving_person: g.MaskValue | None = None,
                   reference_mask: g.ImageValue | None = None, driving_mask: g.ImageValue | None = None,
                   extra_references: g.ImageValue | None = None, extra_masks: g.MaskValue | None = None,
                   extra_reference_masks: g.ImageValue | None = None, history: g.ImageValue | None = None, overlap: int = 5,
@@ -159,27 +163,27 @@ def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.
         raise g.UserError("SCAIL-2 needs to know where the character is on the reference picture: wire character_mask (for example "
                           "the mask of Remove background) or a colour-coded reference_mask")
     layout = find_family(ARCH).layout(ARCH)
-    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=length))
+    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents = int(shape[2])
     frames = (latents - 1) * 4 + 1
-    n = int(pose_video.tensor.shape[0])
+    n = int(pose_frames.tensor.shape[0])
     if pose_start >= n:
         raise g.UserError(f"pose_start {pose_start} is past the pose video's {n} pictures")
     if overlap % 4 != 1:
         raise g.UserError(f"overlap must be 4n+1 frames (1, 5, 9, ...), got {overlap}")
     held = (overlap - 1) // 4 + 1  # latent frames of the history
     if history is not None and held >= latents:
-        raise g.UserError(f"{overlap} history frames fill the whole {frames}-frame segment: make length longer or overlap shorter")
+        raise g.UserError(f"{overlap} history frames fill the whole {frames}-frame segment: raise frames or lower overlap")
     if extra_references is not None and extra_masks is None and extra_reference_masks is None:
         raise g.UserError("extra_references need their masks: wire extra_masks (one per picture) or colour-coded extra_reference_masks")
     if replace and driving_mask is None and driving_person is None:
         raise g.UserError("replace needs the person to replace: wire driving_person (the mask of Remove background on the driving clip's "
-                          "frames) or a colour-coded driving_mask, and the driving clip's frames as pose_video")
+                          "frames) or a colour-coded driving_mask, and the driving clip's frames as pose_frames")
     drive_from = "driving_mask" if driving_mask is not None else "driving_person" if driving_person is not None else "the pose"
     if driving_mask is None and driving_person is not None:
         driving_mask = g.ImageValue(masks.from_mask(_mask_picture(driving_person).tensor[..., 0], shows=replace))
     if pose_start:
-        pose_video = g.ImageValue(pose_video.tensor[pose_start:])
+        pose_frames = g.ImageValue(pose_frames.tensor[pose_start:])
         driving_mask = None if driving_mask is None else g.ImageValue(driving_mask.tensor[min(pose_start, int(driving_mask.tensor.shape[0]) - 1):])
         n -= pose_start
     codec = vae_for(vae.descriptor)
@@ -190,7 +194,7 @@ def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.
             return codec.encode(entry.module, clip.permute(3, 0, 1, 2).unsqueeze(0).contiguous(), check=ctx.check_cancelled).float().cpu()
 
     ref = fit(reference_image, width, height)
-    pose = fit_frames(pose_video, width, height, frames)
+    pose = fit_frames(pose_frames, width, height, frames)
     half = F.interpolate(pose.permute(0, 3, 1, 2), scale_factor=0.5, mode="bilinear", align_corners=False).permute(0, 2, 3, 1)
     if reference_mask is not None:
         ref_mask = fit(reference_mask, width, height)

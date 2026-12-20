@@ -15,6 +15,7 @@ import torch
 from graft import In, Out
 from torch import nn
 
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.preprocess import common as c
 
 TAG = "lineart_anime"
@@ -59,7 +60,7 @@ class UnetGenerator(nn.Module):
 
 
 def build(path: Path) -> torch.nn.Module:
-    state = c.read_weights(path)
+    state = read_state_dict(path)
     if "model.model.0.weight" not in state:
         raise g.UserError(f"{path.name} is not an Anime2Sketch generator (expected model.model.* tensors)")
     net = UnetGenerator()
@@ -87,17 +88,17 @@ def anime_lines(net: torch.nn.Module, frames: np.ndarray, resolution: int, devic
     category="control/preprocessors",
     keywords=["LineartStandardPreprocessor", "AnimeLineArtPreprocessor", "lineart anime", "anime", "anime2sketch", "illustration"],
     description="Clean line art from an illustration or anime picture for line-art ControlNets, white lines on black unless "
-                "invert is off. Uses the Anime2Sketch generator; pickle and safetensors weights both load, with no approval.",
+                "invert is off. Uses the Anime2Sketch generator; the weights are a safetensors file or a pickle that holds only weights.",
     inputs=[
         c.image_input(),
-        c.model_input("model", "Anime2Sketch generator weights."),
+        c.model_input("model", "Anime2Sketch generator weights.", "lineart_anime"),
         In("invert", "Bool", default=True, description="White lines on black (the ControlNet convention); off = dark lines on white."),
         c.resolution_input(),
         c.device_input(),
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def lineart_anime(ctx: g.Context, *, image, model, invert: bool = True, resolution: int = 1024, device: str = "auto",
                   residency: str = "auto") -> dict:

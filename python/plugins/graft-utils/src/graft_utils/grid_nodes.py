@@ -14,7 +14,7 @@ import graft as g
 from graft import In, Out
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-from graft_core.image.tensors import check_side, pil_to_tensor, rgb_of, to_pil
+from graft_core.toolkit.images import check_side, pil_to_tensor, rgb_of, to_pil
 
 DIRECTIONS = ["right", "down"]
 MATCHES = ["resize", "pad"]
@@ -102,7 +102,7 @@ def text_size(draw: ImageDraw.ImageDraw, text: str, fnt) -> tuple[int, int]:
         In("images", "List<Image>"),
         In("direction", "String", default="right", choices=DIRECTIONS),
         In("match", "String", default="resize", choices=MATCHES),
-        In("spacing", "Int", default=0, min=0, max=1024, step=1),
+        In("spacing", "Int", default=0, min=0, max=1024, step=1, description="Gap between the images in pixels."),
         In("background", "String", default="#000000", description="Colour name or hex value."),
     ],
     outputs=[Out("image", "Image")],
@@ -121,7 +121,7 @@ def image_concat(ctx: g.Context, *, images, direction, match, spacing, backgroun
     inputs=[
         In("images", "List<Image>"),
         In("columns", "Int", default=3, min=1, max=64, step=1),
-        In("spacing", "Int", default=8, min=0, max=1024, step=1),
+        In("spacing", "Int", default=8, min=0, max=1024, step=1, description="Gap between the images in pixels."),
         In("background", "String", default="#202020", description="Colour name or hex value."),
     ],
     outputs=[Out("image", "Image")],
@@ -133,7 +133,7 @@ def image_grid(ctx: g.Context, *, images, columns, spacing, background) -> dict:
 
 
 @g.node(
-    id="XYGrid", version="1.0", title="XY grid",
+    id="XYGrid", version="1.1", title="XY grid",
     category="image/transform",
     keywords=["xy plot", "xy grid", "sweep", "compare", "labelled grid", "parameter comparison"],
     description="An image grid with a label above every column and beside every row, for comparing a sweep. `images` are read "
@@ -144,22 +144,22 @@ def image_grid(ctx: g.Context, *, images, columns, spacing, background) -> dict:
         In("x_labels", "List<String>", optional=True, label="x labels"),
         In("y_labels", "List<String>", optional=True, label="y labels"),
         In("columns", "Int", default=0, min=0, max=64, step=1, description="0 = the number of x labels (or 3 without labels)."),
-        In("font_size", "Int", default=32, min=8, max=256, step=1, label="font size"),
+        In("font_size", "Int", default=32, min=8, max=256, step=1, label="font size", description="Height of the labels in pixels."),
         In("title", "String", default="", description="Optional line above the grid."),
-        In("spacing", "Int", default=8, min=0, max=1024, step=1, advanced=True),
+        In("spacing", "Int", default=8, min=0, max=1024, step=1, advanced=True, description="Gap between the images in pixels."),
         In("background", "String", default="#202020", advanced=True),
-        In("text_colour", "String", default="#f0f0f0", advanced=True, label="text colour"),
+        In("text_color", "String", default="#f0f0f0", advanced=True, label="text color", was=["text_colour"]),
     ],
     outputs=[Out("image", "Image")],
     device="cpu",
 )
-def xy_grid(ctx: g.Context, *, images, x_labels, y_labels, columns, font_size, title, spacing, background, text_colour) -> dict:
+def xy_grid(ctx: g.Context, *, images, x_labels, y_labels, columns, font_size, title, spacing, background, text_color) -> dict:
     frames = frames_of(images)
     xs = [str(s) for s in (x_labels or [])]
     ys = [str(s) for s in (y_labels or [])]
     columns = int(columns) or len(xs) or 3
     columns = max(1, min(columns, len(frames)))
-    bg, fg, spacing, size = colour(background), colour(text_colour), int(spacing), int(font_size)
+    bg, fg, spacing, size = colour(background), colour(text_color), int(spacing), int(font_size)
     fnt, pad = font(size), max(4, int(size) // 3)
     probe = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     line = text_size(probe, "Ag", fnt)[1]

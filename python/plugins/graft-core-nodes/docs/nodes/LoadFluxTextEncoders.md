@@ -1,4 +1,4 @@
-# Load FLUX text encoders
+# Load FLUX.1 text encoders
 
 Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. t5_dtype re-stores plain weights; device auto runs the encoders on the CPU when they do not fit the card's free memory.
 
@@ -12,6 +12,6 @@ Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLU
 
 ## Outputs
 
-- **CLIP** (`Clip<flux1>`)
+- **Text encoder** (`Clip<flux1>`)
 
 Node type `graft.core@1.0/LoadFluxTextEncoders`, category `loaders/text-encoders`.

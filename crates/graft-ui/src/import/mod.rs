@@ -135,7 +135,7 @@ pub(crate) fn import_comfy(
         .collect();
     let model = |kind: &str, name: &str| {
         find_model(models, &[kind], name, None).map(|e| comfy_graph::ModelHit {
-            arch: e.detected.arch.as_ref().map(|a| a.as_str().to_owned()),
+            arch: e.exact_arch(),
             reference: ref_of(&e),
         })
     };
@@ -220,7 +220,8 @@ fn find_model(
     name: &str,
     hash: Option<&str>,
 ) -> Option<ModelEntry> {
-    let list = models?.list(&ModelQuery::default());
+    let files = models?.list(&ModelQuery::default());
+    let list: Vec<ModelEntry> = files.iter().flat_map(ModelEntry::roles).collect();
     let of_kind = |e: &&ModelEntry| kinds.contains(&e.detected.kind.as_str());
     if let Some(h) = hash.filter(|h| h.len() >= 8 && h.chars().all(|c| c.is_ascii_hexdigit()))
         && let Some(e) = list.iter().filter(of_kind).find(|e| {
@@ -279,7 +280,7 @@ fn family_label(arch: &str) -> String {
     }
 }
 
-/// The family when the model file is not installed: name hints, Forge's FLUX guidance, then the size.
+/// The family when the model file is not installed: name hints, Forge's FLUX.1 guidance, then the size.
 fn guess_arch(p: &Params) -> String {
     let name = p.model.as_deref().unwrap_or("").to_ascii_lowercase();
     if p.distilled_cfg.is_some() || name.contains("flux") {

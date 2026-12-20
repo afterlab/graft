@@ -1,14 +1,15 @@
 """Build `graft-plugin.json` from a plugin's declarations.
 
 Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
-    name, title, license, sdk, requires {plugin: semver range}, modules (imported to collect
-    declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
+    name, title, license, sdk and requires {plugin: semver range} (see `with_lower_bounds`: without `sdk` the manifest asks for the SDK
+    that built it, or a later 0.1.x), modules (imported to collect declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
     opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}],
     modules may be globs: `*` one module name part, `**` any number of parts (`"graft_core.**.nodes"` imports every
     `nodes` module under graft_core, so a new folder needs no pyproject edit),
+    unprefixed [names without the plugin's prefix that it had before 0.1.0 and keeps, for `graft check`],
     category_labels {category path or segment = display label} (e.g. "image/io" = "Image I/O", "io" = "I/O"),
     model_rules [{kind, arch, subtype, capabilities, prefixes, tensors [{name, shape}], description}] (header rules
-    the model registry applies to files no built-in rule supports; -1 in a shape is any size; folder = true
+    that tell the model registry which files are the plugin's; -1 in a shape is any size; folder = true
     makes a rule for model folders, which may also match config = {field = value} and files = [patterns]),
     models [...] (models Graft downloads for the user: see `graft.model_decl`).
 
@@ -28,12 +29,15 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import sys
 import time
 import tomllib
+import traceback
 from pathlib import Path
 from typing import Any
 
+import graft
 from graft import model_decl
 from graft.decl import declarations, plugin_declarations
 
@@ -52,9 +56,23 @@ def canonical(value: Any) -> bytes:
 
 def manifest_hash(nodes: list[dict[str, Any]]) -> str:
     """sha256 over the canonical node list ordered by id. Computed in Python at build time and again at
-    worker start (the Rust registry checks the same); a mismatch means the manifest is stale and the
-    worker refuses the plugin."""
+    worker start (the Rust registry checks the same); a mismatch means the manifest is stale."""
     return hashlib.sha256(canonical(sorted(nodes, key=lambda n: n["id"]))).hexdigest()
+
+
+def interface_hash(nodes: list[dict[str, Any]]) -> str:
+    """sha256 over what a run needs host and worker to agree on, per node: its entries, id and version, the name,
+    type and list flag of every input, the name and type of every output. The worker refuses a plugin only when this
+    differs from the host's, so a text the SDK itself writes may change. The Rust twin: `graft_types::interface_hash`."""
+
+    def ty(port: dict[str, Any]) -> str:
+        return "".join(port["ty"].split())
+
+    rows = [[n["id"], n["version"], [i["entry"] for i in n["implementations"]],
+             sorted([p["name"], ty(p), p.get("variadic") is not None] for p in n["inputs"]),
+             sorted([p["name"], ty(p)] for p in n["outputs"])]
+            for n in sorted(nodes, key=lambda n: (n["id"], n["version"]))]
+    return hashlib.sha256(canonical(rows)).hexdigest()
 
 
 def labels_for(category: str, table: dict[str, str]) -> dict[str, str]:
@@ -97,6 +115,23 @@ def read_tool_table(plugin_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return meta["project"], tool
 
 
+def import_failure(e: Exception, plugin_dir: Path) -> str | None:
+    """One line for what the plugin's own code raised while it was imported: its file and line, and the reason. None for
+    an exception that did not come from the plugin."""
+    root = plugin_dir.resolve()
+    own = [f"{f.filename}:{f.lineno}" for f in traceback.extract_tb(e.__traceback__) if root in Path(f.filename).resolve().parents]
+    if isinstance(e, SyntaxError) and e.filename:
+        own.append(f"{e.filename}:{e.lineno}")
+    elif not own and isinstance(e, ImportError):  # a name in `modules` that is no module
+        own.append(str(plugin_dir / "pyproject.toml"))
+    return f"{own[-1]}: {type(e).__name__}: {' '.join(str(e).split())}" if own else None
+
+
+def _package(spec: dict[str, Any]) -> str:
+    """The top-level package a node's function is in."""
+    return spec["implementations"][0]["entry"].partition(":")[0].partition(".")[0]
+
+
 def collect(plugin_dir: Path) -> dict[str, Any]:
     """Import the plugin's modules by path and return the manifest as a dict."""
     plugin_dir = plugin_dir.resolve()
@@ -107,11 +142,11 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
     modules = expand_modules(tool["modules"], src)
     for module in modules:
         importlib.import_module(module)
-    prefix = tuple(m.split(".")[0] for m in tool["modules"])
-    decls = plugin_declarations(prefix)
+    packages = tuple(m.split(".")[0] for m in tool["modules"])
+    decls = plugin_declarations(packages)
     tool = _merged(tool, decls, plugin_dir)
     labels = _category_labels(tool, plugin_dir)
-    nodes = sorted((_with_labels(d.spec, labels) for d in declarations() if d.spec["implementations"][0]["entry"].startswith(prefix)),
+    nodes = sorted((_with_labels(d.spec, labels) for d in declarations() if _package(d.spec) in packages),
                    key=lambda n: n["id"])
     env = tool.get("environment", {})
     return {
@@ -120,7 +155,7 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "version": project["version"],
         "title": tool["title"],
         "license": tool.get("license", ""),
-        "sdk": tool.get("sdk", ">=0.1, <0.2"),
+        "sdk": tool.get("sdk") or this_sdk(),
         "requires": tool.get("requires", {}),
         "environment": {
             "kind": "python",
@@ -132,13 +167,73 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "archs": tool.get("archs", []),
         "opaque_types": tool.get("opaque_types", []),
         "nodes": nodes,
-        "subgraph_nodes": tool.get("subgraph_nodes", []),
+        "subgraph_nodes": [_subgraph_node(n) for n in tool.get("subgraph_nodes", [])],
         **({"category_labels": labels} if labels else {}),
         **({"model_rules": rules} if (rules := _model_rules(tool, plugin_dir)) else {}),
         **({"models": models} if (models := _models(tool, plugin_dir)) else {}),
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
     }
+
+
+def this_sdk() -> str:
+    """The SDK range of a plugin that names none: the version it is built with, or a later one of the same minor. What this SDK has may be
+    missing in an older one, and a Graft that is too old then turns the plugin off with the reason."""
+    major, minor = graft.__version__.split(".")[:2]
+    return f">={graft.__version__}, <{major}.{int(minor) + 1}"
+
+
+def installed_manifests() -> list[dict[str, Any]]:
+    """The manifests of the Graft packs this environment can import: a pack's source folder is `<pack>/src` (or a
+    `dev` folder beside it), and its written manifest sits next to it. Nothing is listed by hand, so a pack added to
+    Graft (or installed by the user) is known as soon as it is importable."""
+    out: list[dict[str, Any]] = []
+    seen: set[Path] = set()
+    for entry in sys.path:
+        try:
+            manifest = Path(entry or ".").resolve().parent / MANIFEST_FILE
+            if manifest in seen or not manifest.is_file():
+                continue
+            seen.add(manifest)
+            out.append(json.loads(manifest.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def with_lower_bounds(manifest: dict[str, Any]) -> dict[str, Any]:
+    """`requires = { "graft.core" = "^0.1" }` means the core pack the plugin was built beside, or a later 0.1.x: the toolkit of an older one
+    may lack what the plugin uses. An author who knows better writes the patch version (`^0.1.0`). Graft's own packs ship together."""
+    short = {name: r for name, r in manifest["requires"].items() if name.startswith("graft.") and re.fullmatch(r"\^\d+\.\d+", r)}
+    if not short or manifest["name"].startswith("graft."):
+        return manifest
+    versions = {m.get("name"): str(m.get("version")) for m in installed_manifests()}
+    raised = {name: f"^{versions[name]}" for name, r in short.items() if versions.get(name, "").startswith(r[1:] + ".")}
+    return {**manifest, "requires": {**manifest["requires"], **raised}}
+
+
+_BOUND = re.compile(r"(>=|\^)(\d+)\.(\d+)\.(\d+)(.*)")
+
+
+def same_bounds(written: dict[str, Any], current: dict[str, Any], tool: dict[str, Any]) -> dict[str, Any]:
+    """`written` with the bounds of `current` where it only names an older patch version that the SDK filled in: a manifest is not stale
+    because its author has updated Graft since."""
+
+    def older(a: Any, b: Any) -> bool:
+        was, now = _BOUND.fullmatch(str(a)), _BOUND.fullmatch(str(b))
+        return bool(was and now) and was.group(1, 2, 3, 5) == now.group(1, 2, 3, 5) and int(was[4]) < int(now[4])
+
+    out = dict(written)
+    if not tool.get("sdk") and older(written.get("sdk"), current["sdk"]):
+        out["sdk"] = current["sdk"]
+    ranges = {name: current["requires"][name] if current["requires"].get(name) != tool.get("requires", {}).get(name) and older(r, current["requires"].get(name)) else r
+              for name, r in written.get("requires", {}).items()}
+    return {**out, "requires": ranges} if "requires" in out else out
+
+
+def _subgraph_node(entry: dict[str, Any]) -> dict[str, Any]:
+    """`was` is the author's word, as in `g.node`; the manifest says `aliases`."""
+    return {("aliases" if k == "was" else k): v for k, v in entry.items()}
 
 
 def expand_modules(patterns: list[str], src: Path) -> list[str]:
@@ -204,7 +299,7 @@ def _models(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:
 
 
 def _model_rules(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:
-    """`[[tool.graft.model_rules]]`: header rules the registry applies to files no built-in rule recognises."""
+    """`[[tool.graft.model_rules]]`: header rules that tell the registry which files are the plugin's."""
     where = f"{plugin_dir / 'pyproject.toml'}: [[tool.graft.model_rules]]"
     rules = tool.get("model_rules", [])
     if not isinstance(rules, list):
@@ -235,7 +330,7 @@ def render(manifest: dict[str, Any]) -> str:
 def build(plugin_dir: Path, out: Path | None = None) -> tuple[Path, dict[str, Any]]:
     """Write the manifest (default: `<plugin dir>/graft-plugin.json`) atomically; same input, same bytes.
     Returns the path and the manifest."""
-    built = collect(plugin_dir)
+    built = with_lower_bounds(collect(plugin_dir))
     text = render(built)
     target = out or plugin_dir / MANIFEST_FILE
     tmp = target.with_name(target.name + ".tmp")

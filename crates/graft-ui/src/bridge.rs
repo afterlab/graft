@@ -513,7 +513,9 @@ impl EngineBridge {
             | RunEvent::NodeState { .. }
             | RunEvent::NodeProgress { .. }
             | RunEvent::NodePreview { .. }
-            | RunEvent::NodeAudio { .. } => {}
+            | RunEvent::NodeAudio { .. }
+            // The same text comes as a log line.
+            | RunEvent::NodeWarning { .. } => {}
         }
     }
 }

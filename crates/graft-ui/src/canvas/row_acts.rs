@@ -176,7 +176,10 @@ impl CanvasView {
         let label = format!("Choose {} for {} · {}", entry.name, self.node_title(&target.node), target.port);
         let mut ops = vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value }];
         // MI: the model's per-model defaults go to the samplers it feeds, in the same undo step.
-        let defaults = crate::models::picker::default_ops(&self.shared.graph.borrow(), self.editor.scope(), &target.node, entry);
+        let scope = self.editor.scope();
+        let loader = self.editor.doc().node(scope, &NodeId::new(target.node.as_ref())).map(|n| n.ty.clone());
+        let from_0 = loader.is_some_and(|ty| graft_graph::counts_cfg_from_0(&ty));
+        let defaults = crate::models::picker::default_ops(&self.shared.graph.borrow(), scope, &target.node, from_0, entry);
         ops.extend(defaults.ops);
         let tx = Transaction { ops, label: Some(label), coalesce: None };
         self.end_coalescing();

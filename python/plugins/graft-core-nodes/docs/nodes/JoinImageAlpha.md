@@ -7,7 +7,7 @@ Combine an image with an alpha mask (1 = opaque). With background 'none' the pai
 - **image** (`Image`)
 - **mask** (`Mask`): Alpha: 1 = opaque, 0 = transparent.
 - **background** (`String`, default none)
-- **colour** (`String`, default #ffffff): Hex colour used when background is 'colour'.
+- **color** (`String`, default #ffffff): Hex colour used when background is 'colour'.
 - **background_image** (`Image`, optional): Used when background is 'image'; resampled to the image's size.
 - **decontaminate** (`Bool`, default false, advanced): Estimate the foreground colour of soft edges so they carry no halo of the old background.
 
@@ -16,4 +16,4 @@ Combine an image with an alpha mask (1 = opaque). With background 'none' the pai
 - **image** (`Image`)
 - **mask** (`Mask`)
 
-Node type `graft.core@1.0/JoinImageAlpha`, category `image/blend`.
+Node type `graft.core@1.1/JoinImageAlpha`, category `image/blend`.

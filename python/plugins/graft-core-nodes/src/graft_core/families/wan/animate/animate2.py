@@ -62,9 +62,21 @@ def rope_offset(head_dim: int, grid: tuple[int, int, int], offsets: tuple[int, i
 
 
 class Wrapped(nn.Module):
+    """A Wan block (`block`, the file's name) whose self-attention the caller computes: `self_attn(module, x)`."""
+
     def __init__(self, cfg: WanConfig):
         super().__init__()
         self.block = WanBlock(cfg)
+
+    def forward(self, x: torch.Tensor, e0: torch.Tensor, ctx: torch.Tensor, img_len: int, dt: torch.dtype, self_attn: Any) -> torch.Tensor:
+        block = self.block
+        e = list((block.modulation.float() + e0).chunk(6, dim=1))
+        y = self_attn(block.self_attn, (_layer_norm(x, block.eps) * (1 + e[1]) + e[0]).to(dt))
+        x = x + y.float() * e[2]
+        cross_in = _layer_norm(x, block.eps, block.norm3) if isinstance(block.norm3, nn.LayerNorm) else x
+        x = x + block.cross_attn(cross_in.to(dt), ctx, img_len, dt).float()
+        h = block.ffn[1](_lin(block.ffn[0], (_layer_norm(x, block.eps) * (1 + e[4]) + e[3]).to(dt), dt))
+        return x + _lin(block.ffn[2], h, dt).float() * e[5]
 
 
 def _qkv(attn: nn.Module, x: torch.Tensor, dt: torch.dtype) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -72,16 +84,6 @@ def _qkv(attn: nn.Module, x: torch.Tensor, dt: torch.dtype) -> tuple[torch.Tenso
     k = attn.norm_k(_lin(attn.k, x, dt)).to(dt).unflatten(-1, (attn.heads, -1))
     v = _lin(attn.v, x, dt).to(dt).unflatten(-1, (attn.heads, -1))
     return q, k, v
-
-
-def _block(block: WanBlock, x: torch.Tensor, e0: torch.Tensor, ctx: torch.Tensor, img_len: int, dt: torch.dtype, self_attn: Any) -> torch.Tensor:
-    e = list((block.modulation.float() + e0).chunk(6, dim=1))
-    y = self_attn(block.self_attn, (_layer_norm(x, block.eps) * (1 + e[1]) + e[0]).to(dt))
-    x = x + y.float() * e[2]
-    cross_in = _layer_norm(x, block.eps, block.norm3) if isinstance(block.norm3, nn.LayerNorm) else x
-    x = x + block.cross_attn(cross_in.to(dt), ctx, img_len, dt).float()
-    h = block.ffn[1](_lin(block.ffn[0], (_layer_norm(x, block.eps) * (1 + e[4]) + e[3]).to(dt), dt))
-    return x + _lin(block.ffn[2], h, dt).float() * e[5]
 
 
 class WanAnimate2Model(WanModel):
@@ -139,7 +141,7 @@ class WanAnimate2Model(WanModel):
             return _lin(attn.o, attention(q, k, v, layout="bshd").flatten(2), dt)
 
         for wrapped in self.blocks:
-            tokens = _block(wrapped.block, tokens, e0, ctx, img_len, dt, extract)
+            tokens = wrapped(tokens, e0, ctx, img_len, dt, extract)
         return {"grid": grid, "layers": layers}
 
     def reference_for(self, info: dict[str, Any]) -> dict[str, Any]:
@@ -193,7 +195,7 @@ class WanAnimate2Model(WanModel):
                     out.append(attention(qf, kk, vv, layout="bshd"))
                 return _lin(attn.o, torch.cat(out, dim=1).flatten(2), dt)
 
-            tokens = _block(wrapped.block, tokens, e0, ctx, img_len, dt, cached)
+            tokens = wrapped(tokens, e0, ctx, img_len, dt, cached)
         tokens = point(POST, tokens, pctx)
         return unpatchify(self.head(tokens, e, dt), grid, cfg.patch, cfg.out_dim)
 
@@ -205,7 +207,7 @@ class WanAnimate2Model(WanModel):
             entries = getattr(pctx, "entries", None) or []
             infos = [(e.extras or {}).get(KEY) for e in entries]
             if not entries or any(i is None for i in infos):
-                raise ValueError("Wan Animate-2 needs its driving-video inputs on both prompts (Wan animate-2 to video)")
+                raise ValueError("Wan Animate-2 needs its driving-video inputs on both prompts (Wan Animate-2 to video)")
             animate2 = infos
         per = x.shape[0] // len(animate2)
         tt = torch.as_tensor(t, device=x.device).float().reshape(-1)

@@ -126,7 +126,7 @@ pub enum Type {
     String,
     Bool,
     Seed,
-    /// Batch tensor `[B,H,W,C]` float 0..1, C = 3 or 4.
+    /// Batch tensor `[B,H,W,3]` float 0..1, RGB, sRGB-encoded.
     Image,
     /// Batch tensor `[B,H,W]` float 0..1.
     Mask,
@@ -221,6 +221,14 @@ impl TypeExpr {
         match self {
             Self::Concrete(t) => Some(t),
             _ => None,
+        }
+    }
+    /// The type variable in the expression (`A` in `List<Latent<A>>`), if it has one.
+    pub fn var(&self) -> Option<&VarName> {
+        match self {
+            Self::Concrete(_) => None,
+            Self::ArchVar { var, .. } | Self::Var(var) => Some(var),
+            Self::List(e) => e.var(),
         }
     }
     /// True for `List<…>` expressions, concrete or not.

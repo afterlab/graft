@@ -37,6 +37,8 @@ class UnsupportedCheckpoint(ValueError):
 
 @dataclass(frozen=True)
 class Prediction:
+    """What a checkpoint's network predicts: `kind` is `eps` (noise) or `v` (velocity); `ztsnr`: trained to zero terminal SNR."""
+
     kind: str  # "eps" | "v"
     ztsnr: bool = False
 

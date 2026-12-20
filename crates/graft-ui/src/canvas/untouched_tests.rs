@@ -89,6 +89,7 @@ fn cases() -> Vec<Case> {
         case("toggle", "Bool", json!({"toggle": {}}), none(), json!("yes")),
         case("seed", "Seed", json!({"seed": {}}), none(), json!({"mode": "random", "value": 9007199254740991_u64, "start": 3})),
         case("seed out of range", "Seed", json!({"seed": {}}), none(), json!({"mode": "fixed", "value": 1152921504606846976_u64})),
+        case("seed as a bare number", "Seed", json!({"seed": {}}), none(), json!(9223372036854775807_u64)),
         case("colour by name", "String", json!({"color": {}}), none(), json!("tomato\t")),
         case("colour with a line break", "String", json!({"color": {}}), none(), json!(format!("{COLOUR}\n"))),
         case("file", "File<application/octet-stream>", json!({"file": {"extensions": ["bin"]}}), none(), json!({"path": "in/a\tb\nc.bin", "sha256": "00"})),

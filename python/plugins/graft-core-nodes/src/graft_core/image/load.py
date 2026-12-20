@@ -37,7 +37,7 @@ def _alpha(img: Image.Image) -> np.ndarray | None:
     return None
 
 
-def load_frames(path: Path, apply_icc: bool = True) -> tuple[torch.Tensor, torch.Tensor | None]:
+def load_frames(path: Path, *, apply_icc: bool = True) -> tuple[torch.Tensor, torch.Tensor | None]:
     """`(image [B, H, W, 3], alpha [B, H, W] or None)`; every frame of an animation (up to MAX_FRAMES). A file with an
     embedded colour profile is converted to sRGB unless `apply_icc` is false."""
     img = open_image(path)
@@ -95,7 +95,7 @@ def load_painted_mask(path: Path) -> torch.Tensor:
     comfy=g.comfy("LoadImage", inputs={"image": "file"}, outputs=["image", "mask"], widgets=["file", "~upload"]),
 )
 def load_image(ctx: g.Context, *, file, mask_file, mask_from="alpha", icc="convert to sRGB") -> dict:
-    image, alpha = load_frames(Path(file.path), icc != "ignore")
+    image, alpha = load_frames(Path(file.path), apply_icc=icc != "ignore")
     b, h, w, _ = image.shape
     if mask_file is not None:
         mask = load_painted_mask(Path(mask_file.path))

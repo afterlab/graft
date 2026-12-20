@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_video": {
-      "type": "graft.media@1.0/LoadVideo",
+      "type": "graft.media@1.1/LoadVideoClip",
       "inputs": {
         "file": {
           "value": {
@@ -39,6 +39,14 @@
         },
         "height": {
           "value": 512
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
         }
       }
     },
@@ -64,7 +72,7 @@
           "from": "n_vae:vae"
         },
         "image": {
-          "from": "n_video:frames"
+          "from": "n_frames:images"
         },
         "tiled": {
           "value": false
@@ -120,14 +128,22 @@
         }
       }
     },
-    "n_save": {
-      "type": "graft.media@1.0/SaveVideo",
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
       "inputs": {
-        "frames": {
+        "images": {
           "from": "n_dec:image"
         },
         "fps": {
-          "from": "n_video:fps"
+          "from": "n_frames:fps"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
         },
         "filename_prefix": {
           "value": "ltx-vae-roundtrip"
@@ -140,14 +156,22 @@
         }
       }
     },
-    "n_save_up": {
-      "type": "graft.media@1.0/SaveVideo",
+    "n_clip_up": {
+      "type": "graft.core@1.0/VideoFromFrames",
       "inputs": {
-        "frames": {
+        "images": {
           "from": "n_dec_up:image"
         },
         "fps": {
-          "from": "n_video:fps"
+          "from": "n_frames:fps"
+        }
+      }
+    },
+    "n_save_up": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_clip_up:video"
         },
         "filename_prefix": {
           "value": "ltx-vae-upscaled"
@@ -166,7 +190,7 @@
       "n_video": {
         "pos": [
           0,
-          0
+          250
         ]
       },
       "n_vae": {
@@ -177,38 +201,56 @@
       },
       "n_enc": {
         "pos": [
-          750,
-          0
+          750.0,
+          250
         ]
       },
       "n_dec": {
         "pos": [
-          1125,
-          0
+          1125.0,
+          450
         ]
       },
       "n_up": {
         "pos": [
-          0,
-          260
+          1125.0,
+          75
         ]
       },
       "n_dec_up": {
         "pos": [
-          375,
-          260
+          1500.0,
+          75
         ]
       },
       "n_save": {
         "pos": [
-          750,
-          260
+          1875.0,
+          325
         ]
       },
       "n_save_up": {
         "pos": [
-          1125,
-          260
+          2250.0,
+          50
+        ]
+      },
+      "n_frames": {
+        "pos": [
+          375,
+          250
+        ]
+      },
+      "n_clip": {
+        "pos": [
+          1500.0,
+          325
+        ]
+      },
+      "n_clip_up": {
+        "pos": [
+          1875.0,
+          50
         ]
       }
     }
@@ -218,7 +260,7 @@
       "nodes": {
         "n_vae": {
           "pos": [
-            0,
+            375,
             0
           ]
         },
@@ -230,37 +272,55 @@
         },
         "n_enc": {
           "pos": [
-            375.0,
+            750.0,
             250
           ]
         },
         "n_up": {
           "pos": [
-            750.0,
+            1125.0,
             75
           ]
         },
         "n_dec": {
           "pos": [
-            750.0,
+            1125.0,
             450
           ]
         },
         "n_dec_up": {
           "pos": [
-            1125.0,
+            1500.0,
             75
           ]
         },
         "n_save": {
           "pos": [
-            1125.0,
+            1875.0,
             325
           ]
         },
         "n_save_up": {
           "pos": [
+            2250.0,
+            50
+          ]
+        },
+        "n_frames": {
+          "pos": [
+            375,
+            250
+          ]
+        },
+        "n_clip": {
+          "pos": [
             1500.0,
+            325
+          ]
+        },
+        "n_clip_up": {
+          "pos": [
+            1875.0,
             50
           ]
         }

@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadWanS2V",
+      "type": "graft.core@1.1/LoadWanS2VModel",
       "title": "Wan 2.2 S2V 14B",
       "inputs": {
         "file": {
@@ -38,7 +38,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {
@@ -125,7 +125,7 @@
       }
     },
     "n_s2v": {
-      "type": "graft.core@1.0/WanSoundToVideo",
+      "type": "graft.core@1.1/WanSoundToVideo",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -146,10 +146,10 @@
         "audio": {
           "from": "n_audio:audio"
         },
-        "ref_image": {
+        "reference_image": {
           "from": "n_ref:image"
         },
-        "clip": {
+        "segment": {
           "value": 0
         },
         "width": {
@@ -158,7 +158,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 80
         }
       }

@@ -3,8 +3,8 @@
   "version": 1,
   "id": "6e4cf76f-4cd3-447f-9e74-eaadaa029c44",
   "meta": {
-    "title": "SDXL text to image with Detail Daemon",
-    "description": "sdxl-basic with a Detail Daemon on the model: detail_amount 0.3 across the whole run (set it to 0 for the plain render) and the schedule curve saved beside the picture.",
+    "title": "SDXL text to image with Detail daemon",
+    "description": "sdxl-basic with a Detail daemon on the model: detail_amount 0.3 across the whole run (set it to 0 for the plain render) and the schedule curve saved beside the picture.",
     "tags": [
       "sdxl",
       "example",
@@ -143,7 +143,7 @@
       }
     },
     "n_dd": {
-      "type": "graft.core@1.0/DetailDaemon",
+      "type": "graft.core@1.1/DetailDaemon",
       "inputs": {
         "model": {
           "from": "n_ckpt:model"
@@ -151,10 +151,10 @@
         "detail_amount": {
           "value": 0.3
         },
-        "start": {
+        "start_percent": {
           "value": 0.2
         },
-        "end": {
+        "end_percent": {
           "value": 0.8
         },
         "bias": {

@@ -4,7 +4,7 @@
   "id": "0193d2f0-7a31-7c44-9a10-1f2e3d4c5b03",
   "meta": {
     "title": "SDXL image to image over a folder of pictures",
-    "description": "Loads every picture of the input folder as a list, scales each to a 1024 longest side (a multiple of 16) and refines it with SDXL image to image through Map, then saves the results.",
+    "description": "Loads every photo (*.jpg) of the input folder as a list, scales each to a 1024 longest side (a multiple of 16) and refines it with SDXL image to image through Map, then saves the results.",
     "tags": [
       "sdxl",
       "image",
@@ -65,7 +65,7 @@
           "value": "input"
         },
         "glob": {
-          "value": "*.png"
+          "value": "*.jpg"
         },
         "sort": {
           "value": "natural"
@@ -194,6 +194,9 @@
             },
             "seed": {
               "from": "$in:seed"
+            },
+            "cfg": {
+              "value": 1
             },
             "denoise": {
               "value": 0.45

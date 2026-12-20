@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
 pub(crate) const FORMAT_TAG: &str = "graft.graph";
-pub(crate) const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 1;
 
 pub type NodeMap = imbl::OrdMap<NodeId, Node>;
 
@@ -18,6 +18,9 @@ pub fn for_each_node_mut(nodes: &mut NodeMap, mut f: impl FnMut(&NodeId, &mut No
         }
     }
 }
+
+/// Fields this build does not know, kept as they are, so a document saved by a newer Graft loses nothing here.
+pub type Extra = BTreeMap<String, serde_json::Value>;
 
 /// Defaulted fields are left out on save, so a load → save round trip adds nothing.
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -49,7 +52,7 @@ pub struct GraphDoc {
     #[serde(default, skip_serializing_if = "is_default")]
     pub layout: Layout,
     #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -64,7 +67,7 @@ pub struct GraphMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<RecipeMeta>,
     #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
+    pub extra: Extra,
 }
 
 /// A wildcard bank carried by the document.
@@ -72,15 +75,23 @@ pub struct GraphMeta {
 #[serde(untagged)]
 pub enum Bank {
     /// Entries inline, one string per entry (multi-line entries keep their newlines).
-    Embedded { entries: Vec<String> },
+    Embedded {
+        entries: Vec<String>,
+        #[serde(flatten)]
+        extra: Extra,
+    },
     /// A bank file referenced like a model: by content hash and name, with optional download
     /// sources; resolved in the wildcard folders (a hash mismatch is a warning, as for `ModelRef`).
     Ref {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sha256: Option<Sha256>,
         name: String,
+        /// [`ModelSource`]s as written, so one of a kind this build does not know stays.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        sources: Vec<ModelSource>,
+        #[schemars(with = "Vec<ModelSource>")]
+        sources: Vec<serde_json::Value>,
+        #[serde(flatten)]
+        extra: Extra,
     },
 }
 
@@ -92,6 +103,8 @@ pub struct RecipeMeta {
     pub description: String,
     #[serde(default)]
     pub publish: bool,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -100,6 +113,8 @@ pub struct Requires {
     /// by older builds) or the plugin as it was installed when the document was saved.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plugins: BTreeMap<String, PluginRequirement>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// One entry of `requires.plugins` (graph-format.md §2 "Plugin requirements").
@@ -130,6 +145,8 @@ pub struct PluginPin {
     /// Content hash of the repository tree at `commit` (`sha256:<hex>`); vendored sources must match it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hash: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 impl PluginRequirement {
@@ -148,7 +165,8 @@ impl From<&str> for PluginRequirement {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+/// Read and written in `unknown.rs`, which keeps what this build does not know of an input in `extra` under `inputs`.
+#[derive(Clone, Debug, PartialEq, schemars::JsonSchema)]
 pub struct Node {
     #[serde(rename = "type")]
     pub ty: NodeTypeRef,
@@ -162,7 +180,7 @@ pub struct Node {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub props: BTreeMap<String, serde_json::Value>,
     #[serde(flatten)]
-    pub extra: BTreeMap<String, serde_json::Value>,
+    pub extra: Extra,
 }
 
 /// `{ "from": "n_ckpt:model" }` or `{ "value": <json> }`. Every input may be either.
@@ -237,9 +255,13 @@ pub struct Subgraph {
     pub outputs: Vec<SubgraphOutput>,
     #[schemars(with = "BTreeMap<NodeId, Node>")]
     pub nodes: NodeMap,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+/// Read and written in `unknown.rs`: a widget this build does not have is `None` here (the port gets the default control of
+/// its type) and stays in `extra` under `widget`, like what is unknown in a widget or the constraints.
+#[derive(Clone, Debug, PartialEq, schemars::JsonSchema)]
 pub struct InterfacePort {
     pub name: PortName,
     #[serde(rename = "type")]
@@ -254,6 +276,11 @@ pub struct InterfacePort {
     pub constraints: Constraints,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// Names this port of a plugin's subgraph node had before ([`PortSpec::aliases`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<PortName>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -266,6 +293,8 @@ pub struct SubgraphOutput {
     /// What feeds it inside the subgraph; absent while nothing is wired to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<OutPortRef>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// Root interface: recipes, MCP recipe tools and `graft run --input`.
@@ -275,6 +304,8 @@ pub struct Interface {
     pub inputs: Vec<InterfaceInput>,
     #[serde(default)]
     pub outputs: Vec<InterfaceOutput>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// Overrides the constants of every bound node input; the graph stays runnable on its own.
@@ -291,6 +322,11 @@ pub struct InterfaceOutput {
     pub from: OutPortRef,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// Names this output of a plugin's subgraph node had before ([`OutPortSpec::aliases`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<PortName>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// Per-scope layout keyed `"root"` or by subgraph id. Coordinates are graph units
@@ -317,6 +353,8 @@ pub struct ScopeLayout {
     /// How many runs the app's Run button queues for this document (root scope only; absent = 1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_count: Option<u32>,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -339,6 +377,8 @@ pub struct NodeLayout {
     /// A locked node refuses `move_nodes`, `remove_nodes` and `dissolve_nodes` until unlocked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// A node colour is a design-token name (`label3`: lower-case letters, digits and underscores,
@@ -368,6 +408,8 @@ pub struct Frame {
     /// not active.
     #[serde(default, skip_serializing_if = "FrameMode::is_active")]
     pub mode: FrameMode,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// A sticky note: a Markdown text box on the canvas. It belongs to the document, not to any node.
@@ -379,6 +421,8 @@ pub struct Note {
     pub text: String,
     /// A label-colour token (`label3`).
     pub color: TokenName,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// What a frame does to the nodes it holds. Anything but `Active` overrides their own modes.
@@ -419,10 +463,12 @@ impl FrameMode {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Viewport {
     pub center: [f32; 2],
     pub zoom: f32,
+    #[serde(flatten)]
+    pub extra: Extra,
 }
 
 /// Why a text is not a graph document this build can open.
@@ -490,16 +536,22 @@ impl GraphDoc {
     pub fn from_json(text: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(text)
     }
-    /// Parses and checks the format tag and version: the entry point for opening documents.
+    /// Parses and checks the format tag and version: the entry point for opening documents. Both are read
+    /// first, so a document of a newer version is refused as that, whatever else is in it.
     pub fn load(text: &str) -> Result<Self, DocError> {
-        let doc: Self = serde_json::from_str(text)?;
-        if doc.format != FORMAT_TAG {
-            return Err(DocError::Format(doc.format));
+        #[derive(Deserialize)]
+        struct Head {
+            format: String,
+            version: u32,
         }
-        if doc.version > FORMAT_VERSION {
-            return Err(DocError::Version(doc.version));
+        let head: Head = serde_json::from_str(text)?;
+        if head.format != FORMAT_TAG {
+            return Err(DocError::Format(head.format));
         }
-        Ok(doc)
+        if head.version > FORMAT_VERSION {
+            return Err(DocError::Version(head.version));
+        }
+        Ok(serde_json::from_str(text)?)
     }
     pub fn to_json_pretty(&self) -> String {
         serde_json::to_string_pretty(self).expect("graph documents always serialise")

@@ -5,17 +5,10 @@ use crate::{
     diag,
     engine::{self, Mode},
     exit::{self, CliError, CliResult},
-    graph_io,
+    graph_io, json_out,
 };
 use graft_core::{DocSource, GraphSource, ModelQuery, NodeQuery, graph::GraphDoc};
 use std::path::{Path, PathBuf};
-
-fn print_json<T: serde::Serialize>(value: &T) {
-    println!(
-        "{}",
-        serde_json::to_string_pretty(value).unwrap_or_default()
-    );
-}
 
 pub async fn validate(graph: PathBuf, json: bool) -> CliResult {
     let doc = graph_io::load_graph(&graph)?;
@@ -44,7 +37,7 @@ pub async fn nodes(cmd: NodesCmd) -> CliResult {
                 .await
                 .map(|nodes| {
                     if json {
-                        print_json(&nodes);
+                        json_out::nodes_list(&nodes);
                     } else {
                         for n in nodes {
                             println!("{}\t{}\t{}", n.ty, n.category, n.title);
@@ -64,7 +57,7 @@ pub async fn nodes(cmd: NodesCmd) -> CliResult {
                 .api
                 .describe_node(ty)
                 .await
-                .map(|spec| print_json(&spec))
+                .map(|spec| json_out::nodes_describe(&spec))
         }
     };
     session.close().await;
@@ -144,7 +137,7 @@ pub async fn models(cmd: ModelsCmd) -> CliResult {
             session.close().await;
             let models = models?;
             if json {
-                print_json(&models);
+                json_out::models_list(&models);
             }
             for m in models.iter().filter(|_| !json) {
                 let what = if m.is_folder() {
@@ -192,27 +185,27 @@ pub async fn graph(cmd: GraphCmd) -> CliResult {
             vendor_plugins,
         } => export(graph, out, vendor_plugins).await,
         GraphCmd::Import { bundle, into } => import(bundle, into).await,
-        GraphCmd::FromPng { png, o } => {
-            if o.exists() {
+        GraphCmd::FromPng { png, output } => {
+            if output.exists() {
                 return Err(CliError::failed(format!(
                     "{} already exists: choose another file or remove it first",
-                    o.display()
+                    output.display()
                 )));
             }
             let doc = GraphDoc::load(&graph_io::png_graph_text(&png)?)
                 .map_err(|e| CliError::failed(format!("{}: {e}", png.display())))?;
-            write_graph(&doc, &o)?;
-            eprintln!("wrote {}", o.display());
+            write_graph(&doc, &output)?;
+            eprintln!("wrote {}", output.display());
             Ok(exit::OK)
         }
-        GraphCmd::Migrate { input, o } => {
+        GraphCmd::Migrate { input, output } => {
             let mut doc = graph_io::load_graph(&input)?;
             let local = engine::local_only(engine::load_config()?)?;
             let rewritten = graft_graph::migrate_document(&mut doc, &*local.registry());
             local.shutdown().await;
             eprintln!("{} node(s) migrated", rewritten.len());
-            match o {
-                Some(o) => write_graph(&doc, &o)?,
+            match output {
+                Some(file) => write_graph(&doc, &file)?,
                 None => println!("{}", doc.to_json_pretty()),
             }
             Ok(exit::OK)

@@ -15,4 +15,4 @@ Read a text file (txt, md, json, csv) and/or pasted text. The text output is the
 - **text** (`String`)
 - **lines** (`List<String>`)
 
-Node type `graft.media@1.0/LoadText`, category `text/load`.
+Node type `graft.media@1.0/LoadText`, category `text/io`.

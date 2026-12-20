@@ -2,6 +2,7 @@
 name = "graft-mmaudio-nodes"
 version = "0.1.0"
 description = "Graft MMAudio: synchronised sound for video (16 kHz and 44.1 kHz), model code vendored from MMAudio."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -27,6 +28,7 @@ explicit = true
 [tool.graft]
 name = "graft.mmaudio"
 title = "Graft MMAudio"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 modules = ["graft_mmaudio.nodes"]
 # The node reuses the core pack's video helpers (audio fitted to a clip's length).

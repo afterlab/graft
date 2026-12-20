@@ -3,7 +3,7 @@
 
 use crate::typer::Typer;
 use crate::{
-    EditOp, FlowKind, GraphDoc, Input, InterfacePort, Parts, Scope, Session, Subgraph,
+    EditOp, Extra, FlowKind, GraphDoc, Input, InterfacePort, Parts, Scope, Session, Subgraph,
     SubgraphOutput,
     flow::{out_port, port},
     flow_ports,
@@ -584,6 +584,8 @@ impl Session {
             widget: p.widget.as_ref().and_then(own_widget),
             constraints: p.constraints.clone(),
             group: None,
+            aliases: Vec::new(),
+            extra: Extra::new(),
         })
     }
 
@@ -610,6 +612,7 @@ impl Session {
             ty: bound.unwrap_or(declared),
             label,
             from: Some(from.clone()),
+            extra: Extra::new(),
         })
     }
 }

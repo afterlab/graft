@@ -40,7 +40,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadTextEncoder",
+      "type": "graft.core@1.1/LoadTextEncoder",
       "title": "Qwen3.5-9B text encoder",
       "inputs": {
         "file": {
@@ -53,7 +53,7 @@
         "family": {
           "value": "moss"
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -91,7 +91,7 @@
           "from": "n_te:clip"
         },
         "text": {
-          "value": "A cozy bookshop window on a rainy evening, warm light spilling onto the wet street, a hand-painted sign above the door reads \"MOSS BOOKS\", a cat sleeping on a stack of novels behind the glass, cinematic photo"
+          "value": "the same scene in warm evening light, long soft shadows, fine detail, photograph"
         }
       }
     },
@@ -241,7 +241,7 @@
         "bind": [
           "n_pos:text"
         ],
-        "default": "A cozy bookshop window on a rainy evening, warm light spilling onto the wet street, a hand-painted sign above the door reads \"MOSS BOOKS\", a cat sleeping on a stack of novels behind the glass, cinematic photo",
+        "default": "the same scene in warm evening light, long soft shadows, fine detail, photograph",
         "widget": {
           "prompt": {}
         }

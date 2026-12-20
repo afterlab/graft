@@ -4,7 +4,7 @@
   "id": "0193f2a0-7c1e-7d42-9a5b-2e8c4d6f1a39",
   "meta": {
     "title": "SDXL text to image with several LoRAs",
-    "description": "Two LoRAs on one SDXL checkpoint three ways: two chained Load LoRA nodes, one LoRA stack with the same files and strengths (0.8, 0.6), and Prompt LoRAs reading <lora:name:w> tags; same seed, so the three pictures match pixel for pixel. Set the stack's loras and the tag names to the files the chain uses.",
+    "description": "Two LoRAs on one SDXL checkpoint three ways: two chained Load LoRA nodes, one LoRA stack with the same files and strengths (0.8, 0.6), and Prompt LoRAs reading <lora:name:w> tags; same seed, so the three pictures match pixel for pixel. The chain takes two installed LoRAs by itself; the stack and the prompt start without any, so add the same two there (the note says how) before comparing.",
     "tags": [
       "sdxl",
       "lora",
@@ -114,7 +114,7 @@
           "from": "n_ckpt:clip"
         },
         "text": {
-          "value": "<lora:FIRST:0.8> <lora:SECOND:0.6> a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+          "value": "a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
         },
         "loras": {
           "value": []
@@ -408,6 +408,18 @@
   },
   "layout": {
     "root": {
+      "notes": {
+        "sn_fill01": {
+          "rect": [
+            0,
+            150,
+            325,
+            400
+          ],
+          "text": "**Before you compare**\n\nThe two Load LoRA nodes take installed SDXL LoRAs by themselves. Add the same two files, in the same order, to the others:\n\n- **LoRA stack**: add two rows, strengths 0.8 and 0.6.\n- **Prompt LoRAs**: put `<lora:first file:0.8> <lora:second file:0.6>` in front of the text, with the file names without the ending.\n\nUntil then those two pictures are drawn without a LoRA.",
+          "color": "label3"
+        }
+      },
       "nodes": {
         "n_ckpt": {
           "pos": [

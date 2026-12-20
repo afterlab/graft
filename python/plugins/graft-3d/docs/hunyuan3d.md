@@ -45,7 +45,7 @@ Example: `examples/hunyuan3d-shape.graft` (image -> GLB with a poster).
 - One image per run (a batch is refused; map over a list for several).
 - VRAM: the DiT is 3.3 B parameters (6.6 GB in fp16); the three networks load one at a time. Decoding cost grows with
   the cube of `resolution`; `chunk` trades speed for memory.
-- Measured on an RTX 4090 (shape example): 27 s and 8.8 GB at the peak; with a 12 GB budget 31 s and 7.6 GB, with the same mesh.
+- With a VRAM budget of 12 GB the shape example gives the same mesh as without one.
 - Fur comes out ragged, and a thin tail can end in a hollow stub. Solid objects come out closed and clean.
 - The mesh is the raw marching-cubes surface (668,544 faces in the example at 256). **Clean up mesh** after decode shape removes loose
   parts and simplifies it to a face count you set; do that before the paint stage, because it takes meshes without textures.
@@ -73,7 +73,8 @@ architecture `hunyuan3d_paint`; the DINOv2 folder as `image_encoder`, `dinov2`.
   normal and position maps. Default views: front, right, back, left, top, bottom (`azimuth:elevation` pairs, editable);
   `front` names the mesh axis the object faces (`+z` for the shape model's meshes), so view 0 matches the image prompt.
 - **Hunyuan3D paint** (`Hunyuan3DPaint`): image (+ mask) and the views -> albedo and metallic-roughness views (glTF
-  packing: G roughness, B metallic). 30 DDIM steps (v-prediction, zero-terminal-SNR schedule), CFG 3 on the image prompt.
+  packing: G roughness, B metallic). 30 DDIM steps (v-prediction, zero-terminal-SNR schedule), CFG 3 on the image prompt;
+  the example and the template use 2, which keeps the photo's colours (3 and above make them more saturated and darker).
   The image is cropped to the object and centred on white, as for the shape model.
 - **Hunyuan3D bake texture** (`Hunyuan3DBakeTexture`): the mesh, its views and the painted (optionally upscaled) views ->
   the mesh with a UV atlas (xatlas), a base-colour texture and a metallic-roughness texture (2048 px by default), unseen
@@ -85,11 +86,18 @@ Example: `examples/hunyuan3d-paint.graft` (image -> shape -> paint -> Real-ESRGA
 
 - VRAM: the two UNets (about 2 B parameters together, fp16), the VAE and DINOv2 load one at a time; six views and two
   materials run as one batch of 12 per pass (two passes per step with CFG).
-- Measured on an RTX 4090: the paint example (picture to textured model) takes 47 s and 15.9 GB at the peak, the template 47 to 73 s and
-  16.4 GB. With a 12 GB budget both take about 64 s and 9.1 GB. That was a budget on a 24 GB card, not a real 12 GB card.
 - The example and the template clean the mesh up to 100,000 faces before the paint. A raw mesh works too, but unwraps much more slowly.
-- Colours can shift (a red robot came out orange), and places that few of the views see can keep small grey patches
-  ([#161](https://github.com/afterlab/graft/issues/161)).
-- No texture inpainting model: texels no view sees (deep concavities) are filled from their neighbours.
+- No texture inpainting model: texels no view sees (the inside of a leg, deep concavities) take the colours of the surface they are
+  part of, without any pattern.
 - Clean-room implementation from the reports and the weight layout; the conventions the layout leaves open are listed in
   `src/graft_3d/hunyuan3d/SOURCE.md` and checked on real weights with `python -m graft_3d.hunyuan3d.paint.probe`.
+
+## Measured for 0.1.0
+
+The release files in fp16. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [Hunyuan3D 2.1 photo to textured 3D model](../../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 62 s (26 s) | 16.3 GB | 62 s, 8.0 GB |
+| [Hunyuan3D 2.1 image to mesh](../../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | GLB | 22 s (15 s) | 8.8 GB | – |
+| [Hunyuan3D 2.1 image to textured mesh](../../python/plugins/graft-3d/examples/hunyuan3d-paint.graft) | GLB | 44 s (26 s) | 15.9 GB | – |

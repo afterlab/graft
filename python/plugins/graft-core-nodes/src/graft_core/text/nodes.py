@@ -9,7 +9,6 @@ device policy. Family encode nodes call `graft_core.text.api.encode_with(ctx, cl
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import graft as g
@@ -17,32 +16,20 @@ from graft import In, Out
 from torch import nn
 
 from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.family.registry import TextSlot, families, find_family
+from graft_core.family.registry import families
 from graft_core.loading.state_dict import WeightsFormatError
-from graft_core.text.kinds import Kind, describe, family_title, refuse, subtype_label
-from graft_core.text.registry import (
-    FAMILIES,
-    NotAnEncoder,
-    EncoderInfo,
-    family_of_subtype,
-    get_recipe,
-    inspect,
-    needed_layers,
-)
+from graft_core.text import loader
+from graft_core.text.kinds import encoder_kind, family_title, refuse
+from graft_core.text.loader import RELEASES, decoder_slots
+from graft_core.text.registry import FAMILIES, NotAnEncoder, inspect
 
-LOADER = "graft_core.text_encoder"
 STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
-DEVICES = ["auto", "gpu", "stream", "cpu"]
-_BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1, "uint8": 1}
-
-
-def decoder_slots(arch: str) -> list[TextSlot]:
-    spec = find_family(arch)
-    return [] if spec is None else [s for s in spec.text if s.runtime == "decoder_llm"]
+DEVICES = list(loader.DEVICES)
 
 
 # Families whose text conditioning runs on this runtime, in registration order.
 ARCHS = [f.arch for f in families() if any(s.runtime == "decoder_llm" for s in f.text)]
+SUBTYPES = {a: decoder_slots(a)[0].subtype for a in ARCHS}  # the encoder each reads
 
 
 class TextTowers(nn.Module):
@@ -51,17 +38,6 @@ class TextTowers(nn.Module):
     def __init__(self, slot: str, encoder: nn.Module):
         super().__init__()
         setattr(self, slot, encoder)
-
-
-# Sub-type -> (encoder family, layers, hidden, vocabulary) of the releases the registry tells apart.
-RELEASES = {
-    "qwen3vl_32b": ("qwen3_vl", 64, 5120, 151936), "qwen3vl_32b_h3": ("qwen3_vl", 50, 5120, 151936),
-    "qwen3vl_8b": ("qwen3_vl", 36, 4096, 151936), "qwen3vl_4b": ("qwen3_vl", 36, 2560, 151936), "qwen3vl_2b": ("qwen3_vl", 28, 2048, 151936),
-    "qwen25vl_7b": ("qwen2_5_vl", 28, 3584, 152064), "qwen25vl_3b": ("qwen2_5_vl", 36, 2048, 151936),
-    "qwen35_9b": ("qwen3_5", 32, 4096, 248320), "qwen35_4b": ("qwen3_5", 32, 2560, 248320), "qwen35_2b": ("qwen3_5", 24, 2048, 248320),
-    "qwen3_32b": ("qwen3", 64, 5120, 151936), "qwen3_14b": ("qwen3", 40, 5120, 151936), "qwen3_8b": ("qwen3", 36, 4096, 151936),
-    "qwen3_4b": ("qwen3", 36, 2560, 151936), "qwen3_06b": ("qwen3", 28, 1024, 151936),
-}
 
 
 def _rules() -> None:
@@ -115,141 +91,60 @@ for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOA
                     files=[{"path": _path, "size": _size, "sha256": _sha}])
 
 
-def _needs(arch: str) -> str:
-    """"Qwen-Image 2.1 needs a Qwen3-VL-8B text encoder", for a file of another kind."""
-    want = " or ".join(dict.fromkeys(subtype_label(s.subtype) for s in decoder_slots(arch)))
-    return f"{family_title(arch)} needs a {want} text encoder"
-
-
-def _slot_for(arch: str, info: EncoderInfo, name: str, path: Path) -> TextSlot:
-    slots = decoder_slots(arch)
-    if not slots:
-        raise g.UserError(f"{arch} has no decoder-LLM text slot; LoadTextEncoder serves {', '.join(ARCHS) or 'no family yet'}")
-    for slot in slots:
-        if slot.subtype == info.subtype:
-            return slot
-    # Another release of the slot's encoder family is another width: the model cannot take its states. A file of no
-    # known release (a cut or tiny one) is tried.
-    for slot in slots:
-        same_width = info.subtype not in RELEASES or slot.subtype not in RELEASES or RELEASES[info.subtype][2] == RELEASES[slot.subtype][2]
-        if family_of_subtype(slot.subtype) == info.family and same_width:
-            return slot
-    raise refuse(name, path, _needs(arch), Kind(info.subtype, subtype_label(info.subtype)))
-
-
-def _layers(slot: TextSlot, info: EncoderInfo) -> int:
-    if "max_layers" in slot.options:
-        return min(int(slot.options["max_layers"]), info.layers)
-    recipe_id = slot.options.get("recipe")
-    if not recipe_id:
-        return info.layers
-    try:
-        return needed_layers(get_recipe(recipe_id), info.layers)
-    except LookupError:
-        return info.layers
-
-
-def _bytes(path: Path, info: EncoderInfo, layers: int, storage: str) -> int:
-    per_layer = (path.stat().st_size - info.vocab * info.hidden * _BYTES.get(info.storage, 2)) / max(1, info.layers)
-    if storage != "auto":
-        per_layer *= _BYTES[storage] / _BYTES.get(info.storage, 2)
-    return int(info.vocab * info.hidden * 2 + per_layer * layers)
-
-
-def _mmproj(ctx: g.Context, ref: g.ModelFileRef) -> Path:
-    """The path of a GGUF vision projector (mmproj), checked to be a Qwen VL tower `text.gguf` maps."""
-    from graft_core.text.gguf import GGUFMapError, is_gguf, plan_for
-
-    path = ctx.resolve_model(ref)
-    try:
-        plan = plan_for(path) if is_gguf(path) else None
-    except (GGUFMapError, ValueError, OSError) as err:
-        raise g.Unsupported(f"{ref.name or path.name}: {err}") from err
-    if plan is None or plan.arch != "clip":
-        raise g.UserError(f"{ref.name or path.name} is not a GGUF vision projector (mmproj); wire the encoder's mmproj file here")
-    return path
-
-
 @g.node(
     id="LoadTextEncoder",
-    version="1.0",
-    title="Load text encoder",
+    version="1.1",
+    title="Load text encoder (Qwen3, Qwen-VL)",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "qwen text encoder", "llm text encoder", "qwen3", "qwen3-vl", "qwen2.5-vl", "qwen3.5", "load clip"],
     description="Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. "
                 "Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. "
                 "device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
-    type_params={"A": g.arch(from_input="family")},
+    type_params={"A": g.arch(from_input_or_model_file=("family", "file"))},
     inputs=[
         In("file", "ModelFile<text_encoder>",
-           widget=g.w.model("text_encoder", arch_from=("family", {a: decoder_slots(a)[0].subtype for a in ARCHS}))),
-        In("family", "String", default=ARCHS[0] if ARCHS else "", choices=ARCHS or None, const_only=True,
-           description="The model family this encoder conditions (its text slot decides the recipe and depth)."),
+           widget=g.w.model("text_encoder", tuple(dict.fromkeys(SUBTYPES.values())), arch_from=("family", SUBTYPES))),
+        In("family", "String", default="auto", choices=["auto", *ARCHS], arch_choices="text_encoder", const_only=True,
+           description="The model family this encoder conditions (its text slot decides the recipe and depth). auto: from the file, and from "
+                       "the model it is wired with when one encoder serves several families."),
         In("mmproj", "ModelFile<text_encoder>", optional=True, advanced=True,
            description="Vision tower of a GGUF VL encoder (its mmproj GGUF file), read when pictures are encoded."),
-        In("storage", "String", default="auto", choices=STORAGE, advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=STORAGE, advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
            description="auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card."),
         In("vision", "String", default="auto", choices=["auto", "off"], advanced=True,
            description="Load the vision tower of a VL encoder when images are wired (auto); off never loads it."),
         g.residency_input(),
     ],
-    outputs=[Out("clip", "Clip<A>", label="CLIP")],
+    outputs=[Out("clip", "Clip<A>", label="Text encoder")],
     device="cpu",
     cache="memory",
     comfy=g.comfy("CLIPLoader", inputs={"clip_name": "file"}, outputs=["clip"], widgets=["file"]),
 )
-def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, storage: str, device: str, vision: str,
+def load_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, family: str, weight_dtype: str, device: str, vision: str,
                       mmproj: g.ModelFileRef | None = None, residency: str = "auto") -> dict:
-    if storage not in STORAGE or device not in DEVICES or vision not in ("auto", "off"):
-        raise g.UserError(f"storage must be one of {STORAGE}, device one of {DEVICES} and vision auto or off; "
-                          f"got {storage!r}, {device!r}, {vision!r}")
-    if not family:
-        raise g.UserError("choose the model family this text encoder is for")
+    if family == "auto":  # the app has chosen already when the file or the wires tell; this is a file run by itself
+        family = family_of_file(ctx, file)
+    return {"clip": loader.load_text_encoder(ctx, file, arch=family, weight_dtype=weight_dtype, device=device, vision=vision, mmproj=mmproj,
+                                             residency=residency)}
+
+
+def family_of_file(ctx: g.Context, file: g.ModelFileRef) -> str:
+    """The one family whose text slot reads this file; a refusal that names the choices when several do."""
     path = ctx.resolve_model(file)
-    name = file.name or path.name
-    slots = decoder_slots(family)
-    prefer = family_of_subtype(slots[0].subtype) if slots else None
-    try:
-        info = inspect(path, prefer=prefer)
-    except NotAnEncoder as err:
-        raise refuse(name, path, _needs(family)) from err
-    except (WeightsFormatError, ValueError, KeyError) as err:
-        raise g.Unsupported(f"{name}: {err}") from err
-    other = describe(path)
-    if other is not None and family_of_subtype(other.id) is None:  # Gemma's layers read like a Qwen3 model's
-        raise refuse(name, path, _needs(family), other)
-    vision_file = _mmproj(ctx, mmproj) if mmproj is not None else None
-    slot = _slot_for(family, info, name, path)
-    if slot.subtype != info.subtype:
-        ctx.log.warning("%s is %s, %s's %s slot expects %s", file.name or path.name, info.subtype, family, slot.name, slot.subtype)
-    layers = _layers(slot, info)
-    nbytes = _bytes(path, info, layers, storage)
-    tag = f"{storage}:L{layers}" + (f":mm{file_identity(mmproj, vision_file)[:16]}" if vision_file else "")
-    desc = component(LOADER, "text encoder", ref=file, path=path, identity=file_identity(file, path), dtype=tag, arch=family, nbytes=nbytes,
-                     encoder=info.family, subtype=info.subtype, slot=slot.name, layers=layers, storage=storage, file_storage=info.storage,
-                     quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
-                     vision=vision, **({"mmproj": str(vision_file)} if vision_file else {}),
-                     **({"memory_mode": "sequential_offload"} if device == "stream" else {}))
-    desc = g.with_residency(desc, residency)
-    ctx.log.info("text encoder %s: %s %s, %d of %d layers, file storage %s%s, held as %s, about %.2f GB, device %s",
-                 file.name or path.name, FAMILIES[info.family].title, info.subtype, layers, info.layers, info.storage,
-                 f" ({info.quant})" if info.quant else "", storage, nbytes / 1e9, device)
-    # Not loaded here: `use_model` builds the encoder (`models.materialize`) when an encode needs it, so an all-hit run of the
-    # text-encoder cache (text.cache) never loads it.
-    return {"clip": handle(desc)}
+    kind = encoder_kind(path)
+    fits = [a for a, subtype in SUBTYPES.items() if kind is not None and kind.id == subtype]
+    if len(fits) == 1:
+        return fits[0]
+    if fits:
+        raise g.UserError(f"{file.name or path.name} serves {' and '.join(family_title(a) for a in fits)}: set family to {' or '.join(fits)}")
+    raise refuse(file.name or path.name, path, "set family to the model it is for", kind)
 
 
-@g.model_loader(LOADER)
+@g.model_loader(loader.LOADER)
 def build_text_encoder(descriptor: dict[str, Any]) -> TextTowers:
-    from graft_core.text.load import STORAGES, build
-
-    info = inspect(descriptor["path"], prefer=descriptor.get("encoder"))
-    encoder = build(info, descriptor["path"], layers=int(descriptor["layers"]), device="cpu", storage=STORAGES[descriptor.get("storage", "auto")])
-    encoder.vision_policy = descriptor.get("vision", "auto")  # auto: the VL tower is attached on the first picture
-    encoder.vision_file = descriptor.get("mmproj")  # a GGUF mmproj holds the tower instead of the encoder file
-    return TextTowers(descriptor.get("slot", "text"), encoder)
+    return TextTowers(descriptor.get("slot", "text"), loader.build_encoder(descriptor))
 
 
 LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
@@ -257,8 +152,8 @@ LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
 
 @g.node(
     id="LoadLLM",
-    version="1.0",
-    title="Load LLM",
+    version="1.1",
+    title="Load LLM (Qwen)",
     category="loaders/llm",
     keywords=["llm loader", "language model", "qwen3", "qwen3.5", "qwen3-vl", "prompt enhancer model", "text generation"],
     description="Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen2.5-VL; bf16, fp16 or fp8 safetensors) "
@@ -267,8 +162,8 @@ LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
                 "Text encoder files of the same models load here too.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", tuple(s for s in RELEASES if s != "qwen3vl_32b_h3"))),
-        In("storage", "String", default="auto", choices=LLM_STORAGE, advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=LLM_STORAGE, advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
            description="auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card."),
         g.residency_input(),
@@ -277,11 +172,11 @@ LLM_STORAGE = ["auto", "bf16", "fp8_e4m3fn"]
     device="cpu",
     cache="memory",
 )
-def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
+def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
     from graft_core.text.generate import LOADER as LLM_LOADER
 
-    if storage not in LLM_STORAGE or device not in DEVICES:
-        raise g.UserError(f"storage must be one of {LLM_STORAGE} and device one of {DEVICES}; got {storage!r}, {device!r}")
+    if weight_dtype not in LLM_STORAGE or device not in DEVICES:
+        raise g.UserError(f"weight_dtype must be one of {LLM_STORAGE} and device one of {DEVICES}; got {weight_dtype!r}, {device!r}")
     path = ctx.resolve_model(file)
     try:
         info = inspect(path)
@@ -289,16 +184,16 @@ def load_llm_node(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device:
         raise refuse(file.name or path.name, path, "Load LLM needs a Qwen language model (Qwen3, Qwen3.5, Qwen3-VL or Qwen2.5-VL)") from err
     except (WeightsFormatError, ValueError, KeyError) as err:
         raise g.Unsupported(f"{file.name or path.name}: {err}") from err
-    nbytes = _bytes(path, info, info.layers, storage)  # the whole file: every layer, lm_head when it has one
-    desc = component(LLM_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=storage, arch="", nbytes=nbytes,
-                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=storage, file_storage=info.storage,
+    nbytes = loader.encoder_bytes(path, info, info.layers, weight_dtype)  # the whole file: every layer, lm_head when it has one
+    desc = component(LLM_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch="", nbytes=nbytes,
+                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=weight_dtype, file_storage=info.storage,
                      quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
-                     **({"memory_mode": "sequential_offload"} if device == "stream" else {}))
+                     memory_mode="sequential_offload" if device == "stream" else None)
     desc = g.with_residency(desc, residency)
     ctx.log.info("LLM %s: %s %s, %d layers, lm_head %s, held as %s, about %.2f GB, device %s", file.name or path.name,
                  FAMILIES[info.family].title, info.subtype, info.layers, "in the file" if info.lm_head else "tied to the embeddings",
-                 storage, nbytes / 1e9, device)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LLM_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
+                 weight_dtype, nbytes / 1e9, device)
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LLM_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
                    residency=residency)
     return {"llm": handle(desc)}
 

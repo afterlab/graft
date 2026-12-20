@@ -27,11 +27,11 @@ from typing import Any, Callable, Iterator
 
 import graft as g
 from graft import loaders
-from graft.memory import held_caches, residency_of
+from graft.memory import held_caches, is_out_of_memory, residency_of
 
 from graft_worker import _protocol as p
 from graft_worker import ram, system
-from graft_worker.models import modes, offload
+from graft_worker.models import learned, modes, offload
 from graft_worker.models.backend import Backend, TorchBackend
 from graft_worker.models.entry import Entry
 
@@ -57,10 +57,6 @@ def module_nbytes(module: Any) -> int:
     return sum(t.numel() * t.element_size() for t in [*module.parameters(), *module.buffers()])
 
 
-def _is_oom(exc: BaseException) -> bool:
-    return isinstance(exc, MemoryError) or type(exc).__name__ == "OutOfMemoryError"
-
-
 class ModelManager:
     def __init__(self, torch: Any = None, device_index: int = 0, *, vram_budget_bytes: int | None = None,
                  ram_budget_bytes: int | None = None, ram_keep_free_bytes: int | None = None, backend: Backend | None = None) -> None:
@@ -79,6 +75,10 @@ class ModelManager:
         # describe(), and optionally replan(available) and device_bytes().
         self.group_offload_hook: Callable[..., Any] = offload.install
         self._knobs: dict[str, dict[str, Any]] = {}  # per key: budget (bytes), encoder, free_after, stream
+        self._size: tuple[Any, ...] = ()  # the node call that runs (`learned.call_size`)
+        self._lessons: dict[tuple[Any, ...], learned.Lesson] = {}  # (size, model keys) -> what running out of memory taught
+        self._planned: dict[str, int] = {}  # key -> the bytes a streamed entry was last planned for
+        self._gives_more = False  # whether the call that ran out of memory last could still hold less of its models
 
     # -- bookkeeping --
 
@@ -91,6 +91,15 @@ class ModelManager:
             with self._lock:
                 self._recover()
             self._notify()
+
+    def begin_call(self, size: tuple[Any, ...]) -> None:
+        """The node call about to run (`learned.call_size`): what running out of memory teaches is kept for calls of the same size."""
+        self._size, self._gives_more = size, False
+
+    @property
+    def gives_more(self) -> bool:
+        """After a call that ran out of memory: whether the next try holds less of its models."""
+        return self._gives_more
 
     def end_task(self) -> None:
         """After every task: pinned host blocks group offloading left in torch's host cache go back to the
@@ -191,6 +200,7 @@ class ModelManager:
                 self.backend.to_device(e.module)
             elif src == "gpu":
                 self.backend.to_host(e.module)
+                self._left_card(e)
         e.tier = tier
         self._dirty = True
         log.info("moved %s %s -> %s (%s): %s", e.label, src, tier, _size(e.bytes), reason)
@@ -198,6 +208,14 @@ class ModelManager:
             self.backend.release_cache()
         if tier == "mmap":
             self.backend.release_host_cache()
+
+    @staticmethod
+    def _left_card(e: Entry) -> None:
+        """The module's weights left the accelerator: so do tensors a plugin put there beside them (`_graft_left_card`, a function in the
+        module's `__dict__`: the side paths of a LoRA)."""
+        release = getattr(e.module, "__dict__", {}).get("_graft_left_card")
+        if release is not None:
+            release()
 
     def _reload(self, e: Entry) -> None:
         """mmap -> cpu: rebuild the module from its loader (the weight file's pages are in the page cache), after
@@ -218,6 +236,7 @@ class ModelManager:
                 raise g.Unsupported(f"{e.label} was group-offloaded by diffusers and cannot be moved without a loader")
             e.module = None
             e.tier = "mmap"
+        self._left_card(e)
         log.info("removed group offloading from %s", e.label)
         e.hooks = None
         # The pinned copies of the offloaded groups are garbage now: hand them back to the system.
@@ -425,25 +444,30 @@ class ModelManager:
             for e in entries:
                 e.pins += 1
                 e.touch()
-        level, oom = None, False
+        level, oom, placed = None, False, False
         try:
             try:
                 with self._lock:
-                    level = self._level(entries, device, workspace)
+                    lesson = self._lesson(entries, device)
+                    if lesson is not None:
+                        workspace = max(workspace, lesson.workspace)
+                    level = self._level(entries, device, workspace, lesson)
                     if not self._on_cpu(device):
                         for e in entries:
                             if not self._encoder(e):
                                 self._phase_switch(e.bytes, e.key, entries)
                     self._headroom(entries, level, device, workspace)
                     for e in entries:
-                        self._ready(e, level, device, workspace)
+                        self._ready(e, level, device, workspace, None if lesson is None else lesson.keep.get(e.key))
                 self._notify()
+                placed = True
                 yield
             except BaseException as exc:
-                if _is_oom(exc):
+                if is_out_of_memory(exc):
                     oom = True
                     with self._lock:
                         exc.add_note(self.oom_report(entries, level))
+                        self._learn(entries, device, exc, placed)
                 raise
         finally:
             with self._lock:
@@ -460,11 +484,51 @@ class ModelManager:
     def _on_cpu(self, device: Any) -> bool:
         return device is not None and getattr(device, "type", device) == "cpu"
 
-    def _level(self, entries: tuple[Entry, ...], device: Any, workspace: int = 0) -> str:
+    def _lesson(self, entries: tuple[Entry, ...], device: Any) -> learned.Lesson | None:
+        """What this call learned when it ran out of memory, while that still holds: on the host's retry, and later as long as the whole
+        models and what the call needs do not fit together. A mode that keeps models whole is the user's choice and stays."""
+        cap = self.backend.capacity()
+        lesson = self._lessons.get((self._size, *(e.key for e in entries)))
+        if lesson is None or cap is None or self._on_cpu(device):
+            return None
+        if self._escalate:
+            return lesson
+        if self._mode not in ("auto", "sequential_offload") or sum(e.bytes for e in entries) + lesson.workspace <= self._available(entries, cap):
+            return None
+        return lesson
+
+    def _learn(self, entries: tuple[Entry, ...], device: Any, exc: BaseException, placed: bool) -> None:
+        """Plan the next try of a call that ran out of the accelerator's memory (`learned`); `placed`: its models were in place."""
+        self._gives_more = False
+        if not self.backend.accelerated or self._on_cpu(device) or not learned.of_the_card(exc):
+            return
+        held = {}
+        for e in entries:
+            if self._action(e, "sequential_offload") == "sequential":
+                planned = self._planned.get(e.key, e.bytes)
+                held[e.key] = self._gpu_bytes(e) or min(e.bytes, planned)
+                self._gives_more |= planned > 0 and not getattr(e.hooks, "least", False)
+        if not self._gives_more:
+            return
+        key = (self._size, *(e.key for e in entries))
+        lesson = self._lessons.setdefault(key, learned.Lesson())
+        taken, asked = 0, learned.asked_for(exc)
+        if placed:
+            taken = max(0, max(learned.allocated(exc), self.backend.allocated()) - self._gpu_used())
+            lesson.need = max(lesson.need, taken + asked)
+        lesson.keep = {k: 0 if self._escalate else n // 2 for k, n in held.items()}
+        log.info("out of memory with %s of %s on the card, %s taken by the call, %s more asked for, %s free: the next try keeps %s free beside the "
+                 "model and holds at most %s of it", _size(sum(held.values())), ", ".join(e.label for e in entries), _size(taken), _size(asked), _size(learned.free(exc)),
+                 _size(lesson.workspace), _size(sum(lesson.keep.values())))
+
+    def _level(self, entries: tuple[Entry, ...], device: Any, workspace: int = 0, lesson: learned.Lesson | None = None) -> str:
         cap = self.backend.capacity()
         if cap is None or self._on_cpu(device):
             return "gpu"
         sizes = [e.bytes for e in entries]
+        if lesson is not None and not self._escalate and self._mode == "auto":
+            log.info("%s streamed from the start: this call ran out of memory before", ", ".join(e.label for e in entries))
+            return "sequential_offload"
         level = modes.choose(self._mode, total=sum(sizes), available=self._available(entries, cap), escalate=self._escalate,
                              workspace=workspace, joined=len(entries) > 1)
         if level == "sequential_offload" and self._mode != level:
@@ -501,7 +565,7 @@ class ModelManager:
             return "sequential"
         return "whole"
 
-    def _ready(self, e: Entry, level: str, device: Any, workspace: int = 0) -> None:
+    def _ready(self, e: Entry, level: str, device: Any, workspace: int = 0, keep: int | None = None) -> None:
         if e.module is None:
             self._reload(e)
         action = self._action(e, level)
@@ -512,19 +576,21 @@ class ModelManager:
         if action == "none" or not self.backend.accelerated:
             return
         if action == "whole":
+            self._planned.pop(e.key, None)
             if e.tier != "gpu":
                 self._make_room(e.bytes, e.label)
                 self._move(e, "gpu", f"use ({level})")
         else:
-            self._sequential(e, workspace)
+            self._sequential(e, workspace, keep)
 
-    def _stream_room(self, e: Entry, workspace: int) -> int:
+    def _stream_room(self, e: Entry, workspace: int, keep: int | None = None) -> int:
         """Accelerator bytes a streamed entry may hold for this call: the free memory (what other programs hold is not
         free) plus what it holds already, minus the call's workspace (the auto headroom without an estimate) and the
-        reserve, capped by its budget. Idle models leave first while that is less than the whole entry."""
+        reserve, capped by its budget and by `keep` (what it may hold after running out of memory). Idle models leave first while that
+        is less than the whole entry."""
         cap = self.backend.capacity() or 0
         want = workspace or modes.auto_headroom(cap)
-        budget = self._budget(e)
+        budget = min((b for b in (self._budget(e), keep) if b is not None), default=None)
         target = min(e.bytes, budget) if budget is not None else e.bytes
 
         def room() -> int:
@@ -539,14 +605,17 @@ class ModelManager:
             self._evict(victim, f"room for streaming {e.label}")
         return room()
 
-    def _sequential(self, e: Entry, workspace: int = 0) -> None:
+    def _sequential(self, e: Entry, workspace: int = 0, keep: int | None = None) -> None:
         if e.tier == "gpu":
             self._move(e, "cpu", "sequential offload keeps the module on the CPU")
-        available = self._stream_room(e, workspace)
+        available = self._planned[e.key] = self._stream_room(e, workspace, keep)
         try:
             self._stream(e, available)
+            if hasattr(e.hooks, "spare"):  # nothing once the call ran out of memory: what it had spare is not known any more
+                free = self.backend.free(self._gpu_used()) or 0
+                e.hooks.spare = 0 if keep is not None else max(0, free - (workspace or modes.auto_headroom(self.backend.capacity() or 0)))
         except Exception as exc:
-            if type(exc).__name__ != "OutOfMemoryError":  # the card's; a MemoryError is the host's
+            if isinstance(exc, MemoryError) or not is_out_of_memory(exc):  # a MemoryError is the host's
                 raise
             raise ModelOutOfMemory(f"{e.label} does not fit the free memory of the graphics card, even streamed one part at a time") from exc
 
@@ -638,6 +707,10 @@ class ModelManager:
             self._enforce_ram()
             self._dirty = True
         self._notify()
+
+    def host_copies(self, module: Any) -> dict[tuple[int, str], Any]:
+        """The CPU tensors the weights of `module` on the accelerator were copied from (`offload.host_copies`)."""
+        return offload.host_copies(module)
 
     def trim(self, target_free: int) -> None:
         """Offload the least recently used unpinned accelerator entries until `target_free` bytes are free

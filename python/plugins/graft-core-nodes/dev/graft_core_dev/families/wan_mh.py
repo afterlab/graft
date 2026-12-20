@@ -113,7 +113,7 @@ def _image() -> str:
 def _common(files: dict[str, Path], model: list[dict]) -> list[dict]:
     return [*model,
             {"id": "te", "node": "LoadWanTextEncoder", "inputs": {"file": _file(files["text"], "text_encoder", "-"), "family": "wan21",
-                                                                  "storage": "auto", "device": "cpu"}},
+                                                                  "weight_dtype": "auto", "device": "cpu"}},
             {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae"), "family": "wan21", "dtype": "fp32"}},
             {"id": "cond", "node": "TextEncodeWan", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox running in snow"}},
             {"id": "neg", "node": "TextEncodeWan", "inputs": {"clip": {"$from": "te.clip"}, "text": "static, blurry"}},
@@ -133,20 +133,20 @@ def _decode(latent: str) -> dict:
 
 def magref_steps(files: dict[str, Path], references=None) -> list[dict]:
     """`references`: None = the loaded picture on the unindexed port; else {"references.<i>": value} (resident values)."""
-    load = [{"id": "load", "node": "LoadWan", "inputs": {"file": _file(files["magref"], "diffusion_model"), "expert": "auto",
+    load = [{"id": "load", "node": "LoadWanModel", "inputs": {"file": _file(files["magref"], "diffusion_model"), "expert": "auto",
                                                          "weight_dtype": "auto", "memory_mode": "auto"}}]
     mg = {"id": "mg", "node": "WanMagrefToVideo",
           "inputs": {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"}, "vae": {"$from": "vae.vae"},
-                     "clip_vision": _file(files["clip_vision"], "clip_vision", "-"), "width": SIZE, "height": SIZE, "length": FRAMES, "batch": 1,
+                     "clip_vision": _file(files["clip_vision"], "clip_vision", "-"), "width": SIZE, "height": SIZE, "frames": FRAMES, "batch": 1,
                      **(references or {"references": {"$from": "img.image"}})}}
     return [*_common(files, load), mg, _sample("mg.positive", "mg.negative", "mg.latent"), _decode("sample.latent")]
 
 
 def humo_steps(files: dict[str, Path], role: str, *, picture: bool = True, audio=None, references=None) -> list[dict]:
-    load = [{"id": "load", "node": "LoadWanHuMo", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
+    load = [{"id": "load", "node": "LoadWanHuMoModel", "inputs": {"file": _file(files[role], "diffusion_model"), "weight_dtype": "auto",
                                                              "memory_mode": "auto"}}]
     inputs = {"positive": {"$from": "cond.conditioning"}, "negative": {"$from": "neg.conditioning"}, "vae": {"$from": "vae.vae"},
-              "width": SIZE, "height": SIZE, "length": FRAMES, "audio_scale": 5.5, "image_scale": 4.0, "step_change": 980.0, "batch": 1}
+              "width": SIZE, "height": SIZE, "frames": FRAMES, "audio_scale": 5.5, "image_scale": 4.0, "step_change": 980.0, "batch": 1}
     if references:
         inputs.update(references)
     elif picture:

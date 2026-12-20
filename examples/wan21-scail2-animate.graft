@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadScail",
+      "type": "graft.core@1.1/LoadScail2Model",
       "title": "SCAIL-2 model",
       "inputs": {
         "file": {
@@ -34,7 +34,7 @@
       }
     },
     "n_te": {
-      "type": "graft.core@1.0/LoadWanTextEncoder",
+      "type": "graft.core@1.1/LoadWanTextEncoder",
       "title": "Text encoder (umT5-XXL)",
       "inputs": {
         "file": {
@@ -191,7 +191,7 @@
       }
     },
     "n_sc": {
-      "type": "graft.core@1.0/ScailAnimate",
+      "type": "graft.core@1.1/ScailAnimate",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -205,7 +205,7 @@
         "reference_image": {
           "from": "n_ref:image"
         },
-        "pose_video": {
+        "pose_frames": {
           "from": "n_frames:images"
         },
         "clip_vision": {
@@ -230,7 +230,7 @@
         "height": {
           "value": 704
         },
-        "length": {
+        "frames": {
           "value": 33
         },
         "batch": {

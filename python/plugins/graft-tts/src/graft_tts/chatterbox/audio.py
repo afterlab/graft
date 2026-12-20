@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 try:  # the plugin worker puts graft_core on the path
-    from graft_core.audio import dsp
+    from graft_core.toolkit import audio as dsp
 except ImportError:  # pragma: no cover - standalone checks without the core package
     dsp = None
 
@@ -18,7 +18,7 @@ def resample(x: torch.Tensor, orig: int, new: int) -> torch.Tensor:
     """Band-limited resampling of [..., S] (the shared windowed-sinc resampler)."""
     if orig == new:
         return x
-    return dsp.resample(x, orig, new)
+    return dsp.resample_sinc(x, orig, new)
 
 
 def mel_filters(sr: int, n_fft: int, n_mels: int, fmin: float, fmax: float) -> torch.Tensor:

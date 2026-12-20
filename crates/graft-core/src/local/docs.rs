@@ -21,20 +21,34 @@ pub(crate) struct DocTable {
     pub active: Option<DocId>,
 }
 
+impl DocTable {
+    /// Takes a document out; the last one left becomes the active one in its place.
+    pub fn remove(&mut self, doc: &DocId) -> Option<DocEntry> {
+        let gone = self.docs.remove(doc)?;
+        if self.active.as_ref() == Some(doc) {
+            self.active = self.docs.keys().next_back().cloned();
+        }
+        Some(gone)
+    }
+}
+
 pub(crate) struct DocEntry {
     pub session: Session,
-    /// Where "save" goes for a document that has no path yet (a restored recovery file remembers the
-    /// path its document had).
-    pub suggested_path: Option<PathBuf>,
-    /// Restored from a recovery file and not saved since: counts as unsaved.
-    pub recovered: bool,
-    /// The revision last written to the recovery folder.
-    pub recovery_rev: Option<Revision>,
+    /// The state the recovery folder holds, or that needs no copy there.
+    pub recovery: Option<(Revision, Option<PathBuf>)>,
 }
 
 impl DocEntry {
-    pub fn unsaved(&self) -> bool {
-        self.session.is_dirty() || self.recovered
+    pub fn new(session: Session) -> Self {
+        Self {
+            session,
+            recovery: None,
+        }
+    }
+
+    /// What tells one state of the document from another for the recovery folder.
+    pub fn state(&self) -> (Revision, Option<PathBuf>) {
+        (self.session.revision(), self.session.path().cloned())
     }
 
     pub fn title(&self) -> String {
@@ -45,7 +59,6 @@ impl DocEntry {
         }
         self.session
             .path()
-            .or(self.suggested_path.as_ref())
             .and_then(graft_types::docfile::stem)
             .unwrap_or_else(|| "Untitled".into())
     }
@@ -56,7 +69,7 @@ impl DocEntry {
             title: self.title(),
             path: self.session.path().cloned(),
             revision: self.session.revision(),
-            dirty: self.unsaved(),
+            dirty: self.session.is_dirty(),
             active,
         }
     }
@@ -72,12 +85,11 @@ impl LocalEngine {
     }
 
     /// Examples and templates ask for "any installed file of this kind" (a `*` name): fill those slots.
-    pub(crate) fn fill_open_slots(&self, mut graph: GraphDoc) -> GraphDoc {
+    pub(crate) fn fill_open_slots(&self, graph: &mut GraphDoc) {
         graft_registry::fill_open_slots(
-            &mut graph,
+            graph,
             &self.models.list(&graft_registry::ModelQuery::default()),
         );
-        graph
     }
 
     /// Open documents take the models that arrived since they were opened (a download the node or the Models
@@ -105,36 +117,25 @@ impl LocalEngine {
     }
 
     pub(crate) fn new_session(&self, graph: GraphDoc) -> (Session, graft_graph::LoadReport) {
-        Session::new(
-            self.fill_open_slots(graph),
-            self.specs(),
-            self.model_types(),
-        )
+        Session::open(graph, self.specs(), self.model_types(), |graph| {
+            self.fill_open_slots(graph);
+        })
     }
 
     /// Registers a session as an open document; it becomes the active one.
-    pub(crate) fn insert_doc(
-        &self,
-        session: Session,
-        suggested_path: Option<PathBuf>,
-        recovered: bool,
-    ) -> DocId {
+    pub(crate) fn insert_doc(&self, session: Session) -> DocId {
         let id = DocId(short_id('d'));
+        self.insert_entry(id.clone(), DocEntry::new(session));
+        id
+    }
+
+    pub(crate) fn insert_entry(&self, id: DocId, entry: DocEntry) {
         {
             let mut t = lock(&self.docs);
-            t.docs.insert(
-                id.clone(),
-                DocEntry {
-                    session,
-                    suggested_path,
-                    recovered,
-                    recovery_rev: None,
-                },
-            );
+            t.docs.insert(id.clone(), entry);
             t.active = Some(id.clone());
         }
-        self.hub.publish(EngineEvent::DocOpened { doc: id.clone() });
-        id
+        self.hub.publish(EngineEvent::DocOpened { doc: id });
     }
 
     pub(crate) fn open(&self, src: DocSource) -> Result<DocId> {
@@ -171,10 +172,10 @@ impl LocalEngine {
         if let Some(path) = path {
             session.mark_saved(path);
         }
-        Ok(self.insert_doc(session, None, false))
+        Ok(self.insert_doc(session))
     }
 
-    fn find_open(&self, path: &Path) -> Option<DocId> {
+    pub(crate) fn find_open(&self, path: &Path) -> Option<DocId> {
         lock(&self.docs)
             .docs
             .iter()
@@ -193,7 +194,6 @@ impl LocalEngine {
                 .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
             let target = path
                 .or_else(|| entry.session.path().cloned())
-                .or_else(|| entry.suggested_path.clone())
                 .ok_or_else(|| other("this document has no file yet; give a path to save it"))?;
             let old_dir = entry
                 .session
@@ -240,24 +240,16 @@ impl LocalEngine {
         write_atomic(&target, snapshot.to_json_pretty().as_bytes())
             .map_err(|e| io_err(target.display(), e))?;
         entry.session.mark_saved(target.clone());
-        entry.recovered = false;
-        entry.recovery_rev = None;
-        entry.suggested_path = None;
+        entry.recovery = None;
         self.remove_recovery_file(doc);
         Ok(target)
     }
 
     /// Closes a document (the caller checked for unsaved changes) and removes its recovery file.
     pub fn close_document(&self, doc: &DocId) -> Result<()> {
-        {
-            let mut t = lock(&self.docs);
-            t.docs
-                .remove(doc)
-                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
-            if t.active.as_ref() == Some(doc) {
-                t.active = t.docs.keys().next_back().cloned();
-            }
-        }
+        lock(&self.docs)
+            .remove(doc)
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
         self.remove_recovery_file(doc);
         self.hub
             .publish(EngineEvent::DocClosed { doc: doc.clone() });

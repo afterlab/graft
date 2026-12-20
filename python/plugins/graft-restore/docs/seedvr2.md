@@ -66,3 +66,13 @@ On an RTX 4090 (24 GB). Time is the upscale node alone, with its files already r
 
 With a 6 GB budget the 7B made the same 1024 px picture in 2.0 s with a peak of 4.0 GB. The budgets were set on the 24 GB card; a real
 12 GB card was not tried, and there the desktop takes a part of the memory too. The 7B sharp and the other storage types were not run.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
+|---|---|---|---|---|---|
+| [SeedVR2 restore and upscale a picture](../../assets/templates/seedvr2-upscale.graft) | 1280x720 | 2.1 s | – | 2.1 s | 2.1 s |
+| [SeedVR2 restore and upscale a clip 2x](../../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | 960x960, 16 frames | 11 s | 20.4 GB | – | – |
+| [SeedVR2 restore and upscale a picture 2x](../../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | 1024x1024 | 2.1 s | – | – | – |

@@ -3,7 +3,7 @@
   "name": "graft.stems",
   "version": "0.1.0",
   "title": "Graft stems",
-  "license": "",
+  "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
   "requires": {
     "graft.core": "^0.1"
@@ -79,7 +79,7 @@
         {
           "name": "overlap",
           "ty": "Float",
-          "description": "Overlap between segments.",
+          "description": "Share of a segment that the next one covers again, 0 to 0.9.",
           "advanced": true,
           "constraints": {
             "min": 0.0,
@@ -352,10 +352,10 @@
     },
     {
       "id": "SeparateStems",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Separate stems (RoFormer)",
       "category": "audio/stems",
-      "description": "Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo. Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline.",
+      "description": "Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer checkpoint (architecture read from the file; a vocals model gives vocals and the instrumental). Works at 44.1 kHz in overlapping chunks; the outputs are 44.1 kHz stereo (a mono checkpoint runs on each channel by itself). Settings the file cannot tell (STFT hop, chunk length) come from the architecture's defaults or a YAML with the same name next to the weights. Runs offline.",
       "inputs": [
         {
           "name": "audio",
@@ -396,12 +396,13 @@
           "default": 0
         },
         {
-          "name": "precision",
+          "name": "dtype",
           "ty": "String",
-          "description": "fp32 matches the reference; fp16 and bf16 are faster and use less memory.",
+          "description": "auto is fp32, which matches the reference; fp16 and bf16 are faster and use less memory.",
           "advanced": true,
           "constraints": {
             "choices": [
+              "auto",
               "fp32",
               "fp16",
               "bf16"
@@ -410,7 +411,10 @@
           "widget": {
             "select": {}
           },
-          "default": "fp32"
+          "aliases": [
+            "precision"
+          ],
+          "default": "auto"
         },
         {
           "name": "residency",
@@ -545,6 +549,6 @@
       "description": "Mel-Band RoFormer stem separation checkpoint"
     }
   ],
-  "manifest_hash": "0a416388d601fcaf2aec0dff22f24f690dadb144c1728a81be27ac3662ba5679",
-  "code_hash": "3fd1a5edef4c5bb418e1b00c716efe0ea8e4a625563b901a99d173ad0f9111c8"
+  "manifest_hash": "5efebc4c951f6e8552e25f5d738f2f8cc108fee16c0a0aad30ca9f9a8f9daacd",
+  "code_hash": "c14a9446deaf1b3ff3203cab5f3d9ff3eaa9900275ac5ed4b6378c467a44fe03"
 }

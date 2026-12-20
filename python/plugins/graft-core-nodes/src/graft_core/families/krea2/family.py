@@ -1,7 +1,7 @@
 """The Krea 2 family spec: a 16-channel latent at /8 packed 2x2 (sides multiples of 16), flow sampling with
-cond-anchored guidance (Raw: resolution-aware dynamic shift, 52 steps, guidance 3.5; Turbo: fixed mu 1.15, 8 steps, no
-guidance), the Qwen3-VL-4B text slot, the Qwen-Image VAE (Wan 2.1 layout), LoRA by the original module names, and
-the header rules of the transformer files."""
+CFG (Raw: resolution-aware dynamic shift, 52 steps, CFG 4.5; Turbo: fixed mu 1.15, 8 steps, CFG 1, one pass), the
+Qwen3-VL-4B text slot, the Qwen-Image VAE (Wan 2.1 layout), LoRA by the original module names, and the header rules of
+the transformer files."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any
 import graft as g
 
 from graft_core.families.krea2 import config as C
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "krea2"
 TITLE = "Krea 2"
@@ -29,7 +29,7 @@ g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "transformer."],
 
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(C.RAW_SHIFT), steps=C.RAW_STEPS, cfg=C.RAW_CFG, sampler="euler",
-                            scheduler="simple", cfg_mode="cond_anchored")
+                            scheduler="simple", cfg_mode="from_cond")
 
 
 def _inspect(path: Path) -> Any:
@@ -67,11 +67,12 @@ SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
     latent=LatentLayout(kind="image", channels=C.LATENT_CHANNELS, spatial=C.SPATIAL, pixel_multiple=C.PIXEL_MULTIPLE),
+    references=True,
     sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("qwen", "decoder_llm", "qwen3vl_4b", {"recipe": "krea2"}),),
+    text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3vl_4b", options={"recipe": "krea2"}),),
     vae="wan21",
     lora=_lora,
     lora_component="transformer",
@@ -79,4 +80,4 @@ SPEC = FamilySpec(
     activation=_activation,
 )
 
-register(SPEC)
+register_family(SPEC)

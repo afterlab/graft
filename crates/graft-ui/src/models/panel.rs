@@ -7,6 +7,7 @@ use gpui_kit::*;
 use graft_core::EngineEvent;
 use graft_registry::{ModelEntry, ModelQuery, ModelRegistry};
 use graft_tokens as tk;
+use graft_types::ArchId;
 use std::{
     collections::HashSet,
     path::{Path, PathBuf},
@@ -154,6 +155,10 @@ impl EventEmitter<PanelEvent> for ModelsPanel {}
 
 impl ModelsPanel {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
+        Self::with_mode(bridge, Mode::Browser, cx)
+    }
+
+    fn with_mode(bridge: Entity<EngineBridge>, mode: Mode, cx: &mut Context<Self>) -> Self {
         super::downloads::attach(&bridge, cx);
         let registry = bridge.read(cx).engine().map(|e| e.models());
         let mut subscriptions = vec![
@@ -181,7 +186,7 @@ impl ModelsPanel {
         }
         let mut panel = Self {
             focus: cx.focus_handle(),
-            mode: Mode::Browser,
+            mode,
             bridge,
             registry,
             rows: Vec::new(),
@@ -213,7 +218,8 @@ impl ModelsPanel {
         // The first read is synchronous so a picker opens with its list filled.
         if let Some(registry) = panel.registry.clone() {
             let engine = panel.bridge.read(cx).engine().cloned();
-            panel.apply(snapshot(&registry, engine.as_deref()), cx);
+            let snap = snapshot(&registry, engine.as_deref(), panel.is_picker());
+            panel.apply(snap, cx);
         }
         panel
     }
@@ -229,15 +235,15 @@ impl ModelsPanel {
         folder: bool,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut panel = Self::new(bridge, cx);
         let kind = kind.into();
-        panel.kind = Some(kind.clone());
-        panel.mode = Mode::Picker {
-            kind,
+        let mode = Mode::Picker {
+            kind: kind.clone(),
             archs,
             current,
             folder,
         };
+        let mut panel = Self::with_mode(bridge, mode, cx);
+        panel.kind = Some(kind);
         panel.refilter();
         panel
     }
@@ -254,11 +260,9 @@ impl ModelsPanel {
         matches!(self.mode, Mode::Picker { .. })
     }
 
-    pub(super) fn pick(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
-        if let Some(row) = self.rows.iter().find(|r| r.entry.path == path) {
-            cx.emit(ModelsEvent::Picked(row.entry.clone()));
-            cx.emit(ModelsEvent::Closed);
-        }
+    pub(super) fn pick(&mut self, entry: &ModelEntry, cx: &mut Context<Self>) {
+        cx.emit(ModelsEvent::Picked(entry.clone()));
+        cx.emit(ModelsEvent::Closed);
     }
 
     /// The search field, made on first render (it needs a window).
@@ -298,12 +302,13 @@ impl ModelsPanel {
             return;
         };
         let engine = self.bridge.read(cx).engine().cloned();
+        let picker = self.is_picker();
         self.generation += 1;
         let generation = self.generation;
         cx.spawn(async move |this, cx| {
             let snap = cx
                 .background_executor()
-                .spawn(async move { snapshot(&registry, engine.as_deref()) })
+                .spawn(async move { snapshot(&registry, engine.as_deref(), picker) })
                 .await;
             this.update(cx, |panel, cx| {
                 if panel.generation == generation {
@@ -349,6 +354,7 @@ impl ModelsPanel {
             return;
         }
         self.polling = true;
+        let picker = self.is_picker();
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
@@ -367,7 +373,7 @@ impl ModelsPanel {
                 };
                 let snap = cx
                     .background_executor()
-                    .spawn(async move { snapshot(&registry, engine.as_deref()) })
+                    .spawn(async move { snapshot(&registry, engine.as_deref(), picker) })
                     .await;
                 let again = this.update(cx, |panel, cx| {
                     // A reload that started meanwhile is newer: its result wins.
@@ -391,10 +397,19 @@ impl ModelsPanel {
             .filter(|&i| {
                 let row = &self.rows[i];
                 let shape = match &self.mode {
-                    Mode::Picker { folder, archs, .. } => {
+                    Mode::Picker {
+                        kind,
+                        folder,
+                        archs,
+                        ..
+                    } => {
+                        let d = &row.entry.detected;
+                        let fits = |a: &String| row.entry.fits(&ArchId::new(a)) == Some(true);
                         row.entry.is_folder() == *folder
                             && (archs.is_empty()
-                                || archs.iter().any(|a| fits_arch(&row.entry.detected, a)))
+                                || archs.iter().any(fits)
+                                // Most annotators are never parsed: one whose name and header say nothing is offered.
+                                || (kind == "annotator" && d.arch.is_none() && d.subtype.is_none()))
                     }
                     Mode::Browser => true,
                 };
@@ -603,6 +618,12 @@ impl ModelsPanel {
         self.rows.iter().find(|r| &r.entry.path == path)
     }
 
+    /// The node that loads a model, with the model in it; `None` when no installed node does.
+    pub(super) fn loader_request(&self, entry: &ModelEntry, cx: &App) -> Option<LoaderRequest> {
+        let specs = self.bridge.read(cx).engine()?.registry();
+        LoaderRequest::for_entry(entry, &*specs)
+    }
+
     pub(super) fn add_loader(&mut self, request: Arc<LoaderRequest>, cx: &mut Context<Self>) {
         self.notice = Some(format!("Asked the graph to add: {}", request.model.name));
         cx.emit(ModelsEvent::AddLoader(request));
@@ -638,19 +659,15 @@ impl ModelsPanel {
     }
 }
 
-/// Whether a detected file is of the architecture an input asks for: its arch, or a family inside it
-/// (`flux1.dev` for `flux1`), or for text encoders the variant the detection names (`clip_l`, `t5xxl`).
-fn fits_arch(d: &graft_registry::Detected, arch: &str) -> bool {
-    d.arch
-        .as_ref()
-        .is_some_and(|a| a.is_within(&graft_types::ArchId::new(arch)))
-        || d.subtype.as_deref() == Some(arch)
-}
-
-/// The registry's files as rows (sorted by kind, then name) and the declared models not installed.
+/// The registry's files as rows (sorted by kind, then name) and the declared models not installed. The browser has
+/// each file once, a picker once for everything it is.
 type Snapshot = (Vec<Row>, Vec<graft_core::DeclaredModelInfo>);
 
-fn snapshot(registry: &ModelRegistry, engine: Option<&graft_core::LocalEngine>) -> Snapshot {
+fn snapshot(
+    registry: &ModelRegistry,
+    engine: Option<&graft_core::LocalEngine>,
+    picker: bool,
+) -> Snapshot {
     let entries = registry.list(&ModelQuery::default());
     // A model folder no rule recognises, holding a file that one does, is that model: one row, not two.
     let inside = |dir: &std::path::Path| {
@@ -663,7 +680,14 @@ fn snapshot(registry: &ModelRegistry, engine: Option<&graft_core::LocalEngine>) 
         .filter(|e| !(e.is_folder() && e.detected.unsupported.is_some() && inside(&e.path)))
         .cloned()
         .collect();
-    let mut rows: Vec<Row> = keep.into_iter().map(Row::new).collect();
+    let mut rows: Vec<Row> = match picker {
+        true => keep
+            .iter()
+            .flat_map(ModelEntry::roles)
+            .map(Row::new)
+            .collect(),
+        false => keep.into_iter().map(Row::new).collect(),
+    };
     rows.sort_by(|a, b| (&a.kind, &a.entry.name).cmp(&(&b.kind, &b.entry.name)));
     let declared = engine
         .map(|e| e.declared_models())
@@ -721,6 +745,38 @@ mod tests {
         let entry = json!({"path": format!("/models/{name}"), "name": name, "size": 1_000_000, "mtime_ns": 0,
             "sha256": "ab".repeat(32), "format": "safetensors", "detected": {"kind": kind, "rule": "a test"}});
         Row::new(serde_json::from_value(entry).expect("an entry"))
+    }
+
+    /// The browser has a file once, a picker once for each architecture two plugins know it as.
+    #[test]
+    fn a_picker_lists_a_file_under_each_architecture() {
+        let dir = std::env::temp_dir().join(format!("graft-picker-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a folder");
+        let header = br#"{"w":{"dtype":"F16","shape":[4],"data_offsets":[0,8]}}"#;
+        let mut file = (header.len() as u64).to_le_bytes().to_vec();
+        file.extend_from_slice(header);
+        file.extend_from_slice(&[0; 8]);
+        std::fs::write(dir.join("net.safetensors"), file).expect("a file");
+        let root = json!({"path": dir});
+        let root = serde_json::from_value(root).expect("a root");
+        let models = ModelRegistry::open(vec![root], dir.join("index.json")).expect("open");
+        let rules = ["xx", "yy"].map(|arch| {
+            let spec = json!({"kind": "net", "arch": arch, "tensors": [{"name": "w"}]});
+            graft_registry::PluginModelRule {
+                plugin: graft_types::PluginName::new(format!("acme.{arch}")),
+                spec: serde_json::from_value(spec).expect("a rule"),
+            }
+        });
+        models.set_plugin_rules(rules.to_vec());
+        models.scan().expect("scan");
+        let archs = |picker: bool| -> Vec<String> {
+            let rows = snapshot(&models, None, picker).0;
+            let arch = |r: &Row| r.entry.detected.arch.as_ref().map(|a| a.to_string());
+            rows.iter().filter_map(arch).collect()
+        };
+        assert_eq!(archs(false), ["xx"]);
+        assert_eq!(archs(true), ["xx", "yy"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     fn panel(cx: &mut TestAppContext) -> (Entity<EngineBridge>, Entity<ModelsPanel>) {
@@ -804,6 +860,21 @@ mod tests {
                 p.visible.iter().map(name).collect::<Vec<_>>()
             })
         };
+        let annotator = |name: &str, subtype: Option<&str>| {
+            let mut row = row("annotator", name);
+            row.entry.detected.subtype = subtype.map(str::to_owned);
+            row
+        };
+        let annotators = vec![
+            annotator("hed.pth", Some("hed")),
+            annotator("mlsd.pth", Some("mlsd")),
+            annotator("mine.pth", None),
+        ];
+        assert_eq!(
+            shown("annotator", &["mlsd"], annotators),
+            ["mlsd.pth", "mine.pth"],
+            "an annotator nobody can name may be the right one"
+        );
         assert!(shown("text_encoder", &["qwen3vl_8b"], files()).is_empty());
         assert_eq!(
             shown("text_encoder", &["qwen3_4b", "qwen3_8b"], files()),

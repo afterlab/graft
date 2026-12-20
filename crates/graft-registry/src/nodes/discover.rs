@@ -1,7 +1,8 @@
 //! Finding and reading plugin folders.
 
+use super::manifest::{NEWER, Note, Parsed, parse};
 use crate::RegistryError;
-use graft_types::{PluginManifest, nodes_hash};
+use graft_types::{MANIFEST_VERSION, PluginManifest};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -52,6 +53,8 @@ pub struct PluginManifestFile {
     pub current: bool,
     /// The rebuilt copy in the manifest cache, used because the folder's own manifest is out of date.
     pub cached: Option<PathBuf>,
+    /// What this build could not read of it.
+    pub notes: Vec<Note>,
 }
 
 /// Reads the manifest of the plugin folder `dir`: its own `graft-plugin.json`, or, when that one is out
@@ -60,32 +63,79 @@ pub fn read_plugin_manifest(
     dir: &Path,
     cache: Option<&Path>,
 ) -> Result<PluginManifestFile, RegistryError> {
-    let own = read_manifest_file(dir, &dir.join(MANIFEST_FILE))?;
+    let own_file = dir.join(MANIFEST_FILE);
+    let mut own = read_manifest_file(dir, &own_file)?;
     if own.current {
         return Ok(own);
     }
-    let Some(file) = cache.map(|c| cached_manifest_path(c, dir)) else {
-        return Ok(own);
-    };
-    match read_manifest_file(dir, &file) {
-        Ok(copy) if copy.current => Ok(PluginManifestFile {
+    if let Some(file) = cache.map(|c| cached_manifest_path(c, dir))
+        && let Ok(copy) = read_manifest_file(dir, &file)
+        && copy.current
+    {
+        return Ok(PluginManifestFile {
             cached: Some(file),
             ..copy
-        }),
-        _ => Ok(own),
+        });
     }
+    take_environment(dir, &mut own.manifest);
+    Ok(own)
+}
+
+/// Where a plugin whose manifest is out of date runs, from its `pyproject.toml`: the group, the Python and the plugins
+/// it requires. Rebuilding the manifest needs that environment, so it cannot wait for the rebuilt manifest. The range
+/// of a requirement the manifest has already stays the manifest's.
+fn take_environment(dir: &Path, manifest: &mut PluginManifest) {
+    let Some(env) = manifest.environment.as_mut() else {
+        return;
+    };
+    let text = fs::read_to_string(dir.join("pyproject.toml")).unwrap_or_default();
+    let Ok(project) = text.parse::<toml::Table>() else {
+        return; // the rebuild says what is wrong with it
+    };
+    let Some(tool) = project.get("tool").and_then(|t| t.get("graft")) else {
+        return;
+    };
+    let given = |key: &str| tool.get("environment").and_then(|e| e.get(key));
+    if let Some(group) = given("group").and_then(toml::Value::as_str) {
+        env.group = group.to_owned();
+    }
+    if let Some(python) = given("python").and_then(toml::Value::as_str) {
+        env.python = Some(python.to_owned());
+    }
+    if let Some(indexes) = given("torch_indexes").and_then(toml::Value::as_array) {
+        let indexes = indexes.iter().filter_map(|i| Some(i.as_str()?.to_owned()));
+        env.torch = Some(graft_types::TorchSpec {
+            indexes: indexes.collect(),
+        });
+    }
+    let required = tool.get("requires").and_then(toml::Value::as_table);
+    let mut before = std::mem::take(&mut manifest.requires);
+    manifest.requires = (required.into_iter().flatten())
+        .filter_map(|(name, range)| {
+            let range = before.remove(name).or(range.as_str().map(str::to_owned))?;
+            Some((name.clone(), range))
+        })
+        .collect();
 }
 
 fn read_manifest_file(dir: &Path, file: &Path) -> Result<PluginManifestFile, RegistryError> {
-    let (manifest, fresh) = read_checked(file)?;
-    let current = fresh
-        && super::python_code_hash(dir).is_none_or(|h| h == manifest.code_hash)
-        && !super::code_hash::pyproject_newer_than(dir, file);
+    let Parsed {
+        manifest,
+        fresh,
+        notes,
+    } = parse(&fs::read_to_string(file)?)?;
+    // Building one from a newer SDK's code here would not make it older.
+    let newer = manifest.manifest_version > MANIFEST_VERSION;
+    let current = newer
+        || fresh
+            && super::python_code_hash(dir).is_none_or(|h| h == manifest.code_hash)
+            && !super::code_hash::pyproject_newer_than(dir, file);
     Ok(PluginManifestFile {
         manifest,
         fresh,
         current,
         cached: None,
+        notes,
     })
 }
 
@@ -101,12 +151,15 @@ pub fn read_manifest_checked(root: &Path) -> Result<(PluginManifest, bool), Regi
 }
 
 fn read_checked(file: &Path) -> Result<(PluginManifest, bool), RegistryError> {
-    let text = fs::read_to_string(file)?;
-    let manifest: PluginManifest = serde_json::from_str(&text)?;
-    let raw: serde_json::Value = serde_json::from_str(&text)?;
-    let fresh = raw
-        .get("nodes")
-        .is_some_and(|n| nodes_hash(n) == manifest.manifest_hash);
+    let Parsed {
+        manifest, fresh, ..
+    } = parse(&fs::read_to_string(file)?)?;
+    if manifest.manifest_version > MANIFEST_VERSION {
+        let version = manifest.manifest_version;
+        return Err(RegistryError::Invalid(format!(
+            "{NEWER} (manifest version {version}; this one reads {MANIFEST_VERSION})"
+        )));
+    }
     Ok((manifest, fresh))
 }
 

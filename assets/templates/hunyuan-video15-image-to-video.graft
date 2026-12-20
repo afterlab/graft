@@ -43,7 +43,7 @@
       }
     },
     "n_te": {
-      "type": "graft.hunyuan_video@1.0/LoadHunyuanVideo15TextEncoder",
+      "type": "graft.hunyuan_video@1.1/LoadHunyuanVideo15TextEncoder",
       "title": "Text encoder (Qwen2.5-VL-7B)",
       "inputs": {
         "file": {
@@ -53,7 +53,7 @@
             "arch": "qwen25vl_7b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -149,7 +149,7 @@
       }
     },
     "n_i2v": {
-      "type": "graft.hunyuan_video@1.0/HunyuanVideo15ImageToVideo",
+      "type": "graft.hunyuan_video@1.1/HunyuanVideo15ImageToVideo",
       "inputs": {
         "positive": {
           "from": "n_pos:conditioning"
@@ -160,7 +160,7 @@
         "vae": {
           "from": "n_vae:vae"
         },
-        "image_encoder": {
+        "clip_vision": {
           "value": {
             "name": "*",
             "kind": "clip_vision",
@@ -176,7 +176,7 @@
         "height": {
           "value": 480
         },
-        "length": {
+        "frames": {
           "value": 49
         },
         "batch": {
@@ -353,7 +353,7 @@
         "label": "Frames (4n+1)",
         "group": "Video",
         "bind": [
-          "n_i2v:length"
+          "n_i2v:frames"
         ],
         "default": 49,
         "widget": {
@@ -471,7 +471,7 @@
         "label": "Image encoder (SigLIP)",
         "group": "Models",
         "bind": [
-          "n_i2v:image_encoder"
+          "n_i2v:clip_vision"
         ],
         "widget": {
           "model": {

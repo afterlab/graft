@@ -107,7 +107,7 @@ def scribble_frames(frames: np.ndarray, resolution: int, edge_fn, threshold: flo
     inputs=[
         c.image_input(),
         In("mode", "String", default="hed", choices=MODES, description="Where the strokes come from."),
-        In("model", "ModelFile<annotator>", optional=True, widget=g.w.model("annotator"),
+        In("model", "ModelFile<annotator>", optional=True, widget=g.w.model("annotator", ("hed", "pidinet")),
            description="HED or PiDiNet weights for the mode (not used by xdog)."),
         In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01,
            description="Edge strength a stroke must reach (xdog: how strong a line must be)."),
@@ -117,7 +117,7 @@ def scribble_frames(frames: np.ndarray, resolution: int, edge_fn, threshold: flo
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def scribble(ctx: g.Context, *, image, mode: str = "hed", model=None, threshold: float = 0.5, thin: bool = False,
              resolution: int = 1024, device: str = "auto", residency: str = "auto") -> dict:

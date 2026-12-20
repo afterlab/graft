@@ -4,7 +4,7 @@ Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] wei
 
 ## Inputs
 
-- **CLIP** (`Clip<sd15>`)
+- **Text encoder** (`Clip<sd15>`)
 - **text** (`String`, default "")
 - **weighting** (`String`, default comfy, advanced): comfy: z = empty + (z - empty) * w; a1111: z * w, rescaled to the unweighted mean.
 

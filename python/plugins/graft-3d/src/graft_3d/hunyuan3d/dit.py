@@ -17,7 +17,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from graft_3d.hunyuan3d.config import Conventions, DiTConfig
-from graft_core.components.attention import attention
+from graft_core.toolkit.attention import attention
 
 EPS = 1e-6
 

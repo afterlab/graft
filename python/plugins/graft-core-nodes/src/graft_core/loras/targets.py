@@ -25,6 +25,7 @@ import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
@@ -53,6 +54,8 @@ _XLABS = (
 
 @dataclass(frozen=True)
 class Target:
+    """A live module, or a part of it, that a source feeds."""
+
     component: str  # unet | transformer | clip_l | clip_g | t5
     module: str  # path in the live module
     shape: tuple[int, ...]  # its weight shape
@@ -67,12 +70,16 @@ class Target:
 
 @dataclass
 class Source:
+    """One module as a LoRA file names it: how many rows it has and the live modules they go to."""
+
     rows: int
     targets: list[Target]
 
 
 @dataclass
 class ComponentIndex:
+    """The modules of one component by every name a LoRA file gives them."""
+
     component: str
     sources: dict[str, Source] = field(default_factory=dict)  # dotted and underscored path forms
     styles: dict[str, dict[str, Source]] = field(default_factory=dict)  # file style -> names resolved differently
@@ -267,7 +274,7 @@ _lock = threading.RLock()
 _cache: dict[tuple, object] = {}
 
 
-def _cached(key: tuple, build: Callable[[], object]):
+def _cached(key: tuple, build: Callable[[], Any]) -> Any:
     with _lock:
         if key not in _cache:
             _cache[key] = build()
@@ -300,6 +307,11 @@ def clip_indexes(arch: str) -> dict[str, ComponentIndex]:
 def _model_key(arch: str, base: Path) -> tuple:
     stat = base.stat()
     return ("model", arch, str(base), stat.st_size, stat.st_mtime_ns)
+
+
+def cached_index(arch: str, base: Path, build: Callable[[], ComponentIndex]) -> ComponentIndex:
+    """The index `build()` makes for the weights file `base` of a model of `arch`, kept until the file changes."""
+    return _cached(_model_key(arch, base), build)
 
 
 def sdxl_model_index(arch: str, base: Path) -> ComponentIndex:

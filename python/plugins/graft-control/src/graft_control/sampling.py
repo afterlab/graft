@@ -1,6 +1,6 @@
 """The `control` sampler extension (contract control-media.md section 8): ControlNets inside every sampling path.
 
-The core sampler (`graft_core.sampling.extensions`, lane nodes) builds one extension per registered extras key
+The core sampler (`graft_core.toolkit.sampling`, lane nodes) builds one extension per registered extras key
 present on any conditioning entry of a run. For `control` the factory reads the controls of every entry
 (`controls.controls_of`) and returns None when none has a non-zero strength, so a plain render runs exactly as
 without this plugin. Otherwise the run's state is:
@@ -110,10 +110,10 @@ def register_control() -> bool:
     """Register the factory on the core sampler's hook; False when the core pack has no hook."""
     global REGISTERED
     try:
-        from graft_core.sampling import extensions
+        from graft_core.toolkit import sampling as extensions
     except ImportError:
         return False
-    extensions.register(KEY, control_factory)
+    extensions.register_extension(KEY, control_factory, title="Apply ControlNet")
     REGISTERED = True
     return True
 

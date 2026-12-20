@@ -13,6 +13,7 @@ import torch.nn.functional as F
 from graft import In, Out
 
 from graft_core.components.vae.registry import vae_for
+from graft_core.families.wan import config as wan_config
 from graft_core.families.wan import rules as R
 from graft_core.families.wan.fun import camera as cam
 from graft_core.families.wan.fun import loaders
@@ -25,7 +26,7 @@ from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError
 
 ARCHS = ("wan21", "wan22")
-FPS = {"wan21": 16.0, "wan22": 24.0}
+FPS = wan_config.FPS
 EXPERTS = ["auto", "high_noise", "low_noise"]
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
@@ -55,19 +56,22 @@ def _role(name: str, chosen: str) -> str:
 
 
 @g.node(
-    id="LoadWanFun",
-    version="1.0",
+    id="LoadWanFunModel",
+    was=["LoadWanFun"],
+    version="1.1",
     title="Load Wan Fun model",
     category="loaders/diffusion-model",
-    keywords=["wan fun", "fun control", "fun camera", "control camera", "videox-fun", "wan2.2 fun", "control video", "camera control",
-              "UNETLoader"],
+    keywords=[
+        "wan fun", "fun control", "fun camera", "control camera", "videox-fun", "wan2.2 fun", "control video", "camera control",
+        "UNETLoader", "load diffusion model", "diffusion model loader", "load unet", "unet",
+    ],
     description="Load a Wan 2.2 Fun network from a single file: Fun Control (a control video such as depth, pose, canny or "
                 "lines, plus an optional reference picture) or Fun Control-Camera (a camera trajectory), for 5B (Wan 2.2 VAE) "
                 "or A14B (Wan 2.1 VAE, a high-noise and a low-noise expert: wire the high-noise one to the Sampler's model and "
                 "the low-noise one to model_2). Quantised files and GGUF stay as stored. Condition it with Wan Fun control.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", ("wan21.fun_control_a14b", "wan21.fun_camera_a14b", "wan22.fun_control5b", "wan22.fun_camera5b"))),
         In("expert", "String", default="auto", choices=EXPERTS,
            description="A14B only: auto reads high_noise / low_noise from the file name (high when it says neither)."),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
@@ -95,9 +99,9 @@ def load_wan_fun(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dt
     nbytes = size if weight_dtype == "auto" or info.base.gguf or info.base.quant else \
         int(size * _BYTES[weight_dtype] / _BYTES.get(info.base.storage, 2))
     desc = component(loaders.LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=weight_dtype, arch=arch,
-                     nbytes=nbytes, expert=role, sampling=sampling_block(info.size), compute_dtype="bf16", weight_dtype=weight_dtype,
-                     storage=info.base.storage, memory_mode=memory_mode, dim=cfg.dim, ffn_dim=cfg.ffn_dim, model_type=cfg.model_type,
-                     fun=info.kind)
+                     nbytes=nbytes, sampling=sampling_block(info.size), compute_dtype="bf16", weight_dtype=weight_dtype,
+                     storage=info.base.storage, memory_mode=memory_mode,
+                     options={"expert": role, "dim": cfg.dim, "ffn_dim": cfg.ffn_dim, "model_type": cfg.model_type, "fun": info.kind})
     desc = g.with_residency(desc, residency)
     ctx.log.info("transformer %s: Wan 2.2 Fun %s %s%s, %d blocks, width %d, %d input channels (control %d), reference %s, camera %s, "
                  "file storage %s%s; defaults: shift %g, %d steps, CFG %g, %g fps", name, "Control" if info.kind == "control" else
@@ -106,7 +110,7 @@ def load_wan_fun(ctx: g.Context, *, file: g.ModelFileRef, expert: str, weight_dt
                  info.base.storage, f" ({info.base.quant})" if info.base.quant else "", SHIFT, STEPS, CFG, FPS[arch])
     if role == "low":
         ctx.log.info("this is the low-noise expert: wire it to the Sampler's model_2 and the high-noise expert to model")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loaders.LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=arch,
                    residency=residency)
     return {"model": handle(desc)}
 
@@ -128,29 +132,29 @@ def fit_frames(images: g.ImageValue, width: int, height: int, frames: int) -> to
 
 @g.node(
     id="WanFunControl",
-    version="1.0",
+    version="1.1",
     title="Wan Fun control",
     category="conditioning/video",
     keywords=["Wan22FunControlToVideo", "WanFunControlToVideo", "WanCameraImageToVideo", "fun control", "control video", "depth video",
               "pose video", "camera", "reference image", "wan fun"],
-    description="Conditioning for the Wan 2.2 Fun networks (Load Wan Fun model), on both prompts. control_video: the control "
+    description="Conditioning for the Wan 2.2 Fun networks (Load Wan Fun model), on both prompts. control_frames: the control "
                 "frames (depth, pose, canny, lines ... from the preprocessors, one picture per frame) for Fun Control. "
                 "start_image / end_image: pictures the clip starts / ends on. reference_image: a picture whose look the clip "
                 "takes (Fun Control). camera: a trajectory from Wan Fun camera (Control-Camera). What the loaded network does "
-                "not read is ignored. The latent is the clip to sample: length pixel frames (4n+1).",
+                "not read is ignored. The latent is the clip to sample; frames counts its pictures (4n+1).",
     type_params={"A": g.arch()},
     inputs=[
         In("positive", "Conditioning<A>"),
         In("negative", "Conditioning<A>"),
         In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
-        In("control_video", "Image", optional=True, description="Control frames; fewer than length: the last one is held."),
+        In("control_frames", "Image", optional=True, description="Control frames; fewer than frames: the last one is held.", was=["control_video"]),
         In("start_image", "Image", optional=True),
         In("end_image", "Image", optional=True),
         In("reference_image", "Image", optional=True, description="Fun Control: the look to follow (a zero latent when absent, as upstream)."),
         In("camera", "String", optional=True, description="Control-Camera: a camera trajectory (Wan Fun camera)."),
         In("width", "Int", default=832, min=32, max=4096, step=16),
         In("height", "Int", default=480, min=32, max=4096, step=16),
-        In("length", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1)."),
+        In("frames", "Int", default=81, min=1, max=1025, step=4, description="Pixel frames (4n+1).", was=["length"]),
         In("batch", "Int", default=1, min=1, max=16, advanced=True),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>"), Out("latent", "Latent<A>")],
@@ -158,7 +162,7 @@ def fit_frames(images: g.ImageValue, width: int, height: int, frames: int) -> to
     models=["vae"],
 )
 def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.ConditioningValue, vae: g.ModelHandle, width: int,
-                    height: int, length: int, batch: int, control_video: g.ImageValue | None = None, start_image: g.ImageValue | None = None,
+                    height: int, frames: int, batch: int, control_frames: g.ImageValue | None = None, start_image: g.ImageValue | None = None,
                     end_image: g.ImageValue | None = None, reference_image: g.ImageValue | None = None, camera: str | None = None) -> dict:
     arch = vae.arch
     if arch not in ARCHS:
@@ -169,11 +173,11 @@ def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: 
         raise g.UserError(f"Wan Fun ({arch}) needs sides that are multiples of {mult}, got {width}x{height}")
     if end_image is not None and start_image is None:
         raise g.UserError("an end picture needs a start picture as well")
-    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=length))
+    shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    frames = (latents - 1) * 4 + 1
-    if frames != length:
-        ctx.log.info("length %d rounded down to %d frames (4n+1)", length, frames)
+    asked, frames = frames, (latents - 1) * 4 + 1
+    if frames != asked:
+        ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     if end_image is not None and frames < 5:
         raise g.UserError("a start and an end picture need at least 5 frames")
     codec = vae_for(vae.descriptor)
@@ -185,9 +189,9 @@ def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: 
 
     fun: dict[str, Any] = {"control": None, "ref": None, "camera": None}
     said = []
-    if control_video is not None:
-        n = int(control_video.tensor.shape[0])
-        fun["control"] = encode(fit_frames(control_video, width, height, frames))[:, :, :latents]
+    if control_frames is not None:
+        n = int(control_frames.tensor.shape[0])
+        fun["control"] = encode(fit_frames(control_frames, width, height, frames))[:, :, :latents]
         said.append(f"control video ({n} pictures{', last held' if n < frames else ''})")
     channels = int(layout.channels)
     samples, mask = torch.zeros(shape), None

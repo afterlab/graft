@@ -169,10 +169,16 @@ impl LocalEngine {
 
     /// Makes `registry` the one in use and re-plans the Python environments.
     fn install_registry(&self, registry: NodeRegistry) {
-        let rules = registry.model_rules();
-        let declared = registry.declared_models();
         self.nodes.replace(registry);
         self.runtime.plan_environments();
+        self.use_plugin_models();
+    }
+
+    /// Tells the model registry what the plugins in use say about models.
+    pub(super) fn use_plugin_models(&self) {
+        let registry = self.nodes.get();
+        let rules = registry.model_rules();
+        let declared = registry.declared_models();
         // A plugin's model detection rules (or declared models) changed: detect the model files again.
         let rules_changed = self.models.set_plugin_rules(rules);
         if self.models.set_declared(declared) | rules_changed {
@@ -232,14 +238,11 @@ impl LocalEngine {
                 (Some(a), Some(b)) if a.1 != b.1 => ChangeKind::Updated,
                 _ => ChangeKind::Unchanged,
             };
-            if change != ChangeKind::Unchanged {
-                stop.extend(
-                    before_envs
-                        .get(&name)
-                        .into_iter()
-                        .chain(after_envs.get(&name))
-                        .map(|e| EnvId(e.clone())),
-                );
+            // Also when only another plugin changed: that can give a plugin another environment, and the worker of the
+            // one it left would keep its memory for nothing.
+            let (env, env_now) = (before_envs.get(&name), after_envs.get(&name));
+            if change != ChangeKind::Unchanged || env != env_now {
+                stop.extend(env.into_iter().chain(env_now).map(|e| EnvId(e.clone())));
             }
             report.changes.push(PluginChange {
                 plugin: name,
@@ -413,3 +416,7 @@ async fn build_manifest(python: &Path, root: &Path, out: Option<&Path>) -> Resul
         tail.into_iter().rev().collect::<Vec<_>>().join(" | "),
     ))
 }
+
+#[cfg(test)]
+#[path = "plugins_tests.rs"]
+mod tests;

@@ -2,7 +2,7 @@
 //! (computed from the declared sha256s, so a reference matches before anything is downloaded), whether
 //! they are installed, and the plugin model a missing reference can be downloaded as.
 
-use super::{ModelEntry, registry::ModelRegistry};
+use super::{Detected, ModelEntry, registry::ModelRegistry};
 use graft_graph::DeclaredModelRef;
 use graft_types::{DeclaredModel, ModelRef, ModelSource, PluginName, Sha256};
 use serde::{Deserialize, Serialize};
@@ -206,15 +206,18 @@ impl ModelRegistry {
                     .find(|d| d.name == m.name && d.model.kind == m.kind)
             })
             .or_else(|| {
-                // A slot with no architecture (a pickle's: GFPGAN, Real-ESRGAN, the YuNet detector) takes a declared
-                // model that has none either.
+                // A slot with no architecture (a pickle's: GFPGAN, Real-ESRGAN) takes a declared model that has none
+                // either. An annotator's says what it finds, which a slot need not name (`*yunet*`).
                 s.declared
                     .iter()
                     .filter(|_| super::open_slots::is_pattern(&m.name))
                     .find(|d| {
                         d.model.kind == m.kind
                             && d.model.folder == m.folder
-                            && d.model.arch == m.arch
+                            && (d.model.arch == m.arch
+                                || (m.arch.is_none()
+                                    && m.kind.as_str() == "annotator"
+                                    && m.name != "*"))
                             && super::open_slots::glob(&m.name, &d.name)
                     })
             })
@@ -222,7 +225,26 @@ impl ModelRegistry {
     }
 }
 
-/// Kind and architecture from a plugin's declaration, for a downloaded model no rule recognises.
+/// What the rules say of a downloaded model, with what its plugin declares: alone for one no rule recognises, else
+/// beside the rules' answer when it is something else (a workflow may hold it from before the rule was there).
+pub(super) fn with_declared(found: Option<Detected>, said: Detected) -> Detected {
+    let Some(found) = found else {
+        return said;
+    };
+    let related = |d: &Detected| match (&d.arch, &said.arch) {
+        (Some(a), Some(b)) => a.is_within(b) || b.is_within(a),
+        _ => true,
+    };
+    if found
+        .identities()
+        .any(|d| d.kind == said.kind && related(d))
+    {
+        return found;
+    }
+    found.and(said)
+}
+
+/// Kind and architecture from a plugin's declaration, for a downloaded model.
 pub(super) fn from_declaration(
     name: &str,
     folder: bool,
@@ -234,7 +256,8 @@ pub(super) fn from_declaration(
     let mut det = super::Detected::new(
         d.model.kind.as_str(),
         format!("declared by plugin {}: {}", d.plugin, d.model.id),
-    );
+    )
+    .of_plugin(&d.plugin);
     det.arch = d.model.arch.clone();
     Some(det)
 }

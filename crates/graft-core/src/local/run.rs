@@ -10,7 +10,10 @@ use crate::{
 };
 use graft_compile::{CompileOptions, Plan, PlanNode, Region, RegionKind, Targets, compile};
 use graft_engine::{JobId, JobSpec};
-use graft_graph::{Diagnostic, Diagnostics, GraphDoc, Scope, Severity};
+use graft_graph::{
+    Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity, current_input, migrate_document,
+    raise_given,
+};
 use graft_std::{BankSource, StdFolder};
 use graft_types::{InPortRef, PortName};
 use graft_workers::{EnvId, EnvState};
@@ -23,10 +26,21 @@ use std::{
 /// Everything a job needs to compile, shared by its runs.
 struct CompileInput {
     graph: GraphDoc,
+    /// What bringing the graph up to date changed.
+    migrated: Vec<Migrated>,
     inputs: BTreeMap<PortName, serde_json::Value>,
     set: Vec<(InPortRef, serde_json::Value)>,
     targets: Targets,
     input_dir: PathBuf,
+}
+
+/// A graph to run or check, its nodes brought up to date.
+pub(super) struct Source {
+    pub graph: GraphDoc,
+    /// The folder its relative input files resolve against.
+    pub dir: Option<PathBuf>,
+    /// What bringing it up to date changed (an open document was brought up to date when it was opened).
+    pub migrated: Vec<Migrated>,
 }
 
 /// What a plan needs approval for.
@@ -85,24 +99,28 @@ fn engine_gone() -> CoreError {
 }
 
 impl LocalEngine {
-    /// A graph and the folder its relative input files resolve against.
-    pub(super) fn source_graph(&self, src: &GraphSource) -> Result<(GraphDoc, Option<PathBuf>)> {
+    pub(super) fn source_graph(&self, src: &GraphSource) -> Result<Source> {
+        let saved = |mut graph: GraphDoc, dir| {
+            let migrated = migrate_document(&mut graph, &*self.nodes);
+            self.fill_open_slots(&mut graph);
+            Source {
+                graph,
+                dir,
+                migrated,
+            }
+        };
         match src {
             GraphSource::Doc { doc } => self
-                .with_session(doc, |s| {
-                    (
-                        (*s.snapshot()).clone(),
-                        s.path().and_then(|p| p.parent()).map(PathBuf::from),
-                    )
+                .with_session(doc, |s| Source {
+                    graph: (*s.snapshot()).clone(),
+                    dir: s.path().and_then(|p| p.parent()).map(PathBuf::from),
+                    migrated: Vec::new(),
                 })
                 .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() }),
-            GraphSource::Graph { graph } => Ok((self.fill_open_slots(graph.clone()), None)),
+            GraphSource::Graph { graph } => Ok(saved(graph.clone(), None)),
             GraphSource::Recipe { slug } => {
                 let (graph, path) = self.recipe_graph(slug)?;
-                Ok((
-                    self.fill_open_slots(graph),
-                    path.parent().map(PathBuf::from),
-                ))
+                Ok(saved(graph, path.parent().map(PathBuf::from)))
             }
         }
     }
@@ -136,7 +154,8 @@ impl LocalEngine {
             .banks()
             .take_warnings()
             .into_iter()
-            .map(|message| root_diagnostic(Severity::Warning, "bank.hash_changed", message));
+            .map(|message| root_diagnostic(Severity::Warning, "bank.hash_changed", message))
+            .chain(input.migrated.iter().map(Migrated::diagnostic));
         match &mut result {
             Ok(plan) => plan.diagnostics.0.extend(changed),
             Err(diagnostics) => diagnostics.0.extend(changed),
@@ -146,17 +165,13 @@ impl LocalEngine {
 
     /// What a run of this graph (every output, no overrides) would be refused with, or the warnings
     /// its plan carries: the pre-flight `validate` shares with `run`.
-    pub(crate) async fn preflight(
-        &self,
-        graph: GraphDoc,
-        dir: Option<PathBuf>,
-    ) -> Result<Diagnostics> {
+    pub(super) async fn preflight(&self, source: Source) -> Result<Diagnostics> {
         let parts = RunRequestParts {
             inputs: BTreeMap::new(),
             set: Vec::new(),
             targets: Targets::AllOutputs,
         };
-        let input = Arc::new(self.compile_input(graph, dir, &parts)?);
+        let input = Arc::new(self.compile_input(source, &parts)?);
         match self.compile_blocking(input, 0).await {
             Ok(plan) => Ok(plan.diagnostics),
             Err(CoreError::Invalid { diagnostics }) => Ok(diagnostics),
@@ -166,8 +181,8 @@ impl LocalEngine {
 
     /// Checks a graph the way a run would (compile with the current seed state) without queueing it.
     pub async fn dry_compile(&self, req: &RunRequest) -> Result<Plan> {
-        let (graph, dir) = self.source_graph(&req.source)?;
-        let input = Arc::new(self.compile_input(graph, dir, &RunRequestParts::of(req))?);
+        let source = self.source_graph(&req.source)?;
+        let input = Arc::new(self.compile_input(source, &RunRequestParts::of(req))?);
         self.compile_blocking(input, 0).await
     }
 
@@ -179,12 +194,12 @@ impl LocalEngine {
         plan.map_err(|diagnostics| CoreError::Invalid { diagnostics })
     }
 
-    fn compile_input(
-        &self,
-        graph: GraphDoc,
-        dir: Option<PathBuf>,
-        parts: &RunRequestParts,
-    ) -> Result<CompileInput> {
+    fn compile_input(&self, source: Source, parts: &RunRequestParts) -> Result<CompileInput> {
+        let Source {
+            graph,
+            dir,
+            migrated,
+        } = source;
         let mut set = parts
             .set
             .iter()
@@ -192,9 +207,11 @@ impl LocalEngine {
                 let port: InPortRef = target
                     .parse()
                     .map_err(|e| other(format!("--set {target}: {e} (write node:port)")))?;
-                Ok((port, value.clone()))
+                Ok((current_input(&graph, &*self.nodes, &port), value.clone()))
             })
             .collect::<Result<Vec<_>>>()?;
+        let mut inputs = parts.inputs.clone();
+        raise_given(&graph, &migrated, &mut inputs, &mut set);
         graft_registry::fill_open_values(
             &graph,
             &mut set,
@@ -202,7 +219,8 @@ impl LocalEngine {
         );
         Ok(CompileInput {
             graph,
-            inputs: parts.inputs.clone(),
+            migrated,
+            inputs,
             set,
             targets: parts.targets.clone(),
             input_dir: dir.unwrap_or_else(|| self.config.data_dir.join("inputs")),
@@ -219,7 +237,7 @@ impl LocalEngine {
                 ),
             });
         }
-        let (graph, dir) = self.source_graph(&req.source)?;
+        let source = self.source_graph(&req.source)?;
         // The queue names a job the same way wherever it starts: the graph's title, else its document's file name.
         let doc_path = match &req.source {
             GraphSource::Doc { doc } => crate::util::lock(&self.docs)
@@ -228,9 +246,9 @@ impl LocalEngine {
                 .and_then(|e| e.session.path().cloned()),
             _ => None,
         };
-        let title = graft_types::docfile::run_title(&graph.meta.title, doc_path.as_deref());
+        let title = graft_types::docfile::run_title(&source.graph.meta.title, doc_path.as_deref());
         let parts = RunRequestParts::of(&req);
-        let mut input = Arc::new(self.compile_input(graph, dir, &parts)?);
+        let mut input = Arc::new(self.compile_input(source, &parts)?);
         let mut plan = self.compile_blocking(input.clone(), 0).await?;
         if matches!(parts.targets, Targets::Interface) {
             // The interface outputs are written by nodes added for them; the run targets those.
@@ -238,6 +256,7 @@ impl LocalEngine {
                 super::iface::sinks(&input.graph, &plan, &self.nodes.get()).map_err(other)?;
             input = Arc::new(CompileInput {
                 graph,
+                migrated: input.migrated.clone(),
                 targets: Targets::Nodes(targets),
                 inputs: input.inputs.clone(),
                 set: input.set.clone(),
@@ -422,3 +441,7 @@ impl RunRequestParts {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "run_tests.rs"]
+mod tests;

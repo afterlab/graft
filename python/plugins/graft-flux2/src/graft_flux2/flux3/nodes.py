@@ -12,12 +12,12 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.conditioning import references
-from graft_core.family.descriptor import component, derive, file_identity, handle
-from graft_core.flux.descriptors import estimate_bytes, storage_dtype
-from graft_core.loading.state_dict import WeightsFormatError, is_gguf
-from graft_core.sampling import extensions
-from graft_core.text.api import encode_with
+from graft_core.toolkit import references
+from graft_core.toolkit.descriptors import component, derive, file_identity, handle
+from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
+from graft_core.toolkit import sampling as extensions
+from graft_core.packs import encoder_bytes, vision_projector
+from graft_core.toolkit.text import encode_with, load_text_encoder, schedulable
 
 from graft_flux2.flux3 import family, rules, upsampler  # noqa: F401  (arch ids, family spec, header rules)
 from graft_flux2.flux3 import text as f3text
@@ -37,13 +37,16 @@ LLM = "Opaque<graft.core.llm>"
     version="1.0",
     title="Load FLUX 3 model",
     category="loaders/diffusion-model",
-    keywords=["UNETLoader", "flux3", "flux 3", "flux 3 image klein", "klein", "diffusion model loader"],
+    keywords=[
+        "UNETLoader", "flux3", "flux 3", "flux 3 image klein", "klein", "diffusion model loader", "load diffusion model", "load unet",
+        "unet",
+    ],
     description="Load a FLUX 3 Image Klein transformer from a single file (bf16 safetensors or GGUF, kept in the file's format). "
                 "The distilled file (a flow map) samples in 16 Euler steps at CFG 1; the base file in 50 steps at CFG 3.5 with a "
                 "negative prompt. Use the simple scheduler: on a full schedule it is exactly the release's.",
     type_params={"A": g.arch(from_model_file="file")},
     inputs=[
-        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model")),
+        In("file", "ModelFile<diffusion_model>", widget=g.w.model("diffusion_model", "flux3")),
         In("weight_dtype", "String", default="auto", choices=WEIGHT_DTYPES, advanced=True,
            description="Storage of the linear weights (auto: as the file; GGUF files stay quantised). Compute is bf16."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
@@ -80,14 +83,14 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
                  "memory mode %s; sample it in %d steps at CFG %g", name, "base" if info.variant == "base" else "distilled (flow map)",
                  info.config["num_layers"], info.config["num_single_layers"], info.width, info.text_width, info.storage, weight_dtype,
                  nbytes / 1e9, memory_mode, d["steps"], d["cfg"])
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
                    residency=residency)
     return {"model": handle(desc)}
 
 
 @g.node(
     id="LoadFlux3TextEncoder",
-    version="1.0",
+    version="1.1",
     title="Load FLUX 3 text encoder",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "flux3 text encoder", "qwen3-vl 4b", "qwen3vl_4b", "load clip"],
@@ -95,8 +98,8 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
                 "conditioning reads are built; the vision tower and lm_head are never loaded.",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "qwen3vl_4b")),
-        In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
-           description="Storage of the linear weights (auto: as the file). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
            description="auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card."),
         g.residency_input(),
@@ -105,10 +108,8 @@ def load_flux3_model(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str,
     device="cpu",
     cache="memory",
 )
-def load_flux3_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, residency: str = "auto") -> dict:
-    from graft_core.text.nodes import load_text_encoder
-
-    return load_text_encoder(ctx, file=file, family=ARCH, storage=storage, device=device, vision="off", residency=residency)
+def load_flux3_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, residency: str = "auto") -> dict:
+    return {"clip": load_text_encoder(ctx, file, arch=ARCH, weight_dtype=weight_dtype, device=device, vision="off", residency=residency)}
 
 
 def encode(ctx: g.Context, clip: g.ModelHandle, prompt: str, max_length: int = f3text.MAX_LENGTH) -> Any:
@@ -143,6 +144,7 @@ def encode(ctx: g.Context, clip: g.ModelHandle, prompt: str, max_length: int = f
     chain=True,
     cache="disk",
 )
+@schedulable("text", literal=True)
 def text_encode_flux3(ctx: g.Context, *, clip: g.ModelHandle, text: str, layout: str | None = None, max_length: int = 8192) -> dict:
     prompt = text
     if layout:
@@ -170,7 +172,7 @@ def text_encode_flux3(ctx: g.Context, *, clip: g.ModelHandle, text: str, layout:
 @g.node(
     id="Flux3VAE",
     version="1.0",
-    title="FLUX 3 VAE",
+    title="FLUX.2 VAE for FLUX 3",
     category="loaders/vae",
     keywords=["flux2 vae", "flux 3 vae", "vae for flux 3"],
     description="Use the FLUX.2 VAE (flux2-vae, from Load VAE) with FLUX 3: the same weights and latent space, typed for FLUX 3 "
@@ -219,7 +221,7 @@ def empty_flux3_latent(ctx: g.Context, *, width: int, height: int, batch: int) -
                 "reference of an edit is kept whole: downscaled so its canvas fits under 4 megapixels, then reflect-padded to the "
                 "16-pixel grid; generate at the canvas size (width, height) and crop the decoded picture back with the crop outputs. "
                 "several: each reference of a multi-reference edit is fitted under 1 megapixel and centre-cropped to the grid. Then "
-                "VAE encode (FLUX 3 VAE) and Reference latent.",
+                "VAE encode (FLUX.2 VAE for FLUX 3) and Reference latent.",
     inputs=[
         In("image", "Image"),
         In("references", "String", default="one", choices=["one", "several"]),
@@ -330,7 +332,7 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
 
 @g.node(
     id="LoadFlux3Upsampler",
-    version="1.0",
+    version="1.1",
     title="Load FLUX 3 prompt upsampler",
     category="loaders/llm",
     keywords=["flux3 pup", "prompt upsampler", "flux 3 prompt enhancer", "qwen3.5", "llm loader"],
@@ -340,8 +342,8 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
     inputs=[
         In("file", "ModelFile<text_encoder>", widget=g.w.model("text_encoder", "qwen35_9b")),
         In("mmproj", "ModelFile<text_encoder>", optional=True, widget=g.w.model("text_encoder", "qwen35_9b_mmproj"), description="The upsampler's GGUF vision file (mmproj), for edits."),
-        In("storage", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
-           description="Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16."),
+        In("weight_dtype", "String", default="auto", choices=["auto", "bf16", "fp8_e4m3fn"], advanced=True,
+           description="Storage of the linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.", was=["storage"]),
         In("device", "String", default="auto", choices=DEVICES, advanced=True,
            description="auto: the accelerator when it fits the free memory, else streamed; stream: offloaded layer by layer; cpu: never on the card."),
         g.residency_input(),
@@ -350,35 +352,33 @@ def flux3_layout_box(ctx: g.Context, *, layout: str | None = None, id: str = "",
     device="cpu",
     cache="memory",
 )
-def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, device: str, mmproj: g.ModelFileRef | None = None,
+def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, weight_dtype: str, device: str, mmproj: g.ModelFileRef | None = None,
                          residency: str = "auto") -> dict:
-    from graft_core.text.nodes import _bytes, _mmproj
-    from graft_core.text.kinds import Kind, refuse, subtype_label
-    from graft_core.text.registry import NotAnEncoder, inspect
+    from graft_core.toolkit.text import EncoderKind, encoder_refused, subtype_label, NotAnEncoder, inspect_encoder
 
     if device not in DEVICES:
         raise g.UserError(f"device must be one of {DEVICES}, got {device!r}")
     path = ctx.resolve_model(file)
     needs = "the FLUX 3 prompt upsampler is a Qwen3.5-9B language model"
     try:
-        info = inspect(path)
+        info = inspect_encoder(path)
     except NotAnEncoder as err:
-        raise refuse(file.name or path.name, path, needs) from err
+        raise encoder_refused(file.name or path.name, path, needs) from err
     except (WeightsFormatError, ValueError, KeyError) as err:
         raise g.Unsupported(f"{file.name or path.name}: {err}") from err
     if info.family != "qwen3_5":
-        raise refuse(file.name or path.name, path, needs, Kind(info.subtype, subtype_label(info.subtype)))
-    vision = _mmproj(ctx, mmproj) if mmproj is not None else None
-    nbytes = _bytes(path, info, info.layers, storage)
-    tag = storage + (f":mm{file_identity(mmproj, vision)[:16]}" if vision else "")
+        raise encoder_refused(file.name or path.name, path, needs, EncoderKind(info.subtype, subtype_label(info.subtype)))
+    vision = vision_projector(ctx.resolve_model(mmproj), mmproj.name) if mmproj is not None else None
+    nbytes = encoder_bytes(path, info, info.layers, weight_dtype)
+    tag = weight_dtype + (f":mm{file_identity(mmproj, vision)[:16]}" if vision else "")
     desc = component(UPSAMPLER_LOADER, "LLM", ref=file, path=path, identity=file_identity(file, path), dtype=tag, arch="", nbytes=nbytes,
-                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=storage, file_storage=info.storage,
+                     encoder=info.family, subtype=info.subtype, layers=info.layers, storage=weight_dtype, file_storage=info.storage,
                      quant=info.quant, compute_dtype="bf16", device="gpu" if device == "stream" else device,
-                     **({"mmproj": str(vision)} if vision else {}), **({"memory_mode": "sequential_offload"} if device == "stream" else {}))
+                     mmproj=str(vision) if vision else None, memory_mode="sequential_offload" if device == "stream" else None)
     desc = g.with_residency(desc, residency)
     ctx.log.info("FLUX 3 upsampler %s: %s, %d layers, held as %s, about %.2f GB%s", file.name or path.name, info.subtype, info.layers,
-                 storage, nbytes / 1e9, ", vision from " + vision.name if vision else ", no vision file (text to image only)")
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(UPSAMPLER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
+                 weight_dtype, nbytes / 1e9, ", vision from " + vision.name if vision else ", no vision file (text to image only)")
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(UPSAMPLER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="",
                    residency=residency)
     return {"llm": handle(desc)}
 
@@ -404,7 +404,7 @@ def load_flux3_upsampler(ctx: g.Context, *, file: g.ModelFileRef, storage: str, 
            description="The system prompt; empty reads the release's system_prompts.json beside the model."),
     ],
     outputs=[Out("prompt", "String")],
-    device="gpu",
+    device="gpu", models=["llm"],
 )
 def flux3_prompt_upsample(ctx: g.Context, *, llm: g.ModelHandle, prompt: str = "", images: Any = None, more_images: Any = None,
                           layout: str | None = None, max_new_tokens: int = 0, system: str = "") -> dict:

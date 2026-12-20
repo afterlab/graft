@@ -74,7 +74,7 @@ pub const TYPES: &[&str] = &[
     "LoadUpscaleModel",
     "UpscaleWithModel",
     "ImageScale",
-    "LoadDiffusionModel",
+    "LoadFluxModel",
     "LoadFluxTextEncoders",
     "TextEncodeFlux",
 ];
@@ -214,7 +214,7 @@ pub fn build(p: &Params, plan: &Plan) -> Result<Value, String> {
         } => {
             g.add(
                 "n_unet",
-                "LoadDiffusionModel",
+                "LoadFluxModel",
                 None,
                 (x(0), 0),
                 vec![("file", val(unet.clone()))],
@@ -582,6 +582,10 @@ mod tests {
             );
             assert_eq!(v["nodes"]["n_pos"]["inputs"]["clip"]["from"], "n_skip:clip");
             assert_eq!(v["nodes"]["n_dec"]["inputs"]["vae"]["from"], "n_vae:vae");
+            // A1111, Forge and Graft write and read the same CFG scale.
+            for sampler in ["n_samp", "n_samp2"] {
+                assert_eq!(v["nodes"][sampler]["inputs"]["cfg"]["value"], 6.5);
+            }
         }
         let f = a1111::parse("a lighthouse\nSteps: 20, Sampler: Euler, Schedule type: Simple, CFG scale: 1, Distilled CFG Scale: 3.5, Seed: 42, Size: 1024x1024, Denoising strength: 0.6").unwrap();
         let any = |k: &str, a: &str| json!({"name": "*", "kind": k, "arch": a});

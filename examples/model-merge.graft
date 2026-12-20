@@ -18,7 +18,7 @@
   },
   "nodes": {
     "n_merge": {
-      "type": "graft.utils@1.0/MergeCheckpoints",
+      "type": "graft.utils@1.1/MergeCheckpoints",
       "inputs": {
         "model_a": {
           "value": {
@@ -40,7 +40,7 @@
         "ratio": {
           "value": 0.5
         },
-        "filename": {
+        "filename_prefix": {
           "value": "sdxl-merge"
         },
         "store": {
@@ -49,7 +49,7 @@
       }
     },
     "n_bake": {
-      "type": "graft.utils@1.0/BakeLoRA",
+      "type": "graft.utils@1.1/BakeLoRA",
       "inputs": {
         "model": {
           "value": {
@@ -68,7 +68,7 @@
         "strength_1": {
           "value": 0.8
         },
-        "filename": {
+        "filename_prefix": {
           "value": "sdxl-baked"
         },
         "store": {

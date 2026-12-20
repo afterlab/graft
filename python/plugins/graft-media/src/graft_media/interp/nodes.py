@@ -11,6 +11,7 @@ import torch
 import torch.nn.functional as F
 from graft import In, Out
 
+from graft_core.toolkit.weights import read_state_dict
 from graft_media.interp import film, rife
 
 ARCH = "frame_interp"
@@ -22,23 +23,9 @@ MAX_PAIR_BATCH = 4
 EPS = 1e-4
 
 
-def read_state(path: Path) -> dict[str, torch.Tensor]:
-    try:
-        from safetensors.torch import load_file
-
-        raw = load_file(str(path)) if path.suffix.lower() == ".safetensors" else torch.load(path, map_location="cpu", weights_only=True)
-    except Exception as exc:  # noqa: BLE001 - safetensors and torch raise several types
-        raise g.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
-    if isinstance(raw, dict) and isinstance(raw.get("state_dict"), dict):
-        raw = raw["state_dict"]
-    if not isinstance(raw, dict) or not raw or not all(isinstance(v, torch.Tensor) for v in raw.values()):
-        raise g.ModelLoadError(f"{path.name} does not hold a plain state dict of tensors")
-    return {(k[7:] if k.startswith("module.") else k): v for k, v in raw.items()}
-
-
 def build_network(path: Path, name: str) -> torch.nn.Module:
     """FILM or RIFE, told apart by the layer names; sizes come from the tensors."""
-    sd = read_state(path)
+    sd = read_state_dict(path)
     try:
         if any(k.startswith("extract.extract_sublevels.") for k in sd):
             return film.FilmNet.from_state_dict({k: v.float() for k, v in sd.items()})
@@ -114,7 +101,7 @@ def mid_frames(net: torch.nn.Module, a: torch.Tensor, b: torch.Tensor, ts: list[
         g.residency_input(),
     ],
     outputs=[Out("video", "Video")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, scene_change_threshold, residency: str = "auto") -> dict:
     if video.frames is None:
@@ -129,10 +116,10 @@ def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, 
 
     path = Path(ctx.resolve_model(model))
     key = hashlib.sha256(f"{path.resolve()}|{path.stat().st_size}|{path.stat().st_mtime_ns}".encode()).hexdigest()
-    entry = ctx.models.get(f"graft.frame_interp:{model.sha256 or key}", load=lambda: build_network(path, model.name or path.name),
-                           label=model.name or path.name, arch=ARCH, residency=residency)
     device = torch.device(ctx.device)
     dtype = torch.float16 if device.type == "cuda" else torch.float32
+    entry = ctx.models.get(f"graft.frame_interp:{model.sha256 or key}:{dtype}", load=lambda: build_network(path, model.name or path.name).to(dtype),
+                           label=model.name or path.name, arch=ARCH, residency=residency)
 
     # Group the output times by the source pair they fall in; whole-number times copy a source frame.
     plan: list[tuple[int, float]] = []
@@ -157,7 +144,6 @@ def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, 
     result = torch.empty((len(plan), h, w, 3), dtype=out_dtype)
     made: dict[tuple[int, float], torch.Tensor] = {}
     with ctx.models.use(entry, device=device), torch.inference_mode():
-        entry.module.to(dtype)
         done = 0
         for i, ts in wanted.items():
             ctx.check_cancelled()
@@ -174,4 +160,6 @@ def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, 
             result[j] = to_float(frames[i]).to(out_dtype)
     if frames.dtype == torch.uint8:
         result = result.float()
-    return {"video": g.VideoValue(frames=result, fps=float(out_fps), audio=video.audio)}
+    exact = not target_fps and video.fps_num and video.fps_den
+    return {"video": g.VideoValue(frames=result, fps=float(out_fps), audio=video.audio, fps_num=video.fps_num * int(multiplier) if exact else None,
+                                  fps_den=video.fps_den if exact else None)}

@@ -8,8 +8,8 @@ Scale about the image size (Lanczos), rotate around the centre (bicubic, same ca
 - **mask** (`Mask`, optional): Transformed with the image and returned as the mask output.
 - **angle** (`Float`, default 0.0)
 - **scale** (`Float`, default 1.0)
-- **translate x** (`Int`, default 0)
-- **translate y** (`Int`, default 0)
+- **translate x** (`Int`, default 0): Shift to the right in pixels.
+- **translate y** (`Int`, default 0): Shift down in pixels.
 
 ## Outputs
 

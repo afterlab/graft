@@ -2,6 +2,7 @@
 name = "graft-3d-nodes"
 version = "0.1.0"
 description = "Graft 3D nodes: the mesh value with GLB/OBJ export and previews, and TRELLIS.2 image-to-3D stages."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -29,6 +30,7 @@ explicit = true
 [tool.graft]
 name = "graft.mesh3d"
 title = "Graft 3D"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Every `nodes` module under graft_3d declares nodes, so a new model folder (bake, hunyuan3d, ...) needs no edit here.
 modules = ["graft_3d.**.nodes"]

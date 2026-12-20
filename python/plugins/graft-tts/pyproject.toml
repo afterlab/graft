@@ -2,6 +2,7 @@
 name = "graft-tts-nodes"
 version = "0.1.0"
 description = "Graft speech nodes: text to speech (Kokoro, Chatterbox, Qwen3-TTS) and speech to text (Whisper); more speech models land in this pack."
+license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",
@@ -30,6 +31,7 @@ explicit = true
 [tool.graft]
 name = "graft.tts"
 title = "Graft speech"
+license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Every `nodes` module under graft_tts is imported, so a new model folder needs no edit here.
 modules = ["graft_tts.**.nodes"]

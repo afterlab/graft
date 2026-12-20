@@ -51,18 +51,12 @@ def plan_pieces(total: int, size: int, overlap: int) -> list[Piece]:
 
 
 def outputs_dir(ctx: g.Context) -> Path:
-    """The output folder of the run: the worker's (every node knows it), else an output node's sink."""
-    d = getattr(ctx, "outputs_dir", None)
-    if d:
-        return Path(d)
-    sink = ctx.sink()
-    if sink and sink.get("output_dir"):
-        return Path(sink["output_dir"])
-    raise g.UserError("the host gave this node no output folder for the chunk job")
+    """The output folder of the run."""
+    return Path(ctx.outputs_dir)
 
 
 def job_dir(output_dir: str | Path, job: str) -> Path:
-    from graft_core.image.save import safe_prefix  # the prefix rules of the save nodes (sub-folders, plain names)
+    from graft_core.toolkit.saving import safe_prefix  # the prefix rules of the save nodes (sub-folders, plain names)
 
     sub, stem = safe_prefix(job, "long_video")
     base = Path(output_dir)

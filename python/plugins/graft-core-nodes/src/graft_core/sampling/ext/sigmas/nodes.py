@@ -1,4 +1,4 @@
-"""Sigma tools and Detail Daemon (X1): nodes that feed the Sampler's `sigmas` input and a model hook that lowers the sigma the
+"""Sigma tools and Detail daemon (X1): nodes that feed the Sampler's `sigmas` input and a model hook that lowers the sigma the
 network is told on a schedule curve (sigma_tools: `tools.py`).
 
 Flow families use t in [0, 1] as their sigma, discrete families sigmas; every list is validated (falling, ends at 0 unless it
@@ -16,6 +16,7 @@ from graft_core.sampling import extensions
 from graft_core.sampling.ext.sigmas import tools
 from graft_core.sampling.model_sampling import SamplingSpec
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
+from graft_core.sampling.state import PartState, main_of
 
 HOOK = "detail_daemon"
 
@@ -138,23 +139,30 @@ class DetailDaemonHook:
         self.sigmas = info.sigmas.detach().float().cpu()
         self.scale = detail_scale(getattr(info, "arch", None), getattr(info, "kind", None))
         self.curve: torch.Tensor | None = None
+        self.changed = False
+
+    def idle(self) -> str | None:
+        return None if self.changed else "its amount is 0 at every step of this run. Make its window wider, or use more steps."
 
     def _adjustment(self, sigma: torch.Tensor) -> float:
         if self.curve is None:
             self.curve = tools.detail_curve(len(self.sigmas) - 1, **self.params) * self.scale
-        index = int((self.sigmas[:-1] - float(sigma)).abs().argmin())
+        index = int((self.sigmas[:-1] - float(main_of(sigma))).abs().argmin())
         return float(self.curve[index])
 
     def model_call(self, call, x_in, t, sigma, rows, extra):
         adjustment = self._adjustment(sigma)
         if adjustment == 0.0:
             return call(x_in, t, sigma, rows, extra)
+        self.changed = True
         new = tools.detailed_sigma(sigma, adjustment)
         c_in = self.ms.c_in(sigma).to(x_in.device, torch.float32)
         ratio = (self.ms.c_in(new).to(c_in) / c_in).to(x_in.dtype)
         t_new = self.ms.model_time(new).to(t.device, t.dtype)
         if t.ndim:
             t_new = torch.full_like(t, float(t_new)) if bool((t == t.flatten()[0]).all()) else t * (t_new / self.ms.model_time(sigma))
+        if isinstance(t, PartState):  # a kept part is given clean, at time 0
+            t_new = PartState({k: t_new[k] if float(t[k].max()) else t[k] for k in t.keys()})
         pred = call(x_in * ratio, t_new, sigma, rows, extra)
         # the network was told `new`: its x0 is read at that sigma (the sampler reads the prediction at the real one, so it is
         # re-expressed there); reading it at the real sigma instead subtracts the extra (sigma - new) * eps, which over-sharpens
@@ -164,7 +172,7 @@ class DetailDaemonHook:
         return self.ms.from_x0(x0, x, sigma_d).to(pred.dtype)
 
 
-extensions.register_hook(HOOK, lambda info, params: DetailDaemonHook(info, params))
+extensions.register_hook(HOOK, lambda info, params: DetailDaemonHook(info, params), title="Detail daemon")
 
 
 def _preview(curve: torch.Tensor, amount: float, width: int = 512, height: int = 192) -> torch.Tensor:
@@ -183,11 +191,11 @@ def _preview(curve: torch.Tensor, amount: float, width: int = 512, height: int =
 
 @g.node(
     id="DetailDaemon",
-    version="1.0",
-    title="Detail Daemon",
+    version="1.1",
+    title="Detail daemon",
     category="sampling/sigmas",
     keywords=["detail", "detail daemon", "sharpness", "more detail", "sigma", "schedule"],
-    description="Adds or removes fine detail: for the sampling progress between start and end the network is told a lower sigma "
+    description="Adds or removes fine detail: for the sampling progress between start_percent and end_percent the network is told a lower sigma "
                 "than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises "
                 "to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent "
                 "shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount "
@@ -196,22 +204,23 @@ def _preview(curve: torch.Tensor, amount: float, width: int = 512, height: int =
     inputs=[
         In("model", "Model<A>"),
         In("detail_amount", "Float", default=0.1, min=-1.0, max=1.0, step=0.01),
-        In("start", "Float", default=0.2, min=0.0, max=1.0, step=0.01),
-        In("end", "Float", default=0.8, min=0.0, max=1.0, step=0.01),
+        In("start_percent", "Float", default=0.2, min=0.0, max=1.0, step=0.01, was=["start"], description="Where it begins, as a fraction of the sampling progress (0 = first step)."),
+        In("end_percent", "Float", default=0.8, min=0.0, max=1.0, step=0.01, was=["end"], description="Where it ends, as a fraction of the sampling progress (1 = last step)."),
         In("bias", "Float", default=0.5, min=0.0, max=1.0, step=0.01),
         In("exponent", "Float", default=1.0, min=0.0, max=10.0, step=0.05, advanced=True),
         In("start_offset", "Float", default=0.0, min=-1.0, max=1.0, step=0.01, advanced=True),
         In("end_offset", "Float", default=0.0, min=-1.0, max=1.0, step=0.01, advanced=True),
-        In("fade", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True),
+        In("fade", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
+           description="Scales the whole effect down: 0 = full, 1 = none."),
         In("smooth", "Bool", default=True, advanced=True),
     ],
     outputs=[Out("model", "Model<A>"), Out("curve", "Image")],
     device="cpu",
     models=["model"],
 )
-def detail_daemon(ctx: g.Context, *, model: g.ModelHandle, detail_amount: float, start: float, end: float, bias: float,
+def detail_daemon(ctx: g.Context, *, model: g.ModelHandle, detail_amount: float, start_percent: float, end_percent: float, bias: float,
                   exponent: float, start_offset: float, end_offset: float, fade: float, smooth: bool) -> dict:
-    params = {"detail_amount": float(detail_amount), "start": float(start), "end": float(end), "bias": float(bias),
+    params = {"detail_amount": float(detail_amount), "start": float(start_percent), "end": float(end_percent), "bias": float(bias),
               "exponent": float(exponent), "start_offset": float(start_offset), "end_offset": float(end_offset),
               "fade": float(fade), "smooth": bool(smooth)}
     curve = _check(tools.detail_curve, 100, **params)

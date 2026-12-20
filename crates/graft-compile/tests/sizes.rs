@@ -26,9 +26,8 @@ fn open(path: &str) -> GraphDoc {
     let file = PortName::new("file");
     for (loader, ships) in [
         ("/LoadImage", "input/fox.jpg"),
-        ("/LoadVideo", "input/pan.mp4"),
         ("/LoadVideoClip", "input/pan.mp4"),
-        ("/LoadAudio", "input/speech.wav"),
+        ("/LoadAudioClip", "input/speech.wav"),
     ] {
         let open: Vec<String> = (doc.nodes.iter())
             .filter(|(_, n)| n.ty.to_string().ends_with(loader) && !n.inputs.contains_key(&file))

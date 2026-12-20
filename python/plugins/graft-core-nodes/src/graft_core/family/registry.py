@@ -1,7 +1,7 @@
 """The family registry: what the shared nodes (latent, sampling, LoRA, VAE) look up for an architecture instead of
 hard-coding SDXL and FLUX.1 (docs/contracts/families.md).
 
-A family registers one `FamilySpec` at import (`register`); `family_for(arch)` walks the dotted ancestors of an
+A family registers one `FamilySpec` at import (`register_family`); `family_for(arch)` walks the dotted ancestors of an
 arch id (`flux1.dev` -> `flux1`). Built-in families live in `graft_core.sdxl.family`, `graft_core.flux.family` and
 one folder each under `graft_core.families`; a pack registers from its own modules. The first lookup imports the
 built-in ones, so a node module never needs to import a family by name.
@@ -16,23 +16,28 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
+from graft_core import owners
+
 BUILTIN = ("graft_core.sdxl.family", "graft_core.flux.family", "graft_core.families")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class LatentLayout:
+    """The shape of a family's latent: channels, how much smaller than the picture or the clip it is, the sizes it takes."""
+
     kind: Literal["image", "video", "audio", "av"]
     channels: int
     spatial: int = 8  # pixel downscale per latent cell
     temporal: int = 1  # video: frames per latent frame (the exact rule is frames_rule)
     frames_rule: str | None = None  # "4n+1" (Wan, Hunyuan), "8n+1" (LTX), "17n+5->5n+2" (H3); None for images
     pixel_multiple: int = 8  # image sides the family takes: 16 for 2x2-packed DiTs, 32 for some video DiTs
+    fps: float | None = None  # video: the rate the family's clips play at (an empty latent and the decoder take it)
     audio_rate: float | None = None  # audio latent frames per second
     sample_rate: int | None = None  # audio sample rate the VAE decodes to
     parts: dict[str, LatentLayout] | None = None  # kind "av": {"video": ..., "audio": ...}
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class SamplingDefaults:
     """What a model of the family samples with when its descriptor has no `sampling` block of its own."""
 
@@ -46,9 +51,11 @@ class SamplingDefaults:
     cfg: float = 1.0
     sampler: str = "euler"
     scheduler: str = "simple"
-    # How CFG mixes the two sides (sampling/guidance.py): standard u + s(c - u); true_cfg the same, rescaled per token to
-    # the conditional prediction's norm (Qwen-Image); cond_anchored c + s(c - u) (Krea 2, Z-Image); none: one pass (distilled).
+    # How CFG mixes the two sides (sampling/guidance.py): standard u + s(c - u); from_cond the same, written from the conditional
+    # side, c + (s - 1)(c - u), as Z-Image and Krea 2 are released (it rounds differently); true_cfg the standard one, rescaled per
+    # token to the conditional prediction's norm (Qwen-Image); none: one pass (distilled). At s = 1 each runs one pass.
     cfg_mode: str = "standard"
+    distilled: bool = False  # made for one pass a step: CFG and a negative prompt act, with a warning that says what they cost
     per_part: dict[str, SamplingDefaults] | None = None  # joint AV: one per latent part
     # Expert switch by model time t (flow: sigma) for two-expert (MoE) models, high noise first: each expert runs while
     # t >= its until_t (Wan 2.2 T2V: [{"role": "high", "from_t": 1.0, "until_t": 0.875, "cfg": 4.0}, {"role": "low", ...}]);
@@ -60,8 +67,10 @@ class SamplingDefaults:
     uncond_skip_layers: tuple[int, ...] = ()  # layers the unconditional pass skips (extra["skip_layers"], MOSS: (22,))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class TextSlot:
+    """One text encoder a family's models take: its name in the loaded module, what runs it, the file that fits."""
+
     name: str  # "te1" | "te2" | "qwen" | "t5" ... (LoRA namespace and tower attribute)
     runtime: str  # "clip" | "t5" | "decoder_llm" | "t5gemma" | "byt5"
     subtype: str  # registry subtype the picker filters on: "clip_l", "qwen3_4b", "umt5_xxl", ...
@@ -71,13 +80,23 @@ class TextSlot:
 class NetworkAdapter(Protocol):
     """One network call on a batch of conditioning entries (sampling/models.py): `x_in` already scaled by c_in and
     repeated once per entry, model time `t` (a scalar, or per token `[B, N]`), the entries and the merged extension
-    keyword arguments; returns the raw prediction in float32 (a dict of per-part predictions for "av" latents)."""
+    keyword arguments; returns the raw prediction in float32 (a dict of per-part predictions for "av" latents). The sampler calls it
+    with these four arguments and no others.
+
+    Optional attributes tell the sampler what the network can do. Without one it does the safe thing:
+    - `batch_tokens`: "pad" or "repeat", how entries with texts of different lengths share a call (None: a call each);
+    - `token_patch`: `(t, h, w)` latent cells of one token, `(1, 2, 2)` if not given;
+    - `per_token_time`: True when `t` can be one time per token (kept parts of a clip are then given as clean);
+    - `regional_attention`: "cross", "text_first" or "image_first", where picture and text tokens are in an attention call, so that
+      prompts with an area share one picture (None: their predictions are blended)."""
 
     def __call__(self, x_in: Any, t: Any, entries: list[Any], extra: dict | None = None) -> Any: ...
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class FamilySpec:
+    """Everything the shared nodes need to know about a model family. Only the first five have no default."""
+
     arch: str  # root id; dotted variants below it ("wan22.a14b")
     title: str
     latent: LatentLayout | Callable[[str], LatentLayout]  # one layout, or one per variant arch
@@ -95,9 +114,15 @@ class FamilySpec:
     patch_points: tuple[str, ...] = ()  # model-patch hook points the network calls (graft_core.patches)
     tiny: Callable[[Path, int], None] | None = None  # writes tiny random weights (dev harness)
     # Activation bytes of one network call on `rows` batched conditioning entries for a latent of `shape`
-    # ((shape, rows, descriptor) -> bytes); the sampler halves its CFG batch until 1.5x this fits free VRAM. None: up to
+    # ((shape, rows, descriptor) -> bytes; in a sampler the descriptor's `call` holds what the shape does not say, see
+    # `sampling.run.with_call`); the sampler halves its CFG batch until 1.5x this fits free VRAM. None: up to
     # 4 entries per call, as before.
     activation: Callable[[tuple[int, ...], int, dict], int] | None = None
+    references: bool | None = None  # the network reads what Reference latent adds; None: not said (the node warns)
+    reference_nodes: str = ""  # the family's own nodes for reference pictures: Reference latent then refuses and names them
+    # Extras with one row per text token (`[L]`, `[1, L]` or `[1, L, D]`), which Concat conditioning joins as it joins the tokens, and
+    # the value of a token whose conditioning has no such extra (None: it adds no rows).
+    token_extras: dict[str, Any] = field(default_factory=dict)
 
     def layout(self, arch: str | None = None) -> LatentLayout:
         return self.latent(arch or self.arch) if callable(self.latent) else self.latent
@@ -108,10 +133,11 @@ _specs: dict[str, FamilySpec] = {}
 _loaded = False
 
 
-def register(spec: FamilySpec) -> None:
+def register_family(spec: FamilySpec) -> None:
     """Register a family at import. Registering the same root twice is an error unless it is the same spec."""
     with _lock:
         known = _specs.get(spec.arch)
+        owners.claim("model family", spec.arch, same=known == spec)
         if known is not None and known != spec:
             raise ValueError(f"family {spec.arch!r} is registered twice")
         _specs[spec.arch] = spec

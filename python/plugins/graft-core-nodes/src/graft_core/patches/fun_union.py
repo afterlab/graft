@@ -86,7 +86,8 @@ def _proj_modules(module: nn.Module, stack: str, dim: int, count: int) -> None:
 def _load(path: Path, factory, convert=None) -> nn.Module:
     """Build on meta, read the file through the quant interface (bf16 stays bf16; int8 / ConvRot int8 and the other
     Q1 formats stay quantised), convert the keys, assign strictly."""
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.loading.meta import empty_module
 
     keys = list(_shapes(path))
@@ -592,7 +593,8 @@ def _h3_load(path: Path) -> nn.Module:
     """The control branch in the published single files' names (the MiniMax DiT block names, pruned AdaLN: every
     projection reads the 8 table columns). The patch projection and the 8-input AdaLN projections stay float32, as the
     release stores them and the base network runs its own."""
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.components.quant import read_quant_state
+    from graft_core.loading.quant import load_quantized
     from graft_core.families.minimax_dit.network import NetConfig
     from graft_core.loading.gguf import dequantize
     from graft_core.loading.meta import empty_module

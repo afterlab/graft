@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000302",
   "meta": {
     "title": "FLUX 3 Image Klein image to image",
-    "description": "A picture scaled to one megapixel (sides multiples of 16), encoded with the FLUX.2 VAE (FLUX 3 VAE) and sampled again at denoise 0.6, 16 steps at CFG 1.",
+    "description": "A picture scaled to one megapixel (sides multiples of 16), encoded with the FLUX.2 VAE (FLUX.2 VAE for FLUX 3) and sampled again at denoise 0.6, 16 steps at CFG 1.",
     "tags": [
       "flux3",
       "klein",
@@ -39,7 +39,7 @@
       }
     },
     "n_te": {
-      "type": "graft.flux2@1.0/LoadFlux3TextEncoder",
+      "type": "graft.flux2@1.1/LoadFlux3TextEncoder",
       "title": "Text encoder",
       "inputs": {
         "file": {
@@ -49,7 +49,7 @@
             "arch": "qwen3vl_4b"
           }
         },
-        "storage": {
+        "weight_dtype": {
           "value": "auto"
         },
         "device": {
@@ -75,7 +75,7 @@
     },
     "n_vae3": {
       "type": "graft.flux2@1.0/Flux3VAE",
-      "title": "FLUX 3 VAE",
+      "title": "FLUX.2 VAE for FLUX 3",
       "inputs": {
         "vae": {
           "from": "n_vae:vae"

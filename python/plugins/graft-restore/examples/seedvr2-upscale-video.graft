@@ -4,7 +4,7 @@
   "id": "0193e2b1-5d3c-7e21-8f55-7b2c3d4e5f61",
   "meta": {
     "title": "SeedVR2 restore and upscale a clip 2x",
-    "description": "Loads 16 frames of a clip at 480 px high and upscales them 2x (960 px) with SeedVR2 3B, one step per batch of frames, keeping the frame rate and the sound. The clip path is a placeholder: pick a file on the Load video clip node.",
+    "description": "Loads 16 frames of a clip at 480 px high and upscales them 2x (960 px) with SeedVR2 3B, one step per batch of frames, keeping the frame rate and the sound. The clip path is a placeholder: pick a file on the Load video node.",
     "tags": [
       "restore",
       "upscale",
@@ -80,7 +80,7 @@
       }
     },
     "n_up": {
-      "type": "graft.restore@1.0/SeedVR2UpscaleVideo",
+      "type": "graft.restore@1.1/SeedVR2UpscaleVideo",
       "inputs": {
         "model": {
           "from": "n_dit:model"
@@ -115,7 +115,7 @@
         "input_noise": {
           "value": 0
         },
-        "guidance": {
+        "cfg": {
           "value": 1
         },
         "batch_frames": {

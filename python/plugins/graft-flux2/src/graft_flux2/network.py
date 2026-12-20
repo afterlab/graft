@@ -2,9 +2,9 @@
 names, fp8 / bf16 safetensors and GGUF kept in their storage format.
 
 The network is diffusers' `Flux2Transformer2DModel` (Apache-2.0, black-forest-labs/flux2 and diffusers) with its forward
-re-written for Graft's call sites (seam SM17): the double and single block loops run through `graft_core.patches.run_blocks`
+re-written for Graft's call sites (seam SM17): the double and single block loops run through `graft_core.toolkit.sampling.run_blocks`
 (points `flux2.double.block.<i>.post` and `flux2.single.block.<i>.post`, plus `flux2.pre_blocks` before them) and every
-attention goes through `graft_core.components.attention.attention`. The KV-cache and gradient-checkpointing paths of the
+attention goes through `graft_core.toolkit.attention.attention`. The KV-cache and gradient-checkpointing paths of the
 stock forward are left out; the arithmetic is otherwise the same, in the same order (bit-identical on the SDPA backend).
 
 Sizes come from the tensors (hidden width, heads from the q-norm width, double / single block counts, MLP ratio, text width,
@@ -25,11 +25,9 @@ from diffusers import Flux2Transformer2DModel
 from diffusers.models.embeddings import apply_rotary_emb
 from diffusers.models.transformers.transformer_flux2 import _get_qkv_projections
 
-from graft_core.components.attention import attention
-from graft_core.loading.meta import empty_module
-from graft_core.loading.quant import QuantReport, load_quantized
-from graft_core.loading.state_dict import open_state_dict, read_header, strip_prefixes
-from graft_core.patches import PatchContext, point, run_blocks
+from graft_core.toolkit.attention import attention
+from graft_core.toolkit.weights import empty_module, QuantReport, load_quantized, open_state_dict, read_header, strip_prefixes
+from graft_core.toolkit.sampling import PatchContext, point, run_blocks
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.")
 MARKER = "double_stream_modulation_img.lin.weight"  # the tensor only FLUX.2 has (FLUX.1 modulates per block)

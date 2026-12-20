@@ -55,7 +55,7 @@ def with_reference(x_in: torch.Tensor, refs: torch.Tensor | None):
 @g.node(
     id="FluxKontextImageScale",
     version="1.0",
-    title="Scale image for Kontext",
+    title="Scale image for FLUX.1 Kontext",
     category="image/transform",
     keywords=["FluxKontextImageScale", "kontext resolution", "kontext preferred size"],
     description="Scale an image to the Kontext training resolution closest to its aspect ratio (Lanczos), so the "
@@ -74,11 +74,12 @@ def flux_kontext_image_scale(ctx: g.Context, *, image) -> dict:
 @g.node(
     id="FluxKontextReference",
     version="1.0",
-    title="Kontext reference",
+    title="FLUX.1 Kontext reference",
     category="conditioning/guidance",
     keywords=["ReferenceLatent", "kontext reference", "edit reference", "FluxKontextMultiReferenceLatentMethod"],
     description="Attach the VAE-encoded image a FLUX.1 Kontext dev edit starts from. Its tokens join the sequence "
-                "the transformer attends to; the output keeps the target's size. Use guidance 2.5.",
+                "the transformer attends to; the output keeps the target's size. Use guidance 2.5. "
+                "Other edit models take Reference latent.",
     inputs=[
         In("conditioning", "Conditioning<flux1>"),
         In("latent", "Latent<flux1>", description="The encoded reference image (VAE Encode)."),

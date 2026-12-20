@@ -25,7 +25,9 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 import graft as g
-from os import getenv
+
+from graft_core.packs import configured_tool as configured, tool_hint as hint, tool_version as version
+from graft_core.toolkit.video import find_ffmpeg
 
 log = logging.getLogger("graft.media")
 
@@ -35,75 +37,30 @@ INPUT_OPTS = ["-protocol_whitelist", "file,pipe"]
 MAX_PROBE_BYTES = 4 << 20
 MAX_SIDE = 16384
 MAX_STDERR = 4000
-_CONFIG_HINT = {
-    "ffmpeg": "set the [media] ffmpeg key in the Graft config (or the GRAFT_FFMPEG environment variable) to the ffmpeg executable, or put ffmpeg on PATH",
-    "ffprobe": "set the [media] ffprobe key in the Graft config (or the GRAFT_FFPROBE environment variable) to the ffprobe executable, or put ffprobe on PATH",
-}
 
 
 # ---- discovery ----
 
 
-def _from_env(tool: str) -> Path | None:
-    value = (getenv(f"GRAFT_{tool.upper()}") or "").strip().strip('"')  # a quoted Windows path is common in config files
-    if not value:
-        return None
-    p = Path(value)
-    if p.is_dir():
-        p = p / (tool + (".exe" if sys.platform == "win32" else ""))
-    elif sys.platform == "win32" and not p.suffix and not p.is_file():
-        p = p.with_name(p.name + ".exe")  # `C:\tools\ffmpeg` for `ffmpeg.exe`
-    if not p.is_file():
-        raise g.UserError(f"GRAFT_{tool.upper()} points to {value!r}, which is not a file; {_CONFIG_HINT[tool]}")
-    return p
-
-
-def _from_imageio() -> Path | None:
-    try:
-        import imageio_ffmpeg  # optional dependency of this plugin
-
-        exe = Path(imageio_ffmpeg.get_ffmpeg_exe())
-        return exe if exe.is_file() else None
-    except Exception:  # noqa: BLE001 - optional package: absent, or no bundled binary for this platform
-        return None
-
-
 @functools.lru_cache(maxsize=None)
 def find(tool: str) -> str:
-    """The executable of `ffmpeg` or `ffprobe`; logged once. A missing one is a user error naming the config key."""
-    found = _from_env(tool)
-    where = "environment"
+    """The executable of `ffmpeg` (`graft_core.toolkit.video.find_ffmpeg`) or `ffprobe`; a missing one is a user error naming the config key."""
+    if tool == "ffmpeg":
+        return find_ffmpeg()
+    found, where = configured(tool), "environment"
     if found is None and (w := shutil.which(tool)):
         found, where = Path(w), "PATH"
-    if found is None and tool == "ffmpeg" and (found := _from_imageio()):
-        where = "imageio-ffmpeg"
-    if found is None and tool == "ffprobe":
-        sibling = find("ffmpeg") if _has("ffmpeg") else None
-        if sibling:
-            cand = Path(sibling).with_name("ffprobe" + (".exe" if sibling.lower().endswith(".exe") else ""))
-            if cand.is_file():
-                found, where = cand, "next to ffmpeg"
     if found is None:
-        raise g.UserError(f"{tool} was not found: {_CONFIG_HINT[tool]}")
-    exe = str(found)
-    log.info("%s: %s (%s), %s", tool, exe, where, _version(exe))
-    return exe
-
-
-def _has(tool: str) -> bool:
-    try:
-        find(tool)
-        return True
-    except g.UserError:
-        return False
-
-
-def _version(exe: str) -> str:
-    try:
-        out = subprocess.run([exe, "-version"], capture_output=True, text=True, timeout=20, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL).stdout
-        return out.splitlines()[0] if out else "version unknown"
-    except (OSError, subprocess.SubprocessError):
-        return "version unknown"
+        try:
+            ffmpeg = find_ffmpeg()
+        except g.UserError:
+            ffmpeg = None
+        if ffmpeg and (beside := Path(ffmpeg).with_name("ffprobe" + (".exe" if ffmpeg.lower().endswith(".exe") else ""))).is_file():
+            found, where = beside, "next to ffmpeg"
+    if found is None:
+        raise g.UserError(f"{tool} was not found: {hint(tool)}")
+    log.info("%s: %s (%s), %s", tool, found, where, version(str(found)))
+    return str(found)
 
 
 @functools.lru_cache(maxsize=None)
@@ -298,12 +255,14 @@ def _rotation(stream: dict[str, Any]) -> int:
     return int(_num((stream.get("tags") or {}).get("rotate"))) % 360
 
 
-def probe(path: Path) -> MediaInfo:
-    """ffprobe JSON, bounded; dimensions are checked against `MAX_SIDE`."""
+def probe(path: Path, ctx: g.Context | None = None) -> MediaInfo:
+    """ffprobe JSON, bounded; dimensions are checked against `MAX_SIDE`. A cancel of `ctx` ends ffprobe."""
     check_input(path)
     argv = [find("ffprobe"), "-v", "error", *INPUT_OPTS, "-print_format", "json", "-show_format", "-show_streams", "-i", url(path)]
-    with Proc(argv, capture=True) as proc:
+    with Proc(argv, capture=True, ctx=ctx) as proc:
         raw = proc.read_all(MAX_PROBE_BYTES)
+        if ctx is not None:
+            ctx.check_cancelled()
         if proc.p.returncode != 0:
             raise g.UserError(f"cannot read {path.name!r} as media: {proc.error()}")
     try:
@@ -345,12 +304,14 @@ def probe(path: Path) -> MediaInfo:
     return info
 
 
-def count_frames(path: Path) -> int:
+def count_frames(path: Path, ctx: g.Context | None = None) -> int:
     """The exact number of video frames, by counting packets (demux only, no decode); 0 when ffprobe cannot tell."""
     argv = [find("ffprobe"), "-v", "error", *INPUT_OPTS, "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets",
             "-of", "csv=p=0", "-i", url(check_input(path))]
-    with Proc(argv, capture=True) as proc:
+    with Proc(argv, capture=True, ctx=ctx) as proc:
         raw = proc.read_all(1 << 16)
+    if ctx is not None:
+        ctx.check_cancelled()
     try:
         return max(int(raw.decode("ascii", "replace").strip().split(",")[0].split()[0]), 0)
     except (ValueError, IndexError):

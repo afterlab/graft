@@ -44,6 +44,7 @@ from typing import Any, Literal
 
 import torch
 import torch.nn.functional as F
+from graft import is_out_of_memory
 
 log = logging.getLogger("graft.attention")
 _compiling = torch.compiler.is_compiling  # True while torch.compile traces a call (see "Compiled models" in the module docstring)
@@ -145,6 +146,13 @@ def using(choice: str | None) -> Iterator[None]:
         yield
     finally:
         _override.pop()
+
+
+def missing(choice: str | None) -> str | None:
+    """Why this machine never runs the backend a model asks for (None: it can, or it was not asked for one)."""
+    sage, flash, _ = _installed()
+    package = {"sage": None if sage else "SageAttention", "flash": None if flash else "flash-attn"}.get((choice or "").strip().lower())
+    return f"{package} is not installed, and every call runs on sdpa" if package else None
 
 
 _logged: set[tuple] = set()
@@ -310,9 +318,9 @@ def _guarded(backend: str, run, q, k, v, causal, scale) -> torch.Tensor:
     error = None
     try:
         return run(q, k, v, causal, scale)
-    except torch.OutOfMemoryError:
-        raise
     except (RuntimeError, ValueError, TypeError, ImportError, AssertionError) as err:
+        if is_out_of_memory(err):
+            raise
         error = f"{type(err).__name__}: {err}"
     _once((backend, error), f"attention backend {backend} failed ({error}): using sdpa")  # outside the except block: no tensors held
     return _sdpa_call(q, k, v, None, causal, scale, None)
@@ -356,14 +364,15 @@ def _hook_run(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, mask: torch.Ten
 
 def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.Tensor | None = None, causal: bool = False,
               scale: float | None = None, layout: Literal["bhsd", "bshd"] = "bhsd", kv_heads: int | None = None,
-              exact: bool = False, hint: str | list[str] | tuple[str, ...] | None = None) -> torch.Tensor:
+              exact: bool = False, hint: str | list[str] | tuple[str, ...] | None = None, own: bool | None = None) -> torch.Tensor:
     """Attention over `[B, H, S, D]` tensors (`layout="bshd"`: `[B, S, H, D]` in and out); `mask` is a boolean or additive
     mask broadcastable to `[B, H, Sq, Sk]`. K and V may carry `kv_heads` heads (a divisor of Q's) for grouped-query attention;
     `exact` refuses lossy backends for this call; `hint` is a per-layer backend preference from the model file. Extra leading
     batch dims (`[..., H, S, D]`, e.g. windows x batch) are folded into B for the call and restored after it; the mask then
-    broadcasts to `[..., H, Sq, Sk]`."""
+    broadcasts to `[..., H, Sq, Sk]`. `own` says whether this is the layer's self-attention of the latent's tokens (its own keys then come last),
+    for guidance that counts and perturbs those; None: when queries and keys are equally many."""
     if q.dim() != 4:
-        return _folded(q, k, v, mask=mask, causal=causal, scale=scale, layout=layout, kv_heads=kv_heads, exact=exact, hint=hint)
+        return _folded(q, k, v, mask=mask, causal=causal, scale=scale, layout=layout, kv_heads=kv_heads, exact=exact, hint=hint, own=own)
     if layout == "bshd":
         q, k, v = (t.transpose(1, 2) for t in (q, k, v))
     heads, got = q.shape[1], k.shape[1]
@@ -373,7 +382,7 @@ def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, *, mask: torch.
         raise ValueError(f"{heads} query heads are not a multiple of {got} key/value heads")
     hook = getattr(_local, "hook", None)
     if hook is not None:
-        out = hook(q, k, v, mask=mask, causal=causal, scale=scale, run=_hook_run)
+        out = hook(q, k, v, mask=mask, causal=causal, scale=scale, run=_hook_run, **({} if own is None else {"own": own}))
         return out.transpose(1, 2) if layout == "bshd" else out
     hints = (hint,) if isinstance(hint, str) else tuple(hint or ())
     choice = choice_for()

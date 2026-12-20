@@ -16,7 +16,8 @@ import graft as g
 import torch
 from graft import In, Out
 
-from graft_core.family import descriptor as d
+from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.sampling import unread_settings
 from graft_music.yue2 import family, loader, protocol, sampling
 from graft_music.yue2 import vae as yvae
 from graft_music.yue2.nar import synthesize as solve
@@ -87,7 +88,7 @@ def _prefix(tok, plan: YuE2Plan) -> list[int]:
 
 
 @g.node(
-    id="LoadYuE2", version="1.0", title="Load YuE2", category=CATEGORY, keywords=["yue", "song", "music generation", "lyrics to song"],
+    id="LoadYuE2", version="1.0", title="Load YuE2", category=CATEGORY, keywords=["yue", "song", "music generation", "lyrics to song", "load diffusion model", "UNETLoader"],
     description="Load the YuE2 music model folder (config.json, model.safetensors, qwen.tiktoken) and the YuE2 VAE.",
     inputs=[
         In("model", f"ModelDir<{family.MODEL_KIND}>", widget=g.w.model(family.MODEL_KIND, "yue2"), description="The YuE2-3B folder."),
@@ -100,16 +101,16 @@ def _prefix(tok, plan: YuE2Plan) -> list[int]:
     device="cpu",
 )
 def load_yue2(ctx: g.Context, *, model: g.ModelDirRef, vae: g.ModelFileRef, dtype: str = "auto", residency: str = "auto") -> dict:
-    from graft_core.loading.state_dict import read_header
+    from graft_core.toolkit.weights import read_header
 
     folder = Path(model.path)
     cfg, params = loader.check_folder(folder)
     dt = ("bf16" if torch.cuda.is_available() else "fp32") if dtype == "auto" else dtype
     desc = d.component(loader.LOADER, "YuE2", ref=model, path=folder, identity=d.file_identity(model, folder), dtype=dt, arch=family.ARCH,
-                       nbytes=loader.nbytes(params, dt), tokenizer=str(folder / "qwen.tiktoken"),
-                       config={"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden})
+                       nbytes=loader.nbytes(params, dt),
+                       options={"tokenizer": str(folder / "qwen.tiktoken"), "config": {"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden}})
     desc = g.with_residency(desc, residency)
-    ctx.models.get(desc["key"], load=lambda: g.loaders.lookup(loader.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
+    ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loader.LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"],
                    arch=family.ARCH, residency=residency)
 
     vae_path = ctx.resolve_model(vae)
@@ -122,10 +123,11 @@ def load_yue2(ctx: g.Context, *, model: g.ModelDirRef, vae: g.ModelFileRef, dtyp
     if found is None:
         raise g.UserError(f"{vae.name or vae_path.name} is not a YuE2 VAE file")
     found = {k: v for k, v in found.items() if k not in ("arch", "label")}
-    vdesc = d.component(yvae.LOADER, "VAE", ref=vae, path=vae_path, identity=d.file_identity(vae, vae_path), dtype="fp32", arch=family.ARCH,
-                        nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=yvae.VAE_ID, **found)
+    vdesc = d.component(yvae.LOADER, "VAE", ref=vae, path=vae_path, identity=d.file_identity(vae, vae_path), dtype="fp32",
+                        arch=family.ARCH, nbytes=4 * sum(math.prod(s) for s in shapes.values()), standalone=True, vae=yvae.VAE_ID,
+                        options=found)
     vdesc = g.with_residency(vdesc, residency)
-    ctx.models.get(vdesc["key"], load=lambda: g.loaders.lookup(yvae.LOADER)(vdesc), bytes_hint=vdesc["bytes"], label=vdesc["name"],
+    ctx.models.get(vdesc["key"], load=lambda: g.lookup_loader(yvae.LOADER)(vdesc), bytes_hint=vdesc["bytes"], label=vdesc["name"],
                    arch=family.ARCH, residency=residency)
     ctx.log.info("YuE2 %s: %d layers, hidden %d, %s", model.name or folder.name, cfg.layers, cfg.hidden, dt)
     return {"model": d.handle(desc), "vae": d.handle(vdesc)}
@@ -163,6 +165,7 @@ def _sampling(base: Sampling, **changes: Any) -> Sampling:
 )
 def yue2_plan(ctx: g.Context, *, model, style: str, lyrics: str, cot: str, abc: str | None = None, seed: int, temperature: float,
               top_p: float, top_k: int, max_tokens: int) -> dict:
+    unread_settings(ctx, model)
     if cot not in protocol.COT_MODES:
         raise g.UserError(f"cot must be one of {', '.join(protocol.COT_MODES)}")
     if not style.strip() and not lyrics.strip():
@@ -196,7 +199,7 @@ def yue2_plan(ctx: g.Context, *, model, style: str, lyrics: str, cot: str, abc: 
     inputs=[
         In("model", MODEL), In("plan", PLAN),
         In("max_seconds", "Float", default=360.0, min=1.0, max=360.0, description="Longest song, in seconds (25 tokens each)."),
-        In("cfg", "Float", default=0.0, min=0.0, max=20.0, advanced=True, label="guidance",
+        In("cfg", "Float", default=0.0, min=0.0, max=20.0, advanced=True, label="CFG",
            description="Classifier-free guidance against the bare instruction; 0 = the model default (1.0, or 1.01 with cot off)."),
         In("temperature", "Float", default=protocol.SEMANTIC_SAMPLING.temperature, min=0.0, max=5.0, advanced=True),
         In("top_p", "Float", default=protocol.SEMANTIC_SAMPLING.top_p, min=0.01, max=1.0, advanced=True),
@@ -208,6 +211,7 @@ def yue2_plan(ctx: g.Context, *, model, style: str, lyrics: str, cot: str, abc: 
 )
 def yue2_semantic(ctx: g.Context, *, model, plan: YuE2Plan, max_seconds: float, cfg: float, temperature: float, top_p: float,
                   top_k: int, repetition_penalty: float) -> dict:
+    unread_settings(ctx, model)
     tok = _tokenizer(model)
     prefix = _prefix(tok, plan)
     budget = max(1, int(round(float(max_seconds) * protocol.FRAMES_PER_SECOND)))
@@ -237,6 +241,7 @@ def yue2_semantic(ctx: g.Context, *, model, plan: YuE2Plan, max_seconds: float, 
     device="gpu", models=["model"],
 )
 def yue2_synthesize(ctx: g.Context, *, model, tokens: YuE2Tokens, steps: int) -> dict:
+    unread_settings(ctx, model)
     tok = _tokenizer(model)
     prefix = _prefix(tok, tokens.plan)
     entry = ctx.models.materialize(model)

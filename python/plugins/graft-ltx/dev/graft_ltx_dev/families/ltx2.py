@@ -325,10 +325,10 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return {"id": "load", "node": "LoadLTXModel", "inputs": {"file": _file(files[role], "diffusion_model"), "variant": variant,
                                                                  "weight_dtype": "auto", "memory_mode": "auto"}}
 
-    te = {"id": "te", "node": "LoadLTXTextEncoder", "inputs": {"file": _file(files["te"], "text_encoder"), "storage": "auto", "device": "auto"}}
+    te = {"id": "te", "node": "LoadLTXTextEncoder", "inputs": {"file": _file(files["te"], "text_encoder"), "weight_dtype": "auto", "device": "auto"}}
     pos = {"id": "pos", "node": "TextEncodeLTX", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox runs through snow with wind",
-                                                            "frame_rate": FPS}}
-    neg = {"id": "neg", "node": "TextEncodeLTX", "inputs": {"clip": {"$from": "te.clip"}, "text": "music", "frame_rate": FPS}}
+                                                            "fps": FPS}}
+    neg = {"id": "neg", "node": "TextEncodeLTX", "inputs": {"clip": {"$from": "te.clip"}, "text": "music", "fps": FPS}}
     vae = {"id": "vae", "node": "LoadVAE", "inputs": {"vae": _file(files["vae"], "vae", "ltx2"), "dtype": "fp32"}}
     empty = {"id": "empty", "node": "EmptyLTXLatent", "inputs": {"width": SIZE, "height": SIZE, "frames": FRAMES, "fps": FPS, "batch": 1}}
     prompt = [te, pos, neg, vae, empty]
@@ -417,7 +417,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "loader": [load(), te, pos, empty],
         "duration": [load(), te, pos, {"id": "dur", "node": "LTXDuration", "inputs": {
             "model": {"$from": "load.model"}, "positive": {"$from": "pos.conditioning"},
-            "duration_head": _file(files["duration"], "model_patch"), "frame_rate": FPS, "min_seconds": 1.0, "max_seconds": 20.0}}],
+            "duration_head": _file(files["duration"], "model_patch"), "fps": FPS, "min_seconds": 1.0, "max_seconds": 20.0}}],
         "base": [load(), *prompt, *rest()],
         "gguf": [load("gguf"), *prompt, *rest()],
         "lora0": [load(), lora(0.0), *prompt, *rest("lora.model")],
@@ -438,7 +438,7 @@ def dry(header: dict):
     _ordered()
     from graft_core_dev.tiny.dry import DryReport, dry_load
 
-    from graft_core.loading.state_dict import strip_prefixes
+    from graft_core.toolkit.weights import strip_prefixes
     from graft_ltx.dit.network import PREFIXES, build, config_from, rename
 
     table = strip_prefixes(header, PREFIXES)
@@ -474,7 +474,6 @@ def _host_for(plugin_dir: Path):
     for root in (Path(plugin_dir).resolve(), repo / "python/plugins/graft-media"):  # graft-media: the audio file and audio VAE nodes
         manifest = json.loads((root / "graft-plugin.json").read_text(encoding="utf-8"))
         host.plugins.load(p.PluginLoad(name=manifest["name"], version=manifest["version"], root=str(root), manifest_hash=manifest["manifest_hash"]))
-    host.nodes = {n.spec["id"]: n for n in host.plugins.by_entry.values()}
     return host
 
 

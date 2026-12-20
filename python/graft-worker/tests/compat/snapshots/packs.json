@@ -1,0 +1,564 @@
+{
+  "graft.control": {
+    "archs": {},
+    "model_kinds": ["annotator", "clip_vision", "controlnet", "identity_adapter", "ipadapter", "style_model"],
+    "types": ["graft.control.clip_vision", "graft.control.clip_vision_output", "graft.control.style_model"],
+    "model_rules": [
+      {"kind": "controlnet", "arch": "sd15", "subtype": "sd15", "prefixes": ["", "control_model.", "controlnet."], "tensors": [{"name": "controlnet_cond_embedding.conv_in.weight"}, {"name": "down_blocks.0.attentions.0.transformer_blocks.0.attn2.to_k.weight", "shape": [320, 768]}]},
+      {"kind": "controlnet", "arch": "sd15", "subtype": "sd15", "prefixes": ["", "control_model.", "controlnet."], "tensors": [{"name": "input_hint_block.0.weight"}, {"name": "zero_convs.0.0.weight"}, {"name": "input_blocks.1.1.transformer_blocks.0.attn2.to_k.weight", "shape": [320, 768]}]},
+      {"kind": "controlnet", "arch": "sd15", "subtype": "t2i_adapter", "tensors": [{"name": "conv_in.weight", "shape": [320, null, 3, 3]}, {"name": "body.0.block1.weight", "shape": [320, 320, 3, 3]}, {"name": "body.2.in_conv.weight", "shape": [640, 320, null, null]}, {"name": "body.7.block2.weight", "shape": [1280, 1280, null, null]}]},
+      {"kind": "controlnet", "arch": "sd15", "subtype": "t2i_adapter", "tensors": [{"name": "adapter.conv_in.weight", "shape": [320, null, 3, 3]}, {"name": "adapter.body.1.in_conv.weight", "shape": [640, 320, 1, 1]}, {"name": "adapter.body.3.resnets.1.block2.weight", "shape": [1280, 1280, 1, 1]}]},
+      {"kind": "ipadapter", "arch": "sd15", "subtype": "sd15_plus", "tensors": [{"name": "image_proj.latents"}, {"name": "image_proj.proj_in.weight"}, {"name": "ip_adapter.1.to_k_ip.weight", "shape": [null, 768]}]},
+      {"kind": "ipadapter", "arch": "sd15", "subtype": "sd15_base", "tensors": [{"name": "image_proj.proj.weight"}, {"name": "image_proj.norm.weight"}, {"name": "ip_adapter.1.to_k_ip.weight", "shape": [null, 768]}]},
+      {"kind": "annotator", "subtype": "depth_anything_3", "prefixes": ["model."], "tensors": [{"name": "backbone.pretrained.blocks.0.attn.qkv.weight"}, {"name": "head.projects.0.weight"}]},
+      {"kind": "annotator", "subtype": "lineart", "tensors": [{"name": "model0.1.weight"}, {"name": "model4.1.weight"}]},
+      {"kind": "annotator", "subtype": "mlsd", "tensors": [{"name": "backbone.features.0.0*"}, {"name": "block23.conv3.weight"}]},
+      {"kind": "annotator", "subtype": "pidinet", "tensors": [{"name": "init_block.weight"}, {"name": "block1_1.conv1.weight"}]},
+      {"kind": "annotator", "subtype": "hed", "tensors": [{"name": "norm"}, {"name": "block1.convs.0.weight"}, {"name": "block5.convs.0.weight"}]},
+      {"kind": "identity_adapter", "arch": "sdxl", "subtype": "pulid", "tensors": [{"name": "id_adapter.latents"}, {"name": "id_adapter_attn_layers.1.id_to_k.weight"}]},
+      {"kind": "identity_adapter", "arch": "flux1", "subtype": "pulid", "tensors": [{"name": "pulid_encoder.latents"}, {"name": "pulid_ca.0.to_q.weight"}]},
+      {"kind": "clip_vision", "subtype": "eva02_clip", "tensors": [{"name": "visual.patch_embed.proj.weight", "shape": [1024, 3, 14, 14]}, {"name": "visual.blocks.0.attn.inner_attn_ln.weight"}]},
+      {"kind": "clip_vision", "subtype": "siglip", "tensors": [{"name": "vision_model.embeddings.position_embedding.weight", "shape": [729, 1152]}, {"name": "vision_model.post_layernorm.weight"}]},
+      {"kind": "style_model", "arch": "flux1", "subtype": "redux", "tensors": [{"name": "redux_up.weight"}, {"name": "redux_down.weight"}]}
+    ]
+  },
+  "graft.core": {
+    "archs": {
+      "anima": {
+        "latent": {"channels": 16, "downscale": 8, "size_step": 16}
+      },
+      "flux1": {
+        "latent": {"channels": 16, "downscale": 8, "size_step": 16}
+      },
+      "flux1.canny": {"parent": "flux1"},
+      "flux1.depth": {"parent": "flux1"},
+      "flux1.dev": {"parent": "flux1"},
+      "flux1.fill": {"parent": "flux1"},
+      "flux1.kontext": {"parent": "flux1"},
+      "flux1.krea": {"parent": "flux1"},
+      "flux1.schnell": {"parent": "flux1"},
+      "h3": {
+        "latent": {
+          "channels": 24,
+          "downscale": 16,
+          "size_step": 32,
+          "kind": "av",
+          "temporal": 4,
+          "frames_rule": "17n+5->5n+2",
+          "audio_rate": 40.0,
+          "sample_rate": 32000,
+          "parts": {
+            "audio": {"channels": 64, "downscale": 1, "kind": "audio", "audio_rate": 40.0, "sample_rate": 32000},
+            "video": {"channels": 24, "downscale": 16, "kind": "video", "temporal": 4, "frames_rule": "17n+5->5n+2"}
+          }
+        }
+      },
+      "h3_image": {
+        "latent": {"channels": 24, "downscale": 16, "size_step": 32}
+      },
+      "krea2": {
+        "latent": {"channels": 16, "downscale": 8, "size_step": 16}
+      },
+      "moss": {
+        "latent": {"channels": 128, "downscale": 16}
+      },
+      "qwen_image": {
+        "latent": {"channels": 16, "downscale": 8, "size_step": 16}
+      },
+      "qwen_image.layered": {
+        "parent": "qwen_image",
+        "latent": {"channels": 16, "downscale": 8, "size_step": 16}
+      },
+      "qwen_image21": {
+        "latent": {"channels": 64, "downscale": 16, "size_step": 32}
+      },
+      "sd15": {
+        "latent": {"channels": 4, "downscale": 8}
+      },
+      "sdxl": {
+        "latent": {"channels": 4, "downscale": 8}
+      },
+      "wan21": {
+        "latent": {"channels": 16, "downscale": 8, "size_step": 16, "kind": "video", "temporal": 4, "frames_rule": "4n+1"}
+      },
+      "wan21.a14b_i2v": {"parent": "wan21"},
+      "wan21.a14b_t2v": {"parent": "wan21"},
+      "wan21.animate": {"parent": "wan21"},
+      "wan21.animate2": {"parent": "wan21"},
+      "wan21.flf2v14b": {"parent": "wan21"},
+      "wan21.humo17b": {"parent": "wan21"},
+      "wan21.humo1_7b": {"parent": "wan21"},
+      "wan21.i2v14b": {"parent": "wan21"},
+      "wan21.infinitetalk": {"parent": "wan21"},
+      "wan21.s2v": {"parent": "wan21"},
+      "wan21.t2v14b": {"parent": "wan21"},
+      "wan21.t2v1_3b": {"parent": "wan21"},
+      "wan22": {
+        "latent": {"channels": 48, "downscale": 16, "size_step": 32, "kind": "video", "temporal": 4, "frames_rule": "4n+1"}
+      },
+      "wan22.ti2v5b": {"parent": "wan22"},
+      "whisper": {},
+      "zimage": {
+        "latent": {"channels": 16, "downscale": 8, "size_step": 16}
+      }
+    },
+    "model_kinds": ["annotator", "audio_encoder", "checkpoint", "clip_vision", "diffusion_model", "lora", "lut", "model_patch", "sam", "text_encoder", "upscale", "vae"],
+    "types": ["graft.core.crop", "graft.core.frame_guides", "graft.core.h3_references", "graft.core.llm", "graft.core.upscale_model"],
+    "model_rules": [
+      {"kind": "vae", "arch": "qwen_image", "capabilities": ["encoder"], "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [3, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}, {"name": "encoder.conv1.weight", "shape": [null, 3, 3, 3, 3]}, {"name": "conv1.weight", "shape": [32, 32, 1, 1, 1]}]},
+      {"kind": "vae", "arch": "qwen_image", "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [3, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}]},
+      {"kind": "vae", "arch": "qwen_image.layered", "capabilities": ["encoder"], "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [4, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}, {"name": "encoder.conv1.weight", "shape": [null, 4, 3, 3, 3]}, {"name": "conv1.weight", "shape": [32, 32, 1, 1, 1]}]},
+      {"kind": "vae", "arch": "qwen_image.layered", "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [4, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [16, 16, 1, 1, 1]}]},
+      {"kind": "vae", "arch": "qwen_image21", "capabilities": ["encoder"], "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 64, 1, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [4, null, 1, 3, 3]}, {"name": "conv2.weight", "shape": [64, 64, 1, 1, 1]}, {"name": "encoder.conv1.weight", "shape": [null, 4, 1, 3, 3]}, {"name": "conv1.weight", "shape": [128, 128, 1, 1, 1]}]},
+      {"kind": "vae", "arch": "qwen_image21", "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 64, 1, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [4, null, 1, 3, 3]}, {"name": "conv2.weight", "shape": [64, 64, 1, 1, 1]}]},
+      {"kind": "vae", "arch": "wan22", "capabilities": ["encoder"], "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 48, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [12, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [48, 48, 1, 1, 1]}, {"name": "encoder.conv1.weight", "shape": [null, 12, 3, 3, 3]}, {"name": "conv1.weight", "shape": [96, 96, 1, 1, 1]}]},
+      {"kind": "vae", "arch": "wan22", "tensors": [{"name": "decoder.conv1.weight", "shape": [null, 48, 3, 3, 3]}, {"name": "decoder.head.2.weight", "shape": [12, null, 3, 3, 3]}, {"name": "conv2.weight", "shape": [48, 48, 1, 1, 1]}]},
+      {"kind": "diffusion_model", "arch": "anima", "prefixes": ["net.", "model.diffusion_model.", "diffusion_model.", "model.diffusion_model.net."], "tensors": [{"name": "x_embedder.proj.1.weight", "shape": [null, 68]}, {"name": "blocks.0.adaln_modulation_self_attn.1.weight"}, {"name": "llm_adapter.embed.weight"}]},
+      {"kind": "lora", "arch": "anima", "prefixes": ["diffusion_model.", "transformer."], "tensors": [{"name": "blocks.0.self_attn.q_proj.*"}]},
+      {"kind": "lora", "arch": "anima", "prefixes": ["diffusion_model.", "transformer."], "tensors": [{"name": "blocks.0.self_attn.k_proj.*"}]},
+      {"kind": "lora", "arch": "anima", "prefixes": ["diffusion_model.", "transformer."], "tensors": [{"name": "blocks.0.self_attn.v_proj.*"}]},
+      {"kind": "lora", "arch": "anima", "prefixes": ["diffusion_model.", "transformer."], "tensors": [{"name": "blocks.0.self_attn.output_proj.*"}]},
+      {"kind": "lora", "arch": "anima", "tensors": [{"name": "lora_unet_blocks_0_self_attn_q_proj.*"}]},
+      {"kind": "lora", "arch": "anima", "tensors": [{"name": "lora_unet_blocks_0_self_attn_k_proj.*"}]},
+      {"kind": "lora", "arch": "anima", "tensors": [{"name": "lora_unet_blocks_0_self_attn_v_proj.*"}]},
+      {"kind": "lora", "arch": "anima", "tensors": [{"name": "lora_unet_blocks_0_self_attn_output_proj.*"}]},
+      {"kind": "lora", "arch": "anima", "prefixes": ["transformer."], "tensors": [{"name": "transformer_blocks.0.attn1.*"}, {"name": "transformer_blocks.0.norm1.linear_1.*"}]},
+      {"kind": "vae", "arch": "h3", "capabilities": ["encoder"], "tensors": [{"name": "encoder.down.0.block.0.conv1.weight", "shape": [null, null, 3, 3, 3]}, {"name": "decoder.x_embedder.weight", "shape": [null, null]}, {"name": "decoder.proj_out.weight", "shape": [3072, null]}]},
+      {"kind": "vae", "arch": "h3", "capabilities": ["encoder"], "tensors": [{"name": "pre_block.attn.qkv.weight", "shape": [null, null]}, {"name": "dec_in_proj.weight", "shape": [null, null, 1]}, {"name": "decoder.conv_pre.weight", "shape": [null, null, 7]}]},
+      {"kind": "diffusion_model", "arch": "h3", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "video_patch_proj.weight", "shape": [null, 96]}, {"name": "audio_patch_proj.weight", "shape": [null, 32]}, {"name": "final_layer.video_out.weight", "shape": [96, null]}, {"name": "token_refiner.final_norm.weight"}]},
+      {"kind": "lora", "arch": "h3", "prefixes": ["diffusion_model.", "model.diffusion_model.", ""], "tensors": [{"name": "blocks.0.attn.qkv_proj.lora_A.weight", "shape": [null, null]}]},
+      {"kind": "lora", "arch": "h3", "prefixes": ["diffusion_model.", "model.diffusion_model.", ""], "tensors": [{"name": "blocks.0.attn.qkv_proj.lora_down.weight", "shape": [null, null]}]},
+      {"kind": "lora", "arch": "h3", "prefixes": ["", "base_model.model."], "tensors": [{"name": "blocks.0.attn.qkv_proj.lora_A.default.weight", "shape": [null, null]}]},
+      {"kind": "lora", "arch": "h3", "tensors": [{"name": "lora_unet_blocks_0_attn_qkv_proj.lora_down.weight", "shape": [null, null]}]},
+      {"kind": "lora", "arch": "h3", "prefixes": ["", "transformer.", "diffusion_model."], "tensors": [{"name": "transformer_blocks.0.attn.to_q.lora_A.weight", "shape": [null, 5376]}]},
+      {"kind": "lora", "arch": "h3", "prefixes": ["", "transformer.", "diffusion_model."], "tensors": [{"name": "transformer_blocks.0.attn.to_q.lora_down.weight", "shape": [null, 5376]}]},
+      {"kind": "vae", "arch": "h3_image", "capabilities": ["encoder"], "tensors": [{"name": "encoder.down.0.block.0.conv1.weight", "shape": [null, null, 3, 3, 3]}, {"name": "decoder.x_embedder.weight", "shape": [null, null]}, {"name": "decoder.proj_out.weight", "shape": [768, null]}]},
+      {"kind": "diffusion_model", "arch": "h3_image", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "video_patch_proj.weight", "shape": [null, 96]}, {"name": "final_layer.video_out.weight", "shape": [576, null]}, {"name": "token_refiner.final_norm.weight"}]},
+      {"kind": "diffusion_model", "arch": "krea2", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "txtfusion.projector.weight", "shape": [1, null]}, {"name": "first.weight", "shape": [null, 64]}, {"name": "blocks.0.attn.gate.weight"}]},
+      {"kind": "diffusion_model", "arch": "krea2", "prefixes": ["", "transformer."], "tensors": [{"name": "text_fusion.projector.weight", "shape": [1, null]}, {"name": "img_in.weight", "shape": [null, 64]}, {"name": "transformer_blocks.0.attn.to_gate.weight"}]},
+      {"kind": "diffusion_model", "arch": "moss", "prefixes": ["model.diffusion_model.", "diffusion_model.", ""], "tensors": [{"name": "shared_block_modulation.weight"}, {"name": "video_head_modulation.weight"}, {"name": "video_embedder.weight", "shape": [null, 128]}, {"name": "layers.0.proj.qkv.*"}]},
+      {"kind": "diffusion_model", "arch": "moss", "prefixes": ["model.diffusion_model.", "diffusion_model.", ""], "tensors": [{"name": "shared_block_modulation.weight"}, {"name": "video_head_modulation.weight"}, {"name": "video_embedder.weight", "shape": [null, 128]}, {"name": "layers.0.proj.q.weight"}]},
+      {"kind": "lora", "arch": "moss", "prefixes": ["diffusion_model.", "transformer.", ""], "tensors": [{"name": "layers.0.proj.q.*"}]},
+      {"kind": "lora", "arch": "moss", "prefixes": ["diffusion_model.", "transformer.", ""], "tensors": [{"name": "layers.0.proj.qkv.*"}]},
+      {"kind": "lora", "arch": "moss", "tensors": [{"name": "lora_unet_layers_0_proj_*"}]},
+      {"kind": "diffusion_model", "arch": "qwen_image.layered", "prefixes": ["", "model.diffusion_model.", "diffusion_model.", "transformer."], "tensors": [{"name": "txt_norm.weight", "shape": [null]}, {"name": "transformer_blocks.0.txt_mod.1.weight", "shape": [null, null]}, {"name": "img_in.weight", "shape": [null, 64]}, {"name": "time_text_embed.addition_t_embedding.weight", "shape": [2, null]}]},
+      {"kind": "diffusion_model", "arch": "qwen_image", "prefixes": ["", "model.diffusion_model.", "diffusion_model.", "transformer."], "tensors": [{"name": "txt_norm.weight", "shape": [null]}, {"name": "transformer_blocks.0.txt_mod.1.weight", "shape": [null, null]}, {"name": "img_in.weight", "shape": [null, 64]}]},
+      {"kind": "diffusion_model", "arch": "qwen_image21", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "txt_in.text_norm.weight", "shape": [null]}, {"name": "modulation.1.weight", "shape": [null, null]}, {"name": "img_in.weight", "shape": [null, 64]}, {"name": "transformer_blocks.0.img_mlp.gate_up.weight"}]},
+      {"kind": "diffusion_model", "arch": "qwen_image21", "prefixes": ["", "transformer."], "tensors": [{"name": "txt_in.text_norm.weight", "shape": [null]}, {"name": "modulation.1.weight", "shape": [null, null]}, {"name": "img_in.weight", "shape": [null, 64]}, {"name": "transformer_blocks.0.img_mlp.gate_layer.weight"}]},
+      {"kind": "diffusion_model", "arch": "wan21.animate", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 36, 1, 2, 2]}, {"name": "pose_patch_embedding.weight", "shape": [null, 16, 1, 2, 2]}, {"name": "motion_encoder.dec.direction.weight", "shape": [null, null]}, {"name": "face_adapter.fuser_blocks.0.linear2.weight", "shape": [null, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21.animate2", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 36, 1, 2, 2]}, {"name": "blocks.0.block.self_attn.q.weight", "shape": [null, null]}, {"name": "blocks.0.block.cross_attn.k_img.weight", "shape": [null, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21.s2v", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 16, 1, 2, 2]}, {"name": "casual_audio_encoder.weights", "shape": [1, null, 1, 1]}, {"name": "audio_injector.injector.0.q.weight", "shape": [null, null]}, {"name": "frame_packer.proj.weight", "shape": [null, 16, 1, 2, 2]}]},
+      {"kind": "diffusion_model", "arch": "wan21.infinitetalk", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 36, 1, 2, 2]}, {"name": "audio_proj.proj1.weight", "shape": [null, null]}, {"name": "audio_proj.proj1_vf.weight", "shape": [null, null]}, {"name": "blocks.0.audio_cross_attn.q_linear.weight", "shape": [null, null]}, {"name": "blocks.0.audio_cross_attn.kv_linear.weight", "shape": [null, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "humo17b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [5120, 36, 1, 2, 2]}, {"name": "audio_proj.audio_proj_glob_1.layer.weight", "shape": [null, null]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "humo1_7b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [1536, 16, 1, 2, 2]}, {"name": "audio_proj.audio_proj_glob_1.layer.weight", "shape": [null, null]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "scail2", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding_pose.weight", "shape": [null, 20, 1, 2, 2]}, {"name": "patch_embedding_mask.weight", "shape": [null, null, 1, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "vace1_3b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [1536, 16, 1, 2, 2]}, {"name": "vace_patch_embedding.weight", "shape": [null, 96, 1, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "vace14b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [5120, 16, 1, 2, 2]}, {"name": "vace_patch_embedding.weight", "shape": [null, 96, 1, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "fun_control_a14b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 52, 1, 2, 2]}, {"name": "ref_conv.weight", "shape": [null, 16, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan22", "subtype": "fun_control5b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 148, 1, 2, 2]}, {"name": "ref_conv.weight", "shape": [null, 48, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "fun_camera_a14b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 36, 1, 2, 2]}, {"name": "control_adapter.conv.weight", "shape": [null, null, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan22", "subtype": "fun_camera5b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 100, 1, 2, 2]}, {"name": "control_adapter.conv.weight", "shape": [null, null, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "t2v1_3b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [1536, 16, 1, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}, {"name": "time_projection.1.weight", "shape": [null, null]}, {"name": "text_embedding.0.weight", "shape": [null, 4096]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "t2v14b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [5120, 16, 1, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}, {"name": "time_projection.1.weight", "shape": [null, null]}, {"name": "text_embedding.0.weight", "shape": [null, 4096]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "flf2v14b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 36, 1, 2, 2]}, {"name": "img_emb.emb_pos", "shape": [1, null, null]}, {"name": "img_emb.proj.1.weight", "shape": [null, null]}, {"name": "head.modulation", "shape": [1, 2, null]}, {"name": "time_projection.1.weight", "shape": [null, null]}, {"name": "text_embedding.0.weight", "shape": [null, 4096]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "i2v14b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 36, 1, 2, 2]}, {"name": "img_emb.proj.1.weight", "shape": [null, null]}, {"name": "head.modulation", "shape": [1, 2, null]}, {"name": "time_projection.1.weight", "shape": [null, null]}, {"name": "text_embedding.0.weight", "shape": [null, 4096]}]},
+      {"kind": "diffusion_model", "arch": "wan21", "subtype": "a14b_i2v", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 36, 1, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}, {"name": "time_projection.1.weight", "shape": [null, null]}, {"name": "text_embedding.0.weight", "shape": [null, 4096]}]},
+      {"kind": "diffusion_model", "arch": "wan22", "subtype": "ti2v5b", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 48, 1, 2, 2]}, {"name": "head.modulation", "shape": [1, 2, null]}, {"name": "time_projection.1.weight", "shape": [null, null]}, {"name": "text_embedding.0.weight", "shape": [null, 4096]}]},
+      {"kind": "lora", "arch": "wan21", "subtype": "wan1_3b", "prefixes": ["diffusion_model.", "model.diffusion_model."], "tensors": [{"name": "blocks.0.self_attn.q.lora_down.weight", "shape": [null, 1536]}]},
+      {"kind": "lora", "arch": "wan21", "subtype": "wan1_3b", "prefixes": ["diffusion_model.", "model.diffusion_model.", "base_model.model."], "tensors": [{"name": "blocks.0.self_attn.q.lora_A.weight", "shape": [null, 1536]}]},
+      {"kind": "lora", "arch": "wan21", "subtype": "wan1_3b", "tensors": [{"name": "lora_unet_blocks_0_self_attn_q.lora_down.weight", "shape": [null, 1536]}]},
+      {"kind": "lora", "arch": "wan21", "subtype": "wan1_3b", "prefixes": ["transformer.", "diffusion_model."], "tensors": [{"name": "blocks.0.attn1.to_q.lora_A.weight", "shape": [null, 1536]}]},
+      {"kind": "lora", "arch": "wan21", "subtype": "wan14b", "prefixes": ["diffusion_model.", "model.diffusion_model."], "tensors": [{"name": "blocks.0.self_attn.q.lora_down.weight", "shape": [null, 5120]}]},
+      {"kind": "lora", "arch": "wan21", "subtype": "wan14b", "prefixes": ["diffusion_model.", "model.diffusion_model.", "base_model.model."], "tensors": [{"name": "blocks.0.self_attn.q.lora_A.weight", "shape": [null, 5120]}]},
+      {"kind": "lora", "arch": "wan21", "subtype": "wan14b", "tensors": [{"name": "lora_unet_blocks_0_self_attn_q.lora_down.weight", "shape": [null, 5120]}]},
+      {"kind": "lora", "arch": "wan21", "subtype": "wan14b", "prefixes": ["transformer.", "diffusion_model."], "tensors": [{"name": "blocks.0.attn1.to_q.lora_A.weight", "shape": [null, 5120]}]},
+      {"kind": "lora", "arch": "wan22", "subtype": "wan5b", "prefixes": ["diffusion_model.", "model.diffusion_model."], "tensors": [{"name": "blocks.0.self_attn.q.lora_down.weight", "shape": [null, 3072]}]},
+      {"kind": "lora", "arch": "wan22", "subtype": "wan5b", "prefixes": ["diffusion_model.", "model.diffusion_model.", "base_model.model."], "tensors": [{"name": "blocks.0.self_attn.q.lora_A.weight", "shape": [null, 3072]}]},
+      {"kind": "lora", "arch": "wan22", "subtype": "wan5b", "tensors": [{"name": "lora_unet_blocks_0_self_attn_q.lora_down.weight", "shape": [null, 3072]}]},
+      {"kind": "lora", "arch": "wan22", "subtype": "wan5b", "prefixes": ["transformer.", "diffusion_model."], "tensors": [{"name": "blocks.0.attn1.to_q.lora_A.weight", "shape": [null, 3072]}]},
+      {"kind": "diffusion_model", "arch": "zimage", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "x_pad_token", "shape": [1, 3840]}, {"name": "cap_pad_token", "shape": [1, 3840]}, {"name": "layers.29.attention_norm1.weight", "shape": [3840]}, {"name": "noise_refiner.0.attention.q_norm.weight", "shape": [128]}]},
+      {"kind": "diffusion_model", "arch": "zimage", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "x_pad_token", "shape": [1, 3840]}, {"name": "cap_pad_token", "shape": [1, 3840]}, {"name": "layers.29.attention_norm1.weight", "shape": [3840]}, {"name": "noise_refiner.0.attention.norm_q.weight", "shape": [128]}]},
+      {"kind": "lora", "arch": "zimage", "prefixes": ["diffusion_model.", "base_model.model.diffusion_model.", "transformer.", ""], "tensors": [{"name": "layers.0.attention.to_q.lora_A.default.weight", "shape": [null, 3840]}, {"name": "context_refiner.0.attention.to_q.lora_A.default.weight", "shape": [null, 3840]}]},
+      {"kind": "lora", "arch": "zimage", "prefixes": ["diffusion_model.", "base_model.model.diffusion_model.", "transformer.", ""], "tensors": [{"name": "layers.0.attention.to_q.lora_A.weight", "shape": [null, 3840]}, {"name": "context_refiner.0.attention.to_q.lora_A.weight", "shape": [null, 3840]}]},
+      {"kind": "lora", "arch": "zimage", "tensors": [{"name": "lora_unet_layers_0_attention_to_q.lora_down.weight", "shape": [null, 3840]}, {"name": "lora_unet_context_refiner_0_attention_to_q.lora_down.weight", "shape": [null, 3840]}]},
+      {"kind": "lora", "arch": "zimage", "tensors": [{"name": "lora_unet_layers_0_attention_qkv.lora_down.weight", "shape": [null, 3840]}, {"name": "lora_unet_context_refiner_0_attention_qkv.lora_down.weight", "shape": [null, 3840]}]},
+      {"kind": "audio_encoder", "subtype": "wav2vec2_large", "prefixes": ["", "wav2vec2."], "tensors": [{"name": "feature_extractor.conv_layers.0.conv.weight", "shape": [null, 1, null]}, {"name": "encoder.layers.0.attention.q_proj.weight", "shape": [null, null]}, {"name": "feature_projection.projection.weight", "shape": [1024, null]}]},
+      {"kind": "audio_encoder", "subtype": "wav2vec2_base", "prefixes": ["", "wav2vec2."], "tensors": [{"name": "feature_extractor.conv_layers.0.conv.weight", "shape": [null, 1, null]}, {"name": "encoder.layers.0.attention.q_proj.weight", "shape": [null, null]}, {"name": "feature_projection.projection.weight", "shape": [768, null]}]},
+      {"kind": "audio_encoder", "subtype": "wav2vec2", "prefixes": ["", "wav2vec2."], "tensors": [{"name": "feature_extractor.conv_layers.0.conv.weight", "shape": [null, 1, null]}, {"name": "encoder.layers.0.attention.q_proj.weight", "shape": [null, null]}, {"name": "feature_projection.projection.weight", "shape": [null, null]}]},
+      {"kind": "audio_encoder", "arch": "whisper", "subtype": "whisper_large", "prefixes": ["", "model."], "tensors": [{"name": "encoder.conv1.weight", "shape": [null, null, 3]}, {"name": "encoder.conv2.weight", "shape": [null, null, 3]}, {"name": "encoder.embed_positions.weight", "shape": [null, 1280]}, {"name": "encoder.layer_norm.weight", "shape": [null]}]},
+      {"kind": "audio_encoder", "arch": "whisper", "prefixes": ["", "model."], "tensors": [{"name": "encoder.conv1.weight", "shape": [null, null, 3]}, {"name": "encoder.conv2.weight", "shape": [null, null, 3]}, {"name": "encoder.embed_positions.weight", "shape": [null, null]}, {"name": "encoder.layer_norm.weight", "shape": [null]}]},
+      {"kind": "model_patch", "arch": "wan21.infinitetalk", "prefixes": [""], "tensors": [{"name": "audio_proj.proj1.weight", "shape": [null, null]}, {"name": "audio_proj.proj1_vf.weight", "shape": [null, null]}, {"name": "blocks.0.audio_cross_attn.q_linear.weight", "shape": [null, null]}, {"name": "blocks.0.audio_cross_attn.kv_linear.weight", "shape": [null, null]}]},
+      {"kind": "model_patch", "arch": "zimage", "prefixes": ["model.diffusion_model.", "diffusion_model.", "transformer."], "tensors": [{"name": "control_all_x_embedder.2-1.weight", "shape": [3840, null]}, {"name": "control_layers.0.before_proj.weight", "shape": [3840, 3840]}]},
+      {"kind": "model_patch", "arch": "qwen_image", "prefixes": ["model.diffusion_model.", "diffusion_model.", "transformer."], "tensors": [{"name": "control_img_in.weight", "shape": [3072, null]}, {"name": "control_blocks.0.txt_mod.1.weight"}]},
+      {"kind": "model_patch", "arch": "qwen_image21", "prefixes": ["model.diffusion_model.", "diffusion_model.", "transformer."], "tensors": [{"name": "control_img_in.weight", "shape": [4096, null]}, {"name": "control_blocks.0.img_mlp.gate_up.weight"}]},
+      {"kind": "model_patch", "prefixes": ["model.diffusion_model.", "diffusion_model.", "transformer."], "tensors": [{"name": "control_img_in.weight", "shape": [6144, null]}, {"name": "control_transformer_blocks.0.attn.add_q_proj.weight", "shape": [6144, 6144]}]},
+      {"kind": "model_patch", "arch": "h3", "prefixes": ["model.diffusion_model.", "diffusion_model.", "transformer."], "tensors": [{"name": "control_proj_in.weight", "shape": [5376, null]}, {"name": "control_blocks.0.adaln_proj.linear.weight"}]},
+      {"kind": "model_patch", "arch": "anima", "tensors": [{"name": "lllite_conditioning1.conv1.weight", "shape": [null, null, 4, 4]}, {"name": "lllite_conditioning1.proj.weight"}, {"name": "lllite_dit_blocks_*"}]},
+      {"kind": "annotator", "subtype": "florence2", "tensors": [{"name": "image_projection"}, {"name": "vision_tower.blocks.0.0.channel_block.channel_attn.fn.qkv.weight"}, {"name": "language_model.model.decoder.layers.0.self_attn.k_proj.weight"}]},
+      {"kind": "annotator", "subtype": "wd_tagger", "tensors": [{"name": "patch_embed.proj.weight", "shape": [1024, 3, 14, 14]}, {"name": "blocks.0.mlp.fc1_g.weight"}, {"name": "head.weight", "shape": [null, 1024]}]},
+      {"kind": "text_encoder", "subtype": "gemma3_12b", "prefixes": ["model.", "model.language_model."], "tensors": [{"name": "embed_tokens.weight", "shape": [262208, 3840]}, {"name": "layers.47.pre_feedforward_layernorm.weight"}, {"name": "layers.0.self_attn.q_norm.weight", "shape": [256]}]},
+      {"kind": "text_encoder", "subtype": "gemma4u_12b", "prefixes": ["model.", "model.language_model."], "tensors": [{"name": "embed_tokens.weight", "shape": [262144, 3840]}, {"name": "layers.47.layer_scalar"}]},
+      {"kind": "text_encoder", "subtype": "mistral3_24b", "prefixes": ["model.", "model.language_model.", "language_model.model."], "tensors": [{"name": "embed_tokens.weight", "shape": [131072, 5120]}, {"name": "layers.0.self_attn.k_proj.weight"}, {"name": "layers.0.post_attention_layernorm.weight", "shape": [5120]}]},
+      {"kind": "text_encoder", "subtype": "umt5_xxl", "prefixes": [""], "tensors": [{"name": "shared.weight", "shape": [256384, 4096]}, {"name": "encoder.block.1.layer.0.SelfAttention.relative_attention_bias.weight", "shape": [32, 64]}]},
+      {"kind": "text_encoder", "subtype": "t5gemma_b", "prefixes": ["model.", ""], "tensors": [{"name": "encoder.embed_tokens.weight", "shape": [256000, 768]}, {"name": "encoder.layers.0.pre_self_attn_layernorm.weight", "shape": [768]}]},
+      {"kind": "text_encoder", "subtype": "byt5_small", "prefixes": [""], "tensors": [{"name": "shared.weight", "shape": [null, 1472]}, {"name": "encoder.block.0.layer.0.SelfAttention.relative_attention_bias.weight", "shape": [32, 6]}, {"name": "encoder.block.11.layer.1.DenseReluDense.wo.weight", "shape": [1472, 3584]}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_32b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [151936, 5120]}, {"name": "language_model.layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "language_model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_32b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 5120]}, {"name": "model.layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_32b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 5120]}, {"name": "model.layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_32b_h3", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [151936, 5120]}, {"name": "language_model.layers.49.input_layernorm.weight", "shape": [5120]}, {"name": "language_model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_32b_h3", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 5120]}, {"name": "model.layers.49.input_layernorm.weight", "shape": [5120]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_32b_h3", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 5120]}, {"name": "model.layers.49.input_layernorm.weight", "shape": [5120]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_32b_h3", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 5120]}, {"name": "layers.49.input_layernorm.weight", "shape": [5120]}, {"name": "layers.0.self_attn.q_norm.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_8b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [151936, 4096]}, {"name": "language_model.layers.35.input_layernorm.weight", "shape": [4096]}, {"name": "language_model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_8b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 4096]}, {"name": "model.layers.35.input_layernorm.weight", "shape": [4096]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_8b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 4096]}, {"name": "model.layers.35.input_layernorm.weight", "shape": [4096]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_4b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [151936, 2560]}, {"name": "language_model.layers.35.input_layernorm.weight", "shape": [2560]}, {"name": "language_model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_4b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 2560]}, {"name": "model.layers.35.input_layernorm.weight", "shape": [2560]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_4b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 2560]}, {"name": "model.layers.35.input_layernorm.weight", "shape": [2560]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_2b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [151936, 2048]}, {"name": "language_model.layers.27.input_layernorm.weight", "shape": [2048]}, {"name": "language_model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_2b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 2048]}, {"name": "model.layers.27.input_layernorm.weight", "shape": [2048]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_2b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 2048]}, {"name": "model.layers.27.input_layernorm.weight", "shape": [2048]}, {"name": "model.layers.0.self_attn.q_norm.weight"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen25vl_7b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [152064, 3584]}, {"name": "language_model.layers.27.input_layernorm.weight", "shape": [3584]}, {"name": "language_model.layers.0.self_attn.q_proj.bias"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen25vl_7b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [152064, 3584]}, {"name": "model.layers.27.input_layernorm.weight", "shape": [3584]}, {"name": "model.layers.0.self_attn.q_proj.bias"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen25vl_7b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [152064, 3584]}, {"name": "model.layers.27.input_layernorm.weight", "shape": [3584]}, {"name": "model.layers.0.self_attn.q_proj.bias"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen25vl_7b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [152064, 3584]}, {"name": "layers.27.input_layernorm.weight", "shape": [3584]}, {"name": "layers.0.self_attn.q_proj.bias"}]},
+      {"kind": "text_encoder", "subtype": "qwen25vl_3b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [151936, 2048]}, {"name": "language_model.layers.35.input_layernorm.weight", "shape": [2048]}, {"name": "language_model.layers.0.self_attn.q_proj.bias"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen25vl_3b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 2048]}, {"name": "model.layers.35.input_layernorm.weight", "shape": [2048]}, {"name": "model.layers.0.self_attn.q_proj.bias"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen25vl_3b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [151936, 2048]}, {"name": "model.layers.35.input_layernorm.weight", "shape": [2048]}, {"name": "model.layers.0.self_attn.q_proj.bias"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen25vl_3b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 2048]}, {"name": "layers.35.input_layernorm.weight", "shape": [2048]}, {"name": "layers.0.self_attn.q_proj.bias"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_9b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [248320, 4096]}, {"name": "language_model.layers.31.input_layernorm.weight", "shape": [4096]}, {"name": "language_model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_9b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 4096]}, {"name": "model.layers.31.input_layernorm.weight", "shape": [4096]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_9b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 4096]}, {"name": "model.layers.31.input_layernorm.weight", "shape": [4096]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_9b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [248320, 4096]}, {"name": "layers.31.input_layernorm.weight", "shape": [4096]}, {"name": "layers.0.linear_attn.A_log"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_4b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [248320, 2560]}, {"name": "language_model.layers.31.input_layernorm.weight", "shape": [2560]}, {"name": "language_model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_4b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 2560]}, {"name": "model.layers.31.input_layernorm.weight", "shape": [2560]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_4b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 2560]}, {"name": "model.layers.31.input_layernorm.weight", "shape": [2560]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_4b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [248320, 2560]}, {"name": "layers.31.input_layernorm.weight", "shape": [2560]}, {"name": "layers.0.linear_attn.A_log"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_2b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [248320, 2048]}, {"name": "language_model.layers.23.input_layernorm.weight", "shape": [2048]}, {"name": "language_model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_2b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 2048]}, {"name": "model.layers.23.input_layernorm.weight", "shape": [2048]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_2b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 2048]}, {"name": "model.layers.23.input_layernorm.weight", "shape": [2048]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "model.visual.patch_embed.proj.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen35_2b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [248320, 2048]}, {"name": "layers.23.input_layernorm.weight", "shape": [2048]}, {"name": "layers.0.linear_attn.A_log"}]},
+      {"kind": "text_encoder", "subtype": "qwen3_32b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 5120]}, {"name": "layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "layers.0.self_attn.q_norm.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3_14b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 5120]}, {"name": "layers.39.input_layernorm.weight", "shape": [5120]}, {"name": "layers.0.self_attn.q_norm.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3_8b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 4096]}, {"name": "layers.35.input_layernorm.weight", "shape": [4096]}, {"name": "layers.0.self_attn.q_norm.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3_4b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 2560]}, {"name": "layers.35.input_layernorm.weight", "shape": [2560]}, {"name": "layers.0.self_attn.q_norm.weight"}]},
+      {"kind": "text_encoder", "subtype": "qwen3_06b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 1024]}, {"name": "layers.27.input_layernorm.weight", "shape": [1024]}, {"name": "layers.0.self_attn.q_norm.weight"}]}
+    ],
+    "downloads": {
+      "qwen3vl-8b-int8": {"kind": "text_encoder", "arch": "qwen3vl_8b", "files": "3ae28b7988d11330"},
+      "qwen3vl-4b-int8": {"kind": "text_encoder", "arch": "qwen3vl_4b", "files": "aef0eca733c30fab"},
+      "qwen3-4b": {"kind": "text_encoder", "arch": "qwen3_4b", "files": "cf4baf4ea83a5b0d"}
+    }
+  },
+  "graft.detect": {
+    "archs": {"birefnet": {}, "sam3": {}},
+    "model_kinds": ["detector", "matting", "sam"],
+    "types": ["graft.detect.detections"],
+    "model_rules": [
+      {"kind": "sam", "arch": "sam3", "tensors": [{"name": "vision_encoder.backbone.embeddings.patch_embeddings.projection.weight", "shape": [1024, 3, 14, 14]}, {"name": "detr_decoder.query_embed.weight", "shape": [200, 256]}, {"name": "text_projection.weight", "shape": [256, 1024]}]},
+      {"kind": "matting", "arch": "birefnet", "tensors": [{"name": "bb.patch_embed.proj.weight", "shape": [null, 3, 4, 4]}, {"name": "decoder.ipt_blk5.conv1.weight", "shape": [64, null, 3, 3]}, {"name": "squeeze_module.0.conv_in.weight", "shape": [64, null, 3, 3]}]}
+    ],
+    "downloads": {
+      "birefnet": {"kind": "matting", "arch": "birefnet", "files": "747b0a0b533ab502"}
+    }
+  },
+  "graft.flow": {"archs": {}, "model_kinds": [], "types": []},
+  "graft.flux2": {
+    "archs": {
+      "flux2": {
+        "latent": {"channels": 128, "downscale": 16}
+      },
+      "flux2.dev": {"parent": "flux2"},
+      "flux2.klein4b": {"parent": "flux2"},
+      "flux2.klein9b": {"parent": "flux2"},
+      "flux3": {
+        "latent": {"channels": 128, "downscale": 16}
+      },
+      "flux3.base": {"parent": "flux3"},
+      "flux3.klein": {"parent": "flux3"}
+    },
+    "model_kinds": ["diffusion_model", "text_encoder", "vae"],
+    "types": ["graft.core.llm"],
+    "model_rules": [
+      {"kind": "vae", "arch": "flux2", "capabilities": ["encoder"], "prefixes": ["vae.", "first_stage_model."], "tensors": [{"name": "bn.running_mean", "shape": [128]}, {"name": "decoder.conv_in.weight", "shape": [512, 32, 3, 3]}, {"name": "encoder.quant_conv.weight", "shape": [64, 64, 1, 1]}]},
+      {"kind": "vae", "arch": "flux2", "capabilities": ["encoder"], "prefixes": ["vae.", "first_stage_model."], "tensors": [{"name": "bn.running_mean", "shape": [128]}, {"name": "decoder.conv_in.weight", "shape": [512, 32, 3, 3]}, {"name": "quant_conv.weight", "shape": [64, 64, 1, 1]}]},
+      {"kind": "vae", "arch": "flux2", "subtype": "small_decoder", "capabilities": ["encoder"], "prefixes": ["vae.", "first_stage_model."], "tensors": [{"name": "bn.running_mean", "shape": [128]}, {"name": "decoder.conv_in.weight", "shape": [null, 32, 3, 3]}, {"name": "encoder.quant_conv.weight", "shape": [64, 64, 1, 1]}]},
+      {"kind": "vae", "arch": "flux2", "subtype": "small_decoder", "capabilities": ["encoder"], "prefixes": ["vae.", "first_stage_model."], "tensors": [{"name": "bn.running_mean", "shape": [128]}, {"name": "decoder.conv_in.weight", "shape": [null, 32, 3, 3]}, {"name": "quant_conv.weight", "shape": [64, 64, 1, 1]}]},
+      {"kind": "vae", "arch": "flux2", "prefixes": ["vae.", "first_stage_model."], "tensors": [{"name": "bn.running_mean", "shape": [128]}, {"name": "decoder.conv_in.weight", "shape": [null, 32, 3, 3]}]},
+      {"kind": "diffusion_model", "arch": "flux2.klein4b", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "double_stream_modulation_img.lin.weight", "shape": [18432, 3072]}, {"name": "txt_in.weight", "shape": [3072, 7680]}]},
+      {"kind": "diffusion_model", "arch": "flux2.klein9b", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "double_stream_modulation_img.lin.weight", "shape": [24576, 4096]}, {"name": "txt_in.weight", "shape": [4096, 12288]}]},
+      {"kind": "diffusion_model", "arch": "flux2.dev", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "double_stream_modulation_img.lin.weight", "shape": [36864, 6144]}, {"name": "txt_in.weight", "shape": [6144, 15360]}]},
+      {"kind": "diffusion_model", "arch": "flux3.klein", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "early_stream_modulations.image.lin.weight", "shape": [9216, 3072]}, {"name": "content_mode_blocks.image_cond.0.q_proj.weight", "shape": [3072, 3072]}, {"name": "txt_in.weight", "shape": [3072, 20480]}, {"name": "ref_time_in.in_layer.weight", "shape": [3072, 256]}]},
+      {"kind": "diffusion_model", "arch": "flux3.base", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "early_stream_modulations.image.lin.weight", "shape": [9216, 3072]}, {"name": "content_mode_blocks.image_cond.0.q_proj.weight", "shape": [3072, 3072]}, {"name": "txt_in.weight", "shape": [3072, 20480]}]},
+      {"kind": "text_encoder", "subtype": "qwen35_9b", "tensors": [{"name": "token_embd.weight", "shape": [248320, 4096]}, {"name": "blk.31.attn_norm.weight", "shape": [4096]}, {"name": "blk.0.ssm_a", "shape": [32]}]},
+      {"kind": "text_encoder", "subtype": "qwen35_9b_mmproj", "tensors": [{"name": "v.patch_embd.weight", "shape": [1152, 3, 16, 16]}, {"name": "v.blk.26.ln1.weight", "shape": [1152]}, {"name": "mm.0.weight", "shape": [4608, 4608]}]}
+    ]
+  },
+  "graft.hunyuan_video": {
+    "archs": {
+      "hunyuan_video15": {
+        "latent": {"channels": 32, "downscale": 16, "kind": "video", "temporal": 4, "frames_rule": "4n+1"}
+      }
+    },
+    "model_kinds": ["clip_vision", "diffusion_model", "latent_upscaler", "lora", "text_encoder", "vae"],
+    "types": [],
+    "model_rules": [
+      {"kind": "diffusion_model", "arch": "hunyuan_video15", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "cond_type_embedding.weight", "shape": [3, null]}, {"name": "byt5_in.fc1.weight", "shape": [null, null]}, {"name": "img_in.proj.weight", "shape": [null, 65, 1, 1, 1]}]},
+      {"kind": "diffusion_model", "arch": "hunyuan_video15", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "cond_type_embedding.weight", "shape": [3, null]}, {"name": "byt5_in.fc1.weight", "shape": [null, null]}, {"name": "img_in.proj.weight", "shape": [null, 98, 1, 1, 1]}]},
+      {"kind": "latent_upscaler", "arch": "hunyuan_video15", "tensors": [{"name": "in_conv.conv.weight", "shape": [null, 32, 3, 3, 3]}, {"name": "out_conv.conv.weight", "shape": [32, null, 3, 3, 3]}, {"name": "blocks.0.block.0.conv.weight", "shape": [null, null, 3, 3, 3]}]},
+      {"kind": "latent_upscaler", "arch": "hunyuan_video15", "tensors": [{"name": "conv_in.conv.weight", "shape": [null, 32, 3, 3, 3]}, {"name": "conv_out.conv.weight", "shape": [32, null, 3, 3, 3]}, {"name": "up.0.block.0.conv1.conv.weight", "shape": [null, null, 3, 3, 3]}, {"name": "norm_out.gamma", "shape": [null, 1, 1, 1]}]},
+      {"kind": "vae", "arch": "hunyuan_video15", "capabilities": ["encoder"], "prefixes": ["vae.", "first_stage_model."], "tensors": [{"name": "decoder.conv_in.conv.weight", "shape": [null, 32, 3, 3, 3]}, {"name": "decoder.mid.attn_1.norm.gamma", "shape": [null, 1, 1, 1]}, {"name": "encoder.conv_out.conv.weight", "shape": [64, null, 3, 3, 3]}]},
+      {"kind": "vae", "arch": "hunyuan_video15", "prefixes": ["vae.", "first_stage_model."], "tensors": [{"name": "decoder.conv_in.conv.weight", "shape": [null, 32, 3, 3, 3]}, {"name": "decoder.mid.attn_1.norm.gamma", "shape": [null, 1, 1, 1]}]},
+      {"kind": "lora", "arch": "hunyuan_video15", "prefixes": ["diffusion_model.", "transformer.", "base_model.model."], "tensors": [{"name": "double_blocks.0.img_attn.qkv.lora_A.weight", "shape": [null, 2048]}]},
+      {"kind": "lora", "arch": "hunyuan_video15", "prefixes": ["diffusion_model.", "transformer.", "base_model.model."], "tensors": [{"name": "double_blocks.0.img_attn.qkv.lora_down.weight", "shape": [null, 2048]}]}
+    ]
+  },
+  "graft.ltx": {
+    "archs": {
+      "ltx2": {
+        "latent": {
+          "channels": 128,
+          "downscale": 32,
+          "kind": "av",
+          "temporal": 8,
+          "frames_rule": "8n+1",
+          "audio_rate": 25.0,
+          "sample_rate": 48000,
+          "parts": {
+            "audio": {"channels": 128, "downscale": 1, "kind": "audio", "audio_rate": 25.0, "sample_rate": 48000},
+            "video": {"channels": 128, "downscale": 32, "kind": "video", "temporal": 8, "frames_rule": "8n+1"}
+          }
+        }
+      }
+    },
+    "model_kinds": ["diffusion_model", "latent_upscaler", "lora", "model_patch", "text_encoder", "vae"],
+    "types": ["graft.core.frame_guides", "graft.ltx.dfr_keyframes"],
+    "model_rules": [
+      {"kind": "vae", "arch": "ltx2", "capabilities": ["encoder"], "tensors": [{"name": "encoder.conv_in.conv.weight", "shape": [null, 48, 3, 3, 3]}, {"name": "decoder.conv_in.conv.weight", "shape": [null, 128, 3, 3, 3]}, {"name": "per_channel_statistics.mean-of-means", "shape": [128]}]},
+      {"kind": "vae", "arch": "ltx2", "subtype": "diffusion_decoder", "capabilities": ["encoder"], "tensors": [{"name": "encoder.conv_in.conv.weight", "shape": [null, 48, 3, 3, 3]}, {"name": "decoder.det_stages.0.0.attn.qkv.weight", "shape": [null, null]}, {"name": "decoder.diff_blocks.0.attn.qkv.weight", "shape": [null, null]}]},
+      {"kind": "vae", "arch": "ltx2", "capabilities": ["encoder"], "tensors": [{"name": "audio_vae.encoder.conv_in.conv.weight", "shape": [null, 2, 3, 3]}, {"name": "vocoder.vocoder.conv_pre.weight", "shape": [null, 128, 7]}, {"name": "vocoder.bwe_generator.conv_pre.weight", "shape": [null, 128, 7]}]},
+      {"kind": "latent_upscaler", "arch": "ltx2", "tensors": [{"name": "initial_conv.weight", "shape": [null, 128, 3, 3, 3]}, {"name": "final_conv.weight", "shape": [128, null, 3, 3, 3]}]},
+      {"kind": "model_patch", "arch": "ltx2", "prefixes": ["model.diffusion_model.duration_head.", "diffusion_model.duration_head.", "duration_head."], "tensors": [{"name": "video_modality_emb", "shape": [null]}, {"name": "video_input_proj.weight", "shape": [null, null]}, {"name": "audio_input_proj.weight", "shape": [null, null]}]},
+      {"kind": "diffusion_model", "arch": "ltx2", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "audio_patchify_proj.weight", "shape": [null, 128]}, {"name": "patchify_proj.weight", "shape": [null, 128]}]},
+      {"kind": "lora", "arch": "ltx2", "prefixes": ["diffusion_model.", "transformer.", "base_model.model."], "tensors": [{"name": "transformer_blocks.0.attn1.to_q.lora_A.weight", "shape": [null, 4096]}]},
+      {"kind": "lora", "arch": "ltx2", "prefixes": ["diffusion_model.", "transformer.", "base_model.model."], "tensors": [{"name": "transformer_blocks.0.attn1.to_q.lora_down.weight", "shape": [null, 4096]}]},
+      {"kind": "lora", "arch": "ltx2", "tensors": [{"name": "lora_unet_transformer_blocks_0_attn1_to_q.lora_down.weight", "shape": [null, 4096]}]}
+    ]
+  },
+  "graft.media": {
+    "archs": {},
+    "model_kinds": ["frame_interp"],
+    "types": [],
+    "model_rules": [
+      {"kind": "frame_interp", "subtype": "rife", "prefixes": ["module."], "tensors": [{"name": "blocks.0.conv0.*"}, {"name": "encode.cnn*"}]},
+      {"kind": "frame_interp", "subtype": "film", "prefixes": ["module."], "tensors": [{"name": "extract.extract_sublevels.*"}]}
+    ]
+  },
+  "graft.mesh3d": {
+    "archs": {
+      "dinov2": {
+        "latent": {"channels": 1024, "downscale": 14}
+      },
+      "dinov3": {
+        "latent": {"channels": 1024, "downscale": 16}
+      },
+      "hunyuan3d": {
+        "latent": {"channels": 64, "downscale": 1}
+      },
+      "hunyuan3d_paint": {
+        "latent": {"channels": 4, "downscale": 8}
+      },
+      "hunyuan3d_paint_vae": {
+        "latent": {"channels": 4, "downscale": 8}
+      },
+      "hunyuan3d_vae": {
+        "latent": {"channels": 64, "downscale": 1}
+      },
+      "pixal3d": {
+        "latent": {"channels": 32, "downscale": 16}
+      },
+      "pixal3d_encoder": {
+        "latent": {"channels": 1024, "downscale": 16}
+      },
+      "trellis2": {
+        "latent": {"channels": 32, "downscale": 16}
+      }
+    },
+    "model_kinds": ["image_encoder", "mesh_model"],
+    "types": ["graft.mesh3d.hunyuan3d_cond", "graft.mesh3d.hunyuan3d_latent", "graft.mesh3d.hunyuan3d_paint_views", "graft.mesh3d.mesh", "graft.mesh3d.ovoxel", "graft.mesh3d.pixal3d_prompt", "graft.mesh3d.trellis2_cond", "graft.mesh3d.trellis2_latent", "graft.mesh3d.voxels"],
+    "model_rules": [
+      {"kind": "mesh_model", "arch": "trellis2", "subtype": "ss_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.self_attn.to_qkv.weight"}, {"name": "blocks.0.cross_attn.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 8]}, {"name": "out_layer.weight", "shape": [8, null]}]},
+      {"kind": "mesh_model", "arch": "trellis2", "subtype": "shape_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.self_attn.to_qkv.weight"}, {"name": "blocks.0.cross_attn.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 32]}, {"name": "out_layer.weight", "shape": [32, null]}]},
+      {"kind": "mesh_model", "arch": "trellis2", "subtype": "tex_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.self_attn.to_qkv.weight"}, {"name": "blocks.0.cross_attn.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 64]}, {"name": "out_layer.weight", "shape": [32, null]}]},
+      {"kind": "mesh_model", "arch": "trellis2", "subtype": "ss_decoder", "tensors": [{"name": "input_layer.weight", "shape": [null, 8, 3, 3, 3]}, {"name": "middle_block.0.conv1.weight"}, {"name": "out_layer.2.weight", "shape": [1, null, 3, 3, 3]}]},
+      {"kind": "mesh_model", "arch": "trellis2", "subtype": "shape_decoder", "tensors": [{"name": "from_latent.weight", "shape": [null, 32]}, {"name": "blocks.0.0.conv.weight", "shape": [null, 3, 3, 3, null]}, {"name": "blocks.0.0.mlp.0.weight"}, {"name": "output_layer.weight", "shape": [7, null]}]},
+      {"kind": "mesh_model", "arch": "trellis2", "subtype": "tex_decoder", "tensors": [{"name": "from_latent.weight", "shape": [null, 32]}, {"name": "blocks.0.0.conv.weight", "shape": [null, 3, 3, 3, null]}, {"name": "blocks.0.0.mlp.0.weight"}, {"name": "output_layer.weight", "shape": [6, null]}]},
+      {"kind": "image_encoder", "arch": "dinov3", "folder": true, "config": {"model_type": "dinov3_vit"}, "files": ["config.json", "*.safetensors"]},
+      {"kind": "image_encoder", "arch": "dinov3", "tensors": [{"name": "embeddings.register_tokens"}, {"name": "embeddings.patch_embeddings.weight", "shape": [null, 3, 16, 16]}, {"name": "layer.0.attention.q_proj.weight"}]},
+      {"kind": "mesh_model", "arch": "hunyuan3d", "tensors": [{"name": "model.x_embedder.weight"}, {"name": "model.blocks.0.attn2.to_k.weight"}, {"name": "vae.post_kl.weight"}, {"name": "vae.geo_decoder.query_proj.weight"}, {"name": "conditioner.main_image_encoder.model.embeddings.patch_embeddings.projection.weight"}]},
+      {"kind": "mesh_model", "arch": "hunyuan3d_paint", "folder": true, "config": {"_class_name": "HunyuanPaintPipeline"}, "files": ["unet/diffusion_pytorch_model.*", "vae/diffusion_pytorch_model.*"]},
+      {"kind": "image_encoder", "arch": "dinov2", "folder": true, "config": {"model_type": "dinov2"}, "files": ["config.json", "*.safetensors"]},
+      {"kind": "mesh_model", "arch": "pixal3d", "subtype": "ss_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.cross_attn.proj_linear.weight"}, {"name": "blocks.0.cross_attn.cross_attn_block.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 8]}]},
+      {"kind": "mesh_model", "arch": "pixal3d", "subtype": "shape_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.cross_attn.proj_linear.weight"}, {"name": "blocks.0.cross_attn.cross_attn_block.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 32]}]},
+      {"kind": "mesh_model", "arch": "pixal3d", "subtype": "tex_flow", "tensors": [{"name": "t_embedder.mlp.0.weight", "shape": [null, 256]}, {"name": "blocks.0.cross_attn.proj_linear.weight"}, {"name": "blocks.0.cross_attn.cross_attn_block.to_kv.weight"}, {"name": "input_layer.weight", "shape": [null, 64]}]},
+      {"kind": "mesh_model", "arch": "pixal3d", "subtype": "all_stages", "tensors": [{"name": "model.structure_model.blocks.0.cross_attn.proj_linear.weight"}, {"name": "model.shape2txt.input_layer.weight", "shape": [null, 64]}, {"name": "model.img2shape_512.input_layer.weight"}]}
+    ],
+    "downloads": {
+      "trellis2-ss-flow": {"kind": "mesh_model", "arch": "trellis2", "files": "52a76081265d132b"},
+      "trellis2-shape-flow-512": {"kind": "mesh_model", "arch": "trellis2", "files": "19706dac53fb6e81"},
+      "trellis2-shape-flow-1024": {"kind": "mesh_model", "arch": "trellis2", "files": "367246cd51f3a582"},
+      "trellis2-tex-flow-512": {"kind": "mesh_model", "arch": "trellis2", "files": "e927ec581c6d34aa"},
+      "trellis2-tex-flow-1024": {"kind": "mesh_model", "arch": "trellis2", "files": "ff42616258c84b28"},
+      "trellis2-shape-decoder": {"kind": "mesh_model", "arch": "trellis2", "files": "d2e474bbe19a3a59"},
+      "trellis2-tex-decoder": {"kind": "mesh_model", "arch": "trellis2", "files": "3a8e4f5fc97efabe"},
+      "trellis-ss-decoder": {"kind": "mesh_model", "arch": "trellis2", "files": "9021c30cde804b68"},
+      "dinov3-vitl16": {"kind": "image_encoder", "arch": "dinov3", "folder": true, "files": "7f9d887b89f18291"},
+      "hunyuan3d-2.1-shape": {"kind": "mesh_model", "arch": "hunyuan3d", "files": "e526c8e2c9e9738e"},
+      "dinov2-giant": {"kind": "image_encoder", "arch": "dinov2", "folder": true, "files": "fff6999e87db8305"},
+      "hunyuan3d-paintpbr-v2-1": {"kind": "mesh_model", "arch": "hunyuan3d_paint", "folder": true, "files": "a6a0cfeec141f7a3"},
+      "realesrgan-x4plus": {"kind": "upscale", "files": "099ff6c63af20f32"},
+      "pixal3d-bf16": {"kind": "mesh_model", "arch": "pixal3d", "files": "236a6bfcd602af47"},
+      "pixal3d-multiview-bf16": {"kind": "mesh_model", "arch": "pixal3d", "files": "10cd620cf62ec686"},
+      "pixal3d-dinov3-naf": {"kind": "image_encoder", "arch": "dinov3", "files": "81880cb85184e652"}
+    }
+  },
+  "graft.mmaudio": {
+    "archs": {"mmaudio_16k": {}, "mmaudio_44k": {}},
+    "model_kinds": ["mmaudio"],
+    "types": [],
+    "model_rules": [
+      {"kind": "mmaudio", "arch": "mmaudio_16k", "tensors": [{"name": "latent_mean", "shape": [1, 1, 20]}, {"name": "audio_input_proj.0.weight", "shape": [null, null, null]}, {"name": "sync_pos_emb", "shape": [1, 1, 8, null]}, {"name": "empty_clip_feat", "shape": [1, null]}]},
+      {"kind": "mmaudio", "arch": "mmaudio_44k", "tensors": [{"name": "latent_mean", "shape": [1, 1, 40]}, {"name": "audio_input_proj.0.weight", "shape": [null, null, null]}, {"name": "sync_pos_emb", "shape": [1, 1, 8, null]}, {"name": "empty_clip_feat", "shape": [1, null]}]}
+    ]
+  },
+  "graft.music": {
+    "archs": {
+      "ace_flash": {
+        "latent": {"channels": 128, "downscale": 1, "kind": "audio", "audio_rate": 25.0, "sample_rate": 48000}
+      },
+      "ace_flash_lm": {},
+      "ace_step": {
+        "latent": {"channels": 64, "downscale": 1, "kind": "audio", "audio_rate": 25.0, "sample_rate": 48000}
+      },
+      "ace_step_lm": {},
+      "minimax_music3": {
+        "latent": {"channels": 128, "downscale": 1, "kind": "audio", "audio_rate": 86.1328125, "sample_rate": 44100}
+      },
+      "stable_audio": {
+        "latent": {"channels": 256, "downscale": 1, "kind": "audio", "audio_rate": 10.7666015625, "sample_rate": 44100}
+      },
+      "yue2": {
+        "latent": {"channels": 64, "downscale": 1, "kind": "audio", "audio_rate": 25.0, "sample_rate": 48000}
+      }
+    },
+    "model_kinds": ["diffusion_model", "llm", "music_model", "text_encoder", "vae"],
+    "types": ["graft.music.ace_flash_song", "graft.music.minimax_music3_frames", "graft.music.yue2_plan", "graft.music.yue2_tokens"],
+    "model_rules": [
+      {"kind": "llm", "arch": "ace_flash_lm", "tensors": [{"name": "model.language_model.embed_tokens.weight", "shape": [280845, null]}], "folder": true, "files": ["tokenizer.json", "loop/weights.safetensors"]},
+      {"kind": "diffusion_model", "arch": "ace_flash", "tensors": [{"name": "model.embeddings.ace_music_token_embed.weight", "shape": [32768, null]}, {"name": "lyrics_encoder.embed_tokens.weight", "shape": [null, null]}], "folder": true, "files": ["config.json", "tokenizer/tokenizer.json"]},
+      {"kind": "vae", "arch": "ace_flash", "tensors": [{"name": "bottleneck_block.conv1.weight", "shape": [null, 128]}, {"name": "output_conv.weight", "shape": [2, 7, 7, null]}, {"name": "decoder_stream.0.transposed_conv.weight", "shape": [null, 4, 4, null]}]},
+      {"kind": "diffusion_model", "arch": "ace_step", "tensors": [{"name": "decoder.proj_in.1.weight", "shape": [null, 192, 2]}, {"name": "detokenizer.special_tokens", "shape": [1, 5, null]}, {"name": "encoder.lyric_encoder.embed_tokens.weight", "shape": [null, null]}, {"name": "null_condition_emb", "shape": [1, 1, null]}]},
+      {"kind": "vae", "arch": "ace_step", "capabilities": ["encoder"], "tensors": [{"name": "encoder.conv1.weight_v", "shape": [null, 2, 7]}, {"name": "encoder.block.4.conv1.weight_v", "shape": [null, null, 20]}, {"name": "decoder.conv1.weight_v", "shape": [null, 64, 7]}, {"name": "decoder.block.0.conv_t1.weight_v", "shape": [null, null, 20]}]},
+      {"kind": "vae", "arch": "ace_step", "capabilities": ["encoder"], "tensors": [{"name": "encoder.layers.0.weight_v", "shape": [null, 2, 7]}, {"name": "encoder.layers.5.layers.4.weight_v", "shape": [null, null, 20]}, {"name": "decoder.layers.0.weight_v", "shape": [null, 64, 7]}, {"name": "decoder.layers.1.layers.1.weight_v", "shape": [null, null, 20]}]},
+      {"kind": "text_encoder", "arch": "ace_step", "subtype": "qwen3_embedding", "tensors": [{"name": "embed_tokens.weight", "shape": [151669, null]}], "folder": true, "files": ["tokenizer.json"]},
+      {"kind": "llm", "arch": "ace_step_lm", "tensors": [{"name": "model.embed_tokens.weight", "shape": [217204, null]}], "folder": true, "files": ["tokenizer.json"]},
+      {"kind": "text_encoder", "arch": "minimax_music3", "tensors": [{"name": "model.audio_decoder.projection.weight", "shape": [null, null]}, {"name": "model.audio_extra_embedding.weight", "shape": [null, null]}]},
+      {"kind": "diffusion_model", "arch": "minimax_music3", "tensors": [{"name": "diffusion_transformer.preprocess_conv.weight", "shape": [null, null, 1]}, {"name": "latent_conditioners.0.weight", "shape": [null, null, 3]}]},
+      {"kind": "vae", "arch": "minimax_music3", "tensors": [{"name": "dec_in_proj.weight", "shape": [null, 64, 1]}, {"name": "decoder.model.0.weight_v", "shape": [null, null, 7]}]},
+      {"kind": "vae", "arch": "minimax_music3", "tensors": [{"name": "dec_in_proj.weight", "shape": [null, 64, 1]}, {"name": "blocks.0.conv_t1.weight_v", "shape": [null, null, 16]}, {"name": "snake_out.alpha", "shape": [1, null, 1]}]},
+      {"kind": "diffusion_model", "arch": "stable_audio", "prefixes": ["model.model.", "model.diffusion_model.", "diffusion_model.", ""], "tensors": [{"name": "transformer.rotary_pos_emb.inv_freq", "shape": [null]}, {"name": "transformer.memory_tokens", "shape": [null, null]}, {"name": "transformer.layers.0.to_scale_shift_gate", "shape": [null]}, {"name": "transformer.layers.0.to_local_embed.0.weight", "shape": [null, null]}]},
+      {"kind": "vae", "arch": "stable_audio", "capabilities": ["encoder"], "prefixes": ["pretransform.model.", ""], "tensors": [{"name": "bottleneck.running_std", "shape": [1]}, {"name": "encoder.layers.0.transformers.0.self_attn.to_qkv.weight", "shape": [null, null]}, {"name": "decoder.layers.3.transformers.0.self_attn.to_qkv.weight", "shape": [null, null]}]},
+      {"kind": "music_model", "arch": "yue2", "tensors": [{"name": "model.layers.0.nar_self_attn.q_proj.weight", "shape": [null, null]}, {"name": "llm2vae.weight", "shape": [null, null]}], "folder": true, "config": {"model_type": "yue2"}, "files": ["qwen.tiktoken"]},
+      {"kind": "vae", "arch": "yue2", "capabilities": ["encoder"], "tensors": [{"name": "decoder.layers.0.weight_v", "shape": [null, 64, 7]}, {"name": "decoder.layers.1.layers.1.weight_v", "shape": [null, null, 12]}, {"name": "decoder.layers.6.layers.1.weight_v", "shape": [null, null, 4]}, {"name": "encoder.layers.0.weight_v", "shape": [null, 2, 7]}]},
+      {"kind": "vae", "arch": "yue2", "tensors": [{"name": "decoder.layers.0.weight_v", "shape": [null, 64, 7]}, {"name": "decoder.layers.1.layers.1.weight_v", "shape": [null, null, 12]}, {"name": "decoder.layers.6.layers.1.weight_v", "shape": [null, null, 4]}]}
+    ]
+  },
+  "graft.restore": {
+    "archs": {
+      "relayvsr": {},
+      "relayvsr_decoder": {},
+      "seedvr2": {
+        "latent": {"channels": 16, "downscale": 8}
+      },
+      "seedvr2_vae": {
+        "latent": {"channels": 16, "downscale": 8}
+      },
+      "wan22.relayvsr": {"parent": "wan22"}
+    },
+    "model_kinds": ["annotator", "diffusion_model", "face_restore", "vae"],
+    "types": [],
+    "model_rules": [
+      {"kind": "diffusion_model", "arch": "wan22.relayvsr", "subtype": "x4", "tensors": [{"name": "lq_proj_in.conv1.weight", "shape": [null, 768, 1, 1]}, {"name": "patch_embedding.weight", "shape": [null, 48, 1, 2, 2]}]},
+      {"kind": "diffusion_model", "arch": "wan22.relayvsr", "subtype": "x4", "tensors": [{"name": "lq_proj.conv1.weight", "shape": [null, 768, 1, 1]}, {"name": "condition_embedder.time_proj.weight"}]},
+      {"kind": "diffusion_model", "arch": "wan22.relayvsr", "subtype": "x2", "tensors": [{"name": "lq_proj_in.conv1.weight", "shape": [null, 192, 1, 1]}, {"name": "patch_embedding.weight", "shape": [null, 48, 1, 2, 2]}]},
+      {"kind": "diffusion_model", "arch": "wan22.relayvsr", "subtype": "x2", "tensors": [{"name": "lq_proj.conv1.weight", "shape": [null, 192, 1, 1]}, {"name": "condition_embedder.time_proj.weight"}]},
+      {"kind": "vae", "arch": "relayvsr_decoder", "tensors": [{"name": "backbone.blocks.0.attention.condition_key.weight"}, {"name": "lr_encoder.layers.0.weight", "shape": [null, 3, 3, 3]}, {"name": "residual_projection.weight"}]},
+      {"kind": "diffusion_model", "arch": "seedvr2", "subtype": "3b", "tensors": [{"name": "vid_in.proj.weight", "shape": [null, 132]}, {"name": "emb_in.proj_out.weight"}, {"name": "txt_in.weight", "shape": [null, 5120]}, {"name": "vid_out_norm.weight"}, {"name": "blocks.0.mlp.vid.proj_in_gate.weight"}]},
+      {"kind": "diffusion_model", "arch": "seedvr2", "subtype": "7b", "tensors": [{"name": "vid_in.proj.weight", "shape": [null, 132]}, {"name": "emb_in.proj_out.weight"}, {"name": "txt_in.weight", "shape": [null, 5120]}, {"name": "blocks.0.mlp.vid.proj_in.bias"}]},
+      {"kind": "vae", "arch": "seedvr2", "tensors": [{"name": "decoder.conv_in.weight", "shape": [null, 16, 3, 3, 3]}, {"name": "encoder.conv_in.weight", "shape": [null, 3, 3, 3, 3]}, {"name": "decoder.up_blocks.0.upsamplers.0.upscale_conv.weight"}]}
+    ],
+    "downloads": {
+      "gfpgan-v1-4": {"kind": "face_restore", "files": "2e09c3c99eb17bd5"},
+      "restoreformer-plus-plus": {"kind": "face_restore", "files": "e9f4d7f4537eecd4"},
+      "yunet-2023mar": {"kind": "annotator", "arch": "yunet", "files": "b89a60546083e88e"},
+      "relayvsr-x4-int8": {"kind": "diffusion_model", "arch": "wan22.relayvsr", "files": "37867ac860108290"},
+      "relayvsr-x4-decoder": {"kind": "vae", "arch": "relayvsr_decoder", "files": "d7a407bd3764f1b6"},
+      "relayvsr-x2-int8": {"kind": "diffusion_model", "arch": "wan22.relayvsr", "files": "80d4a4f911ae570b"},
+      "relayvsr-x2-decoder": {"kind": "vae", "arch": "relayvsr_decoder", "files": "a32ab08a0817ef25"},
+      "seedvr2-3b-fp8": {"kind": "diffusion_model", "arch": "seedvr2", "files": "a4d57e86928c7531"},
+      "seedvr2-3b-fp16": {"kind": "diffusion_model", "arch": "seedvr2", "files": "8ac19f4e970d25ba"},
+      "seedvr2-7b-fp8": {"kind": "diffusion_model", "arch": "seedvr2", "files": "680f3887df4cf852"},
+      "seedvr2-7b-sharp-fp8": {"kind": "diffusion_model", "arch": "seedvr2", "files": "f78b1a52cda465cb"},
+      "seedvr2-vae": {"kind": "vae", "arch": "seedvr2", "files": "36e7fc349e85cac8"}
+    }
+  },
+  "graft.std": {"archs": {}, "model_kinds": [], "types": ["graft.secret"]},
+  "graft.stems": {
+    "archs": {"bs_roformer": {}, "demucs": {}, "mel_band_roformer": {}, "roformer": {}},
+    "model_kinds": ["stems"],
+    "types": [],
+    "model_rules": [
+      {"kind": "stems", "arch": "bs_roformer", "tensors": [{"name": "band_split.to_features.0.1.weight", "shape": [null, null]}, {"name": "final_norm.gamma", "shape": [null]}, {"name": "mask_estimators.0.to_freqs.0.0.0.weight", "shape": [null, null]}]},
+      {"kind": "stems", "arch": "mel_band_roformer", "tensors": [{"name": "band_split.to_features.0.1.weight", "shape": [null, null]}, {"name": "layers.0.0.norm.gamma", "shape": [null]}, {"name": "mask_estimators.0.to_freqs.0.0.0.weight", "shape": [null, null]}]}
+    ]
+  },
+  "graft.tts": {
+    "archs": {
+      "chatterbox": {},
+      "chatterbox_multilingual": {},
+      "chatterbox_turbo": {},
+      "kokoro": {},
+      "perth": {},
+      "qwen3_tts": {},
+      "spacy_en": {},
+      "whisper_stt": {}
+    },
+    "model_kinds": ["g2p_model", "stt", "tts", "watermark"],
+    "types": [],
+    "model_rules": [
+      {"kind": "tts", "arch": "chatterbox", "folder": true, "files": ["ve.safetensors", "t3_cfg.safetensors", "s3gen.safetensors", "tokenizer.json"]},
+      {"kind": "tts", "arch": "chatterbox_turbo", "folder": true, "files": ["ve.safetensors", "t3_turbo_v1.safetensors", "s3gen_meanflow.safetensors", "vocab.json", "merges.txt"]},
+      {"kind": "tts", "arch": "chatterbox_multilingual", "folder": true, "files": ["ve.safetensors", "t3_mtl23ls_v3.safetensors", "s3gen.safetensors", "grapheme_mtl_merged_expanded_v1.json"]},
+      {"kind": "watermark", "arch": "perth", "folder": true, "files": ["perth_net_250000.pth.tar"]},
+      {"kind": "tts", "arch": "kokoro", "folder": true, "files": ["config.json", "kokoro-v1_0.pth"]},
+      {"kind": "g2p_model", "arch": "spacy_en", "folder": true, "files": ["meta.json", "config.cfg", "tagger/model"]},
+      {"kind": "tts", "arch": "qwen3_tts", "folder": true, "config": {"model_type": "qwen3_tts"}, "files": ["config.json", "model.safetensors", "vocab.json", "merges.txt", "speech_tokenizer/model.safetensors"]},
+      {"kind": "stt", "arch": "whisper_stt", "folder": true, "config": {"model_type": "whisper"}, "files": ["config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json"]}
+    ],
+    "downloads": {
+      "kokoro-82m": {"kind": "tts", "arch": "kokoro", "folder": true, "files": "139ad01e8ea93a6e"},
+      "spacy-en-core-web-sm": {"kind": "g2p_model", "arch": "spacy_en", "folder": true, "files": "271aa5a91aadb36a"},
+      "whisper-large-v3-turbo": {"kind": "stt", "arch": "whisper_stt", "folder": true, "files": "c97321e0c4501468"},
+      "chatterbox-english": {"kind": "tts", "arch": "chatterbox", "folder": true, "files": "c245339bb4b3caeb"},
+      "chatterbox-turbo": {"kind": "tts", "arch": "chatterbox_turbo", "folder": true, "files": "81fcfa71aceaed32"},
+      "chatterbox-multilingual": {"kind": "tts", "arch": "chatterbox_multilingual", "folder": true, "files": "0bcf2cf763a63470"},
+      "perth-implicit": {"kind": "watermark", "arch": "perth", "folder": true, "files": "655756bbff4c4b03"},
+      "qwen3-tts-0.6b-base": {"kind": "tts", "arch": "qwen3_tts", "folder": true, "files": "4a332682b1c3ec40"},
+      "qwen3-tts-0.6b-customvoice": {"kind": "tts", "arch": "qwen3_tts", "folder": true, "files": "1546a3b79a2f4cc5"},
+      "qwen3-tts-1.7b-base": {"kind": "tts", "arch": "qwen3_tts", "folder": true, "files": "a66a52568017bfdc"},
+      "qwen3-tts-1.7b-customvoice": {"kind": "tts", "arch": "qwen3_tts", "folder": true, "files": "226deb1dbf830c23"},
+      "qwen3-tts-1.7b-voicedesign": {"kind": "tts", "arch": "qwen3_tts", "folder": true, "files": "654c9012c0fa6c10"}
+    }
+  },
+  "graft.utils": {"archs": {}, "model_kinds": ["checkpoint", "lora"], "types": []}
+}

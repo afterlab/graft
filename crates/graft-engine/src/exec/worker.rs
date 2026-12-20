@@ -208,13 +208,23 @@ fn sink(
     }))
 }
 
+/// The logger of `ctx.log`: its warnings are for the person who runs the node, so they also show on it.
+const NODE_LOGGER: &str = "graft.node";
+
+/// Whether a log line of a task is a warning for the person who runs the node.
+fn for_the_user(l: &LogLine) -> bool {
+    l.level == "warn" && l.logger.as_deref() == Some(NODE_LOGGER)
+}
+
+/// Passes a task's events on; ends with the task, and gives the warnings the node wrote.
 fn forward(
     inst: Arc<Instance>,
     path: String,
     mut rx: mpsc::UnboundedReceiver<TaskEvent>,
-) -> tokio::task::JoinHandle<()> {
+) -> tokio::task::JoinHandle<Vec<String>> {
     tokio::spawn(async move {
         let job = &inst.job;
+        let mut warned = Vec::new();
         while let Some(ev) = rx.recv().await {
             match ev {
                 TaskEvent::Started => job.set_node(
@@ -245,9 +255,16 @@ fn forward(
                     channels: c.channels,
                     pcm: c.pcm,
                 }),
-                TaskEvent::Log(l) => job.log(&l.level, &format!("node:{path}"), l.message),
+                TaskEvent::Log(l) => {
+                    if for_the_user(&l) && !warned.contains(&l.message) {
+                        warned.push(l.message.clone());
+                        job.warn(&path, l.message.clone());
+                    }
+                    job.log(&l.level, &format!("node:{path}"), l.message)
+                }
             }
         }
+        warned
     })
 }
 
@@ -361,11 +378,19 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         let (tx, rx) = mpsc::unbounded_channel();
         let fwd = forward(inst.clone(), path.to_owned(), rx);
         let outcome = execute(&job, &handle, req, tx).await;
-        let _ = fwd.await;
+        let warned = fwd.await.unwrap_or_default();
         drop(imported);
         drop(lease);
         match outcome {
             Ok(TaskOutcome::Done { outputs, stats }) => {
+                if let Some(key) = call.key {
+                    let mut known = crate::lock(&rt.warned);
+                    if warned.is_empty() {
+                        known.remove(&key);
+                    } else {
+                        known.insert(key, warned);
+                    }
+                }
                 let holder = Holder::new(&rt, &call.env, handle.worker_id(), stats.sizes);
                 note_sizes(&rt, &holder, &call.inputs);
                 return Ok(outputs
@@ -401,9 +426,8 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 let mut message = e.message.clone();
                 if e.kind == ErrorKind::OutOfMemory {
                     if retried {
-                        message.push_str(
-                            " (also after one retry with a more conservative memory mode)",
-                        );
+                        message
+                            .push_str(" (also after a retry with a more conservative memory mode)");
                     }
                     let fix = oom_fix(inst, n);
                     detail.push(match &fix {
@@ -421,5 +445,23 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             }
             Err(e) => return Err(Fail::error(path, "worker_crashed", e.to_string())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warnings_of_node_code_are_for_the_user() {
+        let line = |level: &str, logger: &str| LogLine {
+            level: level.into(),
+            message: "Step cache did nothing in this run".into(),
+            task: None,
+            logger: Some(logger.into()),
+        };
+        assert!(for_the_user(&line("warn", "graft.node")));
+        assert!(!for_the_user(&line("info", "graft.node")));
+        assert!(!for_the_user(&line("warn", "graft.models")));
     }
 }

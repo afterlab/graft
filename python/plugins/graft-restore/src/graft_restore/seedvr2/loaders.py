@@ -15,9 +15,8 @@ import graft as g
 import torch
 import torch.nn as nn
 
-from graft_core.family.descriptor import file_identity
-from graft_core.loading.meta import LoadError, assign_weights, empty_module
-from graft_core.loading.state_dict import open_state_dict, read_header
+from graft_core.toolkit.descriptors import file_identity
+from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 from graft_restore.seedvr2.config import COND_KEYS, DiTConfig, VAEConfig, dit_config, ignored_keys, is_dit, is_vae, vae_config
 
 DIT_LOADER = "graft_restore.seedvr2.dit"
@@ -78,7 +77,7 @@ def describe_vae(path: Path, *, ref: g.ModelFileRef | None = None, dtype: str = 
 
 
 def load_dit_from(path: str | Path, cfg: DiTConfig, dtype: torch.dtype, name: str = "SeedVR2") -> nn.Module:
-    from graft_core.components.quant import load_quantized, read_quant_state
+    from graft_core.toolkit.weights import read_quant_state, load_quantized
     from graft_restore.seedvr2.dit import NaDiT
 
     module = empty_module(lambda: NaDiT(cfg, dtype))

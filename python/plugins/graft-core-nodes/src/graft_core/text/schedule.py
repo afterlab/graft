@@ -4,10 +4,10 @@ in the prompt of an encode node (syntax: `conditioning.prompt.parse_schedule`).
 `schedulable(*inputs)` wraps an encode node function: a prompt without schedule syntax runs the node once, unchanged. With
 it the node runs once per different plain prompt (`prompt_choices`, the encoder cache keeps repeats cheap); the entry of
 the first step's prompt is the output, and every entry carries the others under `KEY` (JSON: the inputs' scheduled texts,
-the variants' prompts and the base token shape; tensors `KEY.<n>.cross_attn`, `KEY.<n>.pooled`, `KEY.<n>.x.<extra>`, so the
+the variants' prompts, the base token shape and its tensor extras; tensors `KEY.<n>.cross_attn`, `KEY.<n>.pooled`, `KEY.<n>.x.<extra>`, so the
 worker's conditioning bundles carry them).
 
-At sampling an extension for `KEY` (`sampling.extensions.register`) wraps the network call (`model_call`): the step of
+At sampling an extension for `KEY` (`sampling.extensions.register_extension`) wraps the network call (`model_call`): the step of
 the call is the last schedule sigma at or above the call's sigma (multi-evaluation samplers keep their step), the prompt of
 that step picks the variant (a call exactly at a schedule sigma starts that step, so heun's corrector at the end of a step
 already uses the next step's prompt), and the row is replaced by the variant's tokens and pooled output with the row's own extras
@@ -19,6 +19,7 @@ its start step). An entry whose tokens were changed after the encode (Concat con
 from __future__ import annotations
 
 import functools
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -28,6 +29,7 @@ import torch
 from graft_core.conditioning.prompt import is_scheduled, parse_schedule, prompt_at, prompt_choices
 from graft_core.sampling import extensions
 from graft_core.sampling.ext.schedule import step_of
+from graft_core.sampling.state import main_of
 
 KEY = "prompt_schedule"
 
@@ -39,7 +41,7 @@ def _tensor_extras(entry: Any) -> dict[str, torch.Tensor]:
 def _pack(base: Any, variants: list[Any], texts: dict[str, str], prompts: list[dict[str, str]]) -> Any:
     """`base` with the schedule extras (module docstring)."""
     extras = dict(base.extras or {})
-    extras[KEY] = {"texts": texts, "variants": prompts, "shape": list(base.cross_attn.shape[1:])}
+    extras[KEY] = {"texts": texts, "variants": prompts, "shape": list(base.cross_attn.shape[1:]), "extras": sorted(_tensor_extras(base))}
     for n, v in enumerate(variants):
         if n == 0:
             continue
@@ -51,8 +53,15 @@ def _pack(base: Any, variants: list[Any], texts: dict[str, str], prompts: list[d
     return g.CondEntry(cross_attn=base.cross_attn, pooled=base.pooled, extras=extras)
 
 
-def schedulable(*inputs: str) -> Callable:
-    """Decorator for an encode node whose string inputs `inputs` (default "text") take schedule syntax."""
+def _unescaped(text: str) -> str:
+    return re.sub(r"\\([\[\]|:])", r"\1", text)
+
+
+def schedulable(*inputs: str, switches: bool = True, literal: bool = False) -> Callable:
+    """Decorator for an encode node whose string inputs `inputs` (default "text") take schedule syntax. `switches=False`: the
+    family's sampler cannot change prompts (the joint audio-video one), so the node runs once with the text as it is and says so.
+    `literal`: the encoder reads the text as written, so the node takes the backslashes out of `\\[`, `\\]`, `\\|` and `\\:` where they
+    keep a text from being a schedule."""
     names = inputs or ("text",)
 
     def wrap(fn: Callable) -> Callable:
@@ -60,7 +69,13 @@ def schedulable(*inputs: str) -> Callable:
         def node(ctx: g.Context, **kw: Any) -> dict:
             parsed = {n: parse_schedule(str(kw.get(n) or "")) for n in names}
             scheduled = {n: p for n, p in parsed.items() if is_scheduled(p)}
-            if not scheduled:
+            if literal:  # an escaped schedule is plain text: the encoder gets it without the backslashes
+                kw = {**kw, **{n: _unescaped(kw[n]) for n in names if n not in scheduled and kw.get(n)
+                               and is_scheduled(parse_schedule(_unescaped(kw[n])))}}
+            if scheduled and not switches:
+                ctx.log.warning("this model cannot change its prompt during sampling, so the schedule in the prompt ([from:to:when] or [a|b]) "
+                                "does nothing: the model reads it as words. Write one prompt for the whole clip")
+            if not scheduled or not switches:
                 return fn(ctx, **kw)
             try:
                 combos: list[dict[str, str]] = [{}]
@@ -70,7 +85,7 @@ def schedulable(*inputs: str) -> Callable:
                         raise ValueError("the prompt schedules have more than 64 different prompt combinations")
             except ValueError as exc:
                 raise g.UserError(str(exc)) from None
-            outs = [fn(ctx, **{**kw, **c}) for c in combos]
+            outs = [fn(ctx, **{**kw, **({n: _unescaped(t) for n, t in c.items()} if literal else c)}) for c in combos]
             ctx.log.info("prompt schedule: %d prompt variant(s) encoded", len(combos))
             result = dict(outs[0])
             texts = {n: str(kw.get(n) or "") for n in scheduled}
@@ -96,7 +111,8 @@ class PromptSchedule:
         self.info = info
         self.device = info.device
         self.parsed: dict[str, tuple] = {}
-        self.cache: dict[tuple[int, int], Any] = {}
+        self.cache: dict[tuple[int, int], tuple[dict, Any]] = {}  # with the extras it was made from, so that their id stays theirs
+        self.moved: dict[tuple, tuple[torch.Tensor, torch.Tensor]] = {}
         self.sigmas: list[float] | None = None
         self.logged = False
 
@@ -108,7 +124,7 @@ class PromptSchedule:
     def step_of(self, sigma: torch.Tensor) -> tuple[int, int]:
         if self.sigmas is None:
             self.sigmas = [float(s) for s in self.info.sigmas.detach().cpu()]
-        return step_of(self.sigmas, float(sigma))
+        return step_of(self.sigmas, float(main_of(sigma)))
 
     def index(self, spec: dict, step: int, steps: int) -> int:
         want = {n: prompt_at(self._tree(t), step, steps) for n, t in spec["texts"].items()}
@@ -116,6 +132,13 @@ class PromptSchedule:
             if all(v.get(k) == w for k, w in want.items()):
                 return n
         return 0
+
+    def _to(self, t: torch.Tensor, device: Any, dtype: torch.dtype) -> torch.Tensor:
+        """`t` on `device`, moved once per run (some guiders make new extras of the same tensors at every step)."""
+        key = (id(t), str(device), dtype)
+        if key not in self.moved:
+            self.moved[key] = (t, t.to(device, dtype))
+        return self.moved[key][1]
 
     def variant(self, row: Any, step: int, steps: int) -> Any:
         spec = (row.extras or {}).get(KEY)
@@ -127,16 +150,18 @@ class PromptSchedule:
         key = (id(row.extras), n)
         if key not in self.cache:
             x, pre = row.extras, f"{KEY}.{n}."
-            extras = {k: v for k, v in x.items() if not k.startswith(KEY)}
+            gone = {k for k in spec.get("extras") or [] if f"{pre}x.{k}" not in x}  # what only the first prompt has (a glyph)
+            extras = {k: v for k, v in x.items() if not k.startswith(KEY) and k not in gone}
             for k, v in x.items():
                 if k.startswith(pre + "x."):  # where the row keeps its own copy (SDXL time_ids stay on the CPU), else the card
                     name = k[len(pre) + 2:]
                     own = x.get(name)
-                    extras[name] = v.to(own.device, own.dtype) if torch.is_tensor(own) else v.to(self.device)
+                    extras[name] = self._to(v, own.device, own.dtype) if torch.is_tensor(own) else self._to(v, self.device, v.dtype)
             pooled = x.get(pre + "pooled", row.pooled)
-            self.cache[key] = g.CondEntry(cross_attn=x[pre + "cross_attn"].to(self.device),
-                                          pooled=None if pooled is None else pooled.to(self.device), extras=extras)
-        return self.cache[key]
+            tokens = x[pre + "cross_attn"]
+            self.cache[key] = (x, g.CondEntry(cross_attn=self._to(tokens, self.device, tokens.dtype),
+                                              pooled=None if pooled is None else pooled.to(self.device), extras=extras))
+        return self.cache[key][1]
 
     def _log(self, rows: list[Any], steps: int) -> None:
         self.logged = True
@@ -174,4 +199,4 @@ class PromptSchedule:
         return torch.cat(out)  # type: ignore[arg-type]
 
 
-extensions.register(KEY, lambda info, rows: PromptSchedule(info, rows))
+extensions.register_extension(KEY, lambda info, rows: PromptSchedule(info, rows), title="Prompt schedule")

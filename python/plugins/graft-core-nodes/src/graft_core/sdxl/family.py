@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 
 def _inspect(path: Path) -> Any:
@@ -40,14 +40,15 @@ SPEC = FamilySpec(
     arch="sdxl",
     title="SDXL",
     latent=LatentLayout(kind="image", channels=4, spatial=8, pixel_multiple=8),
+    references=False,
     sampling=lambda arch: SamplingDefaults(kind="discrete", prediction="eps"),
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,
-    text=(TextSlot("te1", "clip", "clip_l"), TextSlot("te2", "clip", "clip_g")),
+    text=(TextSlot(name="te1", runtime="clip", subtype="clip_l"), TextSlot(name="te2", runtime="clip", subtype="clip_g")),
     vae="kl",
     lora=_lora,
     lora_component="unet",
 )
 
-register(SPEC)
+register_family(SPEC)

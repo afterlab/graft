@@ -18,7 +18,7 @@
   },
   "nodes": {
     "n_unet": {
-      "type": "graft.core@1.0/LoadDiffusionModel",
+      "type": "graft.core@1.1/LoadFluxModel",
       "title": "FLUX model",
       "inputs": {
         "file": {
@@ -82,12 +82,12 @@
       }
     },
     "n_shift": {
-      "type": "graft.core@1.0/SetFlowShift",
+      "type": "graft.core@1.2/SetFlowShift",
       "inputs": {
         "model": {
           "from": "n_unet:model"
         },
-        "mode": {
+        "shift_mode": {
           "value": "dynamic"
         }
       }
@@ -100,10 +100,10 @@
           "from": "n_te:clip"
         },
         "clip_text": {
-          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+          "value": "a white lighthouse on a grassy cliff at dusk, waves breaking on the rocks, a warm lamp glowing, distant clouds"
         },
         "t5_text": {
-          "value": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain"
+          "value": "a white lighthouse on a grassy cliff at dusk, waves breaking on the rocks, a warm lamp glowing, distant clouds"
         },
         "guidance": {
           "value": 3.5
@@ -205,7 +205,7 @@
           "n_pos:clip_text",
           "n_pos:t5_text"
         ],
-        "default": "a lighthouse on a cliff at dusk, waves breaking, warm lamp light, film grain",
+        "default": "a white lighthouse on a grassy cliff at dusk, waves breaking on the rocks, a warm lamp glowing, distant clouds",
         "widget": {
           "prompt": {}
         }
@@ -348,13 +348,13 @@
         "n_latent": {
           "pos": [
             350,
-            700
+            750
           ]
         },
         "n_seed": {
           "pos": [
             350,
-            1025
+            1075
           ]
         },
         "n_base": {

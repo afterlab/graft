@@ -310,7 +310,7 @@ pub(crate) async fn unload_model(
         job.log(
             "debug",
             path,
-            format!("Unload Model waits for {}", names.join(", ")),
+            format!("Unload model waits for {}", names.join(", ")),
         );
         // Their own failures are theirs; the models go once they have ended either way.
         let _ = futures::future::join_all(waiting.iter().map(|&j| inst.node(j))).await;
@@ -350,7 +350,7 @@ pub(crate) async fn unload_model(
         "info",
         path,
         format!(
-            "Unload Model: unloaded {summary}; VRAM {}",
+            "Unload model: unloaded {summary}; VRAM {}",
             describe(state.vram)
         ),
     );

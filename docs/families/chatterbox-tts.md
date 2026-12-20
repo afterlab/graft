@@ -28,7 +28,7 @@ so no pickled code runs.
 - `language` picks one of 23 languages for the multilingual model (ar da de el en es fi fr he hi it ja ko ms nl no pl pt ru sv sw tr zh).
 - Text longer than about 300 characters is spoken in pieces at sentence ends (`pause` seconds between them); one piece is capped at
   1000 speech tokens (about 40 s).
-- **Watermark** (owner rule): Perth's inaudible watermark is on by default, as upstream, and the `watermark` toggle turns it off.
+- **Watermark**: Perth's inaudible watermark is on by default, as upstream, and the `watermark` toggle turns it off.
   The network comes from `watermark_model` (the `perth-implicit` folder); with watermark on and no network installed, the node
   stops with a message that names the model to download. `PerthDetect(audio, model) -> score, watermarked` reads it back with the
   same folder (about 1 on a marked clip, about 0 on an unmarked one).
@@ -51,3 +51,12 @@ English, Turbo and multilingual (French) ran with a cloned reference voice, offl
 clips with the watermark on and about 0 (0.00005) on the French clip made with it off. Turbo accepts the `[chuckle]` tag (it reaches the model as a
 token), but the laugh is not always clear in the sound. Speed per second of audio after loading: Turbo about 92 speech tokens per second, English 53,
 multilingual 36 (25 tokens make one second).
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 8 GB |
+|---|---|---|---|---|
+| [Chatterbox speak in a cloned voice](../../assets/templates/chatterbox-clone.graft) | 3.5 s of sound | 9.6 s | 3.7 GB | 8.6 s, 3.7 GB |
+| [Chatterbox clone a voice in three models](../../python/plugins/graft-tts/examples/chatterbox-clone.graft) | 5.0 s of sound | 19 s | 9.8 GB | 24 s, 4.0 GB |

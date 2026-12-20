@@ -7,7 +7,7 @@
         --union <controlnet-flux-union/diffusion_pytorch_model.safetensors> --depth-model <depth-anything-v2/model.safetensors> \
         --pose-det <dwpose-detector.onnx> --pose-model <dwpose-pose.onnx> --photo <photo.jpg> --out <dir> [--only base,xlabs,...]
 
-Every step is a real node: LoadDiffusionModel, LoadFluxTextEncoders, TextEncodeFlux, LoadVAE, LoadImage, Canny, DepthMap,
+Every step is a real node: LoadFluxModel, LoadFluxTextEncoders, TextEncodeFlux, LoadVAE, LoadImage, Canny, DepthMap,
 OpenPose, ApplyControlNet, EmptyLatent, Sampler, VAEDecode, through the core sampler's extension hook.
 """
 
@@ -22,7 +22,7 @@ import torch
 from graft_control_dev.gate_ct3_support import Hosts, img, labelled_sheet, short
 from graft_control_dev.gate_ct4_support import CallTimer, others_vram_gib, ram, reset_peak, synthetic_union
 from graft_core_dev.image_gate_host import SinkHost
-from graft_core.image.tensors import to_pil
+from graft_core.toolkit.images import to_pil
 from graft_core.loading.memory import release_pinned_memory
 
 SEED = 20261212
@@ -40,7 +40,7 @@ class Gate:
         self.h = Hosts(self.out)
         self.c, self.p, self.say = self.h.core, self.h.control, self.h.say
         self.timer = CallTimer()
-        self.say("sampler hook: graft_core.sampling.extensions")
+        self.say("sampler hook: graft_core.toolkit.sampling")
         self.say(f"VRAM used by other processes at start: {others_vram_gib():.2f} GiB; steps {a.steps}, {a.size}x{a.size}, seed {SEED}")
         self.results: dict[str, torch.Tensor] = {}
         self.latents: dict[str, str] = {}
@@ -52,7 +52,7 @@ class Gate:
         return self.h.run(host, name, quiet=quiet, **kw)
 
     def load(self, path: str):
-        return self.node(self.c, "LoadDiffusionModel", file=SinkHost.model_file(Path(path), "diffusion_model")).outputs["model"]
+        return self.node(self.c, "LoadFluxModel", file=SinkHost.model_file(Path(path), "diffusion_model")).outputs["model"]
 
     def cn(self, path: str):
         return SinkHost.model_file(Path(path), "controlnet")
@@ -162,7 +162,7 @@ class Gate:
 
     def fp8(self) -> None:
         self.say("== ControlNet dtype fp8_e4m3fn (linears stored in fp8, cast to bf16 per call) vs bf16, XLabs canny 1")
-        self.sample(self.control(self.pos, "canny", self.maps["canny"], strength=1.0, dtype="fp8_e4m3fn"), "render-xlabs-canny-1-fp8",
+        self.sample(self.control(self.pos, "canny", self.maps["canny"], strength=1.0, weight_dtype="fp8_e4m3fn"), "render-xlabs-canny-1-fp8",
                     "XLabs canny 1, fp8 ControlNet")
         if "render-xlabs-canny-1" in self.results:
             self.say(f"  fp8 vs bf16 ControlNet: {self.diff('render-xlabs-canny-1-fp8', 'render-xlabs-canny-1')}")

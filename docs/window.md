@@ -66,8 +66,7 @@ for both: play, time and loop, with the three-dot menu at the right end of the s
 - To get the workflow of a picture back, drop the picture on the canvas.
 
 <p align="center">
-  <img src="images/mesh-viewer.jpg" alt="The Outputs panel with a 3D model of a spotted cow, its triangle count, and the controls to turn, move and zoom it" width="60%">
-  <br><sub>The cow is <a href="https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/">Spot</a> by Keenan Crane (CC0).</sub>
+  <img src="images/photo-to-3d.jpg" alt="The window with a 3D model of a scooter selected in Outputs on the right: the model, the button that puts it back, its number of triangles, its name, size, date and seed, and the thumbnails under it">
 </p>
 
 ## Models
@@ -79,13 +78,14 @@ back: it unloads one model or all of them. [Models](models.md) says which models
 A node without its file says in its field what it needs. Its list offers the download when Graft knows where the file is:
 
 <p align="center">
-  <img src="images/model-offer.jpg" alt="A text encoder node without a file: its list says that no Qwen3-VL 8B file is there yet and offers the download with its size and licence" width="60%">
+  <img src="images/model-offer.jpg" alt="The window with a workflow whose models are missing. The list of the text encoder node is open: it says that no Qwen3-VL 8B file is there yet and offers the download with its size and licence. On the right, the Models tab lists what the workflow needs">
 </p>
 
 ## Queue and Log
 
 **Queue** lists the running job, the ones waiting and the history. Select a job to see its results and how long each node took.
 A failed job shows its error and the node first. **Log** has the messages of the engine and the nodes.
+A node with a warning mark ran and has something to say, such as a setting that had no effect: hover it to read it.
 
 ## Status bar
 

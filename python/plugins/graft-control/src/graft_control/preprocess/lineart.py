@@ -1,6 +1,6 @@
 """Line art maps from the "informative drawings" generator (realistic or coarse weights, same layout).
 
-The weights are a pickled state dict (read weights-only, or in full when the file needs it, with no approval).
+The weights are a pickled state dict (read weights-only).
 White lines on black by default (`invert`), the convention of the lineart ControlNets.
 """
 
@@ -13,14 +13,16 @@ import numpy as np
 import torch
 from graft import In, Out
 
+from graft_core.toolkit.weights import read_state_dict
 from graft_control.preprocess import common as c
 from graft_control.preprocess.networks import LineartGenerator
 
 TAG = "lineart"
+g.model_rule("annotator", subtype="lineart", description="line art generator", tensors=[{"name": "model0.1.weight"}, {"name": "model4.1.weight"}])
 
 
 def build(path: Path) -> torch.nn.Module:
-    state = c.read_weights(path)
+    state = read_state_dict(path)
     if "model0.1.weight" not in state or "model4.1.weight" not in state:
         raise g.UserError(f"{path.name} is not a lineart generator (expected model0.1 .. model4.1 tensors)")
     net = LineartGenerator(LineartGenerator.blocks_in(state))
@@ -48,17 +50,17 @@ def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, de
     category="control/preprocessors",
     keywords=["LineArtPreprocessor", "lineart", "line art", "anime lineart"],
     description="Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black "
-                "unless invert is off. Pickle and safetensors weights both load, with no approval.",
+                "unless invert is off. The weights are a safetensors file or a pickle that holds only weights.",
     inputs=[
         c.image_input(),
-        c.model_input("model", "Line-art generator weights (realistic or coarse)."),
+        c.model_input("model", "Line-art generator weights (realistic or coarse).", ("lineart", "lineart_coarse")),
         In("invert", "Bool", default=True, description="White lines on black (the ControlNet convention); off = dark lines on white."),
         c.resolution_input(),
         c.device_input(),
         g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
-    device="gpu",
+    device="gpu", models=["model"],
 )
 def lineart(ctx: g.Context, *, image, model, invert, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)

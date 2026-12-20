@@ -314,7 +314,7 @@ def node_check(root: Path) -> None:
     """LoadTextEncoder through the worker's plugin loading, then encode through the descriptor's loader."""
     import graft as g
 
-    from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register
+    from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
     from graft_core.text.recipe import chat
     from graft_core.text.registry import register_recipe
     from graft_core.text.run import encode
@@ -322,9 +322,9 @@ def node_check(root: Path) -> None:
 
     recipe = register_recipe(Recipe(id="ttext.qwen3", version=1, render=chat("qwen3", enable_thinking=True), taps=TapSpec(layers=(-2,)),
                                     padding="right", max_length=32))
-    register(FamilySpec(arch="ttext", title="text check", latent=LatentLayout(kind="image", channels=4),
+    register_family(FamilySpec(arch="ttext", title="text check", latent=LatentLayout(kind="image", channels=4),
                         sampling=lambda a: SamplingDefaults(kind="flow"), adapter=lambda m, d, desc: None,
-                        text=(TextSlot("qwen", "decoder_llm", "qwen3_4l64", {"recipe": "ttext.qwen3"}),)))
+                        text=(TextSlot(name="qwen", runtime="decoder_llm", subtype="qwen3_4l64", options={"recipe": "ttext.qwen3"}),)))
     model = tiny_model("qwen3", seed=3)
     path = write_layouts("qwen3", model, root / "node")["hf"]
     from graft_core_dev.tiny.chain import host_for, run
