@@ -10,6 +10,8 @@ from collections.abc import Callable
 import graft as g
 import torch
 
+from graft_core.toolkit.sampling import cfg_mix
+
 from graft_music.stable_audio3 import dit, vae
 
 MODES = ["text2audio", "audio2audio", "inpaint", "continue"]
@@ -75,7 +77,7 @@ def sample(net: dit.Network, pos: tuple[torch.Tensor, torch.Tensor], neg: tuple[
         v = net.dit(xin, t, context, dur, lc).float()
         if guided:
             vu, vc = v.chunk(2)
-            v = vu + float(cfg) * (vc - vu)
+            v = cfg_mix(vc, vu, float(cfg))
         if pingpong:
             x0 = x - s * v
             noise = torch.randn(x.shape, generator=gen, dtype=torch.float32).to(dev)

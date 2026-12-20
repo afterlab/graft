@@ -59,6 +59,8 @@ def reference_tokens(refs: list[torch.Tensor]) -> tuple[torch.Tensor | None, tor
 class Flux3Adapter:
     """`(x_in [n * B, 128, h, w], t, entries, extra) -> velocity [n * B, 128, h, w]` in float32."""
 
+    reads = ()
+
     def __init__(self, network: torch.nn.Module, device: torch.device, *, dtype: torch.dtype = torch.bfloat16):
         self.network, self.device, self.dtype = network, device, dtype
         config = network.config

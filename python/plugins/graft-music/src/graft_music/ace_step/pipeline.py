@@ -10,10 +10,12 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Callable
 
 import torch
 import torch.nn.functional as F
+
+from graft_core.toolkit.sampling import cfg_mix
 
 from graft_music.ace_step import text as T
 from graft_music.ace_step.vae import HOP, SAMPLE_RATE
@@ -242,10 +244,6 @@ def apg(cond, uncond, scale, momentum: _Momentum | None, eta=0.0, norm_threshold
     return cond + (scale - 1) * (orth + eta * par.to(cond.dtype))
 
 
-def cfg(cond, uncond, scale):
-    return uncond + scale * (cond - uncond)
-
-
 def adg(x, cond, uncond, sigma: float, scale: float, angle_clip: float = 3.14 / 6):
     n, t, c = cond.shape
     sig = torch.full((n, 1, 1), float(sigma), device=x.device, dtype=x.dtype)
@@ -380,9 +378,9 @@ def sample(model, cond: Condition, p: Prepared, refer: torch.Tensor, refer_order
         if not (req.cfg_start <= t <= req.cfg_end):
             return vc
         if req.guidance_mode == "adg":
-            return adg(xt, vc, vu, t, req.guidance) if t > 0 else cfg(vc, vu, req.guidance)
+            return adg(xt, vc, vu, t, req.guidance) if t > 0 else cfg_mix(vc, vu, req.guidance)
         if req.guidance_mode == "cfg":
-            return cfg(vc, vu, req.guidance)
+            return cfg_mix(vc, vu, req.guidance)
         return apg(vc, vu, req.guidance, momentum)
 
     switched = False
@@ -408,7 +406,7 @@ def sample(model, cond: Condition, p: Prepared, refer: torch.Tensor, refer_order
                     xin = torch.cat([xp, xp])
                     vv = model.decoder(xin, torch.full((xin.shape[0],), t_next, device=dev, dtype=dt), c, kv)
                     vc2, vu2 = vv.chunk(2)
-                    v2 = cfg(vc2, vu2, req.guidance) if req.cfg_start <= t_next <= req.cfg_end else vc2
+                    v2 = cfg_mix(vc2, vu2, req.guidance) if req.cfg_start <= t_next <= req.cfg_end else vc2
                 else:
                     v2 = velocity(xp, t_next)
                 v = 0.5 * (v + v2)

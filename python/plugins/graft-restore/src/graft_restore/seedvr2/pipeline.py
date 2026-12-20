@@ -18,6 +18,8 @@ import graft as g
 import torch
 import torch.nn.functional as F
 
+from graft_core.toolkit.sampling import cfg_mix
+
 from graft_restore.seedvr2.config import TIMESTEP, VAE_SCALE, VAE_SPATIAL, VAE_TEMPORAL
 from graft_restore.seedvr2.vae import workspace
 
@@ -213,7 +215,7 @@ def restore(stage: Callable[[str], AbstractContextManager], frames: torch.Tensor
         pred = dit(vid, dit.positive.to(device), TIMESTEP).float()
         if guidance != 1.0:
             neg = dit(vid, dit.negative.to(device), TIMESTEP).float()
-            pred = neg + guidance * (pred - neg)
+            pred = cfg_mix(pred, neg, guidance)
         x0 = x_t - pred  # v = x_T - x_0 at t = T
         del vid, pred, cond
     with stage("decode") as vae:

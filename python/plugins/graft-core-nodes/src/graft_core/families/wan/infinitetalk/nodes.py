@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import hashlib
 import math
-from dataclasses import replace
 from typing import Any
 
 import graft as g
@@ -34,6 +33,7 @@ from graft_core.families.wan.s2v.nodes import _frames, decode, encode, pick, res
 from graft_core.families.wan.s2v.nodes import audio_encoder as wav2vec2_handle
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
 
 MODES = ["infinitetalk", "multitalk"]
 ORDERS = ["together", "one after the other"]
@@ -285,7 +285,7 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
                  len(waves), audio_cfg)
 
     def add(cond_value: g.ConditioningValue, extra: dict) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond_value.arch, entries=[replace(e, extras={**(e.extras or {}), **extra}) for e in cond_value.entries])
+        return g.ConditioningValue(arch=cond_value.arch, entries=[with_inputs(e, "Wan InfiniteTalk to video", extra, KEY) for e in cond_value.entries])
 
     mix = torch.stack(waves).sum(dim=0)
     return {"positive": add(positive, {**common, KEY: talk, guidance.CFG_KEY: spec}),

@@ -9,7 +9,6 @@ the previous segment's decoded frames as `history` (its last `overlap` frames st
 
 from __future__ import annotations
 
-from dataclasses import replace as _with
 from typing import Any
 
 import graft as g
@@ -29,6 +28,7 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
 
 ARCH = "wan21"
 FPS = 16.0
@@ -248,7 +248,7 @@ def scail_animate(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.
                  "".join(f", {s}" for s in said))
 
     def add(cond: g.ConditioningValue) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond.arch, entries=[_with(e, extras={**(e.extras or {}), **extras}) for e in cond.entries])
+        return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "SCAIL-2 animate", extras, KEY) for e in cond.entries])
 
     latent = g.LatentValue(samples=samples, arch=ARCH, fps=FPS) if noise_mask is None else \
         g.LatentValue(samples=samples, arch=ARCH, noise_mask=noise_mask, fps=FPS)

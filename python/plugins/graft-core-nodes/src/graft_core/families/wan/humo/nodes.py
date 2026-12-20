@@ -4,7 +4,6 @@ Wan ones."""
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 import graft as g
@@ -26,6 +25,7 @@ from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
 from graft_core.latent.value import with_samples
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
 
 MAX_PICTURES = 4
 for _v in HC.VARIANTS.values():
@@ -182,7 +182,7 @@ def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative
                  "" if n == 1 else "s")
 
     def add(cond: g.ConditioningValue, extras: dict) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), **extras}) for e in cond.entries])
+        return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Wan HuMo to video", extras, AUDIO_KEY, REF_KEY) for e in cond.entries])
 
     samples = torch.zeros(video[0], video[1], total, lh, lw)
     return {"positive": add(positive, pos), "negative": add(negative, neg),

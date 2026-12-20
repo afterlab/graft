@@ -17,6 +17,8 @@ from typing import Any
 import graft as g
 import torch
 
+from graft_core.toolkit.sampling import cfg_mix
+
 TE_LOADER = "graft_music.ace_step_text"
 LM_LOADER = "graft_music.ace_step_lm"
 CONFIGS = Path(__file__).parent / "configs"
@@ -327,7 +329,7 @@ def generate(planner: Planner, prompt: str, *, max_tokens: int, temperature: flo
         logits = cond.logits()
         if uncond is not None:
             u = uncond.logits()
-            logits = u + cfg * (logits - u)
+            logits = cfg_mix(logits, u, cfg)
         logits = logits.masked_fill(~allowed, float("-inf"))
         if temperature <= 0:
             token = int(torch.argmax(logits))

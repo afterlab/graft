@@ -8,7 +8,6 @@ the reference frames; there is no mask input, so the masked inpaint and outpaint
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 import graft as g
@@ -29,6 +28,7 @@ from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
 from graft_core.latent.value import with_samples
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
 
 ARCH = "wan21"
 FPS = 16.0
@@ -221,8 +221,7 @@ def wan_vace(ctx: g.Context, *, positive: g.ConditioningValue, negative: g.Condi
 
     def add(cond: g.ConditioningValue) -> g.ConditioningValue:
         def one(e: Any) -> Any:
-            extras = dict(e.extras or {})
-            return replace(e, extras={**extras, P.KEY: [*(extras.get(P.KEY) or []), item]})
+            return with_inputs(e, "Wan VACE", {P.KEY: [*((e.extras or {}).get(P.KEY) or []), item]})
 
         return g.ConditioningValue(arch=cond.arch, entries=[one(e) for e in cond.entries])
 

@@ -266,7 +266,7 @@ class T3(nn.Module):
             step = logits[:, -1, :]
             cond, uncond = step[0:1, :], step[1:2, :]
             cfg = torch.as_tensor(cfg_weight, device=cond.device, dtype=cond.dtype)
-            lg = cond + cfg * (cond - uncond)
+            lg = cond + cfg * (cond - uncond)  # upstream counts its weight from 0: `cfg_mix` would add 1 and take it off again, which rounds
             lg = rep(generated[:1], lg)
             if temperature != 1.0:
                 lg = lg / temperature

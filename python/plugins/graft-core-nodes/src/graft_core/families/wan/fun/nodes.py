@@ -4,7 +4,6 @@ preset camera move as a trajectory). Text, VAE, Sampler and video decode are the
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 import graft as g
@@ -24,6 +23,7 @@ from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.latent import shape_for
 from graft_core.family.registry import find_family
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
 
 ARCHS = ("wan21", "wan22")
 FPS = wan_config.FPS
@@ -227,7 +227,7 @@ def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: 
                  height, latents)
 
     def add(cond: g.ConditioningValue) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), KEY: fun}) for e in cond.entries])
+        return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Wan Fun control", {KEY: fun}) for e in cond.entries])
 
     latent = g.LatentValue(samples=samples, arch=arch, noise_mask=mask, fps=FPS[arch]) if mask is not None else \
         g.LatentValue(samples=samples, arch=arch, fps=FPS[arch])

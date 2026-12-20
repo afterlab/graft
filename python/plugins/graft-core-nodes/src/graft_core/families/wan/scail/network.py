@@ -109,6 +109,8 @@ class ScailModel(WanModel):
     conditioning from the patch context's entries (or `scail=` directly, batched: `ref` `[B, 16, 1, h, w]`, `ref_mask`
     `[B, 28, 1, h, w]`, `pose` `[B, 16, T, h/2, w/2]`, `pose_mask` `[B, 28, T, h/2, w/2]`, `replace`)."""
 
+    reads = (KEY,)
+
     def __init__(self, cfg: ScailConfig = ScailConfig()):
         super().__init__(cfg)
         self.patch_embedding_pose = nn.Conv3d(cfg.in_dim, cfg.dim, kernel_size=cfg.patch, stride=cfg.patch)

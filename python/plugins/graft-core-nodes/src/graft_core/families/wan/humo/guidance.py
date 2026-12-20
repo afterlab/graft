@@ -43,6 +43,7 @@ class HuMoGuidance:
         return None if self.p.get("image") or self.p.get("audio") else ""  # text only: the plain CFG is its formula
 
     def mix(self, step: Any) -> Any:
+        # Three and four predictions at once: sums of differences, rounded in the release's order, which `cfg_mix` of two cannot give.
         p = self.p
         pos = [e for e in step.positive if KEY in (e.extras or {})] or list(step.positive)
         neg_side = step.negative

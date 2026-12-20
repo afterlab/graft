@@ -20,7 +20,7 @@ import torch
 from graft_core import patches
 from graft_core.conditioning import references
 from graft_core.families.qwen_image21.network import SLOT_TOKENS, KVCache
-from graft_core.sampling.models import expand_batch, compute_dtype
+from graft_core.sampling.models import compute_dtype, expand_batch, keywords, taken
 
 SLOTS = "qwen_image21.slots"  # [L] bool: the condition-image slots of the entry's text-encoder states
 
@@ -45,6 +45,7 @@ class QwenImage21Adapter:
     def __init__(self, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         self.module, self.device = module, device
         self.dtype = compute_dtype("flow", module, descriptor)
+        self.reads = keywords(module, "hidden", "context", "timestep", "img_shapes", "slot_mask", "cache", "patch_ctx")
         self.kv_cache = bool(descriptor.get("kv_cache", True)) and module.causal_condition
         self.caches: dict[tuple, KVCache] = {}
 
@@ -82,5 +83,5 @@ class QwenImage21Adapter:
         timestep = t.to(dev).float().reshape(-1)[:1].expand(nb) if t.ndim == 0 or t.numel() == 1 else t.to(dev).float().reshape(nb)
         pctx = patches.PatchContext(t=t, entries=entries, extras={"latent_shape": (nb, c, h, w)})
         out = self.module(tokens, context, timestep, img_shapes, None if slots is None else slots.to(dev),
-                          cache=self._cache(entries, tuple(x_in.shape)), patch_ctx=pctx, **(extra or {}))
+                          cache=self._cache(entries, tuple(x_in.shape)), patch_ctx=pctx, **taken(extra, self.reads))
         return out.float().transpose(1, 2).reshape(nb, c, h, w)

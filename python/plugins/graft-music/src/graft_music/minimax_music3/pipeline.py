@@ -14,6 +14,8 @@ from collections.abc import Callable
 
 import torch
 
+from graft_core.toolkit.sampling import cfg_mix
+
 from graft_music.minimax_music3 import protocol as p
 from graft_music.minimax_music3.dit import MusicDiT
 from graft_music.minimax_music3.lm import KVCache, MusicLM
@@ -31,7 +33,7 @@ def _depth_codes(lm: MusicLM, last: torch.Tensor, semantic: torch.Tensor, cfg: f
         hidden_parts.append(hidden[:1])
         logits = dec.audio_heads[index - 1](hidden)
         cond, uncond = logits[:1].float(), logits[1:2].float()
-        code = p.sample_top_k(uncond + (cond - uncond) * cfg, top_k, generator).repeat(2)
+        code = p.sample_top_k(cfg_mix(cond, uncond, cfg), top_k, generator).repeat(2)
         codes.append(code)
         if index < c.codebooks - 1:
             embed = lm.model.audio_extra_embedding(code + (index - 1) * c.code_vocab)
@@ -117,7 +119,7 @@ def synthesize(dit: MusicDiT, frames: torch.Tensor, *, steps: int = p.FLOW_STEPS
                 latents[..., :overlap] = (1.0 - (1.0 - 1e-6) * tv) * noise_prompt + tv * previous_latent[..., :overlap]
             tt = t.expand(2).to(latents.dtype)
             v_cond, v_uncond = dit(latents.expand(2, -1, -1), tt, both).chunk(2, dim=0)
-            velocity = v_uncond + cfg * (v_cond - v_uncond)
+            velocity = cfg_mix(v_cond, v_uncond, cfg)
             latents = (latents.float() + (times[i + 1] - t) * velocity).to(velocity.dtype)
             done += 1
             if progress is not None:

@@ -23,6 +23,7 @@ from graft_core.flux.descriptors import (
 from graft_core.flux.encode import encode, resolve_length
 from graft_core.flux.transformer import UnsupportedTransformer, inspect_transformer
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf, read_header
+from graft_core.sampling.settings import with_inputs
 from graft_core.text.kinds import encoder_kind, refuse
 from graft_core.text.schedule import schedulable
 
@@ -197,5 +198,5 @@ def text_encode_flux(ctx: g.Context, *, clip: g.ModelHandle, clip_text: str, t5_
     comfy=g.comfy("FluxGuidance", inputs={}, outputs=["conditioning"], widgets=["guidance"]),
 )
 def flux_guidance(ctx: g.Context, *, conditioning: g.ConditioningValue, guidance: float) -> dict:
-    entries = [g.CondEntry(cross_attn=e.cross_attn, pooled=e.pooled, extras={**e.extras, "guidance": float(guidance)}) for e in conditioning.entries]
+    entries = [with_inputs(e, "FLUX.1 guidance", {"guidance": float(guidance)}) for e in conditioning.entries]
     return {"conditioning": g.ConditioningValue(arch=conditioning.arch, entries=entries)}

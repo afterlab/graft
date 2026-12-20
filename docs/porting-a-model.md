@@ -107,6 +107,8 @@ the uv cache).
 class TinyNetAdapter:
     """One call of the network for the shared Sampler."""
 
+    reads = ()  # no input of another node: the Sampler then names a node whose input does nothing here
+
     def __init__(self, module, device, descriptor):
         self.module, self.device = module, device
         self.dtype = torch.bfloat16 if descriptor.get("compute_dtype") == "bf16" else torch.float32
@@ -138,7 +140,7 @@ Put this in `family.py` and import it from the module with your nodes (`from acm
 | `x_in` | `[entries * B, C, h, w]`: the noisy latent, scaled as the kind of model wants it, once per entry |
 | `t` | the model time, a tensor with one number. `kind="flow"`: sigma, from 1 (noise) to 0 (multiply by 1000 if your network was trained on that). `kind="discrete"`: the training timestep, 999 to 0 |
 | `entries` | the prompts of this call, as `g.CondEntry`: `cross_attn` `[1, L, D]`, `pooled` `[1, P]` or None, `extras`. Prompts whose tokens have another shape come in another call, so one `torch.cat` is enough |
-| `extra` | keyword arguments that extensions add to the call (a ControlNet's residuals), or None. A network without such arguments ignores it |
+| `extra` | keyword arguments that extensions add to the call (a ControlNet's residuals), or None. A network without such arguments ignores it; name the ones yours takes in `reads`, with the extras it uses that other nodes put on the prompts |
 | the answer | `[entries * B, C, h, w]` in float32: noise minus picture for `prediction="flow"`, the noise for `"eps"`, v for `"v"` |
 
 The text comes from an encode node of yours, which returns a `g.ConditioningValue` of the family's arch. A mask of the tokens that count travels in the
