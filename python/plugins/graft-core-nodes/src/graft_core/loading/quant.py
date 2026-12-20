@@ -206,8 +206,8 @@ def load_quantized(
     blocks, norms, biases and embeddings are left alone. `compute` (`auto` | `native` | `dequant`, default the worker
     setting) picks native low-precision matmuls (`components.quant.policy`); grouped w*a8 layers are decoded to int8 here
     when the device can run int8 matmul and the decoded model leaves it room. Plain tensors whose name ends with one of
-    `stored` keep the dtype of the file instead of taking `compute_dtype`. `kernels` puts GGUF linears in the forms torch has
-    kernels for and leaves a GGUF embedding table in host memory (`components.quant.kernels`), for a model called once per token.
+    `stored` keep the dtype of the file instead of taking `compute_dtype`. `kernels` puts GGUF linears in the form of
+    torch's 4-bit kernel and leaves a GGUF embedding table in host memory (`components.quant.kernels`), for a model called once per token.
     `check` is called before every layer; what it raises ends the load.
 
     Raises `LoadError` listing every unexpected key and every parameter left on the meta device.

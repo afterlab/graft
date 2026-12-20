@@ -143,8 +143,8 @@ class LLM(nn.Module):
         streamed one: a recorded graph reads the weights where they were, and streamed blocks move. Nor one whose embedding table
         stays in host memory: nothing that begins on the processor is recorded, so compiling would only cost time."""
         table = getattr(self.model, "embed_tokens", None)
-        if not (self.fast and not getattr(table, "host", False) and not is_streamed(self.model) and cache is not None and ids.shape[1] == 1 and torch.device(device).type == "cuda"
-                and type(cache).__name__ == "StaticCache"):
+        if not (self.fast and not getattr(table, "host", False) and not is_streamed(self.model) and cache is not None and ids.shape[1] == 1
+                and torch.device(device).type == "cuda" and type(cache).__name__ == "StaticCache"):
             return self.model
         if self._compiled is None:
             object.__setattr__(self, "_compiled", _Compiled(self.model))
@@ -256,7 +256,7 @@ def load_llm(path: str | Path, *, device: str | torch.device = "auto", storage: 
     linear weights are re-stored in (None / auto: as the file). `mmproj`: the GGUF vision file of the model, read when pictures
     are shown to it (a file that ships its vision tower needs none). `prefer`: the decoder family to read the file as.
 
-    `kernels`: the forms for writing long answers: GGUF linears as 4-bit or int8 weights torch has kernels for, the embedding table
+    `kernels`: the forms for writing long answers: GGUF linears as codes for torch's 4-bit kernel, the embedding table
     in host memory and the file's own chat template. The text is not the same to the last word as without it. `check` is called
     before every layer is loaded; raise in it to give the load up."""
     from graft_core.text.gguf import read_header
