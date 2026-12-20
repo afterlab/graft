@@ -129,3 +129,86 @@ fn a_linked_setting_keeps_every_output_unless_its_value_is_known() {
         "{why}"
     );
 }
+
+/// A text to image graph whose Sampler has this sampler: its cache key with these hashes of the plugins.
+fn sampler_key(sampler: Value, change: &str) -> Result<String, String> {
+    let specs = specs();
+    let text = std::fs::read_to_string(repo("assets/templates/sdxl-text-to-image.graft"))
+        .expect("a template");
+    let mut doc: Value = serde_json::from_str(&text).expect("JSON");
+    let nodes = doc["nodes"].as_object_mut().expect("nodes");
+    nodes.insert(
+        "n_text".into(),
+        json!({"type": "graft.media@1.0/Timecode", "inputs": {}}),
+    );
+    let is_sampler = |n: &Value| n["type"].as_str().is_some_and(|t| t.ends_with("/Sampler"));
+    let (id, node) = nodes
+        .iter_mut()
+        .find(|(_, n)| is_sampler(n))
+        .expect("a Sampler");
+    let id = id.clone();
+    node["inputs"]["sampler"] = sampler;
+    node["inputs"]["seed"] = json!({"value": {"mode": "fixed", "value": 1}});
+    let doc = GraphDoc::load(&doc.to_string()).expect("a document");
+    let mut hashes = specs.impl_hashes();
+    for (plugin, hash) in &mut hashes {
+        if plugin.as_str() == change {
+            hash.push('x');
+        }
+    }
+    let opts = CompileOptions {
+        targets: Targets::AllOutputs,
+        inputs: Default::default(),
+        set: Default::default(),
+        seeds: &JsonSeedState::in_memory(),
+        run_index: 0,
+        models: &Models,
+        files: &InputDir::new(repo("examples")),
+        folder: &StdFolder::new(BankSource::new(vec![]).with_document(&doc.banks)),
+        impl_hashes: &hashes,
+        environments: &specs.environments(),
+    };
+    let plan = compile(&doc, &specs, &opts).map_err(|d| {
+        let errors =
+            d.0.iter()
+                .filter(|d| d.severity == graft_graph::Severity::Error);
+        errors
+            .map(|d| format!("{}: {}", d.code, d.message))
+            .collect::<Vec<_>>()
+            .join("; ")
+    })?;
+    let node = plan
+        .nodes
+        .iter()
+        .find(|n| n.path.0 == id)
+        .expect("the Sampler is in the plan");
+    Ok(format!("{:?}", node.key.expect("a Sampler is cached")))
+}
+
+#[test]
+fn a_sampler_of_a_plugin_is_part_of_the_cache_key() {
+    let value = |s: &str| json!({"value": s});
+    let toy = value("example.toy/midpoint");
+    let key = |sampler: &Value, change: &str| sampler_key(sampler.clone(), change).unwrap();
+    assert_ne!(key(&toy, ""), key(&toy, "example.toy"), "its code changed");
+    assert_eq!(
+        key(&toy, ""),
+        key(&toy, "example.image"),
+        "another plugin's did"
+    );
+    assert_eq!(
+        key(&value("euler"), ""),
+        key(&value("euler"), "example.toy"),
+        "Graft's own sampler"
+    );
+    let linked = json!({"from": "n_text:timecode"});
+    assert_ne!(
+        key(&linked, ""),
+        key(&linked, "example.toy"),
+        "a link may bring it"
+    );
+    assert_eq!(
+        sampler_key(value("gone.plugin/fast"), "").unwrap_err(),
+        "input.choice: sampler: gone.plugin/fast comes from the plugin gone.plugin, which is not installed or is turned off"
+    );
+}

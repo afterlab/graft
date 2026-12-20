@@ -301,6 +301,15 @@ class Majors(unittest.TestCase):
         self.assertEqual(self.duplicates("1.0", "1.1"), ["duplicate node id 'Load@1'"])
 
 
+class Samplers(unittest.TestCase):
+    def test_a_sampler_is_called_by_the_plugins_own_name(self):
+        taken = {("sampler", "acme.fast/two"): "acme_fast", ("sampler", "acme.fast/one"): "acme_fast", ("sampler", "other/one"): "other", ("cache", "x"): "acme_fast"}
+        with mock.patch.dict(sys.modules, {"graft_core.owners": types.SimpleNamespace(taken=lambda: taken)}):
+            self.assertEqual(manifest._samplers("acme.fast", ("acme_fast",), Path("p")), [{"name": "acme.fast/one"}, {"name": "acme.fast/two"}])
+            with self.assertRaisesRegex(manifest.ManifestError, "'acme.other/one'"):
+                manifest._samplers("acme.other", ("acme_fast",), Path("p"))
+
+
 class Nodes(unittest.TestCase):
     def node(self, **keys) -> dict:
         return {"id": "N", "type_params": [], "inputs": [], "outputs": [], **keys}
@@ -309,15 +318,6 @@ class Nodes(unittest.TestCase):
         node = self.node(inputs=[{"name": "a", "ty": "Int"}], require_any=[["a", "b"]])
         self.assertEqual(manifest_check._check_node(node), ["N: require_any names 'b', which is not an input"])
 
-    def test_a_regex_must_compile(self):
-        node = self.node(inputs=[{"name": "a", "ty": "String", "constraints": {"regex": "("}}, {"name": "b", "ty": "String", "constraints": {"regex": "x+"}}])
-        self.assertEqual([line.split(" is not")[0] for line in manifest_check._check_node(node)], ["N.a: regex '('"])
-
-    def test_a_model_in_an_opaque_handle_counts_as_a_model(self):
-        node = self.node(inputs=[{"name": "llm", "ty": "Opaque<graft.core.llm>"}], resources={"device": "gpu"})
-        self.assertEqual(len(manifest_check._unlisted_models(node, {"graft.core.llm"})), 1)
-        self.assertEqual(manifest_check._unlisted_models(node, set()), [])
-        node["resources"]["models"] = ["llm"]
     def test_an_output_depends_on_choices_that_are_there(self):
         choice = g.In("mode", "String", default="a", choices=["a", "b"]).spec()
         plain = g.In("text", "String").spec()
@@ -333,6 +333,15 @@ class Nodes(unittest.TestCase):
         self.assertEqual(lines(other="a"), ["N: output 'x' depends on 'other', which is not an input"])
         self.assertEqual(lines(mode=[]), ["N: output 'x' depends on 'mode' and names no value, so the node never gives it"])
 
+    def test_a_regex_must_compile(self):
+        node = self.node(inputs=[{"name": "a", "ty": "String", "constraints": {"regex": "("}}, {"name": "b", "ty": "String", "constraints": {"regex": "x+"}}])
+        self.assertEqual([line.split(" is not")[0] for line in manifest_check._check_node(node)], ["N.a: regex '('"])
+
+    def test_a_model_in_an_opaque_handle_counts_as_a_model(self):
+        node = self.node(inputs=[{"name": "llm", "ty": "Opaque<graft.core.llm>"}], resources={"device": "gpu"})
+        self.assertEqual(len(manifest_check._unlisted_models(node, {"graft.core.llm"})), 1)
+        self.assertEqual(manifest_check._unlisted_models(node, set()), [])
+        node["resources"]["models"] = ["llm"]
         self.assertEqual(manifest_check._unlisted_models(node, {"graft.core.llm"}), [])
 
     def test_a_handle_kind_needs_no_class(self):

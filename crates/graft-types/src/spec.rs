@@ -54,6 +54,9 @@ pub struct PluginManifest {
     /// size, source and licence shown first), resumably and hash-checked, into its own model folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<crate::DeclaredModel>,
+    /// Samplers this plugin adds to the list of the nodes that have one ([`Constraints::plugin_choices`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samplers: Vec<SamplerSpec>,
     /// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by
     /// `id`, computed by the SDK at build time and checked by the registry; a mismatch means a stale
     /// manifest. The worker only warns about a difference: what it refuses is another interface
@@ -68,6 +71,12 @@ pub struct PluginManifest {
     /// manifest was not read from a file.
     #[serde(skip)]
     pub interface_hash: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SamplerSpec {
+    /// `<plugin>/<name>`: the choice as workflows hold it, so two plugins and later samplers of Graft never clash.
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -376,15 +385,6 @@ impl NodeSpec {
         Some(now.name.clone())
     }
 
-    /// The display label of a category path prefix or segment, when the spec gives one: the whole path
-    /// (`"loaders/flux"`) first, then the last segment (`"flux"`).
-    pub fn category_label(&self, path: &str) -> Option<&str> {
-        let last = path.rsplit('/').next().unwrap_or(path);
-        self.category_labels
-            .get(path)
-            .or_else(|| self.category_labels.get(last))
-            .map(String::as_str)
-    }
     /// The choice input that keeps `output` away with these settings, and the values that bring it; `None` when the
     /// node gives it ([`OutPortSpec::when`]). A value the input does not offer is that input's problem: it hides nothing.
     pub fn missing_setting<'s, 'v>(
@@ -461,6 +461,15 @@ impl NodeSpec {
         })
     }
 
+    /// The display label of a category path prefix or segment, when the spec gives one: the whole path
+    /// (`"loaders/flux"`) first, then the last segment (`"flux"`).
+    pub fn category_label(&self, path: &str) -> Option<&str> {
+        let last = path.rsplit('/').next().unwrap_or(path);
+        self.category_labels
+            .get(path)
+            .or_else(|| self.category_labels.get(last))
+            .map(String::as_str)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -523,15 +532,6 @@ pub struct OutPortSpec {
     /// Names this output had before: links from one read this output.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<PortName>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct Variadic {
-    pub min: u32,
-    #[serde(default)]
-    pub max: Option<u32>,
-}
-
     /// The settings with which the node gives this output: a choice input and those of its values. Every input
     /// listed has to hold one of its values; a linked input counts as any. Empty: always.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -546,6 +546,15 @@ pub enum Setting<'a> {
     Value(&'a serde_json::Value),
     /// A link, or a value only the run knows.
     Linked,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Variadic {
+    pub min: u32,
+    #[serde(default)]
+    pub max: Option<u32>,
+}
+
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Constraints {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -563,6 +572,10 @@ pub struct Constraints {
     /// latent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arch_choices: Option<String>,
+    /// The registry adds what installed plugins bring to the choices: their samplers (`samplers`), named
+    /// `<plugin>/<name>`. The node then runs code of that plugin, which its cache key counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_choices: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regex: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -572,6 +585,12 @@ pub struct Constraints {
 }
 
 impl Constraints {
+    /// The plugin that brings this choice, when it is no choice of Graft's own ([`Self::plugin_choices`]).
+    pub fn plugin_of<'c>(&self, choice: &'c str) -> Option<&'c str> {
+        self.plugin_choices.as_ref()?;
+        choice.split_once('/').map(|(plugin, _)| plugin)
+    }
+
     /// `value` with every old choice in it (the text, or texts of a list) under its current name; `None` when
     /// nothing changes.
     pub fn current_choice(&self, value: &serde_json::Value) -> Option<serde_json::Value> {

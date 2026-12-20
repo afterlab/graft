@@ -12422,7 +12422,8 @@
               "er_sde",
               "heun",
               "lcm"
-            ]
+            ],
+            "plugin_choices": "samplers"
           },
           "widget": {
             "select": {}
@@ -12662,7 +12663,8 @@
               "er_sde",
               "heun",
               "lcm"
-            ]
+            ],
+            "plugin_choices": "samplers"
           },
           "widget": {
             "select": {}
@@ -16412,7 +16414,8 @@
               "er_sde",
               "heun",
               "lcm"
-            ]
+            ],
+            "plugin_choices": "samplers"
           },
           "widget": {
             "select": {}
@@ -24705,6 +24708,6 @@
       }
     }
   ],
-  "manifest_hash": "e68752100ade76a3f4e3b00b21985e67fef6bd7db444b5fa26a76d9f5a9cbea8",
-  "code_hash": "e21a91b022bc72e388cb03551f2f563a5a135b96f4cf4cb58e4f4f581d4c425e"
+  "manifest_hash": "025399ce0463a83938301ce5c015702dca6fc1fb65d2bba2f5bdf76508bd4547",
+  "code_hash": "4bc4708b9bb865fbeac2b412467a1ead8c4f5db18ec5b2a6dffde5018f1bd0ce"
 }

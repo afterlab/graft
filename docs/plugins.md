@@ -110,7 +110,7 @@ beyond the toolkit, `graft_core.packs`; it is theirs alone.)
 0.1.x. Those in `PROVISIONAL` work as well and are there to be used, but they follow the models that come out, so a later 0.1.x may change them or
 take them away, and the changelog then says so. If your plugin uses one, try it with each new Graft; `python -m graft check` names those it uses. A name in neither list is private.
 
-`graft` itself has six provisional names: `hold_cache`, `lookup_loader`, `model_folders`, `comfy`, `ctx.audio_chunk` and `ctx.stream`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
+`graft` itself has eight provisional names: `hold_cache`, `lookup_loader`, `model_folders`, `comfy`, `ctx.audio_chunk`, `ctx.stream`, `Out(when=...)` and `In(plugin_choices=...)`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
 them on, and do not count on what is in them.
 
 One module of the toolkit per subject. Importing one does not import the others.
@@ -126,7 +126,7 @@ One module of the toolkit per subject. Importing one does not import the others.
 | `family` | registering a model family and its VAE, so the shared latent, sampling and LoRA nodes serve it (`register_family`, `FamilySpec`, `NetworkAdapter`, `register_vae`) | the fields `lora`, `lora_component`, `references`, `reference_nodes`, `token_extras`, `preview`, `patch_points`, `tiny` and `activation` of `FamilySpec` |
 | `text` | text encoders, image encoders and language models (`load_text_encoder`, `register_recipe`, `encode_with`, `generate_text`) | `detect_image_encoder`, `encoder_refused`, `schedulable` |
 | `lora` | running a model with its LoRAs (`use_model`) | which module each name of a LoRA file means: `classify`, `direct_index`, `cached_index`, `weight_shapes`, `group_keys`, `dora_weight`, `side_inputs`, `register_lora_inputs`, `Adapter`, `ComponentIndex`, `Source`, `Target` |
-| `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | acting inside a run: `register_hook`, `with_hook`, `with_inputs`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids`; the Sampler's update rules and CFG formula for a node that samples by itself: `SAMPLERS`, `FLOW`, `cfg_mix` |
+| `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | a sampler of your own in the Sampler's list: `register_sampler` ([below](#a-sampler-of-your-own)); acting inside a run: `register_hook`, `with_hook`, `with_inputs`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids`; the Sampler's update rules and CFG formula for a node that samples by itself: `SAMPLERS`, `FLOW`, `cfg_mix` |
 | `video` | a latent made from another (`with_samples`), tiles (`tiles`, `spans`), the ffmpeg program (`find_ffmpeg`) | frame guides (`FrameGuides`, `map_guides`, `register_guide_mapper`, `GuideMap`, `MappedGuide`, `FRAME_GUIDES`) and blending tiles and chunks (`Canvas`, `tile_weight`, `temporal_run`) |
 | `references` | reference images and videos a conditioning carries | all of it: `sequence`, `latents`, `box` |
 | `onnx` | ONNX graphs as models of the model manager | all of it: `OnnxModel`, `nbytes`, `provider_for` |
@@ -221,7 +221,7 @@ context and every input as a keyword argument and returns a dict keyed by output
 ... arrive as a list), `requires` (registry capabilities such as `["encoder"]`), `arch_defaults` (values for `"auto"`
 per architecture), `regex` (what a String must match), `was` (names the input had before), `choices_were` (choices it had
 before), `arch_choices` (the choices are model families, and those of installed plugins join them: `"latent"`, `"text_encoder"` or `"vae"`,
-by what `g.arch_spec` says of a family). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
+by what `g.arch_spec` says of a family), `plugin_choices` (`"samplers"`: the samplers of installed plugins join the choices; provisional). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
 
 `Out(name, type, *, label=None, description=None, caps_from=None, when=None, was=None)`: everything after `type` is passed by keyword.
 `caps_from` carries the capabilities of a model-file input to a model output (a VAE that cannot encode refuses an encode node
@@ -423,6 +423,39 @@ wire such a node in front of yours, so a setting is never ignored in silence:
 - **Your family runs on the Sampler:** name the inputs of other nodes your network reads in the adapter, `reads = ("my_plugin.ref",)` or `reads = ()`
   for none, and the Sampler names the nodes whose inputs it does not read. Without `reads` nothing is said about them. A joint audio-video latent gives your methods a `PartState` (one tensor per part) instead of a
   tensor; `step.each(fn)` runs a function part by part.
+
+### A sampler of your own
+
+A plugin adds an update rule to the sampler list of Graft's own nodes (Sampler and the tiled samplers) with `register_sampler` (provisional). It is a
+function, called like those in `SAMPLERS`:
+
+<!-- from examples/plugins/toy-diffusion/src/example_toy/sampler.py -->
+```python
+def midpoint(denoise, x, sigmas, *, noise=None, callback=None, space=None):
+    ...
+    for i in range(len(sigmas) - 1):
+        here, there = sigmas[i], sigmas[i + 1]
+        x0 = denoise(x, here)
+        if callback:
+            callback(i, x, x0)  # preview, progress and cancel
+    ...
+    return x
+
+
+register_sampler("example.toy/midpoint", midpoint)
+```
+
+- The name is the plugin's name, a slash and a word of small letters, digits and `_`. It is the choice a workflow saves, so keep it. Register it while one
+  of the plugin's `modules` is imported; `build-manifest` writes it to the manifest, and the app lists it without starting Python.
+- `denoise(x, sigma)` gives the model's estimate of the finished latent, guidance and extensions included. `sigmas` goes from the noisy end to 0 as a rule; a part of
+  a schedule can end higher. `space` says whether the model is a flow model (`FLOW`) or not, and `noise` draws the seed's noise for a rule that adds some
+  (`noise.ancestral()`). Call `callback(i, x, x0)` once a step: it shows the progress and the preview, and cancels.
+- For a latent of several parts (the picture and the sound of MiniMax H3 and LTX-2) `x` is a `PartState` and each entry of `sigmas` holds a number per part.
+  Plain arithmetic works on both, so write `x + (x - x0) / sigma * step` with the tensors and do not turn a sigma into a float; `sigmas.tolist()` gives one number
+  a step, 0 only where every part has arrived.
+- The sampler runs in the core pack's environment, so the plugin requires `graft.core`.
+- A result depends on your code: after a change of the plugin, the Sampler computes again. A workflow that names a sampler of a plugin that is not installed
+  opens, and Graft says which plugin it needs.
 
 ## Environments
 

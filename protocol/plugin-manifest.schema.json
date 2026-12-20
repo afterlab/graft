@@ -84,6 +84,13 @@
         "type": "string"
       }
     },
+    "samplers": {
+      "description": "Samplers this plugin adds to the list of the nodes that have one ([`Constraints::plugin_choices`]).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SamplerSpec"
+      }
+    },
     "sdk": {
       "description": "Required SDK version range.",
       "type": "string"
@@ -349,6 +356,13 @@
         },
         "multiline": {
           "type": "boolean"
+        },
+        "plugin_choices": {
+          "description": "The registry adds what installed plugins bring to the choices: their samplers (`samplers`), named\n`<plugin>/<name>`. The node then runs code of that plugin, which its cache key counts.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "regex": {
           "type": [
@@ -1251,6 +1265,16 @@
         },
         "ty": {
           "type": "string"
+        },
+        "when": {
+          "description": "The settings with which the node gives this output: a choice input and those of its values. Every input\nlisted has to hold one of its values; a linked input counts as any. Empty: always.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
@@ -1265,16 +1289,6 @@
         "linux",
         "macos"
       ]
-        },
-        "when": {
-          "description": "The settings with which the node gives this output: a choice input and those of its values. Every input\nlisted has to hold one of its values; a linked input counts as any. Empty: always.",
-          "type": "object",
-          "additionalProperties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
     },
     "PortSpec": {
       "type": "object",
@@ -1538,6 +1552,18 @@
       "required": [
         "name",
         "cell"
+      ]
+    },
+    "SamplerSpec": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "`<plugin>/<name>`: the choice as workflows hold it, so two plugins and later samplers of Graft never clash.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
       ]
     },
     "SubgraphNodeSpec": {

@@ -269,6 +269,7 @@ impl NodeRegistry {
         }
         let labels = category_labels(&active);
         let families = plugin_families(&active);
+        let samplers = plugin_samplers(&active);
         let sdk = opts.sdk_root.as_deref().and_then(python_code_hash);
         // The Python plugins' own hashes: a plugin calls the code of those it requires.
         let mut own = BTreeMap::new();
@@ -293,7 +294,7 @@ impl NodeRegistry {
                 }
                 None => builtin_impl_hash(&c.manifest),
             };
-            self.add_nodes(&c.manifest, &labels, &families);
+            self.add_nodes(&c.manifest, &labels, &families, &samplers);
             self.add_subgraph_nodes(&c);
             let name = c.manifest.name.clone();
             self.plugins.insert(
@@ -367,6 +368,7 @@ impl NodeRegistry {
         m: &PluginManifest,
         labels: &BTreeMap<String, String>,
         families: &[ArchSpec],
+        samplers: &[(String, String)],
     ) {
         for spec in &m.nodes {
             if let Some((port, ty, var)) = spec.undeclared_var() {
@@ -406,8 +408,6 @@ impl NodeRegistry {
                 });
                 spec.view = None;
             }
-            for (end, _) in format!("{}/", spec.category).match_indices('/') {
-                let path = &spec.category[..end];
             if let Some(problem) = spec.when_problem() {
                 let msg = format!(
                     "node {}@{}: every output is always shown: {problem}",
@@ -416,6 +416,8 @@ impl NodeRegistry {
                 self.note(Severity::Warning, Some(&m.name), msg);
                 spec.outputs.iter_mut().for_each(|o| o.when.clear());
             }
+            for (end, _) in format!("{}/", spec.category).match_indices('/') {
+                let path = &spec.category[..end];
                 if spec.category_label(path).is_none()
                     && let Some(label) = labels.get(path)
                 {
@@ -423,6 +425,11 @@ impl NodeRegistry {
                 }
             }
             offer_families(&mut spec, families);
+            let group = m.environment.as_ref().map(|e| e.group.as_str());
+            offer_samplers(
+                &mut spec,
+                samplers.iter().filter(|s| Some(s.0.as_str()) == group),
+            );
             let versions = self
                 .nodes
                 .entry((m.name.clone(), spec.id.clone()))
@@ -561,6 +568,31 @@ fn plugin_families(active: &[Candidate]) -> Vec<ArchSpec> {
         .filter(|a| a.parent.is_none())
         .cloned()
         .collect()
+}
+
+/// The samplers of the installed plugins, each with the environment it runs in.
+fn plugin_samplers(active: &[Candidate]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for m in active.iter().map(|c| &c.manifest) {
+        let own = format!("{}/", m.name);
+        let group = m.environment.as_ref().map_or("", |e| &e.group);
+        let named = m.samplers.iter().filter(|s| s.name.starts_with(&own));
+        out.extend(named.map(|s| (group.to_owned(), s.name.clone())));
+    }
+    out
+}
+
+/// Adds the samplers of plugins to each list of samplers (`constraints.plugin_choices`). `samplers`: those of the
+/// node's own environment, as a worker cannot call into another one.
+fn offer_samplers<'s>(
+    spec: &mut NodeSpec,
+    samplers: impl Iterator<Item = &'s (String, String)> + Clone,
+) {
+    let lists = spec.inputs.iter_mut().map(|p| &mut p.constraints);
+    for list in lists.filter(|c| c.plugin_choices.as_deref() == Some("samplers")) {
+        list.choices
+            .extend(samplers.clone().map(|(_, name)| name.clone()));
+    }
 }
 
 /// Adds the families that fit to each choice of families (`constraints.arch_choices`), and the encoders they read to the

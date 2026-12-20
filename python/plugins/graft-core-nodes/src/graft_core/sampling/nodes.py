@@ -27,7 +27,7 @@ def _common_inputs() -> list[In]:
         In("cfg", "Float", label="CFG", default=6.0, min=0.0, max=30.0, step=0.1,
            description="Classifier-free guidance scale, the same for every model: 1 runs one pass and does not read the negative prompt, more follows "
                        "the prompt closer (FLUX takes its guidance from the conditioning)."),
-        In("sampler", "String", default="euler", choices=list(SAMPLERS)),
+        In("sampler", "String", default="euler", choices=list(SAMPLERS), plugin_choices="samplers"),
         In("scheduler", "String", default="normal", choices=list(SCHEDULERS)),
         In("denoise", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
         In("cfg_rescale", "Float", label="CFG Rescale", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,

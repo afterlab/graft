@@ -271,7 +271,7 @@ def _check_prefixes(manifest: dict[str, Any], plugin_dir: Path, installed: list[
     prefixes = sorted({name, *packages})
 
     def own(value: str) -> bool:
-        return any(value == p or value.startswith(p + ".") for p in (*prefixes, *unprefixed))
+        return any(value == p or value.startswith((p + ".", p + "/")) for p in (*prefixes, *unprefixed))
 
     def line(what: str, value: str) -> str:
         return f"{what} {value!r} has no prefix of this plugin, so it may mean something else in another one: start it with {' or '.join(repr(p + '.') for p in prefixes)}, or list it in [tool.graft].unprefixed when saved workflows hold it"

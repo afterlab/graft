@@ -15,10 +15,14 @@ spaces.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 
 import torch
 
+import graft as g
+
+from graft_core import owners
 from graft_core.sampling.space import FLOW, VE, Space
 
 Denoise = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
@@ -458,3 +462,33 @@ from graft_core.sampling.ext.guiders.solvers import EXTRA_CALLS, EXTRA_DETERMINI
 SAMPLERS.update(EXTRA_SAMPLERS)
 DETERMINISTIC = DETERMINISTIC | EXTRA_DETERMINISTIC
 CALLS_PER_STEP.update(EXTRA_CALLS)
+
+# The samplers of plugins, "<plugin>/<name>": not in SAMPLERS, whose names are Graft's own and the choices its nodes declare.
+_OF_PLUGINS: dict[str, Callable] = {}
+
+
+def register_sampler(name: str, fn: Callable) -> None:
+    """Offer `fn` in the sampler list of every node that has one (the Sampler, the tiled upscale). `name` is your plugin's name, a slash and a
+    word: `"my.plugin/midpoint"`. Call it when the module is imported; `build-manifest` then writes the name into the manifest, where the app
+    reads what it offers.
+
+    `fn(denoise, x, sigmas, *, noise, callback, space)` returns the latent at the last sigma. `denoise(x, sigma)` runs the model and gives
+    its estimate of the clean latent; `callback(i, x, x0)` once in every step `i` shows the preview and stops a cancelled run;
+    `noise.ancestral()` draws fresh noise; `space` is `FLOW` for a flow model, and `space.alpha(sigma)` is the share of the picture in `x`.
+    For a model that makes pictures and sound (MiniMax H3, LTX) `x` and the sigmas hold one tensor for each: plain arithmetic, torch functions
+    and `sigmas.tolist()` work on them, and a single number of one part does not."""
+    if not re.fullmatch(r"[a-z0-9_.-]+/[a-z0-9_]+", name):
+        raise ValueError(f"a sampler is called by the plugin's name, a slash and a word in lower case (my.plugin/midpoint), not {name!r}")
+    owners.claim("sampler", name, same=_OF_PLUGINS.get(name) is fn)
+    _OF_PLUGINS[name] = fn
+
+
+def find_sampler(name: str) -> Callable:
+    """The sampler of this name, Graft's own or a plugin's."""
+    if (fn := SAMPLERS.get(name) or _OF_PLUGINS.get(name)) is not None:
+        return fn
+    plugin, slash, _ = name.partition("/")
+    if slash:
+        raise g.UserError(f"the sampler {name} comes from the plugin {plugin}, which did not load beside this node: it is not installed or turned off, it failed "
+                          "to load, or it runs in an environment of its own (graft env status says which)")
+    raise g.UserError(f"sampler must be one of {[*SAMPLERS, *_OF_PLUGINS]}, got {name!r}")

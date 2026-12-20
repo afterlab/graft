@@ -50,6 +50,8 @@ class In:
     choices_were: dict[str, str] | None = None  # {what a choice was called before: the choice it is now}
     # The app adds the families of installed plugins to the choices: "latent" (an image or a video latent), "text_encoder", "vae" (arch_spec)
     arch_choices: str | None = None
+    # The app adds what installed plugins bring to the choices: "samplers" (graft_core.toolkit.sampling.register_sampler)
+    plugin_choices: str | None = None
 
     def spec(self) -> dict[str, Any]:
         constraints = _drop_empty(
@@ -60,6 +62,7 @@ class In:
                 "choices": self.choices or [],
                 "choice_aliases": self.choices_were or {},
                 "arch_choices": self.arch_choices,
+                "plugin_choices": self.plugin_choices,
                 "regex": self.regex,
                 "multiline": self.multiline,
                 "extensions": self.extensions or [],
@@ -105,14 +108,14 @@ class Out:
     description: str | None = None
     caps_from: str | None = None  # the model file input whose capabilities this output has
     was: list[str] | None = None  # names this output had before
-
-    def spec(self) -> dict[str, Any]:
-        return _drop_empty({"name": self.name, "ty": self.ty, "label": self.label, "description": self.description,
     # The settings with which the node gives this output: {a choice input: one of its values, or a list of them}; all must hold. None: always.
     when: dict[str, str | list[str]] | None = None
+
+    def spec(self) -> dict[str, Any]:
+        when = {name: [values] if isinstance(values, str) else list(values) for name, values in (self.when or {}).items()}
+        return _drop_empty({"name": self.name, "ty": self.ty, "label": self.label, "description": self.description,
                             "caps_from": self.caps_from, "aliases": self.was or [], "when": when})
 
-        when = {name: [values] if isinstance(values, str) else list(values) for name, values in (self.when or {}).items()}
 
 class w:
     """The closed set of app-provided widget kinds."""

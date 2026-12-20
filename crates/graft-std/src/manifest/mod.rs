@@ -64,6 +64,7 @@ fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
         .collect();
     let manifest_hash = nodes_hash(&serde_json::to_value(&nodes).expect("specs serialise"));
     PluginManifest {
+        samplers: Vec::new(),
         manifest_version: MANIFEST_VERSION,
         name: PluginName::new(name),
         version: semver::Version::new(0, 1, 0),
