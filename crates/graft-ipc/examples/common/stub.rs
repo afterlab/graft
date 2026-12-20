@@ -381,6 +381,7 @@ impl EngineApi for StubEngine {
                 id_map,
                 changes: ChangeSet::default(),
                 diagnostics: vec![],
+                fitting: vec![],
             })
         })??;
         self.emit(EngineEvent::DocChanged {

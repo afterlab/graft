@@ -353,6 +353,10 @@ pub struct Applied {
     pub changes: ChangeSet,
     /// Warnings produced by the edit (e.g. a now-missing required input).
     pub diagnostics: Vec<Diagnostic>,
+    /// For each Sampler the edit wired a model into: the settings that fit that model, with the edits that would give
+    /// them (the app's gestures make those in the same step; an agent's edit does only what it says). PROVISIONAL in 0.1.1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fitting: Vec<crate::Fitting>,
 }
 
 /// Fine-grained invalidation for the UI and MCP: no full reloads.
