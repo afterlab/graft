@@ -6826,7 +6826,7 @@
         {
           "name": "t5_dtype",
           "ty": "String",
-          "label": "T5 Dtype",
+          "label": "T5 dtype",
           "description": "Storage of the T5 linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.",
           "advanced": true,
           "constraints": {
@@ -7575,7 +7575,7 @@
       "version": "1.1",
       "title": "Load LoRA",
       "category": "loaders/lora",
-      "description": "Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), LyCORIS LoCon (with Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only distillation files and DoRA, on every family with LoRA support (kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged (the originals kept by reference), streamed models are patched block by block as they arrive, fp8 / GGUF / NF4 / int8 weights get a side path or, with bake, are requantised with the LoRA in. Every key must map: anything that does not fails with a report.",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), LyCORIS LoCon (with Tucker), LoHa, LoKr, OFT, BOFT, GLoRA, full diff, bias-only distillation files and DoRA, on every family with LoRA support (kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and text encoder strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged (the originals kept by reference), streamed models are patched block by block as they arrive, fp8 / GGUF / NF4 / int8 weights get a side path or, with bake, are requantised with the LoRA in. Every key must map: anything that does not fails with a report.",
       "inputs": [
         {
           "name": "model",
@@ -7605,6 +7605,7 @@
         {
           "name": "strength_model",
           "ty": "Float",
+          "label": "Strength model",
           "constraints": {
             "min": -4.0,
             "max": 4.0,
@@ -7620,7 +7621,7 @@
         {
           "name": "strength_clip",
           "ty": "Float",
-          "label": "Strength CLIP",
+          "label": "Strength text encoder",
           "constraints": {
             "min": -4.0,
             "max": 4.0,
@@ -10679,7 +10680,7 @@
       "version": "1.0",
       "title": "LoRA stack",
       "category": "loaders/lora",
-      "description": "Several LoRAs on one node: add, remove and reorder rows, each with an on switch and its own model and CLIP strengths. Applied in row order exactly like a chain of Load LoRA nodes (every family and LoRA format Load LoRA takes); a row that is off, or has both strengths at 0, changes nothing. Trigger words lists the trigger words of the LoRAs applied (from their sidecar files and file metadata). In a hand-written graph, list the files in loras (in row order) and give rows as a JSON list of {lora, on, model_strength, clip_strength} objects.",
+      "description": "Several LoRAs on one node: add, remove and reorder rows, each with an on switch and its own model and text encoder strengths. Applied in row order exactly like a chain of Load LoRA nodes (every family and LoRA format Load LoRA takes); a row that is off, or has both strengths at 0, changes nothing. Trigger words lists the trigger words of the LoRAs applied (from their sidecar files and file metadata). In a hand-written graph, list the files in loras (in row order) and give rows as a JSON list of {lora, on, model_strength, clip_strength} objects.",
       "inputs": [
         {
           "name": "model",
@@ -10734,7 +10735,7 @@
                 },
                 {
                   "name": "clip_strength",
-                  "label": "CLIP",
+                  "label": "Text encoder",
                   "cell": {
                     "number": {
                       "min": -4.0,
@@ -12732,7 +12733,7 @@
         {
           "name": "cfg_rescale",
           "ty": "Float",
-          "label": "CFG Rescale",
+          "label": "CFG rescale",
           "description": "CFG rescale (phi): pull the guided prediction back to the conditional one's spread.",
           "advanced": true,
           "constraints": {
@@ -12973,7 +12974,7 @@
         {
           "name": "cfg_rescale",
           "ty": "Float",
-          "label": "CFG Rescale",
+          "label": "CFG rescale",
           "description": "CFG rescale (phi): pull the guided prediction back to the conditional one's spread.",
           "advanced": true,
           "constraints": {
@@ -14834,7 +14835,7 @@
         {
           "name": "clip_text",
           "ty": "String",
-          "label": "CLIP Text",
+          "label": "CLIP-L text",
           "description": "Prompt for CLIP-L (pooled).",
           "constraints": {
             "multiline": true
@@ -14847,7 +14848,7 @@
         {
           "name": "t5_text",
           "ty": "String",
-          "label": "T5 Text",
+          "label": "T5 text",
           "description": "Prompt for T5; empty uses the CLIP-L text.",
           "constraints": {
             "multiline": true
@@ -16109,7 +16110,7 @@
       "version": "1.0",
       "title": "Text encode (SD 1.5)",
       "category": "conditioning/text-encode",
-      "description": "Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. Clip skip comes from the CLIP input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode.",
+      "description": "Encode a prompt with the SD 1.x text encoder (CLIP-L): (word:1.2) and [word] weights, BREAK, 75-token chunks. Clip skip comes from the text encoder input (Set CLIP last layer: -2 is clip skip 2). A negative prompt is a second encode.",
       "inputs": [
         {
           "name": "clip",
@@ -24978,6 +24979,6 @@
       }
     }
   ],
-  "manifest_hash": "cd925da65844f1b3e66ace4db946ad01cfd4c2e34360c086abcb2f30eb24991e",
-  "code_hash": "339d46e05d0dfa87b3d0f309c3994a7af5b4ecd6831fdebbc9a6f5e89d8ed47e"
+  "manifest_hash": "baa4d1a1859fa4c66dacc348ea447098f9b774a6b92fe74b1bb7d962a40967f0",
+  "code_hash": "59ac52bdd86403863cdf10cb76834778ca65ab0a454bbe479e4c7e0f1fd37ab8"
 }

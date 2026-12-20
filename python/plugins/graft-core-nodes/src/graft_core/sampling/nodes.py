@@ -30,7 +30,7 @@ def _common_inputs() -> list[In]:
         In("sampler", "String", default="euler", choices=list(SAMPLERS), plugin_choices="samplers"),
         In("scheduler", "String", default="normal", choices=list(SCHEDULERS)),
         In("denoise", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
-        In("cfg_rescale", "Float", label="CFG Rescale", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
+        In("cfg_rescale", "Float", label="CFG rescale", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
            description="CFG rescale (phi): pull the guided prediction back to the conditional one's spread."),
         In("region", f"Opaque<{CROP}>", optional=True, advanced=True,
            description="Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter "

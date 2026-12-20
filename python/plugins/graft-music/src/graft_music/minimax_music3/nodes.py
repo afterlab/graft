@@ -64,7 +64,7 @@ def _register(ctx: g.Context, desc: dict, loader_id: str, residency: str) -> dic
     description="Load the MiniMax Music 3 text encoder (global + local language models and the tokenizer), its DiT (flow "
                 "transformer + condition encoder) and its Flow-VAE decoder. bf16, fp16, fp32 and int8 files load as they are.",
     inputs=[
-        In("text_encoder", "ModelFile<text_encoder>", label="text encoder", widget=g.w.model("text_encoder", family.ARCH),
+        In("text_encoder", "ModelFile<text_encoder>", label="Text encoder", widget=g.w.model("text_encoder", family.ARCH),
            description="The MiniMax Music 3 text encoder file (full or pruned; bf16 or int8)."),
         In("dit", "ModelFile<diffusion_model>", label="DiT", widget=g.w.model("diffusion_model", family.ARCH),
            description="The MiniMax Music 3 DiT file (fp32, fp16 or int8)."),
@@ -73,7 +73,7 @@ def _register(ctx: g.Context, desc: dict, loader_id: str, residency: str) -> dic
            description="Compute precision of the language models and the DiT; auto: bf16 on a GPU, fp32 on the CPU. The VAE runs in fp32."),
         g.residency_input(),
     ],
-    outputs=[Out("text_encoder", LM, label="text encoder"), Out("dit", DIT, label="DiT"), Out("vae", VAE, label="VAE", caps_from="vae")],
+    outputs=[Out("text_encoder", LM, label="Text encoder"), Out("dit", DIT, label="DiT"), Out("vae", VAE, label="VAE", caps_from="vae")],
     device="cpu",
 )
 def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.ModelFileRef, vae: g.ModelFileRef, dtype: str = "auto",
@@ -113,7 +113,7 @@ def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.
                 "one semantic code per frame, the local one the seven residual codes; the song ends where the model ends it or "
                 "at max seconds.",
     inputs=[
-        In("text_encoder", LM, label="text encoder"),
+        In("text_encoder", LM, label="Text encoder"),
         In("caption", "String", default="", multiline=True, widget=g.w.structured_caption(),
            description="The music description: genre, BPM, key, mood, vocals, instruments, arrangement (a structured caption: "
                        "global metadata, vocal details, arrangement)."),

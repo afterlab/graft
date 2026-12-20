@@ -2592,7 +2592,7 @@
         {
           "name": "text_encoder",
           "ty": "ModelFile<text_encoder>",
-          "label": "text encoder",
+          "label": "Text encoder",
           "description": "The MiniMax Music 3 text encoder file (full or pruned; bf16 or int8).",
           "widget": {
             "model": {
@@ -2669,7 +2669,7 @@
         {
           "name": "text_encoder",
           "ty": "Clip<minimax_music3>",
-          "label": "text encoder"
+          "label": "Text encoder"
         },
         {
           "name": "dit",
@@ -3197,7 +3197,7 @@
         {
           "name": "text_encoder",
           "ty": "Clip<minimax_music3>",
-          "label": "text encoder",
+          "label": "Text encoder",
           "constraints": {}
         },
         {
@@ -4746,6 +4746,6 @@
       "description": "YuE2 VAE decoder (Oobleck, 48 kHz stereo)"
     }
   ],
-  "manifest_hash": "580a0046eed50b7b264ac54737ff51b2fdcb5bd46f4c7c7ac27cb33905176b8d",
-  "code_hash": "8cbcea1f744e26298e4dc2ba0fcc9733aec0a79d39c3d8b1d9ad288077e99382"
+  "manifest_hash": "80e443a8990cd231c3aef499e208cef24efb9f2d7fd28324554abfc76b6f4321",
+  "code_hash": "1e3bac9acba3773708445dbb468d29985a174660d99d9bd3901517a87e809543"
 }

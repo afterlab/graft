@@ -147,11 +147,11 @@ def _pictures(images: Any, crop: str) -> list[Any]:
     description="Run pictures through an image encoder. crop center takes the largest centred square first; none gives the "
                 "whole picture to the encoder's own resize (a non-square picture is stretched to the square input).",
     inputs=[
-        In("clip_vision", f"Opaque<{VISION_KIND}>", label="CLIP Vision"),
+        In("clip_vision", f"Opaque<{VISION_KIND}>", label="CLIP vision"),
         In("image", "Image", description="One or more pictures (a batch)."),
         In("crop", "String", default="center", choices=CROPS),
     ],
-    outputs=[Out("clip_vision_output", f"Opaque<{OUTPUT_KIND}>", label="CLIP Vision Output")],
+    outputs=[Out("clip_vision_output", f"Opaque<{OUTPUT_KIND}>", label="CLIP vision output")],
     device="gpu", models=["clip_vision"],
     comfy=g.comfy("CLIPVisionEncode", inputs={"clip_vision": "clip_vision", "image": "image"}, outputs=["clip_vision_output"], widgets=["crop"]),
 )
@@ -183,8 +183,8 @@ def _bias_of(strength: float) -> float:
                 "log(strength) to how strongly the image tokens are attended to. Chain to add more pictures.",
     inputs=[
         In("conditioning", "Conditioning<flux1>"),
-        In("style_model", f"Opaque<{STYLE_KIND}>", label="Style Model"),
-        In("clip_vision_output", f"Opaque<{OUTPUT_KIND}>", label="CLIP Vision Output"),
+        In("style_model", f"Opaque<{STYLE_KIND}>", label="Style model"),
+        In("clip_vision_output", f"Opaque<{OUTPUT_KIND}>", label="CLIP vision output"),
         In("strength", "Float", default=1.0, min=0.0, max=10.0, step=0.001, widget=g.w.slider(), description="How strongly the style guides: a factor (1 = as trained), applied as strength_type says."),
         In("strength_type", "String", default="multiply", choices=STRENGTH_TYPES,
            description="multiply scales the style tokens; attn_bias scales how much the image attends to them (the tokens keep their values)."),

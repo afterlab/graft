@@ -124,11 +124,17 @@ fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
         .iter()
         .map(|a| a.replace([' ', '-', '_'], ""))
         .collect();
+    // Port ids and their labels: a port is found by the words it has now and by the id it always had.
     let ports: String = spec
         .inputs
         .iter()
-        .map(|p| p.name.as_str())
-        .chain(spec.outputs.iter().map(|p| p.name.as_str()))
+        .flat_map(|p| [Some(p.name.as_str()), p.label.as_deref()])
+        .chain(
+            spec.outputs
+                .iter()
+                .flat_map(|p| [Some(p.name.as_str()), p.label.as_deref()]),
+        )
+        .flatten()
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase();
