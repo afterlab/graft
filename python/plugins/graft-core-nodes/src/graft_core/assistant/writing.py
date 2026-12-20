@@ -8,6 +8,7 @@ from __future__ import annotations
 import codecs
 import math
 import random
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
@@ -32,17 +33,29 @@ class Sampling:
     seed: int = 0
 
 
+_BYTE, _UNUSED = re.compile(r"<0x([0-9A-F]{2})>"), re.compile(r"<unused\d+>")
+SPACE = "\N{LOWER ONE EIGHTH BLOCK}"
+
+
+def _spelled(token: str) -> bytes | None:
+    """The bytes of a token of a vocabulary that holds text with `SPACE` for a space, and single bytes by their number (Gemma)."""
+    if byte := _BYTE.fullmatch(token):
+        return bytes((int(byte[1], 16),))
+    return None if _UNUSED.fullmatch(token) else token.replace(SPACE, " ").encode()
+
+
 class Vocabulary:
     """The bytes every token stands for (`pieces`; None for the marks of the model and for rows without a token)."""
 
     def __init__(self, tokenizer: Any):
         vocab, added = tokenizer.get_vocab(), tokenizer.get_added_vocab()
         table = {c: b for b, c in _byte_characters().items()}
+        spelled = _spelled if "<0x00>" in vocab else lambda token: bytes(table[c] for c in token)
         self.pieces: list[bytes | None] = [None] * (max(vocab.values()) + 1)
         self.marks = {i: t.encode() for t, i in added.items()}
         for token, i in vocab.items():
             if token not in added:
-                self.pieces[i] = bytes(table[c] for c in token)
+                self.pieces[i] = spelled(token)
         firsts = np.array([p[0] if p else 256 for p in self.pieces])
         self.by_first = [np.flatnonzero(firsts == b) for b in range(256)]
 
@@ -94,6 +107,7 @@ class Writing:
         self.calls: list[dict[str, Any]] = []
         self.searches = 0
         self._open = chat.token(chat.format.open) if chat.can_call else -1
+        self._inside = {chat.token(mark): byte for mark, byte in chat.format.marks.items()} if chat.can_call else {}  # marks that occur in a call
         self._thought = chat.token(chat.thought) if chat.can_think else -1
         self._held, self._decoder = "", codecs.getincrementaldecoder("utf-8")("replace")
         self._call, self._name = b"", None
@@ -109,14 +123,15 @@ class Writing:
     def forced(self) -> list[int]:
         """The tokens that have to come next, whatever the model thinks."""
         if self.stage == "thinking":
-            return self.chat.tokens(f"\n{self.chat.thought}\n\n") if self.thought >= self.thoughts else []
+            return self.chat.tokens(self.chat.enough) if self.thought >= self.thoughts else []
         if self.stage == "call":
-            return self.chat.tokens(self._machine.forced()[0].decode("utf-8", "ignore"))
+            return self.chat.tokens(self.chat.format.spelled(self._machine.forced()[0]))
         return [self._open] if len(self.calls) < len(self.names) else []
 
     def allows(self, token: int) -> bool:
         piece = self.vocab.pieces[token] if token < len(self.vocab.pieces) else None
         if self.stage == "call":
+            piece = self._inside.get(token, piece)
             self._next = (token, None if piece is None else self._machine.after(piece))
             return self._next[1] is not None
         if self.stage == "thinking":
@@ -133,14 +148,17 @@ class Writing:
                 return token
         self.searches += 1
         row = logits.float().cpu().numpy()[:len(self.vocab.pieces)]
-        some = np.concatenate([self.vocab.by_first[b] for b in self._machine.first]) if self.stage == "call" else np.arange(len(row))
+        some = np.arange(len(row))
+        if self.stage == "call":
+            marks = [token for token, byte in self._inside.items() if byte[0] in self._machine.first]
+            some = np.concatenate([np.array(marks, dtype=np.int64), *(self.vocab.by_first[b] for b in self._machine.first)])
         return next(int(t) for t in some[np.argsort(-row[some], kind="stable")] if self.allows(int(t)))
 
     # -- what came --
 
     def take(self, token: int) -> None:
         self.ids.append(token)
-        data = self.vocab.bytes(token)
+        data = (self._inside.get(token) if self.stage == "call" else None) or self.vocab.bytes(token)
         if self.stage == "call":
             machine = self._next[1] if self._next[0] == token else self._machine.after(data)
             if machine is None:
@@ -177,13 +195,13 @@ class Writing:
             self.tell(port, shown)
 
     def _called(self) -> None:
-        if self._name is None and (name := self.chat.format.name(self._call.decode("utf-8", "ignore"))) is not None:
+        if self._name is None and (name := self.chat.format.name(self.chat.format.text(self._call))) is not None:
             self._name = name
             if len(self.calls) >= len(self.names):
                 self.sent["tool"] += name + "\n"
                 self.tell("tool", name + "\n")
         if self._machine.complete:
-            name, arguments = self.chat.format.read(self._call.decode(), self.tools)
+            name, arguments = self.chat.format.read(self.chat.format.text(self._call), self.tools)
             self.calls.append({"name": name, "arguments": arguments})
             self._turn("after")
 
@@ -201,6 +219,6 @@ def again(chat: Chat, so_far: dict[str, str], *, thinks: bool) -> tuple[list[int
     thinking, answer, names = (so_far.get(p, "") for p in PORTS)
     ids = chat.tokens(chat.plain(thinking)) if thinks else []
     if thinks and (answer or names):
-        ids += chat.tokens(f"\n{chat.thought}\n\n")
+        ids += chat.tokens(chat.enough)
     ids += chat.tokens(chat.plain(answer) + ("\n\n" if answer and names else ""))
     return ids, tuple(names.split())

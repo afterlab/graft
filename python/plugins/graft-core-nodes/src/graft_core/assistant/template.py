@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -16,7 +16,7 @@ from typing import Any
 
 import graft as g
 
-from graft_core.assistant.calls import Format, JsonFormat, XmlFormat
+from graft_core.assistant.calls import Format, GemmaFormat, JsonFormat, XmlFormat, dumps
 
 ROLES = {"system": {"text"}, "user": {"text", "pictures"}, "assistant": {"text", "thinking", "calls"}, "tool": {"text", "pictures"}}
 PICTURE_PIXELS = 1024 * 1024  # a larger picture is shown smaller: about a thousand tokens each
@@ -26,7 +26,7 @@ NOTHING = chr(0x200B)  # a space without width
 @dataclass
 class Picture:
     path: str
-    grid: tuple[int, int, int]
+    grid: tuple[int, int, int]  # its patches, for the 3-axis positions of Qwen
     tokens: int
     at: int  # where its tokens begin
 
@@ -84,17 +84,22 @@ class Chat:
 
     open, close = "<|im_start|>", "<|im_end|>\n"
     thinking, thought = "<think>", "</think>"
+    enough = "\n</think>\n\n"  # ends the thoughts
     pad = "<|image_pad|>"
+    around = ("", "")  # marks before and after the tokens of a picture that the template leaves out
 
     def __init__(self, tokenizer: Any, template: str | None, family: str):
         self.tokenizer, self.family = tokenizer, family
         self.template: str = template or tokenizer.chat_template or ""
         if self.open not in self.template:
             raise g.Unsupported("this model has no chat form the assistant knows")
-        self.format: Format = XmlFormat() if "<function=" in self.template else JsonFormat()
+        self.format: Format = self._format()
         self.can_think = "enable_thinking" in self.template
         self.can_call = self.format.open in self.template
         self._marks = re.compile("|".join(re.escape(t) for t in sorted(tokenizer.get_added_vocab(), key=len, reverse=True)))
+
+    def _format(self) -> Format:
+        return XmlFormat() if "<function=" in self.template else JsonFormat()
 
     def tokens(self, text: str) -> list[int]:
         return list(self.tokenizer(text, add_special_tokens=False)["input_ids"]) if text else []
@@ -128,17 +133,27 @@ class Chat:
             out["tool_calls"] = [{"type": "function", "function": {"name": c["name"], "arguments": self.plain(c["arguments"])}} for c in m["calls"]]
         return out
 
+    def _render(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], *, thinking: bool, answer: bool = True) -> str:
+        """The messages as the template writes them, with the marks that open an answer."""
+        return self.tokenizer.apply_chat_template(
+            messages, chat_template=self.template, tokenize=False, add_generation_prompt=answer, enable_thinking=thinking and self.can_think,
+            **({"tools": [{"type": "function", "function": t} for t in tools]} if tools else {}))
+
     def conversation(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], *, thinking: bool, sees: bool,
                      written: Sequence[Written] = ()) -> Conversation:
         """`written`: what the steps of the running turn wrote, in order."""
         if tools and not self.can_call:
             raise g.Unsupported("this model cannot call tools")
+        out = self._blocks(messages, tools, thinking, sees, iter(written))
+        if sees:
+            self._show(out, [p for m in messages for p in m.get("pictures", ())])
+        return out
+
+    def _blocks(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], thinking: bool, sees: bool, own: Iterator[Written]) -> Conversation:
         told = [m for m in messages if m["role"] != "system"]
         blocks = [m for n, m in enumerate(told) if not (m["role"] == "tool" and n and told[n - 1]["role"] == "tool")]  # answers to several calls are one
         users = [n for n, m in enumerate(blocks) if m["role"] == "user"]
-        text = self.tokenizer.apply_chat_template(
-            [self._message(m, sees) for m in messages], chat_template=self.template, tokenize=False, add_generation_prompt=True,
-            enable_thinking=thinking and self.can_think, **({"tools": [{"type": "function", "function": t} for t in tools]} if tools else {}))
+        text = self._render([self._message(m, sees) for m in messages], tools, thinking=thinking)
         parts = [self.open + part for part in text.split(self.open)[1:]]
         head = len(parts) - 1 - len(blocks)
         if head not in (0, 1):
@@ -146,7 +161,7 @@ class Chat:
         if thinking and self.can_think and self.thinking not in parts[-1]:
             parts[-1] += self.thinking + "\n"  # Qwen3 writes the mark itself
         out = Conversation([], 0, 0, 0, parts[-1].rstrip().endswith(self.thinking))
-        own, last = iter(written), head + users[-1]
+        last = head + users[-1]
         for n, part in enumerate(parts):
             at = out.answer = len(out.ids)
             out.start = at if n == head else out.start
@@ -156,24 +171,118 @@ class Chat:
                 out.ids += mine.ids + self.tokens(self.close)
             else:
                 out.ids += self.tokens(part)
-        if sees:
-            self._show(out, [p for m in messages for p in m.get("pictures", ())])
         return out
 
     def _show(self, out: Conversation, paths: list[str]) -> None:
         """One token stands for every picture so far: make room for all of its own."""
-        pad, waiting = self.token(self.pad), iter(paths)
+        pad, waiting, (before, after) = self.token(self.pad), iter(paths), map(self.tokens, self.around)
         ids, moved = [], []
         for token in out.ids:
             moved.append(len(ids))
             if token == pad:
                 path = next(waiting)
-                grid = _grid(self.family, path, _stamp(path))
-                out.pictures.append(Picture(path, grid, _tokens(self.family, grid), len(ids)))
-                ids += [pad] * out.pictures[-1].tokens
+                grid, tokens = _size(self.family, path, _stamp(path))
+                ids += before
+                out.pictures.append(Picture(path, grid, tokens, len(ids)))
+                ids += [pad] * tokens + after
             else:
                 ids.append(token)
         out.ids, out.start, out.newest, out.answer = ids, moved[out.start], moved[out.newest], moved[out.answer]
+
+
+class GemmaChat(Chat):
+    """Gemma 4. Its template writes a whole turn of the model as one block: what it wrote, the answers to its calls, what it wrote then, and so on
+    without a mark between. The turns before the newest message of the user are the template's. The running one is put together from what the template
+    makes of every message, in the order the model wrote it (the template puts a text after the calls that followed it)."""
+
+    open, close = "<|turn>", "<turn|>\n"
+    thinking, thought, enough = "<|channel>", "<channel|>", "\n<channel|>"
+    pad, around = "<|image|>", ("<|image>", "<image|>")
+    _model = open + "model\n"
+    _answers = re.compile(r"(?:<\|tool_response>.*?<tool_response\|>(?:<\|image\|>)*)+", re.DOTALL)
+
+    def _format(self) -> Format:
+        return GemmaFormat()
+
+    def _messages(self, messages: Sequence[dict[str, Any]], sees: bool) -> list[dict[str, Any]]:
+        """With numbers on calls and answers: the template finds the name of a tool by them."""
+        out, calls, answers = [], 0, 0
+        for m in messages:
+            new = self._message(m, sees)
+            if m["role"] == "tool":
+                new["tool_call_id"], answers = str(answers), answers + 1
+            else:
+                answers = calls
+            for call in new.get("tool_calls", ()):
+                call["id"], calls = str(calls), calls + 1
+            out.append(new)
+        return out
+
+    def _blocks(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], thinking: bool, sees: bool, own: Iterator[Written]) -> Conversation:
+        last = max(n for n, m in enumerate(messages) if m["role"] == "user")
+        text = self._render(self._messages(messages[:last + 1], sees), [described(t) for t in tools], thinking=thinking)
+        newest, answer = text.rindex(self.open + "user\n"), text.rindex(self._model)
+        start = text.index(self.open)
+        if text.startswith("system\n", start + len(self.open)):
+            start = text.index(self.open, start + 1)
+        out = Conversation([], 0, 0, 0, thinking and self.can_think)
+        think = self.thinking + "thought\n" if out.thinks else ""  # the model writes the mark itself
+        for name, part in (("start", text[:start]), ("newest", text[start:newest]), ("answer", text[newest:answer])):
+            out.ids += self.tokens(part)
+            setattr(out, name, len(out.ids))
+        opening, turn = text[answer:] + think, messages[last + 1:]
+        for n, m in enumerate(turn):
+            if m["role"] != "assistant":
+                continue
+            answers = turn[n + 1:next((k for k in range(n + 1, len(turn)) if turn[k]["role"] != "tool"), len(turn))]
+            wrote, answered = self._piece(m, answers, sees)
+            mine = next(own, None)
+            if mine is not None and same(mine.message, m):
+                out.ids += mine.ids
+            else:
+                out.ids += self.tokens(wrote if n else self._model + wrote)
+            out.ids += self.tokens(answered)
+            out.answer, opening = len(out.ids), think
+        out.ids += self.tokens(opening)
+        return out
+
+    def _piece(self, message: dict[str, Any], answers: list[dict[str, Any]], sees: bool) -> tuple[str, str]:
+        """A message of the running turn: its thoughts, text and calls, and the answers to them."""
+        block = self._render([{"role": "user", "content": ""}, *self._messages([message, *answers], sees)], [], thinking=False, answer=False)
+        block = block[block.index(self._model) + len(self._model):].removesuffix(self.close).removesuffix("<|tool_response>")
+        found = self._answers.search(block)
+        at, end = found.span() if found else (len(block), len(block))
+        wrote, said = block[:at], block[end:]
+        calls = wrote.find(self.format.open)
+        calls = calls if calls >= 0 else len(wrote)
+        return wrote[:calls] + said + wrote[calls:], block[at:end]
+
+
+def described(tool: dict[str, Any]) -> dict[str, Any]:
+    """A tool for Gemma's template, which shows of a field only its type, its description and the choices of a text: what else the schema says goes into
+    the description."""
+    schema = tool.get("parameters") or {"type": "object"}
+    fields = {name: _described(field) for name, field in (schema.get("properties") or {}).items()}
+    return {**tool, "description": tool.get("description", ""), "parameters": {**schema, "type": "object", "properties": fields}}
+
+
+def _described(schema: Any) -> dict[str, Any]:
+    out = dict(schema) if isinstance(schema, dict) else {}
+    kinds = [out["type"]] if isinstance(out.get("type"), str) else list(out.get("type", ()))
+    if "const" in out:
+        out["enum"] = [out.pop("const")]
+    if "enum" in out and all(isinstance(v, str) for v in out["enum"]):
+        kinds = ["string"]
+    shown = {"type", "description", "title", "default", "properties", "required", *(("enum",) if kinds == ["string"] else ()), *(("items",) if kinds == ["array"] else ())}
+    more = {k: v for k, v in out.items() if k not in shown} | ({"type": kinds} if len(kinds) > 1 else {})
+    if more:
+        out["description"] = f"{out.get('description', '')} {dumps(more)}".strip()
+    return {**out, "type": kinds[0] if len(kinds) == 1 else ""}
+
+
+def chat_of(tokenizer: Any, template: str | None, family: str) -> Chat:
+    """The chat form of a model, told by its template."""
+    return (GemmaChat if GemmaChat.open in (template or tokenizer.chat_template or "") else Chat)(tokenizer, template, family)
 
 
 def same(a: dict[str, Any], b: dict[str, Any]) -> bool:
@@ -188,7 +297,7 @@ def _stamp(path: str) -> int:
 
 
 def picture_inputs(family: str, path: str) -> dict[str, Any]:
-    """`pixel_values` and `image_grid_thw` of a picture file."""
+    """`pixel_values` of a picture file and where they are in it (`image_grid_thw`, for Gemma `image_position_ids`)."""
     from PIL import Image, ImageOps
 
     from graft_core.text.vision.processing import image_inputs
@@ -205,12 +314,13 @@ def picture_inputs(family: str, path: str) -> dict[str, Any]:
 
 
 @lru_cache(maxsize=256)
-def _grid(family: str, path: str, _stamp: int) -> tuple[int, int, int]:
-    t, h, w = picture_inputs(family, path)["image_grid_thw"][0].tolist()
-    return t, h, w
-
-
-def _tokens(family: str, grid: tuple[int, int, int]) -> int:
+def _size(family: str, path: str, _stamp: int) -> tuple[tuple[int, int, int], int]:
+    """A picture's grid, and how many tokens it takes."""
     from graft_core.text.vision.processing import merge_size, tokens_per_image
 
-    return tokens_per_image(grid, merge_size(family))
+    inputs = picture_inputs(family, path)
+    if "image_position_ids" in inputs:
+        used = int((inputs["image_position_ids"][0] >= 0).all(-1).sum())
+        return (1, 1, used), used
+    t, h, w = inputs["image_grid_thw"][0].tolist()
+    return (t, h, w), tokens_per_image((t, h, w), merge_size(family))
