@@ -326,6 +326,9 @@ async fn the_node_type_is_called_type_everywhere() {
             "edit_graph",
             json!({"ops": [{"op": "connect", "from": "words:value", "to": "show:nothing"}]}),
         ),
+        ("list_templates", json!({})),
+        ("list_templates", json!({"query": "upscale", "limit": 3})),
+        ("open_template", json!({"name": "NoSuchTemplate"})),
         ("list_documents", json!({})),
         ("get_graph", json!({"include_layout": true})),
         ("set_selection", json!({"op": "all", "items": "root"})),
@@ -411,6 +414,11 @@ async fn the_node_type_is_called_type_everywhere() {
     }
     agent.ok("close_document", json!({})).await;
     called.push("close_document".into());
+    let (error, blocks) = agent
+        .call("open_template", json!({"name": "sdxl-basic"}))
+        .await;
+    declared("open_template", error, &blocks);
+    called.push("open_template".into());
     let missed: Vec<&Value> = (tools.iter().map(|t| &t["name"]))
         .filter(|n| !called.iter().any(|c| *n == c))
         .collect();

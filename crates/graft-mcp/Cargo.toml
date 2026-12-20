@@ -20,12 +20,12 @@ serde_json.workspace = true
 schemars.workspace = true
 image.workspace = true
 tracing.workspace = true
+async-trait.workspace = true
 base64 = "0.22"
 
 [dev-dependencies]
 graft-ipc.workspace = true
 tokio.workspace = true
 # For the stub engine shared with graft-ipc's examples.
-async-trait.workspace = true
 async-channel.workspace = true
 png.workspace = true
