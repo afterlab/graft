@@ -57,3 +57,12 @@ A 60 s song with a plan (120 BPM, A minor, 4/4) and a score runs in 48 s (peak 1
 20.48 s, 20.48 s and 18.5 s reach the preview as each window finishes, the first 25.9 s after the start, and there is no step at 10.24, 20.48, 30.72,
 40.96 or 51.2 s. Check Score reports "ok: keyscale A minor, timesignature 4, bpm 120". A re-render with another seed takes 4.7 s and keeps length and tempo.
 The fla kernels were not installed, so the gated linear attention ran in its PyTorch form. The quantised language-model folders were not run.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [ACE Music V1 Flash song](../../assets/templates/ace-flash-song.graft) | 135.0 s of sound | 91 s | 11.9 GB |
+| [ACE Music V1 Flash streamed song with a score, then a re-render](../../python/plugins/graft-music/examples/ace-flash-streamed-song.graft) | 59.5 s of sound | 45 s | 11.8 GB |

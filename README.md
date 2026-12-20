@@ -138,16 +138,16 @@ We tested this on a 24 GB card (RTX 4090) limited to 8 GB and to 12 GB, with the
 
 | Limited to 8 GB | | Limited to 12 GB | |
 |---|---|---|---|
-| Z-Image Turbo, 1024x1024 | 9 s | Wan 2.2 I2V A14B, 5 seconds of 832x480 | 76 s |
-| Qwen-Image 2.1 Turbo, 1024x1024 | 12 s | LTX-2.5, 5 seconds of 768x512 with sound | 32 s |
-| Krea 2 Turbo, 1024x1024 | 13 s | HunyuanVideo 1.5, 2 seconds of 848x480 | 159 s |
-| SDXL with hires fix, 1536x1536 | 19 s | Wan 2.2 TI2V 5B, 3 seconds of 1280x704 | 140 s |
-| FLUX.1 dev, 1024x1024 | 27 s | FLUX.2 dev, 1024x1024 | 200 s |
-| Wan 2.1 1.3B, 33 frames of 832x480 | 38 s | Qwen-Image 2512, 1328x1328 | 164 s |
-| TRELLIS.2, photo to 3D model | 19 s | Hunyuan3D 2.1, photo to 3D model | 71 s |
+| Z-Image Turbo, 1024x1024 | 8 s | Wan 2.2 I2V A14B, 5 seconds of 832x480 | 76 s |
+| Qwen-Image 2.1 Turbo, 1024x1024 | 12 s | LTX-2.5, 5 seconds of 768x512 with sound | 31 s |
+| Krea 2 Turbo, 1024x1024 | 11 s | HunyuanVideo 1.5, 2 seconds of 848x480 | 158 s |
+| SDXL with hires fix, 1536x1536 | 12 s | Wan 2.2 TI2V 5B, 3 seconds of 1280x704 | 143 s |
+| FLUX.1 dev, 1024x1024 | 23 s | FLUX.2 dev, 1024x1024 | 200 s |
+| Wan 2.1 1.3B, 33 frames of 832x480 | 39 s | Qwen-Image 2512, 1328x1328 | 153 s |
+| TRELLIS.2, photo to 3D model | 19 s | Hunyuan3D 2.1, photo to 3D model | 62 s |
 
-Of the twelve pictures and clips here, eight came out the same as on the whole card, bit for bit (three frames of each clip were compared);
-the other four differ slightly. It was not a real 8 or 12 GB card: one of those can be slower, and the desktop takes a part of its memory.
+Of the twelve pictures and clips here, nine came out the same as on the whole card, bit for bit (three frames of each clip were compared);
+the other three differ slightly. It was not a real 8 or 12 GB card: one of those can be slower, and the desktop takes a part of its memory.
 Most prompts came from Graft's cache, so a first run takes longer, and how a large text encoder behaves on a small card was not measured.
 [Times and memory](docs/models.md#times-and-memory) has every figure and how it was measured.
 

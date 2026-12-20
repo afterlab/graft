@@ -64,10 +64,10 @@ A community fine-tune of MOSS-Image in int8, the text encoder in w4a8. What the 
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
 |---|---|---|---|---|---|
-| [MOSS-Image edit a picture](../../assets/templates/moss-edit.graft) | 992x992 | 93 s (42 s)\* | 17.4 GB | – | – |
+| [MOSS-Image edit a picture](../../assets/templates/moss-edit.graft) | 992x992 | 47 s (41 s)\* | 10.8 GB | – | – |
 | [MOSS-Image hires fix](../../assets/templates/moss-hires-fix.graft) | 1536x1536 | 209 s (166 s)\* | 18.4 GB | – | – |
 | [MOSS-Image image to image](../../assets/templates/moss-img2img.graft) | 992x992 | 74 s (57 s)\* | 8.3 GB | – | – |
-| [MOSS-Image text to image](../../assets/templates/moss-text-to-image.graft) | 1024x1024 | 66 s (64 s)\* | 6.9 GB | 67 s, 6.9 GB\* | 68 s, 7.7 GB, 65 dB\* |
+| [MOSS-Image text to image](../../assets/templates/moss-text-to-image.graft) | 1024x1024 | 66 s (63 s)\* | 8.4 GB | 67 s, 6.9 GB\* | 66 s, 7.4 GB\* |
 | [MOSS-Image text to image with a layout](../../assets/templates/moss-layout.graft) | 1024x1024 | 117 s (65 s)\* | 14.9 GB | – | – |
 | [MOSS-Image edit a picture, fixed seed](../../examples/moss-edit.graft) | 992x992 | 86 s (42 s)\* | 17.4 GB | – | – |
 | [MOSS-Image text to image, 28 steps](../../examples/moss.graft) | 1024x1024 | 39 s (36 s)\* | 6.9 GB | – | – |

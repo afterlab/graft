@@ -66,11 +66,11 @@ The distilled transformer as Q4 GGUF, the text encoder in bf16 (26 GB, streamed)
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
 |---|---|---|---|---|
-| [LTX-2.5 text to video with sound](../../assets/templates/ltx-2.5-text-to-video.graft) | 768x512, 121 frames | 38 s (19 s)\* | 19.3 GB | 32 s, 9.6 GB, 35 dB\* |
+| [LTX-2.5 text to video with sound](../../assets/templates/ltx-2.5-text-to-video.graft) | 768x512, 121 frames | 34 s (20 s)\* | 15.6 GB | 31 s, 11.2 GB, 35 dB\* |
 | [LTX-2.5 video to video](../../assets/templates/ltx-2.5-video-to-video.graft) | 768x512, 121 frames | 30 s (20 s)\* | 19.1 GB | – |
-| [LTX-2.5 audio to video](../../examples/ltx-2.5-audio-to-video.graft) | 768x512, 121 frames | 38 s (20 s)\* | 19.5 GB | – |
+| [LTX-2.5 audio to video](../../examples/ltx-2.5-audio-to-video.graft) | 768x512, 121 frames | 27 s (19 s)\* | 19.9 GB | – |
 | [LTX-2.5 control video to video](../../examples/ltx-2.5-ic-lora-control.graft) | 768x512, 49 frames | 28 s (13 s)\* | 16.7 GB | – |
-| [LTX-2.5 image to video with sound, two stages](../../examples/ltx-2.5-i2v-two-stage.graft) | 1536x1024, 49 frames | 34 s (23 s)\* | 19.4 GB | – |
+| [LTX-2.5 image to video with sound, two stages](../../examples/ltx-2.5-i2v-two-stage.graft) | 1536x1024, 49 frames | 32 s (23 s)\* | 19.4 GB | – |
 | [LTX-2.5 text to video with sound, 1536x1024 at 48 fps](../../examples/ltx-2.5-dfr.graft) | 1536x1024, 97 frames | 115 s (101 s)\* | 19.2 GB | – |
 | [LTX-2.5 text to video with sound, 2 seconds](../../examples/ltx-2.5-t2v-distilled.graft) | 768x512, 49 frames | 19 s (11 s)\* | 16.7 GB | – |
 | [LTX-2.5 video to audio](../../examples/ltx-2.5-video-to-audio.graft) | 768x512, 121 frames | 34 s (20 s)\* | 17.7 GB | – |

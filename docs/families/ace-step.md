@@ -58,3 +58,12 @@ Turbo (8 steps), base (extract) and the 5 Hz language model, on a 24 GB card, of
 - Repaint keeps 0 to 10 s and 20 to 30 s sample-exact (only a 25 ms ramp at each join differs), with no step at the joins.
 - The XL models (4B, width 2560 over an encoder of 2048) were only loaded dry from their headers; they were not run.
 - The 30 s song ends at about 25 s and leaves silence to 30 s: the model's own ending (the official pipeline makes the same latents).
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 8 GB |
+|---|---|---|---|---|
+| [ACE-Step 1.5 song](../../assets/templates/ace-step-song.graft) | 30.0 s of sound | 3.2 s (0.2 s) | – | 8.5 s, 5.3 GB |
+| [ACE-Step 1.5 text to music, repaint and extract vocals](../../python/plugins/graft-music/examples/ace-step-text2music-repaint-extract.graft) | 30.0 s of sound | 6.5 s (1.4 s) | 11.9 GB | – |

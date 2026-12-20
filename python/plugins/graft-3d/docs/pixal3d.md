@@ -82,3 +82,13 @@ the Khronos glTF validator with no errors.
 
 `python -m graft_core_dev.check_family pixal3d` (tiny weights and captured file headers) and
 `python -m graft_3d.pixal3d.oracle <Pixal3D checkout> <NAF checkout>` (the same numbers as the official code, on the CPU).
+
+## Measured for 0.1.0
+
+The release files in bf16. What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [Pixal3D photo to textured 3D model](../../assets/templates/pixal3d-image-to-3d.graft) | GLB | 24 s (7.5 s) | 17.9 GB | 24 s, 8.7 GB |
+| [Pixal3D four views to textured mesh (1024 cascade)](../../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | GLB | 57 s (33 s) | 20.0 GB | – |
+| [Pixal3D image to textured mesh (1024 cascade)](../../python/plugins/graft-3d/examples/pixal3d-image-1024.graft) | GLB | 43 s (27 s) | 18.9 GB | – |

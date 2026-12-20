@@ -5,7 +5,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-20
 
 The first release that promises to stay compatible. Workflows saved by any alpha open and mean the same, and what you make with 0.1.0 (workflows,
 plugins, scripts, agents) keeps working in every 0.1.x release. Most of the work went into that, and into running the shipped workflows

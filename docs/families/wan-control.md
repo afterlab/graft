@@ -94,5 +94,11 @@ Fun Control 5B in bf16, umT5-XXL in fp8. What the columns mean: [times and memor
 
 | Workflow | Result | Time (sampling) | Memory |
 |---|---|---|---|
-| [Wan 2.2 Fun Control video to video](../../assets/templates/wan22-fun-control.graft) | 1280x704, 81 frames | 242 s (208 s)\* | 20.6 GB |
+| [Wan 2.1 SCAIL-2 character animation](../../assets/templates/scail2-animate.graft) | 896x512, 81 frames | 33 min (32 min)\* | 22.1 GB |
+| [Wan 2.1 VACE reference and motion to video](../../assets/templates/wan-vace.graft) | 832x480, 81 frames | 339 s (323 s)\* | 9.8 GB |
+| [Wan 2.2 Fun Control video to video](../../assets/templates/wan22-fun-control.graft) | 1280x704, 81 frames | 234 s (209 s)\* | 14.1 GB |
+| [Wan 2.1 SCAIL-2 character animation, 2 seconds](../../examples/wan21-scail2-animate.graft) | 704x704, 33 frames | 576 s (562 s)\* | 18.7 GB |
+| [Wan 2.1 SCAIL-2 character animation, long clip](../../examples/wan21-scail2-long.graft) | 704x704, 61 frames | 19 min (19 min)\* | 18.7 GB |
+| [Wan 2.1 VACE reference and depth to video](../../examples/wan21-vace-1.3b.graft) | 832x480, 33 frames | 81 s (53 s)\* | 10.9 GB |
 | [Wan 2.2 Fun Control depth to video](../../examples/wan22-fun-control-5b.graft) | 832x480, 33 frames | 45 s (20 s)\* | 20.6 GB |
+| [Wan 2.2 VACE reference and pose to video](../../examples/wan22-fun-vace-a14b.graft) | 832x480, 33 frames | 286 s (262 s)\* | 20.4 GB |

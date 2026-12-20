@@ -63,3 +63,12 @@ On an RTX 4090 (24 GB). Time is the upscale node alone; memory is the peak of Gr
 Detail runs smoothly through the window ends with the default Window blend. With a 6 GB budget the 4x clip first ran out of memory,
 then finished by itself with the model streamed from system memory, in 4.1 s and with the same frames, bit for bit. The budgets were
 set on the 24 GB card; a smaller card was not tried.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [RelayVSR video upscale](../../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB |
+| [RelayVSR video upscale 4x, 16 frames](../../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | 1280x960, 16 frames | 3.2 s | – | – |

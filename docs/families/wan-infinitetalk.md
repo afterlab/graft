@@ -52,3 +52,12 @@ speech to video.
 - Not ported: the release's per-clip colour correction against the reference (a colour-match node can follow), TeaCache
   and APG (Graft's own step cache and APG guider apply), the optimum-quanto int8 / fp8 checkpoints, text-to-speech.
 - One or two speakers.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory |
+|---|---|---|---|
+| [Wan 2.1 InfiniteTalk picture and speech to video](../../assets/templates/wan21-infinitetalk-talking-video.graft) | 832x480, 81 frames | 31 min (30 min)\* | 21.1 GB |
+| [Wan 2.1 InfiniteTalk picture and speech to video, two clips](../../examples/wan21-infinitetalk-14b.graft) | 832x480, 153 frames | 31 min (30 min)\* | 21.5 GB |

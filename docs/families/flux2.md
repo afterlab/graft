@@ -50,11 +50,11 @@ dev as Q3_K_M GGUF with its text encoder in 4 bits, klein 4B in bf16, klein 9B a
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
 |---|---|---|---|---|---|
-| [FLUX.2 dev text to image](../../assets/templates/flux2-dev-text-to-image.graft) | 1024x1024 | 197 s (171 s) | 17.2 GB | 200 s, 9.8 GB\* | – |
-| [FLUX.2 klein edit that keeps the person](../../assets/templates/flux2-klein-identity-edit.graft) | 1024x1024 | 7.4 s (3.6 s)\* | 16.4 GB | – | – |
+| [FLUX.2 dev text to image](../../assets/templates/flux2-dev-text-to-image.graft) | 1024x1024 | 177 s (164 s)\* | 16.8 GB | 200 s, 9.8 GB\* | – |
+| [FLUX.2 klein edit that keeps the person](../../assets/templates/flux2-klein-identity-edit.graft) | 1024x1024 | 10 s (3.7 s)\* | 10.6 GB | – | – |
 | [FLUX.2 klein hires fix](../../assets/templates/flux2-klein-hires-fix.graft) | 1536x1536 | 14 s (3.3 s) | 19.9 GB | – | – |
 | [FLUX.2 klein image to image](../../assets/templates/flux2-klein-img2img.graft) | 992x992 | 4.2 s (1.1 s)\* | – | – | – |
-| [FLUX.2 klein text to image](../../assets/templates/flux2-klein-text-to-image.graft) | 1024x1024 | 3.2 s (1.2 s)\* | – | 6.3 s, 8.6 GB\* | 6.5 s, 6.0 GB\* |
+| [FLUX.2 klein text to image](../../assets/templates/flux2-klein-text-to-image.graft) | 1024x1024 | 3.2 s (1.2 s)\* | – | 6.3 s, 8.6 GB\* | 7.5 s, 6.0 GB\* |
 | [FLUX.2 dev depth ControlNet](../../examples/flux2-dev-fun-controlnet.graft) | 1024x1024 | 102 s (83 s)\* | 16.4 GB | – | – |
 | [FLUX.2 dev text to image, 20 steps](../../examples/flux2-dev.graft) | 1024x1024 | 79 s (72 s)\* | 17.2 GB | – | – |
 | [FLUX.2 klein 4B edit with two pictures](../../examples/flux2-klein-edit.graft) | 1024x1024 | 8.5 s (3.7 s)\* | 16.4 GB | – | – |

@@ -144,32 +144,35 @@ model is listed here; the [family pages](families/) have the others and say whic
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
 |---|---|---|---|---|---|
 | [SD 1.5 hires fix](../assets/templates/sd15-hires-fix.graft) | 768x768 | 3.2 s (1.5 s) | – | – | 4.3 s |
-| [SDXL hires fix](../assets/templates/sdxl-hires-fix.graft) | 1536x1536 | 12 s (8.7 s) | 13.2 GB | 19 s, 7.8 GB | 19 s, 6.3 GB |
-| [FLUX.1 dev text to image](../assets/templates/flux-dev.graft) | 1024x1024 | 25 s (15 s)\* | 12.3 GB | 26 s, 8.3 GB\* | 27 s, 7.3 GB\* |
-| [FLUX.2 klein text to image](../assets/templates/flux2-klein-text-to-image.graft) | 1024x1024 | 3.2 s (1.2 s)\* | – | 6.3 s, 8.6 GB\* | 6.5 s, 6.0 GB\* |
-| [FLUX.2 dev text to image](../assets/templates/flux2-dev-text-to-image.graft) | 1024x1024 | 197 s (171 s) | 17.2 GB | 200 s, 9.8 GB\* | – |
-| [FLUX 3 Image Klein text to image](../assets/templates/flux3-klein-text-to-image.graft) | 1024x1024 | 9.5 s (8.1 s)\* | 4.7 GB | 14 s, 4.7 GB\* | 14 s, 6.8 GB\* |
-| [Z-Image Turbo text to image](../assets/templates/zimage-turbo.graft) | 1024x1024 | 8.7 s (5.8 s)\* | 9.2 GB | 13 s, 9.2 GB\* | 8.5 s, 7.3 GB, 65 dB\* |
-| [Qwen-Image text to image](../assets/templates/qwen-image-text-to-image.graft) | 1328x1328 | 144 s (140 s)\* | 15.8 GB | 164 s, 11.4 GB\* | – |
-| [Qwen-Image 2.1 text to image](../assets/templates/qwen-image-21-text-to-image.graft) | 1024x1024 | 8.5 s (5.7 s)\* | 12.2 GB | 12 s, 11.7 GB\* | 12 s, 6.3 GB\* |
-| [Krea 2 Turbo text to image](../assets/templates/krea-2-text-to-image.graft) | 1024x1024 | 13 s (8.7 s)\* | 14.4 GB | 19 s, 11.2 GB\* | 13 s, 7.6 GB\* |
-| [Anima text to image](../assets/templates/anima-text-to-image.graft) | 1024x1024 | 12 s (9.2 s) | 5.8 GB | – | 20 s, 7.0 GB, 57 dB |
-| [MOSS-Image text to image](../assets/templates/moss-text-to-image.graft) | 1024x1024 | 66 s (64 s)\* | 6.9 GB | 67 s, 6.9 GB\* | 68 s, 7.7 GB, 65 dB\* |
-| [MiniMax H3-Image text to image](../assets/templates/h3-image-text-to-image.graft) | 2048x2048 | 22 s (17 s)\* | 14.3 GB | 27 s, 11.0 GB\* | – |
-| [FLUX.1 Kontext dev edit a picture](../assets/templates/flux-kontext-edit.graft) | 1024x1024 | 59 s (48 s) | 9.9 GB | – | – |
+| [SDXL hires fix](../assets/templates/sdxl-hires-fix.graft) | 1536x1536 | 12 s (8.7 s) | 13.2 GB | 19 s, 7.8 GB | 12 s, 7.0 GB |
+| [FLUX.1 dev text to image](../assets/templates/flux-dev.graft) | 1024x1024 | 25 s (15 s)\* | 14.5 GB | 26 s, 8.3 GB\* | 23 s, 5.8 GB\* |
+| [FLUX.2 klein text to image](../assets/templates/flux2-klein-text-to-image.graft) | 1024x1024 | 3.2 s (1.2 s)\* | – | 6.3 s, 8.6 GB\* | 7.5 s, 6.0 GB\* |
+| [FLUX.2 dev text to image](../assets/templates/flux2-dev-text-to-image.graft) | 1024x1024 | 177 s (164 s)\* | 16.8 GB | 200 s, 9.8 GB\* | – |
+| [FLUX 3 Image Klein text to image](../assets/templates/flux3-klein-text-to-image.graft) | 1024x1024 | 14 s (8.1 s)\* | 6.8 GB | 14 s, 4.7 GB\* | 15 s, 6.8 GB\* |
+| [Z-Image Turbo text to image](../assets/templates/zimage-turbo.graft) | 1024x1024 | 7.4 s (5.7 s)\* | 7.2 GB | 13 s, 9.2 GB\* | 7.5 s, 6.0 GB\* |
+| [Qwen-Image text to image](../assets/templates/qwen-image-text-to-image.graft) | 1328x1328 | 146 s (140 s)\* | 14.4 GB | 153 s, 11.4 GB\* | – |
+| [Qwen-Image 2.1 text to image](../assets/templates/qwen-image-21-text-to-image.graft) | 1024x1024 | 7.4 s (5.4 s)\* | 8.6 GB | 12 s, 11.7 GB\* | 12 s, 6.3 GB\* |
+| [Krea 2 Turbo text to image](../assets/templates/krea-2-text-to-image.graft) | 1024x1024 | 12 s (8.7 s)\* | 14.4 GB | 19 s, 11.2 GB\* | 11 s, 7.6 GB\* |
+| [Anima text to image](../assets/templates/anima-text-to-image.graft) | 1024x1024 | 19 s (9.2 s) | 5.8 GB | – | 19 s, 5.8 GB |
+| [MOSS-Image text to image](../assets/templates/moss-text-to-image.graft) | 1024x1024 | 66 s (63 s)\* | 8.4 GB | 67 s, 6.9 GB\* | 66 s, 7.4 GB\* |
+| [MiniMax H3-Image text to image](../assets/templates/h3-image-text-to-image.graft) | 2048x2048 | 25 s (17 s)\* | 13.9 GB | 27 s, 11.0 GB\* | – |
+| [FLUX.1 Kontext dev edit a picture](../assets/templates/flux-kontext-edit.graft) | 1024x1024 | 58 s (48 s)\* | 9.9 GB | – | – |
 | [Qwen-Image-Edit edit a picture](../assets/templates/qwen-image-edit.graft) | 1024x1024 | 153 s (141 s) | 15.0 GB | – | – |
-| [Qwen-Image-Layered split a picture into layers](../assets/templates/qwen-image-layered.graft) | 640x640 | 230 s (199 s)\* | 15.0 GB | – | – |
-| [Wan 2.1 text to video](../assets/templates/wan21-text-to-video.graft) | 832x480, 33 frames | 39 s (31 s)\* | 8.1 GB | 38 s, 4.3 GB\* | 38 s, 4.3 GB\* |
-| [Wan 2.2 TI2V 5B image to video](../assets/templates/wan22-ti2v-image-to-video.graft) | 1280x704, 81 frames | 134 s (116 s)\* | 19.4 GB | 140 s, 11.2 GB, 40 dB\* | – |
-| [Wan 2.2 A14B image to video, 4 steps](../assets/templates/wan22-image-to-video-a14b-4-step.graft) | 832x480, 81 frames | 78 s (63 s)\* | 19.6 GB | 76 s, 11.9 GB, 40 dB\* | – |
-| [HunyuanVideo 1.5 text to video](../assets/templates/hunyuan-video15-text-to-video.graft) | 848x480, 49 frames | 154 s (138 s)\* | 17.2 GB | 159 s, 10.8 GB\* | – |
-| [LTX-2.5 text to video with sound](../assets/templates/ltx-2.5-text-to-video.graft) | 768x512, 121 frames | 38 s (19 s)\* | 19.3 GB | 32 s, 9.6 GB, 35 dB\* | – |
-| [MiniMax H3 text to video with sound](../assets/templates/h3-text-to-video.graft) | 640x384, 124 frames | 94 s (83 s)\* | 17.2 GB | 94 s, 9.6 GB\* | – |
-| [Wan 2.2 Fun Control video to video](../assets/templates/wan22-fun-control.graft) | 1280x704, 81 frames | 242 s (208 s)\* | 20.6 GB | – | – |
-| [Wan 2.2 Animate replace a character](../assets/templates/wan22-animate-replace.graft) | 832x480, 77 frames | 411 s (364 s)\* | 20.7 GB | – | – |
-| [Wan 2.2 S2V picture and speech to video](../assets/templates/wan22-s2v-speech-to-video.graft) | 832x480, 77 frames | 19 min (19 min)\* | 20.0 GB | – | – |
-| [TRELLIS.2 photo to textured 3D model](../assets/templates/trellis2-image-to-3d.graft) | GLB | 14 s (4.5 s) | 12.4 GB | 13 s, 9.9 GB | 19 s, 5.9 GB |
-| [Hunyuan3D 2.1 photo to textured 3D model](../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 68 s (26 s) | 16.3 GB | 71 s, 8.0 GB | – |
+| [Qwen-Image-Layered split a picture into layers](../assets/templates/qwen-image-layered.graft) | 640x640 | 228 s (199 s)\* | 15.0 GB | – | – |
+| [Wan 2.1 text to video](../assets/templates/wan21-text-to-video.graft) | 832x480, 33 frames | 39 s (31 s)\* | 8.1 GB | 38 s, 4.3 GB\* | 39 s, 5.6 GB\* |
+| [Wan 2.2 TI2V 5B image to video](../assets/templates/wan22-ti2v-image-to-video.graft) | 1280x704, 81 frames | 134 s (116 s)\* | 19.4 GB | 143 s, 11.4 GB, 40 dB\* | – |
+| [Wan 2.2 A14B image to video, 4 steps](../assets/templates/wan22-image-to-video-a14b-4-step.graft) | 832x480, 81 frames | 79 s (63 s)\* | 18.3 GB | 76 s, 11.9 GB, 40 dB\* | – |
+| [HunyuanVideo 1.5 text to video](../assets/templates/hunyuan-video15-text-to-video.graft) | 848x480, 49 frames | 154 s (138 s)\* | 17.2 GB | 158 s, 10.8 GB\* | – |
+| [LTX-2.5 text to video with sound](../assets/templates/ltx-2.5-text-to-video.graft) | 768x512, 121 frames | 34 s (20 s)\* | 15.6 GB | 31 s, 11.2 GB, 35 dB\* | – |
+| [MiniMax H3 text to video with sound](../assets/templates/h3-text-to-video.graft) | 640x384, 124 frames | 90 s (81 s)\* | 17.7 GB | 94 s, 9.2 GB\* | – |
+| [Wan 2.2 Fun Control video to video](../assets/templates/wan22-fun-control.graft) | 1280x704, 81 frames | 234 s (209 s)\* | 14.1 GB | – | – |
+| [Wan 2.2 Animate replace a character](../assets/templates/wan22-animate-replace.graft) | 832x480, 77 frames | 404 s (364 s)\* | 19.4 GB | – | – |
+| [Wan 2.2 S2V picture and speech to video](../assets/templates/wan22-s2v-speech-to-video.graft) | 832x480, 77 frames | 19 min (18 min)\* | 20.8 GB | – | – |
+| [TRELLIS.2 photo to textured 3D model](../assets/templates/trellis2-image-to-3d.graft) | GLB | 13 s (4.6 s) | 12.4 GB | 13 s, 9.9 GB | 19 s, 5.9 GB |
+| [Hunyuan3D 2.1 photo to textured 3D model](../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 62 s (26 s) | 16.3 GB | 62 s, 8.0 GB | – |
+| [Pixal3D photo to textured 3D model](../assets/templates/pixal3d-image-to-3d.graft) | GLB | 24 s (7.5 s) | 17.9 GB | 24 s, 8.7 GB | – |
+| [SeedVR2 restore and upscale a picture](../assets/templates/seedvr2-upscale.graft) | 1280x720 | 2.1 s | – | 2.1 s | 2.1 s |
+| [RelayVSR video upscale](../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB | – |
 
 - **Time** is the whole run, from Run to the saved file. Behind it, in brackets, is the sampling alone: the rest is loading, decoding and
   saving, and grows when the files come from a slow disk.

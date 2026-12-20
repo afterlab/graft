@@ -68,9 +68,9 @@ Transformers and text encoder in fp8. What the columns mean: [times and memory](
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
 |---|---|---|---|---|
-| [HunyuanVideo 1.5 image to video](../../assets/templates/hunyuan-video15-image-to-video.graft) | 848x480, 49 frames | 44 s (23 s)\* | 18.1 GB | – |
-| [HunyuanVideo 1.5 text to video](../../assets/templates/hunyuan-video15-text-to-video.graft) | 848x480, 49 frames | 154 s (138 s)\* | 17.2 GB | 159 s, 10.8 GB\* |
-| [HunyuanVideo 1.5 text to video, enlarged to 720p](../../assets/templates/hunyuan-video15-text-to-video-sr.graft) | 1280x720, 49 frames | 231 s (194 s)\* | 17.3 GB | – |
+| [HunyuanVideo 1.5 image to video](../../assets/templates/hunyuan-video15-image-to-video.graft) | 848x480, 49 frames | 42 s (23 s)\* | 18.1 GB | – |
+| [HunyuanVideo 1.5 text to video](../../assets/templates/hunyuan-video15-text-to-video.graft) | 848x480, 49 frames | 154 s (138 s)\* | 17.2 GB | 158 s, 10.8 GB\* |
+| [HunyuanVideo 1.5 text to video, enlarged to 720p](../../assets/templates/hunyuan-video15-text-to-video-sr.graft) | 1280x720, 49 frames | 230 s (194 s)\* | 17.3 GB | – |
 | [HunyuanVideo 1.5 video to video](../../assets/templates/hunyuan-video15-video-to-video.graft) | 848x480, 49 frames | 163 s (138 s)\* | 17.3 GB | – |
 | [HunyuanVideo 1.5 image to video, fixed seed](../../python/plugins/graft-hunyuan-video/examples/hunyuan-video15-i2v.graft) | 848x480, 49 frames | 39 s (23 s)\* | 18.1 GB | – |
 | [HunyuanVideo 1.5 text to video, 20 steps](../../python/plugins/graft-hunyuan-video/examples/hunyuan-video15-t2v.graft) | 848x480, 49 frames | 72 s (55 s)\* | 17.2 GB | – |

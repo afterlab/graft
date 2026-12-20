@@ -86,14 +86,14 @@ Turbo as scaled fp8, Raw as int8, the text encoder in int8. What the columns mea
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
 |---|---|---|---|---|---|
-| [Krea 2 Raw text to image, 28 steps](../../assets/templates/krea-2-raw-28-steps.graft) | 1024x1024 | 69 s (62 s)\* | 15.1 GB | – | – |
-| [Krea 2 Raw text to image, 52 steps](../../assets/templates/krea-2-raw-text-to-image.graft) | 1024x1024 | 118 s (115 s)\* | 15.1 GB | – | – |
-| [Krea 2 Turbo edit a picture](../../assets/templates/krea-2-edit.graft) | 1024x1024 | 29 s (18 s) | 15.4 GB | – | – |
-| [Krea 2 Turbo hires fix](../../assets/templates/krea-2-hires-fix.graft) | 1536x1536 | 39 s (27 s) | 19.5 GB | – | – |
-| [Krea 2 Turbo image to image](../../assets/templates/krea-2-img2img.graft) | 1008x1008 | 13 s (8.5 s) | 14.4 GB | – | – |
-| [Krea 2 Turbo text to image](../../assets/templates/krea-2-text-to-image.graft) | 1024x1024 | 13 s (8.7 s)\* | 14.4 GB | 19 s, 11.2 GB\* | 13 s, 7.6 GB\* |
-| [Krea 2 Turbo tiled upscale](../../assets/templates/krea-2-tiled-upscale.graft) | 1536x1536 | 38 s\* | 14.1 GB | – | – |
-| [Krea 2 Raw text to image with APG at a high CFG](../../examples/krea-2-raw-apg.graft) | 1024x1024 | 67 s (62 s)\* | 15.1 GB | – | – |
-| [Krea 2 Raw text to image with the Turbo LoRA](../../examples/krea-2-raw-turbo-lora.graft) | 1024x1024 | 15 s (9.1 s)\* | 15.1 GB | – | – |
-| [Krea 2 Turbo edit a picture, fixed seed](../../examples/krea-2-edit.graft) | 1024x1024 | 30 s (18 s) | 15.4 GB | – | – |
+| [Krea 2 Raw text to image, 28 steps](../../assets/templates/krea-2-raw-28-steps.graft) | 1024x1024 | 66 s (62 s)\* | 14.9 GB | – | – |
+| [Krea 2 Raw text to image, 52 steps](../../assets/templates/krea-2-raw-text-to-image.graft) | 1024x1024 | 118 s (114 s)\* | 14.9 GB | – | – |
+| [Krea 2 Turbo edit a picture](../../assets/templates/krea-2-edit.graft) | 1024x1024 | 22 s (18 s)\* | 15.4 GB | – | – |
+| [Krea 2 Turbo hires fix](../../assets/templates/krea-2-hires-fix.graft) | 1536x1536 | 32 s (27 s)\* | 16.2 GB | – | – |
+| [Krea 2 Turbo image to image](../../assets/templates/krea-2-img2img.graft) | 1008x1008 | 12 s (8.5 s)\* | 14.4 GB | – | – |
+| [Krea 2 Turbo text to image](../../assets/templates/krea-2-text-to-image.graft) | 1024x1024 | 12 s (8.7 s)\* | 14.4 GB | 19 s, 11.2 GB\* | 11 s, 7.6 GB\* |
+| [Krea 2 Turbo tiled upscale](../../assets/templates/krea-2-tiled-upscale.graft) | 1536x1536 | 31 s\* | 14.1 GB | – | – |
+| [Krea 2 Raw text to image with APG at a high CFG](../../examples/krea-2-raw-apg.graft) | 1024x1024 | 67 s (61 s)\* | 14.9 GB | – | – |
+| [Krea 2 Raw text to image with the Turbo LoRA](../../examples/krea-2-raw-turbo-lora.graft) | 1024x1024 | 13 s (9.1 s)\* | 15.1 GB | – | – |
+| [Krea 2 Turbo edit a picture, fixed seed](../../examples/krea-2-edit.graft) | 1024x1024 | 22 s (18 s)\* | 15.3 GB | – | – |
 | [Krea 2 Turbo text to image, fixed seed](../../examples/krea-2-turbo.graft) | 1024x1024 | 13 s (8.8 s)\* | 14.4 GB | – | – |

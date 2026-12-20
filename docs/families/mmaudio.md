@@ -60,3 +60,12 @@ when the dog opens its mouth (at 1.9, 2.5, 3.7 and 4.7 s, within about 0.1 s of 
 974010a, its own `load_video` on the same file, same seed and start noise, float32 on the CPU): the port gives the official latent and audio exactly on
 the official frames (max abs 0), and to float rounding when it reads the frames itself (audio max abs 6e-4); in bf16 the latent is 6 % (relative rms) from the
 official bf16 run, while the official's own bf16 run is 5 % from its float32 run.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [MMAudio sound for a video](../../assets/templates/mmaudio-sound-for-video.graft) | 640x352, 121 frames | 12 s (0.8 s) | 6.9 GB | 19 s, 6.9 GB |
+| [MMAudio sound for a barking dog](../../python/plugins/graft-mmaudio/examples/mmaudio-sound-for-video.graft) | 640x352, 121 frames | 12 s (0.8 s) | 6.9 GB | 12 s, 6.9 GB |

@@ -44,3 +44,12 @@ The diffusers vocoder file (`vocoder/diffusion_pytorch_model.safetensors`) also 
 - The output is 44,100 Hz stereo. A 30 s song takes 49 s on a 24 GB card (peak 16 GB; 750 frames, 178 prompt tokens), with the int8 (ConvRot) text encoder
   and with the pruned bf16 one (same prompt, different codes). Offline; no clipped samples with int8, 13 samples at full scale with bf16.
 - The fp32 DiT was not run.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
+|---|---|---|---|---|
+| [MiniMax Music 3 song](../../assets/templates/minimax-music3-song.graft) | 30.0 s of sound | 50 s (13 s) | 16.0 GB | 47 s, 9.4 GB |
+| [MiniMax Music 3 song from a caption and lyrics](../../python/plugins/graft-music/examples/minimax-music3-song.graft) | 30.0 s of sound | 42 s (13 s) | 13.8 GB | 43 s, 9.5 GB |

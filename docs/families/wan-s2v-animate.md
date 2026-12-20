@@ -64,7 +64,7 @@ Animate in int8, S2V in fp8, umT5-XXL in fp8. What the columns mean: [times and 
 
 | Workflow | Result | Time (sampling) | Memory |
 |---|---|---|---|
-| [Wan 2.2 Animate replace a character](../../assets/templates/wan22-animate-replace.graft) | 832x480, 77 frames | 411 s (364 s)\* | 20.7 GB |
-| [Wan 2.2 S2V picture and speech to video](../../assets/templates/wan22-s2v-speech-to-video.graft) | 832x480, 77 frames | 19 min (19 min)\* | 20.0 GB |
+| [Wan 2.2 Animate replace a character](../../assets/templates/wan22-animate-replace.graft) | 832x480, 77 frames | 404 s (364 s)\* | 19.4 GB |
+| [Wan 2.2 S2V picture and speech to video](../../assets/templates/wan22-s2v-speech-to-video.graft) | 832x480, 77 frames | 19 min (18 min)\* | 20.8 GB |
 | [Wan 2.2 Animate a character](../../examples/wan22-animate-14b.graft) | 832x480, 77 frames | 370 s (349 s)\* | 19.9 GB |
 | [Wan 2.2 S2V picture and speech to video, 3 seconds](../../examples/wan22-s2v-14b.graft) | 832x480, 45 frames | 308 s (298 s)\* | 20.5 GB |

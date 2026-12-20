@@ -40,3 +40,12 @@ The mode (Base, CustomVoice, VoiceDesign) is read from the folder's `config.json
 Run offline with the shipped example: the 0.6B Base clone (also with `x_vector_only`), 1.7B CustomVoice (speaker `ryan`) and 1.7B VoiceDesign give 24 kHz mono
 audio of 4.1 to 4.6 s, and Whisper reads each text back exactly. With `stream` on, three chunks reach the preview before the node ends. Speed after loading:
 0.6B clone 13 to 27 frames per second, 1.7B 19 (12.5 frames make one second). The 0.6B CustomVoice and the 1.7B Base models were not run.
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 8 GB |
+|---|---|---|---|---|
+| [Qwen3-TTS speak in a cloned voice](../../assets/templates/qwen3-tts-clone.graft) | 3.4 s of sound | 7.4 s | 3.1 GB | 6.3 s, 3.1 GB |
+| [Qwen3-TTS clone, custom voice and voice design](../../python/plugins/graft-tts/examples/qwen3-tts-voices.graft) | 4.6 s of sound | 9.6 s | 12.0 GB | – |

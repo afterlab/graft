@@ -47,3 +47,12 @@ sound effect and a 30 s medium pad) run in 5.4 s on a second run (peak 7.2 GB on
 and small sfx 685, medium and medium base 997, none missing or unexpected); the base variants were only loaded dry. The same seed twice gives identical
 audio, a decode of 323 frames shows no seam at 11.85 s and 23.70 s, and the all-zero local condition gives music, not noise or silence. Inpaint keeps the
 unmasked part (about 19.5 dB against the source through the autoencoder).
+
+## Measured for 0.1.0
+
+ What the columns mean: [times and memory](../models.md#times-and-memory).
+
+| Workflow | Result | Time (sampling) | Memory | Card limited to 8 GB |
+|---|---|---|---|---|
+| [Stable Audio 3 music](../../assets/templates/stable-audio-3-music.graft) | 10.0 s of sound | 4.2 s\* | – | 4.2 s\* |
+| [Stable Audio 3 music, inpaint, variation, continuation, sound effect and medium](../../python/plugins/graft-music/examples/stable-audio-3-proof.graft) | 30.0 s of sound | 5.4 s (0.7 s)\* | – | – |
