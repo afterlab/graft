@@ -933,3 +933,24 @@ async fn every_shipped_workflow_gets_a_whole_list() {
     assert!(other.is_empty() && !problems.is_empty(), "{other:#?}");
     engine.shutdown().await;
 }
+
+/// The fault of two cards: the choice between sizes of a model was made for the largest card, the worker computes
+/// on its first device. A model sized for a 24 GB card does not fit the 12 GB card the worker has.
+#[test]
+fn the_room_is_the_card_the_worker_runs_on_not_the_largest() {
+    use graft_workers::host::{Card, parse_cards};
+    let card = |name: &str, gb: u64| Card {
+        name: name.into(),
+        total: gb << 30,
+    };
+    let small_first = vec![card("small", 12), card("large", 24)];
+    let large_first = vec![card("large", 24), card("small", 12)];
+    let named = |cards| room_of(cards, Some(64 << 30)).card.map(|(name, _)| name);
+    assert_eq!(named(small_first).as_deref(), Some("small"));
+    assert_eq!(named(large_first).as_deref(), Some("large"));
+    assert_eq!(named(Vec::new()), None);
+    // And the order the driver and `CUDA_VISIBLE_DEVICES` give is the worker's own.
+    let smi = "0, Small, 12288\n1, Large, 24576\n";
+    assert_eq!(named(parse_cards(smi, None)).as_deref(), Some("Small"));
+    assert_eq!(named(parse_cards(smi, Some("1,0"))).as_deref(), Some("Large"));
+}

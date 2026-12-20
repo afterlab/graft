@@ -84,7 +84,7 @@ pub fn model(id: &str) -> Option<&'static Model> {
 /// What decides which model runs here.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Pc {
-    /// The NVIDIA card with the most memory.
+    /// The NVIDIA card the worker computes on.
     pub card: Option<Card>,
     /// Bytes of RAM, used or not.
     pub ram: u64,
@@ -96,10 +96,13 @@ impl Pc {
         Self::with(host::cards(), host::ram().map_or(0, |(_, total)| total))
     }
 
+    /// `cards` as [`host::cards`] gives them: the worker's own first. The model is sized for **that** card, the one the
+    /// worker computes on, not for the largest of two.
     pub fn with(cards: Vec<Card>, ram: u64) -> Self {
-        // The first of equal ones, as everywhere else in Graft.
-        let card = cards.into_iter().rev().max_by_key(|c| c.total);
-        Self { card, ram }
+        Self {
+            card: host::worker_card(cards),
+            ram,
+        }
     }
 
     fn card_gib(&self) -> f64 {

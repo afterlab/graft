@@ -42,6 +42,34 @@ pub fn in_place(f: &ResolvedFile, models_dir: &Path) -> bool {
         .is_ok_and(|m| m.is_file() && (f.size == 0 || m.len() == f.size))
 }
 
+/// Where the downloader keeps what has arrived of `f` until it is whole and checked (a hidden folder beside the
+/// destination, which the model lists never see).
+fn staging(f: &ResolvedFile, models_dir: &Path) -> PathBuf {
+    let dest = destination(f, models_dir);
+    let name = dest.file_name().map(|n| n.to_string_lossy().into_owned());
+    let parent = dest.parent().unwrap_or(models_dir);
+    parent.join(format!(".{}.download", name.unwrap_or_default()))
+}
+
+/// How many bytes of `f` an interrupted download left: the next [`install`] goes on from there. 0 when the file is in
+/// place already or nothing came.
+pub fn partial_bytes(f: &ResolvedFile, models_dir: &Path) -> u64 {
+    if in_place(f, models_dir) {
+        return 0;
+    }
+    let staging = staging(f, models_dir);
+    let len = |name: &str| std::fs::metadata(staging.join(name)).map_or(0, |m| m.len());
+    len("file").max(len("file.part")).min(f.size)
+}
+
+/// Throws away what an interrupted download of `f` left (Cancel; Pause keeps it).
+pub fn discard(f: &ResolvedFile, models_dir: &Path) -> std::io::Result<()> {
+    match graft_types::fs_util::remove_dir_all(&staging(f, models_dir)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// The registry entry with this file's sha256, wherever it lives (any model folder).
 pub fn installed_anywhere(
     models: &graft_registry::ModelRegistry,
@@ -113,6 +141,9 @@ fn keyed_url(f: &ResolvedFile, host: Host, auth: &Auth) -> String {
         _ => f.url.clone(),
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 /// Downloads every file of `model` that is not in place yet. Progress uses `plugin` = the host label
 /// and `model` = `model.key`; bytes and file numbers count over all files.

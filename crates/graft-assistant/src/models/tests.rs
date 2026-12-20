@@ -23,9 +23,11 @@ fn the_recommended_model_follows_the_card() {
         (&[6141], Some("qwen3.5-4b")),
         (&[4096], None),
         (&[], None),
-        // Two cards: the larger one, in either place.
-        (&[8188, 24564], Some("qwen3.8-27b")),
+        // Two cards: the one the worker computes on, which is the first, whichever is larger.
+        (&[8188, 24564], Some("qwen3.5-4b")),
+        (&[24564, 8188], Some("qwen3.8-27b")),
         (&[16376, 6141], Some("qwen3.5-9b-q8")),
+        (&[6141, 16376], Some("qwen3.5-4b")),
     ] {
         let pc = pc(cards, 32);
         let found = pc.recommended();

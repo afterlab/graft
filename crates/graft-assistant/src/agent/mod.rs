@@ -247,6 +247,19 @@ impl Assistant {
         &self.0.outside
     }
 
+    /// What this PC has, looked up once (the driver is asked: not on the window's thread).
+    pub async fn pc(&self) -> Pc {
+        let shared = self.0.clone();
+        let asked = self.0.engine.handle().spawn(async move { shared.pc().await });
+        asked.await.unwrap_or_default()
+    }
+
+    /// As if this PC were `pc`: for tests and development builds that show a card nobody has. Before the first question.
+    pub fn on(self, pc: Pc) -> Self {
+        let _ = self.0.pc.set(pc);
+        self
+    }
+
     /// The model that would answer now, or a sentence that says why there is none.
     pub async fn model(&self) -> Result<Arc<Picked>, String> {
         let shared = self.0.clone();
