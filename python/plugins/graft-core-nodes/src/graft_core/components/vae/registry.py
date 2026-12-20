@@ -13,7 +13,7 @@ from its own folder and the nodes never name it (docs/contracts/families.md).
 - `layout(arch)` the latent layout of what it encodes (`graft_core.family.LatentLayout`), or None for the family's.
 - `tile` the tile side in pixels of a VAE that always works in tiles (MiniMax H3), and the largest one it decodes
   cleanly: `VAEDecode` counts memory for one such tile and never picks another size for it.
-- `workspace(shape)` the bytes a decode of such a latent needs beside the weights, for a VAE whose finished frames weigh more
+- `workspace(shape, module)` the bytes a decode of such a latent needs beside the weights, for a VAE whose finished frames weigh more
   than the tile in work (a video VAE that keeps the clip on the device until the last frame).
 
 A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here). The
@@ -25,13 +25,27 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 import torch
 
+from graft_core import owners
 from graft_core.family.registry import LatentLayout
 
 DEFAULT = "kl"
+
+
+class VaeEncode(Protocol):
+    """Pixels to the latents the model samples. `tile`: a tile side in pixels, or None for the whole picture; call `check` between tiles: it
+    raises when the user cancels."""
+
+    def __call__(self, module: Any, pixels: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable[[], None] | None = None) -> torch.Tensor: ...
+
+
+class VaeDecode(Protocol):
+    """Latents to pixels; the arguments as in `VaeEncode`."""
+
+    def __call__(self, module: Any, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable[[], None] | None = None) -> torch.Tensor: ...
 
 
 @dataclass(frozen=True)
@@ -41,21 +55,22 @@ class VaeEntry:
     id: str
     detect: Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None]
     load: str
-    encode: Callable[..., torch.Tensor]
-    decode: Callable[..., torch.Tensor]
+    encode: VaeEncode
+    decode: VaeDecode
     layout: Callable[[str], LatentLayout] | None = None
     tile: int | None = None
-    workspace: Callable[..., int] | None = None  # (latent shape, module) -> bytes a decode needs beside the weights
+    workspace: Callable[[tuple[int, ...], Any], int] | None = None  # (latent shape, module) -> bytes a decode needs beside the weights
 
 
 _lock = threading.RLock()
 _vaes: dict[str, VaeEntry] = {}
 
 
-def register_vae(id: str, *, detect: Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None], load: str, encode: Callable[..., torch.Tensor],
-                 decode: Callable[..., torch.Tensor], layout: Callable[[str], LatentLayout] | None = None, tile: int | None = None,
-                 workspace: Callable[..., int] | None = None) -> VaeEntry:
-    """Register a VAE at import, so Load VAE recognises its files and the VAE nodes run it.
+def register_vae(id: str, *, detect: Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None], load: str, encode: VaeEncode,
+                 decode: VaeDecode, layout: Callable[[str], LatentLayout] | None = None, tile: int | None = None,
+                 workspace: Callable[[tuple[int, ...], Any], int] | None = None) -> VaeEntry:
+    """Register a VAE at import, so Load VAE recognises its files and the VAE nodes run it. `id` starts with your plugin's or your
+    package's name.
 
     - `detect(shapes)`: the descriptor fields of a file with these tensor shapes (`arch`, `latent_channels`, `can_encode`, `label`,
       what the loader needs), None for another kind of file, `ValueError` with the reason for a near miss;
@@ -68,6 +83,7 @@ def register_vae(id: str, *, detect: Callable[[dict[str, tuple[int, ...]]], dict
     entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout, tile=tile, workspace=workspace)
     with _lock:
         known = _vaes.get(id)
+        owners.claim("VAE", id, same=known == entry)
         if known is not None and known != entry:
             raise ValueError(f"VAE {id!r} is registered twice")
         _vaes[id] = entry

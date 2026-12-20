@@ -44,7 +44,7 @@ def opaque(kind: str) -> Callable[[type], type]:
             raise TypeError(f"{cls.__qualname__}: an opaque class needs a from_bundle(tensors, meta) classmethod")
         known = _REGISTRY.get(kind)
         if known is not None and not _same_class(known, cls):
-            raise ValueError(f"opaque kind {kind!r} is already registered by {known.__module__}.{known.__qualname__}")
+            raise ValueError(f"opaque kind {kind!r} is registered by both {known.__module__}.{known.__qualname__} and {cls.__module__}.{cls.__qualname__}, and the first one keeps it")
         _REGISTRY[kind] = cls
         cls.__graft_opaque__ = kind  # type: ignore[attr-defined]
         return cls

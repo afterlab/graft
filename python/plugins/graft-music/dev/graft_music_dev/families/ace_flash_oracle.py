@@ -68,7 +68,7 @@ def main() -> int:
 
     from graft_music_dev.families import ace_flash as H
     from graft_core.components.quant import compressed
-    from graft_core.toolkit.weights import compressed_tensors_state
+    from graft_core.packs import compressed_tensors_state
     from graft_music.ace_flash import contract as C, lm as L, loader, timeline as TL
 
     work = Path(tempfile.mkdtemp(prefix="ace-flash-oracle-"))

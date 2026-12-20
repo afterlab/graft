@@ -1,4 +1,8 @@
-"""What a plugin may use of the core pack: the stable part of `graft_core`. Everything else in `graft_core` may change in any release.
+"""What a plugin may use of the core pack. Everything else in `graft_core` may change in any release.
+
+Each module has two lists. The names in `__all__` are promised: they stay as they are in all of 0.1.x. Those in `PROVISIONAL` are there to
+be used too, but the next models may change them, and the changelog then says so; `FamilySpec.lora` there means that field of the class.
+`graft check` names the provisional ones a plugin uses.
 
 A plugin names `graft.core` as a dependency and imports the module it needs; importing one does not import the others.
 
@@ -16,4 +20,4 @@ A plugin names `graft.core` as a dependency and imports the module it needs; imp
 - `references`: reference images and videos a conditioning carries
 - `onnx`: ONNX graphs as models of the model manager
 
-`docs/contracts/python-sdk.md` says what stable means."""
+`docs/contracts/README.md` has the promise."""

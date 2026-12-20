@@ -16,7 +16,8 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.toolkit.weights import load_pickled, pickle_refused, pickle_unreadable
+from graft_core.packs import pickle_refused, pickle_unreadable
+from graft_core.toolkit.weights import load_pickled
 
 LAYER_MODULES = ("torch.nn.modules.", "ultralytics.nn.modules", "ultralytics.nn.tasks")
 NOT_LAYERS = {"TorchVision"}  # builds a torchvision network by name and downloads its weights

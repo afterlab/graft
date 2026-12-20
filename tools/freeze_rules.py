@@ -714,8 +714,15 @@ def compare_project(frozen: Json, now: Json) -> Iterator[Break]:
     yield from compare_exit_codes(frozen.get("exit_codes", {}), now.get("exit_codes", {}), "python -m graft")
 
 
+def not_promised(frozen: Json, now: Json) -> Iterator[Break]:
+    """Names listed as `PROVISIONAL` may change and go in any release."""
+    return iter(())
+
+
+LOOSE = {"provisional"}  # parts whose snapshot follows the code, so that a change is seen and gets its line in the changelog
 RULES: dict[str, Callable[[Json, Json], Iterator[Break]]] = {
     "sdk": compare_api,
+    "provisional": not_promised,
     "nodes": compare_nodes,
     "packs": compare_packs,
     "categories": compare_categories,
@@ -745,6 +752,16 @@ def added(old: Any, new: Any, at: str = "") -> Iterator[str]:
         yield from (f"{at} {item}".strip() for item in new if item not in old)
     elif old != new:
         yield f"{at}: {old} is now {new}"
+
+
+def changed(old: Json, new: Json) -> Iterator[str]:
+    """What became different in a part that is not promised, name by name."""
+    for module in [*new, *(m for m in old if m not in new)]:
+        was, now = old.get(module, {}), new.get(module, {})
+        for name in [*now, *(n for n in was if n not in now)]:
+            if was.get(name) != now.get(name):
+                what = "is new" if name not in was else "changed" if name in now else "is gone, or promised now"
+                yield f"{module}.{name}: it {what}; a plugin may use it, so say it in the changelog"
 
 
 def merged(old: Any, new: Any) -> Any:

@@ -50,7 +50,7 @@ def note(descriptor: dict[str, Any], name: str, title: str, value: Any) -> dict[
 
 def on_model(descriptor: dict[str, Any]) -> dict[str, tuple[str, Any]]:
     """The settings on a model, `{name: (title, value)}`: its sampler hooks and what `note` wrote down."""
-    out = {str(h.get("id")): (extensions.title_of(str(h.get("id"))), {k: v for k, v in h.items() if k != "id"})
+    out = {str(h.get("id")): (extensions.hook_title(str(h.get("id"))), {k: v for k, v in h.items() if k != "id"})
            for h in extensions.hooks_of(descriptor)}
     out.update({name: (str(s["title"]), s.get("value")) for name, s in (descriptor.get(KEY) or {}).items()})
     return out

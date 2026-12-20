@@ -26,6 +26,7 @@ from graft_worker import taehv, taesd
 
 _MATRICES: dict[str, tuple[np.ndarray, np.ndarray]] = {}
 _LAYERS: dict[str, list[tuple[np.ndarray, np.ndarray, str | None]]] = {}
+_OWNERS: dict[str, str] = {}  # arch -> the plugin root whose map it is
 _ACTS = {None: lambda v: v, "silu": lambda v: v * 0.5 * (1.0 + np.tanh(0.5 * v))}
 
 
@@ -53,15 +54,20 @@ def register_layers(arch: str, layers: list[dict[str, Any]]) -> None:
 
 
 def load_matrices(plugin_root: Path) -> list[str]:
+    """Takes the maps of a plugin. Gives the architectures it has one for although a plugin before it had: the first map stays."""
     path = plugin_root / "preview_matrices.json"
     if not path.is_file():
         return []
     data = json.loads(path.read_text(encoding="utf-8"))
+    root = str(plugin_root)
+    taken = [arch for arch in data if _OWNERS.setdefault(arch, root) != root]
     for arch, m in data.items():
+        if arch in taken:
+            continue
         register_matrix(arch, m["factors"], m.get("bias"))
         if m.get("layers"):
             register_layers(arch, m["layers"])
-    return list(data)
+    return taken
 
 
 def _lookup(table: dict[str, Any], arch: str | None) -> Any:

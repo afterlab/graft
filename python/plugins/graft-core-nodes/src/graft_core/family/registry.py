@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
+from graft_core import owners
+
 BUILTIN = ("graft_core.sdxl.family", "graft_core.flux.family", "graft_core.families")
 
 
@@ -135,6 +137,7 @@ def register_family(spec: FamilySpec) -> None:
     """Register a family at import. Registering the same root twice is an error unless it is the same spec."""
     with _lock:
         known = _specs.get(spec.arch)
+        owners.claim("model family", spec.arch, same=known == spec)
         if known is not None and known != spec:
             raise ValueError(f"family {spec.arch!r} is registered twice")
         _specs[spec.arch] = spec

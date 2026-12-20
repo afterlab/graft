@@ -108,7 +108,7 @@ def encode_with(ctx: g.Context, clip: g.ModelHandle, recipe: Recipe, prompts: li
     patches applied; a prompt that was encoded before comes from the cache without loading it.
 
     `images` / `videos`: one entry per prompt (a picture, a list of pictures or None), for a VL encoder; the others raise
-    `NotReady`."""
+    a `NotImplementedError`."""
     from graft_core.loading.memory import encoder_device
     from graft_core.loras.engine import use_model
     from graft_core.text import encoders
