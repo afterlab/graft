@@ -338,6 +338,19 @@ fn host_messages() -> Vec<HostMsg> {
         HostMsg::Init(init),
         HostMsg::Execute(execute),
         HostMsg::Execute(bare),
+        HostMsg::Call(Call {
+            task: 9,
+            plugin: "graft.core".into(),
+            entry: "graft_core.demo:answer".into(),
+            params: BTreeMap::from([("prompt".to_owned(), serde_json::json!([{"role": "user"}]))]),
+            model_roots: vec!["/models".into()],
+        }),
+        HostMsg::ModelCmd {
+            req: 29,
+            cmd: ModelCmd::YieldCard {
+                keep_ram: 8_000_000_000,
+            },
+        },
         HostMsg::Cancel {
             task: 42,
             reason: CancelReason::JobFailed,
@@ -485,6 +498,16 @@ fn worker_messages() -> Vec<WorkerMsg> {
             channels: 2,
             pcm: (0..32u8).collect(),
         }),
+        WorkerMsg::TextChunk(TextChunk {
+            task: 42,
+            port: "answer".into(),
+            text: "Žluť 猫".into(),
+        }),
+        WorkerMsg::Done {
+            task: 42,
+            result: serde_json::json!({"stop": "end", "tokens": [1, 2], "nothing": null}),
+            stats: TaskStats::default(),
+        },
         WorkerMsg::Log(LogLine {
             level: "warning".into(),
             message: "hello".into(),
@@ -538,6 +561,7 @@ fn worker_messages() -> Vec<WorkerMsg> {
                 pinned: true,
                 last_used_ms: 1000,
                 residency: Residency::KeepLoaded,
+                assistant: true,
             }],
             vram: Some(MemInfo {
                 total: 24 << 30,

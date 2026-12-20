@@ -62,6 +62,8 @@ not protocol errors.
 | `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs (port types as `type`), its full id as `type`, `add_node`: a ready `edit_graph` op with the default inputs, and `needs`: the inputs to add to it, each in the form the op takes (absent when there are none); `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
 | `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
 | `open_graph` | `{path?, new_title?, png?}` | `{doc}`; a `path` to a Graft PNG restores its graph like `png`, a `.zip` opens a bundle |
+| `list_templates` | `{query?, limit?}` | the shipped workflows, the best hits for the words first: `[{name, title, description, tags, models}]` (`models`: the kinds it loads, with the architecture when it names one) |
+| `open_template` | `{name}` | `{doc}`: a shipped workflow as a new document, installed models filled in. `name` is a template's name or title; another one is refused with the closest names |
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked, and then `graph.frame_modes` lists each bypassed or muted frame: `{scope, frame, title, mode, nodes}`) |
 | `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust; an op without `scope` acts on `"root"`) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
@@ -136,6 +138,10 @@ not protocol errors.
 
   So a graph with a pickle detector runs headless with no `--approve` at all.
 - Agents get no live remote-API calls through Graft (no such nodes exist).
+- **In the app.** The built-in assistant calls the same tools in the process: `graft_mcp::call_tool` with a `Call` whose
+  `Caller` gives the name (`graft_core::ASSISTANT`, "Graft Assistant"), takes the progress and says when to stop. With
+  `Call.doc` set every tool works on that document, and a `path` or inline `graph` is refused; `Call.turn` makes its edits
+  one undo step (core-api.md §3). An MCP client that calls itself "Graft Assistant" is shown as "Graft Assistant (MCP)".
 - **Implementation notes.**
   - Arguments: unknown fields are refused (`invalid arguments for <tool>: unknown field …`), so a tool can never be handed approval grants; `edit_graph` names the failing op (`ops[2]: …`). Every error meant for the agent is a tool result with `is_error` (the display sentence first, then the structured `CoreError` as JSON); only an unknown tool name is a protocol error.
   - `set_selection`: `op` is the op name with `items` beside it, or the whole `SelectOp` object. `run.targets` is a list of node ids, `"interface"` or `"all_outputs"`; `count` is 1 to 9999 (outside that the run is refused); a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays. Requests always carry origin `mcp{client}` (the client's name from `initialize`) and no grants.

@@ -366,6 +366,7 @@ impl Conn {
             WorkerMsg::Progress(p) => Self::emit(&st, p.task, TaskEvent::Progress(p)),
             WorkerMsg::Preview(p) => Self::emit(&st, p.task, TaskEvent::Preview(p)),
             WorkerMsg::AudioChunk(c) => Self::emit(&st, c.task, TaskEvent::AudioChunk(c)),
+            WorkerMsg::TextChunk(c) => Self::emit(&st, c.task, TaskEvent::TextChunk(c)),
             WorkerMsg::Log(line) => {
                 if let Some(task) = line.task {
                     Self::emit(&st, task, TaskEvent::Log(line.clone()));
@@ -384,6 +385,14 @@ impl Conn {
             } => {
                 lock(&self.stats).consecutive = 0;
                 self.finish(&mut st, task, TaskOutcome::Done { outputs, stats });
+            }
+            WorkerMsg::Done {
+                task,
+                result,
+                stats,
+            } => {
+                lock(&self.stats).consecutive = 0;
+                self.finish(&mut st, task, TaskOutcome::Returned { result, stats });
             }
             WorkerMsg::Failed { task, error } => {
                 self.finish(&mut st, task, TaskOutcome::Failed(error))
@@ -465,12 +474,13 @@ impl Conn {
 
     // ---- work ----
 
-    pub(crate) async fn execute(
+    /// Sends `msg`, the start of `task`, and follows the task to its end.
+    pub(crate) async fn run(
         &self,
-        req: Execute,
+        task: TaskId,
+        msg: &HostMsg,
         events: mpsc::UnboundedSender<TaskEvent>,
     ) -> Result<TaskOutcome, WorkerError> {
-        let task = req.task;
         let (tx, rx) = oneshot::channel();
         {
             let mut st = lock(&self.st);
@@ -500,7 +510,7 @@ impl Conn {
                 self.set_lifecycle(&mut st, WorkerLifecycle::Busy { task });
             }
         }
-        if let Err(e) = self.send(&HostMsg::Execute(req)) {
+        if let Err(e) = self.send(msg) {
             let info = ErrorInfo {
                 kind: ErrorKind::Protocol,
                 message: e.to_string(),
@@ -512,9 +522,9 @@ impl Conn {
         rx.await.map_err(|_| self.crash_error())
     }
 
-    /// Send `cancel`; if the task is still running after `cancel_grace`, kill the worker. The task
+    /// Send `cancel`; if the task is still running after `grace`, kill the worker. The task
     /// then reports `Cancelled` (not a crash) and the next task starts a fresh worker.
-    pub(crate) fn cancel(self: &Arc<Self>, task: TaskId, reason: CancelReason) {
+    pub(crate) fn cancel(self: &Arc<Self>, task: TaskId, reason: CancelReason, grace: Duration) {
         {
             let mut st = lock(&self.st);
             match st.tasks.get_mut(&task) {
@@ -524,7 +534,6 @@ impl Conn {
         }
         let _ = self.send(&HostMsg::Cancel { task, reason });
         let me = Arc::clone(self);
-        let grace = self.shared.config.cancel_grace;
         tokio::spawn(async move {
             if me.wait_dead(grace).await || !lock(&me.st).tasks.contains_key(&task) {
                 return;

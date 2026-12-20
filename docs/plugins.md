@@ -110,7 +110,7 @@ beyond the toolkit, `graft_core.packs`; it is theirs alone.)
 0.1.x. Those in `PROVISIONAL` work as well and are there to be used, but they follow the models that come out, so a later 0.1.x may change them or
 take them away, and the changelog then says so. If your plugin uses one, try it with each new Graft; `python -m graft check` names those it uses. A name in neither list is private.
 
-`graft` itself has five provisional names: `hold_cache`, `lookup_loader`, `model_folders`, `comfy` and `ctx.audio_chunk`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
+`graft` itself has six provisional names: `hold_cache`, `lookup_loader`, `model_folders`, `comfy`, `ctx.audio_chunk` and `ctx.stream`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
 them on, and do not count on what is in them.
 
 One module of the toolkit per subject. Importing one does not import the others.

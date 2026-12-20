@@ -1,0 +1,22 @@
+{
+  "group": "explain",
+  "template": "sdxl-hires-fix",
+  "request": "Why is this so slow? Only explain, do not change anything.",
+  "check": {
+    "unchanged": true,
+    "says": [
+      [
+        "steps"
+      ],
+      [
+        "second",
+        "twice",
+        "two",
+        "hires"
+      ]
+    ]
+  },
+  "solution": [
+    {"text":"It samples twice: 28 steps, then 20 more steps on a larger picture in the Hires pass."}
+  ]
+}

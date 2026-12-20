@@ -87,7 +87,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 ## 3. Undo, redo, coalescing, selection
 
 - `History` = two bounded stacks (default 500 entries) of `(transaction, inverse, label, origin,
-  selection_before)`. Every op computes its inverse while applying. Undo applies the inverse as a new
+  selection_before, key)`. Every op computes its inverse while applying. Undo applies the inverse as a new
   revision with origin `Undo`; redo re-applies. Any new edit clears redo. Undo covers edits from every
   origin.
 - **Coalescing**: consecutive transactions with the same `CoalesceKey` (`"set:<node>:<port>:<gesture
@@ -96,6 +96,11 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
   repeated setter on the same target (`set_input` on one port; `set_node_color`, `set_node_locked`,
   `set_node_title` or `set_node_layout` on the same nodes; `update_frame` on one frame) replaces the
   earlier value (a colour-picker scrub is one entry), anything else is appended.
+- **Turns**: the edits of one turn of the assistant carry `CoalesceKey::turn(id)`. They are one entry also when
+  `end_coalescing()` came between them; an edit of the user's in between starts a second one, while what Graft
+  itself edits meanwhile (origin `system`: the models a download brought) joins the turn. An entry keeps its key:
+  `LocalEngine::turn_edits` says where a turn's edits are (`Newest`, `Undone`, `Older`, `None`), `undo_turn` and
+  `redo_turn` step only when the next step is that turn's.
 - **Selection** (`Item`: node, reroute, frame, link) lives in the session, outside the document and
   outside undo. Undo restores the selection that existed before the undone transaction (undoing a
   paste selects nothing new, undoing a delete reselects the restored nodes). Agents may set the
@@ -333,7 +338,8 @@ worker stop: the status bar's VRAM and RAM and the resident-model card stay live
 `node_state {Queued|Cached|Running|Done|Failed|Cancelled|Skipped}` (constant nodes the compiler folded, `Plan.folded`, are `Done` when the job starts; a node a cancel stopped is `Cancelled`; when a job ends no node is left `Queued` or `Running`: waiting nodes of a succeeded job are `Cached` (what they feed came from the cache), of a failed or cancelled one `Skipped`), `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_audio {node, port, sample_rate, channels, pcm}` (a chunk of the sound a node streams while it
 runs, `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
-file arrives; never dropped), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
+file arrives; never dropped), `node_text {node, port, text}` (a piece of the text a node writes while it runs, `ctx.stream`: it adds to what came
+before on that port; never dropped; `graft run --json` leaves it out, like `node_audio`), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
 runs again, `graft run` prints it; sent again when the result comes from the cache, from the disk cache of an earlier session too (the entry keeps it); also in `log`), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
 {status, outputs, error}`, `worker_state`, `log`. Delivery: every subscriber has its own unbounded queue, so no
 job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
@@ -413,7 +419,8 @@ Runtime details (`crates/graft-engine`):
 - **Jobs.** A job needs the worker slot when it has a worker node, unless every target is a readable
   memory hit. Jobs waiting for the slot keep their queue order, which `Runtime::run_first`
   can still change, and never hold up the jobs behind them: a
-  job that needs no slot starts as soon as it is compiled, also while a worker job waits. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
+  job that needs no slot starts as soon as it is compiled, also while a worker job waits; when a result it counted on has gone since, it
+  takes the slot before its first worker task. The steps of the assistant wait for the same slot, behind every job (§8a). A compile error fails the job with kind `invalid_graph` (errors in `detail`).
 - **Caches.** Memory: LRU over node entries, bounded by `RuntimeConfig.results` (`ResultLimits {entries, ram, vram,
   keep_free}`; defaults 2048 entries, an eighth of the RAM (1 to 16 GiB), a tenth of the card (at most 2 GiB)). The
   worker reports the storages behind every resident value (`TaskStats.sizes`), so a tensor that several results share
@@ -448,6 +455,41 @@ Runtime details (`crates/graft-engine`):
   or its producer) one mode down (`auto`/`gpu` → `model_offload` → `sequential_offload`; no fix once
   it is `sequential_offload`), with a `fix:` line naming it in `detail` (a general hint when there is no
   such fix); `Runtime::failure_fix` returns the same transaction.
+
+## 8a. Steps of the assistant (`graft-engine/src/step.rs`, `turns.rs`)
+
+A step is one call of a function in the core pack's worker, outside any graph (worker-protocol.md §2, `call`): the assistant's model reads and
+writes in it. `graft_core::StepRunner` is the way in:
+
+```rust
+trait StepRunner { fn run_step(&self, req: StepRequest) -> StepRun; }
+StepRequest { entry: "module:function", params: {name: JSON}, so_far: {port: text}, vram_bytes }
+StepRun     { next().await -> Option<StepEvent>, stop(), stopper() -> StepStop }   // dropping it stops the step
+StepEvent   = Waiting | Working | Progress {step, total, activity, message} | Text {port, text}
+            | Done {result, stats} | Stopped | Failed {error}                       // one of these three is the last
+```
+
+`LocalEngine` implements it. It is not part of `EngineApi`: no agent, no command line and no plugin can start one. `StepRun::scripted()` gives a
+run and the `StepWriter` that feeds it, so that the chat can be tested without a model. The loop around the steps is `crates/graft-assistant`; its documentation (`src/lib.rs`) is the contract
+for the window.
+
+- **Inputs.** The function gets the context of a node and `params` as keyword arguments. `so_far` is the text the step has written already, by
+  port; the function gets it as the argument `so_far`, only when there is any, and writes only what comes after it. `vram_bytes` is what the step needs on
+  the card (0: not known).
+- **Turns.** A step takes the slot of the jobs with worker nodes, behind every one that waits; several steps go in the order they came. A run asked
+  for while a step works has it stopped at its next check (`ctx.check_cancelled()`), and gets the slot. The step sends `Waiting`, waits, and is
+  called again with the same `params` and all its text in `so_far`; a load that was given up starts again. The reader sees one text without a gap and
+  nothing twice.
+- **Between queued jobs.** After each job a waiting step has the slot for up to `RuntimeConfig.step_share` (20 s) before the next job.
+- **Stop** (`stop()`, or dropping the run) is the same cancel: it ends in `Stopped` after all text. Continue and Try Again are a new step with the same
+  `params` and the text as `so_far`. A worker that does not answer the cancel within 20 s is killed, as after the 5 s of a node: the first step imports its libraries,
+  which nothing can interrupt, and the worker holds the results of earlier runs.
+- **The card.** Before every GPU task of a run, in any environment, the assistant's model leaves the card if a step was there since
+  (`yield_card`). It stays in RAM while a quarter of the machine's RAM, at least 8 GB, stays available beside it, else its file is read again
+  for the next step. A run in another worker also counts the models it is about to load, and is looked at before each of its tasks. Before the first
+  step after a run, models in other workers leave until `vram_bytes` are free; those in its own worker make room as for any model.
+- **Failures.** A crash of the worker ends the step with `Failed {kind: worker_crashed}`; the next step or run starts a new one. Without the Python
+  environment a step fails at once with `dependency`; it never builds one.
 
 ## 9. Outputs
 
@@ -504,7 +546,9 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
   them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]
   install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of
-  Preferences > Agents and Approvals) and `[agents] allow_attach` (default `true`; the switch in Preferences > Agents and Approvals).
+  Preferences > Agents and Approvals) and `[agents] allow_attach` (default `true`; the switch in Preferences > Agents and Approvals),
+  `[assistant] model` (an id of `crates/graft-assistant/src/models/models.toml`) or `file` (a model file of the user's own, wins over `model`; neither:
+  the one recommended for the card) and `enabled` (default `true`; `false`: no button, no panel, no entry points).
 - **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open

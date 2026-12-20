@@ -25,6 +25,7 @@ mod requires;
 mod resolver;
 mod run;
 mod setup;
+mod step;
 
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
@@ -239,6 +240,11 @@ impl LocalEngine {
     /// The runtime underneath (queue, caches, manifests); clients go through `EngineApi`.
     pub fn runtime(&self) -> &Runtime {
         &self.runtime
+    }
+
+    /// The engine's own tokio runtime, for work of the app that has none.
+    pub fn handle(&self) -> &tokio::runtime::Handle {
+        &self.handle
     }
 
     /// The OS keychain facade.

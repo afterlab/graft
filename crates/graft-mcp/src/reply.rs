@@ -13,7 +13,7 @@ pub struct Reply {
 }
 
 /// `Err` carries a tool-level error reply (`is_error`), so `?` works inside tool bodies.
-pub(crate) type ToolResult = Result<Reply, Reply>;
+pub type ToolResult = Result<Reply, Reply>;
 
 impl Reply {
     pub fn text(s: impl Into<String>) -> Self {

@@ -120,7 +120,7 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 
 Besides the declarations, values and the context, `graft` has: `module_device`, `is_streamed` (placed models), `ram_info()` (`RamInfo(total, free)`),
 `latent_rgb(latent)` (a small picture of a latent, as the previews show it) and `is_out_of_memory(error)` (whether an error means
-that memory ran out, whatever raised it). Provisional, beside `g.comfy` and `ctx.audio_chunk`: `hold_cache(key, label, size, release)` (a cache of the plugin that the
+that memory ran out, whatever raised it). Provisional, beside `g.comfy`, `ctx.audio_chunk` and `ctx.stream`: `hold_cache(key, label, size, release)` (a cache of the plugin that the
 worker may empty when memory is short; the key starts with the plugin's name), `lookup_loader(name)` (the function behind a loader's name) and `model_folders()` (every folder the
 app searches for models, for a small file a node finds by its name; ask in every run).
 
@@ -160,6 +160,7 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 | `check_cancelled()` / `cancelled` | raises `g.Cancelled`; call per step, per tile, between load shards |
 | `step_callback(total, arch=...)` | returns `cb(step, x0=None)`, called after finishing step `step` (0-based): reports progress `step + 1` of `total`, a throttled preview of `x0` when given, then checks for cancel |
 | `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
+| `stream(port, part)` | a piece of output `port` while the node still runs; text adds to what came before, in whole characters, and the full text still comes with the result (provisional, since 0.1.1) |
 | `audio_chunk(port, pcm, rate)` | a piece of audio while the node still runs, for an output port that streams (provisional) |
 | `temp_path(suffix)`, `emit_file(path, mime, meta=None)` | a file for the length of the task; hand a file to Graft |
 | `sink()` | a `g.Sink` for an output node, else None: `output_dir`, `filename_prefix`, `manifest_json`, `graph_json`, `model_roots` |

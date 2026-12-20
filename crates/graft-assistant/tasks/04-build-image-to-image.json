@@ -1,0 +1,42 @@
+{
+  "group": "build",
+  "request": "Set up a workflow that repaints one of my photos as an oil painting with SDXL.",
+  "check": {
+    "valid": true,
+    "links": [
+      [
+        "LoadImage",
+        "VAEEncode"
+      ],
+      [
+        "VAEEncode",
+        "Sampler"
+      ],
+      [
+        "Sampler",
+        "VAEDecode"
+      ],
+      [
+        "VAEDecode",
+        "SaveImage"
+      ]
+    ],
+    "values": [
+      {
+        "type": "Sampler",
+        "input": "denoise",
+        "below": 1
+      },
+      {
+        "type": "TextEncodeSDXL",
+        "input": "text",
+        "contains": "oil"
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"open_template","arguments":{"name":"recipe-vary"}}]},
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"set_input","to":"n_pos:text","value":"an oil painting, thick brushwork, warm light"}]}}]},
+    {"text":"Choose your photo in the node Image; it is repainted as an oil painting."}
+  ]
+}

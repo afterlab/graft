@@ -230,6 +230,40 @@ class AudioChunk:
 
 
 @dataclass(kw_only=True, slots=True)
+class Call:
+    """Runs a function of a plugin that no node is behind (a step of the assistant). It gets the context a node gets and
+    `params` as keyword arguments. Answered like `execute`, but with `done` instead of `result`."""
+
+    # `module:function` in the plugin's own `src`.
+    entry: str
+    # As in `execute`.
+    model_roots: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
+    params: dict[str, Any] = field(default_factory=lambda: _map(_id)(_json.loads("{}")))
+    plugin: str
+    task: int
+
+    @classmethod
+    def from_wire(cls, d: Any) -> Call:
+        d = _map_of(d)
+        return cls(
+            entry=_field(d, "entry", _str, "Call"),
+            model_roots=_field_or(d, "model_roots", _list(_str), "Call", lambda: _list(_str)(_json.loads("[]"))),
+            params=_field_or(d, "params", _map(_id), "Call", lambda: _map(_id)(_json.loads("{}"))),
+            plugin=_field(d, "plugin", _str, "Call"),
+            task=_field(d, "task", _int, "Call"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "entry": self.entry,
+            "model_roots": self.model_roots,
+            "params": self.params,
+            "plugin": self.plugin,
+            "task": self.task,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
 class Chunk:
     data: bytes
     last: bool
@@ -585,6 +619,8 @@ class MemPart:
 @dataclass(kw_only=True, slots=True)
 class ModelEntryState:
     arch: str | None = None
+    # Last used by a `call`, not by a node: the assistant's model.
+    assistant: bool = False
     bytes: int
     key: str
     label: str
@@ -599,6 +635,7 @@ class ModelEntryState:
         d = _map_of(d)
         return cls(
             arch=_field_or(d, "arch", _opt(_str), "ModelEntryState", None),
+            assistant=_field_or(d, "assistant", _bool, "ModelEntryState", False),
             bytes=_field(d, "bytes", _int, "ModelEntryState"),
             key=_field(d, "key", _str, "ModelEntryState"),
             label=_field(d, "label", _str, "ModelEntryState"),
@@ -611,6 +648,7 @@ class ModelEntryState:
     def to_wire(self) -> dict[str, Any]:
         return {
             "arch": self.arch,
+            "assistant": self.assistant,
             "bytes": self.bytes,
             "key": self.key,
             "label": self.label,
@@ -961,6 +999,32 @@ class TensorView:
             "name": self.name,
             "offset": self.offset,
             "shape": self.shape,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
+class TextChunk:
+    """A piece of text a task writes while it runs, in order per task. `port`: the output it belongs to, or for a `call`
+    what it is (the assistant: `answer`, `thinking`, `tool`)."""
+
+    port: str
+    task: int
+    text: str
+
+    @classmethod
+    def from_wire(cls, d: Any) -> TextChunk:
+        d = _map_of(d)
+        return cls(
+            port=_field(d, "port", _str, "TextChunk"),
+            task=_field(d, "task", _int, "TextChunk"),
+            text=_field(d, "text", _str, "TextChunk"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "port": self.port,
+            "task": self.task,
+            "text": self.text,
         }
 
 
@@ -1371,6 +1435,26 @@ class ModelCmdFreeVram:
         return {
             "mode": self.mode,
             "target_free": self.target_free,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
+class ModelCmdYieldCard:
+    """A run takes the card: the models a `call` used leave the accelerator. They stay in RAM while `keep_ram` bytes
+    remain available beside them, else they are dropped to their file."""
+
+    keep_ram: int
+
+    @classmethod
+    def from_wire(cls, d: Any) -> ModelCmdYieldCard:
+        d = _map_of(d)
+        return cls(
+            keep_ram=_field(d, "keep_ram", _int, "ModelCmdYieldCard"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "keep_ram": self.keep_ram,
         }
 
 
@@ -1856,6 +1940,31 @@ class WorkerResult:
 
 
 @dataclass(kw_only=True, slots=True)
+class WorkerDone:
+    """The end of a `call`: what the function returned."""
+
+    result: Any
+    stats: TaskStats
+    task: int
+
+    @classmethod
+    def from_wire(cls, d: Any) -> WorkerDone:
+        d = _map_of(d)
+        return cls(
+            result=_field(d, "result", _id, "WorkerDone"),
+            stats=_field(d, "stats", TaskStats.from_wire, "WorkerDone"),
+            task=_field(d, "task", _int, "WorkerDone"),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "result": self.result,
+            "stats": TaskStats.to_wire(self.stats),
+            "task": self.task,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
 class WorkerFailed:
     error: ErrorInfo
     task: int
@@ -2008,10 +2117,11 @@ class WorkerBye:
 
 # ---- unions (internally tagged) ----
 
-HostMsg = Init | Execute | HostCancel | HostRelease | HostExport | HostImport | Chunk | HostTransferDone | HostModelCmd | HostQuery | HostPing | HostShutdown
+HostMsg = Init | Execute | Call | HostCancel | HostRelease | HostExport | HostImport | Chunk | HostTransferDone | HostModelCmd | HostQuery | HostPing | HostShutdown
 _dec_HostMsg = _union_dec("HostMsg", "type", {
     "init": Init.from_wire,
     "execute": Execute.from_wire,
+    "call": Call.from_wire,
     "cancel": HostCancel.from_wire,
     "release": HostRelease.from_wire,
     "export": HostExport.from_wire,
@@ -2026,6 +2136,7 @@ _dec_HostMsg = _union_dec("HostMsg", "type", {
 _enc_HostMsg = _union_enc("HostMsg", "type", {
     Init: "init",
     Execute: "execute",
+    Call: "call",
     HostCancel: "cancel",
     HostRelease: "release",
     HostExport: "export",
@@ -2037,9 +2148,9 @@ _enc_HostMsg = _union_enc("HostMsg", "type", {
     HostPing: "ping",
     HostShutdown: "shutdown",
 })
-_TAGS_HostMsg = {Init: "init", Execute: "execute", HostCancel: "cancel", HostRelease: "release", HostExport: "export", HostImport: "import", Chunk: "chunk", HostTransferDone: "transfer_done", HostModelCmd: "model_cmd", HostQuery: "query", HostPing: "ping", HostShutdown: "shutdown"}
+_TAGS_HostMsg = {Init: "init", Execute: "execute", Call: "call", HostCancel: "cancel", HostRelease: "release", HostExport: "export", HostImport: "import", Chunk: "chunk", HostTransferDone: "transfer_done", HostModelCmd: "model_cmd", HostQuery: "query", HostPing: "ping", HostShutdown: "shutdown"}
 
-ModelCmd = ModelCmdUnload | ModelCmdUnloadAll | ModelCmdOffload | ModelCmdTrimVram | ModelCmdPrefetch | ModelCmdFreeVram
+ModelCmd = ModelCmdUnload | ModelCmdUnloadAll | ModelCmdOffload | ModelCmdTrimVram | ModelCmdPrefetch | ModelCmdFreeVram | ModelCmdYieldCard
 _dec_ModelCmd = _union_dec("ModelCmd", "cmd", {
     "unload": ModelCmdUnload.from_wire,
     "unload_all": ModelCmdUnloadAll.from_wire,
@@ -2047,6 +2158,7 @@ _dec_ModelCmd = _union_dec("ModelCmd", "cmd", {
     "trim_vram": ModelCmdTrimVram.from_wire,
     "prefetch": ModelCmdPrefetch.from_wire,
     "free_vram": ModelCmdFreeVram.from_wire,
+    "yield_card": ModelCmdYieldCard.from_wire,
 })
 _enc_ModelCmd = _union_enc("ModelCmd", "cmd", {
     ModelCmdUnload: "unload",
@@ -2055,8 +2167,9 @@ _enc_ModelCmd = _union_enc("ModelCmd", "cmd", {
     ModelCmdTrimVram: "trim_vram",
     ModelCmdPrefetch: "prefetch",
     ModelCmdFreeVram: "free_vram",
+    ModelCmdYieldCard: "yield_card",
 })
-_TAGS_ModelCmd = {ModelCmdUnload: "unload", ModelCmdUnloadAll: "unload_all", ModelCmdOffload: "offload", ModelCmdTrimVram: "trim_vram", ModelCmdPrefetch: "prefetch", ModelCmdFreeVram: "free_vram"}
+_TAGS_ModelCmd = {ModelCmdUnload: "unload", ModelCmdUnloadAll: "unload_all", ModelCmdOffload: "offload", ModelCmdTrimVram: "trim_vram", ModelCmdPrefetch: "prefetch", ModelCmdFreeVram: "free_vram", ModelCmdYieldCard: "yield_card"}
 
 ValueMeta = ValueMetaNone | ValueMetaImage | ValueMetaMask | ValueMetaLatent | ValueMetaConditioning | ValueMetaModel | ValueMetaVae | ValueMetaAudio | ValueMetaVideo | ValueMetaOpaque | ValueMetaOther
 _dec_ValueMeta = _union_dec("ValueMeta", "meta", {
@@ -2108,7 +2221,7 @@ _enc_ValueRepr = _union_enc("ValueRepr", "repr", {
 })
 _TAGS_ValueRepr = {ValueReprInline: "inline", ValueReprResident: "resident", ShmRef: "shm", ValueReprChunked: "chunked", ValueReprFile: "file", ValueReprBytes: "bytes", ValueReprList: "list"}
 
-WorkerMsg = Hello | Ready | WorkerInitFailed | WorkerStarted | Progress | Preview | AudioChunk | LogLine | WorkerResult | WorkerFailed | WorkerCancelled | WorkerExported | WorkerImported | Chunk | WorkerTransferDone | ModelState | WorkerReqError | WorkerPong | WorkerBye
+WorkerMsg = Hello | Ready | WorkerInitFailed | WorkerStarted | Progress | Preview | AudioChunk | TextChunk | LogLine | WorkerResult | WorkerDone | WorkerFailed | WorkerCancelled | WorkerExported | WorkerImported | Chunk | WorkerTransferDone | ModelState | WorkerReqError | WorkerPong | WorkerBye
 _dec_WorkerMsg = _union_dec("WorkerMsg", "type", {
     "hello": Hello.from_wire,
     "ready": Ready.from_wire,
@@ -2117,8 +2230,10 @@ _dec_WorkerMsg = _union_dec("WorkerMsg", "type", {
     "progress": Progress.from_wire,
     "preview": Preview.from_wire,
     "audio_chunk": AudioChunk.from_wire,
+    "text_chunk": TextChunk.from_wire,
     "log": LogLine.from_wire,
     "result": WorkerResult.from_wire,
+    "done": WorkerDone.from_wire,
     "failed": WorkerFailed.from_wire,
     "cancelled": WorkerCancelled.from_wire,
     "exported": WorkerExported.from_wire,
@@ -2138,8 +2253,10 @@ _enc_WorkerMsg = _union_enc("WorkerMsg", "type", {
     Progress: "progress",
     Preview: "preview",
     AudioChunk: "audio_chunk",
+    TextChunk: "text_chunk",
     LogLine: "log",
     WorkerResult: "result",
+    WorkerDone: "done",
     WorkerFailed: "failed",
     WorkerCancelled: "cancelled",
     WorkerExported: "exported",
@@ -2151,7 +2268,7 @@ _enc_WorkerMsg = _union_enc("WorkerMsg", "type", {
     WorkerPong: "pong",
     WorkerBye: "bye",
 })
-_TAGS_WorkerMsg = {Hello: "hello", Ready: "ready", WorkerInitFailed: "init_failed", WorkerStarted: "started", Progress: "progress", Preview: "preview", AudioChunk: "audio_chunk", LogLine: "log", WorkerResult: "result", WorkerFailed: "failed", WorkerCancelled: "cancelled", WorkerExported: "exported", WorkerImported: "imported", Chunk: "chunk", WorkerTransferDone: "transfer_done", ModelState: "model_state", WorkerReqError: "req_error", WorkerPong: "pong", WorkerBye: "bye"}
+_TAGS_WorkerMsg = {Hello: "hello", Ready: "ready", WorkerInitFailed: "init_failed", WorkerStarted: "started", Progress: "progress", Preview: "preview", AudioChunk: "audio_chunk", TextChunk: "text_chunk", LogLine: "log", WorkerResult: "result", WorkerDone: "done", WorkerFailed: "failed", WorkerCancelled: "cancelled", WorkerExported: "exported", WorkerImported: "imported", Chunk: "chunk", WorkerTransferDone: "transfer_done", ModelState: "model_state", WorkerReqError: "req_error", WorkerPong: "pong", WorkerBye: "bye"}
 
 
 def decode_host_msg(d: Any) -> HostMsg:

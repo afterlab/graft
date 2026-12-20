@@ -209,6 +209,7 @@ pub async fn run(handle: &WorkerHandle, req: Execute) -> Result<TaskOutcome, Wor
                     "task {task}: audio chunk {} {} Hz x{}",
                     c.port, c.sample_rate, c.channels
                 )),
+                TaskEvent::TextChunk(c) => say(format!("task {task}: {} {:?}", c.port, c.text)),
                 TaskEvent::Log(l) => say(format!("task {task}: log {} {}", l.level, l.message)),
             }
         }
@@ -240,6 +241,9 @@ pub fn describe(outcome: &Result<TaskOutcome, WorkerError>) -> String {
                 })
                 .collect();
             format!("DONE in {} ms: {}", stats.ms, outs.join(", "))
+        }
+        Ok(TaskOutcome::Returned { result, stats }) => {
+            format!("RETURNED in {} ms: {result}", stats.ms)
         }
         Ok(TaskOutcome::Failed(e)) => {
             let detail: Vec<&str> = e.detail.as_deref().unwrap_or("").lines().collect();

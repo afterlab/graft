@@ -29,6 +29,7 @@ from typing import Any
 
 import torch
 
+from graft_core.components.quant.formats.int4 import GROUP
 from graft_core.text.gguf.maps import (
     ARCHS,
     DEEPSTACK,
@@ -100,6 +101,7 @@ def make_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, A
                            f"(known: {', '.join(sorted(ARCHS))}, and clip vision projectors)")
     plan = Plan(arch)
     blocks = meta.get(f"{arch}.block_count")
+    predict = {int(m.group(1)) for n in tensors for m in [re.match(r"blk\.(\d+)\.nextn\.", n)] if m}
     linear = _linear_params(arch, tensors, meta) if spec.linear_attention else {}
     plan.params.update(linear)
     for name, (kind, shape) in tensors.items():
@@ -123,8 +125,8 @@ def make_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, A
         if spec.t5 != (side in ("enc", "dec")) or side == "v":
             plan.without_target.append(name)
             continue
-        if blocks is not None and i >= int(blocks):
-            plan.ignored.append(name)  # multi-token-prediction blocks after the decoder
+        if i in predict or (blocks is not None and i >= int(blocks)):
+            plan.ignored.append(name)  # multi-token-prediction blocks after the decoder (some converters count them in)
             continue
         base, _, suffix = rest.partition(".")
         root = f"encoder.block.{i}." if spec.t5 else f"model.layers.{i}."
@@ -346,8 +348,9 @@ def read_header(path: str | Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return {k: TensorInfo(r.dtype, tuple(r.shape)) for k, r in plan.rules.items()}, meta
 
 
-def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None) -> dict[str, Any]:
-    """`components.quant.read_quant_state`, with GGUF files translated (block tensors stay quantised)."""
+def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None, kernels: bool = False) -> dict[str, Any]:
+    """`components.quant.read_quant_state`, with GGUF files translated (block tensors stay quantised). `kernels`: for a reader that
+    puts the weights in kernel form (`components.quant.kernels`), so a column order blocks cannot hold is noted, not applied."""
     from graft_core.components.quant import read_quant_state as plain
     from graft_core.loading.gguf import open_gguf
 
@@ -360,7 +363,7 @@ def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None)
     raw = open_gguf(path, prefixes=sources) if sources else {}
     out = {}
     for name, rule in rules.items():
-        out[name] = apply(rule, [raw[s] for s in rule.sources])
+        out[name] = apply(rule, [raw[s] for s in rule.sources], kernels=kernels)
     return out
 
 
@@ -411,8 +414,8 @@ def _rows(t: Any, idx: torch.Tensor) -> Any:
     return t.index_select(0, idx)
 
 
-def apply(rule: Rule, tensors: list[Any]) -> Any:
-    """The Hugging Face tensor of `rule` from its GGUF sources."""
+def apply(rule: Rule, tensors: list[Any], *, kernels: bool = False) -> Any:
+    """The Hugging Face tensor of `rule` from its GGUF sources. `kernels`: see `read_quant_state`."""
     t = tensors[0]
     for op, kw in rule.steps:
         if op == "shift":
@@ -436,6 +439,9 @@ def apply(rule: Rule, tensors: list[Any]) -> Any:
                 raw = _blocks(t)
                 order = idx.view(-1, block)[:, 0] // block
                 t = _wrap(raw.view(raw.shape[0], cols // block, size)[:, order].reshape(raw.shape[0], -1).contiguous(), t)
+            elif kernels and _quantized(t) and kw["width"] % GROUP == 0:
+                t = _wrap(_blocks(t), t)
+                t.columns = idx.view(-1, GROUP)[:, 0] // GROUP
             else:
                 t = _dense(t).index_select(1, idx)
         elif op == "unpermute":

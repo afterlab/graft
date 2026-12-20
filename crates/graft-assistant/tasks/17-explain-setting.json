@@ -1,0 +1,22 @@
+{
+  "group": "explain",
+  "template": "sdxl-text-to-image",
+  "selected": [
+    "n_base"
+  ],
+  "request": "What does CFG do here, and what is it set to?",
+  "check": {
+    "unchanged": true,
+    "says": [
+      [
+        "prompt"
+      ],
+      [
+        "6"
+      ]
+    ]
+  },
+  "solution": [
+    {"text":"CFG says how closely the picture follows your prompt. Here it is 6."}
+  ]
+}

@@ -31,7 +31,8 @@ step as a CUDA graph (`torch.compile` with the `cudagraphs` backend: the eager s
 it); it saves kernel launches per token, which helps small models on long outputs, and its capture costs 10-20 s on the first
 call (a 9B model already decodes at about the same speed without it). It falls back to the normal path
 by itself when the setup refuses it (for example an allocator setting the graph capture does not accept). Pictures keep the dynamic
-cache and run eagerly. Grouped w4a8 / w6a8 weights are decoded to int8 when the model is loaded for a card, so decoding runs on the
+cache and run eagerly, and so does a model file with a quantised embedding table (w4a8, int8): its table stays in the computer's
+memory, and a step that begins there cannot be recorded. Grouped w4a8 / w6a8 weights are decoded to int8 when the model is loaded for a card, so decoding runs on the
 int8 matmul instead of unpacking the weights at every token.
 
 Examples: `examples/image-captions.graft`, `examples/prompt-enhancer-qwen-image-21.graft`.

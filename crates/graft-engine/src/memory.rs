@@ -193,7 +193,7 @@ pub(crate) fn combine(states: &[(EnvId, ModelState)]) -> MemoryState {
 }
 
 impl Inner {
-    fn live_workers(&self) -> Vec<WorkerHandle> {
+    pub(crate) fn live_workers(&self) -> Vec<WorkerHandle> {
         self.pool
             .live_envs()
             .iter()

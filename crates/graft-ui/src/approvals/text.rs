@@ -18,6 +18,7 @@ pub struct ApprovalText {
 pub fn requester(origin: &Origin) -> String {
     match origin {
         Origin::Ui => "this app".to_owned(),
+        Origin::Mcp { client } if client == graft_core::ASSISTANT => client.clone(),
         Origin::Mcp { client } => format!("the MCP client \"{client}\""),
         Origin::Cli => "the command line".to_owned(),
         Origin::Undo | Origin::Redo | Origin::System => "the engine".to_owned(),
@@ -99,5 +100,19 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         risk,
         approve_label,
         link,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_assistant_goes_by_its_plain_name() {
+        let client = |name: &str| Origin::Mcp {
+            client: name.to_owned(),
+        };
+        assert_eq!(requester(&client(graft_core::ASSISTANT)), "Graft Assistant");
+        assert_eq!(requester(&client("codex")), "the MCP client \"codex\"");
     }
 }

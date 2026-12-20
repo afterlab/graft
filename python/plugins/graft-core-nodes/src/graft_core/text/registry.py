@@ -56,6 +56,7 @@ SIZES = {
     ("qwen3_vl", 28, 2048): "2b", ("qwen3_vl", 36, 2560): "4b", ("qwen3_vl", 36, 4096): "8b", ("qwen3_vl", 64, 5120): "32b",
     ("qwen2_5_vl", 36, 2048): "3b", ("qwen2_5_vl", 28, 3584): "7b", ("qwen2_5_vl", 64, 5120): "32b", ("qwen2_5_vl", 80, 8192): "72b",
     ("qwen3_5", 24, 1024): "0.8b", ("qwen3_5", 24, 2048): "2b", ("qwen3_5", 32, 2560): "4b", ("qwen3_5", 32, 4096): "9b",
+    ("qwen3_5", 64, 5120): "27b",  # Qwen3.5 and Qwen3.8
 }
 H3_META = "minimax_h3_te"  # safetensors metadata of the MiniMax H3 encoder export (truncated, unnormalised output)
 

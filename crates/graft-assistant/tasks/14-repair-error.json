@@ -1,0 +1,39 @@
+{
+  "group": "repair",
+  "template": "sdxl-text-to-image",
+  "break": [
+    {
+      "op": "set_input",
+      "to": "n_latent:preset",
+      "value": "custom"
+    },
+    {
+      "op": "set_input",
+      "to": "n_latent:width",
+      "value": 16384
+    },
+    {
+      "op": "set_input",
+      "to": "n_latent:height",
+      "value": 16384
+    }
+  ],
+  "request": "The run stopped with: \"Not enough memory: the picture is 16384x16384\". Set a size that SDXL is made for.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "values": [
+      {
+        "type": "EmptyLatent",
+        "pixels": [
+          700000,
+          1400000
+        ]
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"set_input","to":"n_latent:preset","value":"1024x1024"}]}}]},
+    {"text":"1024x1024 is what SDXL is made for."}
+  ]
+}

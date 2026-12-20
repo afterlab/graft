@@ -10,6 +10,10 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
+/// The name the built-in assistant goes by where agents are named: history, approvals, the Log. Its origin is
+/// `Mcp` with this client, so the rules for agents hold for it as they stand.
+pub const ASSISTANT: &str = "Graft Assistant";
+
 /// `[agents]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentsSection {

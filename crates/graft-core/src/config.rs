@@ -55,10 +55,37 @@ pub struct Config {
     /// `[agents]`: whether agents may attach to the running app (Preferences > Agents and Approvals).
     #[serde(default)]
     pub agents: crate::AgentsSection,
+    /// `[assistant]`: which model the built-in assistant uses, and whether it is there at all.
+    #[serde(default)]
+    pub assistant: AssistantSection,
     /// Plugin folders, besides `<data>/plugins`, whose manifest Graft rebuilds in the folder itself: the one
     /// `graft plugin new` just wrote. Never read from a config file.
     #[serde(skip)]
     pub manifest_in_place: Vec<PathBuf>,
+}
+
+/// `[assistant]`. Neither `model` nor `file`: the model recommended for the card.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AssistantSection {
+    /// An id of the assistant's own list (`qwen3.5-9b`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// A model file of the user's own; wins over `model`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<PathBuf>,
+    /// Off: no button, no panel, no entry points.
+    pub enabled: bool,
+}
+
+impl Default for AssistantSection {
+    fn default() -> Self {
+        Self {
+            model: None,
+            file: None,
+            enabled: true,
+        }
+    }
 }
 
 /// `[media]`: optional paths of the ffmpeg and ffprobe binaries. The app reads them; workers get
@@ -371,6 +398,7 @@ impl Config {
             media: MediaSection::default(),
             approvals: crate::ApprovalsSection::default(),
             agents: crate::AgentsSection::default(),
+            assistant: AssistantSection::default(),
             manifest_in_place: Vec::new(),
         }
     }
@@ -612,6 +640,25 @@ mod tests {
         assert_eq!(config.workflows_folder(), PathBuf::from("/shots"));
         let own = load("no-workflows", "").workflows_folder();
         assert!(own.ends_with("Graft Workflows"), "{}", own.display());
+    }
+
+    #[test]
+    fn the_assistants_model_can_be_set_and_is_the_recommended_one_else() {
+        assert_eq!(
+            load("no-assistant", "").assistant,
+            AssistantSection::default()
+        );
+        let set = load("assistant", "[assistant]\nmodel = \"qwen3.5-4b\"\n").assistant;
+        assert_eq!(
+            (set.model.as_deref(), set.enabled),
+            (Some("qwen3.5-4b"), true)
+        );
+        let off = load(
+            "assistant-off",
+            "[assistant]\nfile = \"/a.gguf\"\nenabled = false\n",
+        );
+        assert_eq!(off.assistant.file, Some(PathBuf::from("/a.gguf")));
+        assert!(!off.assistant.enabled);
     }
 
     #[test]

@@ -3,7 +3,6 @@
 use crate::{call::Call, reply::Reply, results::ApprovalNote};
 use graft_core::{
     ApprovalDecision, EngineEvent, EventStream, JobId, JobSnapshot, JobStatus, NodeRunState,
-    graph::Origin,
 };
 use graft_engine::RunEvent;
 use std::{collections::HashMap, time::Duration};
@@ -195,7 +194,7 @@ pub async fn wait_for(
     while !snapshots.iter().all(|s| is_terminal(s.status)) {
         let mut recheck = false;
         tokio::select! {
-            _ = call.ctx.ct.cancelled() => {
+            () = call.caller.cancelled() => {
                 for s in snapshots.iter().filter(|s| !is_terminal(s.status)) {
                     if let Err(e) = call.engine.cancel(s.job.clone()).await {
                         tracing::debug!("cancel after client cancellation: {e}");
@@ -287,7 +286,8 @@ async fn on_event(
             _ => false,
         },
         EngineEvent::ApprovalRequested { req } => {
-            if !matches!(req.origin, Origin::Mcp { .. }) {
+            // Another agent's question is not this call's.
+            if req.origin != call.origin() {
                 return false;
             }
             let message = if call.attached {

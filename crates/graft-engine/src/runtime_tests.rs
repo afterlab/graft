@@ -58,6 +58,32 @@ async fn a_long_session_keeps_the_last_jobs_only() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[tokio::test]
+async fn a_job_that_ended_before_anybody_waited_is_not_waited_for() {
+    let dir = std::env::temp_dir().join(format!("graft-wait-{}", std::process::id()));
+    let rt = runtime(&dir, 0);
+    let job = rt.enqueue(JobSpec {
+        job: JobId::fresh(),
+        title: String::new(),
+        compile: Box::new(|| Err(graft_graph::Diagnostics::default())),
+        priority: 0,
+        cache: CacheMode::Use,
+        input_dir: None,
+        outputs_dir: None,
+        batch: None,
+    });
+    while rt.snapshot(&job).unwrap().status != JobStatus::Failed {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    let end = tokio::time::timeout(Duration::from_secs(5), rt.wait(&job)).await;
+    assert_eq!(
+        end.expect("it has ended").unwrap().status,
+        JobStatus::Failed
+    );
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A result of one megabyte on the host.
 fn result() -> Arc<Outs> {
     let tensor = graft_workers::HostTensor {

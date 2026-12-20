@@ -1,0 +1,127 @@
+use super::*;
+use crate::chats::{Draft, Part, ToolUse, Turn};
+
+struct Dir(PathBuf);
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn store(name: &str) -> (Dir, Chats) {
+    let dir = std::env::temp_dir().join(format!("graft-chats-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let chats = Chats::new(&dir);
+    (Dir(dir), chats)
+}
+
+fn said(text: &str, end: Option<End>) -> Entry {
+    Entry::Turn(Turn {
+        id: uuid::Uuid::now_v7().to_string(),
+        draft: Draft::from(text),
+        end,
+        ..Turn::default()
+    })
+}
+
+#[test]
+fn a_chat_is_there_again_after_a_restart() {
+    let (dir, chats) = store("restart");
+    let mut chat = chats.start("graph-1", "Portrait", Some("/w/portrait.graft".into()));
+    chats.save(&mut chat).unwrap();
+    assert_eq!(chats.list("graph-1"), [], "nothing was said in it");
+    chat.entries
+        .push(said("Make it larger\nplease", Some(End::Answered)));
+    chat.entries.push(Entry::Switched {
+        model: "Qwen3.5 4B".into(),
+    });
+    chats.save(&mut chat).unwrap();
+    let again = Chats::new(&dir.0);
+    assert_eq!(again.latest("graph-1"), Some(chat.clone()));
+    assert_eq!(chat.head.title, "Make it larger");
+    assert_eq!(again.latest("graph-2"), None);
+}
+
+#[test]
+fn the_chats_of_this_workflow_come_first_then_the_newest() {
+    let (_dir, chats) = store("order");
+    let add = |graph: &str, text: &str, updated: &str| {
+        let mut chat = chats.start(graph, graph, None);
+        chat.entries.push(said(text, Some(End::Answered)));
+        chat.head.title = text.into();
+        chat.head.updated = updated.into();
+        chats.write(&chat).unwrap();
+        chat.head.id
+    };
+    add("a", "old", "2026-12-01T00:00:00Z");
+    add("b", "other", "2026-12-03T00:00:00Z");
+    let new = add("a", "new", "2026-12-02T00:00:00Z");
+    let titles =
+        |graph: &str| -> Vec<String> { chats.list(graph).into_iter().map(|h| h.title).collect() };
+    assert_eq!(titles("a"), ["new", "old", "other"]);
+    assert_eq!(titles("b"), ["other", "new", "old"]);
+    chats.rename(&new, " Better name ").unwrap();
+    assert_eq!(titles("a"), ["Better name", "old", "other"]);
+    chats.delete(&new).unwrap();
+    assert_eq!(titles("a"), ["old", "other"]);
+    assert!(chats.load(&new).is_err());
+}
+
+#[test]
+fn a_turn_the_app_was_closed_in_is_stopped() {
+    let (_dir, chats) = store("closed");
+    let mut chat = chats.start("g", "g", None);
+    let Entry::Turn(mut turn) = said("go", None) else {
+        unreachable!()
+    };
+    turn.parts.push(Part::Tool(ToolUse {
+        state: ToolState::Running,
+        ..ToolUse::default()
+    }));
+    chat.entries.push(Entry::Turn(turn));
+    chats.save(&mut chat).unwrap();
+    let back = chats.load(&chat.head.id).unwrap();
+    let turn = back.turns().next().unwrap();
+    assert_eq!(turn.end, Some(End::Stopped));
+    assert!(matches!(&turn.parts[0], Part::Tool(t) if t.state == ToolState::Stopped));
+}
+
+#[test]
+fn a_damaged_or_newer_file_is_left_alone_and_hides_nothing() {
+    let (dir, chats) = store("damaged");
+    let mut good = chats.start("g", "g", None);
+    good.entries.push(said("hello", Some(End::Answered)));
+    chats.save(&mut good).unwrap();
+    let folder = dir.0.join("assistant/chats");
+    let mut newer = good.head.clone();
+    newer.version = VERSION + 1;
+    let newer = serde_json::to_string(&newer).unwrap();
+    let damaged = folder.join(format!("{}.jsonl", uuid::Uuid::now_v7()));
+    for (path, text) in [
+        (&damaged, "{not json"),
+        (
+            &folder.join(format!("{}.jsonl", uuid::Uuid::now_v7())),
+            &newer,
+        ),
+        (&folder.join("notes.txt"), "mine"),
+    ] {
+        std::fs::write(path, text).unwrap();
+    }
+    assert_eq!(chats.list("g"), std::slice::from_ref(&good.head));
+    assert!(damaged.exists());
+    assert!(chats.load("../../config").is_err());
+}
+
+#[test]
+fn a_long_first_message_names_the_chat_by_its_first_words() {
+    let long =
+        "Make a workflow that takes my picture and paints it as an oil painting, then upscales it";
+    let name = title(long);
+    assert!(
+        name.ends_with('…') && name.chars().count() <= TITLE + 1,
+        "{name}"
+    );
+    assert!(long.starts_with(name.trim_end_matches('…')));
+    assert_eq!(title("  \n"), "Picture");
+}

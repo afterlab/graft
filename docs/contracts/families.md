@@ -69,7 +69,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   `register_format`; `CN/loading/quant.py` `load_quantized(module, state, …, ignore_unexpected=())` fills a module built without memory with them. `read_quant_state` returns each quantised layer as one `QuantWeight` under `P.weight` (int8 and
   ConvRot int8, scaled fp8 new-style and legacy, w3a8–w6a8, nvfp4 with AWQ, mxfp8, ConvRot W4A4; GGUF stays GGUF);
   `load_quantized` turns linears into `QuantLinear` and embeddings into `QuantEmbedding`. An unknown format or a
-  stray quant tensor raises `UnsupportedFormat` naming the tensors; svdq_int4 (nunchaku) is detected but needs its
+  stray quant tensor raises `UnsupportedFormat` naming the tensors. Grouped w*a8 weights are decoded to int8 at load, on the
+  card while it has 1 GB free (seconds instead of a minute for a 9B model, the same bytes). svdq_int4 (nunchaku) is detected but needs its
   adapter. Writers: `quantize_fp8_scaled`, `stochastic_downcast` (seeded). LoRA never merges a `QuantWeight`.
 - `CN/text/spec.py`: `EncoderSpec`, `TapSpec`, `Recipe`, `RenderedPrompt`, `TextOutput`; `CN/text/generate.py` (`load_llm`,
   `generate`): LLM generation (section "LLM generation" below).
@@ -111,7 +112,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 - **GGUF files** (`CN/text/gguf`): GGUF text encoders, LLMs and vision projectors are read in Hugging Face names, so
   every runtime above builds from them unchanged. llama.cpp names are translated per architecture with the converter's
   value transforms undone: `qwen2`, `qwen2vl`, `qwen3`, `qwen3vl` (names only), `qwen35` (norms stored as w + 1,
-  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`), `gemma2` / `gemma3`
+  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`, the multi-token-prediction block left out), `gemma2` / `gemma3`
   (norms w + 1), `gemma4`, `llama` / `mistral3` (rotary row permutation of q / k), `t5` / `t5encoder`, and mmproj `clip`
   files of the Qwen VL towers; GGUF files already in Hugging Face names are read as they are. Quantised blocks stay
   quantised (`components.quant.ggml`); a tensor no rule claims fails the read with its name. LoadTextEncoder's `mmproj`
@@ -142,6 +143,12 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   input embeddings (refused for the untied releases, `UNTIED`: their files without `lm_head` are encoder exports);
   the vendored tokenizer; eos ids and sampling defaults from `<stem>.generation_config.json` or
   `generation_config.json` beside the file, else `<|im_end|>` / `<|endoftext|>`. Text only (no picture input yet).
+- `load_llm(..., kernels=True)` is for a model that writes long answers (the built-in assistant; no node asks for it). The linears
+  of a GGUF file are put in the form of torch's 4-bit CUDA kernel (`components.quant.kernels`, `formats/int4.py`): Q4_0, Q4_1 and
+  Q4_K keep their codes (`int4`), every other type becomes 8-bit numbers in two 4-bit halves (`int4x2`), and the activations stay
+  in bf16. A call with many tokens unpacks the weight on the card and runs one dense matmul. The embedding table stays in host
+  memory as the file's blocks, also for a model whose output layer is tied to it, and `LLM.chat_template` is the file's own.
+  `check` is called before every layer is loaded; raise in it to give the load up.
 - `generate(llm, ids, sampling, stop=None, on_token=None, *, cancel=None, progress=None) -> str`: one sequence; `ids`
   token ids or a string (`chat_ids(llm, prompt, system=, **template)` renders a user turn with the release's chat
   template). `sampling` keys (`Sampling`; unknown keys refused, the LLM's defaults under them): `max_new_tokens`
