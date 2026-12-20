@@ -17,16 +17,17 @@ import argparse
 import contextlib
 import gc
 import logging
-import shutil
 import sys
 import tempfile
 import traceback
+import wave
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
 
+import graft as g
 import torch
 from graft import loaders
 from torch.utils._pytree import tree_leaves
@@ -36,7 +37,6 @@ from graft_core_dev.tiny import chain, control_patches, legacy
 from graft_core_dev.tiny.fake_cuda import CARD, FakeCuda, manager, tensors_in
 
 SLOW = {"ace_step": {"edit": ("repaint", "cover", "join")}}  # steps that run the same networks once more for a minute; with `only` they run
-log = logging.getLogger("graft.streamed")
 LEGACY = ("sdxl", "flux1")  # tiny.legacy's chains: no harness file
 # What only asks about a tensor. Code that then works where a waiting weight is shows itself by the next operation.
 ASKS = {"device", "is_cuda", "shape", "dtype", "ndim", "is_meta", "layout", "requires_grad", "data", "names", "grad", "_backward_hooks",
@@ -231,6 +231,15 @@ def harnesses() -> list[str]:
     return [*LEGACY, *sorted(found)]
 
 
+def _read_wav(_ctx: Any, path: Path, *, start: float = 0.0, duration: float = 0.0, rate: int = 0) -> g.AudioValue:
+    """A chain's 16-bit sound file without ffmpeg, which a CI runner need not have."""
+    with wave.open(str(path)) as f:
+        pcm = torch.frombuffer(bytearray(f.readframes(f.getnframes())), dtype=torch.int16).reshape(-1, f.getnchannels())
+        if f.getsampwidth() != 2 or start or rate:
+            raise ValueError(f"{path.name}: only a whole 16-bit file is read here")
+        return g.AudioValue((pcm[: round(duration * f.getframerate()) or None].t().float() / 32768)[None], f.getframerate())
+
+
 def _shorter(step: dict[str, Any]) -> dict[str, Any]:
     """At most 4 seconds of sound: the audio autoencoders take most of the time. (A plan of ACE-Step's language model has 10 at least.)"""
     seconds = step.get("inputs", {}).get("duration")
@@ -273,14 +282,13 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
             if only not in (None, which) or only is None and any(same <= longer for longer in done):
                 continue  # a longer chain has all of its steps, seeds aside
             done.append(same)
-            if any(step["node"] == "LoadAudioClip" for step in steps) and shutil.which("ffprobe") is None:
-                log.warning("%s.%s is not run: it reads a sound file and ffprobe is not on PATH", name, which)
-                continue
-            with streamed(host, whole=True) as card:
+            sound = any(step["node"] == "LoadAudioClip" for step in steps)
+            reader = mock.patch("graft_media.typed_io.read_audio", _read_wav) if sound else contextlib.nullcontext()
+            with reader, streamed(host, whole=True) as card:
                 want = chain.run(host, made()[which])
             if card.streamed:
                 out.append(f"{name}.{which}: the whole run streamed {card.streamed}")
-            with streamed(host) as card:
+            with reader, streamed(host) as card:
                 try:
                     got = chain.run(host, made()[which])
                     out += [f"{name}.{which}: {k} is not the whole model's" for k, o in want.outputs.items() if got.outputs[k].hash != o.hash]
