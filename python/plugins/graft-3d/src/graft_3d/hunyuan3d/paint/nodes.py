@@ -208,7 +208,7 @@ def hunyuan3d_paint(ctx: g.Context, *, paint: g.ModelHandle, vae: g.ModelHandle,
     p_entry = ctx.models.materialize(paint)
     with ctx.models.use(p_entry, workspace=6 << 30):
         net = p_entry.module
-        device = next(net.parameters()).device
+        device = g.module_device(net)
         lat = run_paint(net, geo.to(device), views, ref_latent.to(device), feats.to(device), noise.to(device), scheduler_config(Path(paint.descriptor["folder"])),
                     conv, steps=int(steps), guidance=float(cfg), on_step=lambda i, _x: (step(i), ctx.check_cancelled()))
     with ctx.models.use(v_entry):

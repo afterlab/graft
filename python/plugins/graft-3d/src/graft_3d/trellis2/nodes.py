@@ -169,7 +169,7 @@ def trellis2_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is=
     pixels, box = dino.prepare(frames[0], alpha, int(resolution), crop=bool(crop))
     entry = ctx.models.materialize(encoder)
     with ctx.models.use(entry):
-        device = next(entry.module.parameters()).device
+        device = g.module_device(entry.module)
         tokens = dino.features(entry.module, pixels.to(device))
     ctx.log.info("DINOv3 tokens %s at %d px%s", tuple(tokens.shape), resolution, f", crop box {box}" if box else "")
     return {"conditioning": Trellis2Cond(tokens.cpu(), int(resolution))}
@@ -210,7 +210,7 @@ def trellis2_sparse_structure(ctx: g.Context, *, flow, decoder, conditioning, se
     f_entry = ctx.models.materialize(flow)
     with ctx.models.use(f_entry):
         model = f_entry.module
-        device = next(model.parameters()).device
+        device = g.module_device(model)
         cond = conditioning.tokens.to(device)
         z = sample(lambda x, t, c: model(x, t, c), noise.to(device), cond, torch.zeros_like(cond), batch=1, steps=int(steps),
                    guidance=float(cfg), guidance_rescale=float(cfg_rescale), interval=(float(cfg_start), float(cfg_end)),
@@ -218,7 +218,7 @@ def trellis2_sparse_structure(ctx: g.Context, *, flow, decoder, conditioning, se
     d_entry = ctx.models.materialize(decoder)
     with ctx.models.use(d_entry):
         dec = d_entry.module
-        logits = dec(z.to(next(dec.parameters()).device).float())
+        logits = dec(z.to(g.module_device(dec)).float())
     occupied = logits > 0
     size = occupied.shape[2]
     if resolution > size or size % resolution:
@@ -245,7 +245,7 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, conditioning: Trellis2Cond, coord
     entry = ctx.models.materialize(flow)
     with ctx.models.use(entry):
         model = entry.module
-        device = next(model.parameters()).device
+        device = g.module_device(model)
         cond = conditioning.tokens.to(device)
         full = torch.cat([torch.zeros(coords.shape[0], 1, dtype=torch.int32), coords], dim=1).to(device)
         extra = None if concat is None else concat.to(device)
@@ -256,7 +256,7 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, conditioning: Trellis2Cond, coord
 
 def _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t) -> dict:
     return {"steps": int(steps), "guidance": float(cfg), "guidance_rescale": float(cfg_rescale),
-            "interval": (float(guidance_start), float(guidance_end)), "rescale_t": float(rescale_t)}
+            "interval": (float(cfg_start), float(cfg_end)), "rescale_t": float(rescale_t)}
 
 
 @g.node(
@@ -283,8 +283,8 @@ def trellis2_shape_latent(ctx: g.Context, *, flow, conditioning, voxels, seed, s
     _stage(flow, "shape_flow", "flow")
     if len(voxels) == 0:
         raise g.UserError("the voxel set is empty")
-    cfg = flow.descriptor["config"]
-    noise, drawn = draw(ctx, seed, voxels.drawn, len(voxels), int(cfg["in_channels"]))
+    net_cfg = flow.descriptor["config"]
+    noise, drawn = draw(ctx, seed, voxels.drawn, len(voxels), int(net_cfg["in_channels"]))
     feats = _slat(ctx, flow, conditioning, voxels.coords, noise, None, _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t))
     mean, std = _norm("shape", torch.device("cpu"))
     latent = Trellis2Latent(feats * std + mean, voxels.coords, voxels.resolution, "shape", 16 * voxels.resolution, drawn, voxels.up)
@@ -316,12 +316,12 @@ def trellis2_texture_latent(ctx: g.Context, *, flow, conditioning, shape, seed, 
     _stage(flow, "tex_flow", "flow")
     if shape.kind != "shape":
         raise g.UserError("shape must be a shape latent (from TRELLIS.2 shape latent)")
-    cfg = flow.descriptor["config"]
+    net_cfg = flow.descriptor["config"]
     mean, std = _norm("shape", torch.device("cpu"))
     shape_norm = (shape.feats - mean) / std
-    extra = int(cfg["in_channels"]) - shape_norm.shape[1]
+    extra = int(net_cfg["in_channels"]) - shape_norm.shape[1]
     if extra <= 0:
-        raise g.UserError(f"this texture flow takes {cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
+        raise g.UserError(f"this texture flow takes {net_cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
     noise, drawn = draw(ctx, seed, shape.drawn, len(shape), extra)
     feats = _slat(ctx, flow, conditioning, shape.coords, noise, shape_norm, _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t))
     t_mean, t_std = _norm("tex", torch.device("cpu"))
@@ -334,7 +334,7 @@ def _decode(ctx: g.Context, decoder: g.ModelHandle, latent: Trellis2Latent, guid
     entry = ctx.models.materialize(decoder)
     with ctx.models.use(entry), torch.no_grad():
         dec = entry.module
-        device = next(dec.parameters()).device
+        device = g.module_device(dec)
         h, subs = dec(Sparse(latent.feats.to(device), latent.coords.to(device)), guide)
     return h, subs, dec.cfg, device
 
@@ -455,7 +455,7 @@ def trellis2_upsample_structure(ctx: g.Context, *, decoder, latent, resolution, 
     entry = ctx.models.materialize(decoder)
     with ctx.models.use(entry), torch.no_grad():
         dec = entry.module
-        device = next(dec.parameters()).device
+        device = g.module_device(dec)
         fine = dec.upsample_coords(Sparse(latent.feats.to(device), latent.coords.to(device))).float()
         up = dec.cfg.upscale
     lr = latent.grid * up
