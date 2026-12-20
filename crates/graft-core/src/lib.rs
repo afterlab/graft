@@ -54,7 +54,7 @@ pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 
 pub use graft_engine::{
     CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState,
-    OutputKind, OutputRecord, ResidentModel,
+    OutputKind, OutputRecord, ResidentModel, StepEvent, StepRequest, StepRun, StepStop, StepWriter,
 };
 pub use graft_graph as graph;
 pub use graft_protocol::{FreeMode, Residency, Tier};
