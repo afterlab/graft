@@ -76,6 +76,26 @@ class JointLatents(unittest.TestCase):
                 self.assertTrue(any("second expert did nothing" in t for t in told), told)
 
 
+class OutOfMemory(unittest.TestCase):
+    def test_the_model_manager_sees_the_error(self):
+        """The sampler ended the use of the model as if the run had gone well, so the retry knew nothing of the failure."""
+        import torch
+        from graft_worker.models import ModelManager
+
+        from graft_core.sampling.guidance import Guided
+
+        for arch in ("sd15", "h3"):  # one tensor, and a joint latent
+            with self.subTest(family=arch), matrix.case(arch) as case, mock.patch.object(ModelManager, "_learn", autospec=True) as learn:
+                plain = case.sample()
+                learn.assert_not_called()
+                error = torch.OutOfMemoryError("CUDA out of memory. Tried to allocate 1.34 GiB.")
+                with mock.patch.object(Guided, "__call__", side_effect=error), self.assertRaises(matrix.Refused) as caught:
+                    case.sample(id="fails")
+                self.assertEqual(caught.exception.kind, "out_of_memory")
+                self.assertEqual([(c.args[3], c.args[4]) for c in learn.call_args_list], [(error, True)])
+                self.assertEqual(case.sample(), plain)
+
+
 class NoFalseAlarm(unittest.TestCase):
     """A family's own guidance that is the plain CFG for these values is not called idle."""
 

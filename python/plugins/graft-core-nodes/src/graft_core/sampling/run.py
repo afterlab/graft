@@ -461,6 +461,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
                          float(run.main_sigmas[0]) if i == 0 else float(bounds[i - 1]))
         return run.network(adapter_for(spec.kind, entry.module, device, described, guidance=spec.guidance))
 
+    failed: tuple[Any, Any, Any] = (None, None, None)
     try:
         network = place(0)
         max_batch = cfg_batch(family, run.shape, described, device)
@@ -475,11 +476,15 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
                                     callback=lambda i, _x, x0: step(i, run.shown(x0)), space=run.ms.space)
         if denoise is not guided:
             out = denoise.blend(out, run.schedule[len(run.schedule) - 1])
+    except BaseException as e:
+        failed = (type(e), e, e.__traceback__)
+        raise
     finally:
         for ext in reversed(installed):
             if hasattr(ext, "restore"):
                 ext.restore()
-        held.close()
+        held.__exit__(*failed)  # with the error: the model manager plans the retry from how it ran out of memory
+        del failed  # it holds the frames of the failed run, and their tensors
     _report(ctx, family, guidance, req, sides[1], one_pass, lambda cfg: guidance.one_pass(scale(cfg)), ledger)
     return run.result(out)
 
