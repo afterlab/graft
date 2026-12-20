@@ -62,6 +62,8 @@ Adding is always fine. For anything else:
 | change a default, a type or a limit, or drop an input or a choice | raise the major version and add a migration that writes what the old one meant ([versioning](contracts/plugin-manifest.md#5-versioning-aliases-and-migrations)) |
 | retire a node | set `deprecated`; it goes on running and search no longer offers it |
 | rename or replace a function of the SDK or the toolkit | add the new one; the old one calls it and `graft.deprecated(old, new)` says so once |
+| change a provisional name (a module's `PROVISIONAL`) | do it, say it in the changelog, and run `python tools/freeze.py update`: the check says what changed and fails only on `main` and on a tag |
+| promise a provisional name | move it from `PROVISIONAL` to `__all__`; the other way round is a break |
 | add an argument | give it a default that does what the function did before, and put it last or behind a `*` |
 | rename a subcommand or a flag | keep the old spelling as an alias in clap |
 | change an MCP tool | add an optional argument, or a new tool |
@@ -71,7 +73,7 @@ Adding is always fine. For anything else:
 | change a workflow or manifest field | add an optional field next to it; the old one is still read and written |
 
 When the report only says `new:`, nothing is wrong. Run `python tools/freeze.py update` and commit the snapshots once the names are final:
-from the next release on they are part of the promise. Never edit or delete an entry to make the check pass.
+from the next release on they are part of the promise, but for what is in `provisional.json`. Never edit or delete an entry to make the check pass.
 
 Without a Python that has PyTorch, `python tools/freeze.py check app` covers everything but the SDK, the toolkit and the project file.
 

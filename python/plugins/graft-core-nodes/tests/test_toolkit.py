@@ -16,6 +16,7 @@ from unittest import mock
 import graft as g
 import torch
 
+from graft_core import packs
 from graft_core.toolkit import audio, lora, video
 
 REPO = Path(__file__).resolve().parents[4]
@@ -38,7 +39,9 @@ class Modules(unittest.TestCase):
                 "    module = importlib.import_module('graft_core.toolkit.' + name)\n"
                 "    got = {m.removeprefix('graft_core.toolkit.') for m in sys.modules if m.startswith('graft_core.toolkit.')}\n"
                 "    assert got == {name}, (name, got)\n"
-                "    assert module.__doc__ and all(hasattr(module, n) for n in module.__all__), name\n")
+                "    assert module.__doc__ and all(hasattr(module, n) for n in module.__all__), name\n"
+                "    loose = getattr(module, 'PROVISIONAL', ())\n"
+                "    assert not {*loose} & {*module.__all__} and all(hasattr(module, n.partition('.')[0]) for n in loose), name\n")
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=os.environ)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
 
@@ -55,9 +58,12 @@ class Modules(unittest.TestCase):
         missing = []
         for name in api.modules():
             module = importlib.import_module(name)
-            for key in api.public(module):
+            for key in [*api.public(module), *(n for n in api.provisional(module) if "." not in n)]:
                 missing += [f"{name}.{line}" for line in api.unfinished(key, getattr(module, key))]
         self.assertEqual(missing, [])
+
+    def test_no_promised_name_rests_on_a_provisional_one(self):
+        self.assertEqual(public_api().between(), [])
 
     def test_the_printed_signatures_do_not_depend_on_the_run(self):
         api = public_api()
@@ -109,7 +115,7 @@ class Video(unittest.TestCase):
         from graft_core.video import tiling
 
         for need in (1, 3 << 30, 12345678901):
-            free = video.room_for(need)
+            free = packs.room_for(need)
             with mock.patch.multiple(torch.cuda, is_available=lambda: True, mem_get_info=lambda d: (free, free), memory_reserved=lambda d: 0,
                                      memory_allocated=lambda d: 0):
                 self.assertIn(tiling.device_budget("cuda") - need, (0, 1))

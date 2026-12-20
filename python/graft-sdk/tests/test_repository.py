@@ -61,7 +61,7 @@ class Packs(unittest.TestCase):
                 for path in sorted((folder / "src" / package).rglob("*.py")):
                     with self.subTest(file=path.relative_to(REPO).as_posix()):
                         found = [f"{line} {module}" for line, module in manifest_check._imports_of(ast.parse(path.read_text(encoding="utf-8")))
-                                 if module.partition(".")[0] not in own and not manifest_check._is_public_import(module)]
+                                 if module.partition(".")[0] not in own and not manifest_check._is_public_import(module, graft_pack=True)]
                         self.assertEqual(found, [])
 
     def test_every_python_node_has_a_help_page(self):

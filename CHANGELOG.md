@@ -32,7 +32,7 @@ again, also with a card limited to 12 and 8 GB.
   same goes for an imported ComfyUI workflow and a file dragged from the Models panel. A search for "load diffusion model", "unet" or "load
   model" finds every loader. [Every old and new name](docs/renamed.md).
 - **A stable base for plugins.** `graft_core.toolkit` has what a plugin may build on: model files, text encoders, LoRA, sampling, tiled VAE runs,
-  saving and more. Graft's own packs now use nothing else. The [plugin guide](docs/plugins.md) and
+  saving and more. Graft's own packs are built on it too. The [plugin guide](docs/plugins.md) and
   [Porting a model](docs/porting-a-model.md) are written anew for it.
 - **A plugin that builds on Graft's toolkit always runs beside it.** A different package version in its lock file used to move it into an
   environment without the toolkit, where it could not load. Now Graft's versions win, and a plugin is turned off only when its
@@ -90,10 +90,15 @@ again, also with a card limited to 12 and 8 GB.
 - **In the SDK:** a pattern for a text input, a description for an output, "at least one of these inputs", model handles of a plugin's own kind,
   Graft's outputs folder for any node, a latent's small preview picture, the free RAM, and a shared base class of all errors.
 - **`python -m graft check`** finds more before a user does: an import outside `graft` and the toolkit, a former name that is still in use, an
-  architecture, model kind, loader or opaque type without the plugin's own name in front, a plugin that cannot be imported (file, line and
+  architecture, model kind, loader, sampler hook, text recipe or any other registered name without the plugin's own name in front, a plugin that cannot be imported (file, line and
   reason), a model input the node does not list, a category outside Graft's tree, and a dependency with one exact version or no range. It also
   refuses what a later 0.1.x could not tell apart: a type Graft does not know, a type variable that is a word, a module of the SDK, a default
   its own input refuses, and a key of `[tool.graft]` that does nothing. Graft loads installed plugins as before.
+- **Two lists of names for plugins: promised and provisional.** What `graft` and `graft_core.toolkit` promise for 0.1.x is in `__all__`. What follows new models, such
+  as sampler hooks, the insides of LoRA files, frame guides, references and ONNX models, is in `PROVISIONAL`: it works, a later 0.1.x may change it, and `graft check`
+  names what a plugin uses of it. [Both lists](docs/plugins.md#what-a-plugin-may-import).
+- **Two plugins that register the same name:** the first keeps it and the second is turned off with a message that names both. Graft's own packs keep theirs whatever
+  the order. Before, the last one replaced the other in silence.
 - **A plugin says which Graft it needs.** `build-manifest` writes the SDK it ran with, so an older Graft turns the plugin off and says why.
 - **For scripts and agents:** `graft env status` and `env plan` take `--json`, `graft graph` takes `--output`, and the agent tools `run` and
   `validate_graph` take the path of a workflow. The fields of every JSON answer and the exit codes are part of the promise.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import unittest
 from pathlib import Path
 
@@ -27,6 +28,7 @@ def setUpModule() -> None:
     chain.host_for(legacy.PLUGIN)  # the core pack first, as a worker loads it
 
 
+@unittest.skipIf(sys.platform == "win32", "nothing here depends on the system, and it takes a quarter of an hour on the Windows runner")
 class EveryBlockWaits(unittest.TestCase):
     maxDiff = None
 

@@ -6,13 +6,17 @@ Run in a worker environment: `python -m unittest discover -s python/graft-sdk/te
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import json
+import re
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from graft import manifest_check
+from graft import manifest_check, memory
 
 
 def installed_pack(root: Path, name: str, *, archs=(), subtypes=()) -> str:
@@ -101,6 +105,37 @@ class Known(unittest.TestCase):
         loaders.model_loader("other.load")(fn)
         self.assertEqual(len(self.prefixes()), 1)
 
+    def registered(self, package: str, names: dict[tuple[str, str], str], **manifest) -> list[str]:
+        """The problems of a plugin when the core pack knows these names, each with the package that registered it."""
+        owners = types.SimpleNamespace(taken=lambda: names)
+        with mock.patch.dict(sys.modules, {"graft_core.owners": owners}):
+            return [line.split(" has no prefix")[0] for line in self.prefixes(**manifest)]
+
+    def test_whatever_else_a_plugin_registers_has_the_prefix(self):
+        self.install("core", "graft.core", archs=["sdxl"])
+        mine = [("sampler hook", "some_thing.glow"), ("text recipe", "someone.thing.v2"), ("VAE", "some_thing"), ("model family", "some_thing"),
+                ("guide mapper", "sdxl.some_thing"), ("LoRA reader", "declared")]
+        self.assertEqual(self.registered("some_thing", {key: "some_thing" for key in mine}, archs=[{"id": "some_thing"}, {"id": "declared"}]), ["architecture 'declared'"])
+        bare = [("sampler hook", "glow"), ("sampler extension", "style"), ("text recipe", "zimage.mine"), ("VAE", "tiny"), ("guide mapper", "sdxl"), ("LoRA reader", "other")]
+        self.assertEqual(self.registered("some_thing", {key: "some_thing" for key in bare}),
+                         ["LoRA reader for 'other'", "guide mapper for 'sdxl'", "VAE 'tiny'", "sampler extension 'style'", "sampler hook 'glow'", "text recipe 'zimage.mine'"])
+        self.assertEqual(self.registered("some_thing", {("sampler hook", "glow"): "another"}), [])  # that of another plugin is not its business
+
+    def test_a_cache_without_the_prefix_is_found(self):
+        for key in ("files", "some_thing.files"):
+            self.addCleanup(memory._HELD.pop, key, None)
+            exec("import graft as g\ng.hold_cache(key, 'x', lambda: 0, lambda: None)", {"__name__": "some_thing.nodes", "key": key})
+        self.assertEqual([line.split(" has no prefix")[0] for line in self.prefixes()], ["cache 'files'"])
+
+    def test_previews_are_for_the_plugins_own_architectures(self):
+        self.install("core", "graft.core", archs=["sdxl"])
+        folder = Path(self.tmp.name) / "plugin"
+        folder.mkdir(exist_ok=True)
+        (folder / "preview_matrices.json").write_text(json.dumps({"sdxl": {}, "some_thing": {}, "sdxl.some_thing": {}}), encoding="utf-8")
+        self.assertEqual([line.split(" has no prefix")[0] for line in self.prefixes()], ["latent preview for 'sdxl'"])
+        (folder / "preview_matrices.json").write_text("{", encoding="utf-8")
+        self.assertEqual([line.split(":")[0] for line in self.prefixes()], ["preview_matrices.json cannot be read"])
+
     def test_the_name_graft_is_for_the_packs_beside_this_sdk(self):
         self.assertIn("start with 'graft.'", self.prefixes(name="graft.mine")[0])
         manifest = {"name": "graft.mine", "archs": [{"id": "mymodel"}]}
@@ -154,8 +189,11 @@ class Imports(unittest.TestCase):
         sys.path.insert(0, self.tmp.name)
         self.n = 0
 
-    def problems(self, source: str, *, packages=()) -> list[str]:
-        """The problems of a package whose one module holds `source`."""
+    def problems(self, source: str, name: str = "a.b") -> list[str]:
+        return manifest_check._check_imports(self.manifest(source, name))
+
+    def manifest(self, source: str, plugin: str = "a.b", **node) -> dict:
+        """A plugin with a package whose one module holds `source`."""
         self.n += 1
         name = f"importrule{self.n}"
         folder = Path(self.tmp.name) / name
@@ -163,8 +201,7 @@ class Imports(unittest.TestCase):
         (folder / "__init__.py").write_text("", encoding="utf-8")
         (folder / "nodes.py").write_text(source, encoding="utf-8")
         importlib.invalidate_caches()  # a folder made within the same tick of the clock is not seen otherwise
-        node = {"implementations": [{"entry": f"{name}.nodes:run"}]}
-        return manifest_check._check_imports({"nodes": [node]})
+        return {"name": plugin, "nodes": [{"id": "N", "implementations": [{"entry": f"{name}.nodes:run"}], **node}]}
 
     def test_the_toolkit_and_the_sdk_are_allowed(self):
         self.assertEqual(self.problems("import graft as g\nfrom graft_core.toolkit.weights import read_header\n"
@@ -187,6 +224,49 @@ class Imports(unittest.TestCase):
                          ["graft.memory", "graft.loaders.lookup", "graft.memory", "graft.memory.hold_cache", "graft.values.ImageValue"])
         self.assertIn("use graft.lookup_loader", found[1])
         self.assertIn("use graft.hold_cache", found[3])
+
+    def test_what_is_for_grafts_own_packs(self):
+        source = "from graft_core.packs import room_for\nfrom graft_core import packs\n"
+        found = self.problems(source)
+        self.assertEqual([line.split(" imports ")[1].split(":")[0] for line in found], ["graft_core.packs"] * 2)
+        self.assertIn("Graft's own packs", found[0])
+        self.assertEqual(self.problems(source, "graft.mine"), [])
+
+    def provisional(self, source: str, **node) -> str:
+        return "".join(manifest_check._check_provisional(self.manifest(source, **node), Path(self.tmp.name)))
+
+    def test_provisional_names_of_the_sdk_are_named(self):
+        line = self.provisional("import graft as g\nfrom graft import comfy as c, In\ng.hold_cache('k', 'K', int, int)\ng.w.slider()\n"
+                                "def run(ctx):\n    ctx.audio_chunk('a', None, 1)\n    ctx.progress(1, 2)\n")
+        self.assertTrue(line.startswith("uses what is provisional"), line)
+        self.assertEqual(re.findall(r"(graft\.[\w.]+) \(importrule\d+/nodes\.py:(\d+)\)", line), [("graft.Context.audio_chunk", "6"), ("graft.comfy", "2"), ("graft.hold_cache", "3")])
+        self.assertEqual(self.provisional("import graft as g\ng.w.slider()\ng.ram_info()\n"), "")
+
+    def test_values_of_grafts_opaque_types_are_provisional(self):
+        ports = {"inputs": [{"name": "crop", "ty": "Opaque<graft.core.crop>"}, {"name": "own", "ty": "List<Opaque<a.b.thing>>"}], "outputs": []}
+        self.assertIn("a value of Opaque<graft.core.crop> (N.crop)", line := self.provisional("", **ports))
+        self.assertNotIn("a.b.thing", line)
+
+    @unittest.skipUnless(importlib.util.find_spec("graft_core"), "needs the core pack")
+    def test_provisional_names_of_the_toolkit_are_named(self):
+        uses = {
+            "from graft_core.toolkit.sampling import register_hook as r, run_blocks": "sampling.register_hook",
+            "from graft_core.toolkit import sampling as s\ns.point('a', 1)\ns.run_blocks": "sampling.point",
+            "import graft_core.toolkit.sampling\ngraft_core.toolkit.sampling.with_hook({}, 'a')": "sampling.with_hook",
+            "from graft_core import toolkit\nfrom graft_core.toolkit import video\ntoolkit.video.Canvas\nvideo.tiles": "video.Canvas",
+            "from graft_core.toolkit.family import FamilySpec\nFamilySpec(arch='a', adapter=None, lora=None)": "family.FamilySpec.lora",
+            "from graft_core.toolkit import family as f\nf.FamilySpec(arch='a', tiny=None)": "family.FamilySpec.tiny",
+        }
+        for source, name in uses.items():
+            with self.subTest(source):
+                line = self.provisional(source)
+                self.assertEqual(re.findall(r"graft_core\.toolkit\.([\w.]+) \(", line), [name], line)
+
+    @unittest.skipUnless(importlib.util.find_spec("graft_core"), "needs the core pack")
+    def test_what_a_toolkit_module_imported_for_itself_is_refused(self):
+        found = self.problems("from graft_core.toolkit.sampling import annotations\nfrom graft_core.toolkit import weights\nweights.annotations\nweights.read_header\n")
+        self.assertEqual([line.split(" uses ")[1].split(",")[0] for line in found], ["graft_core.toolkit.sampling.annotations", "graft_core.toolkit.weights.annotations"])
+        self.assertEqual(self.problems("from graft_core.toolkit import weights\ndef f():\n    weights = {}\n    weights.update({})\n"), [])
 
     def test_the_core_pack_may_import_its_own_modules(self):
         node = {"implementations": [{"entry": "graft_core.toolkit.weights:read_header"}]}

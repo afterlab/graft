@@ -21,6 +21,7 @@ import graft
 from graft import cli, declarations, loaders, manifest, manifest_check, memory, opaque_registry
 from graft.categories import CATEGORIES
 from graft_worker import _protocol as p
+from graft_worker import preview
 from graft_worker.executor import current_choice
 from graft_worker.fakehost import FakeHost, InitRefused
 from graft_worker.plugins import PluginSet
@@ -160,6 +161,25 @@ raise RuntimeError("boom")
         self.assertEqual(error.message, plugins.failed["b.base"].message)
         self.assertIn("plugin c.needs", error.detail)
         self.assertEqual(said[0], "importing plugin b.base")
+
+    def test_grafts_own_packs_load_first(self):
+        said: list[str] = []
+        PluginSet().load_all([load_of(self.dir / name, name) for name in ("acme.one", "graft.b", "acme.two", "graft.a")], said.append)
+        self.assertEqual([line for line in said if line.startswith("importing")], [f"importing plugin {n}" for n in ("graft.b", "graft.a", "acme.one", "acme.two")])
+
+    def test_the_previews_of_an_architecture_are_those_of_the_plugin_that_has_them_first(self):
+        one, two = self.plugin("pre_one", node("One")), self.plugin("pre_two", node("Two"))
+        for root, value in ((one, 1.0), (two, 2.0)):
+            (root / "preview_matrices.json").write_text(json.dumps({"shared": {"factors": [[value] * 3]}, root.name: {"factors": [[value] * 3]}}), encoding="utf-8")
+            manifest.build(root)
+        self.forget("pre_one")
+        self.forget("pre_two")
+        plugins = PluginSet()
+        plugins.load_all([load_of(one), load_of(two)], quiet)
+        self.assertEqual(plugins.failed, {})
+        self.assertEqual([preview.matrix_for(a)[0][0][0] for a in ("shared", "pre_one", "pre_two")], [1.0, 1.0, 2.0])
+        self.assertEqual([w for w in plugins.warnings if "preview" in w],
+                         ["plugin pre.two: its latent previews for shared are not used, another plugin that loaded first has some"])
 
     def test_a_worker_serves_the_good_plugin_beside_the_broken_ones(self):
         half = self.plugin("half_way", node("Half") + "\n@g.node(id='Other', titel='Other')\ndef other(ctx): ...\n")

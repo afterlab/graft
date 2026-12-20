@@ -10,6 +10,7 @@ import io
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from typing import Any
@@ -407,6 +408,107 @@ class Api(Case):
         for old, new in [("str | Path", "str"), ("list[int]", "list[str]"), ("Sequence[int]", "list[int]"), ("Any", "int"), ("Callable[[int], int]", "Callable[[int, int], int]")]:
             with self.subTest(old=old, new=new):
                 self.assertFalse(rules.wider(old, new))
+
+
+class Provisional(Case):
+    part = "provisional"
+    HOOK = ("graft_core.toolkit.sampling", "register_hook")
+
+    def test_a_provisional_name_may_change_and_go(self):
+        module, name = self.HOOK
+        self.fine(lambda now: now[module].pop(name))
+        self.fine(lambda now: now[module][name]["def"].clear())
+        self.fine(lambda now: now["graft_core.toolkit.family"].pop("FamilySpec.lora"))
+
+    def test_a_change_is_said_until_the_snapshot_has_it(self):
+        module, name = self.HOOK
+        now = copy.deepcopy(FROZEN["provisional"])
+        now[module].pop(name)
+        now[module]["point"]["returns"] = "str"
+        now[module]["new"] = {"value": 1}
+        broken, extra = freeze.compare(FROZEN, {"provisional": now})
+        self.assertEqual(broken, [])
+        self.assertEqual(sorted(line.split(";")[0] for line in extra), [f"provisional {module}.new: it is new", f"provisional {module}.point: it changed",
+                                                                         f"provisional {module}.{name}: it is gone, or promised now"])
+        self.assertEqual(freeze.compare({"provisional": now}, {"provisional": now}), ([], []))
+
+    def test_a_promised_name_does_not_become_provisional(self):
+        now = copy.deepcopy({part: FROZEN[part] for part in ("sdk", "provisional")})
+        now["provisional"]["graft_core.toolkit.lora"]["use_model"] = now["sdk"]["graft_core.toolkit.lora"].pop("use_model")
+        [found] = freeze.compare(FROZEN, now)[0]
+        self.assertIn("graft_core.toolkit.lora.use_model: it is gone", str(found))
+        now = copy.deepcopy({part: FROZEN[part] for part in ("sdk", "provisional")})
+        now["provisional"]["graft_core.toolkit.family"]["FamilySpec.adapter"] = {"type": now["sdk"]["graft_core.toolkit.family"]["FamilySpec"]["new"].pop("adapter")}
+        [found] = freeze.compare(FROZEN, now)[0]
+        self.assertIn("FamilySpec: the argument adapter is gone", str(found))
+
+    def test_a_provisional_name_may_become_promised(self):
+        now = copy.deepcopy({part: FROZEN[part] for part in ("sdk", "provisional")})
+        now["sdk"]["graft_core.toolkit.sampling"]["point"] = now["provisional"]["graft_core.toolkit.sampling"].pop("point")
+        self.assertEqual(freeze.compare(FROZEN, now)[0], [])
+
+    def test_no_name_is_in_both_lists(self):
+        for module, names in FROZEN["provisional"].items():
+            self.assertEqual(names.keys() & FROZEN["sdk"].get(module, {}).keys(), set(), module)
+
+
+class Signatures(unittest.TestCase):
+    """What `public_api.py` follows from the public names to the types a plugin gets: a module of a made-up part of the core pack."""
+
+    SOURCE = """
+from __future__ import annotations
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+if TYPE_CHECKING:
+    from graft_core.later import Later
+@dataclass
+class Info:
+    part: Part
+@dataclass
+class Part:
+    size: int
+class Result: ...
+class Hidden: ...
+@dataclass
+class Spec:
+    name: str
+    loose: Hidden | None = None
+Factory = Callable[[Info, int], "Result | None"]
+def register(name: str, factory: Factory) -> None: ...
+def later(x: Any) -> Later: ...
+"""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        later = types.ModuleType("graft_core.later")
+        exec("class Later: ...", vars(later))
+        self.module = types.ModuleType("graft_core.made_up")
+        self.module.__file__ = str(Path(folder.name) / "made_up.py")
+        Path(self.module.__file__).write_text(self.SOURCE, encoding="utf-8")
+        for module in (later, self.module):
+            patch = mock.patch.dict(sys.modules, {module.__name__: module})
+            patch.start()
+            self.addCleanup(patch.stop)
+        exec(self.SOURCE, vars(self.module))
+        self.addCleanup(public_api.for_type_checkers.cache_clear)
+
+    def reached(self, name: str, *skip: str) -> list[str]:
+        return list(public_api.reached([(getattr(self.module, name), frozenset(skip))], {}))
+
+    def test_an_alias_is_followed_to_what_it_stands_for(self):
+        self.assertEqual(self.reached("register"), ["Info", "Part", "Result"])
+
+    def test_a_name_only_type_checkers_import_is_followed(self):
+        self.assertEqual(self.reached("later"), ["Later"])
+
+    def test_what_is_provisional_in_a_class_is_not_promised_with_it(self):
+        self.assertEqual((self.reached("Spec"), self.reached("Spec", "loose")), (["Hidden"], []))
+
+    def test_an_alias_in_a_signature_is_reported(self):
+        self.assertEqual(list(public_api.unguarded(self.module.register)), ["Factory in a signature is an alias: write out what it stands for"])
+        self.assertEqual(list(public_api.unguarded(self.module.later)), [])
 
 
 class Version(unittest.TestCase):

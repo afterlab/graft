@@ -22,6 +22,7 @@ from typing import Any
 import graft as g
 import torch
 
+from graft_core import owners
 from graft_core.family.registry import LatentLayout, find_family
 from graft_core.video import frames as vf
 
@@ -126,13 +127,13 @@ class GuideMap:
         return GuideMap(tuple(kept), len(frames))
 
 
-Mapper = Callable[[list[MappedGuide], "LatentLayout | None", int], Any]  # (guides, layout, frames)
 _MAPPERS: dict[str, Callable[..., Any]] = {}
 
 
-def register_guide_mapper(family: str, fn: Mapper) -> None:
-    """`fn(guides: list[MappedGuide], layout, frames: int)` turns the guides of a clip of `frames` pixel frames into the family's conditioning. `layout` is the
+def register_guide_mapper(family: str, fn: Callable[[list[MappedGuide], LatentLayout | None, int], Any]) -> None:
+    """`fn(guides, layout, frames)` turns the guides of a clip of `frames` pixel frames into the family's conditioning. `layout` is the
     family's latent layout (of the picture part for a joint latent). What `map_guides` is given by name comes after these by name."""
+    owners.claim("guide mapper", str(family), same=_MAPPERS.get(str(family)) is fn)
     _MAPPERS[str(family)] = fn
 
 

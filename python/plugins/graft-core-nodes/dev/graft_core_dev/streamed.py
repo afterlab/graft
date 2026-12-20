@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import gc
 import logging
+import shutil
 import sys
 import tempfile
 import traceback
@@ -33,6 +35,8 @@ from graft_core_dev import check_family
 from graft_core_dev.tiny import chain, control_patches, legacy
 from graft_core_dev.tiny.fake_cuda import CARD, FakeCuda, manager, tensors_in
 
+SLOW = {"ace_step": {"edit": ("repaint", "cover", "join")}}  # steps that run the same networks once more for a minute; with `only` they run
+log = logging.getLogger("graft.streamed")
 LEGACY = ("sdxl", "flux1")  # tiny.legacy's chains: no harness file
 # What only asks about a tensor. Code that then works where a waiting weight is shows itself by the next operation.
 ASKS = {"device", "is_cuda", "shape", "dtype", "ndim", "is_meta", "layout", "requires_grad", "data", "names", "grad", "_backward_hooks",
@@ -118,6 +122,7 @@ def card_manager(whole: bool, small: int = 1) -> Iterator[tuple[Waiting, Any]]:
     with mock.patch.dict(loaders._LOADERS, {name: note(name, fn) for name, fn in loaders.loaders().items()}), \
             mock.patch.multiple(offload, SMALL=small, STACK_SHARE=0.0), \
             mock.patch.multiple(torch.cuda, init=lambda: None, reset_peak_memory_stats=lambda *_a: None, empty_cache=lambda: None), card:
+        gc.collect()  # the models of the run before: hooks and entries hold each other
         yield card, models
 
 
@@ -226,6 +231,14 @@ def harnesses() -> list[str]:
     return [*LEGACY, *sorted(found)]
 
 
+def _shorter(step: dict[str, Any]) -> dict[str, Any]:
+    """At most 4 seconds of sound: the audio autoencoders take most of the time. (A plan of ACE-Step's language model has 10 at least.)"""
+    seconds = step.get("inputs", {}).get("duration")
+    if not isinstance(seconds, (int, float)) or seconds <= 4 or step["node"] == "AceStepPlan":
+        return step
+    return {**step, "inputs": {**step["inputs"], "duration": 4.0}}
+
+
 def _short(text: str) -> str:
     """A failed step in one line: its name, the packs' innermost line and the error."""
     lines = [ln.strip() for ln in text.replace("\\n", "\n").splitlines()]
@@ -247,7 +260,9 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
             files = fam.write(Path(tmp) / name, 0, check_family.REPO)
 
             def made() -> dict[str, Any]:
-                chains = fam.chains(files)
+                chains = {which: [_shorter(step) for step in steps] for which, steps in fam.chains(files).items()}
+                if only is None:
+                    chains |= {which: [s for s in chains[which] if s["id"] not in leave] for which, leave in SLOW.get(name, {}).items()}
                 if name in control_patches.CHAINS:
                     chains["control"] = control_patches.chain(name, fam, chains[control_patches.CHAINS[name]], Path(tmp))
                 return chains
@@ -258,6 +273,9 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
             if only not in (None, which) or only is None and any(same <= longer for longer in done):
                 continue  # a longer chain has all of its steps, seeds aside
             done.append(same)
+            if any(step["node"] == "LoadAudioClip" for step in steps) and shutil.which("ffprobe") is None:
+                log.warning("%s.%s is not run: it reads a sound file and ffprobe is not on PATH", name, which)
+                continue
             with streamed(host, whole=True) as card:
                 want = chain.run(host, made()[which])
             if card.streamed:

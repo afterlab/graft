@@ -5,7 +5,7 @@
     python tools/freeze.py released                       the snapshots still hold everything the last 0.1.x release had
 
 `app`: nodes, formats, command line, MCP tools and what they answer; it runs `cargo run -p graft --example surface` (or takes its output with --surface).
-`sdk`: the signatures of `graft` and `graft_core.toolkit`, the keys of `[tool.graft]` and `python -m graft`; needs an environment with PyTorch and the core pack's packages. Without
+`sdk`: the signatures of `graft` and `graft_core.toolkit` (what is provisional there in a list of its own, which may change), the keys of `[tool.graft]` and `python -m graft`; needs an environment with PyTorch and the core pack's packages. Without
 either word, both. --complete also fails when something new is not in the snapshots yet.
 
 The rules are in tools/freeze_rules.py; the snapshots, and when they are refreshed, in python/graft-worker/tests/compat/snapshots."""
@@ -27,7 +27,7 @@ import freeze_rules as rules
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOTS = ROOT / "python" / "graft-worker" / "tests" / "compat" / "snapshots"
-PARTS = {"sdk": ("sdk", "project"), "app": ("nodes", "packs", "categories", "formats", "mcp", "commands", "results")}
+PARTS = {"sdk": ("sdk", "provisional", "project"), "app": ("nodes", "packs", "categories", "formats", "mcp", "commands", "results")}
 REFRESH = "python tools/freeze.py update"
 Json = dict[str, Any]
 
@@ -216,7 +216,8 @@ def sdk_surface() -> Json:
     import public_api
 
     sys.path[:0] = [str(p) for p in public_api.SOURCES]
-    return {"sdk": public_api.surface(), "project": project()}
+    api = public_api.Public()
+    return {"sdk": public_api.surface(api), "provisional": public_api.provisional_surface(api), "project": project()}
 
 
 def project() -> Json:
@@ -286,7 +287,7 @@ def write(surface: Json, folder: Path | None = None) -> None:
 def compare(old: Json, new: Json) -> tuple[list[rules.Break], list[str]]:
     """What the parts of `new` break of `old`, and what they have that `old` lacks."""
     broken = [b for part in new for b in rules.RULES[part](old.get(part, {}), new[part])]
-    extra = [f"{part} {line}" for part in new for line in rules.added(old.get(part, {}), new[part])]
+    extra = [f"{part} {line}" for part in new for line in (rules.changed if part in rules.LOOSE else rules.added)(old.get(part, {}), new[part])]
     return broken, extra
 
 
@@ -358,13 +359,14 @@ def main(argv: list[str] | None = None) -> int:
     if broken:
         return 1
     if args.what == "update":
-        write({part: rules.merged(old.get(part, {}), now[part]) for part in now})
-        print(f"{len(extra)} addition(s) written to {SNAPSHOTS.relative_to(ROOT).as_posix()}" if extra else "nothing is new")
+        write({part: now[part] if part in rules.LOOSE else rules.merged(old.get(part, {}), now[part]) for part in now})
+        print(f"{len(extra)} addition(s) or change(s) written to {SNAPSHOTS.relative_to(ROOT).as_posix()}" if extra else "nothing is new")
         return 0
     for line in extra:
         print(f"new: {line}")
     if extra:
-        print(f"{len(extra)} addition(s) are not frozen yet. Once they are final, run {REFRESH} and commit the snapshots: from then on 0.1.x keeps them.")
+        print(f"{len(extra)} addition(s) or change(s) are not in the snapshots yet. Once they are final, run {REFRESH} and commit the snapshots: from then on 0.1.x keeps them, "
+              "but for what is provisional.")
         if os.environ.get("GITHUB_ACTIONS"):
             print(f"::{'error' if args.complete else 'notice'} title=New in 0.1.x::{len(extra)} addition(s) are not in the snapshots: run {REFRESH}")
     else:

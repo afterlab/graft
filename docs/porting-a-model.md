@@ -88,8 +88,12 @@ the uv cache).
       **Config from shapes:** the loader infers hidden size, heads and block counts from the tensors and takes from the
       vendored config only what shapes cannot give, so tiny files run the real code path. Networks call
       `graft_core.toolkit.attention.attention()` and wrap their block loop in `graft_core.toolkit.sampling.run_blocks`.
-- [ ] The ids of architectures, model kinds, loaders and opaque kinds start with the plugin's name or its package's name (`acme_tinynet`,
-      `acme_tinynet.weights`): they are in workflows for good, and `graft check` refuses others.
+- [ ] Every name the plugin registers starts with its own name or its package's (`acme_tinynet`, `acme_tinynet.weights`): architectures, model kinds, loaders, opaque
+      kinds, caches, the ids of its VAE, its text recipes and its sampler hooks. They are in workflows for good, `graft check` refuses others, and a name
+      another package has turns the plugin off.
+- [ ] **Promised or provisional.** The adapter, the latent, the sampling defaults, the text slots, the VAE and the text recipes of a family stay as they are in 0.1.x.
+      The LoRA fields, references, `preview`, `patch_points`, `tiny`, `activation` and `token_extras` of `FamilySpec`, and sampler hooks, are provisional: use them when the
+      model needs them, and try the plugin with each new Graft ([the table](plugins.md#what-a-plugin-may-import)). `graft check` names the ones you use.
 - [ ] Model-carrying ports are typed `Model<A>`, `Clip<A>`, `Vae<A>`, `Latent<A>`, `Conditioning<A>`, so a
       wrong-family link is refused while editing. Bind `A` from the file (`g.arch(from_model_file=...)`) in
       loaders and bound it (`g.arch(bound="myfam")`) in nodes that only serve that family.

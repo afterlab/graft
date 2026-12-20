@@ -12,14 +12,16 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-Reader = Callable[[Mapping[str, Any], Iterable[str]], "dict[str, Any] | None"]
+from graft_core import owners
+
 KEY = "lora_inputs"
-_READERS: dict[str, Reader] = {}
+_READERS: dict[str, Callable[[Mapping[str, Any], Iterable[str]], dict[str, Any] | None]] = {}
 
 
-def register_lora_inputs(arch_root: str, reader: Reader) -> None:
+def register_lora_inputs(arch_root: str, reader: Callable[[Mapping[str, Any], Iterable[str]], dict[str, Any] | None]) -> None:
     """`reader(metadata, keys)` for LoRA files loaded onto models of `arch_root` (`ltx2`, ...): the file's metadata and key names to
     what the family's adapter needs (found again with `side_inputs(descriptor)`), or None for an ordinary LoRA."""
+    owners.claim("LoRA reader", str(arch_root), same=_READERS.get(str(arch_root)) is reader)
     _READERS[str(arch_root)] = reader
 
 
