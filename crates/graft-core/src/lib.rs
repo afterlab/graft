@@ -26,9 +26,11 @@ pub mod publish_trust;
 pub mod remembered;
 pub mod save_folders;
 pub mod sources;
+pub mod templates;
 mod util;
 pub mod variables;
 
+pub use agents::ASSISTANT;
 pub use agents::AgentPresence;
 pub(crate) use agents::AgentsSection;
 pub use api::*;
