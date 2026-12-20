@@ -310,7 +310,7 @@ def _crf(frame: torch.Tensor, crf: int, ctx: g.Context) -> torch.Tensor:
     _, h, w = frame.shape
     even_h, even_w = h + h % 2, w + w % 2  # H.264 at 4:2:0 takes even sides
     size = even_h * even_w * 3
-    with tempfile.TemporaryDirectory(prefix="graft-ltx-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="graft-ltx-", ignore_cleanup_errors=True) as tmp:
         raw, packed, back = (Path(tmp) / name for name in ("in.rgb", "picture.h264", "out.rgb"))
         raw.write_bytes((frame.permute(1, 2, 0).clamp(0, 1) * 255 + 0.5).to(torch.uint8).numpy().tobytes())
         _ffmpeg([exe, *_BASE, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-i", _url(raw), "-vf", f"pad={even_w}:{even_h}",

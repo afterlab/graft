@@ -151,7 +151,7 @@ def stabilize(ctx: g.Context, *, frames, smoothing, shakiness, zoom) -> dict:
         ctx.log.info("this ffmpeg has no vidstab; using deshake")
         out = ff.filter_frames(ctx, src, "deshake=edge=mirror:rx=32:ry=32:contrast=20", what="deshake")
         return {"frames": g.ImageValue(out)}
-    with tempfile.TemporaryDirectory(prefix="graft-stab-") as tmp:  # relative file names keep filter escaping out of it
+    with tempfile.TemporaryDirectory(prefix="graft-stab-", ignore_cleanup_errors=True) as tmp:  # relative file names keep filter escaping out of it
         ff.run_discard(ctx, src, f"format=rgb24,vidstabdetect=shakiness={int(shakiness)}:accuracy=9:result=t.trf", what="vidstab analysis", cwd=tmp)
         vf = f"format=rgb24,vidstabtransform=input=t.trf:smoothing={int(smoothing)}:zoom={float(zoom):.2f}:optzoom=0:interpol=bicubic"
         out = ff.filter_frames(ctx, src, vf, what="vidstab", cwd=tmp)

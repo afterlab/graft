@@ -67,7 +67,8 @@ def uv_unwrap(
     if normals is not None:
         given["nrm"] = normals.detach().float().cpu().numpy()
     options = np.array([max_iterations, max_chart_area, resolution, padding, brute_force], dtype=np.float64)
-    with tempfile.TemporaryDirectory(prefix="graft-unwrap-") as folder:
+    # Windows lets go of a stopped process's files a moment later: what stays of the folder is no reason to fail, or to hide a cancel.
+    with tempfile.TemporaryDirectory(prefix="graft-unwrap-", ignore_cleanup_errors=True) as folder:
         np.savez(Path(folder) / "in.npz", options=options, **given)
         _child(folder, check, limit)
         with np.load(Path(folder) / "out.npz") as out:

@@ -116,7 +116,7 @@ def tekken(buf: bytes) -> Any:
 
     from transformers.integrations.mistral.tokenizer import convert_tekken_tokenizer
 
-    with tempfile.TemporaryDirectory(prefix="graft-tekken-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="graft-tekken-", ignore_cleanup_errors=True) as tmp:
         file = Path(tmp) / "tekken.json"
         file.write_bytes(buf)
         return convert_tekken_tokenizer(str(file), chat_template="")
