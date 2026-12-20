@@ -82,6 +82,9 @@ impl ApprovalsSection {
 
     /// The row that decides a request of this kind from this origin, if any.
     pub(crate) fn row_for(tag: ApprovalKindTag, origin: &Origin) -> Option<ApprovalRow> {
+        if tag.only_the_user() {
+            return None;
+        }
         if matches!(origin, Origin::Mcp { .. }) {
             return Some(ApprovalRow::AgentActions);
         }

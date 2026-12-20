@@ -24,6 +24,8 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
         ApprovalKindTag::InstallPlugin => "Plugin install",
         ApprovalKindTag::SyncEnvironment => "Python setup",
         ApprovalKindTag::SideEffect => "Side effect",
+        ApprovalKindTag::AgentTool => "Step of an agent",
+        ApprovalKindTag::AgentAccount => "Messages to an agent",
     }
 }
 

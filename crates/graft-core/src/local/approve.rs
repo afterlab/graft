@@ -32,7 +32,7 @@ impl LocalEngine {
         req: &ApprovalRequest,
         consent: Option<RunConsent>,
     ) -> ApprovalDecision {
-        if self.remembered.is_remembered(&req.kind) {
+        if self.remembers(&req.kind) {
             tracing::info!("approval {}: remembered ({})", req.kind.tag(), req.summary);
             return ApprovalDecision::Approved { remember: false };
         }
@@ -73,7 +73,7 @@ impl LocalEngine {
         let Some(p) = lock(&self.pending).remove(id) else {
             return false;
         };
-        if matches!(decision, ApprovalDecision::Approved { remember: true })
+        if matches!(decision, ApprovalDecision::Approved { remember } if p.req.kind.keeps(remember))
             && let Err(e) = self.remembered.remember(&p.req.kind, &p.req.summary)
         {
             tracing::warn!("approvals.json: {e}; the approval was not remembered");
@@ -89,6 +89,11 @@ impl LocalEngine {
             .collect();
         all.sort_by(|a, b| a.id.cmp(&b.id));
         all
+    }
+
+    /// Whether the user said yes to this before and it was kept.
+    pub fn remembers(&self, kind: &crate::ApprovalKind) -> bool {
+        kind.keeps(true) && self.remembered.is_remembered(kind)
     }
 
     /// The settings list of remembered approvals.
