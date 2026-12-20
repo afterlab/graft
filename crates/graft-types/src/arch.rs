@@ -17,8 +17,14 @@ pub struct ArchEntry {
 pub enum ArchError {
     #[error("architecture id {id:?} is not a dotted lower-case path")]
     BadId { id: String },
-    #[error("architecture {id} is already registered by {first}")]
-    Duplicate { id: ArchId, first: PluginName },
+    #[error(
+        "architecture {id} is declared by both {first} and {second}, and the first one keeps it"
+    )]
+    Duplicate {
+        id: ArchId,
+        first: PluginName,
+        second: PluginName,
+    },
     #[error(
         "architecture {id} declares parent {}, but its id implies {}",
         show(declared),
@@ -50,7 +56,7 @@ impl ArchRegistry {
     }
 
     /// Registers every arch of the given manifests, parents before children whatever the order
-    /// inside a manifest. Returns the registry and the specs that were refused.
+    /// inside a manifest, and Graft's own packs first: no plugin takes one of their ids. Returns the registry and the specs that were refused.
     pub fn from_manifests<'a>(
         manifests: impl IntoIterator<Item = &'a PluginManifest>,
     ) -> (Self, Vec<ArchError>) {
@@ -58,7 +64,7 @@ impl ArchRegistry {
             .into_iter()
             .flat_map(|m| m.archs.iter().map(|a| (m.name.clone(), a.clone())))
             .collect();
-        pending.sort_by_key(|(_, a)| a.id.depth());
+        pending.sort_by_key(|(p, a)| (a.id.depth(), !p.as_str().starts_with("graft.")));
         let mut reg = Self::new();
         let errors = pending
             .into_iter()
@@ -77,6 +83,7 @@ impl ArchRegistry {
             return Err(ArchError::Duplicate {
                 id,
                 first: e.plugin.clone(),
+                second: plugin.clone(),
             });
         }
         let implied = id.parent();
@@ -134,5 +141,46 @@ impl ArchRegistry {
         self.archs
             .get(id)
             .map_or_else(|| id.to_string(), |e| e.spec.title.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest(name: &str, archs: &[&str]) -> PluginManifest {
+        let archs: Vec<_> = archs
+            .iter()
+            .map(
+                |a| serde_json::json!({"id": a, "title": name, "parent": ArchId::new(*a).parent()}),
+            )
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "manifest_version": 1, "name": name, "version": "0.1.0", "title": name, "license": "", "sdk": ">=0.1, <0.2",
+            "archs": archs, "nodes": [], "manifest_hash": "", "code_hash": ""
+        }))
+        .expect("manifest")
+    }
+
+    #[test]
+    fn graft_keeps_its_architectures_and_the_first_plugin_its_own() {
+        let all = [
+            manifest("acme.one", &["sdxl", "sdxl.acme", "shared"]),
+            manifest("acme.two", &["shared"]),
+            manifest("graft.core", &["sdxl"]),
+        ];
+        let (reg, errors) = ArchRegistry::from_manifests(&all);
+        let owner = |id: &str| reg.get(&ArchId::new(id)).map(|e| e.plugin.to_string());
+        assert_eq!(owner("sdxl").as_deref(), Some("graft.core"));
+        assert_eq!(owner("sdxl.acme").as_deref(), Some("acme.one"));
+        assert_eq!(owner("shared").as_deref(), Some("acme.one"));
+        let said: Vec<_> = errors.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            said,
+            [
+                "architecture shared is declared by both acme.one and acme.two, and the first one keeps it",
+                "architecture sdxl is declared by both graft.core and acme.one, and the first one keeps it",
+            ]
+        );
     }
 }
