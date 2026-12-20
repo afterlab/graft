@@ -13,4 +13,6 @@ workspace = true
 [dependencies]
 graft-core.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 toml.workspace = true
+uuid.workspace = true

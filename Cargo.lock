@@ -3715,7 +3715,9 @@ version = "0.1.0"
 dependencies = [
  "graft-core",
  "serde",
+ "serde_json",
  "toml 0.8.23",
+ "uuid",
 ]
 
 [[package]]
