@@ -30,6 +30,7 @@ from graft_core.families.wan.nodes import MEMORY_MODES, WEIGHT_DTYPES, _clip_des
 from graft_core.families.wan.s2v.nodes import _frames, decode, encode
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
 
 OVERLAPS = [1, 5]
 DEVICES = ["auto", "gpu", "cpu"]
@@ -236,7 +237,7 @@ def wan_animate_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negat
                  f", continuing from the last {keep} frame(s)" if keep else "")
 
     def add(cond: g.ConditioningValue, extra: dict) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), **extra}) for e in cond.entries])
+        return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Wan Animate to video", extra, KEY) for e in cond.entries])
 
     latent = g.LatentValue(samples=torch.zeros(1, 16, latents + 1, lh, lw), arch=vae.arch, fps=float(pose_video.fps or AF.FPS))
     return {"positive": add(positive, pos), "negative": add(negative, neg), "latent": latent, "segments": segments}
@@ -541,7 +542,7 @@ def wan_animate2_to_video(ctx: g.Context, *, positive: g.ConditioningValue, nega
                  n, width, height, f", continuing from the last {keep} frame(s)" if keep else "")
 
     def add(cond: g.ConditioningValue, extra: dict) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), **extra}) for e in cond.entries])
+        return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Wan Animate-2 to video", extra, KEY2) for e in cond.entries])
 
     latent = g.LatentValue(samples=torch.zeros(1, 16, latents + 1, lh, lw), arch=vae.arch, fps=AF.FPS2)
     return {"positive": add(positive, {**common, KEY2: {**info, "uncond": False}}),

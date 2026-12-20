@@ -126,7 +126,7 @@ One module of the toolkit per subject. Importing one does not import the others.
 | `family` | registering a model family and its VAE, so the shared latent, sampling and LoRA nodes serve it (`register_family`, `FamilySpec`, `NetworkAdapter`, `register_vae`) | the fields `lora`, `lora_component`, `references`, `reference_nodes`, `token_extras`, `preview`, `patch_points`, `tiny` and `activation` of `FamilySpec` |
 | `text` | text encoders, image encoders and language models (`load_text_encoder`, `register_recipe`, `encode_with`, `generate_text`) | `detect_image_encoder`, `encoder_refused`, `schedulable` |
 | `lora` | running a model with its LoRAs (`use_model`) | which module each name of a LoRA file means: `classify`, `direct_index`, `cached_index`, `weight_shapes`, `group_keys`, `dora_weight`, `side_inputs`, `register_lora_inputs`, `Adapter`, `ComponentIndex`, `Source`, `Target` |
-| `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | acting inside a run: `register_hook`, `with_hook`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids` |
+| `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | acting inside a run: `register_hook`, `with_hook`, `with_inputs`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids`; the Sampler's update rules and CFG formula for a node that samples by itself: `SAMPLERS`, `FLOW`, `cfg_mix` |
 | `video` | a latent made from another (`with_samples`), tiles (`tiles`, `spans`), the ffmpeg program (`find_ffmpeg`) | frame guides (`FrameGuides`, `map_guides`, `register_guide_mapper`, `GuideMap`, `MappedGuide`, `FRAME_GUIDES`) and blending tiles and chunks (`Canvas`, `tile_weight`, `temporal_run`) |
 | `references` | reference images and videos a conditioning carries | all of it: `sequence`, `latents`, `box` |
 | `onnx` | ONNX graphs as models of the model manager | all of it: `OnnxModel`, `nbytes`, `provider_for` |
@@ -399,7 +399,10 @@ wire such a node in front of yours, so a setting is never ignored in silence:
   register what it does: `register_hook("my_plugin.my_setting", factory, title="My setting")`. `factory(info, params)` returns an object with the
   methods of `Extension` it needs, for example `guide(step)`. When a run had no use for it, the Sampler says so on the node with your title;
   add `idle()` to give a better reason. For a setting on a prompt, add an extra to its entries (`"my_plugin.my_extra"`) and use `register_extension` with that key.
-- **Your family runs on the Sampler:** nothing to do. A joint audio-video latent gives your methods a `PartState` (one tensor per part) instead of a
+- **Your node gives the network an input of its own** (provisional): put it on the prompts with `with_inputs(entry, "Title of my node", {"my_plugin.ref": tensor})`.
+  With a model whose adapter does not read it, the Sampler says so on the node.
+- **Your family runs on the Sampler:** name the inputs of other nodes your network reads in the adapter, `reads = ("my_plugin.ref",)` or `reads = ()`
+  for none, and the Sampler names the nodes whose inputs it does not read. Without `reads` nothing is said about them. A joint audio-video latent gives your methods a `PartState` (one tensor per part) instead of a
   tensor; `step.each(fn)` runs a function part by part.
 
 ## Environments

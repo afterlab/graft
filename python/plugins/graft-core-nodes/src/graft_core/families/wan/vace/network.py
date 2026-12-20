@@ -28,6 +28,7 @@ from typing import Any
 
 from graft_core import patches
 from graft_core.families.wan.network import WanBlock, WanConfig, WanModel, _dtype_for, _lin
+from graft_core.families.wan.vace.patch import KEY
 
 CONTEXT_CHANNELS = 96  # 2 x 16 latent channels + 8 x 8 mask channels
 MASK_CHANNELS = 64
@@ -68,6 +69,8 @@ class VaceBlock(WanBlock):
 
 class VaceWanModel(WanModel):
     """The Wan network with its VACE branch (`vace_patch_embedding`, `vace_blocks`: the file's names)."""
+
+    reads = (KEY,)
 
     def __init__(self, cfg: WanConfig, vace: VaceConfig):
         super().__init__(cfg)

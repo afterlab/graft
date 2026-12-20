@@ -2,7 +2,8 @@
 
 An adapter (`graft_core.toolkit.family.NetworkAdapter`) makes one network call. An extension is any object with methods of `Extension`: a factory
 makes it for one run from a `SampleInfo`, registered for an extras key of a conditioning (`register_extension`) or for a hook that a node put on
-a model (`register_hook`, `with_hook`). Give the title of your node: a setting that had no effect is named in a warning on the node.
+a model (`register_hook`, `with_hook`). What a node puts on a prompt for the network itself goes through `with_inputs`, and the adapter names it
+in `reads`. Give the title of your node: a setting that had no effect is named in a warning on the node.
 
 A node that samples by itself calls `unread_settings` with its models and conditionings, which names the settings it does not read. It can use
 the Sampler's own update rules (`SAMPLERS`: name -> `sample(denoise, x, sigmas, *, noise, callback, space)`, `space=FLOW` for a flow model) and
@@ -20,9 +21,10 @@ from graft_core.sampling.model_sampling import ModelSampling
 from graft_core.sampling.models import compute_dtype, expand_batch, size_ids
 from graft_core.sampling.samplers import SAMPLERS
 from graft_core.sampling.settings import unread as unread_settings
+from graft_core.sampling.settings import with_inputs
 from graft_core.sampling.space import FLOW
 from graft_core.sampling.state import PartState, main_of
 
 __all__ = ["PatchContext", "compute_dtype", "expand_batch", "run_blocks", "unread_settings"]
 PROVISIONAL = ("Extension", "FLOW", "GuideStep", "ModelSampling", "PartState", "Region", "SAMPLERS", "SampleInfo", "cfg_mix", "main_of", "point",
-               "register_extension", "register_hook", "size_ids", "with_hook")
+               "register_extension", "register_hook", "size_ids", "with_hook", "with_inputs")

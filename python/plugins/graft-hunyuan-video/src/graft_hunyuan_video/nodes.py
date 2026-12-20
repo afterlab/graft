@@ -15,6 +15,7 @@ from graft import In, Out
 from graft_core.toolkit.descriptors import component, file_identity, handle
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError
 from graft_core.toolkit import sampling as extensions
+from graft_core.toolkit.sampling import with_inputs
 from graft_core.toolkit.text import schedulable
 from graft_core.toolkit.video import with_samples
 
@@ -231,8 +232,7 @@ def _image_encoder(ctx: g.Context, file: g.ModelFileRef, residency: str) -> Any:
 
 
 def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningValue:
-    return g.ConditioningValue(arch=cond.arch, entries=[g.CondEntry(cross_attn=e.cross_attn, pooled=e.pooled, extras={**e.extras, **extras})
-                                                        for e in cond.entries])
+    return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Image to video (HunyuanVideo 1.5)", extras) for e in cond.entries])
 
 
 @g.node(
@@ -398,7 +398,8 @@ def hunyuan_video15_super_resolution(ctx: g.Context, *, positive: g.Conditioning
     def fit(cond: g.ConditioningValue) -> g.ConditioningValue:
         entries = []
         for e in cond.entries:
-            ex = {**e.extras, **extras}
+            e = with_inputs(e, "Super-resolution (HunyuanVideo 1.5)", extras, sr.SR_KEY)
+            ex = dict(e.extras)
             old = ex.get(COND_KEY)
             if old is not None and tuple(torch.as_tensor(old).shape[-2:]) != (h, w):
                 ex.pop(COND_KEY)

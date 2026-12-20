@@ -442,7 +442,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
     run.main_sigmas = run.main_sigmas.to(device)
     sides = _entries(positive, "positive"), _entries(negative, "negative")
     rows = [e for side in sides for e in side or []]
-    ledger = settings.Ledger(ctx)
+    ledger = settings.Ledger(ctx, f"this {family.title} model")
     info, exts = _extensions(ctx, model, run, rows, region, ledger)
     if run.done:
         return latent
@@ -516,7 +516,8 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         if len(models) > 1:
             ctx.log.info("expert %d of %d (%s) from sigma %.4g", i + 1, len(models), handle.descriptor.get("name") or handle.key,
                          float(run.main_sigmas[0]) if i == 0 else float(bounds[i - 1]))
-        return run.network(adapter_for(spec.kind, entry.module, device, described, guidance=spec.guidance))
+        ledger.networks.append(run.network(adapter_for(spec.kind, entry.module, device, described, guidance=spec.guidance)))
+        return ledger.networks[-1]
 
     failed: tuple[Any, Any, Any] = (None, None, None)
     try:
@@ -542,14 +543,15 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
                 ext.restore()
         held.__exit__(*failed)  # with the error: the model manager plans the retry from how it ran out of memory
         del failed  # it holds the frames of the failed run, and their tensors
-    _report(ctx, family, guidance, req, sides[1], one_pass, lambda cfg: guidance.one_pass(scale(cfg)), ledger)
+    _report(ctx, family, guidance, req, sides, one_pass, lambda cfg: guidance.one_pass(scale(cfg)), ledger)
     return run.result(out)
 
 
-def _report(ctx: g.Context, family: Any, guidance: GuidanceSpec, req: Request, negative: Any, one_pass: bool, runs_one: Callable[[float], bool],
+def _report(ctx: g.Context, family: Any, guidance: GuidanceSpec, req: Request, sides: tuple[Any, Any], one_pass: bool, runs_one: Callable[[float], bool],
             ledger: settings.Ledger) -> None:
-    """Names what was set for this run and had no effect: the Sampler's own inputs here, hooks and extensions by the ledger. `runs_one`:
-    whether a CFG of the Sampler runs one pass."""
+    """Names what was set for this run and had no effect: the Sampler's own inputs here, hooks, extensions and what nodes put on the prompts by
+    the ledger. `runs_one`: whether a CFG of the Sampler runs one pass."""
+    negative = sides[1]
     why, off = None, 0 if runs_one(0.0) else 1  # off: the CFG that runs one pass
     if guidance.mode == "none" or (guidance.distilled and (one_pass or not negative)):
         why = f"{family.title} is distilled: it ran one pass, without CFG or a negative prompt"
@@ -568,4 +570,4 @@ def _report(ctx: g.Context, family: Any, guidance: GuidanceSpec, req: Request, n
         ctx.log.info("CFG %g runs one pass: the negative prompt is not used", req.cfg)
     if req.cfg_rescale and not ledger.rescaled:
         settings.did_nothing(ctx, "CFG rescale", why or "no step mixed two prompts")
-    ledger.report(why)
+    ledger.report(why, [e for side in sides for e in side or []])

@@ -17,7 +17,8 @@
 - CFG mixes the x0 estimates, u + s * (c - u) (the x0 map is affine with the same coefficients for both
   sides, so this equals CFG on the raw prediction); `cfg == 1` or no negative runs one pass.
 - Sampler extensions (`extensions.py`): before every network call each one's `kwargs(x_in, t, sigma, rows)` is asked
-  and the merged result goes to the model as `extra`; without extensions the model is called exactly as before.
+  and the merged result goes to the model as `extra`; without extensions the model is called exactly as before. The ledger hears of every
+  input that an extension or a guider's extra pass gives; what the adapter's `reads` does not name is in a warning after the run.
 - CFG rescale (Lin et al. 2023) is computed in the model's native prediction space: the guided
   prediction is rescaled to the conditional prediction's standard deviation (per item) and blended by phi.
 - CFG modes (`GuidanceSpec`, from the descriptor's `sampling` block over the family's `SamplingDefaults`): `standard`
@@ -52,8 +53,8 @@ import torch
 import torch.nn.functional as F
 
 from graft_core.latent.masks import mask_for
-from graft_core.sampling.extensions import merge
 from graft_core.sampling.cfg import cfg_mix
+from graft_core.sampling.extensions import merge
 from graft_core.sampling.model_sampling import ModelSampling
 from graft_core.sampling.settings import Ledger
 from graft_core.sampling.space import FLOW
@@ -258,6 +259,7 @@ class Guided:
                 hook.bind_sides(model, self.positive, self.negative)
         self.time_mask: torch.Tensor | None = None
         self.on_sigma: Callable[[Guided, torch.Tensor], None] | None = None
+        self.asking: Any = None  # the mixer or guider whose turn it is
         self.calls = 0
 
     @property
@@ -267,7 +269,10 @@ class Guided:
 
     def _network(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[Any], extra: Any) -> torch.Tensor:
         if self.extensions:
-            extra = merge([e.kwargs(x_in, t, sigma, rows) for e in self.extensions] + ([extra] if extra else []))
+            given = [e.kwargs(x_in, t, sigma, rows) for e in self.extensions]
+            for e, kw in zip(self.extensions, given):
+                self._gave(e, kw)
+            extra = merge(given + ([extra] if extra else []))
         self.calls += 1
         return self.model(x_in, t, rows) if extra is None else self.model(x_in, t, rows, extra)
 
@@ -307,6 +312,7 @@ class Guided:
 
     def predict(self, x: torch.Tensor, sigma: torch.Tensor, entries: list[Any], extra: dict | None = None, *, uncond: bool = False) -> torch.Tensor:
         """The combined x0 of one side's entries (guiders' extra passes), run as the positive or (`uncond`) the negative side runs."""
+        self._gave(self.asking, extra)
         extra = {**(self._extra(sigma, uncond) or {}), **(extra or {})} or None
         return self._combined(self._predict(x, sigma, entries, extra), entries, x, sigma)
 
@@ -316,6 +322,10 @@ class Guided:
         if uncond and self.spec.skip_layers:
             extra["skip_layers"] = list(self.spec.skip_layers)
         return extra or None
+
+    def _gave(self, ext: Any, extra: dict | None) -> None:
+        if extra and self.ledger is not None:
+            self.ledger.gave(ext, extra, self.model)
 
     def _acted(self, ext: Any) -> None:
         if self.ledger is not None:
@@ -355,7 +365,7 @@ class Guided:
             if self.ledger is not None:
                 self.ledger.rescaled = True
         for guider in self.guiders:
-            step.guided = guided
+            step.guided, self.asking = guided, guider
             out = guider.guide(step)
             if out is not None:
                 self._acted(guider)
@@ -365,6 +375,7 @@ class Guided:
     def _mixed(self, step: GuideStep) -> torch.Tensor | None:
         """The result of the `mix` that replaces the model's CFG formula, None with none."""
         for i, mixer in enumerate(self.mixers):
+            self.asking = mixer
             out = mixer.mix(step)
             if out is not None:
                 self._acted(mixer)

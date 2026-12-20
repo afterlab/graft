@@ -80,6 +80,8 @@ def reference_noise(latent: torch.Tensor, index: int) -> torch.Tensor:
 
 
 class H3ImageAdapter:
+    reads = ("output_head",)
+
     def __init__(self, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         self.module, self.device = module, device
         self.dtype = compute_dtype("flow", module, descriptor)

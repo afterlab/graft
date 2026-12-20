@@ -191,6 +191,11 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   bytes: the CFG batch (4) is halved until 1.5x the estimate fits free VRAM. In the sampler `descriptor["call"]` holds what
   the shape does not say (`sampling.run.with_call`): per prompt its text tokens and the latent sizes of its references, and
   whether the latent is masked.
+- **What the network reads.** An adapter names in `reads` the inputs of other nodes it uses: keyword arguments of extensions (`extra`) and
+  extras a node put on the prompts with `settings.with_inputs(entry, title, extras)` (a start picture, a control video, a guidance value).
+  What it does not name gives one warning on the Sampler with that node's title. `models.keywords(module, *own)` takes the names from a
+  network's signature, `models.taken(extra, names)` drops the rest. Every family of Graft's packs has `reads`
+  (`tests/test_unread_inputs.py`); a plugin family without it gets no such warning.
 - **Hooks.** `extensions.register_hook(id, factory)` + `extensions.with_hook(descriptor, id, **params)` put a hook on a
   model (`sampler_hooks`); hooks and conditioning extensions may define `sigmas(sigmas, ms)` (post-process the schedule)
   and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). All methods: control-media.md §8. The Sampler's optional
@@ -210,8 +215,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   family's own `mix` (`own_formula = True`: LTX guidance, HuMo, InfiniteTalk), else the last `mix` wired (APG, CFG-Zero*, TCFG, FreSca,
   Perp-Neg), else the `cfg_mode`. `step.predict(entries, extra)` runs one more pass; `step.formula(cond, uncond, less)` is the `cfg_mode`.
 - **No setting is ignored in silence** (`CN/sampling/settings.py`). `Ledger` notes which hooks and extensions of a run changed something, and
-  the others are named in a warning on the node with the reason: one pass only, another formula before them, or what their `idle()` says. The run
-  goes on; it is refused only where its result would be broken. A node that writes a descriptor key the samplers read themselves
+  the others are named in a warning on the node with the reason: one pass only, another formula before them, inputs the network does
+  not read (`reads`, above), or what their `idle()` says. The run goes on; it is refused only where its result would be broken. A node that writes a descriptor key the samplers read themselves
   (`attention`, `compile`, `sampling`) also writes it down with `settings.note`. A node that samples by itself calls `settings.unread` (toolkit:
   `unread_settings`). `tests/test_settings_matrix.py` runs every setting on every family on tiny networks; a new family or a new node
   that takes and returns a model or a conditioning fails it until it has an answer there.

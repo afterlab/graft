@@ -30,6 +30,8 @@ class TinyNet(torch.nn.Module):
 class TinyNetAdapter:
     """One call of the network for the shared Sampler."""
 
+    reads = ()  # no input of another node: the Sampler then names a node whose input does nothing here
+
     def __init__(self, module, device, descriptor):
         self.module, self.device = module, device
         self.dtype = torch.bfloat16 if descriptor.get("compute_dtype") == "bf16" else torch.float32

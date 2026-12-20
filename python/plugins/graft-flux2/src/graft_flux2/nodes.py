@@ -9,6 +9,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit.descriptors import component, file_identity, handle
+from graft_core.toolkit.sampling import with_inputs
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
 from graft_core.toolkit.text import encode_with, load_text_encoder, schedulable
 
@@ -185,7 +186,7 @@ def load_flux2_klein_text_encoder(ctx: g.Context, *, file: g.ModelFileRef, weigh
     device="cpu",
 )
 def flux2_guidance(ctx: g.Context, *, conditioning: g.ConditioningValue, guidance: float) -> dict:
-    entries = [g.CondEntry(cross_attn=e.cross_attn, pooled=e.pooled, extras={**e.extras, "guidance": float(guidance)}) for e in conditioning.entries]
+    entries = [with_inputs(e, "FLUX.2 guidance", {"guidance": float(guidance)}) for e in conditioning.entries]
     return {"conditioning": g.ConditioningValue(arch=conditioning.arch, entries=entries)}
 
 
