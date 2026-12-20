@@ -43,7 +43,7 @@ jobs:
           - name: Linux
             os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
