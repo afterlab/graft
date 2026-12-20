@@ -23,7 +23,8 @@ use tokio::sync::oneshot;
 
 fn set_status(inner: &Inner, state: &JobState, status: JobStatus) {
     crate::lock(&state.snap).status = status;
-    let _ = state.status.send(status);
+    // Kept also while nobody waits for the job yet: who asks later sees how it ended.
+    state.status.send_replace(status);
     if status == JobStatus::Running {
         inner.events.send(RunEvent::JobStarted {
             job: state.id.clone(),
