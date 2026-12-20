@@ -7190,6 +7190,7 @@
                 "qwen3vl_2b",
                 "qwen25vl_7b",
                 "qwen25vl_3b",
+                "qwen35_27b",
                 "qwen35_9b",
                 "qwen35_4b",
                 "qwen35_2b",
@@ -24023,6 +24024,121 @@
     },
     {
       "kind": "text_encoder",
+      "subtype": "qwen35_27b",
+      "prefixes": [
+        "model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.embed_tokens.weight",
+          "shape": [
+            248320,
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "language_model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_27b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_27b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_27b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_27b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_27b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_27b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            248320,
+            5120
+          ]
+        },
+        {
+          "name": "layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "layers.0.linear_attn.A_log"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_27b)"
+    },
+    {
+      "kind": "text_encoder",
       "subtype": "qwen35_9b",
       "prefixes": [
         "model."
@@ -24589,6 +24705,6 @@
       }
     }
   ],
-  "manifest_hash": "0e61877ef7cff356c251d7153a1def464be724be46a35c609b54b39e99107bd1",
-  "code_hash": "e0c498bffe0152abc55dd57259ec6d687de7c1dff7540aad867da5f66e64b242"
+  "manifest_hash": "e68752100ade76a3f4e3b00b21985e67fef6bd7db444b5fa26a76d9f5a9cbea8",
+  "code_hash": "07691c196470a2413095a24ac1abeccdf4e474c5a044d51d9a6bdaf6bf2fa771"
 }

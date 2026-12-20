@@ -17,11 +17,13 @@ scaled fp8 (`components.quant.quantize_fp8_scaled`), other dtypes are plain cast
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import TypeVar
 
 import torch
 import torch.nn.functional as F
+from graft import is_out_of_memory
 from torch import nn
 
 from graft_core.components.quant import policy
@@ -30,6 +32,8 @@ from graft_core.loading.gguf import dequantize, is_quantized, quant_name
 from graft_core.loading.meta import LoadError, assign_weights, empty_parameters
 
 _FP8 = (torch.float8_e4m3fn, torch.float8_e5m2)
+ROOM = 1 << 30  # free bytes the card needs before weights are repacked on it at load (a band of rows takes a third of that)
+T = TypeVar("T")
 
 
 @torch.compiler.disable
@@ -104,19 +108,37 @@ def _decodes_at_load(module: nn.Module, state: Mapping[str, torch.Tensor], devic
     return False
 
 
+def _on_the_card(repack: Callable[[torch.device], T], device: str | torch.device) -> T:
+    """`repack(device)` run on the card when it has `ROOM` left: repacking a weight is many times faster there than on the
+    processor and gives the same bytes. Without the room, or when it runs out after all, `repack` gets `device`."""
+    device = torch.device(device)
+    if device.type == "cpu" and torch.cuda.is_available():
+        free = torch.cuda.mem_get_info()[0] + torch.cuda.memory_reserved() - torch.cuda.memory_allocated()
+        if free >= ROOM:
+            try:
+                return repack(torch.device("cuda"))
+            except RuntimeError as err:
+                if not is_out_of_memory(err):
+                    raise
+    return repack(device)
+
+
 def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_dtype: torch.dtype, report: QuantReport,
-                  *, compute: str | None = None, device: str | torch.device = "cpu"):
+                  *, compute: str | None = None, device: str | torch.device = "cpu", kernels: bool = False,
+                  check: Callable[[], None] | None = None):
     """Replace linears in place; returns the weight keys that must keep their storage format."""
     from graft_core.components.quant.gguf_linear import GGUFLinear
 
     from graft_core.components.quant import QuantEmbedding, QuantLinear
+    from graft_core.components.quant.kernels import BlockTable, kernel_weight
 
     keep: set[str] = set()
     decode = _decodes_at_load(module, state, device)
     counts = Counter(id(p) for _, p in module.named_parameters(remove_duplicate=False))
     for name, child in list(module.named_modules()):
-        if type(child) is nn.Embedding and is_quant_weight(state.get(f"{name}.weight")):
-            weight = state[f"{name}.weight"]
+        table = state.get(f"{name}.weight") if type(child) is nn.Embedding else None
+        if is_quant_weight(table) or (kernels and table is not None and is_quantized(table)):
+            weight = table if is_quant_weight(table) else BlockTable(table)
             weight.fit((child.num_embeddings, child.embedding_dim))
             tied = counts[id(child.weight)] > 1
             new = QuantEmbedding(child.num_embeddings, child.embedding_dim, weight, compute_dtype,
@@ -133,12 +155,16 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
         weight = state.get(key)
         if weight is None:
             continue
+        if check is not None:
+            check()
         has_bias = child.bias is not None
+        if kernels and is_quantized(weight):
+            weight = _on_the_card(lambda work, w=weight: kernel_weight(w, device=device, work=work), device)
         if is_quant_weight(weight):
             weight.fit((child.out_features, child.in_features))
             if decode and hasattr(weight, "decode_int8") and policy.decide(
                     weight.spec, _decode_caps(device), policy.configured_mode(compute), compute_dtype=compute_dtype) == policy.DECODE:
-                weight = weight.decode_int8()
+                weight = _on_the_card(lambda work, w=weight: w.decode_int8(work=work), weight.device)
             new = QuantLinear(child.in_features, child.out_features, has_bias, weight, compute_dtype, compute=compute)
             kind = "quant"
         elif is_quantized(weight):
@@ -171,6 +197,8 @@ def load_quantized(
     storage: torch.dtype | None = None,
     compute: str | None = None,
     stored: tuple[str, ...] = (),
+    kernels: bool = False,
+    check: Callable[[], None] | None = None,
 ) -> QuantReport:
     """Swap linears by storage format, cast the remaining tensors and assign everything to `module`.
 
@@ -178,15 +206,19 @@ def load_quantized(
     blocks, norms, biases and embeddings are left alone. `compute` (`auto` | `native` | `dequant`, default the worker
     setting) picks native low-precision matmuls (`components.quant.policy`); grouped w*a8 layers are decoded to int8 here
     when the device can run int8 matmul and the decoded model leaves it room. Plain tensors whose name ends with one of
-    `stored` keep the dtype of the file instead of taking `compute_dtype`.
+    `stored` keep the dtype of the file instead of taking `compute_dtype`. `kernels` puts GGUF linears in the forms torch has
+    kernels for and leaves a GGUF embedding table in host memory (`components.quant.kernels`), for a model called once per token.
+    `check` is called before every layer; what it raises ends the load.
 
     Raises `LoadError` listing every unexpected key and every parameter left on the meta device.
     """
+    from graft_core.components.quant import QuantEmbedding, QuantLinear
+
     report = QuantReport()
     if storage is not None:
         state = retype_linears(module, state, storage)
-    keep = _swap_linears(module, state, compute_dtype, report, compute=compute, device=device)
-    quant_keys = {k for k in keep if is_quant_weight(state[k])}
+    keep = _swap_linears(module, state, compute_dtype, report, compute=compute, device=device, kernels=kernels, check=check)
+    quant_keys = {k for k in keep if isinstance(module.get_submodule(k.rpartition(".")[0]), (QuantLinear, QuantEmbedding))}
     gguf_keys = {k for k in keep if k not in quant_keys and is_quantized(state[k])}
     for key in sorted(gguf_keys):
         parent, _, leaf = key.rpartition(".")

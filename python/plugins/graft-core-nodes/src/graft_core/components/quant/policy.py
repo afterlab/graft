@@ -5,6 +5,7 @@
   an accurate fp8 activation takes two e4m3 terms (see `native.fp8_linear`), and `_scaled_mm` accumulates in fp32,
   which a GeForce Ada card runs at its bf16 rate, so native fp8 is no faster than dequantising there; `auto` dequantises
   fp8.
+  Weights in 4-bit codes (`int4`, `int4x2`, made from GGUF files for language models that write) run on torch's 4-bit kernel.
 - `decode`: grouped w3a8..w6a8 weights are decoded once at load into int8 (int8 speed, 8-bit storage) and then run as
   int8 natively. A model whose int8 form would take more than `DECODED_SHARE` of the card's memory stays packed
   (`decodes_at_load`): a 4-bit file then keeps its size in RAM and on the card, and each layer is decoded to the same int8
@@ -94,6 +95,8 @@ def decide(spec: QuantSpec, caps: Capabilities, mode: str = "auto", *, compute_d
         return NATIVE if ok else DEQUANT
     if spec.fmt in ("int8_rowwise", "int8_convrot"):
         return NATIVE if caps.int8_mm else DEQUANT
+    if spec.fmt in ("int4", "int4x2"):
+        return NATIVE if caps.kind == "cuda" and compute_dtype == torch.bfloat16 else DEQUANT
     if spec.fmt in _WXA8:
         return DECODE if caps.int8_mm else DEQUANT
     return DEQUANT
