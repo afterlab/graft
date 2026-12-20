@@ -14,7 +14,7 @@ from graft.deprecation import deprecated
 if TYPE_CHECKING:
     import torch
 
-    from graft.values import FileValue, ImageValue, LatentValue, ModelFileRef, ModelHandle
+    from graft.values import AudioValue, FileValue, ImageValue, LatentValue, ModelFileRef, ModelHandle
 
 
 @dataclass(frozen=True)
