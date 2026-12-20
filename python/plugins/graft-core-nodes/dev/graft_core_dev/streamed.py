@@ -16,15 +16,13 @@ from __future__ import annotations
 import argparse
 import contextlib
 import gc
+import json
 import logging
 import sys
-import os
 import tempfile
-import time
 import traceback
 import wave
 from collections.abc import Callable, Iterable, Iterator
-from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -303,54 +301,39 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
     return out
 
 
-# The families that take longest, first: the last one to start decides when the run ends.
-LONGEST = ("ace_step", "h3", "ace_flash", "qwen_image", "minimax_music3", "wan_animate", "ltx2", "pixal3d", "h3_image")
+# Seconds of what a run does on the slowest runner of the CI (AMD EPYC 7763, 4 processors), to share it among the jobs; the rest counts 15.
+COSTS = {"ace_step": 254, "h3": 238, "cases": 190, "ace_flash": 154, "qwen_image": 74, "minimax_music3": 66, "wan_animate": 66, "h3_image": 56,
+         "ltx2": 51, "pixal3d": 49, "encoders": 40, "bfloat16": 40, "krea2": 36, "qwen_image21": 36}
 
 
-def _set_up_process(threads: int) -> None:
-    """What a process that runs harnesses needs: the core pack loaded as a worker loads it, and fp32 where only runs are compared."""
-    from graft_core_dev.half import compute_in_full
-
-    torch.set_num_threads(threads)
-    logging.getLogger("graft").setLevel(logging.ERROR)
-    compute_in_full()
-    chain.host_for(legacy.PLUGIN)
-
-
-def _one(kind: str, name: str) -> tuple[list[str], list[str], list[str], float]:
-    from graft_core_dev.checks import stream_devices
-
-    started, seen = time.monotonic(), []
-    found = problems(name, seen=seen) if kind == "family" else case_problems(name, cases()[name], seen=seen) if kind == "case" else stream_devices.check()
-    return found, seen, sorted(RAN), time.monotonic() - started
+def share(spec: str) -> set[str]:
+    """What the job `spec` ("2/4": the second of four) runs: every family (by harness name), "cases" (every other network), "encoders" (the
+    encoders, language models and VAEs) and "bfloat16" (one small network computed in bf16), given to the job with the least to do so far,
+    the longest first."""
+    index, count = (int(n) for n in spec.split("/"))
+    load, mine = [0] * count, set()
+    for unit in sorted([*harnesses(), "cases", "encoders", "bfloat16"], key=lambda u: (-COSTS.get(u, 15), u)):
+        job = min(range(count), key=lambda j: (load[j], j))
+        load[job] += COSTS.get(unit, 15)
+        if job == index - 1:
+            mine.add(unit)
+    return mine
 
 
-class Apart:
-    """The runs of the families, of the other networks and of the encoders and VAEs, each in a process of its own, as many at a time as
-    there are processors: one of them computes on one thread (with four they wait for each other more than they help). `results(kind)`
-    gives (name, problems, streamed, seconds) as they finish and adds what the processes loaded to `RAN`. A process that dies raises."""
-
-    def __init__(self, families: Iterable[str], others: Iterable[str]) -> None:
-        import multiprocessing
-
-        families = sorted(families, key=lambda n: LONGEST.index(n) if n in LONGEST else len(LONGEST))
-        jobs = [("family", n) for n in families if n in LONGEST] + [("devices", "encoders")] + [("family", n) for n in families if n not in LONGEST]
-        jobs += [("case", n) for n in others]
-        count = max(1, min(os.cpu_count() or 1, 4))
-        self._pool = ProcessPoolExecutor(count, multiprocessing.get_context("spawn"), initializer=_set_up_process, initargs=(1,))
-        self._futures = {self._pool.submit(_one, *job): job for job in jobs}
-
-    def results(self, kind: str) -> Iterator[tuple[str, list[str], list[str], float]]:
-        for future in as_completed([f for f, (k, _) in self._futures.items() if k == kind]):
-            found, seen, ran, seconds = future.result()
-            RAN.update(ran)
-            yield self._futures[future][1], found, seen, seconds
-
-    def close(self) -> None:
-        self._pool.shutdown(wait=True, cancel_futures=True)
+def uncovered(ran: Iterable[str]) -> list[str]:
+    """The loaders of the packs and the files with `ctx.models.get` that no run in `ran` loaded a model with, and that `BESIDE` does not
+    explain: a new loader or a new node that loads a model needs a harness, or a case that `BESIDE` names."""
+    files = {p.relative_to(check_family.REPO / "python/plugins").as_posix() for p in check_family.REPO.glob("python/plugins/*/src/**/*.py")
+             if "ctx.models.get(" in p.read_text(encoding="utf-8")}
+    return sorted((files | set(packs_loaders())) - set(ran) - BESIDE.keys())
 
 
 def main(argv: list[str] | None = None) -> int:
+    if argv is None and sys.argv[1:2] == ["coverage"]:  # python -m graft_core_dev.streamed coverage ran-*.json: the runs of all jobs together
+        ran = {name for path in sys.argv[2:] for name in json.loads(Path(path).read_text(encoding="utf-8"))}
+        missing = uncovered(ran)
+        print(f"{len(ran)} loaders and files ran a model; not run by any, not in BESIDE: {missing or 'none'}")
+        return 1 if missing or not ran else 0
     ap = argparse.ArgumentParser(prog="streamed", description=__doc__.split("\n\n")[0])
     ap.add_argument("harness", nargs="*")
     ap.add_argument("--chain")

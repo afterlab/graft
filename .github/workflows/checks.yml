@@ -42,14 +42,10 @@ jobs:
             os: windows-latest
           - name: Linux
             os: ubuntu-22.04
-          # Every family with every block streamed: half an hour on a fast runner, so it runs beside the rest.
-          - name: Linux, streamed models
-            os: ubuntu-22.04
-            only: test_streamed_families.py
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.only && 180 || 60 }}
+    timeout-minutes: 60
     env:
-      GRAFT_STREAMED_APART: ${{ !matrix.only && '1' || '' }}
+      GRAFT_STREAMED_APART: "1"  # the job `streamed` below runs test_streamed_families.py
     defaults:
       run:
         shell: bash
@@ -77,21 +73,22 @@ jobs:
           uv pip install -r "$RUNNER_TEMP/requirements.txt"
           python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 
-      - name: Tests
-        if: "!matrix.only"
-        run: python tools/run_python_tests.py
+      # Runners differ: some have no AVX-512, where bf16 on the CPU is up to 25 times slower. The log says which one a run had.
+      - name: Processor
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name"; else lscpu | grep -E "Model name|^CPU\(s\)"; fi
+          python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
 
-      - name: Streamed models
-        if: matrix.only
-        run: PYTHONPATH="$(python tools/ci_python.py pythonpath)" python -m unittest discover -s python/plugins/graft-core-nodes/tests -p ${{ matrix.only }}
+      - name: Tests
+        run: python tools/run_python_tests.py
 
       # Every relative link and anchor of README.md and docs/, and the code the guides quote from the sample plugins (under a second).
       - name: Docs links and examples
-        if: (success() || failure()) && !matrix.only
+        if: success() || failure()
         run: python tools/check_docs.py
 
       - name: graft check, every pack and sample plugin
-        if: (success() || failure()) && !matrix.only
+        if: success() || failure()
         run: |
           export PYTHONPATH="$(python tools/ci_python.py pythonpath)"
           failed=0
@@ -103,12 +100,12 @@ jobs:
 
       # docs/building.md, "When the freeze check fails", says what to do.
       - name: "0.1.x freeze: SDK and toolkit"
-        if: (success() || failure()) && !matrix.only
+        if: success() || failure()
         run: python tools/freeze.py check sdk $FREEZE
 
       # A sample plugin copied anywhere locks by itself (no path into the checkout).
       - name: Sample plugins lock outside the repository
-        if: (success() || failure()) && !matrix.only
+        if: success() || failure()
         run: |
           for dir in examples/plugins/*/; do
             copy="$RUNNER_TEMP/sample-$(basename "$dir")"
@@ -116,6 +113,105 @@ jobs:
             cp -r "$dir" "$copy"
             (cd "$copy" && uv lock --check)
           done
+
+  # Every family with every block streamed (test_streamed_families.py): a good half hour of work, shared among four jobs (the table of what takes
+  # how long is in graft_core_dev/streamed.py), under ten minutes each on the slowest runner. A job writes the loaders it ran a model with; the
+  # one after them checks that all together left none out. The test computes in fp32 (graft_core_dev/half.py), as a processor without AVX-512
+  # takes up to 25 times longer for bf16; one small network runs in real bf16.
+  streamed:
+    name: Python (Linux, streamed models ${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: true
+          cache-suffix: python-ubuntu-22.04
+          cache-dependency-glob: |
+            python/**/pyproject.toml
+            examples/plugins/**/pyproject.toml
+            tools/ci_python.py
+          prune-cache: true
+
+      - name: Environment
+        run: |
+          python tools/ci_python.py torch > "$RUNNER_TEMP/torch.txt"
+          uv pip install --index-url https://download.pytorch.org/whl/cpu -r "$RUNNER_TEMP/torch.txt"
+          python tools/ci_python.py requirements > "$RUNNER_TEMP/requirements.txt"
+          uv pip install -r "$RUNNER_TEMP/requirements.txt"
+
+      - name: Processor
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)"
+          python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
+
+      # The file is alone in this run, so it need not start a process of its own, and its log (the time of every family) is not captured.
+      - name: Streamed models
+        env:
+          GRAFT_TEST_OWN_PROCESS: "1"
+          GRAFT_STREAMED_SHARD: ${{ matrix.shard }}
+          GRAFT_STREAMED_RAN: streamed-ran.json
+        run: PYTHONPATH="$(python tools/ci_python.py pythonpath)" python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: streamed-ran-${{ strategy.job-index }}
+          path: streamed-ran.json
+
+  streamed-coverage:
+    name: Python (Linux, streamed models, none left out)
+    needs: streamed
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: true
+          cache-suffix: python-ubuntu-22.04
+          cache-dependency-glob: |
+            python/**/pyproject.toml
+            examples/plugins/**/pyproject.toml
+            tools/ci_python.py
+          prune-cache: true
+
+      - name: Environment
+        run: |
+          python tools/ci_python.py torch > "$RUNNER_TEMP/torch.txt"
+          uv pip install --index-url https://download.pytorch.org/whl/cpu -r "$RUNNER_TEMP/torch.txt"
+          python tools/ci_python.py requirements > "$RUNNER_TEMP/requirements.txt"
+          uv pip install -r "$RUNNER_TEMP/requirements.txt"
+
+      - name: Processor
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)"
+          python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: streamed-ran-*
+          merge-multiple: true
+          path: ran
+
+      - name: Every loader and file that loads a model ran one, or has its reason
+        run: PYTHONPATH="$(python tools/ci_python.py pythonpath)" python -m graft_core_dev.streamed coverage ran/*.json
 
   generated:
     name: Generated files
