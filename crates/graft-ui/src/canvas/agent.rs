@@ -13,6 +13,11 @@ pub fn is_agent(origin: &Origin) -> bool {
     matches!(origin, Origin::Mcp { .. } | Origin::Cli)
 }
 
+/// Graft's own assistant, in its panel.
+pub fn is_the_assistant(origin: &Origin) -> bool {
+    matches!(origin, Origin::Mcp { client } if client == graft_core::ASSISTANT)
+}
+
 /// The nodes an edit added, changed an input of, or (re)linked.
 pub fn touched(changes: &ChangeSet) -> impl Iterator<Item = (Scope, NodeId)> + '_ {
     let added = changes.nodes_added.iter().cloned();

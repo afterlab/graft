@@ -20,6 +20,12 @@ pub const READING_SHOWN_AFTER: Duration = Duration::from_secs(3);
 /// Copy shows a check for this long.
 pub const COPIED: Duration = Duration::from_millis(1500);
 
+/// Over and under the words of a line of work: with the 17 px of a line of text the row is 24 px.
+pub const LINE_PAD: f32 = 3.5;
+
+/// From the edge of a small button to its icon.
+pub const ICON_INSET: f32 = 5.0;
+
 /// The grey shapes of a chat that is being read, as shares of the column: a message, then the lines of an answer.
 pub const SKELETON: [f32; 4] = [0.55, 0.9, 0.96, 0.6];
 

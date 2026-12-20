@@ -329,9 +329,12 @@ pub fn count(n: usize, what: &str) -> String {
     }
 }
 
-/// The lines "- …" of a check.
+/// A check answers with one line for each problem.
 fn problems(result: &str) -> usize {
-    result.lines().filter(|l| l.trim_start().starts_with("- ")).count()
+    match result.trim() {
+        "No problems." => 0,
+        all => all.lines().count(),
+    }
 }
 
 /// What stands between the first two quote marks.
@@ -578,7 +581,7 @@ mod tests {
         assert_eq!(say("search_nodes", json!({"query": "upscale"}), ""), "Looked for “upscale”");
         assert_eq!(say("describe_node", json!({"type": "ImageScale"}), ""), "Read about Scale Image");
         assert_eq!(say("validate_graph", json!({}), "No problems."), "Checked it: no problems");
-        assert_eq!(say("validate_graph", json!({}), "Problems:\n- a\n- b"), "Checked it: 2 problems");
+        assert_eq!(say("validate_graph", json!({}), "n_decode:latent is missing\nn_save:images is missing"), "Checked it: 2 problems");
         assert_eq!(say("set_selection", json!({"nodes": ["n_base"]}), ""), "Selected Sampler");
         let made = "The run is done.\nSave Image made \"fox_00001.png\", 1024x1024";
         assert_eq!(say("run", json!({}), made), "Made 1 picture in 8 s");

@@ -685,7 +685,10 @@ fn failure(e: ErrorInfo) -> Failure {
     };
     Failure {
         help,
-        message: e.message,
+        message: match e.kind {
+            ErrorKind::WorkerCrashed => "The assistant stopped".into(),
+            _ => e.message,
+        },
         detail: e.detail,
     }
 }

@@ -73,16 +73,19 @@ pub(super) fn line(glyph: Icon, text: impl Into<SharedString>, live: bool) -> Ma
     Marker::new()
         .loading(live)
         .with_loading_style(MarkerLoadingStyle::Shimmer)
-        .h(theme::px_size(tk::Size::ChatLine))
+        .min_h(theme::px_size(tk::Size::ChatLine))
+        .items_start()
         .gap(theme::px_space(tk::Space::S))
         .type_role(tk::TypeRole::Ui)
         .text_color(theme::color(tk::ColorRole::Muted))
+        // Beside the first line of words.
         .icon(
             MarkerIcon::new()
-                .size(theme::px_size(tk::Size::ChatIcon))
+                .w(theme::px_size(tk::Size::ChatIcon))
+                .h(theme::px_size(tk::Size::ChatLine))
                 .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted)),
         )
-        .content(MarkerContent::new().text(text).truncate())
+        .content(MarkerContent::new().text(text).py(theme::scaled(tk::chat::LINE_PAD)))
 }
 
 /// A quiet frame in the transcript: what changed, what went wrong.
@@ -330,12 +333,15 @@ impl AssistantPanel {
     /// Copy and Try again under an answer: always there under the last one.
     fn actions(&self, turn: &Turn, marked: bool, cx: &mut Context<Self>) -> AnyElement {
         let last = self.shown.as_ref().and_then(|s| s.chat.turns().next_back());
-        let lit = marked || self.hovers(&turn.id) || last.is_some_and(|t| t.id == turn.id);
+        let latest = last.is_some_and(|t| t.id == turn.id);
+        let lit = marked || self.hovers(&turn.id) || latest;
+        let failed = matches!(turn.end, Some(End::Failed(_)));
         let answer = answer(turn);
         let (id, draft) = (turn.id.clone(), turn.draft.clone());
         bar(lit)
             .when(lit && !answer.is_empty(), |b| b.child(self.copy(format!("{id}-answer"), "Copy", answer, cx)))
-            .when(lit && !self.running(), |b| {
+            // A card under a failed answer has the button already.
+            .when(lit && !self.running() && !(failed && latest), |b| {
                 b.child(press(("again", hash(&id)), Icon::Repeat, "Try again").on_click(cx.listener(
                     move |this, _, window, cx| this.ask_again(id.clone(), draft.clone(), window, cx),
                 )))
@@ -362,18 +368,22 @@ impl AssistantPanel {
             .aria_expanded(open)
             .w_full()
             .flex()
-            .items_center()
             .gap(theme::px_space(tk::Space::Xs))
             .when(row.inside, |l| l.pl(theme::px_space(tk::Space::L)))
             .cursor_pointer()
             .child(line(glyph, text, row.live).w_auto().min_w_0())
             .child(
-                icon(
-                    if open { Icon::CaretDown } else { Icon::CaretRight },
-                    tk::Size::IconSmall,
-                    tk::ColorRole::Muted,
-                )
-                .when(!lit, |i| i.invisible()),
+                div()
+                    .h(theme::px_size(tk::Size::ChatLine))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .when(!lit, |c| c.invisible())
+                    .child(icon(
+                        if open { Icon::CaretDown } else { Icon::CaretRight },
+                        tk::Size::IconSmall,
+                        tk::ColorRole::Muted,
+                    )),
             )
             .on_click(cx.listener(move |this, _, _, cx| this.unfold(&key, cx)))
     }
@@ -394,12 +404,13 @@ impl AssistantPanel {
             .w_full()
             .child(head)
             .content(
-                behind().children(text.map(|t| {
+                behind(
                     div()
+                        .w_full()
                         .type_role(tk::TypeRole::Ui)
                         .text_color(theme::color(tk::ColorRole::Muted))
-                        .child(reading(&t, row.live, cx.entity().downgrade()))
-                })),
+                        .children(text.map(|t| reading(&t, row.live, cx.entity().downgrade()))),
+                ),
             )
             .into_any_element()
     }
@@ -581,8 +592,10 @@ fn answer(turn: &Turn) -> String {
 }
 
 /// The row of buttons under a message: it has its height also when they do not show.
+/// The icons stand at the edge of the text, so the buttons around them reach over it.
 fn bar(lit: bool) -> Div {
     div()
+        .mx(-theme::scaled(tk::chat::ICON_INSET))
         .h(theme::px_size(tk::Size::ChatAction))
         .flex()
         .items_center()
@@ -608,13 +621,19 @@ fn separator(text: impl Into<SharedString>) -> Marker {
 }
 
 /// What a line opens: under its words, with a line at the left.
-fn behind() -> Div {
+fn behind(inside: impl IntoElement) -> Div {
     div()
-        .ml(theme::px_space(tk::Space::Gutter))
-        .my(theme::px_space(tk::Space::Xs))
-        .pl(theme::px_space(tk::Space::L))
-        .border_l_1()
-        .border_color(theme::color(tk::ColorRole::Border))
+        .w_full()
+        .pl(theme::px_space(tk::Space::Gutter))
+        .py(theme::px_space(tk::Space::Xs))
+        .child(
+            div()
+                .w_full()
+                .pl(theme::px_space(tk::Space::L))
+                .border_l_1()
+                .border_color(theme::color(tk::ColorRole::Border))
+                .child(inside),
+        )
 }
 
 impl AssistantPanel {
@@ -652,7 +671,8 @@ fn details(
         "tool": tool.name, "arguments": tool.arguments, "result": tool.result,
     });
     let raw = serde_json::to_string_pretty(&raw).unwrap_or_default();
-    behind()
+    let rows = div()
+        .w_full()
         .flex()
         .flex_col()
         .gap(theme::px_space(tk::Space::Xs))
@@ -661,13 +681,15 @@ fn details(
         .children(sent.iter().map(|(label, text)| pair(label, text)))
         .when(!answer.is_empty(), |d| d.child(pair("Answer", &answer)))
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(theme::px_space(tk::Space::Xs))
-                .text_color(theme::color(tk::ColorRole::Muted))
-                .child(self.copy(format!("{}-{}", key.turn, key.part), "Copy details", raw, cx))
-                .child("Copy details"),
-        )
+            div().flex().child(
+                self.copy(format!("{}-{}", key.turn, key.part), "Copy details", raw, cx)
+                    .w_auto()
+                    .pr(theme::px_space(tk::Space::Xs))
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child("Copy details"),
+            ),
+        );
+    behind(rows)
 }
 }
