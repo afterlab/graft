@@ -491,6 +491,28 @@ for the window.
 - **Failures.** A crash of the worker ends the step with `Failed {kind: worker_crashed}`; the next step or run starts a new one. Without the Python
   environment a step fails at once with `dependency`; it never builds one.
 
+## 8b. Preparing a workflow (`graft-core/src/prepare/`)
+
+"Install what this workflow needs" is one plan, one question and one card, the same for the window, the assistant and MCP.
+All types are serde + JSON schema. Examples of every state: `graft_assistant::fake::prepare`.
+
+`PreparePlan` is the question, in `ApprovalRequest.details["prepare"]` (`PreparePlan::asked(&request)`):
+
+| Part | What it is |
+| --- | --- |
+| `downloads` | One row per file: `title`, `file`, `left_bytes` (of `bytes`), `source`, `license` (its `note` says what it leaves out), `why` this file, the `inputs` it is for, `others` that would fit. `optional`: the row has a tick (`chosen`). `needs_token`: gated and no token stored |
+| `found` | Inputs a file on this PC fits; filled in without a download |
+| `unknown` | Models without a declared source, each with a sentence and the files `here` that could stand in |
+| `python` | Graft's Python parts, when they are not set up |
+| `plugins`, `problems` | Missing or turned-off packs, and what else keeps it from running: named, never changed |
+| `download_bytes`, `folder`, `free_bytes` | The total, where it goes and what is free there |
+| `blocked` | Why nothing can be downloaded now (disk, offline): a sentence and what helps |
+
+`Preparation` is the card, whole in every `EngineEvent::Preparation`: `state` (downloading, paused, finishing, done,
+failed, cancelled), `files` with bytes and state each, `python`, totals, `bytes_per_sec` and `seconds_left` once known,
+and at the end `ready` or `problems`. A `PrepareProblem` is a sentence with a `help`: `retry`, `download_folder`,
+`network`, `token` (with the page whose terms are accepted; the token goes into Preferences, never into a chat), `setup`.
+
 ## 9. Outputs
 
 `OutputRecord { job, node, port, index, path, mime, bytes, width?, height?, duration_ms?, kind:

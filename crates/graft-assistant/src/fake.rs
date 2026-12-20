@@ -8,6 +8,8 @@
 //!  {"steps": [{"text": "I only know a few answers."}]}]
 //! ```
 
+pub mod prepare;
+
 use graft_core::{ErrorInfo, ErrorKind, StepEvent, StepRequest, StepRun, StepRunner, StepWriter};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
