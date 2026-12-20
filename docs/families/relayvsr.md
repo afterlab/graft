@@ -39,6 +39,9 @@ their metadata (or an `x2` in the file name).
 - The 2x model leaves a faint 16 px grid on flat areas (less than 1 step of 255). It was not seen at 4x.
 - The clip is held in memory (frames in, frames out): load it with Load video in memory mode and keep long or very
   large clips to a range.
+- What the card needs grows with the size of a frame. The template's 81 frames from 640x384 to 2560x1536 take 13.9 GB, and run with a
+  card limited to 12 GB after one retry (42 s instead of 40). With 8 GB they do not fit, and the run stops with a message that says so: use a
+  clip with smaller frames.
 - The model files have the layout of Wan 2.2 TI2V-5B and one part more. Graft tells them apart by that part, so the RelayVSR loader
   lists only RelayVSR files and the Wan loaders do not take them.
 

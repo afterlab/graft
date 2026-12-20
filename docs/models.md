@@ -206,6 +206,7 @@ Speech, music, sound for video, video upscaling, Pixal3D and the other Wan model
 - GFPGAN and RestoreFormer++ draw a likely face, not the lost one, and tend to smooth freckles away.
 - SeedVR2 is a little softer in the few frames where two batches of a clip join. RelayVSR at 2x leaves a very faint grid on flat areas.
 - SeedVR2 and RelayVSR hold the whole clip in memory: keep long or very large clips to a range.
+- RelayVSR to 2560x1536 (4x from 640x384) runs with a card limited to 12 GB, but not to 8 GB; 320x240 to 1280x960 needs 7.7 GB.
 - InstantID (SDXL) can give hard contrast; lower its IP-Adapter or ControlNet strength.
 - SAM 3 can leave specks in the mask of a drawing.
 - The prompt upsampler of FLUX 3 needs the `system_prompts.json` of its release beside its file; Graft may not ship it.
