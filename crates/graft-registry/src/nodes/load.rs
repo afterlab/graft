@@ -338,7 +338,7 @@ impl NodeRegistry {
         let mut docs: Vec<_> = self.subgraph_nodes.iter().map(|s| s.doc.clone()).collect();
         for doc in &mut docs {
             let mut now = (**doc).clone();
-            if !graft_graph::migrate_document(&mut now, self).is_empty() {
+            if !graft_graph::migrate_node_document(&mut now, self).is_empty() {
                 *doc = Arc::new(now);
             }
         }

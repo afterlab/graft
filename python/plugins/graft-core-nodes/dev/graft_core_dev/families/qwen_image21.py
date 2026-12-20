@@ -143,7 +143,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                                              "strength_model": strength, "strength_clip": 0.0}}
 
     def edit(eid: str, text: str) -> dict:
-        pics = {f"image{k}": {"$from": "decode.image"} for k in (1, 2, 3)}
+        pics = {f"image_{k}": {"$from": "decode.image"} for k in (1, 2, 3)}
         return {"id": eid, "node": "TextEncodeQwenImage21Edit", "inputs": {"clip": {"$from": "te.clip"}, "vae": {"$from": "vae.vae"},
                                                                           "text": text, **pics, "alpha_2": {"$from": "alpha.alpha"},
                                                                           "resolution": EDIT}}

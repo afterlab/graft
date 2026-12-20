@@ -7,6 +7,7 @@ from graft import In, Out
 
 from graft_core.components.attention import USER_CHOICES
 from graft_core.family import descriptor as d
+from graft_core.sampling import settings
 
 
 @g.node(
@@ -27,4 +28,5 @@ from graft_core.family import descriptor as d
 def model_attention(ctx: g.Context, *, model: g.ModelHandle, backend: str) -> dict:
     if backend not in USER_CHOICES:
         raise g.UserError(f"backend must be one of {list(USER_CHOICES)}, got {backend!r}")
-    return {"model": d.derive(model, attention=backend)}
+    descriptor = {**model.descriptor, "attention": backend}
+    return {"model": d.handle(descriptor if backend == "auto" else settings.note(descriptor, "attention", "Model attention", backend))}

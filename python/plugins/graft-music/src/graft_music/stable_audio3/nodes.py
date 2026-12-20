@@ -10,6 +10,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.sampling import unread_settings
 from graft_core.toolkit.text import template, register_recipe, Recipe, TapSpec
 from graft_music.stable_audio3 import dit, pipeline as P, vae as V
 from graft_music.stable_audio3 import family as fam
@@ -186,6 +187,7 @@ def stable_audio3_generate(ctx: g.Context, *, model, clip, vae, prompt, negative
     from graft_core.toolkit.family import vae_for
     from graft_core.toolkit.lora import use_model
 
+    unread_settings(ctx, model)
     if mode not in P.MODES:
         raise g.UserError(f"mode must be one of {P.MODES}, got {mode!r}")
     base = model.descriptor.get("variant") == "base"

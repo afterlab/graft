@@ -5,6 +5,7 @@
 //! Normative prose: `docs/contracts/graph-format.md` and `docs/contracts/core-api.md`.
 
 mod apply;
+mod cfg_scale;
 mod changes;
 pub mod constant;
 pub mod diag;
@@ -30,6 +31,7 @@ mod typer;
 mod unknown;
 mod validate;
 
+pub use cfg_scale::{counts_cfg_from_0, raise_given};
 pub use constant::*;
 pub use diag::*;
 pub use doc::*;
@@ -38,7 +40,7 @@ pub use flow::{FlowKind, flow_body, flow_ports};
 pub use fragment::*;
 pub use history::*;
 use migrate::migrate_layout;
-pub use migrate::{Migrated, current_input, current_type, migrate_document};
+pub use migrate::{Migrated, current_input, current_type, migrate_document, migrate_node_document};
 pub use ops::*;
 pub use parts::Parts;
 pub use selection::*;

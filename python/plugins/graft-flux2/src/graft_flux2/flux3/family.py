@@ -101,7 +101,7 @@ def next_sigma(schedule: torch.Tensor, sigma: float) -> float:
     return 0.0
 
 
-extensions.register_hook(HOOK, lambda info, params: ScheduleHook(info, bool(params.get("flow_map"))))
+extensions.register_hook(HOOK, lambda info, params: ScheduleHook(info, bool(params.get("flow_map"))), title="FLUX 3's schedule")
 
 
 def _inspect(path: Path) -> Any:

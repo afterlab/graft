@@ -31,16 +31,19 @@ diffusers (Apache-2.0) with the original krea-ai/krea-2 parameter names, which t
 
 ## Defaults and behaviour
 
-- Flow matching with cond-anchored guidance: the velocity is `c + s (c - u)` (the Sampler's CFG is `s`; 0 runs one pass).
-- Turbo: a fixed shift (mu 1.15) at every size, 8 steps, guidance 0.
+- Flow matching; CFG counts as on every other model, `u + s (c - u)`, and CFG 1 runs one pass. Krea and diffusers write guidance g as
+  `c + g (c - u)`, so **CFG is their guidance + 1**: their 0 is CFG 1, their 3.5 is CFG 4.5. ComfyUI's CFG is the same number as Graft's.
+- Turbo: a fixed shift (mu 1.15) at every size, 8 steps, CFG 1.
 - Raw: the resolution-aware exponential shift (mu from 0.5 at 256 image tokens to 1.15 at 6400). The model card and diffusers'
-  documentation disagree on the settings: the shipped default is the card's (52 steps, guidance 3.5, template **Krea 2 Raw text
-  to image, 52 steps**); diffusers' 28 steps with guidance 4.5 is the preset template **Krea 2 Raw text to image, 28 steps**.
+  documentation disagree on the settings: the shipped default is the card's (52 steps, guidance 3.5: CFG 4.5, template **Krea 2 Raw
+  text to image, 52 steps**); diffusers' 28 steps with guidance 4.5 (CFG 5.5) is the preset template **Krea 2 Raw text to image, 28 steps**.
 - The transformer masks padded text keys and reads no padded lane back, so the conditioning keeps only the real tokens (the
   same values without the masked keys); prompts of different lengths share a call padded and masked.
 - Image to image is Load image, VAE encode, Sampler at denoise below 1; hires fix is Upscale latent and a second Sampler.
   Templates: Krea 2 Turbo text to image, image to image, hires fix and tiled upscale; Krea 2 Raw text to image, 52 steps,
   and Krea 2 Raw text to image, 28 steps. Examples: `examples/krea-2-turbo.graft`, `examples/krea-2-raw-turbo-lora.graft`.
+- The alphas of 0.1.0 used Krea's number. Their workflows are converted when they open, with the same pictures; where the CFG comes over a
+  wire, the workflow keeps the loader it was saved with, **Load Krea 2 model (older CFG scale)**.
 - No watermark: the reference pipeline applies none.
 
 ## Reference editing
@@ -64,8 +67,7 @@ contract, Apache-2.0):
   to the attention from the output's tokens to the reference (above 1 pulls toward its look; 1 is off). Only the output's
   tokens are read back.
 - Two-picture edits: the scene as `image` and the first reference, the subject as `image_2` and the second (at most two).
-- Turbo: 8 steps, guidance 0 (ComfyUI's CFG 1). Removals and other large deletions want Raw at about 20 steps with guidance
-  2 (ComfyUI's CFG 3; Graft's guidance is `c + s (c - u)`) and a negative from a second Text encode (Krea 2 edit) with an
+- Turbo: 8 steps, CFG 1. Removals and other large deletions want Raw at about 20 steps with CFG 3 and a negative from a second Text encode (Krea 2 edit) with an
   empty instruction and the same pictures; the negative takes the positive's references, so it needs no reference node.
 - Generate at 2 megapixels or less. The plain Reference latent node also works (aligned, boost 1; a latent larger than
   the output is cropped and resized in latent space, which softens it).

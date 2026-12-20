@@ -13,6 +13,7 @@ from graft_core.conditioning import references
 from graft_core.conditioning.sdxl_text import WEIGHTINGS, encode_sdxl
 from graft_core.family.registry import find_family
 from graft_core.loras.engine import use_model
+from graft_core.sampling import settings
 from graft_core.sampling.models import size_ids
 from graft_core.sdxl.descriptors import DEFAULT_LAST_LAYER
 from graft_core.text import schedule
@@ -166,12 +167,15 @@ def conditioning_concat(ctx: g.Context, **ports) -> dict:
 def reference_latent(ctx: g.Context, *, conditioning: g.ConditioningValue, latent: g.LatentValue, desc: str = "", src_bbox: str = "",
                      tgt_bbox: str = "") -> dict:
     family = find_family(conditioning.arch)
+    if family is not None and family.reference_nodes:
+        raise g.UserError(f"{family.title} takes its reference pictures from {family.reference_nodes}, with their places in the prompt: add this one there")
     if family is None or family.references is None:
         ctx.log.warning("%s does not say that it reads references: this one may do nothing", family.title if family is not None else conditioning.arch)
     elif not family.references:
-        raise g.UserError(f"{family.title} does not read the pictures of Reference latent, so this one would do nothing. FLUX.1 Kontext takes "
-                          "pictures from FLUX.1 Kontext reference, MiniMax H3 and Qwen-Image 2.1 from their own text encode nodes; for the others "
-                          "use the family's image-to-image or control nodes")
+        settings.did_nothing(ctx, "Reference latent", f"{family.title} does not read reference pictures", "Take it out. FLUX.1 Kontext takes "
+                             "pictures from FLUX.1 Kontext reference, MiniMax H3 and Qwen-Image 2.1 from their own text encode nodes; for the "
+                             "others use the family's image-to-image or control nodes.")
+        return {"conditioning": conditioning}
     if latent.samples.ndim not in (4, 5):
         raise g.UserError(f"a reference is an image or video latent, got {tuple(latent.samples.shape)}")
     out = references.add(conditioning, latent.samples.float(), desc=str(desc or ""), src_bbox=references.box(src_bbox),

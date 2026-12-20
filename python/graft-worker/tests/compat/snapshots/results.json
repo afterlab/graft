@@ -1049,6 +1049,11 @@
             "activity": {"type": "string", "required": true},
             "message": {"type": "string | null", "required": true}
           },
+          "node_warning": {
+            "job": {"type": "string", "required": true},
+            "node": {"type": "string", "required": true},
+            "message": {"type": "string", "required": true}
+          },
           "job_finished": {
             "job": {"type": "string", "required": true},
             "status": {"type": "JobStatus", "required": true},

@@ -193,6 +193,33 @@ class Imports(unittest.TestCase):
         self.assertEqual(manifest_check._check_imports({"nodes": [node]}), [])  # reads the whole of graft_core: nothing of graft_worker in it
 
 
+class Majors(unittest.TestCase):
+    """An older major of a node may stay in the plugin beside the newer one, for the workflows that keep it."""
+
+    def duplicates(self, *versions: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            package = "majors_" + "_".join(versions).replace(".", "")
+            source = Path(tmp) / "src" / package / "__init__.py"
+            source.parent.mkdir(parents=True)
+            nodes = [f'@g.node(id="Load", version="{v}", title="Load", category="image", inputs=[], outputs=[])\ndef load_{i}(ctx):\n    return {{}}\n'
+                     for i, v in enumerate(versions)]
+            source.write_text("import graft as g\n" + "\n".join(nodes), encoding="utf-8")
+            text = f'[project]\nname = "x"\nversion = "1"\n[tool.graft]\nname = "a.b"\ntitle = "x"\nmodules = ["{package}"]\nlicense = ""\n'
+            (Path(tmp) / "pyproject.toml").write_text(text, encoding="utf-8")
+            saved = list(sys.path)
+            try:
+                return [p for p in manifest_check.check(Path(tmp)).problems if p.startswith("duplicate node id")]
+            finally:
+                sys.path[:] = saved
+                sys.modules.pop(package, None)
+
+    def test_two_majors_of_a_node_pass(self):
+        self.assertEqual(self.duplicates("1.1", "2.0"), [])
+
+    def test_one_major_twice_is_a_duplicate(self):
+        self.assertEqual(self.duplicates("1.0", "1.1"), ["duplicate node id 'Load@1'"])
+
+
 class Nodes(unittest.TestCase):
     def node(self, **keys) -> dict:
         return {"id": "N", "type_params": [], "inputs": [], "outputs": [], **keys}

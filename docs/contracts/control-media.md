@@ -369,21 +369,28 @@ class Region:                      # where the sampled latent sits in a larger f
     x: int; y: int; width: int; height: int; frame_width: int; frame_height: int
 
 @dataclass
-class SampleInfo:
+class SampleInfo:                  # made by Graft; a later version can have more fields
     ctx: g.Context; model: g.ModelHandle; kind: str; arch: str     # kind: "discrete" | "flow"
     ms: ModelSampling                                               # incl. percent_to_sigma(p)
-    sigmas: torch.Tensor; latent_shape: tuple[int, int, int, int]
+    sigmas: torch.Tensor; latent_shape: tuple[int, ...]            # of a joint latent: the picture part
     device: torch.device; dtype: torch.dtype; network: torch.nn.Module
     region: Region | None
 
-class Extension(Protocol):
+class Extension(Protocol):                             # every method is optional; step values are tensors, or a PartState per part
+    def sigmas(self, sigmas, ms) -> torch.Tensor: ...  # the schedule, before the first step
+    def noise(self, noise, draw) -> torch.Tensor: ...  # the starting noise; draw(seed) gives another seed's
     def entries(self) -> list[ModelEntry]: ...         # joined into the sampler's ctx.models.use(...)
     def install(self) -> None: ...                     # e.g. attention processors; restore() always runs
     def restore(self) -> None: ...
-    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor,
-               rows: list[g.CondEntry]) -> dict[str, Any]: ...   # batch-aligned, per network call
+    def kwargs(self, x_in, t, sigma, rows) -> dict[str, Any]: ...             # batch-aligned, per network call
+    def model_call(self, call, x_in, t, sigma, rows, extra) -> Any: ...       # wraps the network call
+    def entry_weights(self, entries, like, sigma) -> list | None: ...         # how the prompts of one side blend
+    def mix(self, step: GuideStep) -> Any: ...         # replaces the CFG formula; one acts in a run
+    def guide(self, step: GuideStep) -> Any: ...       # changes the guided estimate
+    def idle(self) -> str | None: ...                  # after the run: why it had no effect
 
-def register_extension(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None]) -> None
+def register_extension(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None], *, title: str | None = None) -> None
+def register_hook(hook_id: str, factory: Callable[[SampleInfo, dict], Extension | None], *, title: str | None = None) -> None
 ```
 
 - `sample(..., region=None)` builds one extension per registered key present in any entry, keeps their

@@ -12,6 +12,7 @@ use graft_compile::{CompileOptions, Plan, PlanNode, Region, RegionKind, Targets,
 use graft_engine::{JobId, JobSpec};
 use graft_graph::{
     Diagnostic, Diagnostics, GraphDoc, Migrated, Scope, Severity, current_input, migrate_document,
+    raise_given,
 };
 use graft_std::{BankSource, StdFolder};
 use graft_types::{InPortRef, PortName};
@@ -209,6 +210,8 @@ impl LocalEngine {
                 Ok((current_input(&graph, &*self.nodes, &port), value.clone()))
             })
             .collect::<Result<Vec<_>>>()?;
+        let mut inputs = parts.inputs.clone();
+        raise_given(&graph, &migrated, &mut inputs, &mut set);
         graft_registry::fill_open_values(
             &graph,
             &mut set,
@@ -217,7 +220,7 @@ impl LocalEngine {
         Ok(CompileInput {
             graph,
             migrated,
-            inputs: parts.inputs.clone(),
+            inputs,
             set,
             targets: parts.targets.clone(),
             input_dir: dir.unwrap_or_else(|| self.config.data_dir.join("inputs")),
@@ -438,3 +441,7 @@ impl RunRequestParts {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "run_tests.rs"]
+mod tests;

@@ -96,7 +96,11 @@ impl InfoPane {
         let (Some(e), info) = (&self.editors, self.info.clone().unwrap_or_default()) else {
             return;
         };
-        let d = &info.defaults;
+        let arch = self
+            .row
+            .as_ref()
+            .and_then(|r| r.entry.detected.arch.as_ref());
+        let d = &info.defaults.clone().current(arch);
         let num = |v: Option<f64>| v.map(|x| x.to_string()).unwrap_or_default();
         e.notes
             .update(cx, |s, cx| s.set_value(info.notes.clone(), window, cx));
@@ -181,6 +185,7 @@ impl InfoPane {
                 scheduler: opt(&e.scheduler),
                 steps,
                 cfg: float(&e.cfg, "CFG")?,
+                cfg_from_1: true,
                 shift: float(&e.shift, "Shift")?,
             },
         })

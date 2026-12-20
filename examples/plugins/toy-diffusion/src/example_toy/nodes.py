@@ -8,6 +8,7 @@ from pathlib import Path
 import graft as g
 from graft import In, Out
 from graft_core.toolkit import descriptors
+from graft_core.toolkit.sampling import unread_settings
 
 from example_toy import files
 
@@ -112,6 +113,7 @@ def toy_sample(ctx: g.Context, *, model: g.ModelHandle, seed: int, steps: int, w
 
     from example_toy.model import loras
 
+    unread_settings(ctx, model)  # this node samples by itself: what a node such as Step cache put on the model is named, not ignored
     patches = []
     for p in model.descriptor.get("loras", []):
         down, up, scale = files.read_lora(Path(p["path"]))

@@ -84,8 +84,8 @@ fn title_band(ix: u32, node: &CanvasNode, title: bool, fit: &super::header::Head
                     .child(fit.category.clone()),
             )
         })
-        // The lock (or missing-plugin) glyph is painted over the card at `geometry::lock_center`: the header keeps its room.
-        .children((node.locked || node.unavailable()).then(|| div().flex_none().size(rem_size(Size::IconSmall))))
+        // The warning, lock or missing-plugin glyph is painted over the card at `geometry::lock_center`: the header keeps its room.
+        .children(node.marked().then(|| div().flex_none().size(rem_size(Size::IconSmall))))
         .children(info)
 }
 

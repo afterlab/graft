@@ -116,7 +116,7 @@ One module of the toolkit per subject. Importing one does not import the others.
 | `family` | registering a model family and its VAE, so the shared latent, sampling and LoRA nodes serve it |
 | `text` | text encoders, image encoders and language models (`load_text_encoder`, `encode_with`, `generate_text`) |
 | `lora` | which module each name of a LoRA file means, and running a patched model (`use_model`, `Adapter`) |
-| `sampling` | what a network adapter and a sampler extension are written with (`run_blocks`, `ModelSampling`) |
+| `sampling` | what a network adapter and a sampler extension are written with (`run_blocks`, `ModelSampling`, `Extension`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) |
 | `video` | frame guides, tiled and chunked VAE runs, the ffmpeg program (`find_ffmpeg`, `tiles`, `temporal_run`) |
 | `references` | reference images and videos a conditioning carries |
 | `onnx` | ONNX graphs as models of the model manager |
@@ -265,7 +265,7 @@ Every node gets `ctx` (`g.Context`):
 
 | Member | Use |
 |---|---|
-| `ctx.log` | a logger; lines reach the run log and `graft run --logs` |
+| `ctx.log` | a logger; lines reach the run log and `graft run --logs`. `ctx.log.warning` also marks the node in the window and is printed by `graft run`: use it, in plain words, for what the user should change |
 | `ctx.progress(step, total, activity="sample", message=None)` | progress for any loop (throttled) |
 | `ctx.preview(value, arch=None)` | a live preview of a latent, an image or a `[B, C, h, w]` tensor (throttled) |
 | `ctx.step_callback(total, arch=...)` | for samplers: `cb(step, x0)` after each step = progress + preview of `x0` + cancel check |
@@ -377,6 +377,20 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
   `g.hold_cache(key, label, size, release)`: the worker lists it with its models while `size()` is not zero, so the
   memory card counts it, and calls `release()` on Unload All Models, Unload model for that key and Free VRAM.
 - Never move modules yourself or keep a reference to one after the `use` block.
+
+### Settings on a model or a prompt
+
+Nodes such as Step cache, APG or a prompt's area put a setting on the model or the conditioning, and the Sampler applies it. Anybody can
+wire such a node in front of yours, so a setting is never ignored in silence:
+
+- **Your node samples by itself:** call `unread_settings(ctx, model, positive, negative)` (`graft_core.toolkit.sampling`) first. It names every setting
+  on them in one warning. Give the ones you do read: `reads=["attention"]`.
+- **Your node adds a setting:** return the model with `{**model.descriptor}` changed by `with_hook(descriptor, "my_plugin.my_setting", strength=0.5)`, and
+  register what it does: `register_hook("my_plugin.my_setting", factory, title="My setting")`. `factory(info, params)` returns an object with the
+  methods of `Extension` it needs, for example `guide(step)`. When a run had no use for it, the Sampler says so on the node with your title;
+  add `idle()` to give a better reason. For a setting on a prompt, add an extra to its entries and use `register_extension`.
+- **Your family runs on the Sampler:** nothing to do. A joint audio-video latent gives your methods a `PartState` (one tensor per part) instead of a
+  tensor; `step.each(fn)` runs a function part by part.
 
 ## Environments
 

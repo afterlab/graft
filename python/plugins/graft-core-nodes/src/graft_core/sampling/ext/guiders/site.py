@@ -4,7 +4,7 @@ The hook is installed while at least one guider of a run uses it (`acquire` / `r
 `install` / `restore`); with none, `attention()` calls its backend directly. During a network call (`forward()`
 around it, from the guiders' `model_call` wrappers) it:
 
-- counts the self-attention calls (query and key sequences of the same length) of the forward: "layer" i is the i-th
+- counts the self-attention calls (query and key sequences of the same length, or what the network says with `attention(own=...)`) of the forward: "layer" i is the i-th
   self-attention call (FLUX.1: one per block, double blocks first; UNets: attn1 of each transformer block in order);
   `last_count` is the previous forward's count; `mid` > 0 while a UNet's mid block runs (`watch_mid`);
 - `perturb`: (kind, test) replaces the output of the self-attention calls `test(index, site)` accepts: "identity" (each
@@ -40,18 +40,20 @@ class Site:
         self.pairs: list[tuple[slice, slice, float, float, float]] | None = None
         self.capture: dict[str, Any] | None = None
         self.nag_hits = 0
+        self.perturbed = 0
         self.depth = 0
 
-    def __call__(self, q, k, v, *, mask, causal, scale, run):
-        own = q.shape[-2] == k.shape[-2]
+    def __call__(self, q, k, v, *, mask, causal, scale, run, own=None):
+        own = q.shape[-2] == k.shape[-2] if own is None else own
         index = -1
         if own:
             index = self.count
             self.count += 1
         out = None
         if own and self.perturb is not None and self.perturb[1](index, self):
+            self.perturbed += 1
             if self.perturb[0] == "identity":
-                out = v.clone()
+                out = v[..., -q.shape[-2]:, :].clone()  # its own tokens are the last keys (a prefix read before comes first)
             else:
                 out = v.new_zeros((*q.shape[:-1], v.shape[-1]))
         if out is None:

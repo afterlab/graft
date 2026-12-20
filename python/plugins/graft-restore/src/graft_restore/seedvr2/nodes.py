@@ -14,6 +14,7 @@ import graft as g
 import torch
 from graft import In, Out
 from graft_core.toolkit.images import rgb_of
+from graft_core.toolkit.sampling import unread_settings
 
 from graft_restore.seedvr2 import loaders, pipeline
 
@@ -172,6 +173,7 @@ def _run(ctx: g.Context, model, vae, frames: torch.Tensor, *, scale, resolution,
 )
 def seedvr2_upscale(ctx: g.Context, *, model, vae, image, scale, resolution, seed, color_fix, tile_size, tile_overlap, input_noise,
                     cfg) -> dict:
+    unread_settings(ctx, model, vae)
     frames = rgb_of(image)
     results = []
     for i in range(frames.shape[0]):
@@ -216,6 +218,7 @@ def _batches(total: int, size: int, overlap: int) -> list[tuple[int, int]]:
 )
 def seedvr2_upscale_video(ctx: g.Context, *, model, vae, video, scale, resolution, seed, color_fix, tile_size, tile_overlap, input_noise,
                           cfg, batch_frames, overlap) -> dict:
+    unread_settings(ctx, model, vae)
     if video.frames is None:
         raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
     frames = video.frames.float()[..., :3]

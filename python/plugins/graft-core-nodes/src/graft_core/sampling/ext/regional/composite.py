@@ -11,7 +11,7 @@ without one nothing here runs. No family code: every family's adapter gets ordin
   weighs what the regional ones leave, clamp(1 - their sum, 0, 1), but never less than `SCENE_SHARE`, so the scene prompt
   keeps its hold over the whole picture (regions blend into one scene instead of becoming separate pictures). The weights
   are normalised by their sum (`guidance.combine`), so feathered and overlapping masks blend. Where nothing covers a cell, the entries whose prediction covers the whole latent
-  share it equally (a log line says so: give a background entry).
+  share it equally (a warning says so: give a background entry).
 - Area entries, and masks with `set_cond_area = "mask_bounds"` (the area is the mask's bounding box), run the network on the
   cropped latent (the `model_call` wrapper; crops aligned to the family's pixel multiple; rows of one crop share a call) and
   are pasted back; outside the crop their weight is 0, and an area's weight ramps up over `FEATHER` cells (at most a
@@ -52,6 +52,7 @@ from graft_core.family.registry import find_family
 from graft_core.latent.masks import mask_for
 from graft_core.sampling import extensions
 from graft_core.sampling.guidance import _weight
+from graft_core.sampling.settings import tell
 
 FEATHER = 12  # latent cells (96 pixels at 8 per cell)
 SCENE_SHARE = 0.3  # the least weight an unmasked (scene) entry keeps beside regional entries
@@ -108,6 +109,7 @@ class Regional:
         self.side_of: dict[int, int] = {}
         self.sides: list[list[Any]] = []
         self.coupled_calls = 0
+        self.blended = False  # a side had another prompt beside the regional one
         regional = [r for r in rows if is_regional(r)]
         self._log("regional conditioning: %d regional entr%s of %d (%d with an area or mask bounds)", len(regional),
                   "y" if len(regional) == 1 else "ies", len(rows),
@@ -350,6 +352,7 @@ class Regional:
             return None
         if not torch.is_tensor(like):
             return self._joint_weights(entries, like, sigma)
+        self.blended |= len(entries) > 1
         bases = [_weight(e, like) for e in entries]
         regional = [self.region_weight(e, like) if is_regional(e) else None for e in entries]
         cover: Any = 0.0
@@ -364,15 +367,20 @@ class Regional:
         hole = den <= EPS
         if bool(hole.any()):
             full = [r is None or self.crop(e, tuple(like.shape), like.device) is None for e, r in zip(entries, regional)]
+            if self.region is None and (len(entries) > 1 or not any(full)):  # in a tile the rest of the picture is elsewhere
+                tell(self.info.ctx, "Part of the picture is in no prompt's area or mask"
+                     + (", and the prompts share it" if any(full) else ", and nothing guides it")
+                     + ". Add a prompt without an area for the rest (Combine conditioning).")
             if any(full):
-                self._warn_once("hole", "regional conditioning: part of the latent is covered by no entry's weight; the "
-                                        "entries over the whole latent share it (add an unmasked background entry)")
                 weights = [torch.where(hole, torch.as_tensor(b, dtype=torch.float32, device=like.device) * float(f), w)
                            for w, b, f in zip(weights, bases, full)]
-            else:
-                self._warn_once("hole", "regional conditioning: part of the latent is covered by no entry (only cropped "
-                                        "areas on this side): add an unmasked background entry")
         return weights
+
+    def idle(self) -> str | None:
+        """A prompt alone on its side is the whole side: its weights cancel out, unless the network saw only a crop."""
+        if self.blended or self.crop_calls:
+            return None
+        return "a prompt without another one beside it covers the whole picture. Add one for the rest of the picture with Combine conditioning."
 
     def model_call(self, call: Any, x_in: torch.Tensor, t: Any, sigma: Any, rows: list[Any], extra: Any) -> torch.Tensor:
         silent = [j for j, r in enumerate(rows) if is_silent(r)]
@@ -467,9 +475,9 @@ class Coupler:
             self._maps[key] = cached
         return cached
 
-    def __call__(self, q, k, v, *, mask, causal, scale, run):
+    def __call__(self, q, k, v, *, mask, causal, scale, run, **said):
         if self.previous is not None:
-            out = self.previous(q, k, v, mask=mask, causal=causal, scale=scale, run=run)
+            out = self.previous(q, k, v, mask=mask, causal=causal, scale=scale, run=run, **said)
         else:
             out = run(q, k, v, mask, causal, scale)
         part = self.image_part(int(q.shape[-2]), int(k.shape[-2]))
@@ -495,4 +503,4 @@ def factory(info: Any, rows: list[Any]) -> Regional | None:
     return Regional(info, rows) if any(is_regional(r) for r in rows) else None
 
 
-extensions.register_extension(REGIONAL, factory)
+extensions.register_extension(REGIONAL, factory, title="The area or mask of a prompt")

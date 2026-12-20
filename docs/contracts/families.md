@@ -18,13 +18,14 @@ built-in family is one new folder). A pack registers from its own modules (its n
 |---|---|
 | `arch`, `title`, `variants` | root id, display title, child id -> title |
 | `latent` | `LatentLayout` (or arch -> layout): `kind` image / video / audio / av, `channels`, `spatial` (pixels per cell), `temporal`, `frames_rule` (`4n+1`), `pixel_multiple` (16 for 2x2-packed DiTs), `fps` (what a video family's clips play at: an empty latent and VAE decode video take it), `audio_rate`, `sample_rate`, `parts` |
-| `sampling` | arch -> `SamplingDefaults` (kind, prediction, ztsnr, shift, guidance_embed, steps, cfg, sampler, scheduler, cfg_mode, per_part, experts, output_heads): what a descriptor without a `sampling` block samples with |
+| `sampling` | arch -> `SamplingDefaults` (kind, prediction, ztsnr, shift, guidance_embed, steps, cfg, sampler, scheduler, cfg_mode, distilled, per_part, experts, output_heads): what a descriptor without a `sampling` block samples with |
 | `adapter` | `(module, device, descriptor) -> NetworkAdapter`: one network call on a batch of entries (`sampling/models.py`) |
 | `inspect`, `load_network` | header-only file facts; descriptor -> module (the `@g.model_loader` target) |
 | `text` | `TextSlot`s: LoRA namespace, runtime, registry subtype, options |
 | `vae` | VAE id in the VAE registry (§3) |
 | `lora`, `lora_component` | `(arch, base file) -> {"model": index}`, `(arch, None)` -> text tower indexes; the live module name LoRA targets |
-| `references` | whether the network reads what `ReferenceLatent` adds: the node refuses False and warns at None (not said) |
+| `references` | whether the network reads what `ReferenceLatent` adds: at False the node says that it does nothing and passes the conditioning on, at None (not said) it warns that it may |
+| `reference_nodes` | the family's own nodes for reference pictures: `ReferenceLatent` refuses and names them |
 | `token_extras` | extras with one row per text token -> the value of a token without one (None: it adds no rows); `ConditioningConcat` joins them as it joins the tokens |
 | `preview`, `patch_points`, `tiny`, `rules` | preview matrices file, hook points the network calls (§5), tiny writer, the family's header rules |
 
@@ -168,7 +169,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 
 - **Latents of any rank.** The layout's kind fixes the rank the Sampler takes (`[B,C,h,w]` image, `[B,C,T,h,w]` video,
   `[B,C,L]` audio); masks of any rank are resized by `CN/latent/masks.mask_for`. A latent with `parts` (joint
-  audio-video) is handed to `graft_core.sampling.state.sample_parts`: one ModelSampling and sigma schedule per part (the
+  audio-video) goes through the same `sampling.run.sample` (`sampling.joint.Joint` in place of `Single`), so every setting below works for it
+  too: one ModelSampling and sigma schedule per part (the
   descriptor's `sampling.per_part.<name>`, the family's `SamplingDefaults.per_part`), a shared step index, one network call
   per step with `x_in` / `t` as `PartState`s (returns a dict per part), per-part denoise (node `AVPartSampling`) and noise
   masks (`LatentValue.part_masks`; a part at denoise 0 or mask 0 is given clean at model time 0 and kept); part k > 0
@@ -186,19 +188,28 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   whether the latent is masked.
 - **Hooks.** `extensions.register_hook(id, factory)` + `extensions.with_hook(descriptor, id, **params)` put a hook on a
   model (`sampler_hooks`); hooks and conditioning extensions may define `sigmas(sigmas, ms)` (post-process the schedule)
-  and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). The Sampler's optional
+  and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). All methods: control-media.md §8. The Sampler's optional
   `sigmas: List<Float>` input replaces the scheduler's schedule.
 - **CFG modes and experts** (`guidance.GuidanceSpec`, from the descriptor's `sampling` block over `SamplingDefaults`):
   `cfg_mode` standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
-  channels × the adapter's `token_patch`, Qwen-Image), cond_anchored (c + s(c − u), Krea 2 / Z-Image), none (one
-  pass); `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;
+  channels × the adapter's `token_patch`, Qwen-Image), from_cond (the same as standard, computed as c + (s − 1)(c − u): the last bit
+  is that of releases which write it so, Krea 2 / Z-Image), none (one pass, whatever CFG says); s = 1 runs one pass in each. A model that is
+  `distilled` for one pass runs two when CFG and a negative prompt ask for it, with a warning; `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;
   `cfg_truncation` p runs one pass once 1 − t > p; `uncond_skip_layers` gives the unconditional side its own call
   with `extra["skip_layers"]`; `output_heads` (descending sigmas) gives every call `extra["output_head"]`. Adapters
   that opt into these read the extras. `experts` (high noise first, `until_t`) with the Sampler's `model_2`: each
   step runs the expert of its model time (flow: σ) with `cfg` / `cfg_2`, the samplers' history carried over; each
   expert is placed in its own model use. Hooks and extensions may define `entry_weights(entries, like, sigma)`
   (per-entry weights of one CFG side; default: the entries' strength / mask / area extras, equal for plain entries)
-  and `guide(step)` (`GuideStep`: replace the guided x0; `step.predict(entries, extra)` runs one more pass).
+  `mix(step)` and `guide(step)` (`GuideStep`). Per step one CFG formula acts, then CFG rescale, then every `guide`. The formula is the
+  family's own `mix` (`own_formula = True`: LTX guidance, HuMo, InfiniteTalk), else the last `mix` wired (APG, CFG-Zero*, TCFG, FreSca,
+  Perp-Neg), else the `cfg_mode`. `step.predict(entries, extra)` runs one more pass; `step.formula(cond, uncond, less)` is the `cfg_mode`.
+- **No setting is ignored in silence** (`CN/sampling/settings.py`). `Ledger` notes which hooks and extensions of a run changed something, and
+  the others are named in a warning on the node with the reason: one pass only, another formula before them, or what their `idle()` says. The run
+  goes on; it is refused only where its result would be broken. A node that writes a descriptor key the samplers read themselves
+  (`attention`, `compile`, `sampling`) also writes it down with `settings.note`. A node that samples by itself calls `settings.unread` (toolkit:
+  `unread_settings`). `tests/test_settings_matrix.py` runs every setting on every family on tiny networks; a new family or a new node
+  that takes and returns a model or a conditioning fails it until it has an answer there.
 - **LoRA mapping helpers.** `FamilySpec.lora` builds the indexes; `targets.split_into_fused(index, "qkv",
   ("to_q", "to_k", "to_v"), rows=None)` adds split names that land in their rows of a fused module (`Target.into`;
   merge, side path and bias in those rows only; DoRA there is refused). File keys may carry PEFT's
@@ -228,7 +239,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   carry no state between chunks (outputs blended along time); causal VAEs use `causal_chunks` / `causal_run`.
 - **Frame guides.** `FrameGuide` builds `Opaque<graft.core.frame_guides>` (`guides.FrameGuides`: media, frame index,
   negative from the end, strength, role keyframe | reference | control). A family maps them with
-  `guides.register_guide_mapper(family, fn(mapped, layout, frames, **kw))`; `map_guides(arch, guides, frames)` resolves
+  `guides.register_guide_mapper(family, fn(guides, layout, frames))`; `map_guides(arch, guides, frames)` resolves
   indexes to `MappedGuide` (pixel frame, latent frame, latent frames covered) and returns the family's result, else a
   `GuideMap`.
 - **Context windows.** Node `ContextWindows` adds the sampler hook `context_windows` (window and overlap in pixel

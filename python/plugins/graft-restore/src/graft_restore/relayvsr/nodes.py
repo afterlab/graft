@@ -13,6 +13,7 @@ import graft as g
 import torch
 import torch.nn.functional as F
 from graft import In, Out
+from graft_core.toolkit.sampling import unread_settings
 
 from graft_restore.relayvsr import loaders, pipeline
 
@@ -124,6 +125,7 @@ def load_relayvsr_decoder(ctx: g.Context, *, file, dtype, residency: str = "auto
     cache="disk",
 )
 def relayvsr_upscale_video(ctx: g.Context, *, model, decoder, video, window, blend_frames, seed, scale) -> dict:
+    unread_settings(ctx, model, decoder)
     if video.frames is None:
         raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
     native = int(model.descriptor.get("scale", 4))

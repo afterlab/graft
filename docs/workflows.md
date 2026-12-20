@@ -261,7 +261,8 @@ variables Graft keeps (`graft vars list`, `set` and `delete`; [Variables and sec
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
 exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes
 before it starts, so a workflow that validates is not refused; `graft run` prints the same warnings (a
-changed bank file, `bank.hash_changed`) before it runs.
+changed bank file, `bank.hash_changed`) before it runs. What a node warns about during the run, such as a
+setting that had no effect, is printed as `<node>: warning: ...`.
 
 ## Workflows inside images
 
@@ -316,12 +317,12 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `flux-krea-dev` | FLUX.1 Krea dev at 1024x1024, 28 steps, guidance 4.5 |
 | `flux-kontext-edit` | FLUX.1 Kontext dev edits a picture from an instruction |
 | `flux-speed-lora` | FLUX.1 dev with a published speed LoRA at 8 steps |
-| `zimage-turbo` | Z-Image Turbo at 1024x1024, 9 steps, CFG 0 |
+| `zimage-turbo` | Z-Image Turbo at 1024x1024, 9 steps, CFG 1 |
 | `zimage-turbo-lora` | Z-Image Turbo with a Z-Image LoRA at strength 0.8 |
 | `sdxl-lora` | SDXL with one LoRA |
 | `sdxl-lora-stack` | SDXL with a LoRA Stack node |
 | `sd15-basic` | the smallest Stable Diffusion 1.5 text-to-image graph |
-| `zimage-turbo-nag` | Z-Image Turbo with NAG guidance, giving a negative prompt at CFG 0 |
+| `zimage-turbo-nag` | Z-Image Turbo with NAG guidance, giving a negative prompt at CFG 1 |
 | `krea-2-turbo` | Krea 2 Turbo, few steps |
 | `krea-2-raw-turbo-lora` | Krea 2 Raw text to image with the Turbo LoRA |
 | `krea-2-raw-apg` | Krea 2 Raw with APG guidance |
@@ -366,7 +367,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `qwen-image-lightning` | Qwen-Image text to image with the Lightning LoRA, 8 steps: 8 steps, CFG 1, fixed shift mu = ln 3 (set the LoRA file) |
 | `regional-flux-schnell` | FLUX.1 schnell regional prompts, two characters: FLUX.1 schnell fp8 (4 euler steps, one pass) with regional conditioning: a scene prompt and one prompt per half, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the scene prompt fills what the masks leave. 1024x1024, fixed seed |
 | `regional-sdxl` | SDXL regional prompts, two characters: sdxl-basic with regional conditioning: a background prompt for the scene and one prompt per half of the picture, each limited by a feathered rectangle mask (Conditioning set mask) and joined with Combine conditioning; the background fills what the masks leave. 1024x1024, 30 dpmpp_2m karras steps, CFG 6, fixed seed |
-| `regional-zimage-area` | Z-Image Turbo regional prompts, one area: Z-Image Turbo (9 euler steps, CFG 0) with an area entry: the scene prompt covers the picture and a second prompt is limited to the right 40% (Conditioning set area (percent)); the model runs that prompt on the cropped latent and pastes it back with a soft edge. 1024x1024, fixed seed |
+| `regional-zimage-area` | Z-Image Turbo regional prompts, one area: Z-Image Turbo (9 euler steps, CFG 1) with an area entry: the scene prompt covers the picture and a second prompt is limited to the right 40% (Conditioning set area (percent)); the model runs that prompt on the cropped latent and pastes it back with a soft edge. 1024x1024, fixed seed |
 | `sam3-segment` | SAM 3: every instance of a text prompt, and an exemplar box with a negative point, previewed as mask overlays |
 | `sam3-track-video` | SAM 3: find an object on one frame of `input/pan.mp4` and follow it both ways |
 | `sdxl-detail-daemon` | SDXL with a Detail daemon (amount 0.3) on the model and its schedule curve saved; set the amount to 0 for the plain render |
@@ -376,7 +377,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `sdxl-prompt-schedule` | SDXL with a scheduled prompt (`[cabin:castle:0.4]`) and a Variation seed at strength 0.15 |
 | `sdxl-pulid` | SDXL PuLID, keep a face: A reference face is rendered first (SDXL, fixed seed); Apply PuLID (v1.1, fidelity, weight 1.0) keeps that face in a new scene |
 | `sdxl-step-cache` | SDXL with a step cache: sdxl-basic, 30 dpmpp_2m karras steps at CFG 6 and a fixed seed, with Step cache (TeaCache, threshold 0.1) on the model: while the estimated change of the UNet output (its input change times the rate measured between computed calls) stays under the threshold the call is skipped and the last denoised estimate is reused |
-| `zimage-turbo-dype-2048` | Z-Image Turbo text to image at 2048x2048 with DyPE: Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 0; Qwen3-4B text encoder and the FLUX.1 autoencoder |
+| `zimage-turbo-dype-2048` | Z-Image Turbo text to image at 2048x2048 with DyPE: Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 1; Qwen3-4B text encoder and the FLUX.1 autoencoder |
 | `zimage-turbo-fun-controlnet` | Z-Image Turbo following the canny edges of `input/source.png` through the Fun ControlNet Union 2.1 lite patch (Apply control patch, strength 0.75) |
 | `flux2-dev-fun-controlnet` | FLUX.2 dev (Q3 or Q4 GGUF or fp8, memory mode auto: the transformer partly resident, the rest streamed) following a Depth Anything 3 depth map of input/source.png through the FLUX.2 dev Fun ControlNet Union patch (Apply control patch, strength 0.75): Mistral-Small-3 text encoder, 1024x1024, 20 steps at guidance 4 (CFG 1), FLUX.2 VAE. The control map is saved beside the picture. |
 | `h3-continue` | Continues a clip (input/fox-walk.mp4, 81 frames at 640x384 without sound; or the output of the h3-t2va example) by FL2VA: its last frame is the first keyframe of a new 640x384, 124-frame clip with sound, 20 steps at CFG 1, joined after it without the repeated frame. |

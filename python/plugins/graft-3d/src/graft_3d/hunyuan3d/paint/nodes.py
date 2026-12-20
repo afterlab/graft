@@ -24,6 +24,7 @@ from graft_3d.mesh.mesh import Mesh
 from graft_3d.mesh.nodes import MESH
 from graft_core.toolkit.descriptors import handle
 from graft_core.toolkit.images import mask_of, rgb_of
+from graft_core.toolkit.sampling import unread_settings
 
 PAINT = f"Model<{ARCH}>"
 VAE = f"Model<{VAE_ARCH}>"
@@ -175,6 +176,7 @@ def hunyuan3d_paint_views(ctx: g.Context, *, mesh: Mesh, views, front, resolutio
 )
 def hunyuan3d_paint(ctx: g.Context, *, paint: g.ModelHandle, vae: g.ModelHandle, encoder: g.ModelHandle, views: PaintViews, image, mask=None,
                     mask_is="object", seed, steps, cfg) -> dict:
+    unread_settings(ctx, paint, vae, encoder)
     _part(paint, "paint", "paint")
     _part(vae, "vae", "vae")
     if encoder.descriptor.get("part") != "dino" or encoder.descriptor.get("loader") != loaders.LOADERS["dino"]:

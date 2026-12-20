@@ -22,18 +22,19 @@ DEFAULTS = {"stg": 1.0, "modality": 3.0, "audio_cfg": 7.0, "audio_stg": 1.0, "au
 
 
 class LtxGuidance:
-    def __init__(self, params: dict[str, Any]):
+    def __init__(self, params: dict[str, Any], arch: str = "ltx2"):
+        self.own_formula = arch.split(".")[0] == "ltx2"  # settings that replace the CFG formula give way to it
         p = {**DEFAULTS, **params}
         self.stg = {"video": float(p["stg"]), "audio": float(p["audio_stg"])}
         self.modality = {"video": float(p["modality"]), "audio": float(p["audio_modality"])}
         self.audio_cfg = float(p["audio_cfg"])
         self.blocks = [int(b) for b in p["stg_blocks"]]
 
-    def guide(self, step: Any) -> Any:
+    def mix(self, step: Any) -> Any:
         from graft_core.toolkit.sampling import PartState
 
         cond, uncond = step.cond, step.uncond
-        if not isinstance(cond, PartState):
+        if not self.own_formula or not isinstance(cond, PartState):
             return None
         stg = iso = None
         if any(self.stg.values()) and self.blocks:
@@ -56,5 +57,8 @@ class LtxGuidance:
             out[k] = p
         return PartState(out)
 
+    def idle(self) -> str | None:
+        return None if self.own_formula else "it is made for LTX-2.5's picture and sound"
 
-register_hook(HOOK, lambda info, params: LtxGuidance(params))
+
+register_hook(HOOK, lambda info, params: LtxGuidance(params, info.arch), title="LTX guidance")

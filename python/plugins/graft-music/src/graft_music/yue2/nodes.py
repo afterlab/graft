@@ -17,6 +17,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.sampling import unread_settings
 from graft_music.yue2 import family, loader, protocol, sampling
 from graft_music.yue2 import vae as yvae
 from graft_music.yue2.nar import synthesize as solve
@@ -164,6 +165,7 @@ def _sampling(base: Sampling, **changes: Any) -> Sampling:
 )
 def yue2_plan(ctx: g.Context, *, model, style: str, lyrics: str, cot: str, abc: str | None = None, seed: int, temperature: float,
               top_p: float, top_k: int, max_tokens: int) -> dict:
+    unread_settings(ctx, model)
     if cot not in protocol.COT_MODES:
         raise g.UserError(f"cot must be one of {', '.join(protocol.COT_MODES)}")
     if not style.strip() and not lyrics.strip():
@@ -209,6 +211,7 @@ def yue2_plan(ctx: g.Context, *, model, style: str, lyrics: str, cot: str, abc: 
 )
 def yue2_semantic(ctx: g.Context, *, model, plan: YuE2Plan, max_seconds: float, cfg: float, temperature: float, top_p: float,
                   top_k: int, repetition_penalty: float) -> dict:
+    unread_settings(ctx, model)
     tok = _tokenizer(model)
     prefix = _prefix(tok, plan)
     budget = max(1, int(round(float(max_seconds) * protocol.FRAMES_PER_SECOND)))
@@ -238,6 +241,7 @@ def yue2_semantic(ctx: g.Context, *, model, plan: YuE2Plan, max_seconds: float, 
     device="gpu", models=["model"],
 )
 def yue2_synthesize(ctx: g.Context, *, model, tokens: YuE2Tokens, steps: int) -> dict:
+    unread_settings(ctx, model)
     tok = _tokenizer(model)
     prefix = _prefix(tok, tokens.plan)
     entry = ctx.models.materialize(model)

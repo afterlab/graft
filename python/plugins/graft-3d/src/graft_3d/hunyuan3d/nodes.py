@@ -23,6 +23,7 @@ from graft_3d.mesh.mesh import Mesh
 from graft_3d.mesh.nodes import MESH
 from graft_core.toolkit.descriptors import handle
 from graft_core.toolkit.images import mask_of, rgb_of
+from graft_core.toolkit.sampling import unread_settings
 
 MODEL = f"Model<{loaders.ARCH}>"
 VAE = f"Model<{loaders.VAE_ARCH}>"
@@ -91,6 +92,7 @@ def load_hunyuan3d(ctx: g.Context, *, file, dtype, residency: str = "auto") -> d
     cache="memory",
 )
 def hunyuan3d_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is="object", border_ratio=0.15) -> dict:
+    unread_settings(ctx, encoder)
     _part(encoder, "dino", "encoder")
     frames = rgb_of(image)
     if frames.shape[0] != 1:
@@ -136,6 +138,7 @@ def hunyuan3d_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is
     cache="memory",
 )
 def hunyuan3d_shape_latent(ctx: g.Context, *, model, conditioning, seed, steps, cfg) -> dict:
+    unread_settings(ctx, model)
     _part(model, "dit", "model")
     cfg = model.descriptor["config"]
     noise = ctx.noise(int(seed), (1, int(cfg["num_latents"]), int(cfg["in_channels"])))
@@ -174,6 +177,7 @@ def hunyuan3d_shape_latent(ctx: g.Context, *, model, conditioning, seed, steps, 
     cache="memory",
 )
 def hunyuan3d_decode_shape(ctx: g.Context, *, vae, latent, resolution, level=0.0, chunk=65536) -> dict:
+    unread_settings(ctx, vae)
     _part(vae, "vae", "vae")
     scale = float(vae.descriptor["config"]["scale_factor"])
     entry = ctx.models.materialize(vae)

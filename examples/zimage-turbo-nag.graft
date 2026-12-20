@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadZImageModel",
+      "type": "graft.core@2.0/LoadZImageModel",
       "title": "Z-Image model",
       "inputs": {
         "file": {
@@ -173,7 +173,7 @@
           "value": 9
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"

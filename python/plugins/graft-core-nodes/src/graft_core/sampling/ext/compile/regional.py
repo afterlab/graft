@@ -172,6 +172,14 @@ def _unsupported(spec: Spec) -> str | None:
     return None
 
 
+def idle(module: nn.Module, descriptor: dict[str, Any]) -> str | None:
+    """Why `using` compiles nothing although the model's own setting asks for it."""
+    spec = choice_for(descriptor)
+    if spec.mode == "off" or not descriptor.get("compile"):
+        return None
+    return _unsupported(spec) or (None if blocks_of(module) else "this model has no repeated blocks to compile")
+
+
 def _compiled_forward(cls: type, spec: Spec) -> Callable[..., Any]:
     key = (cls, spec.backend if isinstance(spec.backend, str) else id(spec.backend), spec.dynamic)
     fn = _compiled.get(key)

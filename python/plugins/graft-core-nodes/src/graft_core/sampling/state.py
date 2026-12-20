@@ -1,25 +1,9 @@
-"""Joint audio-video sampling: one sampler run over a latent with named `parts` (`LatentValue.parts`, layout kind "av").
+"""The values of a joint audio-video sampler run: one tensor, sigma schedule, `ModelSampling` and noise per part of the latent, behind the
+interfaces the samplers, `Guided` and the extensions use for one tensor (`joint.Joint` makes them).
 
-- `PartState`: a dict of tensors (one per part, in the latent's part order) with element-wise arithmetic, the torch
-  functions (`__torch_function__`) and the tensor methods mapped over the parts, so the samplers in `samplers.py` and
-  `Guided` run on it unchanged. `repeat`, `chunk` and `std` act on each part's batch axis and on each part's own dims.
-- One `ModelSampling` per part (`PartSampling`), from the descriptor's `sampling.per_part.<name>` block, then (for the
-  main part) the descriptor's own `sampling` block, then the family's `SamplingDefaults.per_part[<name>]`, then the
-  family's defaults. Every part has its own sigma schedule (H3: video shift 12, audio shift 3) of the same length: the
-  step index is shared. A wired `sigmas` list replaces the main part's schedule only. With `shared_schedule` in the
-  descriptor's `sampling` block every part at the main part's denoise takes the main part's schedule (LTX-2).
-- Guiders and entry combiners (hooks or extensions with `guide` / `entry_weights`) run as in a single-part run; a
-  guider sees PartStates.
-- One network call per step: the adapter gets `x_in` and `t` as PartStates (index them by part name) and returns a
-  dict (or PartState) of per-part predictions.
-- Per-part denoise: the descriptor's `sampling.per_part.<name>.denoise` (node AVPartSampling) times the Sampler's
-  denoise. A part at denoise 0, or whose noise mask is all 0, is kept: the network sees it clean at model time 0 and it
-  comes back unchanged. Per-part noise masks are `LatentValue.part_masks` (the main part may use `noise_mask`); a
-  partial mask blends as the single-part inpaint path does (`run.Inpaint`).
-- Noise: the main part draws `ctx.noise(seed)` exactly as a single-part run would; part k > 0 uses the seed
-  `part_seed(seed, k)`, so parts never share noise. Ancestral and SDE noise follows the same rule. Each part's noise
-  hash is logged.
-- Previews show the main video part (its middle latent frame); progress and cancel run every step as for one part.
+`PartState` is a dict of tensors (one per part, in the latent's part order) with element-wise arithmetic, the torch functions
+(`__torch_function__`) and the tensor methods mapped over the parts. `repeat`, `chunk` and `std` act on each part's batch axis and on each
+part's own dims. The parts share the step index; their schedules can differ, so a number that stands for the step is the main part's (`main_of`).
 """
 
 from __future__ import annotations
@@ -30,22 +14,30 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.family.latent import token_count
-from graft_core.family.registry import find_family
-from graft_core.latent.masks import mask_for
-from graft_core.loras.engine import use_model
-from graft_core.sampling.guidance import Guided
-from graft_core.sampling.model_sampling import SamplingSpec
-from graft_core.sampling.models import adapter_for
-from graft_core.sampling.samplers import SAMPLERS, NoiseSource
+from graft_core.sampling.samplers import NoiseSource
 
 _SEED_STEP = 0x9E3779B97F4A7C15
-_RANKS = {"image": 4, "video": 5, "audio": 3}
+ANY_SCHEDULE = "use euler, euler_ancestral, the dpmpp samplers or ddim"  # what samples parts with schedules of their own
 
 
 def part_seed(seed: int, k: int) -> int:
     """The noise seed of part `k` (0 is the main part: the seed itself)."""
     return int(seed) if k == 0 else (int(seed) + k * _SEED_STEP) % (1 << 63)
+
+
+def main_of(value: Any) -> Any:
+    """The main part (the picture) of a joint value; any other value as it is."""
+    return next(iter(value.values())) if isinstance(value, PartState) else value
+
+
+def part_of(value: Any, key: str) -> Any:
+    """Part `key` of a joint value; any other value (None, a number) as it is."""
+    return value[key] if isinstance(value, PartState) else value
+
+
+def rows_of(value: Any, start: int, stop: int) -> Any:
+    """Batch rows `start` to `stop` of a tensor, or of every part."""
+    return value.map(lambda v: v[start:stop]) if isinstance(value, PartState) else value[start:stop]
 
 
 def _keys_of(args: Any) -> tuple[str, ...] | None:
@@ -153,8 +145,8 @@ class PartState:
         """Only when every part holds the same scalar (one shared schedule)."""
         got = {float(v) for v in self._d.values()}
         if len(got) != 1:
-            raise g.UserError("this sampler needs one sigma schedule for every part; the parts' schedules differ "
-                              "(use euler, euler_ancestral, the dpmpp samplers or ddim)")
+            raise g.UserError(f"something in this run reads one number for the picture and the sound, whose schedules differ ({', '.join(self._d)}). "
+                              f"Samplers: {ANY_SCHEDULE}; an extension reads the main part (graft_core.toolkit.sampling.main_of)")
         return got.pop()
 
     # -- shape-aware --
@@ -293,188 +285,3 @@ class PartAdapter:
         if out.keys() != x_in.keys():
             raise g.Unsupported(f"the network returned parts {out.keys()}, the latent has {x_in.keys()}")
         return out
-
-
-class PartInpaint:
-    """Kept parts (given clean, returned unchanged) and per-part noise masks (`run.Inpaint`'s blend per part)."""
-
-    def __init__(self, inner: Guided, pms: PartSampling, masks: dict[str, torch.Tensor], original: PartState, noise: PartState):
-        self.inner, self.pms, self.original, self.noise = inner, pms, original, noise
-        self.kept = pms.kept
-        self.masks = {k: m for k, m in masks.items() if k not in self.kept}
-
-    def _given(self, x: PartState, sigma: PartState) -> PartState:
-        out = {}
-        for k, v in x.items():
-            if k in self.kept:
-                out[k] = self.original[k]
-            elif k in self.masks:
-                m = self.masks[k]
-                out[k] = v * m + self.pms.parts[k].noised(self.original[k], self.noise[k], sigma[k]) * (1.0 - m)
-            else:
-                out[k] = v
-        return PartState(out)
-
-    def blend(self, x: PartState, sigma: PartState) -> PartState:
-        return self._given(x, sigma)
-
-    def __call__(self, x: PartState, sigma: PartState) -> PartState:
-        x0 = self.inner(self._given(x, sigma), sigma)
-        out = {}
-        for k, v in x0.items():
-            if k in self.kept:
-                out[k] = self.original[k]
-            elif k in self.masks:
-                m = self.masks[k]
-                out[k] = v * m + self.original[k] * (1.0 - m)
-            else:
-                out[k] = v
-        return PartState(out)
-
-
-def _part_spec(model: g.ModelHandle, family: Any, name: str, main: bool) -> tuple[SamplingSpec, dict]:
-    """The part's SamplingSpec and its descriptor block (module docstring: the precedence)."""
-    descriptor = model.descriptor
-    top = dict(descriptor.get("sampling") or {})
-    own = dict((top.get("per_part") or {}).get(name) or {})
-    defaults = family.sampling(model.arch)
-    d = (defaults.per_part or {}).get(name) or defaults
-    block = {"kind": d.kind, "prediction": d.prediction, "ztsnr": d.ztsnr, "shift": dict(d.shift), "guidance": d.guidance_embed}
-    if main:
-        block.update({k: v for k, v in top.items() if k != "per_part"})
-    block.update(own)
-    return SamplingSpec.of({"sampling": block}, model.arch), own
-
-
-def _preview(x0: PartState, main: str) -> torch.Tensor | None:
-    """What the preview shows: the main part's first latent frame, still a video latent [B, C, 1, h, w] so the worker can use
-    the family's tiny video decoder (a later frame decoded without the ones before it comes out too bright), or the main
-    part itself (image)."""
-    for k in (main, *x0.keys()):
-        v = x0[k]
-        if v.ndim == 5:
-            return v[:, :, :1]
-        if v.ndim == 4:
-            return v
-    return None
-
-
-def sample_parts(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any, latent: g.LatentValue, req: Any,
-                 region: Any = None) -> g.LatentValue:
-    from graft_core.sampling.run import Request, _entries, _extensions, cfg_batch, initial_noise, noise_hash, sliced_sigmas
-
-    family = find_family(model.arch)
-    if family is None:
-        raise g.Unsupported(f"no model family is registered for the {model.arch} architecture")
-    layout = family.layout(model.arch)
-    if layout.kind != "av" or not layout.parts:
-        raise g.UserError(f"a {model.arch} model samples {layout.kind} latents; this latent has parts {list(latent.parts)}")
-    names = list(latent.parts)
-    if set(names) != set(layout.parts):
-        raise g.UserError(f"a {model.arch} latent has the parts {list(layout.parts)}, this one has {names}")
-    shapes: dict[str, tuple[int, ...]] = {}
-    for k in names:
-        t, part = latent.parts[k], layout.parts[k]
-        rank = _RANKS.get(part.kind)
-        if rank is not None and t.ndim != rank:
-            raise g.UserError(f"the {k} part of a {model.arch} latent has rank {rank}, this one is {tuple(t.shape)}")
-        if t.shape[1] != part.channels:
-            raise g.UserError(f"the {k} part of a {model.arch} latent has {part.channels} channels, this one has {t.shape[1]}")
-        shapes[k] = tuple(int(n) for n in t.shape)
-    main = names[0]
-    masks_in = dict(getattr(latent, "part_masks", None) or {})
-    if latent.noise_mask is not None and main not in masks_in:
-        masks_in[main] = latent.noise_mask
-
-    specs, mss, sigmas, kept, full = {}, {}, {}, set(), {}
-    shared = bool((model.descriptor.get("sampling") or {}).get("shared_schedule"))
-    main_denoise = float(((model.descriptor.get("sampling") or {}).get("per_part") or {}).get(main, {}).get("denoise", 1.0))
-    for k in names:
-        spec, own = _part_spec(model, family, k, k == main)
-        shape, part = shapes[k], layout.parts[k]
-        h, w = (shape[-2], shape[-1]) if len(shape) >= 4 else (0, 0)
-        ms = spec.build(width=w * part.spatial, height=h * part.spatial, seq=None if len(shape) == 4 else token_count(part, shape),
-                        steps=req.steps)
-        denoise = float(req.denoise) * float(own.get("denoise", 1.0))
-        mask = masks_in.get(k)
-        if denoise <= 0.0 or (mask is not None and float(torch.as_tensor(mask).float().max()) <= 0.0):
-            kept.add(k)
-            denoise = float(req.denoise) or 1.0  # its schedule only keeps the sampler's arithmetic finite
-        wired = req.sigmas if k == main else None
-        part_req = Request(seed=req.seed, steps=req.steps, cfg=req.cfg, sampler=req.sampler, scheduler=req.scheduler,
-                           denoise=min(1.0, denoise), add_noise=req.add_noise, start_step=req.start_step, end_step=req.end_step,
-                           return_leftover_noise=req.return_leftover_noise, sigmas=wired)
-        if wired is None and req.sigmas is not None:  # the other parts: the scheduler's schedule of the wired list's length
-            part_req.steps = max(1, len(req.sigmas) - 1)
-        specs[k], mss[k], sigmas[k] = spec, ms, sliced_sigmas(ms, part_req)
-        if shared and k != main and k not in kept and float(own.get("denoise", 1.0)) == main_denoise:
-            # one schedule for every part (LTX-2 schedules the audio with the video's shift): the main part's schedule
-            mss[k], sigmas[k], full[k] = mss[main], sigmas[main].clone(), full[main]
-            continue
-        if wired is None:
-            full[k] = part_req.add_noise and part_req.start_step <= 0 and part_req.denoise >= 1.0
-        else:
-            full[k] = part_req.add_noise and part_req.start_step <= 0 and float(sigmas[k][0]) >= float(ms.sigma_max) * (1.0 - 1e-6)
-    if len(kept) == len(names):
-        return latent
-    if len(next(iter(sigmas.values()))) < 2:
-        return latent
-    device = ctx.device
-    positive_entries = _entries(positive, "positive")
-    negative_entries = _entries(negative, "negative")
-    for e in [*(positive_entries or []), *(negative_entries or [])]:
-        if (e.extras or {}).get("mask") is not None or (e.extras or {}).get("area") is not None:
-            raise g.UserError("masked or area conditioning is not supported on joint audio-video latents")
-    info, exts = _extensions(ctx, model, specs[main], mss[main], sigmas[main].to(device), shapes[main],
-                             [*(positive_entries or []), *(negative_entries or [])], region)
-    if info is not None:
-        sigmas[main] = info.sigmas
-    sig = PartSigmas({k: v.to(device) for k, v in sigmas.items()})
-    if len(sig) < 2:
-        return latent
-    if req.sampler == "uni_pc" and any(not torch.equal(sig.parts[main], v) for v in sig.parts.values()):
-        raise g.UserError("uni_pc needs one sigma schedule for every part; the parts' schedules differ "
-                          "(use euler, euler_ancestral, the dpmpp samplers or ddim)")
-    noise = PartState({k: initial_noise(ctx, part_seed(req.seed, i), shapes[k], latent.batch_index).to(device, torch.float32)
-                       for i, k in enumerate(names)})
-    original = PartState({k: latent.parts[k].to(device, torch.float32) for k in names})
-    first = sig[0]
-    x = PartState({k: mss[k].start(original[k], noise[k], first[k], full=full[k]) if req.add_noise and k not in kept else original[k]
-                   for k in names})
-    pms = PartSampling(mss, kept)
-    ctx.log.info("%s/%s on %s (%s), %d steps, cfg %g: %s", req.sampler, "wired sigmas" if req.sigmas is not None else req.scheduler,
-                 model.arch, specs[main].kind, len(sig) - 1, req.cfg,
-                 "; ".join(f"{k} {'kept' if k in kept else f'sigma {float(sig.parts[k][0]):.4g} -> {float(sig.parts[k][-1]):.4g}'}"
-                           f" noise {noise_hash(noise[k])}" for k in names))
-    step = ctx.step_callback(len(sig) - 1, arch=model.arch)
-    masks = {k: mask_for(m, shapes[k], device).clamp(0, 1) for k, m in masks_in.items() if k not in kept}
-    joined = [e for ext in exts for e in (ext.entries() if hasattr(ext, "entries") else [])]
-    with use_model(ctx, model, joined=joined) as entry:
-        installed: list[Any] = []
-        try:
-            if info is not None:
-                info.network = entry.module
-            for ext in exts:
-                if hasattr(ext, "install"):
-                    ext.install()
-                installed.append(ext)
-            network = PartAdapter(adapter_for(specs[main].kind, entry.module, device, model.descriptor, guidance=specs[main].guidance))
-            max_batch = cfg_batch(family, shapes[main], model.descriptor, device)
-            guided = Guided(network, pms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale, max_batch=max_batch,
-                            extensions=[e for e in exts if hasattr(e, "kwargs")],
-                            wrappers=[e for e in exts if callable(getattr(e, "model_call", None))], device=device,
-                            combiners=[e for e in exts if callable(getattr(e, "entry_weights", None))],
-                            guiders=[e for e in exts if callable(getattr(e, "guide", None))])
-            denoise = PartInpaint(guided, pms, masks, original, noise) if (masks or kept) else guided
-            out = SAMPLERS[req.sampler](denoise, x, sig, noise=PartNoise(req.seed, x, sig),
-                                        callback=lambda i, _x, x0: step(i, _preview(x0, main)), space=pms.space)
-            if isinstance(denoise, PartInpaint):
-                out = denoise.blend(out, sig[len(sig) - 1])
-        finally:
-            for ext in reversed(installed):
-                if hasattr(ext, "restore"):
-                    ext.restore()
-    parts = {k: out[k].float().cpu() for k in names}
-    return g.LatentValue(samples=parts[main], arch=latent.arch, noise_mask=latent.noise_mask, batch_index=latent.batch_index,
-                         parts=parts, part_masks=getattr(latent, "part_masks", None), fps=getattr(latent, "fps", None),
-                         sample_rate=getattr(latent, "sample_rate", None))

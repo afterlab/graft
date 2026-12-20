@@ -209,7 +209,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                 {"id": "neg", "node": "TextEncodeKrea2", "inputs": {"clip": {"$from": "te.clip"}, "text": ""}},
                 {"id": "empty", "node": "EmptyLatent", "inputs": {"arch": NAME, "preset": "custom", "width": SIZE, "height": SIZE, "batch": 1}}]
 
-    def sample(sid: str, model: str, latent: str, *, steps: int = 3, cfg: float = 0.0, denoise: float = 1.0, seed: int = 7) -> dict:
+    def sample(sid: str, model: str, latent: str, *, steps: int = 3, cfg: float = 1.0, denoise: float = 1.0, seed: int = 7) -> dict:
         return {"id": sid, "node": "Sampler", "inputs": {"model": {"$from": model}, "positive": {"$from": "cond.conditioning"},
                                                         "negative": {"$from": "neg.conditioning"}, "latent": {"$from": latent}, "seed": seed,
                                                         "steps": steps, "cfg": cfg, "sampler": "euler", "scheduler": "simple",
@@ -234,7 +234,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
 
     # reference editing: the turbo picture (decode.image) is the source; a 2:1 copy is the subject (the fit protocol's
     # aspect-mismatch branch: a 64 x 32 reference centred in the 64 x 64 output)
-    def edit_chain(*, refs: int = 1, grounded: int = 1, boost: float = 1.0, position: str = "aligned", cfg: float = 0.0,
+    def edit_chain(*, refs: int = 1, grounded: int = 1, boost: float = 1.0, position: str = "aligned", cfg: float = 1.0,
                    neg_ref: bool = False, text_only: bool = False) -> list[dict]:
         pics = ["decode.image", "big.image"][:max(refs, grounded)]
         nodes = [{"id": "tev", "node": "LoadTextEncoder", "inputs": {"file": _file(files["text_vl"], "text_encoder", "-"), "family": NAME,
@@ -273,7 +273,7 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         return [*nodes, decode("decode3", "sample3.latent")]
     return {
         "turbo": [*load(), *plain],
-        "raw_cfg": [*load(variant="raw"), sample("sample", "load.model", "empty.latent", cfg=3.5), decode("decode", "sample.latent")],
+        "raw_cfg": [*load(variant="raw"), sample("sample", "load.model", "empty.latent", cfg=4.5), decode("decode", "sample.latent")],
         "lora0": [*load(), lora(0.0), *with_lora],
         "lora1": [*load(), lora(1.0), *with_lora],
         "lora_aitk": [*load(), lora(1.0, "lora_aitk"), *with_lora],
@@ -287,8 +287,8 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "edit_two": [*load(), *plain, *edit_chain(refs=2, grounded=2)],
         "edit_boost": [*load(), *plain, *edit_chain(boost=3.0)],
         "edit_beside": [*load(), *plain, *edit_chain(position="beside")],
-        "edit_cfg": [*load(variant="raw"), *plain, *edit_chain(cfg=2.0)],
-        "edit_cfg_negref": [*load(variant="raw"), *plain, *edit_chain(cfg=2.0, neg_ref=True)],
+        "edit_cfg": [*load(variant="raw"), *plain, *edit_chain(cfg=3.0)],
+        "edit_cfg_negref": [*load(variant="raw"), *plain, *edit_chain(cfg=3.0, neg_ref=True)],
     }
 
 

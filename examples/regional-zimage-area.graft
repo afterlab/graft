@@ -4,7 +4,7 @@
   "id": "09971ab0-b135-58a6-8c22-facaf4314fb6",
   "meta": {
     "title": "Z-Image Turbo regional prompts, one area",
-    "description": "Z-Image Turbo (9 euler steps, CFG 0) with an area entry: the scene prompt covers the picture and a second prompt is limited to the right 40% (Conditioning set area (percent)); the model runs that prompt on the cropped latent and pastes it back with a soft edge. 1024x1024, fixed seed.",
+    "description": "Z-Image Turbo (9 euler steps, CFG 1) with an area entry: the scene prompt covers the picture and a second prompt is limited to the right 40% (Conditioning set area (percent)); the model runs that prompt on the cropped latent and pastes it back with a soft edge. 1024x1024, fixed seed.",
     "tags": [
       "zimage",
       "turbo",
@@ -21,7 +21,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.0/LoadZImageModel",
+      "type": "graft.core@2.0/LoadZImageModel",
       "title": "Z-Image model",
       "inputs": {
         "file": {
@@ -140,7 +140,7 @@
           "value": 9
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"

@@ -2033,7 +2033,9 @@ mod tests {
         for m in MANIFESTS {
             let m: Value = serde_json::from_str(m).unwrap();
             let plugin = m["name"].as_str().unwrap();
-            for spec in m["nodes"].as_array().unwrap() {
+            // As the catalog offers them: a deprecated node is for old workflows.
+            let offered = |spec: &&Value| spec.get("deprecated").is_none_or(Value::is_null);
+            for spec in m["nodes"].as_array().unwrap().iter().filter(offered) {
                 let v = spec["version"].as_str().unwrap_or("1.0");
                 out.push(NodeType {
                     ty: format!("{plugin}@{v}/{}", spec["id"].as_str().unwrap()),
@@ -2067,6 +2069,27 @@ mod tests {
 
     fn from<'a>(c: &'a Converted, id: &str, port: &str) -> &'a Value {
         &c.graph["nodes"][id]["inputs"][port]["from"]
+    }
+
+    /// ComfyUI and Graft count CFG alike for every model, 1 being one pass.
+    #[test]
+    fn cfg_is_the_same_number_on_every_model() {
+        for (file, loader) in [
+            (
+                "z_image_turbo_bf16.safetensors",
+                "graft.core@2.0/LoadZImageModel",
+            ),
+            ("krea2_raw.safetensors", "graft.core@2.0/LoadKrea2Model"),
+        ] {
+            for cfg in [1.0, 4.5] {
+                let flow = json!({
+                    "1": {"class_type": "UNETLoader", "inputs": {"unet_name": file, "weight_dtype": "default"}},
+                    "3": {"class_type": "KSampler", "inputs": {"model": ["1", 0], "cfg": cfg, "steps": 8}}});
+                let c = run(&flow.to_string());
+                assert_eq!(c.graph["nodes"]["n_1"]["type"], loader);
+                assert_eq!(val(&c, "n_3", "cfg"), &json!(cfg), "{file}");
+            }
+        }
     }
 
     #[test]

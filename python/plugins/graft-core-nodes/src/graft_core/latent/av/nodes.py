@@ -2,7 +2,7 @@
 
 A joint latent (layout kind "av", e.g. MiniMax H3) is a `LatentValue` whose `parts` hold one tensor per part in the
 family's order ("video" `[B, C, T, h, w]`, "audio" `[B, C, L]`); `samples` is the first (main) part and
-`part_masks` the per-part noise masks. The Sampler hands such a latent to `graft_core.sampling.state.sample_parts`.
+`part_masks` the per-part noise masks. The Sampler runs such a latent as a `graft_core.sampling.joint.Joint`.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from graft import In, Out
 
 from graft_core.family.latent import frames_to_latents, latents_to_frames, seconds_to_latents, shape_for
 from graft_core.family.registry import families, find_family
+from graft_core.sampling import settings
 
 AV_ARCHS = [f.arch for f in families() if f.layout().kind in ("av", "audio")]
 
@@ -178,4 +179,5 @@ def av_part_sampling(ctx: g.Context, *, model, part: str, denoise: float, shift:
     per_part[part] = block
     sampling["per_part"] = per_part
     descriptor["sampling"] = sampling
+    descriptor = settings.note(descriptor, f"part_sampling.{part}", "Audio-video part sampling", block)
     return {"model": g.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)}

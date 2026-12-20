@@ -22,10 +22,10 @@ RAW_SHIFT = {"mode": "dynamic", "base_shift": 0.5, "max_shift": 1.15, "base_seq"
 # Turbo (the few-step distilled checkpoint): a fixed mu of 1.15 at every size.
 TURBO_SHIFT = {"mode": "fixed", "mu": 1.15}
 
-# Guidance is cond-anchored: v = c + s (c - u); s = 0 runs one pass.
-RAW_STEPS, RAW_CFG = 52, 3.5  # the Raw model card (the shipped default)
-RAW_PRESET_STEPS, RAW_PRESET_CFG = 28, 4.5  # diffusers' Krea2Pipeline docs (the "28 steps" template preset)
-TURBO_STEPS, TURBO_CFG = 8, 0.0
+# Krea writes guidance g as v = c + g (c - u); CFG is g + 1, as on every other model: the release's 3.5 is CFG 4.5, its 0 is CFG 1 (one pass).
+RAW_STEPS, RAW_CFG = 52, 4.5  # the Raw model card (the shipped default)
+RAW_PRESET_STEPS, RAW_PRESET_CFG = 28, 5.5  # diffusers' Krea2Pipeline docs (the "28 steps" template preset)
+TURBO_STEPS, TURBO_CFG = 8, 1.0
 
 VARIANTS = ("turbo", "raw")
 
@@ -33,4 +33,4 @@ VARIANTS = ("turbo", "raw")
 def sampling_block(variant: str) -> dict:
     """The descriptor's `sampling` block of a variant (SamplingSpec.of and GuidanceSpec.of read it)."""
     shift = TURBO_SHIFT if variant == "turbo" else RAW_SHIFT
-    return {"kind": "flow", "prediction": "flow", "shift": dict(shift), "guidance": False, "cfg_mode": "cond_anchored"}
+    return {"kind": "flow", "prediction": "flow", "shift": dict(shift), "guidance": False, "cfg_mode": "from_cond"}

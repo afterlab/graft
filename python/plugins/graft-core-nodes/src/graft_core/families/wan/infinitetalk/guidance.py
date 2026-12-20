@@ -23,9 +23,15 @@ CFG_KEY = "wan_talk_cfg"
 
 
 class TalkGuidance:
+    own_formula = True  # settings that replace the CFG formula give way to it
+
     def __init__(self, info: Any) -> None:
         self.device = info.device
         self.made: dict[tuple, Any] = {}
+        self.plain = False  # whether a step's plain mix was the release's formula
+
+    def idle(self) -> str | None:
+        return "" if self.plain else None
 
     def _entry(self, key: tuple, cross_attn: Any, extras: dict) -> Any:
         entry = self.made.get(key)
@@ -33,7 +39,7 @@ class TalkGuidance:
             entry = self.made[key] = g.CondEntry(cross_attn=cross_attn.to(self.device), extras=extras)
         return entry
 
-    def guide(self, step: Any) -> Any:
+    def mix(self, step: Any) -> Any:
         pos = next((e for e in step.positive if CFG_KEY in (e.extras or {})), None)
         if pos is None:
             return None
@@ -42,11 +48,13 @@ class TalkGuidance:
         extras = {k: v for k, v in pos.extras.items() if k != CFG_KEY}
         if step.uncond is None:  # text guidance 1: the prompt with and without the speech
             if a == 1.0:
+                self.plain = True
                 return None
             silent = self._entry(("silent", id(spec)), pos.cross_attn, {**extras, KEY: {"audio": None, "masks": None}})
             p = step.predict([silent])
             return p + (step.cond - p) * a
         if a == s:
+            self.plain = True
             return None
         own = {k: v for k, v in extras.items() if not k.startswith(SCHEDULE)}  # the negative prompt switches by its own schedule
         no_text = self._entry(("no_text", id(spec)), spec["negative"], {**own, **spec.get("schedule", {})})
@@ -54,4 +62,4 @@ class TalkGuidance:
         return step.uncond + (step.cond - d) * s + (d - step.uncond) * a
 
 
-extensions.register_extension(CFG_KEY, lambda info, rows: TalkGuidance(info))
+extensions.register_extension(CFG_KEY, lambda info, rows: TalkGuidance(info), title="InfiniteTalk's text and audio guidance")

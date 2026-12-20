@@ -415,7 +415,7 @@ def check(plugin_dir: Path) -> Report:
     problems += declaration_check.entry_problems(current)
     if not current["name"].startswith("graft."):
         problems += declaration_check.secret_problems(current)
-    ids = [n["id"] for n in current["nodes"]]
+    ids = [f"{n['id']}@{n['version'].partition('.')[0]}" for n in current["nodes"]]  # an older major may stay beside the newer one
     problems += [f"duplicate node id {d!r}" for d in _duplicates(ids)]
     for node in current["nodes"]:
         problems += _check_node(node) + _check_entry(node)

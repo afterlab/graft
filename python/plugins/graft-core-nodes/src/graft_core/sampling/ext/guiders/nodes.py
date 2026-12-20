@@ -10,6 +10,7 @@ import graft as g
 from graft import In, Out
 
 from graft_core.family.registry import find_family
+from graft_core.sampling import settings
 from graft_core.sampling.ext.guiders import methods
 from graft_core.sampling.ext.guiders.site import layer_test
 from graft_core.sampling.extensions import with_hook
@@ -294,4 +295,7 @@ def model_sampling_override(ctx: g.Context, *, model, prediction, shift_mode, sh
             shift_block = {"mode": "shift", "shift": float(shift)}
         block.update(kind="flow", shift=shift_block)
     descriptor = {**model.descriptor, "sampling": block}
+    if (prediction, shift_mode) != ("auto", "auto"):
+        descriptor = settings.note(descriptor, "model_sampling", "Model sampling override",
+                                   {"prediction": prediction, "shift": block.get("shift") if shift_mode != "auto" else None})
     return {"model": g.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)}

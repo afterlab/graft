@@ -529,6 +529,12 @@ impl Printer {
                 message,
             } if self.logs => eprintln!("[{level}] {source}: {message}"),
             RunEvent::WorkerState { env, state } if self.logs => eprintln!("worker {env}: {state}"),
+            // With --logs the log line says it.
+            RunEvent::NodeWarning { job, node, message } if !self.logs => {
+                if let Some(t) = self.tag(job) {
+                    eprintln!("{t}{node}: warning: {message}");
+                }
+            }
             RunEvent::NodeState { job, node, state } => {
                 let Some(t) = self.tag(job) else { return };
                 match state {
@@ -560,6 +566,7 @@ impl Printer {
                 | RunEvent::JobStarted { job }
                 | RunEvent::NodeState { job, .. }
                 | RunEvent::NodeProgress { job, .. }
+                | RunEvent::NodeWarning { job, .. }
                 | RunEvent::NodeOutputs { job, .. }
                 | RunEvent::JobFinished { job, .. } => self.ids.contains(job),
             },

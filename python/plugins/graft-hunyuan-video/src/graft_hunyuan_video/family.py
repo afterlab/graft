@@ -130,4 +130,4 @@ class MeanFlow:
         return {"timestep_r": torch.tensor([nxt])}
 
 
-extensions.register_hook(MEANFLOW_HOOK, lambda info, params: MeanFlow(info))
+extensions.register_hook(MEANFLOW_HOOK, lambda info, params: MeanFlow(info), title="The MeanFlow schedule")

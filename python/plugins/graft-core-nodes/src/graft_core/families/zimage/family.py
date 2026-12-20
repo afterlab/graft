@@ -1,4 +1,4 @@
-"""The Z-Image family spec (graft_core.family): flow sampling with the release's sigma shift and cond-anchored CFG, the
+"""The Z-Image family spec (graft_core.family): flow sampling with the release's sigma shift, the
 Qwen3-4B decoder-LLM text slot, the FLUX.1 KL autoencoder, LoRA on the fused network, and the registry header rules."""
 
 from __future__ import annotations
@@ -40,15 +40,15 @@ g.model_rule("lora", arch=ARCH, tensors=[{"name": "lora_unet_layers_0_attention_
 
 
 def sampling_block(variant: str, *, cfg_normalization: float = 0.0, cfg_truncation: float = 1.0) -> dict[str, Any]:
-    """The descriptor's sampling block: rectified flow, the variant's static sigma shift, c + s (c - u) guidance."""
+    """The descriptor's sampling block: rectified flow, the variant's static sigma shift, CFG computed from the conditional side."""
     return {"kind": "flow", "prediction": "flow", "guidance": False, "shift": {"mode": "shift", "shift": VARIANTS[variant]["shift"]},
-            "cfg_mode": "cond_anchored", "cfg_normalization": float(cfg_normalization), "cfg_truncation": float(cfg_truncation)}
+            "cfg_mode": "from_cond", "cfg_normalization": float(cfg_normalization), "cfg_truncation": float(cfg_truncation)}
 
 
 def _sampling(arch: str) -> SamplingDefaults:
     v = VARIANTS["turbo"]
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": v["shift"]}, guidance_embed=False,
-                            steps=v["steps"], cfg=v["cfg"], sampler="euler", scheduler="simple", cfg_mode="cond_anchored")
+                            steps=v["steps"], cfg=v["cfg"], sampler="euler", scheduler="simple", cfg_mode="from_cond")
 
 
 def _load(descriptor: dict) -> Any:

@@ -56,14 +56,19 @@ pub(crate) struct Applied {
 /// The defaults of `entry` as edits on every node the loader `loader` feeds (directly or through
 /// other nodes) that has a matching unlinked input: `sampler` (or `sampler_name`), `scheduler`,
 /// `steps`, `cfg`, `shift`. A sampler with `denoise` below 1 (a hires or img2img pass) keeps its
-/// steps. A choice the input does not offer is skipped.
+/// steps. A choice the input does not offer is skipped. `from_0`: the loader counts CFG from 0.
 pub(crate) fn default_ops(
     graph: &CanvasGraph,
     scope: &Scope,
     loader: &str,
+    from_0: bool,
     entry: &ModelEntry,
 ) -> Applied {
     let defaults = graft_registry::sidecar::read_defaults(&entry.path);
+    let mut defaults = defaults.current(entry.detected.arch.as_ref());
+    if from_0 {
+        defaults.cfg = defaults.cfg.map(|c| (c - 1.0).max(0.0));
+    }
     if defaults.is_empty() {
         return Applied::default();
     }

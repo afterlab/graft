@@ -4,7 +4,7 @@
   "id": "33b993c2-65a2-49f3-a53d-dc24dbad5a86",
   "meta": {
     "title": "Krea 2 Turbo edit a picture",
-    "description": "Edit a picture from an instruction with Krea 2 and a Krea 2 edit LoRA (identity or general edit): the picture grounds the instruction and is attached as a reference fitted to the output size (Turbo: 8 steps, no guidance). For removals use Raw with guidance about 2 and a second Text encode (Krea 2 edit) with an empty instruction as the negative.",
+    "description": "Edit a picture from an instruction with Krea 2 and a Krea 2 edit LoRA (identity or general edit): the picture grounds the instruction and is attached as a reference fitted to the output size (Turbo: 8 steps at CFG 1). For removals use Raw at CFG about 3 and a second Text encode (Krea 2 edit) with an empty instruction as the negative.",
     "tags": [
       "krea-2",
       "edit",
@@ -19,7 +19,7 @@
   },
   "nodes": {
     "n_model": {
-      "type": "graft.core@1.1/LoadKrea2Model",
+      "type": "graft.core@2.0/LoadKrea2Model",
       "title": "Krea 2 model",
       "inputs": {
         "file": {
@@ -196,7 +196,7 @@
           "value": 8
         },
         "cfg": {
-          "value": 0
+          "value": 1
         },
         "sampler": {
           "value": "euler"

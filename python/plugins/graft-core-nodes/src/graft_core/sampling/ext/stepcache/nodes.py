@@ -9,7 +9,7 @@ from graft_core.family import descriptor as d
 from graft_core.sampling import extensions
 from graft_core.sampling.ext.stepcache import cache
 
-extensions.register_hook(cache.HOOK, cache.factory)
+extensions.register_hook(cache.HOOK, cache.factory, title="Step cache")
 
 
 @g.node(

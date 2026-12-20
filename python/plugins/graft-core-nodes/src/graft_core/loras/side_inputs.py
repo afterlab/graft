@@ -18,7 +18,8 @@ _READERS: dict[str, Reader] = {}
 
 
 def register_lora_inputs(arch_root: str, reader: Reader) -> None:
-    """`reader(metadata, keys)` for LoRA files loaded onto models of `arch_root` (`ltx2`, ...)."""
+    """`reader(metadata, keys)` for LoRA files loaded onto models of `arch_root` (`ltx2`, ...): the file's metadata and key names to
+    what the family's adapter needs (found again with `side_inputs(descriptor)`), or None for an ordinary LoRA."""
     _READERS[str(arch_root)] = reader
 
 

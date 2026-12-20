@@ -15,6 +15,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit import descriptors as d
+from graft_core.toolkit.sampling import unread_settings
 from graft_music.minimax_music3 import family, loader, pipeline
 from graft_music.minimax_music3 import protocol as p
 from graft_music.minimax_music3 import vocoder as voc
@@ -182,6 +183,7 @@ def minimax_music3_generate(ctx: g.Context, *, text_encoder, caption: str, lyric
     device="gpu", models=["dit"],
 )
 def minimax_music3_synthesize(ctx: g.Context, *, dit, frames: MusicFrames, steps: int, cfg: float, seed: int = -1) -> dict:
+    unread_settings(ctx, dit)
     gen = torch.Generator("cpu")
     if int(seed) < 0:
         gen.set_state(frames.rng)
