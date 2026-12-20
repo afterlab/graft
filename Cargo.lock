@@ -3710,6 +3710,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "graft-assistant"
+version = "0.1.0"
+dependencies = [
+ "graft-core",
+ "serde",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "graft-compile"
 version = "0.1.0"
 dependencies = [

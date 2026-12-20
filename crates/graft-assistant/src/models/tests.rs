@@ -1,0 +1,142 @@
+use super::*;
+
+fn pc(cards: &[u64], ram_gib: u64) -> Pc {
+    let card = |mib: &u64| Card {
+        name: format!("NVIDIA {mib}"),
+        total: mib << 20,
+    };
+    Pc::with(cards.iter().map(card).collect(), ram_gib << 30)
+}
+
+#[test]
+fn the_recommended_model_follows_the_card() {
+    // What nvidia-smi says of real cards, in MiB.
+    for (cards, id) in [
+        (&[24564][..], Some("qwen3.8-27b")), // RTX 4090
+        (&[23028], Some("qwen3.8-27b")),     // A10
+        (&[16376], Some("qwen3.5-9b-q8")),   // RTX 4080
+        (&[15360], Some("qwen3.5-9b-q8")),   // T4
+        (&[12282], Some("qwen3.5-9b")),      // RTX 4070
+        (&[11264], Some("qwen3.5-9b")),      // GTX 1080 Ti
+        (&[10240], Some("qwen3.5-4b")),      // RTX 3080
+        (&[8188], Some("qwen3.5-4b")),
+        (&[6141], Some("qwen3.5-4b")),
+        (&[4096], None),
+        (&[], None),
+        // Two cards: the larger one, in either place.
+        (&[8188, 24564], Some("qwen3.8-27b")),
+        (&[16376, 6141], Some("qwen3.5-9b-q8")),
+    ] {
+        let pc = pc(cards, 32);
+        let found = pc.recommended();
+        assert_eq!(found.map(|m| m.id.as_str()), id, "{cards:?}");
+        assert_eq!(pc.can_run(), id.is_some(), "{cards:?}");
+        // What is recommended fits, with room for the rest of the PC.
+        if let Some(m) = found {
+            assert!(matches!(m.fit(&pc), Fit::Card { .. }), "{cards:?}");
+        }
+    }
+}
+
+#[test]
+fn each_model_says_how_it_runs_here() {
+    let fits = |cards: &[u64], ram: u64| -> Vec<Fit> {
+        let pc = pc(cards, ram);
+        MODELS.iter().map(|m| m.fit(&pc)).collect()
+    };
+    let (long, short) = (
+        Fit::Card {
+            context: LONG_CONTEXT,
+        },
+        Fit::Card {
+            context: SHORT_CONTEXT,
+        },
+    );
+    assert_eq!(fits(&[24564], 64), [long; 5]);
+    assert_eq!(fits(&[16376], 32), [Fit::Slow, long, long, long, long]);
+    assert_eq!(fits(&[12282], 32), [Fit::Slow, long, long, long, long]);
+    // In RAM a model needs its own size and 8 GB for the rest: 17.5 GB for the second one, of 17.2 and 34.4.
+    assert_eq!(
+        fits(&[8188], 16),
+        [Fit::No, Fit::No, Fit::Slow, short, short]
+    );
+    assert_eq!(
+        fits(&[8188], 32),
+        [Fit::Slow, Fit::Slow, Fit::Slow, short, short]
+    );
+    assert_eq!(fits(&[], 64), [Fit::No; 5]);
+}
+
+#[test]
+fn the_list_is_whole_and_its_folders_are_kept_from_workflows() {
+    let ids: Vec<&str> = MODELS.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        graft_core::ASSISTANT_FOLDERS,
+        "put a new id into ASSISTANT_FOLDERS (graft-registry, models/hint.rs) too"
+    );
+    for m in MODELS.iter() {
+        for f in [&m.file, &m.pictures] {
+            let hex = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_hexdigit());
+            assert!(hex(&f.sha256, 64) && hex(&m.revision, 40), "{}", m.id);
+            assert!(
+                f.size > 100_000_000 && f.path.ends_with(".gguf"),
+                "{}",
+                m.id
+            );
+        }
+        assert!(m.vram_16k < m.vram_32k && m.vram_16k > m.file.size as f64 / 1e9);
+        assert!(!m.good_at.is_empty() && !m.license.name.is_empty());
+        let files = m.resolved(&NetworkSettings::default()).files;
+        let first = &files[0];
+        assert_eq!(first.relative(), format!("llm/{}/{}", m.id, m.file.path));
+        let url = format!(
+            "https://huggingface.co/{}/resolve/{}/{}",
+            m.repo, m.revision, m.file.path
+        );
+        assert_eq!(first.url, url);
+    }
+}
+
+#[test]
+fn a_model_is_picked_only_when_it_is_here_whole() {
+    let dir = std::env::temp_dir().join(format!("graft-pick-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let roots = [dir.join("download"), dir.join("more")];
+    let here = pc(&[12282], 32);
+    let why = |choice: &Choice, pc: &Pc| pick(choice, pc, &roots).unwrap_err();
+    assert_eq!(
+        why(&Choice::Recommended, &here),
+        "Qwen3.5 9B is not on this PC yet"
+    );
+    assert_eq!(why(&Choice::Recommended, &pc(&[], 32)), NO_CARD);
+    let m = model("qwen3.5-9b").unwrap();
+    let folder = roots[1].join(m.folder());
+    std::fs::create_dir_all(&folder).unwrap();
+    let put = |f: &ModelFile, size: u64| {
+        // Sparse: takes no room.
+        std::fs::File::create(folder.join(&f.path))
+            .and_then(|file| file.set_len(size))
+            .unwrap();
+    };
+    put(&m.file, m.file.size);
+    put(&m.pictures, m.pictures.size - 1);
+    assert!(why(&Choice::Recommended, &here).contains("not on this PC"));
+    put(&m.pictures, m.pictures.size);
+    let picked = pick(&Choice::Recommended, &here, &roots).unwrap();
+    assert_eq!(
+        (picked.id.as_str(), picked.context),
+        ("qwen3.5-9b", LONG_CONTEXT)
+    );
+    assert_eq!(picked.file, folder.join(&m.file.path));
+    // On a smaller card the same files are chosen by name, with a shorter memory.
+    let small = pick(
+        &Choice::Listed("qwen3.5-9b".into()),
+        &pc(&[8188], 32),
+        &roots,
+    );
+    assert_eq!(small.unwrap().context, SHORT_CONTEXT);
+    let wrong = Choice::File(dir.join("photo.png"));
+    assert!(why(&wrong, &here).contains("no language model"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
