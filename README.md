@@ -57,7 +57,9 @@ It is one native app: no browser tab, no server to start, no Python to install, 
   ([with numbers](#large-models-on-smaller-cards)).
 - **Mistakes show early.** A wire that does not fit, such as an SDXL model into a FLUX node, is refused while you draw
   it and not halfway through a run.
+- **Nothing is ignored in silence.** A setting that had no effect in a run marks its node, and says why and what to do.
 - **Quick changes.** Change one setting and only the steps after it run again.
+- **A crash does not cost your work.** After a crash or a power cut the next start opens your unsaved workflows again.
 - **Every PNG remembers its workflow.** Drop a saved PNG on the window to get the whole graph back.
 - **Scripts and AI agents.** The same workflows run from the [command line](docs/workflows.md#running-from-the-command-line),
   and an agent can [build and run them with you](#for-ai-agents).
@@ -112,7 +114,8 @@ Hunyuan3D 2.1 does not cover the EU, the UK or South Korea.
 ## Large models on smaller cards
 
 Graft plans every run on the memory your graphics card really has free. What does not fit waits in system memory and moves
-to the card block by block, only for as long as it is needed.
+to the card block by block, only for as long as it is needed. When a run still runs out of memory, Graft tries again by itself with less of
+the model on the card.
 
 We tested this on a 24 GB card (RTX 4090) limited to 8 GB and to 12 GB, with the templates as they ship:
 
@@ -141,12 +144,12 @@ Set a limit for one model with its VRAM budget, or for everything in [Preference
 
 ## What you can build on
 
-Up to now each alpha could change names and formats. From 0.1.0 on, through every 0.1.x release:
+From 0.1.0 on, through every 0.1.x release:
 
 - **Your workflows open and mean the same**, also those saved by any of the alphas. A node or an input that gets a better name keeps the
   old one as an alias.
 - **Your plugins keep loading**, when they use only the promised names of `graft` and `graft_core.toolkit`. A few more, such as sampler hooks, are
-  marked provisional and may still change; `graft check` tells which of them a plugin uses.
+  marked provisional and may still change; `python -m graft check` tells which of them a plugin uses.
 - **Your scripts and agents keep working:** commands and MCP tools keep their names and meaning. New ones are added beside them.
 - **Updates keep your things:** models, outputs, settings, plugins and workflows stay where they are.
 
