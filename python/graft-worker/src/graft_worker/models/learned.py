@@ -18,6 +18,7 @@ _UNITS = {"bytes": 1, "KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30}
 _AMOUNT = r"([\d.]+) (bytes|KiB|MiB|GiB)"
 _ASKED = re.compile("Tried to allocate " + _AMOUNT)
 _ALLOCATED = re.compile(_AMOUNT + " is allocated by PyTorch")
+_FREE = re.compile("of which " + _AMOUNT + " is free")
 
 
 def _bytes(pattern: re.Pattern[str], text: str) -> int:
@@ -38,6 +39,11 @@ def asked_for(exc: BaseException) -> int:
 def allocated(exc: BaseException) -> int:
     """The bytes PyTorch had given out when it ran out, from its message: what an unwound expression held is gone by the time it is caught."""
     return _bytes(_ALLOCATED, str(exc))
+
+
+def free(exc: BaseException) -> int:
+    """The bytes of the card that were free then, from PyTorch's message."""
+    return _bytes(_FREE, str(exc))
 
 
 @dataclass

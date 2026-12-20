@@ -17,7 +17,7 @@ import torch
 from graft_worker import _protocol as p
 from graft_worker.executor import Executor
 from graft_worker.models import SimulatedBackend, offload
-from graft_worker.models.learned import allocated, asked_for, call_size
+from graft_worker.models.learned import allocated, asked_for, call_size, free
 from graft_worker.models.manager import ModelManager
 
 GB = 1_000_000_000
@@ -128,6 +128,23 @@ class Retry(unittest.TestCase):
         lesson = next(iter(b.models._lessons.values()))
         self.assertGreater(lesson.need, 12 * GB)  # what the failed try had taken, with the piece it did not get
         self.assertLessEqual(lesson.need, 14 * GB)
+
+    def test_two_models_in_one_call(self):
+        """PF-17, RelayVSR on a 12 GB card: a 5 GB network and its decoder; the retry kept all of both."""
+        b = Bench(Card(capacity=12288 << 20, others=GB // 2), blocks=22)
+        sums = []
+
+        def fn(ctx, **_kw):
+            net, vae = b.entry(), b.models.get("vae", load=lambda: Net(2), bytes_hint=3 * BLOCK, label="vae")
+            with ctx.models.use(net, vae):
+                sums.append(b.models._gpu_used())
+                b.card.call(b.models, int(8.7 * GB))
+                return {}
+
+        self.assertIsInstance(b.engine(fn=fn), p.WorkerResult)
+        self.assertLessEqual(sums[1], sums[0] // 2)
+        self.assertIsInstance(b.engine(fn=fn), p.WorkerResult)
+        self.assertEqual(len(sums), 3)
 
     def test_a_last_try_streams_every_block(self):
         b = Bench()
@@ -266,6 +283,7 @@ class Reading(unittest.TestCase):
     def test_pytorchs_message(self):
         e = torch.OutOfMemoryError(self.TEXT)
         self.assertEqual((asked_for(e), allocated(e)), (int(1.34 * GIB), int(21.98 * GIB)))
+        self.assertEqual(free(e), int(169.25 * (1 << 20)))
         self.assertEqual(asked_for(RuntimeError("cuDNN error: ALLOC_FAILED")), 0)
 
     def test_the_size_of_a_call(self):

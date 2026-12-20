@@ -502,13 +502,13 @@ class ModelManager:
             return
         key = (self._size, *(e.key for e in entries))
         lesson = self._lessons.setdefault(key, learned.Lesson())
-        taken, asked, free = 0, learned.asked_for(exc), self.backend.free(self._gpu_used()) or 0
+        taken, asked = 0, learned.asked_for(exc)
         if placed:
             taken = max(0, max(learned.allocated(exc), self.backend.allocated()) - self._gpu_used())
             lesson.need = max(lesson.need, taken + asked)
         lesson.keep = {k: 0 if self._escalate else n // 2 for k, n in held.items()}
         log.info("out of memory with %s of %s on the card, %s taken by the call, %s more asked for, %s free: the next try keeps %s free beside the "
-                 "model and holds at most %s of it", _size(sum(held.values())), ", ".join(e.label for e in entries), _size(taken), _size(asked), _size(free),
+                 "model and holds at most %s of it", _size(sum(held.values())), ", ".join(e.label for e in entries), _size(taken), _size(asked), _size(learned.free(exc)),
                  _size(lesson.workspace), _size(sum(lesson.keep.values())))
 
     def _level(self, entries: tuple[Entry, ...], device: Any, workspace: int = 0, lesson: learned.Lesson | None = None) -> str:
