@@ -154,7 +154,7 @@ def detect(shapes: dict[str, tuple[int, ...]]) -> dict[str, Any] | None:
 
 
 def _device(module: YuE2VAE) -> torch.device:
-    return module.decoder.layers[0].weight_v.device
+    return g.module_device(module)
 
 
 def encode(module: YuE2VAE, waveform: torch.Tensor, *, sample_rate: int | None = None, check: Callable | None = None,

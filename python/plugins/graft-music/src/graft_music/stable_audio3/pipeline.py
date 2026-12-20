@@ -7,6 +7,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
+import graft as g
 import torch
 
 from graft_music.stable_audio3 import dit, vae
@@ -53,8 +54,7 @@ def sample(net: dit.Network, pos: tuple[torch.Tensor, torch.Tensor], neg: tuple[
            check: Callable | None = None, progress: Callable[[int, int], None] | None = None) -> torch.Tensor:
     """Denoise `x` (`[B, 256, T]`, float32) over `sigmas` (each followed by the next; the last by 0). `pos` / `neg` are
     `Network.context` results (context `[1, L, 768]`, duration `[1, 768]`); `neg` is used when `cfg` > 1."""
-    p = next(net.parameters())
-    dev, dt = p.device, p.dtype
+    dev, dt = g.module_device(net), next(net.parameters()).dtype
     b = x.shape[0]
     x = x.to(dev, torch.float32)
     loc = None if local is None else local.to(dev, dt)
