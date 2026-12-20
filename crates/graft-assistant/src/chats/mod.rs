@@ -40,6 +40,9 @@ pub struct Turn {
     pub end: Option<End>,
     /// How many edits it made, for "Changed the workflow".
     pub changes: u32,
+    /// What the model wrote for it, and in how many seconds.
+    pub tokens: u64,
+    pub writing_seconds: f64,
 }
 
 /// What the user sends.

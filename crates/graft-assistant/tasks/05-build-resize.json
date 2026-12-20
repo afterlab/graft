@@ -1,0 +1,38 @@
+{
+  "group": "build",
+  "request": "Make a small workflow without any AI model: load a picture, scale it to half its size, and save it as a JPEG.",
+  "check": {
+    "valid": true,
+    "none": [
+      "Sampler",
+      "LoadCheckpoint"
+    ],
+    "links": [
+      [
+        "LoadImage",
+        "ImageScale"
+      ],
+      [
+        "ImageScale",
+        "SaveImage"
+      ]
+    ],
+    "values": [
+      {
+        "type": "ImageScale",
+        "input": "factor",
+        "is": 0.5
+      },
+      {
+        "type": "SaveImage",
+        "input": "format",
+        "is": "jpeg"
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"describe_node","arguments":{"type":"ImageScale"}}]},
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"add_node","id":"picture","type":"LoadImage"},{"op":"add_node","id":"half","type":"ImageScale","inputs":{"image":{"from":"picture:image"},"mode":{"value":"by_factor"},"factor":{"value":0.5}}},{"op":"add_node","id":"save","type":"SaveImage","inputs":{"images":{"from":"half:image"},"format":{"value":"jpeg"}}}]}}]},
+    {"text":"It halves the picture and saves a JPEG."}
+  ]
+}

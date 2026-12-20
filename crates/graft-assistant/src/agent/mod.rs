@@ -92,6 +92,14 @@ impl Assistant {
         Self::scripted_within(engine, fake, Limits::default())
     }
 
+    /// With this one model, whatever is chosen or recommended: to compare models (`examples/score.rs`).
+    pub fn with_model(engine: Arc<LocalEngine>, model: Picked) -> Self {
+        let (steps, model) = (engine.clone(), Arc::new(model));
+        let picker = move |_: &Choice, _: &Pc| Ok(model.clone());
+        let (choice, limits) = (Choice::default(), Limits::default());
+        Self::with(engine, steps, Box::new(picker), choice, limits)
+    }
+
     pub fn scripted_within(engine: Arc<LocalEngine>, fake: Fake, limits: Limits) -> Self {
         let picker = |choice: &Choice, _: &Pc| Ok(Arc::new(Picked::scripted(choice)));
         Self::with(

@@ -1,0 +1,24 @@
+{
+  "group": "explain",
+  "template": "sdxl-hires-fix",
+  "request": "What does this workflow do, step by step?",
+  "check": {
+    "unchanged": true,
+    "says": [
+      [
+        "upscale",
+        "larger",
+        "bigger",
+        "hires",
+        "resolution"
+      ],
+      [
+        "sampler",
+        "sampling"
+      ]
+    ]
+  },
+  "solution": [
+    {"text":"It makes a small picture first (Sampler), makes the latent 1.5 times larger, and samples again for detail (Hires pass)."}
+  ]
+}

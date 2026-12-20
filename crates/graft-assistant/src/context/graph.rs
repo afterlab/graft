@@ -63,7 +63,7 @@ pub enum Which<'a> {
 
 pub fn count(doc: &GraphDoc) -> usize {
     let nodes = |s: Scope| doc.scope_nodes(&s).map_or(0, |n| n.len());
-    doc.scopes().into_iter().map(nodes).sum()
+    doc.scopes().map(nodes).sum()
 }
 
 /// The lines of the workflow; those of a subgraph follow a line with its id and title.

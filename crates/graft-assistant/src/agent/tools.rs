@@ -186,7 +186,7 @@ pub fn definitions() -> Vec<Value> {
             "open_template",
             "Open one of Graft's ready workflows in a new tab and go on there: the surest start for something new. Words find the closest ones, an exact name opens it.",
             object(
-                json!({"name": {"type": "string", "description": "e.g. sdxl-basic, or words: upscale photo"}}),
+                json!({"name": {"type": "string", "description": "e.g. sdxl-text-to-image, or words: upscale photo"}}),
                 &["name"],
             ),
         ),

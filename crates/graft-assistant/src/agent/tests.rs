@@ -1,1 +1,776 @@
+//! The loop around recorded answers: the engine, the tools, the workflows and the questions are the real ones.
 
+use super::*;
+use crate::{
+    chats::{Draft, End, Entry, Help, Part, ToolState, ToolUse},
+    fake::{Fails, Step},
+};
+use graft_core::{Config, DocSource, JobStatus, graph::TurnEdits};
+use serde_json::{Value, json};
+use std::{path::PathBuf, time::Instant};
+
+struct App {
+    engine: Arc<LocalEngine>,
+    fake: Fake,
+    assistant: Assistant,
+    doc: DocId,
+    dir: PathBuf,
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+async fn open(engine: &Arc<LocalEngine>, title: &str) -> DocId {
+    let title = title.to_owned();
+    engine
+        .open_document(DocSource::New { title })
+        .await
+        .unwrap()
+}
+
+async fn app_within(name: &str, steps: Vec<Step>, limits: Limits) -> App {
+    let dir = std::env::temp_dir().join(format!("graft-loop-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let config = Config {
+        data_dir: dir.join("data"),
+        outputs_dir: dir.join("outputs"),
+        ..Config::defaults()
+    };
+    // Not headless: questions wait for an answer, as in the window.
+    let engine = LocalEngine::start(config, false).unwrap();
+    let fake = Fake::steps(steps);
+    App {
+        assistant: Assistant::scripted_within(engine.clone(), fake.clone(), limits),
+        doc: open(&engine, name).await,
+        engine,
+        fake,
+        dir,
+    }
+}
+
+async fn app(name: &str, steps: Vec<Step>) -> App {
+    app_within(name, steps, Limits::default()).await
+}
+
+impl App {
+    fn talk(&self) -> Talk {
+        self.assistant.talk(&self.doc).unwrap()
+    }
+
+    async fn nodes(&self, doc: &DocId) -> Vec<String> {
+        let (_, graph) = self.engine.get_graph(doc.clone()).await.unwrap();
+        graph.nodes.keys().map(ToString::to_string).collect()
+    }
+}
+
+/// Waits for a state; fails after 20 s.
+async fn until(talk: &Talk, what: &str, reached: impl Fn(&Snapshot) -> bool) -> Snapshot {
+    let began = Instant::now();
+    loop {
+        let now = talk.snapshot();
+        if reached(&now) {
+            return now;
+        }
+        assert!(
+            began.elapsed().as_secs() < 20,
+            "{what}: still {:?}",
+            now.state
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+async fn ended(talk: &Talk) -> Snapshot {
+    until(talk, "the end", |s| s.state == State::Idle).await
+}
+
+async fn ask(talk: &Talk, text: &str) -> Snapshot {
+    talk.send(text.into());
+    ended(talk).await
+}
+
+fn last(s: &Snapshot) -> &crate::chats::Turn {
+    s.chat.turns().next_back().unwrap()
+}
+
+fn tools(s: &Snapshot) -> Vec<&ToolUse> {
+    let parts = last(s).parts.iter();
+    parts
+        .filter_map(|p| match p {
+            Part::Tool(u) => Some(u),
+            _ => None,
+        })
+        .collect()
+}
+
+fn text(s: &Snapshot) -> String {
+    let parts = last(s).parts.iter();
+    parts
+        .filter_map(|p| match p {
+            Part::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn add(id: &str) -> Step {
+    edit(
+        json!([{"op": "add_node", "id": id, "type": "String", "inputs": {"value": {"value": id}}}]),
+    )
+}
+
+fn edit(ops: Value) -> Step {
+    Step::call("edit_graph", json!({"ops": ops}))
+}
+
+fn slow(step: Step) -> Step {
+    Step {
+        word_ms: 40,
+        ..step
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_problem_reaches_the_model_and_the_turn_is_one_undo_step() {
+    let preview = json!([{"op": "add_node", "id": "show", "type": "PreviewText"}]);
+    let link = json!([{"op": "connect", "from": "words:value", "to": "show:text"}]);
+    let steps = vec![
+        add("words"),
+        edit(preview),
+        edit(link),
+        Step::say("It shows your text."),
+    ];
+    let app = app("repair", steps).await;
+    let talk = app.talk();
+    let s = ask(&talk, "Show me a text").await;
+    assert_eq!(last(&s).end, Some(End::Answered));
+    let answers: Vec<&str> = tools(&s).iter().map(|u| u.result.as_str()).collect();
+    assert!(answers[0].contains("no problems"), "{}", answers[0]);
+    assert!(
+        answers[1].contains("New problems:") && answers[1].contains("show:text"),
+        "{}",
+        answers[1]
+    );
+    assert!(!answers[2].contains("New problems"), "{}", answers[2]);
+    // The model read it, word for word.
+    let asked = app.fake.asked();
+    let read = asked[2].params["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (read["role"].as_str(), read["text"].as_str()),
+        (Some("tool"), Some(answers[1]))
+    );
+
+    let id = last(&s).id.clone();
+    assert_eq!((last(&s).changes, talk.edits(&id)), (3, TurnEdits::Newest));
+    talk.undo(&id);
+    assert_eq!(
+        (app.nodes(&app.doc).await.len(), talk.edits(&id)),
+        (0, TurnEdits::Undone)
+    );
+    talk.redo(&id);
+    assert_eq!(app.nodes(&app.doc).await, ["show", "words"]);
+    app.engine.with_session(&app.doc, |s| s.end_coalescing());
+    let own =
+        json!({"ops": [{"op": "set_node_title", "scope": "root", "id": "words", "title": "Mine"}]});
+    let tx = serde_json::from_value(own).unwrap();
+    let origin = graft_core::graph::Origin::Ui;
+    app.engine
+        .edit_graph(app.doc.clone(), tx, None, origin)
+        .await
+        .unwrap();
+    assert_eq!(talk.edits(&id), TurnEdits::Older);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_ten_tools_run() {
+    let save = Step::call("save_graph", json!({"path": "/tmp/x.graft"}));
+    let op = edit(json!([{"op": "remove_subgraph", "id": "sg_a"}]));
+    let app = app("ten", vec![save, op, Step::say("I cannot.")]).await;
+    let s = ask(&app.talk(), "Save it").await;
+    let tools = tools(&s);
+    assert!(
+        tools[0]
+            .result
+            .starts_with("there is no tool \"save_graph\"")
+    );
+    assert!(tools[1].result.contains("no op \"remove_subgraph\""));
+    assert!(tools.iter().all(|u| u.state == ToolState::Failed));
+    let params = &app.fake.asked()[0].params;
+    assert_eq!(params["tools"].as_array().unwrap().len(), TOOLS.len());
+    let first = params["messages"][1]["text"].as_str().unwrap();
+    assert!(
+        first.starts_with("Save it\n\n<workflow>\ntitle: \"ten\", 0 nodes"),
+        "{first}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_same_refused_call_ends_the_turn_the_third_time() {
+    let wrong = || Step::call("describe_node", json!({"type": "Nonsense"}));
+    let app = app(
+        "repeat",
+        vec![wrong(), wrong(), wrong(), Step::say("never said")],
+    )
+    .await;
+    let s = ask(&app.talk(), "Go").await;
+    let Some(End::Repeated { message }) = &last(&s).end else {
+        panic!("{:?}", last(&s).end);
+    };
+    assert!(
+        message.contains("failed 3 times") && message.contains("Nonsense"),
+        "{message}"
+    );
+    assert_eq!(app.fake.asked().len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_twenty_calls_it_asks_and_goes_on() {
+    let mut steps: Vec<Step> = (0..21).map(|i| add(&format!("n{i:02}"))).collect();
+    steps.push(Step::say("All there."));
+    let app = app("limit", steps).await;
+    let talk = app.talk();
+    let s = ask(&talk, "Add 21 texts").await;
+    assert_eq!((&last(&s).end, tools(&s).len()), (&Some(End::Limit), 20));
+    talk.go_on();
+    let s = ended(&talk).await;
+    assert_eq!((&last(&s).end, tools(&s).len()), (&Some(End::Answered), 21));
+    assert_eq!(s.chat.turns().count(), 1);
+    talk.undo(&last(&s).id);
+    assert!(
+        app.nodes(&app.doc).await.is_empty(),
+        "one undo step, also over Continue"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_models_time_is_limited_and_waiting_is_free() {
+    let words = "one two three four five six seven eight nine ten";
+    let step = Step {
+        // Longer than the whole limit: it does not count.
+        wait_ms: 600,
+        ..slow(Step::say(words))
+    };
+    let limits = Limits {
+        model_time: Duration::from_millis(220),
+        ..Limits::default()
+    };
+    let rest = Step::say(words);
+    let app = app_within("time", vec![step, rest], limits).await;
+    let talk = app.talk();
+    let s = ask(&talk, "Count").await;
+    assert_eq!(last(&s).end, Some(End::Limit));
+    let so_far = text(&s);
+    assert!(
+        so_far.starts_with("one ") && so_far.len() < words.len(),
+        "{so_far}"
+    );
+    // Continue: from the word it was at, nothing twice.
+    talk.go_on();
+    let s = ended(&talk).await;
+    assert_eq!(
+        (text(&s).as_str(), &last(&s).end),
+        (words, &Some(End::Answered))
+    );
+    let asked = app.fake.asked();
+    assert_eq!(asked[1].so_far["answer"], so_far);
+    let newest = asked[1].params["messages"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap()["role"]
+        .clone();
+    assert_eq!(newest, "user");
+}
+
+/// Reaches the state, stops, and expects the turn to be over within a second.
+async fn stopped_in(
+    app: &App,
+    talk: &Talk,
+    what: &str,
+    reached: impl Fn(&Snapshot) -> bool,
+) -> Snapshot {
+    until(talk, what, reached).await;
+    let began = Instant::now();
+    talk.stop();
+    let s = ended(talk).await;
+    let took = began.elapsed();
+    assert!(took < Duration::from_secs(1), "{what}: {took:?}");
+    assert_eq!(last(&s).end, Some(End::Stopped), "{what}");
+    assert!(app.engine.pending_approvals().is_empty(), "{what}");
+    let open = |u: &&ToolUse| matches!(u.state, ToolState::Writing | ToolState::Running);
+    assert!(!tools(&s).iter().any(open), "{what}");
+    s
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_ends_every_state_of_the_model_within_a_second() {
+    let long = "word ".repeat(400);
+    let steps = || {
+        let of = |step: Step| {
+            slow(Step {
+                text: long.clone(),
+                ..step
+            })
+        };
+        vec![
+            (
+                "waiting",
+                Step {
+                    wait_ms: 60_000,
+                    ..of(Step::default())
+                },
+            ),
+            (
+                "loading",
+                Step {
+                    load: 900,
+                    ..of(Step::default())
+                },
+            ),
+            (
+                "reading",
+                Step {
+                    read: 900,
+                    ..of(Step::default())
+                },
+            ),
+            (
+                "thinking",
+                Step {
+                    thinking: long.clone(),
+                    ..of(Step::default())
+                },
+            ),
+            ("writing", of(Step::default())),
+            (
+                "deaf",
+                Step {
+                    deaf: true,
+                    ..of(Step::default())
+                },
+            ),
+        ]
+    };
+    let app = app("stop", steps().into_iter().map(|(_, s)| s).collect()).await;
+    let talk = app.talk();
+    for (what, _) in steps() {
+        talk.send(what.into());
+        let s = stopped_in(&app, &talk, what, |s| match what {
+            "waiting" => s.state == State::WaitingForRun,
+            "loading" => matches!(s.state, State::Loading { done: 2.., of: 900 }),
+            "reading" => matches!(s.state, State::Reading { done: 2.., of: 900 }),
+            "thinking" => s.state == State::Thinking,
+            _ => s.state == State::Writing,
+        })
+        .await;
+        assert_eq!(last(&s).draft.text, what);
+    }
+}
+
+/// A web address that takes a connection and never answers.
+async fn silent() -> (tokio::net::TcpListener, String) {
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", server.local_addr().unwrap());
+    (server, url)
+}
+
+fn request(url: &str) -> Step {
+    let inputs =
+        json!({"url": {"value": url}, "body": {"value": "none"}, "method": {"value": "GET"}});
+    edit(json!([{"op": "add_node", "id": "send", "type": "HttpRequest", "inputs": inputs}]))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_denies_a_question_and_cancels_a_run() {
+    let (server, url) = silent().await;
+    let run = || Step::call("run", json!({}));
+    let app = app("stop-run", vec![request(&url), run(), run()]).await;
+    let talk = app.talk();
+    talk.send("Send it".into());
+    let question = |s: &Snapshot| matches!(s.state, State::Question(_));
+    let s = stopped_in(&app, &talk, "question", question).await;
+    assert_eq!(tools(&s)[1].state, ToolState::Stopped);
+
+    talk.go_on();
+    let s = until(&talk, "question", question).await;
+    let State::Question(q) = s.state else {
+        unreachable!()
+    };
+    let sends = graft_core::ApprovalKindTag::SideEffect;
+    assert_eq!(q.kind.tag(), sends, "{q:?}");
+    talk.answer(&q.id, true, false);
+    let (mut connection, _) = server.accept().await.unwrap();
+    stopped_in(&app, &talk, "run", |s| s.state == State::Tool).await;
+    // A request that is out cannot be called back. "Try later" makes the node look: it would send again, had the cancel
+    // not reached it.
+    let later = b"HTTP/1.1 429 Too Many Requests\r\nretry-after: 1\r\ncontent-length: 0\r\n\r\n";
+    tokio::io::AsyncWriteExt::write_all(&mut connection, later)
+        .await
+        .unwrap();
+    let began = Instant::now();
+    loop {
+        let jobs = app.engine.runtime().jobs();
+        assert!(!jobs.is_empty());
+        if jobs.iter().all(|j| j.status == JobStatus::Cancelled) {
+            break;
+        }
+        assert!(
+            began.elapsed().as_secs() < 10,
+            "{:?}",
+            jobs.iter().map(|j| j.status).collect::<Vec<_>>()
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_denied_question_is_an_answer_for_the_model() {
+    let (_server, url) = silent().await;
+    let steps = vec![
+        request(&url),
+        Step::call("run", json!({})),
+        Step::say("Then not."),
+    ];
+    let app = app("denied", steps).await;
+    let talk = app.talk();
+    talk.send("Send it".into());
+    let s = until(&talk, "question", |s| matches!(s.state, State::Question(_))).await;
+    let State::Question(q) = s.state else {
+        unreachable!()
+    };
+    assert_eq!(app.assistant.at_work().unwrap().doc(), app.doc);
+    talk.answer(&q.id, false, false);
+    let s = ended(&talk).await;
+    assert_eq!(
+        (last(&s).end.clone(), text(&s)),
+        (Some(End::Answered), "Then not.".into())
+    );
+    let run = tools(&s)[1];
+    assert!(
+        run.state == ToolState::Failed && run.result.contains("not now"),
+        "{}",
+        run.result
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_takes_the_card_and_the_answer_goes_on() {
+    let step = Step {
+        pause: Some((2, 150)),
+        ..slow(Step::say("one two three four"))
+    };
+    let app = app("pause", vec![step]).await;
+    let talk = app.talk();
+    let events = talk.events();
+    let s = ask(&talk, "Count").await;
+    assert_eq!(text(&s), "one two three four");
+    let mut states = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        if let Event::State(state) = event {
+            states.push(state);
+        }
+    }
+    let at = |state: State| states.iter().position(|s| *s == state);
+    let waited = at(State::WaitingForRun).expect("it waited");
+    assert!(at(State::Writing).unwrap() < waited);
+    assert!(states[waited..].contains(&State::Writing));
+    assert_eq!(states.last(), Some(&State::Idle));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_chat_works_on_its_own_workflow_whatever_tab_is_active() {
+    let first = Step {
+        text: "word ".repeat(6),
+        ..slow(add("mine"))
+    };
+    let app = app("tabs", vec![first, add("mine_too"), Step::say("Done.")]).await;
+    let talk = app.talk();
+    talk.send("Add two".into());
+    let other = open(&app.engine, "other").await;
+    assert_eq!(app.engine.active_document(), Some(other.clone()));
+    ended(&talk).await;
+    assert_eq!(app.nodes(&app.doc).await, ["mine", "mine_too"]);
+    assert!(app.nodes(&other).await.is_empty());
+    // The other tab has a chat of its own.
+    let there = app.assistant.talk(&other).unwrap();
+    assert!(there.snapshot().chat.entries.is_empty());
+    assert_eq!(app.talk().snapshot().chat.turns().count(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_chats_take_turns() {
+    let app = app(
+        "queue",
+        vec![slow(Step::say("one two three four")), Step::say("two")],
+    )
+    .await;
+    let (first, other) = (app.talk(), open(&app.engine, "second").await);
+    let second = app.assistant.talk(&other).unwrap();
+    first.send("a".into());
+    until(&first, "writing", |s| s.state == State::Writing).await;
+    second.send("b".into());
+    assert_eq!(second.snapshot().state, State::Queued);
+    assert_eq!(app.assistant.at_work().unwrap().doc(), app.doc);
+    ended(&second).await;
+    assert_eq!(last(&first.snapshot()).end, Some(End::Answered));
+    // Stop in the line does not touch the one in front.
+    first.send("c".into());
+    until(&first, "work", |s| s.state != State::Queued).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_chat_goes_with_a_template_it_opens() {
+    let steps = vec![
+        Step::call("open_template", json!({"name": "words nobody uses"})),
+        Step::call("open_template", json!({"name": "sdxl-text-to-image"})),
+        add("extra"),
+        Step::say("Here it is."),
+    ];
+    let app = app("template", steps).await;
+    let talk = app.talk();
+    let events = talk.events();
+    let s = ask(&talk, "Make a picture").await;
+    let opened = tools(&s)[1];
+    assert_eq!(opened.state, ToolState::Done, "{}", opened.result);
+    assert!(opened.result.contains(": Sampler"), "{}", opened.result);
+    assert_ne!(s.doc, app.doc);
+    assert!(app.nodes(&s.doc).await.contains(&"extra".to_owned()));
+    assert!(app.nodes(&app.doc).await.is_empty());
+    let moved =
+        std::iter::from_fn(|| events.try_recv().ok()).any(|e| e == Event::Moved(s.doc.clone()));
+    assert!(moved);
+    // It is the new workflow's chat now; the old tab starts empty.
+    let graph = app.engine.get_graph(s.doc.clone()).await.unwrap().1;
+    assert_eq!(app.assistant.chats(&graph.id)[0].graph, graph.id);
+    assert_eq!(
+        app.assistant.talk(&s.doc).unwrap().chat_id(),
+        talk.chat_id()
+    );
+    assert!(app.talk().snapshot().chat.entries.is_empty());
+    talk.undo(&last(&s).id);
+    assert!(!app.nodes(&s.doc).await.contains(&"extra".to_owned()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failure_says_what_helps_and_try_again_goes_on() {
+    let fails = |fails| Step {
+        text: "So ".into(),
+        fails: Some(fails),
+        ..Step::default()
+    };
+    let steps = vec![
+        fails(Fails::OutOfMemory),
+        fails(Fails::ModelLoad),
+        fails(Fails::Dependency),
+        fails(Fails::Crash),
+        Step::say("So it works."),
+    ];
+    let app = app("fails", steps).await;
+    let talk = app.talk();
+    talk.send("Go".into());
+    for help in [
+        Help::SmallerModel,
+        Help::ChooseModel,
+        Help::SetUp,
+        Help::TryAgain,
+    ] {
+        let s = ended(&talk).await;
+        assert!(
+            matches!(&last(&s).end, Some(End::Failed(f)) if f.help == help),
+            "{:?}",
+            last(&s).end
+        );
+        assert_eq!(text(&s), "So ");
+        talk.go_on();
+    }
+    let s = ended(&talk).await;
+    assert_eq!(
+        (text(&s).as_str(), &last(&s).end),
+        ("So it works.", &Some(End::Answered))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_that_does_not_fit_is_cut_and_asked_again() {
+    let full = || Step {
+        fails: Some(Fails::Context),
+        ..Step::default()
+    };
+    let long = "word ".repeat(2_000);
+    let mut steps: Vec<Step> = (0..8).map(|_| Step::say(&long)).collect();
+    steps.extend([full(), Step::say("Fits."), full(), full(), full(), full()]);
+    let app = app("cut", steps).await;
+    let talk = app.talk();
+    for i in 0..8 {
+        let s = ask(&talk, &format!("{i}")).await;
+        assert_eq!(
+            (last(&s).end.as_ref(), s.first_read),
+            (Some(&End::Answered), 0)
+        );
+    }
+    let s = ask(&talk, "more").await;
+    assert_eq!((text(&s).as_str(), s.chat.turns().count()), ("Fits.", 9));
+    assert!(
+        s.first_read > 0,
+        "the window shows from where on it is read"
+    );
+    let s = ask(&talk, "again").await;
+    assert!(matches!(&last(&s).end, Some(End::Failed(f)) if f.message.contains("too long")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn another_model_stops_the_answer_and_keeps_the_chat() {
+    let long = "word ".repeat(400);
+    let app = app(
+        "switch",
+        vec![slow(Step::say(&long)), Step::say("Hello again.")],
+    )
+    .await;
+    let talk = app.talk();
+    talk.send("Hello".into());
+    until(&talk, "writing", |s| s.state == State::Writing).await;
+    app.assistant.use_model(Choice::Listed("qwen3.5-4b".into()));
+    let line = |s: &Snapshot| s.chat.entries.len() == 2 && s.state == State::Idle;
+    let s = until(&talk, "the line", line).await;
+    assert_eq!(last(&s).end, Some(End::Stopped));
+    assert_eq!(
+        s.chat.entries[1],
+        Entry::Switched {
+            model: "Qwen3.5 4B".into()
+        }
+    );
+    // For the whole app, and once for the same model.
+    app.assistant.use_model(Choice::Listed("qwen3.5-4b".into()));
+    let s = ask(&talk, "Again").await;
+    assert_eq!(
+        (s.chat.entries.len(), last(&s).model.as_str()),
+        (3, "Qwen3.5 4B")
+    );
+    let messages = app.fake.asked()[1].params["messages"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert_eq!(
+        messages, 4,
+        "rules, Hello, what was said of the answer, Again"
+    );
+    let section = app.assistant.choice().to_section(true);
+    assert_eq!(Choice::from(&section), app.assistant.choice());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chats_survive_a_restart_and_can_be_opened_renamed_and_deleted() {
+    let app = app(
+        "chats",
+        vec![Step::say("One."), Step::say("Two."), Step::say("Three.")],
+    )
+    .await;
+    let talk = app.talk();
+    ask(&talk, "First chat").await;
+    let first = talk.chat_id();
+    assert!(talk.new_chat());
+    ask(&talk, "Second chat").await;
+    let second = talk.chat_id();
+    let graph = talk.snapshot().chat.head.graph;
+
+    let again = Assistant::scripted(app.engine.clone(), Fake::default());
+    let titles = || -> Vec<String> { again.chats(&graph).into_iter().map(|h| h.title).collect() };
+    assert_eq!(titles(), ["Second chat", "First chat"]);
+    let talk = again.talk(&app.doc).unwrap();
+    assert_eq!(talk.chat_id(), second);
+    assert!(talk.open_chat(&first).unwrap());
+    assert_eq!(text(&talk.snapshot()), "One.");
+    again.rename_chat(&first, "Better").unwrap();
+    assert_eq!(talk.snapshot().chat.head.title, "Better");
+    again.delete_chat(&first).unwrap();
+    assert!(talk.snapshot().chat.entries.is_empty());
+    assert_eq!(titles(), ["Second chat"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_written_meanwhile_is_sent_after_the_answer() {
+    let long = slow(Step::say(&"word ".repeat(400)));
+    let steps = vec![
+        slow(Step::say("one two three")),
+        Step::say("second"),
+        long,
+        Step::say("edited"),
+    ];
+    let app = app("next", steps).await;
+    let talk = app.talk();
+    talk.send("a".into());
+    talk.send("b".into());
+    talk.send("c".into());
+    let both = |s: &Snapshot| s.state == State::Idle && s.chat.turns().count() == 2;
+    let s = until(&talk, "both", both).await;
+    assert_eq!(
+        (last(&s).draft.text.as_str(), text(&s).as_str()),
+        ("c", "second")
+    );
+    // After Stop it stays where the user can take it back.
+    talk.send("d".into());
+    until(&talk, "writing", |s| s.state == State::Writing).await;
+    talk.send("e".into());
+    talk.stop();
+    let s = ended(&talk).await;
+    assert_eq!(
+        (s.next, s.chat.turns().count()),
+        (Some(Draft::from("e")), 3)
+    );
+    assert_eq!(talk.take_next(), Some(Draft::from("e")));
+    // From an earlier message on, anew.
+    let second = s.chat.turns().nth(1).unwrap().id.clone();
+    assert!(talk.edit(&second, "other".into()));
+    let s = ended(&talk).await;
+    assert_eq!((s.chat.turns().count(), text(&s).as_str()), (2, "edited"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_short_answers_say_what_the_model_needs() {
+    let steps = vec![
+        Step::call("describe_node", json!({"type": "Sampler"})),
+        Step::call("search_nodes", json!({"query": "upscale"})),
+        Step::call("list_models", json!({"kind": "vae"})),
+        Step::call("validate_graph", json!({})),
+        Step::call("get_graph", json!({})),
+        Step::call("set_selection", json!({"nodes": ["nobody"]})),
+        Step::say("Done."),
+    ];
+    let app = app("short", steps).await;
+    let s = ask(&app.talk(), "Look").await;
+    let answers: Vec<&str> = tools(&s).iter().map(|u| u.result.as_str()).collect();
+    for part in [
+        "steps: Int = 28 (1 to 200)",
+        "model: Model<A>, needed",
+        "one of euler, ",
+        "- latent: Latent<A>",
+    ] {
+        assert!(answers[0].contains(part), "{part}: {}", answers[0]);
+    }
+    assert!(
+        answers[1].lines().count() <= 10 && answers[1].contains("pscale"),
+        "{}",
+        answers[1]
+    );
+    assert!(
+        answers[2].contains("No such file on this PC") && answers[2].contains("plugin="),
+        "{}",
+        answers[2]
+    );
+    assert!(!answers[2].to_lowercase().contains("qwen3.5 9b"));
+    assert_eq!(
+        (answers[3], answers[4]),
+        ("No problems.", "The workflow is empty.")
+    );
+    assert!(answers[5].contains("no node is called \"nobody\""));
+    let bytes: usize = answers.iter().map(|a| a.len()).sum();
+    assert!(bytes < 12_000, "{bytes}");
+}

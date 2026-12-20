@@ -357,7 +357,7 @@ impl Tools<'_> {
             // The assistant's own files fit no input.
             let name = str(&m["name"]);
             let of = |id: &&str| name.contains(&format!("llm/{id}/"));
-            m["unsupported"].is_null() && !ASSISTANT_FOLDERS.iter().any(|id| of(id))
+            m["unsupported"].is_null() && !ASSISTANT_FOLDERS.iter().any(of)
         };
         let about = |m: &Value| {
             let arch = m["arch"]

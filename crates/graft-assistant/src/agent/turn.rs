@@ -361,12 +361,13 @@ impl Run<'_> {
         let Some(turn) = t.chat.turn_mut(self.id) else {
             return;
         };
-        let added = match turn.parts.last_mut() {
-            Some(Part::Thinking { text: all }) if thinking => Some(all.push_str(&text)),
-            Some(Part::Text { text: all }) if !thinking => Some(all.push_str(&text)),
+        let same = match turn.parts.last_mut() {
+            Some(Part::Thinking { text: all }) if thinking => Some(all),
+            Some(Part::Text { text: all }) if !thinking => Some(all),
             _ => None,
         };
-        if added.is_some() {
+        if let Some(all) = same {
+            all.push_str(&text);
             let turn = self.id.to_owned();
             t.tell(Event::Text {
                 turn,
@@ -391,6 +392,10 @@ impl Run<'_> {
             .and_then(|c| u32::try_from(c).ok());
         if let Some(c) = context.filter(|c| *c >= 4_096 && *c < self.model.context) {
             t.context = Some(c);
+        }
+        if let Some(turn) = t.chat.turn_mut(self.id) {
+            turn.tokens += result["tokens"]["written"].as_u64().unwrap_or(0);
+            turn.writing_seconds += result["seconds"]["write"].as_f64().unwrap_or(0.0);
         }
         if !matches!(result["stop"].as_str(), Some("end" | "calls")) {
             return;

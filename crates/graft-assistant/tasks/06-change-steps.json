@@ -1,0 +1,26 @@
+{
+  "group": "change",
+  "template": "sdxl-text-to-image",
+  "request": "Use 40 steps and a CFG of 5.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "same_nodes": true,
+    "values": [
+      {
+        "type": "Sampler",
+        "input": "steps",
+        "is": 40
+      },
+      {
+        "type": "Sampler",
+        "input": "cfg",
+        "is": 5
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"set_input","to":"n_base:steps","value":40},{"op":"set_input","to":"n_base:cfg","value":5}]}}]},
+    {"text":"40 steps, CFG 5."}
+  ]
+}
