@@ -1,4 +1,4 @@
-# Load LLM
+# Load LLM (Qwen)
 
 Load a decoder LLM (Qwen3, Qwen3.5, and the language models of Qwen3-VL and Qwen2.5-VL; bf16, fp16 or fp8 safetensors) for text generation. All layers and lm_head are loaded (a file without lm_head uses the input embeddings, as the small releases tie them); sampling defaults and end tokens come from a generation_config.json beside the file. Text encoder files of the same models load here too.
 

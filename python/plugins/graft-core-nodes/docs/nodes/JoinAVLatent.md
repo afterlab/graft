@@ -5,10 +5,10 @@ One joint latent from a video latent and an audio latent of the same model famil
 ## Inputs
 
 - **video** (`Latent<A>`)
-- **audio** (`Latent`)
+- **audio** (`Latent<B>`)
 
 ## Outputs
 
 - **latent** (`Latent<A>`)
 
-Node type `graft.core@1.0/JoinAVLatent`, category `latent/av`.
+Node type `graft.core@1.1/JoinAVLatent`, category `latent/av`.

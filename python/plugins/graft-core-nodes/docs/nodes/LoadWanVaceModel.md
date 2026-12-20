@@ -14,4 +14,4 @@ Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B exper
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadWanVaceModel`, category `loaders/diffusion-model`.
+Node type `graft.core@1.1/LoadWanVaceModel`, category `loaders/diffusion-model`.

@@ -140,7 +140,7 @@ def i2v_mask(latents: int, h: int, w: int, keep: int, pixels: torch.Tensor | Non
     keywords=["WanAnimateToVideo", "animate", "character animation", "character replacement", "motion transfer", "pose", "wan"],
     description="Wan 2.2 Animate conditioning for one segment, frames long: the reference character (fitted to "
                 "the size), its CLIP vision features, the segment's frames of the pose video and the 512 x 512 face video (Wan "
-                "animate preprocess makes both from a driving clip); the clip plays at the pose video's frame rate. Replace mode: with a background video and a person mask "
+                "Animate preprocess makes both from a driving clip); the clip plays at the pose video's frame rate. Replace mode: with a background video and a person mask "
                 "the character is put into the driving clip (the relight LoRA helps it match the light). To continue a longer "
                 "clip, give the video so far: its last overlap frames start this segment. Decode with Wan Animate decode.",
     type_params={"A": g.arch()},

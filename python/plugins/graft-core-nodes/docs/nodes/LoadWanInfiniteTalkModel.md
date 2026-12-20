@@ -15,4 +15,4 @@ Load InfiniteTalk or MultiTalk (audio-driven talking video) on Wan 2.1 I2V 14B: 
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadWanInfiniteTalkModel`, category `loaders/diffusion-model`.
+Node type `graft.core@1.1/LoadWanInfiniteTalkModel`, category `loaders/diffusion-model`.

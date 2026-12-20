@@ -6,7 +6,7 @@ Decode a video latent into a clip at the latent's fps (or the one given), with o
 
 - **VAE** (`Vae<A>`)
 - **latent** (`Latent<A>`)
-- **FPS** (`Float`, default 0.0): 0 = the latent's fps (else 24).
+- **FPS** (`Float`, default 0.0): 0 = the latent's fps (else the model family's).
 - **audio** (`Audio`, optional)
 - **tiled** (`Bool`, default false)
 - **tile_size** (`Int`, default 512, advanced): Tile side in pixels.

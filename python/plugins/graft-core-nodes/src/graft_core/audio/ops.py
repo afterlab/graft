@@ -76,7 +76,7 @@ def match_channels(parts: list[torch.Tensor]) -> list[torch.Tensor]:
         elif p.shape[0] == 1:
             out.append(p.repeat(width, 1))
         else:
-            raise AudioError(f"cannot combine {p.shape[0]}-channel and {width}-channel audio; use To mono or To stereo first")
+            raise AudioError(f"cannot combine {p.shape[0]}-channel and {width}-channel audio; use Audio to mono or Audio to stereo first")
     return out
 
 

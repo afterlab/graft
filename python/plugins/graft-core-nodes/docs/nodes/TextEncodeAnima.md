@@ -4,7 +4,7 @@ Encode a prompt for Anima: Qwen3 0.6B hidden states plus the T5 token ids the mo
 
 ## Inputs
 
-- **CLIP** (`Clip<anima>`)
+- **Text encoder** (`Clip<anima>`)
 - **text** (`String`, default "")
 
 ## Outputs

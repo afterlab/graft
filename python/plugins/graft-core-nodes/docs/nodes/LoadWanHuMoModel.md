@@ -13,4 +13,4 @@ Load a HuMo video DiT (text + reference pictures + audio to human video) from a 
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.0/LoadWanHuMoModel`, category `loaders/diffusion-model`.
+Node type `graft.core@1.1/LoadWanHuMoModel`, category `loaders/diffusion-model`.

@@ -1,6 +1,6 @@
 # Load Anima model
 
-Load an Anima diffusion model (base, aesthetic, turbo or a Civitai merge; bf16 or fp8 safetensors): the Cosmos-Predict2 2B DiT with its LLM adapter. Pair it with Load text encoder (family anima, Qwen3 0.6B) and the Qwen-Image VAE through Anima VAE. Turbo files sample at CFG 1 with 8-12 steps.
+Load an Anima diffusion model (base, aesthetic, turbo or a Civitai merge; bf16 or fp8 safetensors): the Cosmos-Predict2 2B DiT with its LLM adapter. Pair it with Load text encoder (family anima, Qwen3 0.6B) and the Qwen-Image VAE through Qwen-Image VAE for Anima. Turbo files sample at CFG 1 with 8-12 steps.
 
 ## Inputs
 

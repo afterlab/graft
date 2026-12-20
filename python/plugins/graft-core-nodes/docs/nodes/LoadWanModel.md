@@ -15,4 +15,4 @@ Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, 
 
 - **model** (`Model<A>`)
 
-Node type `graft.core@1.1/LoadWanModel`, category `loaders/diffusion-model`.
+Node type `graft.core@1.2/LoadWanModel`, category `loaders/diffusion-model`.

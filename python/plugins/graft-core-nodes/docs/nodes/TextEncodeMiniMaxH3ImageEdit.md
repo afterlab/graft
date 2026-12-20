@@ -4,7 +4,7 @@ Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refe
 
 ## Inputs
 
-- **CLIP** (`Clip<h3_image>`)
+- **Text encoder** (`Clip<h3_image>`)
 - **VAE** (`Vae<h3_image>`)
 - **text** (`String`, default "")
 - **image_1** (`Image`)

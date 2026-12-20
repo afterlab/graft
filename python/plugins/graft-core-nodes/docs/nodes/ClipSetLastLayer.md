@@ -4,11 +4,11 @@ Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is t
 
 ## Inputs
 
-- **CLIP** (`Clip<A>`)
+- **Text encoder** (`Clip<A>`)
 - **last_layer** (`Int`, default -2)
 
 ## Outputs
 
-- **CLIP** (`Clip<A>`)
+- **Text encoder** (`Clip<A>`)
 
 Node type `graft.core@1.0/ClipSetLastLayer`, category `loaders/text-encoders`.
