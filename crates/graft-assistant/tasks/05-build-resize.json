@@ -14,7 +14,7 @@
       ],
       [
         "ImageScale",
-        "SaveImage"
+        "SaveImage|CompressAndSave"
       ]
     ],
     "values": [
@@ -24,7 +24,7 @@
         "is": 0.5
       },
       {
-        "type": "SaveImage",
+        "type": "SaveImage|CompressAndSave",
         "input": "format",
         "is": "jpeg"
       }
