@@ -107,3 +107,7 @@ impl LocalEngine {
             .map_err(|e| crate::util::io_err("approvals.json", e))
     }
 }
+
+#[cfg(test)]
+#[path = "approve_tests.rs"]
+mod tests;

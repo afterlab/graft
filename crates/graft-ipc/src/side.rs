@@ -3,9 +3,7 @@
 //! socket in a folder of this user, or a pipe only this user may open. No TCP, no port.
 
 use crate::{
-    endpoint::{
-        check_endpoint_len, endpoint, prepare_dirs, restrict_file, socket_name, socket_path,
-    },
+    endpoint::{check_endpoint_len, restrict_file, side_endpoint, socket_name, socket_path},
     server::listen,
     token,
 };
@@ -28,16 +26,11 @@ pub struct SideListener {
 impl SideListener {
     /// A new endpoint with a new key.
     pub async fn open(data_dir: &Path) -> io::Result<Self> {
-        prepare_dirs(data_dir)?;
         let mut bytes = [0u8; KEY / 2];
         rand::rng().fill(&mut bytes);
         let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        let name = format!("{:08x}", rand::rng().random::<u32>());
-        let engine = endpoint(data_dir);
-        let endpoint = match engine.strip_suffix("engine.sock") {
-            Some(folder) => format!("{folder}chat-{name}.sock"),
-            None => format!("{engine}-chat-{name}"),
-        };
+        let name = format!("chat-{:08x}", rand::rng().random::<u32>());
+        let endpoint = side_endpoint(data_dir, &name)?;
         check_endpoint_len(&endpoint)?;
         let listener = listen(&endpoint, Duration::ZERO).await?;
         if let Some(path) = socket_path(&endpoint) {

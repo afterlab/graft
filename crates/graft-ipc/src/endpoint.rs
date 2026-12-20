@@ -84,6 +84,19 @@ fn user_identity() -> String {
         .join("\\")
 }
 
+/// An endpoint with a name of its own in the engine's place. Nobody has to find it, so it is in the runtime directory also
+/// with an explicit `GRAFT_DATA_DIR`, whose path may be too long for a socket.
+pub(crate) fn side_endpoint(data_dir: &Path, name: &str) -> io::Result<String> {
+    let xdg = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let engine = endpoint_for(data_dir, false, xdg.as_deref(), &user_identity());
+    let Some(folder) = socket_path(&engine).and_then(|p| p.parent().map(Path::to_path_buf)) else {
+        return Ok(format!("{engine}-{name}"));
+    };
+    private_dir(&folder)?;
+    let path = folder.join(format!("{name}.sock"));
+    Ok(path.to_string_lossy().into_owned())
+}
+
 /// Creates the directories the endpoint, token and info file live in, readable by this user only.
 pub(crate) fn prepare_dirs(data_dir: &Path) -> io::Result<()> {
     private_dir(&run_dir(data_dir))?;
