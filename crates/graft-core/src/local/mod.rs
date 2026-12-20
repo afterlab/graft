@@ -25,6 +25,7 @@ mod requires;
 mod resolver;
 mod run;
 mod setup;
+mod step;
 
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};

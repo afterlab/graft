@@ -172,11 +172,11 @@ def answers(schemas: Json, skip: dict[str, set[str]] | None = None) -> Json:
     return out
 
 
-# `graft run --json` prints these of no run (run_cmd.rs, `json_line`): they are the app's own, or carry samples.
+# `graft run --json` prints these of no run (run_cmd.rs, `json_line`): they are the app's own, or pieces of a result that follows.
 NOT_PRINTED = {
     "EngineEvent": {"doc_changed", "doc_opened", "doc_closed", "selection_changed", "models_changed", "folders_changed", "plugins_changed",
                     "recipes_changed", "model_download"},
-    "RunEvent": {"node_preview", "node_audio"},
+    "RunEvent": {"node_preview", "node_audio", "node_text"},
 }
 
 

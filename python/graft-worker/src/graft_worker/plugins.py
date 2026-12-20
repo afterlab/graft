@@ -7,12 +7,14 @@ Each plugin loads on its own. One that fails is left out, with those that need i
 
 from __future__ import annotations
 
+import importlib
 import traceback
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import graft
 from graft import declarations, manifest
 
 from graft_worker import _protocol as p
@@ -85,6 +87,7 @@ class PluginSet:
         self.by_entry: dict[str, NodeEntry] = {}
         self.warnings: list[str] = []
         self.failed: dict[str, p.ErrorInfo] = {}  # plugin -> why it is left out
+        self._roots: dict[str, Path] = {}  # the plugins that loaded
 
     def load_all(self, loads: Iterable[p.PluginLoad], note: Callable[[str], None]) -> None:
         """Load every plugin that loads; the others go to `failed` and leave nothing behind."""
@@ -114,6 +117,18 @@ class PluginSet:
     def node_types(self) -> list[str]:
         return sorted(n.node_type for n in self.by_entry.values())
 
+    def function(self, plugin: str, entry: str) -> Callable[..., Any]:
+        """The function `module:function` of a plugin that loaded, from the plugin's own `src`."""
+        module, _, name = entry.partition(":")
+        package = module.partition(".")[0]
+        root = self._roots.get(plugin)
+        if root is None or not package or not any((root / "src" / at).exists() for at in (package, f"{package}.py")):
+            raise graft.Unsupported(f"this worker has no {entry} in {plugin}")
+        fn = getattr(importlib.import_module(module), name, None)
+        if not callable(fn):
+            raise graft.Unsupported(f"{plugin} has no function {entry}")
+        return fn
+
     def load(self, load: p.PluginLoad) -> None:
         root = Path(load.root)
         try:
@@ -139,6 +154,7 @@ class PluginSet:
             self.warnings.append(f"plugin {load.name}: a text or a default changed since its manifest was built; rebuild it")
         if built["version"] != load.version:
             self.warnings.append(f"plugin {load.name}: host knows version {load.version}, plugin is {built['version']}")
+        self._roots[load.name] = root
         fns = {d.spec["implementations"][0]["entry"]: d.fn for d in declarations()}
         for spec in built["nodes"]:
             entry = spec["implementations"][0]["entry"]

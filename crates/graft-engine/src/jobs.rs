@@ -172,6 +172,14 @@ pub enum RunEvent {
         channels: u32,
         pcm: Vec<u8>,
     },
+    /// A piece of the text a node writes while it runs (`ctx.stream`), for output `port`, in order: it adds to what came
+    /// before. Not progress: a subscriber gets every piece.
+    NodeText {
+        job: JobId,
+        node: String,
+        port: String,
+        text: String,
+    },
     /// A node warned in plain words while it ran, for example that a setting had no effect in this run.
     /// Sent again when the node's result comes from the cache. The same text is in the log.
     NodeWarning {

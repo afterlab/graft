@@ -96,9 +96,23 @@ pub struct Launch {
     pub open: Vec<PathBuf>,
     /// Open the start screen (templates, recent graphs) when there is nothing else to show.
     pub start_screen: bool,
+    /// Called as soon as it is certain that the app quits, before anything is saved and the window goes.
+    pub on_quit: Option<Box<dyn FnOnce()>>,
     /// Start-up presets of the development examples (window size, fixture, dialogs open at launch).
     #[cfg(feature = "dev")]
     pub dev: dev::Presets,
+}
+
+struct OnQuit(Option<Box<dyn FnOnce()>>);
+impl Global for OnQuit {}
+
+/// The app is going to quit, nothing stops it any more: calls `Launch::on_quit`, once.
+pub(crate) fn quitting(cx: &mut App) {
+    if cx.has_global::<OnQuit>()
+        && let Some(call) = cx.global_mut::<OnQuit>().0.take()
+    {
+        call();
+    }
 }
 
 /// Open the main window and run the event loop. Blocks until the app quits.
@@ -107,6 +121,7 @@ pub fn run_with(launch: Launch) {
         engine,
         open,
         start_screen,
+        on_quit,
         ..
     } = launch;
     #[cfg(feature = "dev")]
@@ -140,6 +155,12 @@ pub fn run_with(launch: Launch) {
             menus::install(cx);
             viewer::install_keys(cx);
             mounts::install(cx);
+            cx.set_global(OnQuit(on_quit));
+            cx.on_app_quit(|cx| {
+                quitting(cx);
+                std::future::ready(())
+            })
+            .detach();
 
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {

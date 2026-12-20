@@ -381,7 +381,7 @@ jobs:
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Engine, graph and windows
-        run: cargo test --locked -p graft -p graft-core -p graft-engine -p graft-graph -p graft-compile -p graft-mcp -p graft-std -p graft-publish -p graft-ui --tests
+        run: cargo test --locked -p graft -p graft-core -p graft-engine -p graft-graph -p graft-compile -p graft-ipc -p graft-mcp -p graft-std -p graft-publish -p graft-ui --tests
 
       # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
       # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a

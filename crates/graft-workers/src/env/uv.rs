@@ -163,6 +163,20 @@ impl FileLock {
         .await
         .map_err(std::io::Error::other)?
     }
+
+    /// The lock without waiting; `None` while another holds it.
+    pub(crate) fn try_acquire(path: &Path) -> std::io::Result<Option<Self>> {
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(FileLock(file))),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(e)) => Err(e),
+        }
+    }
 }
 
 impl Drop for FileLock {

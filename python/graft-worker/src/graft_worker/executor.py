@@ -1,18 +1,20 @@
 """Runs one node call: decode inputs, build the `Context`, call the entry on the executor thread under
 `torch.inference_mode()`, encode outputs, report. Everything that can fail ends in exactly one of
-`result`, `failed` or `cancelled`."""
+`result`, `failed` or `cancelled`. A `call` runs a function without a node the same way and ends in `done`."""
 
 from __future__ import annotations
 
 import contextlib
+import json
 import logging
 import re
 import wave
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 import graft as g
+import graft.folders
 from graft.memory import is_out_of_memory
 
 from graft_worker import _protocol as p
@@ -123,10 +125,22 @@ class Executor:
             return t.device("cuda", self._settings.device_index if index is None else index)
         return t.device("cpu") if t is not None else "cpu"
 
+    @contextlib.contextmanager
+    def _reported(self, task: int, device_index: int | None) -> Iterator[None]:
+        """What goes wrong inside ends the task with `cancelled` or `failed`. Never raises."""
+        try:
+            yield
+        except g.Cancelled:
+            self._send(p.WorkerCancelled(task=task))
+        except BaseException as e:  # noqa: BLE001 - the loop must survive any node failure
+            if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                raise
+            self._send(p.WorkerFailed(task=task, error=errors.error_info(e, device=self.device(device_index))))
+
     def run(self, msg: p.Execute, cancel: threading.Event) -> None:
         """Report one task to the end. Never raises."""
         started = time.monotonic()
-        try:
+        with self._reported(msg.task, msg.hints.device_index):
             node = self._plugins.by_entry.get(msg.entry)
             if node is None:
                 if (why := self._plugins.failed.get(msg.node_type.partition("@")[0])) is not None:
@@ -137,10 +151,11 @@ class Executor:
                 self._send(p.WorkerCancelled(task=msg.task))
                 return
             self._send(p.WorkerStarted(task=msg.task))
+            graft.folders.provide(msg.model_roots)
             kwargs = self._inputs(node, msg)
             preview.configure(self._preview_method(msg))
             ctx = self._context(msg, cancel)
-            outputs = self._call(node, ctx, kwargs)
+            outputs = self._guarded(ctx, node.node_type, call_size(node.node_type, node.spec["inputs"], kwargs), lambda: node.fn(ctx, **kwargs))
             first = self._store.next_id()
             try:
                 described = self._encode(node, msg, outputs, ctx.log)
@@ -149,12 +164,28 @@ class Executor:
             except BaseException:
                 self._store.release(range(first, self._store.next_id()))  # the host never hears of these
                 raise
-        except g.Cancelled:
-            self._send(p.WorkerCancelled(task=msg.task))
-        except BaseException as e:  # noqa: BLE001 - the loop must survive any node failure
-            if isinstance(e, (KeyboardInterrupt, SystemExit)):
-                raise
-            self._send(p.WorkerFailed(task=msg.task, error=errors.error_info(e, device=self.device(msg.hints.device_index))))
+
+    def call(self, msg: p.Call, cancel: threading.Event) -> None:
+        """Run a function no node is behind and report it to the end. Never raises. The models it uses count as the assistant's."""
+        started = time.monotonic()
+        with self._reported(msg.task, None):
+            if (why := self._plugins.failed.get(msg.plugin)) is not None:
+                self._send(p.WorkerFailed(task=msg.task, error=why))
+                return
+            if cancel.is_set():
+                self._send(p.WorkerCancelled(task=msg.task))
+                return
+            self._send(p.WorkerStarted(task=msg.task))
+            graft.folders.provide(msg.model_roots)
+            task = p.Execute(task=msg.task, job=f"call-{msg.task}", node_path="", node_type=f"{msg.plugin}@0/{msg.entry}", entry=msg.entry, inputs={},
+                             want=[], preview=p.PreviewSpec(enabled=False, max_side=0, min_interval_ms=0), model_roots=msg.model_roots)
+            ctx = self._context(task, cancel)
+            self._models.assistant = True
+            try:
+                result = self._guarded(ctx, msg.entry, (msg.entry,), lambda: self._plugins.function(msg.plugin, msg.entry)(ctx, **msg.params))
+            finally:
+                self._models.assistant = False
+            self._send(p.WorkerDone(task=msg.task, result=json.loads(json.dumps(result)), stats=self._stats(task, started, {})))
 
     def _inputs(self, node: NodeEntry, msg: p.Execute) -> dict[str, Any]:
         kwargs: dict[str, Any] = {}
@@ -187,28 +218,29 @@ class Executor:
                            device=self.device(msg.hints.device_index), memory_mode=mode, models=self._models, dirs=self._dirs,
                            preview_enabled=self._preview_method(msg) != "none")
 
-    def _call(self, node: NodeEntry, ctx: TaskContext, kwargs: dict[str, Any]) -> Any:
+    def _guarded(self, ctx: TaskContext, name: str, size: tuple[Any, ...], run: Callable[[], Any]) -> Any:
         t = self._torch
         guard = t.inference_mode() if t is not None else contextlib.nullcontext()
         if t is not None and ctx.device.type == "cuda":
             # A CPU node can be the first task of a GPU worker: the peak reset needs a CUDA context first.
             t.cuda.init()
             t.cuda.reset_peak_memory_stats(ctx.device)
-        self._models.begin_call(call_size(node.node_type, node.spec["inputs"], kwargs))
+        self._models.begin_call(size)
         self._models.begin_task(ctx.memory_mode, escalate=ctx.oom_retry)
         try:
             with guard:
                 try:
-                    return node.fn(ctx, **kwargs)
+                    return run()
                 except Exception as e:
                     if not (ctx.oom_retry and self._models.gives_more and is_out_of_memory(e)):
                         raise
                     ctx.check_cancelled()
                 # The host's retry ran out too and its models can still give up room: one last try. Out here the failed one's tensors are gone.
-                _log.warning("%s: out of memory again, one last try with every block of the model streamed", node.node_type)
+                _log.warning("%s: out of memory again, one last try with every block of the model streamed", name)
                 self._models.begin_task(ctx.memory_mode, escalate=True)
-                return node.fn(ctx, **kwargs)
+                return run()
         finally:
+            ctx.flush()
             self._models.end_task()
 
     def _encode(self, node: NodeEntry, msg: p.Execute, outputs: Any, log: logging.Logger) -> dict[str, p.ValueDesc]:
