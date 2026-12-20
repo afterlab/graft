@@ -8,14 +8,17 @@ use super::controls::WidgetSet;
 use super::untouched_tests::{Dir, agent_sets, frames, open};
 use super::view::CanvasView;
 
-/// The outputs on the card of a node, the wires on screen, and what is wrong with the last node.
-fn shown(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> (String, usize, Vec<(String, Option<String>)>) {
+/// The outputs on the card of a node, the wires on screen, and what is wrong with the last node (and whether its socket has the ring of an
+/// input without a source).
+fn shown(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> (String, usize, Vec<(String, Option<String>, bool)>) {
     frames(canvas, cx);
     canvas.read_with(cx, |v, _| {
         let graph = v.shared.graph.borrow();
         let node = |id: &str| &graph.nodes[graph.find(id).expect("on screen") as usize];
         let outputs: Vec<_> = node("split").outputs.iter().map(|o| o.label.to_string()).collect();
-        let issues = node("show").issues.iter().map(|i| (i.message.to_string(), i.fix.as_ref().map(|(label, _)| label.to_string()))).collect();
+        let ix = graph.find("show").expect("on screen");
+        let ring = node("show").inputs[0].missing && graph.input_link(ix, 0).is_none();
+        let issues = node("show").issues.iter().map(|i| (i.message.to_string(), i.fix.as_ref().map(|(label, _)| label.to_string()), ring)).collect();
         (outputs.join(", "), graph.wires.len(), issues)
     })
 }
@@ -49,7 +52,7 @@ fn a_card_has_the_outputs_of_its_setting(cx: &mut TestAppContext) {
     agent_sets(&canvas, "split", "keep", json!("shadows"), cx);
     let (outputs, wires, issues) = shown(&canvas, cx);
     assert_eq!((outputs.as_str(), wires), ("Shadows", 0));
-    let [(message, Some(fix))] = issues.as_slice() else { panic!("one problem with a fix: {issues:?}") };
+    let [(message, Some(fix), true)] = issues.as_slice() else { panic!("one problem with a fix, and the ring: {issues:?}") };
     assert_eq!(message, "Image is linked from Highlights of Split Tones, which is there only when Keep is both or Highlights");
     assert_eq!(fix, "Set Keep to both");
 
