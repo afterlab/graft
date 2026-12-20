@@ -237,12 +237,17 @@ impl RunLog {
         Some(Visual { phase, frac, tag, preview, waiting })
     }
 
-    /// A group's state from the nodes inside it: running over failed over queued over the rest.
+    /// A group's state from the nodes inside it: running over failed over queued over the rest. A finished group
+    /// took as long as the nodes that ran in it, together.
     fn inside(&self, group: &str) -> Option<NodeRunState> {
         let prefix = format!("{group}/");
         let mut best: Option<(u8, NodeRunState)> = None;
+        let mut spent = 0;
         for run in self.nodes.iter().filter(|(p, _)| p.starts_with(&prefix)).map(|(_, r)| r) {
             let Some(state) = &run.state else { continue };
+            if let NodeRunState::Done { ms } = state {
+                spent += ms;
+            }
             let rank = match state {
                 NodeRunState::Running { .. } => 6,
                 NodeRunState::Failed { .. } => 5,
@@ -256,7 +261,7 @@ impl RunLog {
                 best = Some((rank, state.clone()));
             }
         }
-        best.map(|(_, s)| s)
+        best.map(|(_, s)| if matches!(s, NodeRunState::Done { .. }) { NodeRunState::Done { ms: spent } } else { s })
     }
 
     pub fn apply(&mut self, event: &RunEvent) {
@@ -393,6 +398,18 @@ pub fn duration_text(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_finished_group_shows_the_time_of_all_nodes_in_it() {
+        let mut log = RunLog::default();
+        let mut tell = |node: &str, state| log.apply(&RunEvent::NodeState { job: JobId("j".into()), node: node.into(), state });
+        tell("g/a", NodeRunState::Done { ms: 4 });
+        tell("g/b", NodeRunState::Done { ms: 9000 });
+        tell("g/h/c", NodeRunState::Done { ms: 4000 });
+        tell("g/d", NodeRunState::Cached);
+        tell("other", NodeRunState::Done { ms: 70_000 });
+        assert_eq!(log.visual("g", true).unwrap().tag.as_ref(), "13.0 s");
+    }
 
     #[test]
     fn a_node_keeps_its_warnings_until_it_reports_again() {

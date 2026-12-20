@@ -169,6 +169,7 @@ With the same seed, these do not give the same result as before:
 
 **In the window**
 
+- **A finished subgraph** shows the time of everything in it. It showed the time of one node in it.
 - A model file that you put into the default models folder shows up by itself. Before, it took Rescan or a restart.
 - Files dropped on the window open also right after a key press.
 - Model, encoder and tag names read as their makers write them (FLUX.1 dev, TRELLIS.2, LTX-2.5), and **Add Node** names each category once. An
