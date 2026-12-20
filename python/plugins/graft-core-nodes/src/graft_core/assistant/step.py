@@ -13,12 +13,11 @@ from typing import Any
 
 import graft as g
 import torch
-from graft.memory import is_out_of_memory, is_streamed, module_device
 
 from graft_core.assistant.calls import Tool
 from graft_core.assistant.session import SESSION, Open, Session
 from graft_core.assistant.template import Chat, Conversation, Picture, Written, checked, picture_inputs
-from graft_core.assistant.writing import PORTS, Sampling, Writing, again
+from graft_core.assistant.writing import PORTS, Sampling, Writing, again, vocabulary
 from graft_core.text.api import NotReady
 from graft_core.text.generate import LLM, load_llm
 
@@ -155,7 +154,7 @@ class _Step:
             try:
                 return self._run(write, tight)
             except Exception as err:
-                if not is_out_of_memory(err):
+                if not g.is_out_of_memory(err):
                     raise
                 self.ctx.log.warning("%s: out of memory%s: %s", self.name, " again" if tight else ", once more with the least it can do with", err)
                 why = "\n".join([str(err), *getattr(err, "__notes__", ())])
@@ -252,6 +251,7 @@ class _Step:
         entry = self._model()
         llm: LLM = entry.module
         chat = Chat(llm.tokenizer, llm.chat_template, llm.info.family)
+        vocabulary(llm.tokenizer)  # made once; `prepare` has the time
         talk = self._conversation(chat, bool(req.picture_file) or llm.info.vision)
         ids, keys, prompt = talk.ids, talk.keys, len(talk.ids)
         if write:
@@ -281,7 +281,7 @@ class _Step:
         with self._placed(entry, need, whole):
             at = SESSION.place(keys, linear)
             SESSION.cut(at, (talk.start, talk.newest, talk.answer))
-            stop, streamed, started = "end", is_streamed(llm.model), time.monotonic()
+            stop, streamed, started = "end", g.is_streamed(llm.model), time.monotonic()
             try:
                 reader = _Reader(self.ctx, llm, talk, ids, keys, at, room, part)
                 try:
@@ -356,7 +356,7 @@ class _Reader:
 
     def __init__(self, ctx: g.Context, llm: LLM, talk: Conversation, ids: list[int], keys: list[int], at: int, room: int, part: int):
         self.ctx, self.llm, self.ids, self.keys, self.used, self.room, self.part = ctx, llm, list(ids), list(keys), at, room, part
-        self.device = module_device(llm.model)
+        self.device = g.module_device(llm.model)
         self.prompt = len(talk.ids)
         self.seen: list[tuple[Picture, Any]] = []
         self.positions: torch.Tensor | None = None

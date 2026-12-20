@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import tempfile
 import threading
 import unittest
@@ -184,6 +185,16 @@ class Reading(Steps):
             talk = chat.conversation([{"role": "system", "text": evil}, {"role": "user", "text": evil}, call, {"role": "tool", "text": evil}], [RUN], thinking=False, sees=False)
             self.assertEqual([talk.ids.count(chat.token(m)) for m in ("<|im_start|>", "<|im_end|>")], [5, 4])
             self.assertEqual((talk.ids[talk.start], talk.ids[talk.newest], talk.ids[talk.answer]), (chat.token("<|im_start|>"),) * 3)
+
+
+    def test_nothing_leaves_the_machine(self):
+        def connect(_self, address):
+            raise AssertionError(f"a connection to {address}")
+
+        with mock.patch.object(socket.socket, "connect", connect), mock.patch.object(socket.socket, "connect_ex", connect), \
+                mock.patch.object(socket, "getaddrinfo", lambda *a, **_k: connect(None, a)):
+            self.calls("run")
+            self.step()
 
 
 class Stopping(Steps):

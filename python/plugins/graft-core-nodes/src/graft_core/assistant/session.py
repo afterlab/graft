@@ -12,7 +12,6 @@ from typing import Any
 
 import graft as g
 import torch
-from graft.memory import hold_cache
 from transformers.cache_utils import DynamicCache, DynamicLayer, LinearAttentionLayer
 
 from graft_core.assistant.template import Written
@@ -160,4 +159,4 @@ def _layers(cache: DynamicCache) -> tuple[list[Room], list[LinearAttentionLayer]
 
 
 SESSION = Session()
-hold_cache("graft_core.assistant", "Assistant conversation", SESSION.size, SESSION.release)
+g.hold_cache("graft_core.assistant", "Assistant conversation", SESSION.size, SESSION.release)

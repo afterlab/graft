@@ -21,10 +21,10 @@ Code: `python/plugins/graft-core-nodes/src/graft_core/assistant/`.
   "model": "/models/llm/x/Model-Q4_0.gguf",   // the model file, absolute
   "name": "Qwen3.5 9B",                        // what sentences and "Loaded now" call it; default: the file's name
   "picture_file": "/models/llm/x/mmproj.gguf", // or null / absent: the model cannot see, pictures become "[picture: name.png]"
-  "messages": [ … ],                           // below; in "step" the last one is of role user or tool
+  "messages": [ … ],                           // below; in "step" the last one is of role user or tool, and one is of role user
   "tools": [ {"name": "run", "description": "…", "parameters": { /* JSON Schema of an object */ }} ],  // default []
   "context": 32768,                            // tokens the conversation and the answer may take together
-  "new_tokens": 4096,                          // at most written in this step, thinking included
+  "new_tokens": 4096,                          // at most written in this step, thinking and calls included; a stop and Continue do not begin it again
   "thinking": 0,                               // 0: answers at once; n: may think first, for n tokens at most
   "sampling": {"temperature": 0.7, "top_p": 0.95, "top_k": 20, "seed": 0}   // each optional; temperature 0: always the likeliest word
 }
@@ -36,7 +36,7 @@ An unknown param or message field is refused (`invalid_input`).
 
 ```jsonc
 {"role": "system", "text": "…"}                                   // at most one, the first
-{"role": "user", "text": "…", "pictures": ["/abs/one.png"]}       // pictures: optional, shown before the text
+{"role": "user", "text": "…", "pictures": ["/abs/one.png"]}       // pictures: optional, shown before the text, made smaller than one megapixel
 {"role": "assistant", "text": "…", "thinking": "…", "calls": [{"name": "run", "arguments": {}}]}   // thinking, calls: optional
 {"role": "tool", "text": "…", "pictures": []}                     // one per call, in the order of the calls
 ```
@@ -72,7 +72,7 @@ A port's text is only ever added to. The arguments of a call come in the result.
 {
   "message": {"role": "assistant", "text": "…", "thinking": "…", "calls": [{"name": "run", "arguments": {}}]},  // append it as it is
   "stop": "end",          // end | calls | length | context
-  "cut_call": null,       // the tool whose call the length limit cut off; that call is not in "calls"
+  "cut_call": null,       // the tool whose call the length limit cut off, when its name was known; that call is not in "calls"
   "context": 32768,       // what could be used: less than asked when the card has no room (16384)
   "tokens": {"prompt": 5210, "kept": 5010, "read": 200, "written": 64, "thinking": 0},
   "seconds": {"load": 0.0, "read": 0.1, "first": 0.2, "write": 1.1},   // first: from the start of the step to the first token
@@ -83,8 +83,8 @@ A port's text is only ever added to. The arguments of a call come in the result.
 
 `thinking` and `calls` are always there (`""`, `[]`). `calls` parse and fit their schemas.
 
-- `end`: the answer is complete. `calls`: run them, append one tool message for each, start the next step.
-- `length`: `new_tokens` or the context was used up. The same `params` with the text as `so_far` goes on.
+- `end`: the answer is complete. `calls` (at most 8 in a step): run them, append one tool message for each, start the next step.
+- `length`: `new_tokens` or the context was used up. The same `params` with the text as `so_far` goes on, with `new_tokens` more.
 - `context`: nothing was written, the conversation does not fit `context` (fewer than 256 tokens would be left for the answer). Leave out older
   messages and start the step again; `tokens.prompt` says how long it is.
 - `prepare` gives `context`, `tokens`, `seconds` and `streamed`.
