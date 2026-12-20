@@ -382,7 +382,7 @@ graft models declared
 hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder: Preferences > Models > Download
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
-`graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. The built-in
+`graft models token set` stores your token in the OS keychain (`graft models token remove` takes it out); it is sent to huggingface.co only. The built-in
 packs declare 44 models this way; `graft models declared` lists them.
 
 ## Memory
