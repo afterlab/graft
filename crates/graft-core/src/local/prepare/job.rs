@@ -4,19 +4,17 @@
 use super::{Choice, Given, plan::Draft, plan::needs_token};
 use crate::{
     DocId, EngineEvent, GraphSource, Preparation, PrepareAction, PrepareFile, PrepareFileState,
-    PrepareHelp, PrepareProblem, PrepareRequest, PrepareState, Result, RunRequest, RunTargets,
+    PrepareHelp, PrepareProblem, PrepareRequest, PrepareState, Result,
     local::LocalEngine,
     util::{lock, other, short_id},
 };
-use graft_graph::{CoalesceKey, GraphDoc, Input, Node, Origin, Scope, Transaction};
 use graft_registry::{
-    DeclaredEntry, ModelEntry, ModelQuery,
+    DeclaredEntry,
     download::{self, DownloadError, DownloadProgress, DownloadState, ErrorKind},
 };
-use graft_types::{ModelRef, NodeId, PortName, fs_util::size_label};
+use graft_types::fs_util::size_label;
 use graft_workers::{EnvId, SetupProgress, StepKey};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::{
     collections::BTreeMap,
     sync::{
@@ -30,23 +28,23 @@ const FILE: &str = "prepare.json";
 
 /// What is kept over a restart.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-struct Kept {
-    shown: Preparation,
-    choices: Vec<Choice>,
+pub(super) struct Kept {
+    pub shown: Preparation,
+    pub choices: Vec<Choice>,
     /// Files that were here before, for inputs nobody set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    given: Vec<Given>,
+    pub given: Vec<Given>,
     /// Environments to set up.
     envs: Vec<String>,
     /// A graph or a recipe, which is prepared without a document.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    source: Option<GraphSource>,
+    pub source: Option<GraphSource>,
 }
 
 pub(super) struct Job {
-    kept: Kept,
+    pub kept: Kept,
     /// Consent from the user's own command line, for the run at the end. Not kept.
-    approvals: Vec<crate::ApprovalGrant>,
+    pub approvals: Vec<crate::ApprovalGrant>,
     stop: Arc<AtomicBool>,
     task: Option<tokio::task::JoinHandle<()>>,
 }
@@ -70,7 +68,7 @@ impl Kept {
         p.seconds_left = (p.bytes_per_sec > 0).then(|| left.div_ceil(p.bytes_per_sec.max(1)));
     }
 
-    fn all_here(&self) -> bool {
+    pub fn all_here(&self) -> bool {
         let mut all = self.shown.files.iter().chain(&self.shown.python);
         all.all(|f| f.state == PrepareFileState::Done)
     }
@@ -117,7 +115,12 @@ impl LocalEngine {
     }
 
     /// Changes a preparation and tells everyone. `save` for what has to be known after a restart.
-    fn change(&self, id: &str, save: bool, f: impl FnOnce(&mut Kept)) -> Option<Preparation> {
+    pub(super) fn change(
+        &self,
+        id: &str,
+        save: bool,
+        f: impl FnOnce(&mut Kept),
+    ) -> Option<Preparation> {
         let shown = {
             let mut jobs = lock(&self.preparing.jobs);
             let kept = &mut jobs.iter_mut().find(|j| j.kept.shown.id == id)?.kept;
@@ -601,162 +604,6 @@ impl LocalEngine {
             }
         });
     }
-
-    /// Fills the inputs in, checks the workflow and runs it when the user said so.
-    async fn finish(&self, id: &str) {
-        let Some(p) = self.change(id, true, |k| k.shown.state = PrepareState::Finishing) else {
-            return;
-        };
-        if !p.files.is_empty()
-            && let Err(e) = self.rescan().await
-        {
-            tracing::warn!("model scan after preparing a workflow: {e}");
-        }
-        let (kept, approvals) = {
-            let jobs = lock(&self.preparing.jobs);
-            let Some(job) = jobs.iter().find(|j| j.kept.shown.id == id) else {
-                return;
-            };
-            (job.kept.clone(), job.approvals.clone())
-        };
-        let source = match (&p.doc, &kept.source) {
-            (Some(doc), None) => {
-                self.fill_prepared(doc, &kept);
-                Some(GraphSource::Doc { doc: doc.clone() })
-            }
-            (_, source) => source.clone(),
-        };
-        // Documents take the files as after any other download.
-        self.hub.publish(EngineEvent::ModelsChanged);
-        let all_here = kept.all_here();
-        let (mut ready, mut problems, mut jobs) = (false, Vec::new(), Vec::new());
-        match &source {
-            None => problems.push(format!("Open {} to run it.", p.title)),
-            Some(_) if !all_here => {}
-            Some(source) => match self.draft(source, &Default::default()).await {
-                Ok(draft) => {
-                    ready = draft.plan.ready;
-                    problems = left(&draft.plan);
-                }
-                Err(e) => problems.push(e.to_string()),
-            },
-        }
-        if let Some(source) = source
-            && ready
-            && p.then_run
-        {
-            let run = RunRequest {
-                source,
-                inputs: Default::default(),
-                set: Vec::new(),
-                targets: RunTargets::AllOutputs,
-                count: 1,
-                priority: 0,
-                approvals,
-                cache: Default::default(),
-                origin: p.origin.clone(),
-            };
-            match self.run_jobs(run).await {
-                Ok(started) => jobs = started,
-                Err(e) => problems.push(e.to_string()),
-            }
-        }
-        self.change(id, true, |k| {
-            let p = &mut k.shown;
-            p.state = if all_here {
-                PrepareState::Done
-            } else {
-                PrepareState::Failed
-            };
-            (p.ready, p.problems, p.jobs) = (ready, problems, jobs);
-        });
-    }
-
-    /// The files that arrived go into their inputs, as one step with the turn that asked for them.
-    fn fill_prepared(&self, doc: &DocId, kept: &Kept) {
-        let Some(before) = self.with_session(doc, |s| s.snapshot()) else {
-            return;
-        };
-        let installed = self.models.list(&ModelQuery::default());
-        let mut graph = (*before).clone();
-        for c in &kept.choices {
-            let mut declared = self.models.declared().into_iter();
-            let d = declared.find(|d| d.plugin.as_str() == c.plugin && d.model.id == c.model);
-            let Some((d, entry)) = d
-                .and_then(|d| Some((self.models.installed(&d)?, d)))
-                .map(|(e, d)| (d, e))
-            else {
-                continue;
-            };
-            let Some(name) = &c.name else {
-                set_empty(
-                    &mut graph,
-                    (&c.scope, &c.node, &c.port),
-                    &reference(&d, &entry, c.kind.clone()),
-                );
-                continue;
-            };
-            let Some(node) = node_of(&mut graph, &c.scope, &c.node) else {
-                continue;
-            };
-            // Only where the input still holds what it did when the question was asked.
-            if let Some(Input::Const { value }) = node.inputs.get_mut(&c.port) {
-                let fill = &mut |place: &mut Value, m: ModelRef| {
-                    let open = crate::sources::origins::is_open(&m);
-                    let missing = || self.models.resolve(&m).is_none();
-                    if m.name == *name
-                        && (open || missing())
-                        && let Ok(v) = serde_json::to_value(reference(&d, &entry, m.kind.clone()))
-                    {
-                        *place = v;
-                    }
-                };
-                graft_registry::for_each_ref(value, fill);
-            }
-        }
-        for g in &kept.given {
-            set_empty(&mut graph, (&g.scope, &g.node, &g.port), &g.model);
-        }
-        graft_registry::fill_open_slots(&mut graph, &installed);
-        let ops = graft_registry::input_edits(&before, &graph);
-        if ops.is_empty() {
-            return;
-        }
-        let tx = Transaction {
-            ops,
-            label: Some("Use the downloaded models".into()),
-            coalesce: kept.shown.turn.as_deref().map(CoalesceKey::turn),
-        };
-        if let Err(e) = self.edit(doc, tx, None, Origin::System) {
-            tracing::warn!("filling in the downloaded models: {e}");
-        }
-    }
-}
-
-fn node_of<'g>(graph: &'g mut GraphDoc, scope: &Scope, node: &NodeId) -> Option<&'g mut Node> {
-    match scope {
-        Scope::Root => graph.nodes.get_mut(node),
-        Scope::Subgraph(id) => graph.subgraphs.get_mut(id)?.nodes.get_mut(node),
-    }
-}
-
-/// Gives an input nobody set a model, unless it has something by now.
-fn set_empty(
-    graph: &mut GraphDoc,
-    (scope, node, port): (&Scope, &NodeId, &PortName),
-    model: &ModelRef,
-) {
-    let Some(node) = node_of(graph, scope, node) else {
-        return;
-    };
-    let empty = match node.inputs.get(port) {
-        None => true,
-        Some(Input::Const { value }) => value.is_null(),
-        Some(Input::Link { .. }) => false,
-    };
-    if empty && let Ok(value) = serde_json::to_value(model) {
-        node.inputs.insert(port.clone(), Input::Const { value });
-    }
 }
 
 impl Job {
@@ -816,36 +663,5 @@ fn plain_note(note: &str) -> String {
     match letters.next() {
         Some(first) => first.to_uppercase().chain(letters).collect(),
         None => String::new(),
-    }
-}
-
-/// What still keeps a workflow from running.
-fn left(plan: &crate::PreparePlan) -> Vec<String> {
-    let files = plan.downloads.iter().filter(|d| !d.optional);
-    let files = files.map(|d| format!("{} is not here.", d.title));
-    let unknown = plan.unknown.iter().map(|u| u.message.clone());
-    let packs = plan.plugins.iter().map(|p| p.message.clone());
-    let python = plan
-        .python
-        .iter()
-        .map(|_| "Graft's Python parts are not set up.".to_owned());
-    (files.chain(unknown).chain(packs).chain(python))
-        .chain(plan.problems.iter().cloned())
-        .collect()
-}
-
-/// The reference an input gets for a model that has arrived.
-fn reference(d: &DeclaredEntry, e: &ModelEntry, kind: graft_types::ModelKind) -> ModelRef {
-    let role = e.roles().find(|r| r.detected.kind == kind);
-    ModelRef {
-        sha256: Some(e.sha256.clone().unwrap_or_else(|| d.digest.clone())),
-        name: e.name.clone(),
-        kind,
-        arch: role
-            .and_then(|r| r.detected.arch)
-            .or_else(|| d.model.arch.clone()),
-        size: Some(e.size),
-        folder: e.is_folder(),
-        sources: Vec::new(),
     }
 }

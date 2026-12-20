@@ -1,6 +1,7 @@
 //! Preparing a workflow (contract: `core-api.md` §8b): [`plan`] finds out what is missing, one question lists it, [`job`]
-//! downloads it and fills the inputs in. The window, the assistant and MCP all come through here.
+//! downloads it, and [`finish`] fills the inputs in. The window, the assistant and MCP all come through here.
 
+mod finish;
 mod job;
 mod plan;
 

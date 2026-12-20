@@ -214,7 +214,7 @@ async fn a_new_problem_reaches_the_model_and_the_turn_is_one_undo_step() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_the_ten_tools_run() {
+async fn only_its_own_tools_run() {
     let save = Step::call("save_graph", json!({"path": "/tmp/x.graft"}));
     let op = edit(json!([{"op": "remove_subgraph", "id": "sg_a"}]));
     let app = app("ten", vec![save, op, Step::say("I cannot.")]).await;
