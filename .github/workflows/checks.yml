@@ -161,13 +161,13 @@ jobs:
         env:
           GRAFT_TEST_OWN_PROCESS: "1"
           GRAFT_STREAMED_SHARD: ${{ matrix.shard }}
-          GRAFT_STREAMED_RAN: streamed-ran.json
+          GRAFT_STREAMED_RAN: streamed-ran-${{ strategy.job-index }}.json
         run: PYTHONPATH="$(python tools/ci_python.py pythonpath)" python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v
 
       - uses: actions/upload-artifact@v7
         with:
           name: streamed-ran-${{ strategy.job-index }}
-          path: streamed-ran.json
+          path: streamed-ran-${{ strategy.job-index }}.json
 
   streamed-coverage:
     name: Python (Linux, streamed models, none left out)
