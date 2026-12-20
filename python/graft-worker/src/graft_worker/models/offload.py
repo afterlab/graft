@@ -48,7 +48,7 @@ import sys
 import threading
 import weakref
 from collections import deque
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from typing import Any, Callable
 
 from graft.memory import mark_streamed
@@ -407,12 +407,13 @@ def _digest(torch: Any, t: Any) -> Any:
     return total
 
 
-def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]]) -> tuple[int, int]:
+def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]], check: Callable[[], None] = lambda: None) -> tuple[int, int]:
     """Copy each source's bytes into its flat uint8 destination. To CUDA: through a ring of pinned chunks, the thread
     pool reading chunk n + 1.. while chunk n is copied on a copy stream (the current stream waits for it at the end);
     on the CPU: straight in. The copy stream first waits for the current stream: the destinations were allocated on it,
     so their memory may still be in use by its queued work (a buffer freed a moment ago, its kernels not yet run), and
-    a copy that does not wait is overwritten by them. Returns (bytes read from files, bytes copied from CPU tensors)."""
+    a copy that does not wait is overwritten by them. `check` comes between the chunks and may raise to end it. Returns (bytes read from
+    files, bytes copied from CPU tensors)."""
     if not items:
         return 0, 0
     if items[0][1].device.type != "cuda":
@@ -438,18 +439,24 @@ def staged_copy(torch: Any, files: FileMap, items: list[tuple["_Source", Any]]) 
                 ev.record(stream)
             events[i] = ev
 
-        for src, out in items:
-            for a in range(0, src.nbytes, _CHUNK):
-                b = min(src.nbytes, a + _CHUNK)
-                if len(pending) >= _CHUNKS - 1:
-                    flush()
-                if events[slot] is not None:
-                    events[slot].synchronize()  # the chunk's last H2D copy is done: it may be refilled
-                    events[slot] = None
-                pending.append((_pool().submit(src.fill, torch, files, ring[slot].t[: b - a], a, b), slot, out[a:b], b - a))
-                slot = (slot + 1) % _CHUNKS
-        while pending:
-            flush()
+        try:
+            for src, out in items:
+                for a in range(0, src.nbytes, _CHUNK):
+                    check()
+                    b = min(src.nbytes, a + _CHUNK)
+                    if len(pending) >= _CHUNKS - 1:
+                        flush()
+                    if events[slot] is not None:
+                        events[slot].synchronize()  # the chunk's last H2D copy is done: it may be refilled
+                        events[slot] = None
+                    pending.append((_pool().submit(src.fill, torch, files, ring[slot].t[: b - a], a, b), slot, out[a:b], b - a))
+                    slot = (slot + 1) % _CHUNKS
+            while pending:
+                flush()
+        except BaseException:
+            wait([p[0] for p in pending])  # nobody writes into the chunks any more, nor the card into memory that is free after this
+            stream.synchronize()
+            raise
         torch.cuda.current_stream(out.device).wait_stream(stream)
         return counts[0], counts[1]
 
@@ -464,10 +471,11 @@ class Held:
         self.ref, self.cpu, self.dev, self.digest = ref, cpu, dev, digest
 
 
-def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: FileMap, *, digests: bool = True) -> tuple[list[Held], dict[str, int]]:
+def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: FileMap, *, digests: bool = True,
+          check: Callable[[], None] = lambda: None) -> tuple[list[Held], dict[str, int]]:
     """Put CPU tensors on `device` (small ones directly, the rest by `staged_copy`), bind them, and return what was
     held (with digests unless `digests` is False), plus byte counts (`file`, `copied`, `small`). All or nothing: when the
-    device runs out of memory the module still has its CPU tensors, not device buffers nothing was copied into."""
+    device runs out of memory or `check` raises, the module still has its CPU tensors, not device buffers nothing was copied into."""
     seen: dict[int, Any] = {}
     held: list[Held] = []
     bound: list[tuple[Ref, int]] = []
@@ -477,6 +485,7 @@ def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: File
         if t.is_meta or t.device.type != "cpu":
             continue
         if ident not in seen:
+            check()
             if _nbytes(t) < SMALL or t.is_complex():
                 seen[ident] = t.detach().to(device)
                 stats["small"] += _nbytes(t)
@@ -485,7 +494,7 @@ def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: File
                 big.append((_Source(t, files), _flat(torch, seen[ident])))
             held.append(Held(ref, t, seen[ident], None))
         bound.append((ref, ident))
-    stats["file"], stats["copied"] = staged_copy(torch, files, big)
+    stats["file"], stats["copied"] = staged_copy(torch, files, big, check)
     for h in held if digests else ():
         h.digest = _digest(torch, h.dev)
     for ref, ident in bound:
@@ -518,11 +527,11 @@ def release(torch: Any, held: list[Held], files: FileMap) -> dict[str, int]:
     return stats
 
 
-def to_device(torch: Any, module: Any, device: Any, *, files: FileMap | None = None) -> dict[str, int]:
+def to_device(torch: Any, module: Any, device: Any, *, files: FileMap | None = None, check: Callable[[], None] = lambda: None) -> dict[str, int]:
     """Move every CPU tensor of `module` to `device` (`place`). Tensors read from a weight file are remembered, so
     `to_host` can bind the file tensor again. Returns byte counts (`file`, `copied`, `small`)."""
     files = files or FileMap()
-    held, stats = place(torch, tensor_refs(module), device, files, digests=False)
+    held, stats = place(torch, tensor_refs(module), device, files, digests=False, check=check)
     keep = [h for h in held if _nbytes(h.cpu) >= SMALL and files.locate(h.cpu) is not None]
     try:
         for h in keep:

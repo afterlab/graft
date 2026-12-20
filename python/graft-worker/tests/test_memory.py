@@ -295,6 +295,25 @@ class NothingFits(unittest.TestCase):
                 room += 1
             self.assertGreater(room, 2)
 
+    def test_a_move_that_is_stopped_leaves_the_model_as_it_was(self):
+        net, at = Net(), 0
+        own = [t.data_ptr() for t in net.state_dict().values()]
+        while True:
+            left = [at]
+
+            def check(left=left) -> None:
+                left[0] -= 1
+                if left[0] < 0:
+                    raise g.Cancelled()
+
+            try:
+                offload.to_device(torch, net, "cpu", check=check)
+                break
+            except g.Cancelled:
+                self.assertEqual([t.data_ptr() for t in net.state_dict().values()], own, f"half moved after a stop at tensor {at}")
+            at += 1
+        self.assertGreater(at, 2)
+
     def test_the_manager_says_which_model_and_runs_it_once_there_is_room(self):
         m = ModelManager(FullCard(1), backend=SimulatedBackend(1 << 20))
         e = m.get("enc", load=Net, bytes_hint=1 << 30, label="encoder.safetensors")
@@ -307,6 +326,27 @@ class NothingFits(unittest.TestCase):
         with m.use(e):
             self.assertIn("plan for 0 MB", e.hooks.describe())
             self.assertTrue(torch.equal(e.module(self.x), want))
+
+    def test_a_model_that_was_streamed_runs_whole_once_it_fits(self):
+        """What it held while it was streamed is not in its own way."""
+        m = ModelManager(torch, backend=SimulatedBackend(10 << 30))
+        e = m.get("flow", load=Net, bytes_hint=7 << 30, label="flow.safetensors")
+
+        class Hooks:
+            removable = True
+
+            def device_bytes(self) -> int:
+                return 5 << 30
+
+            def remove(self) -> bool:
+                return True
+
+        m.group_offload_hook = lambda *_a, **_k: Hooks()
+        with m.use(e, workspace=4 << 30):
+            self.assertEqual(m._gpu_used(), 5 << 30)
+        self.assertTrue(m.fits(1 << 30, e))
+        with m.use(e, workspace=1 << 30):
+            self.assertEqual((e.tier, e.hooks), ("gpu", None))
 
     def test_the_retry_of_a_task_without_models_finds_the_card_empty(self):
         m = ModelManager(torch, backend=SimulatedBackend(1 << 34))
