@@ -98,7 +98,7 @@ pub(super) fn head(glyph: Icon, ink: tk::ColorRole, title: impl Into<SharedStrin
                 .flex()
                 .items_center()
                 .type_role(tk::TypeRole::Title)
-                .child(div().min_w_0().child(title.into())),
+                .child(div().w_full().min_w_0().child(title.into())),
         )
 }
 
