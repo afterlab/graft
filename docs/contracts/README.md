@@ -59,7 +59,8 @@ those a plugin uses, and one that a new release breaks costs that plugin only.
   with digits when it needs more (`A`, `T2`), so a new type never changes what a plugin means. `Opaque<graft.secret>` is reserved.
 
 **What we do not promise:** identical pixels or samples between releases, torch versions or GPUs; versions of packages in a
-shared environment; what is provisional or private; opening a newer workflow in an older release.
+shared environment; what is provisional or private; what is inside a model that Graft loads for you (`load_llm` gives Graft's own object, and the
+`transformers` module in it follows that library); opening a newer workflow in an older release.
 
 **Deprecated names** keep working in all of 0.1.x. The SDK logs a notice once per plugin with the name to use instead. They can
 go in 0.2.0, and the changelog lists each one. Deprecated nodes still run, but search no longer offers them.
