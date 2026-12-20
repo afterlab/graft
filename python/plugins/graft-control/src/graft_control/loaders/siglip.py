@@ -39,7 +39,7 @@ def image_encoder_descriptor(path: str | Path, *, sha256: str | None = None, dty
 
 
 @g.model_loader(LOADER)
-def load_image_encoder(descriptor: dict[str, Any]) -> torch.nn.Module:
+def load_tower(descriptor: dict[str, Any]) -> torch.nn.Module:
     """The tower of a descriptor on the CPU (the manager moves it to the card for a use)."""
     try:
         return load_image_encoder(descriptor["path"], device="cpu", dtype=DTYPES[descriptor["dtype"]])
