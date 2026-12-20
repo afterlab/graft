@@ -24,7 +24,7 @@ Code: `python/plugins/graft-core-nodes/src/graft_core/assistant/`.
   "messages": [ … ],                           // below; in "step" the last one is of role user or tool, and one is of role user
   "tools": [ {"name": "run", "description": "…", "parameters": { /* JSON Schema of an object */ }} ],  // default []
   "context": 32768,                            // tokens the conversation and the answer may take together
-  "new_tokens": 4096,                          // at most written in this step, thinking and calls included; a stop and Continue do not begin it again
+  "new_tokens": 4096,                          // how long the answer may get, with thinking, calls and what `so_far` holds
   "thinking": 0,                               // 0: answers at once; n: may think first, for n tokens at most
   "sampling": {"temperature": 0.7, "top_p": 0.95, "top_k": 20, "seed": 0}   // each optional; temperature 0: always the likeliest word
 }
@@ -84,7 +84,7 @@ A port's text is only ever added to. The arguments of a call come in the result.
 `thinking` and `calls` are always there (`""`, `[]`). `calls` parse and fit their schemas.
 
 - `end`: the answer is complete. `calls` (at most 8 in a step): run them, append one tool message for each, start the next step.
-- `length`: `new_tokens` or the context was used up. The same `params` with the text as `so_far` goes on, with `new_tokens` more.
+- `length`: `new_tokens` or the context was used up. To go on: the text as `so_far`, and a larger `new_tokens`.
 - `context`: nothing was written, the conversation does not fit `context` (fewer than 256 tokens would be left for the answer). Leave out older
   messages and start the step again; `tokens.prompt` says how long it is.
 - `prepare` gives `context`, `tokens`, `seconds` and `streamed`.

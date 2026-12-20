@@ -4,7 +4,7 @@
 
 Sections: `memory` (what reading takes beside the weights, against `step.reading_bytes`), `same` (20 conversations: the answer with what is
 kept is that of everything read afresh), `moves` (the model in RAM, dropped to its file and forgotten between steps; a stop in a long answer; 50 steps leave the
-card as they found it), `talk` (a real conversation with tools, thoughts and a picture: speed and text), `full` (a long conversation on a card of `--budget` GB)."""
+card as they found it), `stops` (how long a stop takes while it loads, goes to the card, reads and writes), `talk` (a real conversation with tools, thoughts and a picture: speed and text), `full` (a long conversation on a card of `--budget` GB)."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ SYSTEM = ("You are the assistant of Graft, a program for making pictures, clips 
           "to change it, never guess the name of a node. Answer in one or two short sentences.")
 GRAPH = "The open workflow: ckpt: LoadCheckpoint; pos: TextEncode text='a red fox'; sampler: Sampler model=ckpt:model positive=pos:conditioning steps=20; decode: VAEDecode; save: SaveImage."
 FACTS = ["The sampler is fast when it takes few steps.", "A picture of 1024 by 1024 needs about four times the memory of one of 512 by 512.", "The seed decides the noise a picture begins with."]
+STEP = 0.125  # between two scores from 16 to 32 in bf16, as the last layer gives them
 failed: list[str] = []
 
 
@@ -48,10 +49,12 @@ class Rig:
         self.file, self.mmproj, self.dir = file, mmproj, tempfile.mkdtemp()
         self.sent: list = []
         self.cancel = threading.Event()
-        self.on_text = None
+        self.on_text = self.watch = None
 
     def send(self, message: object) -> None:
         self.sent.append(message)
+        if self.watch is not None:
+            self.watch(message)
         if self.on_text is not None and isinstance(message, p.TextChunk):
             self.on_text(message)
 
@@ -67,13 +70,14 @@ class Rig:
             params["picture_file"] = str(self.mmproj)
         self.models.begin_call(("step",))
         self.models.begin_task("auto")
-        self.models.assistant = True
+        self.models.assistant, self.models.backend.check = True, ctx.check_cancelled
         try:
             with torch.inference_mode():
                 return entry(ctx, **json.loads(json.dumps(params)))
         finally:
             ctx.flush()
             self.models.assistant = False
+            del self.models.backend.check
             self.models.end_task()
 
     @property
@@ -86,7 +90,7 @@ class Rig:
 
 def text_of(tokens: int) -> str:
     """Prose of about that many tokens."""
-    return " ".join(f"Note {n}: {FACTS[n % 3]}" for n in range(tokens // 17))
+    return " ".join(f"Note {n}: {FACTS[n % 3]}" for n in range(tokens // 23))
 
 
 def forget() -> None:
@@ -96,8 +100,8 @@ def forget() -> None:
 def memory(rig: Rig) -> None:
     rig.step([{"role": "user", "text": "Hello"}], new_tokens=1)
     config, worst = rig.entry.module.model.config, 0.0
-    for part in (steps.SMALL_PART, steps.PART):
-        for tokens in (2_000, 15_000, 31_000):
+    for part in (steps.SMALL_PART, 512, 1024):
+        for tokens in (2_000, 14_000, 30_000):
             peak = {}
             real = steps._Reader.read
 
@@ -112,10 +116,14 @@ def memory(rig: Rig) -> None:
             forget()
             with mock.patch.object(steps, "PART", part), mock.patch.object(steps._Reader, "read", read):
                 out = rig.step([{"role": "user", "text": text_of(tokens)}], new_tokens=8, context=40_000)
-            room = steps.memory_bytes(config, min(40_000, out["tokens"]["prompt"] + 8))
-            took, planned = peak["took"] - room, steps.reading_bytes(config, part)
+            if "took" not in peak:
+                print(f"     parts of {part}, {out['tokens']['prompt']} tokens: no room for them ({out['context']})", flush=True)
+                continue
+            tokens = out["tokens"]["prompt"] + 8
+            room = steps.memory_bytes(config, tokens)
+            took, planned = peak["took"] - room, steps.reading_bytes(config, part, tokens)
             worst = max(worst, took / planned)
-            print(f"     parts of {part}, {out['tokens']['prompt']} tokens: memory {room / 1e6:.0f} MB, reading {took / 1e6:.0f} MB beside it, planned {planned / 1e6:.0f} MB; "
+            print(f"     hidden {config.hidden_size}, heads {config.num_attention_heads} of {config.head_dim}, for keys {config.num_key_value_heads}, parts of {part}, {out['tokens']['prompt']} tokens: memory {room / 1e6:.0f} MB, reading {took / 1e6:.0f} MB beside it, planned {planned / 1e6:.0f} MB; "
                   f"{out['tokens']['read'] / out['seconds']['read']:.0f} per s", flush=True)
     check(worst <= 1, f"{rig.file.name}: reading takes at most {100 * worst:.0f} % of what is planned for it")
 
@@ -123,33 +131,81 @@ def memory(rig: Rig) -> None:
 def same(rig: Rig) -> None:
     system = {"role": "system", "text": SYSTEM}
     questions = ["What does the sampler do?", "Make the picture larger.", "Run it.", "Why is it slow? " + text_of(1500), "Find a node that upscales a picture."]
-    equal = cases = 0
+    cases = first = equal = control = 0
+    worst = usually = 0.0
+    wrong: list[tuple] = []
     for question in questions:
-        first = [system, {"role": "user", "text": f"{question}\n\n{GRAPH}"}]
-        answer = rig.step(first, new_tokens=120)["message"]
+        start = [system, {"role": "user", "text": f"{question}\n\n{GRAPH}"}]
+        answer = rig.step(start, new_tokens=120)["message"]
         tools = [{"role": "tool", "text": json.dumps({"ok": True, "note": text_of(100)})} for _ in answer["calls"]] or [{"role": "user", "text": "Go on."}]
         turns = {
-            "after the tools": [*first, answer, *tools],
+            "after the tools": [*start, answer, *tools],
             "a new question": [system, {"role": "user", "text": question}, {"role": "assistant", "text": answer["text"] or "Done."}, {"role": "user", "text": "And in Dutch?\n\n" + GRAPH}],
-            "an edited question": [system, {"role": "user", "text": f"{question} Be exact.\n\n{GRAPH}"}], "the first again": first,
+            "an edited question": [system, {"role": "user", "text": f"{question} Be exact.\n\n{GRAPH}"}], "the first again": start,
         }
         for name, talk in turns.items():
-            kept = rig.step(talk, new_tokens=80)
-            written = list(SESSION.open.ids)
+            kept, one = scored(rig, talk)
             forget()
-            fresh = rig.step(talk, new_tokens=80)
-            alike = written == SESSION.open.ids
-            cases, equal = cases + 1, equal + alike
-            print(f"     {'same' if alike else 'OTHER'}: {question[:30]!r}, {name}: kept {kept['tokens']['kept']} of {kept['tokens']['prompt']} tokens, wrote {len(written)}"
-                  + ("" if alike else f"\n       kept  {kept['message']}\n       fresh {fresh['message']}"), flush=True)
+            with mock.patch.object(steps, "PART", 300):  # read afresh in other parts: what differs from `two` is arithmetic alone
+                _, three = scored(rig, talk)
+            forget()
+            _, two = scored(rig, talk)  # the last, so that the next case keeps what is read in the usual parts
+            cases, first, equal, control = cases + 1, first + (one[0][0] == two[0][0]), equal + (apart(one, two) is None), control + (apart(three, two) is None)
+            off, usual = distance(one, two), distance(three, two)
+            worst, usually = max(worst, off), max(usually, usual)
+            if (gap := behind(one, two)) and max(gap) > STEP:
+                wrong.append((question[:30], name, gap))
+            print(f"     {question[:30]!r}, {name}: kept {kept['tokens']['kept']} of {kept['tokens']['prompt']} tokens; scores of the next token off by {off:.3f}, "
+                  f"in other parts by {usual:.3f}; kept against afresh: {told(one, two)}; other parts against afresh: {told(three, two)}", flush=True)
             check(kept["tokens"]["kept"] > 0, f"{name}: something was kept")
-    check(equal == cases, f"{rig.file.name}: {equal} of {cases} answers are those of everything read afresh")
+    print(f"     {first} of {cases} next tokens the same; whole answers of up to 80 tokens: {equal} of {cases} the same with what was kept, {control} of {cases} when read afresh in other parts; "
+          f"scores off by at most {worst:.3f} and {usually:.3f}", flush=True)
+    check(not wrong, f"{rig.file.name}: where a token differs from that of everything read afresh, the two lay within {STEP} of each other, one step of bf16: {wrong or 'all of them'}")
+
+
+Scores = list[tuple[int, torch.Tensor]]  # of every token written: which, and the scores it was chosen by
+
+
+def scored(rig: Rig, talk: list[dict]) -> tuple[dict, Scores]:
+    seen: Scores = []
+    real = steps.Writing.pick
+
+    def pick(writing, logits, sampling):
+        token = real(writing, logits, sampling)
+        seen.append((token, logits.cpu()))
+        return token
+
+    with mock.patch.object(steps.Writing, "pick", pick):
+        return rig.step(talk, new_tokens=80), seen
+
+
+def distance(a: Scores, b: Scores) -> float:
+    """How far the scores of the next token are apart, among the likeliest 64."""
+    best = b[0][1].topk(64).indices
+    return float((a[0][1][best] - b[0][1][best]).abs().max())
+
+
+def apart(a: Scores, b: Scores) -> int | None:
+    """The first token that differs."""
+    return next((n for n, (x, y) in enumerate(zip(a, b, strict=False)) if x[0] != y[0]), None)
+
+
+def behind(a: Scores, b: Scores) -> list[float]:
+    """Where the answers part: how far the other's token lay behind the own one, in each."""
+    n = apart(a, b)
+    return [] if n is None else [float(s[n][1][s[n][0]] - s[n][1][o[n][0]]) for s, o in ((a, b), (b, a))]
+
+
+def told(a: Scores, b: Scores) -> str:
+    n, gap = apart(a, b), behind(a, b)
+    if n is None:
+        return "the same"
+    return f"another token {n}, which lay {gap[0]:.3f} and {gap[1]:.3f} behind"
 
 
 def moves(rig: Rig) -> None:
     talk = [{"role": "system", "text": SYSTEM}, {"role": "user", "text": "Explain in six sentences how a picture is made.\n\n" + GRAPH + text_of(3000)}]
     whole = rig.step(talk, new_tokens=150, tools=[])
-    times = {}
     for name, act in {"nothing": lambda: None, "in RAM": lambda: rig.models.yield_card(0), "in its file": lambda: rig.models.yield_card(1 << 50),
                       "unloaded": lambda: rig.models.unload_all()}.items():
         seen = []
@@ -172,27 +228,99 @@ def moves(rig: Rig) -> None:
         so_far = {"answer": rig.said("answer")}
         act()
         on_card, tier = torch.cuda.memory_allocated() / 1e6, rig.entry.tier if rig.models._entries else "gone"
-        started = time.monotonic()
         rest = rig.step(talk, new_tokens=150, tools=[], so_far=so_far)
-        times[name] = time.monotonic() - started
-        check(so_far["answer"] + rig.said("answer") == whole["message"]["text"] == rest["message"]["text"],
+        text, wanted = rest["message"]["text"], whole["message"]["text"]
+        same = next((n for n, (x, y) in enumerate(zip(text, wanted, strict=False)) if x != y), len(wanted)) if text != wanted else None
+        # Read afresh, the numbers are rounded otherwise: then the rest may be worded differently, but it has to go on from what was sent.
+        check(so_far["answer"] + rig.said("answer") == text and (same is None or rest["tokens"]["read"] > 0),
               f"stopped after {1000 * stopped:.0f} ms, the model {name} ({tier}, {on_card:.0f} MB on the card): the rest came after {rest['seconds']['first']:.1f} s, "
-              f"{rest['tokens']['read']} tokens read again, the same text")
+              f"{rest['tokens']['read']} tokens read again, " + ("the same text" if same is None else f"the same text up to {same} characters, {len(so_far['answer'])} were there before:"
+                                                                 f"\n       {wanted[max(0, same - 60):same + 60]!r}\n       {text[max(0, same - 60):same + 60]!r}"))
+    for count in (5, 12, 26, 33, 41, 55):  # stopped after so many pieces of text, and nothing is remembered: a new worker
+        pieces = []
+
+        def cut(_message, pieces=pieces, count=count) -> None:
+            pieces.append(1)
+            if len(pieces) == count:
+                rig.cancel.set()
+
+        rig.on_text = cut
+        try:
+            rig.step(talk, new_tokens=150, tools=[])
+        except g.Cancelled:
+            pass
+        rig.on_text = None
+        so_far = {"answer": rig.said("answer")}
+        SESSION.release()
+        rest = rig.step(talk, new_tokens=150, tools=[], so_far=so_far)
+        text, wanted = rest["message"]["text"], whole["message"]["text"]
+        same = next((n for n, (x, y) in enumerate(zip(text, wanted, strict=False)) if x != y), min(len(text), len(wanted)))
+        check(so_far["answer"] + rig.said("answer") == text, f"nothing remembered, {len(so_far['answer'])} characters written: it goes on after them, and the text is that "
+              f"without a stop for {same} of {len(wanted)} characters" + ("" if text == wanted else f":\n       {wanted[max(0, same - 50):same + 50]!r}\n       {text[max(0, same - 50):same + 50]!r}"))
     rig.models.yield_card(0)
     gc.collect()
     torch.cuda.empty_cache()
     rig.step(talk[:1] + [{"role": "user", "text": "Hi"}], new_tokens=5)
     before = torch.cuda.memory_allocated()
-    talk = [talk[0]]
     for n in range(50):
-        talk = [*talk[-8:] if talk[-1]["role"] != "user" else talk] if n % 10 else talk[:1]
-        talk = [m for i, m in enumerate(talk) if i == 0 or m["role"] != "system"]
-        if talk[0]["role"] != "system":
-            talk = [{"role": "system", "text": SYSTEM}, *talk[1 if talk[0]["role"] == "assistant" else 0:]]
-        talk = [*talk, {"role": "user", "text": f"Question {n}. {text_of(60 * (n % 7))}"}]
+        talk = [*(talk if n % 10 else talk[:1]), {"role": "user", "text": f"Question {n}. {text_of(60 * (n % 7))}"}]
         talk.append(rig.step(talk, new_tokens=12, tools=[])["message"])
     after = torch.cuda.memory_allocated()
     check(after == before, f"{rig.file.name}: {before / 1e6:.1f} MB on the card before 50 steps, {after / 1e6:.1f} MB after; conversation {SESSION.size() / 1e6:.0f} MB in RAM")
+
+
+def stops(rig: Rig) -> None:
+    talk = [{"role": "system", "text": SYSTEM}, {"role": "user", "text": text_of(12_000)}]
+
+    def stopped(after: float, activity: str) -> tuple[float, str] | None:
+        """Stop `after` seconds after the first sign of `activity`: how long the step took to end, and what it was doing."""
+        asked: list[float] = []
+
+        def ask() -> None:
+            asked.append(time.monotonic())
+            rig.cancel.set()
+
+        timers = []
+
+        def seen(message) -> None:
+            kind = message.activity if isinstance(message, p.Progress) else "write" if isinstance(message, p.TextChunk) else ""
+            if kind == activity and not timers:
+                timers.append(threading.Timer(after, ask))
+                timers[0].start()
+
+        rig.watch = seen
+        try:
+            rig.step(talk, new_tokens=400, tools=[])
+            return None
+        except g.Cancelled:
+            return time.monotonic() - asked[0], next((m.activity for m in reversed(rig.sent) if isinstance(m, p.Progress)), "")
+        finally:
+            rig.watch = None
+            for timer in timers:
+                timer.cancel()
+
+    def least() -> None:
+        rig.models.unload_all()
+        SESSION.release()
+
+    def in_ram() -> None:
+        rig.models.yield_card(0)
+
+    worst = 0.0
+    for name, before, activity, moments in (("loading", least, "load", (0.1, 1.0, 2.5)), ("going to the card", in_ram, "place", (0.0, 0.2, 0.6, 1.0)),
+                                            ("reading", SESSION.release, "read", (0.0, 0.3, 0.8, 1.7, 3.1)), ("writing", lambda: None, "write", (0.0, 0.1, 0.5))):
+        if activity == "place":
+            rig.step(talk, new_tokens=1, tools=[])
+        took = []
+        for after in moments:
+            before()
+            if (one := stopped(after, activity)) is not None:
+                took.append(one[0])
+        print(f"     stopped while {name}: {', '.join(f'{1000 * t:.0f}' for t in took) or 'too late'} ms", flush=True)
+        worst = max([worst, *took])
+    out = rig.step(talk, new_tokens=20, tools=[])
+    check(out["stop"] in ("length", "end"), "the next step works")
+    check(worst < 1, f"{rig.file.name}: every stop within {1000 * worst:.0f} ms")
 
 
 def talk(rig: Rig) -> None:
@@ -240,6 +368,8 @@ def full(rig: Rig) -> None:
         out = rig.step([{"role": "system", "text": SYSTEM}, {"role": "user", "text": text_of(tokens)}], new_tokens=40, tools=[])
         logging.getLogger("graft.node").removeHandler(handler)
         t, s = out["tokens"], out["seconds"]
+        free, total = torch.cuda.mem_get_info()
+        print(f"     other programs hold {(total - free - torch.cuda.memory_reserved()) / 1e9:.1f} of {total / 1e9:.1f} GB", flush=True)
         if out["stop"] == "context":
             print(f"     {t['prompt']} tokens: they do not fit the {out['context']} there is room for; nothing read", flush=True)
             continue
@@ -250,14 +380,17 @@ def full(rig: Rig) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("section", choices=["memory", "same", "moves", "talk", "full"])
+    parser.add_argument("section", choices=["memory", "same", "moves", "stops", "talk", "full"])
     parser.add_argument("file", type=Path)
     parser.add_argument("--mmproj", type=Path)
     parser.add_argument("--budget", type=float)
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
     print(f"== {args.section}: {args.file.name}" + (f", a card of {args.budget:g} GB" if args.budget else ""), flush=True)
+    addresses: list[str] = []
+    sys.addaudithook(lambda event, a: addresses.append(f"{event} {a[1:]}") if event in ("socket.connect", "socket.getaddrinfo", "socket.sendto") else None)
     globals()[args.section](Rig(args.file, args.mmproj, args.budget))
+    check(not addresses, f"no connection was opened {addresses[:3] or ''}")
     return 1 if failed else 0
 
 

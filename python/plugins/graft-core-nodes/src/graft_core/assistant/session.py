@@ -68,7 +68,6 @@ class Open:
     ids: list[int]
     sent: dict[str, str]
     names: tuple[str, ...]  # of calls that were being written again
-    left: int  # tokens it could still have written
 
 
 def _bytes(layers: Iterable[Tensors]) -> int:
@@ -139,19 +138,25 @@ class Session:
                 layer.cumulative_length_linear.fill_(at)
         return cache
 
-    def save(self, cache: DynamicCache, at: int) -> None:
+    def save(self, cache: DynamicCache, at: int, state: Tensors | None = None) -> None:
         """Keep a copy of the state that cannot be cut back."""
-        if at and (states := _layers(cache)[1]):
-            self.saves[at] = Save(at, [(s.conv_states[0].to("cpu", copy=True), s.recurrent_states[0].to("cpu", copy=True)) for s in states])
+        if at and (layers := state or running(cache)):
+            self.saves[at] = Save(at, layers)
 
-    def to_ram(self, cache: DynamicCache, keys: list[int]) -> None:
-        """Take what the model read and wrote since `to_card` off the card. `keys`: all the tokens it remembers now."""
+    def to_ram(self, cache: DynamicCache, keys: list[int], state: Tensors | None = None) -> None:
+        """Take what the model read and wrote since `to_card` off the card. `keys`: all the tokens it remembers now. `state`: `running` after them,
+        when the layers have gone on since."""
         rooms, start = _layers(cache)[0], self.pieces[-1].end if self.pieces else 0
         if rooms and start < len(keys):
             self.pieces.append(Piece(start, len(keys), [tuple(t[:, :, start:len(keys)].to("cpu", copy=True) for t in (r.keys, r.values)) for r in rooms]))
         self.saves = {s: save for s, save in self.saves.items() if s in self.places}
-        self.save(cache, len(keys))
+        self.save(cache, len(keys), state)
         self.keys = keys
+
+
+def running(cache: DynamicCache) -> Tensors:
+    """A copy in RAM of the state of the linear-attention layers, empty before the first token."""
+    return [(s.conv_states[0].to("cpu", copy=True), s.recurrent_states[0].to("cpu", copy=True)) for s in _layers(cache)[1] if s.has_previous_state[0]]
 
 
 def _layers(cache: DynamicCache) -> tuple[list[Room], list[LinearAttentionLayer]]:

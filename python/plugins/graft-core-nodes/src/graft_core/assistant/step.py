@@ -15,15 +15,16 @@ import graft as g
 import torch
 
 from graft_core.assistant.calls import Tool
-from graft_core.assistant.session import SESSION, Open, Session
+from graft_core.assistant.session import SESSION, Open, running
 from graft_core.assistant.template import Chat, Conversation, Picture, Written, checked, picture_inputs
 from graft_core.assistant.writing import PORTS, Sampling, Writing, again, vocabulary
 from graft_core.text.api import NotReady
 from graft_core.text.generate import LLM, load_llm
 
 LOADER = "graft_core.assistant"
-PART = 1024  # tokens read at once: a stop waits for one part at most
+PART = 1024  # tokens read at once
 SMALL_PART = 256  # after running out of memory
+LONG = 64  # tokens from which a part can also be stopped between two layers
 SMALL_CONTEXT = 16384  # when the card has no room for more
 LEAST_ANSWER = 256  # tokens that must be left for an answer
 MARGIN = 512 << 20
@@ -117,9 +118,10 @@ def memory_bytes(config: Any, tokens: int) -> int:
     return out
 
 
-def reading_bytes(config: Any, part: int) -> int:
-    """What reading `part` tokens at once takes beside the weights and the memory."""
-    return (400 << 20) + part * config.hidden_size * 160
+def reading_bytes(config: Any, part: int, tokens: int) -> int:
+    """What reading `part` tokens at once takes beside the weights and the memory, with `tokens` in the end. Measured with
+    `python -m graft_core_dev.tiny.assistant_proof memory`: one layer at a time has its keys and values once for every head."""
+    return (200 << 20) + part * config.hidden_size * 32 + tokens * 4 * (config.num_attention_heads * config.head_dim + part)
 
 
 def tower_bytes(llm: LLM) -> int:
@@ -145,7 +147,6 @@ class _Step:
         self.tools = [Tool.of(t) for t in req.tools]
         self.sampling = Sampling(**req.sampling)
         self.writing: Writing | None = None
-        self.left = req.new_tokens
         self.started = time.monotonic()
         self.seconds = {"load": 0.0, "read": 0.0, "first": 0.0, "write": 0.0}
 
@@ -234,7 +235,7 @@ class _Step:
             ids, names, known = [], (), SESSION.open
             if any(self.so_far.values()):
                 if known is not None and known.keys == talk.keys and known.sent == self.so_far:
-                    ids, names, self.left = known.ids, known.names, known.left or self.left
+                    ids, names = known.ids, known.names
                 else:
                     ids, names = again(chat, self.so_far, thinks=talk.thinks)
             self.writing = Writing(chat, self.tools, eos, thinks=talk.thinks, thoughts=self.req.thinking, names=names)
@@ -253,10 +254,10 @@ class _Step:
         chat = Chat(llm.tokenizer, llm.chat_template, llm.info.family)
         vocabulary(llm.tokenizer)  # made once; `prepare` has the time
         talk = self._conversation(chat, bool(req.picture_file) or llm.info.vision)
-        ids, keys, prompt = talk.ids, talk.keys, len(talk.ids)
+        ids, keys, prompt, left = talk.ids, talk.keys, len(talk.ids), 0
         if write:
             written = self._begin(chat, talk, llm.eos).ids
-            ids, keys = ids + written, keys + written
+            ids, keys, left = ids + written, keys + written, max(0, req.new_tokens - len(written))
         else:
             prompt = talk.answer if SESSION.turn else talk.newest
             ids, keys = ids[:prompt], keys[:prompt]
@@ -269,13 +270,13 @@ class _Step:
         part = SMALL_PART if tight else PART
 
         def needs(context: int) -> tuple[int, int]:
-            room = min(context, len(ids) + (self.left if write else 0))
-            return room, memory_bytes(config, room) + reading_bytes(config, part) + (tower_bytes(llm) if looks else 0)
+            room = min(context, len(ids) + left)
+            return room, memory_bytes(config, room) + reading_bytes(config, part, room) + (tower_bytes(llm) if looks else 0)
 
         contexts = [req.context] if req.context <= SMALL_CONTEXT else [SMALL_CONTEXT] if tight else [req.context, SMALL_CONTEXT]
         context = next((c for c in contexts if not tight and models.fits(self._beside(needs(c)[1]), entry)), None)
         whole, context = context is not None, context or contexts[-1]
-        if len(ids) + (min(LEAST_ANSWER, req.new_tokens) if write else 0) > context:
+        if len(ids) + min(LEAST_ANSWER, left) > context:
             return self._result("context", context, prompt, kept=0, read=0, streamed=False)
         room, need = needs(context)
         with self._placed(entry, need, whole):
@@ -307,13 +308,13 @@ class _Step:
 
     def _keep(self, talk: Conversation) -> None:
         if (w := self.writing) is not None:
-            SESSION.open = Open(talk.keys, list(w.ids), dict(w.sent), w.names, max(0, self.left))
+            SESSION.open = Open(talk.keys, list(w.ids), dict(w.sent), w.names)
 
     def _write(self, reader: "_Reader", logits: torch.Tensor) -> str:
         """Token by token, until one of the reasons to stop."""
         writing, started = self.writing, time.monotonic()
         try:
-            while True:
+            while len(writing.ids) < self.req.new_tokens:
                 token = writing.pick(logits, self.sampling)
                 self.seconds["first"] = self.seconds["first"] or time.monotonic() - self.started
                 if token in writing.eos:
@@ -322,12 +323,12 @@ class _Step:
                 writing.take(token)
                 _force(writing)
                 reader.add(writing.ids[before:])
-                self.left -= len(writing.ids) - before
                 if writing.over:
                     return "calls"
-                if self.left <= 0 or len(reader.ids) > reader.room:
-                    return "length"
+                if len(writing.ids) >= self.req.new_tokens or len(reader.ids) > reader.room:
+                    break
                 logits = reader.read()
+            return "length"
         finally:
             self.seconds["write"] += time.monotonic() - started
 
@@ -360,6 +361,7 @@ class _Reader:
         self.prompt = len(talk.ids)
         self.seen: list[tuple[Picture, Any]] = []
         self.positions: torch.Tensor | None = None
+        self.before: Any = None  # the running state before the part that was stopped in the middle
         self.cache = SESSION.to_card(llm.model.config, self.device, room)
         if talk.pictures:
             self._look(talk)
@@ -374,17 +376,38 @@ class _Reader:
         while True:
             self.ctx.check_cancelled()
             stop = min([p for p in SESSION.places if p > self.used] + [self.used + self.part, end])
-            out = self._forward(self.used, stop)
+            out = self._stoppable(stop) if stop - self.used >= LONG else self._forward(self.used, stop)
             self.used = stop
             if stop in SESSION.places:
                 SESSION.save(self.cache, stop)
             if end - begin > self.part:
                 self.ctx.progress(stop - begin, end - begin, "read")
+            if stop < end and self.device.type == "cuda":
+                torch.cuda.empty_cache()  # the next part needs larger blocks: those of this one would be held for nothing
             if stop == end:
                 return self.llm.lm_head(out.last_hidden_state[:, -1:])[0, -1].float()
 
     def close(self) -> None:
-        SESSION.to_ram(self.cache, self.keys[:self.used])
+        SESSION.to_ram(self.cache, self.keys[:self.used], self.before)
+
+    def _stoppable(self, stop: int) -> Any:
+        """A part takes up to a second, longer on a small card: it is also left between two layers, as if it had not begun."""
+        before = running(self.cache)
+
+        def check(*_: Any) -> None:
+            if self.device.type == "cuda":
+                torch.cuda.synchronize(self.device)  # the card is behind with its work
+            self.ctx.check_cancelled()
+
+        hooks = [layer.register_forward_pre_hook(check) for layer in self.llm.model.layers]
+        try:
+            return self._forward(self.used, stop)
+        except g.Cancelled:
+            self.before = before
+            raise
+        finally:
+            for hook in hooks:
+                hook.remove()
 
     def _forward(self, start: int, stop: int) -> Any:
         ids = torch.tensor([self.ids[start:stop]], device=self.device)

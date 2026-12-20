@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import socket
 import tempfile
 import threading
 import unittest
+from fractions import Fraction
 from pathlib import Path
 from unittest import mock
 
@@ -30,6 +32,7 @@ from graft_core_dev.tiny import language_model as tiny
 from graft_core_dev.tiny import random_calls
 from graft_worker import _protocol as p
 from graft_worker.context import TaskContext
+from graft_worker.fakehost import FakeHost
 from graft_worker.models import SimulatedBackend
 from graft_worker.models.manager import ModelManager
 
@@ -219,7 +222,22 @@ class Stopping(Steps):
     def test_at_every_point_of_an_answer(self):
         params = {"new_tokens": 5, "sampling": {"temperature": 1.0, "top_k": 0, "seed": 4}}
         with mock.patch.object(steps, "PART", 100):
-            self.assertGreater(self.every_stop(self.step(**params), {}, **params), 6)  # the parts and the words
+            self.assertGreater(self.every_stop(self.step(**params), {}, **params), 6 + 4 * 2)  # the parts and their layers, and the words
+
+    def test_in_the_middle_of_a_part_keeps_the_parts_before_it(self):
+        talk = [{"role": "user", "text": "word " * 1200}]
+        whole = self.step(talk, tools=[], new_tokens=3)
+        with mock.patch.object(steps, "PART", 400):
+            for layer in range(4):
+                SESSION.release()
+                self.stop_at = 1 + 5 + 5 + 1 + layer  # two parts with their four layers, then the third
+                with self.assertRaises(g.Cancelled):
+                    self.step(talk, tools=[], new_tokens=3)
+                self.stop_at = -1
+                kept = len(SESSION.keys)
+                rest = self.step(talk, tools=[], new_tokens=3)
+                self.assertEqual((rest["message"], rest["tokens"]["kept"]), (whole["message"], kept))
+                self.assertGreater(kept, 300)
 
     def test_at_every_point_of_thoughts_and_calls(self):
         params = {"new_tokens": 200, "thinking": 3, "sampling": {"temperature": 1.0, "seed": 2}}
@@ -239,8 +257,11 @@ class Stopping(Steps):
         whole = self.step(new_tokens=9)
         self.assertEqual((whole["stop"], whole["tokens"]["written"]), ("length", 9))
         self.step(new_tokens=4)
-        rest = self.step(new_tokens=5, so_far=self.said())
-        self.assertEqual((rest["message"], rest["tokens"]["read"]), (whole["message"], 0))
+        said = self.said()
+        for _ in range(2):
+            rest = self.step(new_tokens=9, so_far=said)  # what was written before counts
+            self.assertEqual((rest["message"], rest["tokens"]["read"], rest["stop"]), (whole["message"], 0, "length"))
+            said = {port: said[port] + self.said()[port] for port in PORTS}
 
     def test_while_the_model_loads(self):
         for self.stop_at in (1, 5):
@@ -354,7 +375,7 @@ class Memory(Steps):
             streamed.append(available)
             return Hook()
 
-        with mock.patch.object(steps, "reading_bytes", lambda _c, _p: 0), mock.patch.object(steps._Step, "_write", lambda *_: "length"):
+        with mock.patch.object(steps, "reading_bytes", lambda *_: 0), mock.patch.object(steps._Step, "_write", lambda *_: "length"):
             for name, room in (("all", 2 * big), ("half", int(0.7 * big)), ("streamed", big // 8)):
                 self.models = ModelManager(torch, backend=SimulatedBackend(size + room + steps.MARGIN))
                 self.models.group_offload_hook = stream
@@ -375,6 +396,57 @@ class Memory(Steps):
         state = sum(t.numel() * t.element_size() for pair in SESSION.saves[len(SESSION.keys)].layers for t in pair)
         self.assertEqual(steps.memory_bytes(config, len(SESSION.keys)) - steps.memory_bytes(config, 0), held)
         self.assertLessEqual(state, steps.memory_bytes(config, 0))
+
+
+class InAWorker(unittest.TestCase):
+    """The step as the app starts it: a call in the pack's own worker process."""
+
+    def worker(self) -> FakeHost:
+        pack = Path(__file__).resolve().parents[1]
+        built = json.loads((pack / "graft-plugin.json").read_text(encoding="utf-8"))
+        host = FakeHost(self.dir, lambda _line: None, isolated=False, extra_env={"CUDA_VISIBLE_DEVICES": "", "PYTHONDONTWRITEBYTECODE": "1"})
+        self.addCleanup(host.shutdown)
+        real = host.next
+
+        def following(timeout=None):
+            message = real(timeout)
+            if isinstance(message, p.TextChunk):
+                self.said += message.text
+                if len(self.said) >= self.crash_at:
+                    host.proc.kill()
+            return message
+
+        host.next = following
+        host.handshake(p.Init(
+            worker_id="w", env_id="e", plugins=[p.PluginLoad(name=built["name"], version=built["version"], root=str(pack), manifest_hash=built["manifest_hash"])],
+            settings=p.WorkerSettings(device_index=0, memory_mode="auto", attention="sdpa", deterministic=False, preview_method="none"),
+            dirs=p.WorkerDirs(temp=str(self.dir / "t"), cache=str(self.dir / "c"), outputs=str(self.dir / "o")), path_map=[], shm_prefix="gt", log_level="info"))
+        return host
+
+    def call(self, host: FakeHost, so_far: str = "", **params) -> object:
+        self.said = ""
+        params = {"model": str(self.file), "name": "Tiny", "messages": TALK, "tools": [RUN], "context": 4096, "new_tokens": 120, "sampling": {"temperature": 1.0, "seed": 5}, **params}
+        return host.run_task(p.Call(task=1, plugin="graft.core", entry="graft_core.assistant.step:step", params=params | ({"so_far": {"answer": so_far}} if so_far else {}), model_roots=[]),
+                             timeout=120)
+
+    def test_a_worker_that_dies_is_gone_on_from_in_the_next(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.dir, self.crash_at = Path(tmp.name), 1 << 30
+        self.file = tiny.write_gguf(self.dir / "tiny.gguf", tiny.tiny_qwen35(), tied=False, template=None)
+        host = self.worker()
+        whole = self.call(host)
+        self.assertIsInstance(whole, p.WorkerDone, whole)
+        self.assertEqual(self.said, whole.result["message"]["text"])
+        gone = self.call(host, model=str(self.dir / "gone.gguf"))
+        self.assertEqual((gone.error.kind, gone.error.message.split(":")[0]), ("model_load", "The file of Tiny is not there any more"))
+        self.crash_at = 40
+        self.assertEqual(self.call(host), "worker_crashed")
+        self.crash_at, so_far = 1 << 30, self.said
+        rest = self.call(self.worker(), so_far)
+        self.assertIsInstance(rest, p.WorkerDone, rest)
+        self.assertTrue(40 <= len(so_far) < len(whole.result["message"]["text"]))
+        self.assertEqual((so_far + self.said, rest.result["message"]), (whole.result["message"]["text"], whole.result["message"]))
 
 
 class Seeing(Steps):
@@ -454,6 +526,18 @@ class Calls(unittest.TestCase):
         for text in ("", "-", "01", "1.", ".5", "1e5", "--1", "1.2.3", "+1", "1" * 16):
             self.assertFalse(self.takes({"type": "number"}, text), text)
         self.assertEqual(Number(None, None, True, "1" * 15).first(), frozenset())
+
+    def test_every_number_that_is_begun_can_be_ended(self):
+        dice = random.Random(3)
+        for n in range(3000):
+            low, high = sorted(Fraction(dice.choice((dice.randint(-1200, 1200), dice.randint(-300, 300) / 100)).__str__()) for _ in range(2))
+            number = Number(dice.choice((None, low)), dice.choice((None, high)), low.denominator == high.denominator == 1 and n % 2 == 0)
+            for _ in range(20):
+                after = number.first()
+                self.assertTrue(after or number.over, number)
+                if not after:
+                    break
+                number = number.step(dice.choice(sorted(after)))[0]
 
     def test_strings_are_whole_characters(self):
         text, escape = {"type": "string"}, "\\" + "u"

@@ -181,6 +181,8 @@ class Number(Item):
         digits, point, rest = size.partition(".")
         if not digits or (len(digits) > 1 and digits[0] == "0") or len(digits) + len(rest) > DIGITS or (point and self.whole):
             return False
+        if point and not rest and len(digits) == DIGITS:  # no digit can follow the point
+            return False
         value, width = Fraction(size.rstrip(".")), Fraction(1, 10 ** len(rest))
         more = 0 if point or digits == "0" else DIGITS - len(digits)
         if len(digits) + len(rest) == DIGITS:  # nothing can follow
