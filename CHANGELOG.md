@@ -7,157 +7,129 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [0.1.0] - unreleased
 
+The first release that promises to stay compatible. Workflows saved by any alpha open and mean the same, and what you make with 0.1.0 (workflows,
+plugins, scripts, agents) keeps working in every 0.1.x release. Most of the work went into that, and into running the shipped workflows
+again, also with a card limited to 12 and 8 GB.
+
 ### Before you update
 
-- **Windows: did you keep files in the folder `current`, where the program is?** The update replaces that folder. 0.1.0 takes everything of yours
-  out of it first, also when an alpha updates or you run the new Setup.exe, and puts it in `My files` beside `current`; portable mode
-  (`graft.portable`, `data`, `workflows`, `config.toml`) goes one folder up and works on. There is nothing to do, but since it is still the alpha's updater that
-  replaces the folder, copy what you cannot replace somewhere else first.
+- **Windows: files you keep in the folder `current`, where the program is.** The update replaces that folder. 0.1.0 moves everything of yours
+  out of it first, to `My files` beside `current`, also when an alpha updates or you run the new Setup.exe. Portable mode
+  (`graft.portable`, `data`, `workflows`, `config.toml`) goes one folder up and works on. You do not have to move anything yourself. Still, it is
+  the alpha's updater that replaces the folder, so make a copy of what you cannot replace.
 - **The first start may ask to renew the Python packages.** Choose **Set up**. Most of them are in Graft's cache already, so the download is small.
+  Coming from alpha.5 or alpha.6 you get a new Python environment; the one before stays as a folder in `e`, in Graft's data folder, so that you
+  can go back. Delete it when you no longer need it.
+- **Z-Image and Krea 2 have new CFG numbers**, one higher than before. Your saved workflows and recipes are changed for you and give the same
+  pictures. If you type these numbers by hand or in a script, read "CFG is one scale" under Changed.
+- **The first run of a workflow can take longer:** the cached results of nodes written in Python are made once more. Nothing else is lost:
+  workflows, outputs, settings and encoded prompts stay.
+- **Some results differ from before with the same seed.** They are listed under "Results that differ".
 
 ### The big things
 
-The first release that promises to stay compatible. Workflows saved by any alpha open and mean the same, and what you make with 0.1.0, workflows,
-plugins, scripts and agents, keeps working in every 0.1.x release. Most of the work went into that, and into running the shipped workflows
-again, also with a card limited to 12 and 8 GB.
-
 - **A promise for 0.1.x.** Names and meanings of nodes, files, the plugin SDK, commands and agent tools stay. What is covered and what is not is
   [written down](docs/contracts/README.md#compatibility-in-01x), and every change to Graft is checked against it.
+- **Unsaved work comes back after a crash**, a power cut or the end of the desktop session. The next start opens the unsaved tabs again as they
+  were; one line says so and offers Discard. When the file of a workflow was saved later, both are kept ([After a crash](docs/workflows.md#after-a-crash)).
+- **An update no longer deletes your files.** On Windows this is about the folder `current` (see above), on Linux about workflows saved beside the
+  examples, which went with the version they came with. When one of your files is in use, Graft does not update and names it. Running Setup.exe
+  again and uninstalling leave your files too. Settings, open tabs and linked plugins follow to the new place
+  ([What an update replaces](docs/getting-started.md#what-an-update-replaces)).
+- **Large models on small cards.** More of what a run needs is planned ahead. After an out-of-memory error Graft tries again with clearly less of
+  the model on the card, at the end with one block at a time, and starts that way when the same model and size run again soon after
+  ([Memory](docs/models.md#memory)). [Times and memory](docs/models.md#times-and-memory) lists what ran with a card limited to 12 and 8 GB.
+- **MiniMax H3 at 2560x1440** (template "MiniMax H3 regenerate a clip at 1440p") runs on a 24 GB card. It ran out of memory before.
 - **One name for one thing.** Inputs, outputs and choices that meant the same had different names from node to node (`length` and `frames`,
-  `storage` and `weight_dtype`). They now have one. Old workflows open as before, with links, recipe fields and choices.
-  [Every old and new name](docs/renamed.md).
+  `storage` and `weight_dtype`). They now have one. Old workflows open as before, with links, recipe fields and choices, favourites are found
+  again, and `--set` and agents may still use the old names. [Every old and new name](docs/renamed.md).
 - **A loader says what it loads.** "Load diffusion model" loaded FLUX.1 and nothing else. It is **Load FLUX.1 model** now, beside Load Wan
-  model, Load Z-Image model and one for each other family, and the other nodes of one family say so too. A file of another family no longer
-  ends in an error about missing tensors: the node names the one that loads it and puts it in its place, with file, wires and values. The
-  same goes for an imported ComfyUI workflow and a file dragged from the Models panel. A search for "load diffusion model", "unet" or "load
-  model" finds every loader. [Every old and new name](docs/renamed.md).
-- **A stable base for plugins.** `graft_core.toolkit` has what a plugin may build on: model files, text encoders, LoRA, sampling, tiled VAE runs,
-  saving and more. Graft's own packs are built on it too. The [plugin guide](docs/plugins.md) and
-  [Porting a model](docs/porting-a-model.md) are written anew for it.
-- **A plugin that builds on Graft's toolkit always runs beside it.** A different package version in its lock file used to move it into an
-  environment without the toolkit, where it could not load. Now Graft's versions win, and a plugin is turned off only when its
-  own version ranges exclude one of them, with the package and both versions named. Plugin authors: declare ranges, not exact versions
-  ([Environments](docs/plugins.md#environments)).
+  model, Load Z-Image model and one for each other family. A file of another family no longer ends in an error about missing tensors: the
+  node names the one that loads it and can put it in its place, with file, wires and values. An imported ComfyUI workflow and a file dragged
+  from the Models panel get the right loader by themselves. A search for "load diffusion model", "unet" or "load model" finds every loader.
+- **A setting that has no effect is named.** A node that is wired but cannot act in a run (CFG methods on a distilled model, Context windows on a
+  picture, a step cache in front of a node with a sampler of its own) did nothing and did not say so. The run goes on as before, and the node
+  shows a warning mark. Its hover card, the log and `graft run` say what did nothing, why, and what to do.
 - **One broken plugin no longer stops Graft.** It is turned off with the reason, together with the plugins that need it, and everything else
   runs.
-- **Large models on small cards.** Running out of memory is no longer taken for something the card cannot do, and more of what a run needs is
-  planned ahead. After an out-of-memory error the retry keeps clearly less of the model on the card, down to one block at a time, and the same
-  model and size starts that way until Graft is closed. [Times and memory](docs/models.md#times-and-memory) lists what ran with a card limited
-  to 12 and 8 GB.
-- **MiniMax H3 at 2560x1440** (template "MiniMax H3 regenerate a clip at 1440p") runs on a 24 GB card. It ran out of memory before.
-- **A large LoRA on a quantised model that streams** no longer fills the card: its part for a block comes and goes with the block when all of it
-  does not fit beside the run. A LoRA beside quantised layers also leaves the card with its model, so the decode after it has that room.
 
 ### Changed
 
-- **CFG is one scale for every model.** Z-Image and Krea 2 counted from 0, so their numbers were one lower than everywhere else. CFG 1 is one pass now
-  (Z-Image Turbo, Krea 2 Turbo), and what was 3.5 is 4.5, as in ComfyUI. Saved workflows and recipes are raised by 1 when they open and give the same pictures.
-  Where the CFG comes over a wire, or with Perp-Neg or Mahiro guidance, a workflow keeps its old loader, marked "older CFG scale", and its old numbers.
-  Values you pass with `--set` or `--input` to an old file are still in that file's numbers.
+- **CFG is one scale for every model.** Z-Image and Krea 2 counted from 0. Now CFG 1 is one pass there too (Z-Image Turbo, Krea 2 Turbo), and what
+  was 3.5 is 4.5, as in ComfyUI. Where the CFG comes over a wire, or with Perp-Neg or Mahiro guidance, a saved workflow keeps its old loader,
+  marked "older CFG scale", and its old numbers. A value you give with `--set` or `--input` to a file that an alpha saved still counts as that
+  file does.
 - **Load, Save and Preview video and audio** are now the nodes that pass a whole clip (pictures, frame rate and sound) or sound. The older ones
   that pass frames or files still run in saved workflows, but are hidden from Add Node. Save audio writes title, prompt, lyrics and workflow
   tags. All templates use the new ones.
 - **Pickled model files** (`.pt`, `.pth`, `.ckpt`, `.bin`) are read for their weights only, in every node. A file that holds anything else is
-  refused before any of it runs, with a message that names what it holds; detectors may hold PyTorch and ultralytics network layers. See
-  [Pickle files](docs/models.md#pickle-files).
-- **Some results differ from before with the same seed:**
-  - Clips with CFG compute the prompt and the negative prompt one after the other on every card, and Wan VAEs (Wan, Qwen-Image, Krea 2, Anima)
-    work one latent frame at a time. The result no longer depends on how much memory is free, and the memory a large card used for the
-    VAE fell by half. Small things in a clip can move, such as the steps of an animal.
-  - Tiled upscale with a seam fix, Color match with "mkl" and Hunyuan3D paint, because they were wrong (see Fixed).
-  - Runs that combine guidance settings (see Fixed): CFG rescale (or Z-Image's `cfg_normalization`) with APG, CFG-Zero*, TCFG, FreSca or Perp-Neg, two guidance nodes in a row, and
-    guidance nodes on InfiniteTalk, HuMo and LTX-2.5. MiniMax H3 with CFG above 1 and a negative prompt stays as it was, with
-    a warning that it is made for one pass.
-  - LTX-2.5 with a keyframe below full strength: its noise changed with every start of Graft and no longer does.
-- **VAE decode video** at fps 0 plays a Wan 2.1 clip at its 16 frames per second instead of 24. A rate you set stays.
-- **A setting that has no effect is named.** A node that is wired but cannot act in a run (CFG methods on a distilled model, Context windows on a
-  picture, a step cache in front of a node with a sampler of its own, a second expert the model does not have) did nothing and did not say so.
-  The run goes on as before, and the node shows a warning mark; its hover card, the log and `graft run` say what did nothing, why, and what to do.
+  refused before any of it runs, with a message that names what it holds; detectors may hold PyTorch and ultralytics network layers
+  ([Pickle files](docs/models.md#pickle-files)).
+- **Load text encoder** and **Load Wan text encoder** find the model family themselves (`auto`): from the file, or from the model it is used with
+  when one encoder serves two. Saved workflows keep the family they ran with.
 - **LTX-2.5 picture guides** stop and say so without an ffmpeg that has libx264. Before, the picture was used as it was and gave another
   result. `crf` 0 uses the pictures as they are.
+- **VAE decode video** at fps 0 plays a Wan 2.1 clip at its 16 frames per second instead of 24. A rate you set stays.
 - **Templates:** the tiled upscales of Krea 2 and Qwen-Image 2.1 use denoise 0.15 instead of 0.35, which redrew each tile in colours of its own;
   these two and the FLUX and Z-Image ones blend their tiles over 64 pixels instead of 8. Hunyuan3D uses CFG 2, and Pixal3D a field of view of 20
   degrees. Saved workflows keep their own values.
-- Pickers of preprocessor and face nodes leave out annotator files that are known to be something else, and the picker of a model loader lists the
-  files of its family.
-- **Load text encoder** and **Load Wan text encoder** find the model family themselves (`auto`): from the file, or from the model it is used with
-  when one encoder serves two. Saved workflows keep the family they ran with.
+- **Model lists:** a model loader lists the files of its family, and preprocessor and face nodes leave out files that are known to be something
+  else.
 - **Commands:** `graft vars remove` beside `delete`, and `--target` beside `--targets`; `--input`, `--set` and `--target` can all be repeated.
   `--approve side_effect` and `--approve load_unsafe_model`, which did nothing, are refused with the reason: leave them out.
-- **Cached results of nodes written in Python are made once more** after this update. Nothing else is lost: workflows, outputs, settings and
-  Graft's cache of encoded prompts stay.
+
+### Results that differ
+
+With the same seed, these do not give the same result as before:
+
+- **Clips with CFG** compute the prompt and the negative prompt one after the other on every card, and **Wan VAEs** (Wan, Qwen-Image, Krea 2, Anima)
+  work one latent frame at a time. The result no longer depends on how much memory is free, and the memory a large card used for the
+  VAE fell by half. Small things in a clip can move, such as the steps of an animal.
+- **Tiled upscale** with a seam fix, **Color match** with "mkl" and **Hunyuan3D paint**, because they were wrong (see Fixed).
+- **Runs that combine guidance settings**, because some of them were lost (see Fixed): CFG rescale (or Z-Image's `cfg_normalization`) with APG,
+  CFG-Zero*, TCFG, FreSca or Perp-Neg, two guidance nodes in a row, and guidance nodes on InfiniteTalk, HuMo and LTX-2.5. MiniMax H3 with CFG above
+  1 and a negative prompt stays as it was, with a warning that it is made for one pass.
+- **LTX-2.5 with a keyframe below full strength:** its noise changed with every start of Graft and no longer does.
+- **MiniMax H3 above about 14 seconds at 768p, or at 1440p,** works in pieces to save memory and differs by rounding only.
 
 ### Added
 
-- **Renaming without breaking workflows**, for plugins: `was=` and `choices_were=` name what a node, an input, an output or a choice was called
-  before. Saved workflows, recipe fields, reroutes, edits, paste, `--set` and agents all take the old names. `graft graph migrate` writes a
-  workflow with the new ones.
-- **In the SDK:** a pattern for a text input, a description for an output, "at least one of these inputs", model handles of a plugin's own kind,
-  Graft's outputs folder for any node, a latent's small preview picture, the free RAM, and a shared base class of all errors.
-- **`python -m graft check`** finds more before a user does: an import outside `graft` and the toolkit, a former name that is still in use, an
-  architecture, model kind, loader, sampler hook, text recipe or any other registered name without the plugin's own name in front, a plugin that cannot be imported (file, line and
-  reason), a model input the node does not list, a category outside Graft's tree, and a dependency with one exact version or no range. It also
-  refuses what a later 0.1.x could not tell apart: a type Graft does not know, a type variable that is a word, a module of the SDK, a default
-  its own input refuses, and a key of `[tool.graft]` that does nothing. Graft loads installed plugins as before.
-- **Two lists of names for plugins: promised and provisional.** What `graft` and `graft_core.toolkit` promise for 0.1.x is in `__all__`. What follows new models, such
-  as sampler hooks, the insides of LoRA files, frame guides, references and ONNX models, is in `PROVISIONAL`: it works, a later 0.1.x may change it, and `graft check`
-  names what a plugin uses of it. [Both lists](docs/plugins.md#what-a-plugin-may-import).
-- **Two plugins that register the same name:** the first keeps it and the second is turned off with a message that names both. Graft's own packs keep theirs whatever
-  the order. Before, the last one replaced the other in silence.
-- **A plugin says which Graft it needs.** `build-manifest` writes the SDK it ran with, so an older Graft turns the plugin off and says why.
-- **For scripts and agents:** `graft env status` and `env plan` take `--json`, `graft graph` takes `--output`, and the agent tools `run` and
-  `validate_graph` take the path of a workflow. The fields of every JSON answer and the exit codes are part of the promise.
-- `graft plugin new --toolkit` writes a plugin that builds on `graft_core.toolkit`, and the porting guide shows a model family in code.
-- A node that gives an Image with a channel count other than 3 gets a warning that names the output. The picture is passed on as before.
-- Both sample plugins have tests that need no window and no graphics card.
 - **Prompt schedules** (`[fox:cat:0.5]`, `[fox|cat]`) work with Wan, HunyuanVideo 1.5, FLUX 3 and MiniMax H3-Image. MiniMax H3 and LTX-2.5 cannot
   change the prompt on the way and say so in the log. Time codes such as `[00:05]` are plain text
   ([Prompt schedules](docs/prompt-schedules.md)).
+- A run that needs a model says which one in plain words and offers **Download** where Graft can get it.
 - **Face detailer** and **Detail pass** offer every sampler and scheduler the Sampler has.
-- **A model family of a plugin** is among the choices of Empty latent, Load text encoder and Load VAE ([Porting a model](docs/porting-a-model.md)).
 - A whole number is a seed wherever one is asked for, up to 9223372036854775807.
-- A Run that needs a model says which one in plain words and offers **Download** where Graft can get it.
+- **For scripts and agents:** `graft env status` and `graft env plan` take `--json`, the `graft graph` commands that write a workflow take `--output`,
+  and the agent tools `run` and `validate_graph` take the path of a workflow. `graft graph migrate` writes an old workflow with the new names. The
+  fields of every JSON answer and the exit codes are part of the promise.
 
 ### Fixed
 
 **Updates and files**
 
-- **Unsaved work comes back after a crash**, a power cut or the end of the desktop session: the next start opens the unsaved tabs again as they
-  were, with one line that says so and offers Discard. Graft wrote these copies before, but never opened them. When the file of a workflow was
-  saved later, both are kept, and work an agent left unsaved shows the unsaved dot. See [After a crash](docs/workflows.md#after-a-crash).
 - **Restart to Update on Linux** started the new version with the Python nodes of the one before until Graft was started again. 0.1.0 uses
   its own from the first start, also when an alpha updated to it.
-- **An update on Windows no longer deletes files you keep in the program's folder** (`current`): workflows, pictures, models, whole folders, examples
-  you edited, portable mode's data. They move to `My files` beside it, and your settings, open tabs and linked plugins follow. When a file is in
-  use Graft does not update and names it. Running Setup.exe again and uninstalling leave them too. [What an update replaces](docs/getting-started.md#what-an-update-replaces).
-- **On Linux** the same goes for workflows saved beside the examples, which went with the version they came with.
 - A full disk or a data folder that cannot be written is said with what to do about it, on Linux also in a small window when Graft was started
   from the menu. It no longer empties the favourites, the run options or the state of the Python environment.
-- A workflow of a newer Graft keeps the fields this one does not know when it is opened and saved here: inputs, model sources and controls of
-  recipe fields too. A file of a newer format says so.
-- Upgrading a node whose input was renamed keeps its recipe fields, reroutes and row heights, and favourite and recent nodes are found again.
-
-**Plugins**
-
-- Plugins keep loading when a newer Graft words one of its own inputs differently. One made for a newer SDK loses only the nodes or controls this
-  Graft cannot read, with the reason, or is turned off with a message when it needs the newer SDK.
-- The sample plugins can be copied out of the repository: they no longer point at the SDK in it.
-- **A model file stays what a workflow saved it as**, also when a later Graft or another plugin knows the same file as something else; the
-  workflow was refused then. Model pickers list such a file under each.
-- **No old result after an edit of a plugin that another one uses**, or of the SDK: the cache now follows their code too.
-- `ctx.cache_dir` is a folder of the plugin alone, as documented. It was one folder for all; a plugin finds a copy of what it kept there.
+- A workflow of a newer Graft keeps the fields this one does not know when it is opened and saved here. A file of a newer format says so.
+- **A model file stays what a workflow saved it as**, also when a later Graft or a plugin knows the same file as something else; the
+  workflow was refused then. Model lists show such a file under each.
+- **Deleted secrets:** on Windows a secret could still be read after it was deleted while others were saved or read at the same moment.
 
 **Memory**
 
-- An int8 layer that did not fit fell back to a slower way (Qwen-Image 2.1 took 19 s instead of 8 s on a card limited to 8 GB, with a slightly
-  different picture); it now works in smaller parts, with the same numbers. Compiled blocks, the fast text decoding, attention backends and
-  cropped regions turned themselves off for the rest of the session in the same way.
+- Running out of memory is no longer taken for something the card cannot do. Int8 layers, compiled blocks, the fast text decoding, attention
+  backends and cropped regions turned themselves off for the rest of the session. An int8 layer that does not fit now works in smaller
+  parts, with the same numbers (Qwen-Image 2.1 on a card limited to 8 GB: 8 s instead of 19).
 - Graft plans for what it left out before: the pictures and the cache of Qwen-Image 2.1 editing, the start picture of Wan 2.2 TI2V 5B, int8
-  layers, VAE decode with alpha, and caption, upscale, depth and CLIP vision models.
-- **Qwen-Image 2.1 editing with three pictures** works with a card limited to 8 GB. A model whose call fills the card by itself is streamed.
+  layers, VAE decode with alpha, and caption, upscale, depth and CLIP vision models. Qwen-Image 2.1 editing with three pictures works with a card
+  limited to 8 GB.
+- **A large LoRA on a quantised model that streams** no longer fills the card, and it leaves the card with its model, so the decode after it has
+  that room.
 - **ACE-Step and ACE-Step Flash on a small card** no longer stop with "Expected all tensors to be on the same device". The same mistake is
   fixed in Wan-Animate 2, Wan sound to video, YuE2, Stable Audio 3, TRELLIS.2, Pixal3D, Kokoro, Interpolate frames (RIFE and FILM) and model
-  upscaling. A card that holds the whole model makes the same as before. Every family is now checked with all of its weights streamed.
+  upscaling. A card that holds the whole model makes the same as before.
 
 **Pictures, video and 3D**
 
@@ -195,11 +167,6 @@ again, also with a card limited to 12 and 8 GB.
 - **Chatterbox speak** says in the log when a text helper for Japanese, Hebrew, Chinese or Russian is missing, and **Perth watermark detect**
   refuses a batch of clips instead of reading only the first.
 
-**Secrets**
-
-- **A secret that was deleted** while others were saved or read at the same moment could still be read on Windows. Graft now makes one call to the system's
-  keychain at a time.
-
 **In the window**
 
 - A model file that you put into the default models folder shows up by itself. Before, it took Rescan or a restart.
@@ -218,6 +185,37 @@ again, also with a card limited to 12 and 8 GB.
 - The SDXL ControlNet examples use a union file, which works with any SDXL checkpoint, and the v-prediction examples use Euler.
 - The FLUX.2 dev and Wan 2.1 video to video templates save their files under their own name.
 
+### For plugin authors
+
+- **A stable base.** `graft_core.toolkit` has what a plugin may build on: model files, text encoders, LoRA, sampling, tiled VAE runs, saving and
+  more. Graft's own packs are built on it too. The [plugin guide](docs/plugins.md) and [Porting a model](docs/porting-a-model.md), which shows a
+  model family in code, are written anew for it, and `graft plugin new --toolkit` writes a plugin that uses it.
+- **Two lists of names: promised and provisional.** What `graft` and the toolkit promise for 0.1.x is in `__all__`. What follows new models, such
+  as sampler hooks, the insides of LoRA files, frame guides, references and ONNX models, is in `PROVISIONAL`: it works, and a later 0.1.x may
+  change it. [Both lists](docs/plugins.md#what-a-plugin-may-import).
+- **A plugin that requires Graft's core pack always runs beside it.** A different package version in its lock file used to move it into an
+  environment without the toolkit, where it could not load. Now Graft's versions win, and the plugin is turned off only when its own version
+  ranges exclude one of them, with the package and both versions named. Declare ranges, not exact versions
+  ([Environments](docs/plugins.md#environments)).
+- **Renaming without breaking workflows:** `was=` and `choices_were=` name what a node, an input, an output or a choice was called before. Saved
+  workflows, recipe fields, reroutes, edits, paste, `--set` and agents all take the old names.
+- **Names belong to someone.** What a plugin registers (an architecture, a loader, a sampler hook, a text recipe and so on) starts with the
+  plugin's own name. When two plugins register the same name, the first keeps it and the second is turned off with a message that names both;
+  before, the last one replaced the other in silence. Graft's own packs come first.
+- **`python -m graft check`** finds more before a user does: imports outside `graft` and the toolkit, names without an owner, a former name that is
+  still in use, a plugin that cannot be imported (file, line and reason), a model input the node does not list, a category outside Graft's tree,
+  a dependency with one exact version or no range, types Graft does not know, a default its own input refuses, and a key of `[tool.graft]` that
+  does nothing. It also lists the provisional names a plugin uses. Graft loads installed plugins as before.
+- **A plugin says which Graft it needs.** `build-manifest` writes the SDK it ran with. An older Graft then loses only the nodes or controls it
+  cannot read, or turns the plugin off and says why. A plugin also keeps loading when a newer Graft words one of its own inputs differently.
+- **New in the SDK:** a pattern for a text input, a description for an output, "at least one of these inputs", model handles of a plugin's own
+  kind, Graft's outputs folder for any node, a latent's small preview picture, the free RAM, and a shared base class of all errors.
+- **A model family of a plugin** is among the choices of Empty latent, Load text encoder and Load VAE.
+- **`ctx.cache_dir`** is a folder of the plugin alone, as documented. It was one folder for all; a plugin finds a copy of what it kept there.
+- **No old result after an edit** of a plugin that another one uses, or of the SDK: the cache now follows their code too.
+- A node that gives an Image with a channel count other than 3 gets a warning that names the output. The picture is passed on as before.
+- The sample plugins can be copied out of the repository, and have tests that need no window and no graphics card.
+
 ### Known limits
 
 - **Windows** was tested by automated tests only, a first start and an update from alpha.7 among them. The packages are not code-signed yet.
@@ -227,8 +225,6 @@ again, also with a card limited to 12 and 8 GB.
 - **TRELLIS.2 and fur:** loose fur, a reddish colour and a cut tail are the model's own limit: the official code gives the same result on the
   same noise. The 1024 cascade does much better than the 512 template ([#159](https://github.com/afterlab/graft/issues/159)).
 - **Pixal3D** does not estimate the field of view from the picture: the estimator of the official code may not be used commercially.
-- **Going up from alpha.5 or alpha.6** makes a new Python environment. The one before stays as a folder in `e`, in Graft's data folder, so that you can
-  go back; delete it when you no longer need it.
 - More about single models is in [Models](docs/models.md#known-limits).
 
 ## [0.1.0-alpha.7] - 2026-12-19
