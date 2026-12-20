@@ -233,12 +233,38 @@ def rope(head_dim: int, parts: list[torch.Tensor]) -> tuple[torch.Tensor, torch.
 
 # -- the network -------------------------------------------------------------------------------------------------------
 
+class S2VBlock(WanBlock):
+    """`WanS2VAttentionBlock`: the Wan block with two modulation segments (tokens before `n` at the step's time, the rest at
+    t = 0)."""
+
+    def forward(self, x: torch.Tensor, e0: torch.Tensor, e0z: torch.Tensor, n: int, ctx: torch.Tensor,
+                freqs: tuple[torch.Tensor, torch.Tensor], dt: torch.dtype) -> torch.Tensor:
+        mod = self.modulation.float()
+        et = (mod + e0).chunk(6, dim=1)  # each [B, 1, d]
+        ez = (mod + e0z).chunk(6, dim=1)  # each [1, 1, d]
+
+        def modulate(v: torch.Tensor, scale: int, shift: int) -> torch.Tensor:
+            return torch.cat([v[:, :n] * (1 + et[scale]) + et[shift], v[:, n:] * (1 + ez[scale]) + ez[shift]], dim=1)
+
+        def gate(v: torch.Tensor, i: int) -> torch.Tensor:
+            return torch.cat([v[:, :n] * et[i], v[:, n:] * ez[i]], dim=1)
+
+        y = self.self_attn(modulate(_layer_norm(x, self.eps), 1, 0).to(dt), freqs, dt)
+        x = x + gate(y.float(), 2)
+        cross_in = _layer_norm(x, self.eps, self.norm3) if isinstance(self.norm3, nn.LayerNorm) else x
+        x = x + self.cross_attn(cross_in.to(dt), ctx, 0, dt).float()
+        hdn = self.ffn[1](_lin(self.ffn[0], modulate(_layer_norm(x, self.eps), 4, 3).to(dt), dt))
+        return x + gate(_lin(self.ffn[2], hdn, dt).float(), 5)
+
+
 class WanS2VModel(WanModel):
     """`forward(x, t, context, s2v=...)`: `x [B, 16, T, h, w]` the noisy latent, `t [B]` the timestep in [0, 1000],
     `context [B, L, 4096]` umT5 states; `s2v`: `ref [B, 16, 1, h, w]` the reference latent, `motion [B, 16, 19, h, w]` the
     previous clip's last 73 frames encoded (None for the first clip: no motion tokens), `cond [B, 16, T, h, w]` the pose
     latents (zeros without a pose video), `audio [B, 25, 1024, 4 T]` the clip's wav2vec2 features (zeros on the
     unconditional side)."""
+
+    block_type = S2VBlock
 
     def __init__(self, cfg: S2VConfig):
         super().__init__(cfg.base)
@@ -324,8 +350,8 @@ class WanS2VModel(WanModel):
         pctx.extras.update(e0=e0, context=ctx, context_img_len=0, freqs=freqs, grid=grid, seq_len=n_video)
         h = point(PRE, h, pctx)
 
-        def run(block: WanBlock, hs: torch.Tensor, i: int) -> torch.Tensor:
-            hs = _s2v_block(block, hs, e0, e0z, n_video, ctx, freqs, dt)
+        def run(block: S2VBlock, hs: torch.Tensor, i: int) -> torch.Tensor:
+            hs = block(hs, e0, e0z, n_video, ctx, freqs, dt)
             j = inject.get(i)
             if j is not None:
                 hs = self._inject(j, hs, n_video, f, local, glob, dt)
@@ -348,25 +374,3 @@ class WanS2VModel(WanModel):
         audio = local.reshape(b * frames, local.shape[2], c).to(dt)
         res = self.audio_injector.injector[j](inp.to(dt), audio, 0, dt).float().reshape(b, n_video, c)
         return torch.cat([hs[:, :n_video] + res, hs[:, n_video:]], dim=1)
-
-
-def _s2v_block(block: WanBlock, x: torch.Tensor, e0: torch.Tensor, e0z: torch.Tensor, n: int, ctx: torch.Tensor,
-               freqs: tuple[torch.Tensor, torch.Tensor], dt: torch.dtype) -> torch.Tensor:
-    """`WanS2VAttentionBlock`: the Wan block with two modulation segments (tokens before `n` at the step's time,
-    the rest at t = 0)."""
-    mod = block.modulation.float()
-    et = (mod + e0).chunk(6, dim=1)  # each [B, 1, d]
-    ez = (mod + e0z).chunk(6, dim=1)  # each [1, 1, d]
-
-    def modulate(v: torch.Tensor, scale: int, shift: int) -> torch.Tensor:
-        return torch.cat([v[:, :n] * (1 + et[scale]) + et[shift], v[:, n:] * (1 + ez[scale]) + ez[shift]], dim=1)
-
-    def gate(v: torch.Tensor, i: int) -> torch.Tensor:
-        return torch.cat([v[:, :n] * et[i], v[:, n:] * ez[i]], dim=1)
-
-    y = block.self_attn(modulate(_layer_norm(x, block.eps), 1, 0).to(dt), freqs, dt)
-    x = x + gate(y.float(), 2)
-    cross_in = _layer_norm(x, block.eps, block.norm3) if isinstance(block.norm3, nn.LayerNorm) else x
-    x = x + block.cross_attn(cross_in.to(dt), ctx, 0, dt).float()
-    hdn = block.ffn[1](_lin(block.ffn[0], modulate(_layer_norm(x, block.eps), 4, 3).to(dt), dt))
-    return x + gate(_lin(block.ffn[2], hdn, dt).float(), 5)

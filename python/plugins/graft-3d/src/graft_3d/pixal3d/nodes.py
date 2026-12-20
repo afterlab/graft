@@ -107,7 +107,7 @@ _ENCODE_INPUTS = [
 
 def _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t) -> dict:
     return {"steps": int(steps), "guidance": float(cfg), "guidance_rescale": float(cfg_rescale),
-            "interval": (float(guidance_start), float(guidance_end)), "rescale_t": float(rescale_t)}
+            "interval": (float(cfg_start), float(cfg_end)), "rescale_t": float(rescale_t)}
 
 
 def _steps(ctx: g.Context, total: int):
@@ -137,7 +137,7 @@ def _context(ctx: g.Context, enc: g.ModelHandle, prompt: Pixal3DPrompt, flow: g.
         raise g.UserError(f"image_size {size} must be a multiple of the {patch} px patch, and upsample {up} a multiple of {size // patch}")
     entry = ctx.models.materialize(enc)
     with ctx.models.use(entry):
-        device = next(entry.module.parameters()).device
+        device = g.module_device(entry.module)
         glob, proj = conditioner.condition(entry.module, prompt.images(size).to(device), prompt.c2w, prompt.fov, prompt.mesh_scale, grid=grid,
                                        coords=coords, upsample=up)
     ctx.log.info("Pixal3D %s context: %d view(s) at %d px%s, %d cells of %d^3, %d channels", stage, prompt.views, size,
@@ -376,14 +376,14 @@ def pixal3d_sparse_structure(ctx: g.Context, *, flow, decoder, encoder, prompt, 
     _stage(flow, ("ss_flow",), "flow")
     if decoder.descriptor.get("stage") != "ss_decoder":
         raise g.UserError("decoder must be the TRELLIS sparse-structure decoder (ss_dec_conv3d_16l8)")
-    cfg = flow.descriptor["config"]["flow"]
-    grid, cin = int(cfg["resolution"]), int(cfg["in_channels"])
+    net_cfg = flow.descriptor["config"]["flow"]
+    grid, cin = int(net_cfg["resolution"]), int(net_cfg["in_channels"])
     cond = _context(ctx, encoder, prompt, flow, grid, None, image_size, upsample)
     noise = ctx.noise(int(seed), (1, cin, grid, grid, grid))
     f_entry = ctx.models.materialize(flow)
     with ctx.models.use(f_entry):
         model = f_entry.module
-        device = next(model.parameters()).device
+        device = g.module_device(model)
         c = cond.to(device)
         z = sample(lambda x, t, k: model(x, t, k), noise.to(device), c, c.zeros(), batch=1, steps=int(steps), guidance=float(cfg),
                    guidance_rescale=float(cfg_rescale), interval=(float(cfg_start), float(cfg_end)), rescale_t=float(rescale_t),
@@ -391,7 +391,7 @@ def pixal3d_sparse_structure(ctx: g.Context, *, flow, decoder, encoder, prompt, 
     d_entry = ctx.models.materialize(decoder)
     with ctx.models.use(d_entry):
         dec = d_entry.module
-        occupied = dec(z.to(next(dec.parameters()).device).float()) > 0
+        occupied = dec(z.to(g.module_device(dec)).float()) > 0
     size = occupied.shape[2]
     if resolution > size or size % resolution:
         raise g.UserError(f"resolution {resolution} does not divide the decoder's {size}^3 occupancy")
@@ -411,7 +411,7 @@ def _slat(ctx: g.Context, flow: g.ModelHandle, cond: ProjContext, coords: torch.
     entry = ctx.models.materialize(flow)
     with ctx.models.use(entry):
         model = entry.module
-        device = next(model.parameters()).device
+        device = g.module_device(model)
         c = cond.to(device)
         full = torch.cat([torch.zeros(coords.shape[0], 1, dtype=torch.int32), coords], dim=1).to(device)
         extra = None if concat is None else concat.to(device)
@@ -482,12 +482,12 @@ def pixal3d_texture_latent(ctx: g.Context, *, flow, encoder, prompt, shape, seed
     _stage(flow, ("tex_1024",), "flow")
     if shape.kind != "shape":
         raise g.UserError("shape must be a shape latent (from Pixal3D or TRELLIS.2 shape latent)")
-    cfg = flow.descriptor["config"]["flow"]
+    net_cfg = flow.descriptor["config"]["flow"]
     mean, std = _norm("shape")
     shape_norm = (shape.feats - mean) / std
-    extra = int(cfg["in_channels"]) - shape_norm.shape[1]
+    extra = int(net_cfg["in_channels"]) - shape_norm.shape[1]
     if extra <= 0:
-        raise g.UserError(f"this texture flow takes {cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
+        raise g.UserError(f"this texture flow takes {net_cfg['in_channels']} channels, not more than the shape latent's {shape_norm.shape[1]}")
     cond = _context(ctx, encoder, prompt, flow, shape.grid, shape.coords, image_size, upsample)
     noise, drawn = draw(ctx, seed, shape.drawn, len(shape), extra)
     feats = _slat(ctx, flow, cond, shape.coords, noise, shape_norm, _params(steps, cfg, cfg_rescale, cfg_start, cfg_end, rescale_t))

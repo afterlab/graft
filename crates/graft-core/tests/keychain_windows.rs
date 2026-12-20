@@ -88,3 +88,31 @@ fn a_variables_secret_lives_in_the_keychain_and_never_in_the_file() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Secrets saved and deleted on several threads at once, each thread its own: a deleted one never comes back.
+#[test]
+fn a_deleted_secret_stays_deleted_while_others_are_saved() {
+    std::thread::scope(|scope| {
+        for thread in 0..4 {
+            scope.spawn(move || {
+                let store = CredentialStore::new(SERVICE);
+                let accounts: Vec<String> = (0..25)
+                    .map(|i| unique(&format!("threads-{thread}-{i}")))
+                    .collect();
+                let _cleanup = Cleanup(accounts.clone());
+                for account in &accounts {
+                    store.set(account, "value").unwrap();
+                    assert!(store.delete(account).unwrap(), "{account} was removed");
+                    assert_eq!(store.get(account).unwrap(), None, "{account} came back");
+                }
+                for account in &accounts {
+                    assert_eq!(
+                        store.get(account).unwrap(),
+                        None,
+                        "{account} came back later"
+                    );
+                }
+            });
+        }
+    });
+}

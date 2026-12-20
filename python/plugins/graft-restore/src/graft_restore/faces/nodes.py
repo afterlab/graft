@@ -97,7 +97,7 @@ def restore_faces(ctx: g.Context, *, image, model, face_detector, fidelity, upsc
         for i in range(frames.shape[0]):
             ctx.check_cancelled()
             frame = frames[i].float().cpu().numpy()
-            device = next(net.parameters()).device
+            device = g.module_device(net)
             out, n = restore_frame(ctx, sess, net, device, frame, fidelity=fidelity, upscale=upscale, only_center=only_center_face, opacity=paste_blend)
             if n == 0:
                 ctx.log.warning("image %d: no face found, it passes through%s", i, "" if upscale == 1.0 else " resized only")

@@ -15,12 +15,15 @@ from typing import Any
 from unittest import mock
 
 import torch
+from torch.multiprocessing.reductions import StorageWeakRef
 from torch.overrides import TorchFunctionMode
-from torch.utils._pytree import tree_leaves
 
 CARD = torch.device("cuda", 0)
+_GENERATOR = torch.Generator
 _DEVICE = torch.Tensor.device.__get__  # a new wrapper at every look: compared with ==
 _IS_CUDA = torch.Tensor.is_cuda.__get__
+_PACKERS = {torch._VF._pack_padded_sequence, torch._VF._pad_packed_sequence}
+_PACKED = {*_PACKERS, torch._VF.lstm, torch._VF.gru}  # they take and give lengths on the CPU
 _MIXES = {torch.Tensor.copy_, torch.Tensor.data.__set__, torch.Tensor.__getitem__, torch.Tensor.__setitem__, torch._has_compatible_shallow_copy_type}
 _HOST_ONLY = {torch.Tensor.numpy, torch.Tensor.__array__}
 
@@ -35,11 +38,40 @@ class _Nothing:
     synchronize = wait_event = wait_stream = record = wait = _done
 
 
+def tensors_in(value: Any, found: list[torch.Tensor] | None = None) -> list[torch.Tensor]:
+    """The tensors in a call's arguments or result (`tree_leaves` takes longer than the calls of a tiny network do)."""
+    found = [] if found is None else found
+    if isinstance(value, torch.Tensor):
+        found.append(value)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            tensors_in(v, found)
+    elif isinstance(value, dict):
+        for v in value.values():
+            tensors_in(v, found)
+    return found
+
+
+class _GeneratorType(type):
+    def __call__(cls, device: Any = "cpu") -> torch.Generator:
+        return _GENERATOR()
+
+    def __instancecheck__(cls, other: Any) -> bool:
+        return isinstance(other, _GENERATOR)
+
+
+class _Generator(metaclass=_GeneratorType):
+    """`torch.Generator`, which draws the CPU's numbers whatever the device."""
+
+
 class FakeCuda(TorchFunctionMode):
+    # Storage address -> a weak reference: the bytes go, the address is not used again. One for all instances: there is one card, and
+    # the code under test keeps tensors on it from one use to the next (a table made once per device).
+    _mine: dict[int, StorageWeakRef] = {}
+
     def __init__(self, free: int = 0) -> None:
         super().__init__()
         self.free = free
-        self._mine: dict[int, Any] = {}  # storage address -> the storage (kept alive, so an address is never reused)
         self._patches: list[Any] = []
 
     def __enter__(self) -> "FakeCuda":
@@ -48,7 +80,10 @@ class FakeCuda(TorchFunctionMode):
         from graft_worker.models import offload
 
         runtime = SimpleNamespace(cudaHostRegister=lambda *_a: 0, cudaHostUnregister=lambda *_a: 0)
-        self._patches = [mock.patch.multiple(torch.cuda, Stream=_Nothing, Event=_Nothing, current_stream=_Nothing, cudart=lambda: runtime,
+        fork = torch.random.fork_rng
+        self._patches = [mock.patch.object(torch, "Generator", _Generator), mock.patch.object(torch.backends.cudnn, "is_acceptable", lambda _t: False),
+                         mock.patch.object(torch.random, "fork_rng", lambda *_a, **_k: fork(devices=[])),
+                         mock.patch.multiple(torch.cuda, Stream=_Nothing, Event=_Nothing, current_stream=_Nothing, cudart=lambda: runtime,
                                              stream=lambda _s: contextlib.nullcontext(), synchronize=lambda *_a: None,
                                              get_device_capability=lambda *_a: (0, 0)),  # no native kernels: the CPU's routes
                          *(mock.patch.dict(d, clear=True) for d in (offload._STAGER, attention._caps, policy._caps))]
@@ -65,10 +100,14 @@ class FakeCuda(TorchFunctionMode):
         return not t.is_meta and t.untyped_storage()._cdata in self._mine
 
     def _take(self, out: Any) -> Any:
-        for t in tree_leaves(out):
-            if isinstance(t, torch.Tensor) and not t.is_meta:
+        for t in tensors_in(out):
+            if not t.is_meta:
                 s = t.untyped_storage()
-                self._mine[s._cdata] = s
+                if s._cdata not in self._mine:
+                    self._mine[s._cdata] = StorageWeakRef(s)
+        if len(self._mine) > 100_000:
+            for k in [k for k, r in self._mine.items() if r.expired()]:
+                del self._mine[k]
         return out
 
     def __torch_function__(self, func: Any, types: Any, args: tuple = (), kwargs: dict | None = None) -> Any:
@@ -78,20 +117,26 @@ class FakeCuda(TorchFunctionMode):
         if func == _IS_CUDA:
             return self.holds(args[0])
         if func is torch.Tensor.cpu:
-            return self._to(args[0], torch.device("cpu"), (), {})
+            return self._to(args[0], torch.device("cpu"), {})
         if func is torch.Tensor.cuda:
-            return self._to(args[0], CARD, (), {})
+            return self._to(args[0], CARD, {})
+        if func is torch.Tensor.type_as:
+            return self._to(args[0], CARD if self.holds(args[1]) else torch.device("cpu"), {"dtype": args[1].dtype})
         if func is torch.Tensor.to:
-            where, rest = kwargs.pop("device", None), []
+            where, flags = kwargs.pop("device", None), ["copy", "non_blocking"]
             for a in args[1:]:
-                if isinstance(a, (str, torch.device)):
+                if isinstance(a, bool):
+                    kwargs[flags.pop()] = a
+                elif isinstance(a, torch.dtype):
+                    kwargs["dtype"] = a
+                elif isinstance(a, (str, torch.device)):
                     where = a
                 elif isinstance(a, torch.Tensor):
                     where, kwargs["dtype"] = (CARD if self.holds(a) else a.device), a.dtype
-                else:
-                    rest.append(a)
-            return self._to(args[0], None if where is None else torch.device(where), rest, kwargs)
-        tensors = [t for t in tree_leaves((args, kwargs)) if isinstance(t, torch.Tensor) and not t.is_meta]
+            return self._to(args[0], None if where is None else torch.device(where), kwargs)
+        tensors = [t for t in tensors_in((args, kwargs)) if not t.is_meta]
+        if func in _PACKED:
+            tensors = [t for t in tensors if t.dtype != torch.int64]
         mine = [self.holds(t) for t in tensors]
         if func in _HOST_ONLY and any(mine):
             raise TypeError("can't convert cuda:0 device type tensor to numpy. Use Tensor.cpu() to copy the tensor to host memory first.")
@@ -105,17 +150,19 @@ class FakeCuda(TorchFunctionMode):
             out = func(*args, **kwargs)
             return self._take(out) if torch.device(where).type == "cuda" else out
         out = func(*args, **kwargs)
+        if func in _PACKERS:
+            return (self._take(out[0]) if any(mine) else out[0], out[1])
         to_card = mine[0] if func in _MIXES and mine else any(mine)
         return self._take(out) if to_card and func != torch.Tensor.data.__set__ else out
 
-    def _to(self, t: torch.Tensor, where: torch.device | None, rest: Any, kwargs: dict) -> torch.Tensor:
+    def _to(self, t: torch.Tensor, where: torch.device | None, kwargs: dict) -> torch.Tensor:
         here = self.holds(t)
         there = here if where is None else where.type == "cuda"
         if t.is_meta or (where is not None and where.type == "meta"):
-            return t.to(*([where] if where is not None else []), *rest, **kwargs)
+            return t.to(device=t.device if where is None else where, **kwargs)
         if here != there:
             kwargs["copy"] = True
-        out = t.to("cpu", *rest, **kwargs)
+        out = t.to("cpu", **kwargs)
         return self._take(out) if there else out
 
 

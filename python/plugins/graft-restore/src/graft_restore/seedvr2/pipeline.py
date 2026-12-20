@@ -14,6 +14,7 @@ import math
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 
+import graft as g
 import torch
 import torch.nn.functional as F
 
@@ -186,7 +187,7 @@ def _vae_dtype(vae) -> torch.dtype:
 
 
 def _device(module) -> torch.device:
-    return next(module.parameters()).device
+    return g.module_device(module)
 
 
 # --------------------------------------------------------------------------------------------------------------- one step

@@ -57,14 +57,12 @@ def encode(module, waveform: torch.Tensor, *, sample_rate: int | None = None, ch
     pad = (-wave.shape[-1]) % RATIO
     if pad:
         wave = torch.nn.functional.pad(wave, (0, pad))
-    p = next(module.parameters())
-    return module.encode(wave.clamp(-1.0, 1.0).to(p.device, p.dtype), check=check).float()
+    return module.encode(wave.clamp(-1.0, 1.0).to(g.module_device(module), next(module.parameters()).dtype), check=check).float()
 
 
 def decode(module, samples: torch.Tensor, *, check: Callable | None = None, seed: int = 0, **_: Any) -> torch.Tensor:
     """Latents `[B, 256, L]` -> stereo waveform `[B, 2, L * 4096]` at 44.1 kHz."""
-    p = next(module.parameters())
-    return module.decode(samples.to(p.device, p.dtype), seed=seed, check=check).float()
+    return module.decode(samples.to(g.module_device(module), next(module.parameters()).dtype), seed=seed, check=check).float()
 
 
 @g.model_loader(LOADER)

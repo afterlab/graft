@@ -116,10 +116,10 @@ def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, 
 
     path = Path(ctx.resolve_model(model))
     key = hashlib.sha256(f"{path.resolve()}|{path.stat().st_size}|{path.stat().st_mtime_ns}".encode()).hexdigest()
-    entry = ctx.models.get(f"graft.frame_interp:{model.sha256 or key}", load=lambda: build_network(path, model.name or path.name),
-                           label=model.name or path.name, arch=ARCH, residency=residency)
     device = torch.device(ctx.device)
     dtype = torch.float16 if device.type == "cuda" else torch.float32
+    entry = ctx.models.get(f"graft.frame_interp:{model.sha256 or key}:{dtype}", load=lambda: build_network(path, model.name or path.name).to(dtype),
+                           label=model.name or path.name, arch=ARCH, residency=residency)
 
     # Group the output times by the source pair they fall in; whole-number times copy a source frame.
     plan: list[tuple[int, float]] = []
@@ -144,7 +144,6 @@ def interpolate_frames(ctx: g.Context, *, video, model, multiplier, target_fps, 
     result = torch.empty((len(plan), h, w, 3), dtype=out_dtype)
     made: dict[tuple[int, float], torch.Tensor] = {}
     with ctx.models.use(entry, device=device), torch.inference_mode():
-        entry.module.to(dtype)
         done = 0
         for i, ts in wanted.items():
             ctx.check_cancelled()

@@ -127,7 +127,7 @@ def encode_mean(module, waveform: torch.Tensor, *, check: Callable | None = None
                 generator: torch.Generator | None = None) -> torch.Tensor:
     """Stereo waveform `[B, 2, S]` at 48 kHz -> latents `[B, 64, S / 1920]` (a posterior sample with a fixed generator
     when `sample`, as upstream samples; else its mean), in 30 s windows with 2 s discarded on each side."""
-    dev, dt = next(module.parameters()).device, next(module.parameters()).dtype
+    dev, dt = g.module_device(module), next(module.parameters()).dtype
     out = []
     for item in waveform.split(1):
         parts = []
@@ -151,14 +151,14 @@ def encode(module, waveform: torch.Tensor, *, sample_rate: int | None = None, ch
         from graft_core.toolkit.audio import resample_sinc as resample
 
         wave = resample(wave.float(), int(sample_rate), SAMPLE_RATE)
-    gen = torch.Generator(device=next(module.parameters()).device).manual_seed(0)
+    gen = torch.Generator(device=g.module_device(module)).manual_seed(0)
     return encode_mean(module, wave.clamp(-1.0, 1.0), check=check, generator=gen)
 
 
 def decode(module, samples: torch.Tensor, *, check: Callable | None = None, **_: Any) -> torch.Tensor:
     """Latents `[B, 64, L]` -> stereo waveform `[B, 2, L * 1920]` at 48 kHz, in windows of 1024 latent frames with
     64 discarded on each side."""
-    dev, dt = next(module.parameters()).device, next(module.parameters()).dtype
+    dev, dt = g.module_device(module), next(module.parameters()).dtype
     out = []
     for z in samples.split(1):
         parts = []

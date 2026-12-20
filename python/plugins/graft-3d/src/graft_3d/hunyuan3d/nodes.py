@@ -140,14 +140,14 @@ def hunyuan3d_encode_image(ctx: g.Context, *, encoder, image, mask=None, mask_is
 def hunyuan3d_shape_latent(ctx: g.Context, *, model, conditioning, seed, steps, cfg) -> dict:
     unread_settings(ctx, model)
     _part(model, "dit", "model")
-    cfg = model.descriptor["config"]
-    noise = ctx.noise(int(seed), (1, int(cfg["num_latents"]), int(cfg["in_channels"])))
-    conv = Conventions.from_json(cfg.get("conv"))
+    net_cfg = model.descriptor["config"]
+    noise = ctx.noise(int(seed), (1, int(net_cfg["num_latents"]), int(net_cfg["in_channels"])))
+    conv = Conventions.from_json(net_cfg.get("conv"))
     entry = ctx.models.materialize(model)
     step = ctx.step_callback(int(steps) - 1)
     with ctx.models.use(entry):
         net = entry.module
-        device = next(net.parameters()).device
+        device = g.module_device(net)
         z = sample(net, noise.to(device), conditioning.tokens.to(device), steps=int(steps), guidance=float(cfg),
                    noise_at_zero=conv.noise_at_zero, on_step=lambda i, _x: step(i))
     latent = Hunyuan3DLatent(z.cpu())

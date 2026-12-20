@@ -358,6 +358,18 @@ class ModuleDevice(unittest.TestCase):
         self.assertEqual(g.module_device(net), torch.device("cpu"))
         self.assertEqual(g.module_device(torch.nn.Identity()), torch.device("cpu"))
 
+    def test_a_layers_own_hooks_find_its_weights_on_the_card(self):
+        net, seen = Net(), []
+        layer = net.layers[1]
+        waiting = layer.weight.data_ptr()
+        layer.register_forward_pre_hook(lambda m, _a: seen.append(m.weight.data_ptr()))  # as weight norm, which makes the weight from its parts
+        s = offload.install(torch, net, "cpu", available=0)
+        with torch.inference_mode():
+            net(torch.zeros(1, 256))
+        s.remove()
+        self.assertEqual(len(seen), 1)
+        self.assertNotEqual(seen[0], waiting)
+
     def test_the_only_layer_of_a_held_encoder_is_streamed(self):
         holder = torch.nn.Module()  # a holder has no forward: hooks on it would never run
         holder.net = Net(layers=1)
