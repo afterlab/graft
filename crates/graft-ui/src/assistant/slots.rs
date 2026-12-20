@@ -6,22 +6,20 @@
 //! | [`model_button`] | under the box, left | the model's name; a skeleton until it is known |
 //! | [`switch_model`] | beside "This model cannot see pictures." | nothing |
 //! | [`first_screen`] | instead of the starters when no model can answer | the sentence that says why |
-//! | [`question`] | a row of the transcript | a line; the window's dialog asks |
-//! | [`run_card`] | a row of the transcript | the run's line, and its pictures |
+//! | [`question`] | a row of the transcript | a card (`cards`); the window's dialog stays away while it is shown |
+//! | [`run_card`] | a row of the transcript | a run with its progress and results, or the progress of a preparation (`cards`) |
 //! | [`trouble`] | a row of the transcript, after a failure | the sentence and one button |
-//! | [`chats`] | the clock button in the header | a menu of the workflow's chats |
+//! | [`chats`] | the clock button in the header | the history of chats (`history`) |
 
 use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_assistant::chats::{Failure, Help, ToolState, ToolUse};
+use graft_assistant::chats::{Failure, Help, ToolUse};
 use graft_tokens as tk;
 
 use super::panel::AssistantPanel;
 use super::rows::Row;
-use super::transcript;
+use super::{cards, transcript};
 use crate::icons::{Icon, icon};
-use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt as _};
 
 type Cx<'a> = Context<'a, AssistantPanel>;
@@ -79,39 +77,22 @@ pub(super) fn first_screen(_: &AssistantPanel, why: &str, _: &mut Cx) -> AnyElem
         .into_any_element()
 }
 
-/// The turn waits for the user's answer (`State::Question`; `Talk::answer`).
-pub(super) fn question(_: &AssistantPanel, _: &mut Cx) -> AnyElement {
-    transcript::line(Icon::Info, "Waiting for your answer", false).into_any_element()
+/// The turn waits for the user's answer (`State::Question`; `Talk::answer`): a card in place of the next line.
+pub(super) fn question(panel: &mut AssistantPanel, cx: &mut Cx) -> AnyElement {
+    cards::question(panel, cx)
 }
 
-/// A run the assistant started.
+/// A run the assistant started, or the preparation of a workflow it began.
 pub(super) fn run_card(
-    panel: &AssistantPanel,
+    panel: &mut AssistantPanel,
     row: &Row,
     run: &ToolUse,
     cx: &mut Cx,
 ) -> AnyElement {
-    let side = theme::px_size(tk::Size::ChatPicture);
-    let pictures = match run.state {
-        ToolState::Done => panel.outputs.read(cx).pictures_of(&run.jobs),
-        _ => Vec::new(),
-    };
-    let running = run.state == ToolState::Running;
-    div()
-        .w_full()
-        .flex()
-        .flex_col()
-        .gap(theme::px_space(tk::Space::Xs))
-        .child(panel.tool_line(row, run, cx))
-        .when(running, |card| {
-            // Where the first picture will be.
-            let empty = Skeleton::new().size(side);
-            card.child(empty.rounded(theme::px_radius(tk::Radius::Medium)))
-        })
-        .when(!pictures.is_empty(), |card| {
-            card.child(transcript::picture_row(&pictures, &row.key.turn))
-        })
-        .into_any_element()
+    match &run.preparation {
+        Some(id) => cards::progress(panel, id, cx),
+        None => cards::run(panel, row, run, cx),
+    }
 }
 
 /// The turn ended with a failure.
@@ -136,45 +117,7 @@ pub(super) fn trouble(_: &AssistantPanel, failure: &Failure, cx: &mut Cx) -> Any
         .into_any_element()
 }
 
-/// The chats of the workflow on screen, at `at`.
-pub(super) fn chats(
-    panel: &mut AssistantPanel,
-    at: Point<Pixels>,
-    window: &mut Window,
-    cx: &mut Cx,
-) {
-    let (Some(assistant), Some(talk), Some(now)) = (&panel.assistant, &panel.talk, &panel.shown)
-    else {
-        return;
-    };
-    let (assistant, graph) = (assistant.clone(), now.chat.head.graph.clone());
-    let (here, free) = (talk.chat_id(), !panel.running());
-    // The list reads the first lines of many files.
-    let read = crate::rt::spawn(async move {
-        let mut all = assistant.chats(&graph);
-        all.retain(|head| head.graph == graph);
-        all
-    });
-    cx.spawn_in(window, async move |this, cx| {
-        let Ok(mine) = read.recv().await else { return };
-        let items = mine.into_iter().map(|head| {
-            let (me, id) = (this.clone(), head.id.clone());
-            let title = match head.title.is_empty() {
-                true => "New chat".to_owned(),
-                false => head.title,
-            };
-            Item::new(title, move |_, cx| {
-                me.update(cx, |this, cx| this.open_chat(&id, cx)).ok();
-            })
-            .checked(head.id == here)
-            .enabled(free)
-        });
-        let mut items: Vec<Item> = items.collect();
-        if items.is_empty() {
-            items.push(Item::new("No earlier chats", |_, _| {}).enabled(false));
-        }
-        cx.update(|window, cx| popup::open(items, at, window, cx))
-            .ok();
-    })
-    .detach();
+/// The clock button: the history of chats, over the transcript.
+pub(super) fn chats(panel: &mut AssistantPanel, cx: &mut Cx) {
+    panel.toggle_history(cx);
 }

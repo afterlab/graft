@@ -31,7 +31,7 @@ impl ApprovalCenter {
     }
 
     fn render_request(&mut self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let req = self.queue.first()?.clone();
+        let req = self.first()?.clone();
         let text = describe(&req);
         let mut body = div()
             .flex()
@@ -53,12 +53,12 @@ impl ApprovalCenter {
                             .child(text.title.clone()),
                     )
                     .child(div().flex_1())
-                    .when(self.queue.len() > 1, |d| {
+                    .when(self.dialogs() > 1, |d| {
                         d.child(
                             div()
                                 .type_role(tk::TypeRole::Value)
                                 .text_color(theme::color(tk::ColorRole::Muted))
-                                .child(format!("1 of {}", self.queue.len())),
+                                .child(format!("1 of {}", self.dialogs())),
                         )
                     }),
             );

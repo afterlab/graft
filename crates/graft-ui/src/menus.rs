@@ -297,6 +297,13 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Keyboard Shortcuts…", ShowPreferences { page: Page::Keys }),
                 item("Documentation", OpenDocumentation),
                 item(
+                    "Ask the Assistant",
+                    AskAssistant {
+                        text: String::new(),
+                        nodes: Vec::new(),
+                    },
+                ),
+                item(
                     "Connect an AI Agent (MCP)…",
                     ShowPreferences { page: Page::Agents },
                 ),
@@ -307,6 +314,10 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             ],
         ),
     ];
+    if !PanelKind::Assistant.enabled() {
+        let ask = |i: &MenuItem| matches!(i, MenuItem::Action { name, .. } if name == "Ask the Assistant");
+        menus.iter_mut().for_each(|m| m.items.retain(|i| !ask(i)));
+    }
     for menu in &mut menus {
         let section = match menu.name.as_ref() {
             "File" => Section::File,

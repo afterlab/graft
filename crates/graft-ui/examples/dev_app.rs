@@ -22,6 +22,7 @@
 //! - `--demo-agent SECS[:TAB]`: after SECS seconds an agent stand-in edits the document of workflow tab TAB through the engine (the agent-edit highlight).
 //! - `--also-graph PATH`: open another graph document in its own workflow tab (repeatable; the first graph stays on screen).
 //! - `--demo-approval SECS`: after SECS seconds an agent stand-in asks for an action that needs a yes.
+//! - `--prepare-cards`: the cards of a preparation in every state, as p-0 to p-8 (a chat file names one in a tool line).
 //! - `--assistant FILE`: recorded answers in place of a model for the Assistant (`graft_assistant::fake`);
 //!   `--assistant-models DIR` puts the model files there that its tasks speak of, without weights.
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
@@ -560,6 +561,16 @@ fn main() {
     }
     if let (Some(engine), Some(secs)) = (&engine, arg_value("--demo-approval")) {
         demo_approval(engine.clone(), secs.parse().unwrap_or(6));
+    }
+    // `--prepare-cards`: one card of "Install what this workflow needs" in each of its states, as p-0 to p-8.
+    if let (Some(engine), true) = (&engine, has_flag("--prepare-cards")) {
+        for (at, mut card) in graft_assistant::fake::prepare::progress()
+            .into_iter()
+            .enumerate()
+        {
+            card.id = format!("p-{at}");
+            engine.show_preparation(card);
+        }
     }
     let window_size = parsed_arg("--size", "WxH in logical px, such as 2000x1200", |s| {
         let (w, h) = s.split_once('x')?;

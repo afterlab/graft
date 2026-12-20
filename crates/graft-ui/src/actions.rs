@@ -174,6 +174,15 @@ pub struct AddVariable {
     pub name: String,
 }
 
+/// Opens the Assistant with these words in its box and sends nothing: from a node, an error, the start screen.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct AskAssistant {
+    pub text: String,
+    /// The nodes of the workflow the words speak of, by id.
+    pub nodes: Vec<String>,
+}
+
 /// View > Minimap Position > a corner: where the minimap and its controls box sit.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]

@@ -203,6 +203,18 @@ impl Render for StartScreen {
                     .child(text_button("start-open", "Open...", false, true).on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))))
                     .child(text_button("start-close", "Close", false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::Dismissed)))),
             )
+            .children(crate::panels::PanelKind::Assistant.enabled().then(|| {
+                div()
+                    .id("start-assistant")
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .cursor_pointer()
+                    .on_click(|_, window, cx| crate::assistant::ask(crate::assistant::Ask::blank(), window, cx))
+                    .child(icon(Icon::Chat, tk::Size::IconSmall, tk::ColorRole::Accent))
+                    .child(div().flex_none().text_color(theme::color(tk::ColorRole::Accent)).child("Ask the Assistant…"))
+                    .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(tk::ColorRole::Muted)).child("Describe what you want in plain words. It runs on this PC and sends nothing anywhere."))
+            }))
             .child(
                 div()
                     .id("start-agent")

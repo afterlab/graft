@@ -24,6 +24,8 @@ pub struct ApprovalCenter {
     pub(super) remember: bool,
     pub(super) focus: FocusHandle,
     pub(super) was_open: bool,
+    /// The question the open Assistant chat shows: the dialog leaves it to the chat, so it is asked once.
+    pub(super) chat: Option<String>,
     /// What the user answered, newest last (also the record a dev feed without an engine keeps).
     pub answers: Vec<(String, ApprovalDecision)>,
     _subscription: Subscription,
@@ -54,11 +56,12 @@ impl ApprovalCenter {
             remember: false,
             focus: cx.focus_handle(),
             was_open: false,
+            chat: None,
             answers: Vec::new(),
             _subscription: subscription,
         };
         center.sync(cx);
-        center.choice = default_choice(center.queue.first());
+        center.choice = default_choice(center.first());
         center
     }
 
@@ -109,9 +112,34 @@ impl ApprovalCenter {
     }
 
     fn reset_choice(&mut self) {
-        if self.queue.len() == 1 {
-            self.choice = default_choice(self.queue.first());
+        if self.dialogs() == 1 {
+            self.choice = default_choice(self.first());
             self.remember = false;
+        }
+    }
+
+    /// The oldest request the dialog asks: the one the chat shows is not among them.
+    pub(super) fn first(&self) -> Option<&ApprovalRequest> {
+        self.queue
+            .iter()
+            .find(|r| self.chat.as_ref() != Some(&r.id))
+    }
+
+    /// How many the dialog asks.
+    pub(super) fn dialogs(&self) -> usize {
+        let in_chat = self
+            .queue
+            .iter()
+            .filter(|r| self.chat.as_ref() == Some(&r.id));
+        self.queue.len() - in_chat.count()
+    }
+
+    /// The Assistant panel is open and shows this question (or none): the dialog leaves it alone, or takes it back.
+    pub fn in_chat(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+        if self.chat != id {
+            self.chat = id;
+            self.reset_choice();
+            cx.notify();
         }
     }
 
@@ -121,7 +149,7 @@ impl ApprovalCenter {
 
     /// Answer the oldest request. `remember` only counts for an approval.
     pub(super) fn answer(&mut self, approve: bool, cx: &mut Context<Self>) {
-        let Some(req) = self.queue.first().cloned() else {
+        let Some(req) = self.first().cloned() else {
             return;
         };
         let decision = if approve {
@@ -143,7 +171,7 @@ impl ApprovalCenter {
         self.queue.retain(|r| r.id != req.id);
         self.remember = false;
         self.sync(cx);
-        self.choice = default_choice(self.queue.first());
+        self.choice = default_choice(self.first());
         cx.notify();
     }
 }

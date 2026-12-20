@@ -3,7 +3,10 @@
 
 use graft_assistant::chats::{End, Entry, Part, ToolState, Turn};
 use graft_assistant::{Snapshot, State};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+/// What the user answered, by the turn and the part of the tool that asked.
+pub type Said = HashMap<(String, usize), String>;
 
 /// This many tool lines in a row fold into one.
 const FOLD: usize = 3;
@@ -26,6 +29,8 @@ pub enum Kind {
     Status,
     /// A question to the user (slot).
     Question,
+    /// "You allowed the download": what was answered, under the tool that asked.
+    Answered,
     Changes,
     /// How the turn ended, when it was not with an answer.
     End,
@@ -68,7 +73,13 @@ pub struct Row {
 }
 
 /// The rows of a chat. `open`: what the user unfolded.
+#[cfg(test)]
 pub fn rows(now: &Snapshot, open: &HashSet<Key>) -> Vec<Row> {
+    rows_with(now, open, &Said::new())
+}
+
+/// The same, with the answers the user gave to questions in the chat.
+pub fn rows_with(now: &Snapshot, open: &HashSet<Key>, said: &Said) -> Vec<Row> {
     let mut out = Rows::default();
     let last = now.chat.entries.iter().rposition(is_turn);
     let mut turn = 0;
@@ -89,7 +100,7 @@ pub fn rows(now: &Snapshot, open: &HashSet<Key>) -> Vec<Row> {
                     true => now.state.clone(),
                     false => State::Idle,
                 };
-                out.one(t, &state, open);
+                out.one(t, &state, open, said);
             }
         }
     }
@@ -132,7 +143,7 @@ impl Rows {
         self.list.last_mut().expect("just added")
     }
 
-    fn one(&mut self, t: &Turn, state: &State, open: &HashSet<Key>) {
+    fn one(&mut self, t: &Turn, state: &State, open: &HashSet<Key>, said: &Said) {
         self.add(Kind::User, 0);
         let on = t.end.is_none() && *state != State::Idle;
         let last = t.parts.len().saturating_sub(1);
@@ -157,10 +168,12 @@ impl Rows {
                 if !matches!(&t.parts[ix], Part::Text { text } if text.trim().is_empty()) {
                     self.add(kind, ix).live = live(ix);
                 }
+                self.answered(t, ix..ix + 1, said);
                 ix += 1;
                 continue;
             }
             self.work(t, ix, until, &live, open);
+            self.answered(t, ix..until, said);
             ix = until;
         }
         if t.parts.is_empty() || !self.list.last().is_some_and(|r| r.live) {
@@ -181,6 +194,15 @@ impl Rows {
             self.add(Kind::End, 0);
         }
         self.add(Kind::Actions, 0);
+    }
+
+    /// What the user answered to a tool of these parts, under them.
+    fn answered(&mut self, t: &Turn, parts: std::ops::Range<usize>, said: &Said) {
+        for ix in parts {
+            if said.contains_key(&(t.id.clone(), ix)) {
+                self.add(Kind::Answered, ix);
+            }
+        }
     }
 
     /// Tool lines and thoughts between two texts: from three tools on they fold, the one that runs stays out.
@@ -227,7 +249,10 @@ impl Rows {
 /// Lines stand close together.
 fn is_line(kind: Kind) -> bool {
     use Kind::*;
-    matches!(kind, Thinking | Tool | Steps | Status | Question | Run)
+    matches!(
+        kind,
+        Thinking | Tool | Steps | Status | Question | Answered | Run
+    )
 }
 
 /// Parts that fold with their neighbours. A run stays: its pictures are what the user asked for.
@@ -235,7 +260,7 @@ fn folds(part: &Part) -> bool {
     match part {
         Part::Text { .. } => false,
         Part::Thinking { .. } => true,
-        Part::Tool(u) => u.name != "run",
+        Part::Tool(u) => u.name != "run" && u.preparation.is_none(),
     }
 }
 
