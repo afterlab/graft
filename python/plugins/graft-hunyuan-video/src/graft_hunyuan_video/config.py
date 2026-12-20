@@ -67,6 +67,23 @@ VISION_TOKENS = 729  # SigLIP so400m-patch14-384 tokens
 GLYPH_PATTERN = re.compile('"(.*?)"|' + chr(0x201C) + "(.*?)" + chr(0x201D))
 
 
+# How a file name says its variant, in the order variant_of reads it (the manifest's sampling variants hold the same):
+# step-distilled first, then 720p before 480p, image to video before text to video, cfg-distilled before not. A
+# super-resolution file is known by its shapes; its release name says _sr. A name without any of them is 480p_t2v.
+NAME_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("1080p_sr_distilled", ("1080p _sr",)),
+    ("720p_sr_distilled", ("_sr",)),
+    ("480p_i2v_step_distilled", ("step_distill",)),
+    ("720p_i2v_distilled", ("720p i2v distill",)),
+    ("720p_i2v", ("720p i2v",)),
+    ("720p_t2v_distilled", ("720p distill",)),
+    ("720p_t2v", ("720p",)),
+    ("480p_i2v_distilled", ("i2v distill",)),
+    ("480p_i2v", ("i2v",)),
+    ("480p_t2v_distilled", ("distill",)),
+)
+
+
 def variant_of(name: str, metadata: Mapping[str, Any] | None = None, *, meanflow: bool = False, sr: bool = False) -> str:
     """The release variant from the file's `model_type` metadata or its name (`480p` unless it says 720p; `i2v`,
     `distilled` / `step_distilled` as written). A super-resolution file (98-channel input) is the 1080p one when it says

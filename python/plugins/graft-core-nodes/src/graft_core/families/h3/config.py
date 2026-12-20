@@ -27,9 +27,9 @@ ROPE_SPATIAL_SCALE = 32
 # a grid point, so diffusers' num_inference_steps = Graft's steps + 1). Guidance-distilled: one forward per step, no CFG.
 VIDEO_SHIFT = 12.0
 AUDIO_SHIFT = 3.0
-# Default step count: UNCONFIRMED by the release (the reference pipeline takes it as an argument); 8 network calls as the
-# community examples use. Turbo LoRAs: 4 or 8.
-STEPS = 8
+# Default step count (what a Sampler fed by H3 is set to): the release takes it as an argument; the templates use 20, as
+# ComfyUI does (docs/families/minimax-h3.md: 24 and 49 steps look alike, 8 is a draft). Turbo LoRAs: 4 or 8.
+STEPS = 20
 
 KEYFRAME_T = 0.999  # the t (1 = clean) keyframe rows are noised to and held at (max(t, 0.999) per step)
 

@@ -35,7 +35,11 @@ and `temporal_run` (§6a). The other fields, the adapter, VAEs and text recipes 
 | `preview`, `patch_points`, `tiny`, `rules` | preview matrices file, hook points the network calls (§5), tiny writer, the family's header rules |
 
 Arch ids, header rules, downloads and category labels are declared with the SDK (`g.arch_spec`, `g.model_rule`,
-`g.declare_model`, `g.category_label`, python-sdk.md §1a); the FamilySpec is the Python side only.
+`g.declare_model`, `g.category_label`, python-sdk.md §1a); the FamilySpec is the Python side only. The `steps`, `cfg`, `sampler` and
+`scheduler` of `SamplingDefaults` are what a Sampler fed by the family is set to: each family's `g.arch_spec` carries them as its
+`sampling` block (`toolkit.family.fitting(defaults, variants)`, provisional), with the variants one family has (`fitting_variant(name,
+values, words=..., pattern=...)`, the words its loader reads in a file name). The app writes them into a Sampler when a model is wired
+in (#171); the Sampler's own defaults stay 28 / 6 / euler / normal, so a workflow keeps the values it had.
 
 **Behaviour today:** sdxl (4 channels, /8, multiple 8, eps, UNet adapter, KL VAE) and flux1 (16 channels, /8,
 multiple 16, dynamic shift 0.5 / 1.15 with guidance, schnell unshifted without guidance) point at the functions

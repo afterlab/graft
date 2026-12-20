@@ -5,7 +5,19 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import graft as g
+
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+
+
+def _sampling(arch: str) -> SamplingDefaults:
+    # What a Sampler fed by SDXL is set to: the Sampler's own defaults (28 steps, CFG 6, euler, normal).
+    return SamplingDefaults(kind="discrete", prediction="eps", steps=28, cfg=6.0, sampler="euler", scheduler="normal")
+
+
+# Max_pixels: size presets above it are not offered for the family.
+g.arch_spec("sdxl", "SDXL", latent={"channels": 4, "downscale": 8, "max_pixels": 1048576}, sampling=fitting(_sampling("sdxl")))
 
 
 def _inspect(path: Path) -> Any:
@@ -41,7 +53,7 @@ SPEC = FamilySpec(
     title="SDXL",
     latent=LatentLayout(kind="image", channels=4, spatial=8, pixel_multiple=8),
     references=False,
-    sampling=lambda arch: SamplingDefaults(kind="discrete", prediction="eps"),
+    sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,

@@ -23,7 +23,6 @@ _ITEMSIZE = {"fp16": 2, "bf16": 2, "fp32": 4}
 # file decodes (FamilySpec.vae; the file's own arch names only the family it was released with).
 VAE_FAMILIES = ["auto", "sdxl", "sd15", *sorted({f.arch for f in families() if f.vae and f.arch not in ("sdxl", "sd15", "flux1")})]
 
-
 def _nbytes(shapes: dict[str, tuple[int, ...]], prefix: str, dtype: str) -> int:
     return sum(math.prod(s) for k, s in shapes.items() if k.startswith(prefix)) * _ITEMSIZE[dtype]
 

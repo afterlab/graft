@@ -90,6 +90,7 @@ fn archs() {
         latent: None,
         text_encoder: None,
         vae: false,
+        sampling: None,
     };
     for (label, s) in [
         ("duplicate", arch("sdxl", None)),

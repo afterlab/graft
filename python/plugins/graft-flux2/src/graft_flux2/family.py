@@ -1,6 +1,6 @@
 """The FLUX.2 family spec (graft_core.family): klein 4B and 9B on the shared sampler, latent, VAE and LoRA nodes.
 
-Arch ids: `flux2` (the VAE's latent, from the pack's pyproject), `flux2.klein4b` and `flux2.klein9b` (the transformer
+Arch ids: `flux2` (the VAE's latent), `flux2.klein4b` and `flux2.klein9b` (the transformer
 files, told apart by their widths; dev has a guidance embedder and the Mistral-Small-3 text encoder, loaded with
 Load FLUX.2 text encoder). The distilled klein files sample in 4 steps at CFG 1, the base (undistilled) files in
 about 50 steps at CFG 4 with a negative prompt; both on FLUX.2's empirical resolution and step-count shift
@@ -9,19 +9,18 @@ about 50 steps at CFG 4 with a negative prompt; both on FLUX.2's empirical resol
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import graft as g
 
-from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, fitting, fitting_variant, register_family
 
 from graft_flux2 import text  # noqa: F401  (registers the recipe)
 from graft_flux2.network import POINTS
 
 VARIANTS = {"flux2.klein4b": "FLUX.2 klein 4B", "flux2.klein9b": "FLUX.2 klein 9B", "flux2.dev": "FLUX.2 dev"}
-for _arch, _title in VARIANTS.items():
-    g.arch_spec(_arch, _title, parent="flux2")
 
 SHIFT = {"mode": "empirical", "fn": "flux2"}
 LATENT = LatentLayout(kind="image", channels=128, spatial=16, pixel_multiple=16)
@@ -39,6 +38,14 @@ def _sampling(arch: str) -> SamplingDefaults:
                                 scheduler="simple")
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(SHIFT), guidance_embed=False, steps=4, cfg=1.0, sampler="euler",
                             scheduler="simple")
+
+
+# What a Sampler fed by FLUX.2 is set to: klein's distilled 4 steps, its base files' (the name says base) 50 steps at CFG 4, dev's own.
+KLEIN_BASE = {"steps": 50, "cfg": 4.0}
+g.arch_spec("flux2", "FLUX.2", latent={"channels": 128, "downscale": 16}, sampling=fitting(_sampling("flux2")))
+for _arch, _title in VARIANTS.items():
+    _base = [] if _arch == "flux2.dev" else [fitting_variant("base", replace(_sampling(_arch), **KLEIN_BASE), words=["base"])]
+    g.arch_spec(_arch, _title, parent="flux2", sampling=fitting(_sampling(_arch), _base))
 
 
 def _inspect(path: Path) -> Any:

@@ -16,6 +16,11 @@ pub trait SpecSource: Send + Sync {
         let _ = arch;
         None
     }
+    /// The Sampler settings that fit an architecture's models: its own, or its nearest parent's.
+    fn sampling(&self, arch: &ArchId) -> Option<ArchSampling> {
+        let _ = arch;
+        None
+    }
     /// Every installed version of one node type. A document written against an older minor resolves
     /// to the newest installed spec of the same major; an older major runs the declared migrations
     /// ([`crate::migrate`]).

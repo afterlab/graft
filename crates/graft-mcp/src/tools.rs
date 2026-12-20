@@ -38,7 +38,7 @@ fn schema_of<T: JsonSchema>(defs: &mut Map<String, Value>) -> Value {
 const EDIT_GRAPH: &str = r#"Edit a document: the ops run in order as one undoable step, all or nothing (a refusal names the op and changes nothing). The user sees the edit live.
 scope is the graph an op works in: "root" (the top graph) or a subgraph id. Every op takes it, except expose_*, unexpose_*, set_meta and the subgraph ops that take an id.
 A port is "node:port". A node input is {"value": v} or {"from": "node:port"}. Choose the node ids yourself; later ops can use them, in the same call too. describe_node gives a type's ports and a ready add_node op; list_models gives the name of a model input. Positions may be left out. A graph makes something when it ends in an output node (SaveImage).
-Returns revision, id_map (the ids given), changes and diagnostics (what is still missing).
+Returns revision, id_map (the ids given), changes and diagnostics (what is still missing); when a model was wired into a Sampler, also fitting: the steps, CFG, sampler and scheduler that fit that model and, in ops, the set_input edits that give them (send them as the next edit; this one sets none).
 Examples:
 {"op":"add_node","scope":"root","id":"ckpt","type":"graft.core@1.0/LoadCheckpoint","inputs":{"ckpt":{"value":{"name":"NAME","kind":"checkpoint"}}}}
 {"op":"add_node","scope":"root","id":"pos","type":"graft.core@1.0/TextEncodeSDXL","inputs":{"clip":{"from":"ckpt:clip"},"text":{"value":"a red fox"}}}

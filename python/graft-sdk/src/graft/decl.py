@@ -426,11 +426,17 @@ def _record(table: str, value: Any) -> Any:
 
 
 def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None,
-              text_encoder: str | None = None, vae: bool = False) -> dict[str, Any]:
+              text_encoder: str | None = None, vae: bool = False, sampling: dict[str, Any] | None = None) -> dict[str, Any]:
     """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale`,
     `size_step` (the sides are a multiple of it, when that is more than `downscale`), `max_pixels` (the largest size it is made for) and,
     for video and audio latents, `kind` (image | video | audio | av), `temporal`, `frames_rule`, `audio_rate`,
-    `sample_rate`, `parts` ({name: LatentSpec})."""
+    `sample_rate`, `parts` ({name: LatentSpec}).
+
+    `sampling` (PROVISIONAL in 0.1.1): what a Sampler fed by a model of it is set to when the model is wired in, `steps`,
+    `cfg`, `sampler` and `scheduler`, and `variants` of one file of the family, tried in order: each has a `name` (the
+    choice of the loader's `variant` input that means it), `words` (an entry matches when each of its space-separated words
+    is in the file name, read in lower case with `-` as `_` and without its extension), an optional `pattern` (a regular
+    expression searched in that name) and its own four values. An architecture without one has its parent's."""
     spec: dict[str, Any] = {"id": id, "title": title}
     if parent:
         spec["parent"] = parent
@@ -440,6 +446,8 @@ def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[st
         spec["text_encoder"] = text_encoder
     if vae:
         spec["vae"] = True
+    if sampling:
+        spec["sampling"] = dict(sampling)
     return _record("archs", spec)
 
 

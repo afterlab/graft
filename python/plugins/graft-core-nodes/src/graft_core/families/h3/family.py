@@ -18,6 +18,7 @@ import graft as g
 from graft_core.components.vae.registry import register_vae
 from graft_core.families.h3 import audio_vae, video_vae
 from graft_core.families.h3 import config as C
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 FRAMES_RULE = C.FRAMES_RULE
@@ -28,13 +29,6 @@ VIDEO = LatentLayout(kind="video", channels=24, spatial=16, temporal=4, frames_r
 AUDIO = LatentLayout(kind="audio", channels=64, audio_rate=40.0, sample_rate=audio_vae.SAMPLE_RATE)
 LAYOUT = LatentLayout(kind="av", channels=24, spatial=16, temporal=4, frames_rule=FRAMES_RULE, pixel_multiple=32, fps=float(C.FPS), audio_rate=40.0,
                       sample_rate=audio_vae.SAMPLE_RATE, parts={"video": VIDEO, "audio": AUDIO})
-
-g.arch_spec("h3", "MiniMax H3", latent={"channels": 24, "downscale": 16, "size_step": 32, "kind": "av", "temporal": 4, "frames_rule": FRAMES_RULE,
-                                        "audio_rate": 40.0, "sample_rate": audio_vae.SAMPLE_RATE,
-                                        "parts": {"video": {"channels": 24, "downscale": 16, "kind": "video", "temporal": 4,
-                                                            "frames_rule": FRAMES_RULE},
-                                                  "audio": {"channels": 64, "downscale": 1, "kind": "audio", "audio_rate": 40.0,
-                                                            "sample_rate": audio_vae.SAMPLE_RATE}}})
 
 RULES = [
     g.model_rule("vae", arch="h3", capabilities=["encoder"], description="MiniMax H3 video VAE (3-D encoder, ViT decoder)",
@@ -71,6 +65,15 @@ def _sampling(arch: str) -> SamplingDefaults:
     video = part(C.VIDEO_SHIFT)
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(video.shift), steps=C.STEPS, cfg=1.0, sampler="euler",
                             scheduler="simple", distilled=True, per_part={"video": video, "audio": part(C.AUDIO_SHIFT)})
+
+
+g.arch_spec("h3", "MiniMax H3", latent={"channels": 24, "downscale": 16, "size_step": 32, "kind": "av", "temporal": 4, "frames_rule": FRAMES_RULE,
+                                        "audio_rate": 40.0, "sample_rate": audio_vae.SAMPLE_RATE,
+                                        "parts": {"video": {"channels": 24, "downscale": 16, "kind": "video", "temporal": 4,
+                                                            "frames_rule": FRAMES_RULE},
+                                                  "audio": {"channels": 64, "downscale": 1, "kind": "audio", "audio_rate": 40.0,
+                                                            "sample_rate": audio_vae.SAMPLE_RATE}}},
+            sampling=fitting(_sampling("h3")))
 
 
 def _inspect(path: Path) -> Any:

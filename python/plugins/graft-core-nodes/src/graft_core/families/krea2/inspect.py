@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from graft_core.families.krea2 import config as C
 from graft_core.families.krea2.network import NetConfig, config_from
 from graft_core.family.descriptor import FILE_LABELS
 
@@ -121,4 +122,4 @@ def variant_of(name: str, chosen: str = "auto") -> str:
     """`turbo` when chosen, or when `auto` and the file name says turbo; else `raw`."""
     if chosen in ("turbo", "raw"):
         return chosen
-    return "turbo" if "turbo" in name.lower() else "raw"
+    return "turbo" if C.TURBO_WORD in name.lower() else "raw"

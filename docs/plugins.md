@@ -482,6 +482,27 @@ register_sampler("example.toy/midpoint", midpoint)
 - A result depends on your code: after a change of the plugin, the Sampler computes again. A workflow that names a sampler of a plugin that is not installed
   opens, and Graft says which plugin it needs.
 
+### The Sampler settings that fit your family
+
+When a model is wired into a new Sampler, the app writes the steps, CFG, sampler and scheduler that fit the model's architecture into the Sampler's
+inputs that are unset (or still hold what fitted the model wired before); a value typed by hand is never touched, and the Sampler's menu has "Use the
+Model's Settings" for the rest. A family says them in its architecture (provisional):
+
+```python
+from graft_core.toolkit.family import fitting, fitting_variant
+
+g.arch_spec("my_family", "My family", latent={"channels": 16, "downscale": 8},
+            sampling=fitting(_sampling("my_family"), [fitting_variant("turbo", turbo_defaults, words=["turbo"])]))
+```
+
+- `fitting(defaults, variants)` takes the four values of the family's `SamplingDefaults`; without the toolkit, `sampling={"steps": 28, "cfg": 5.0,
+  "sampler": "euler", "scheduler": "simple"}` (also in `[tool.graft] archs`).
+- A variant is chosen by the loader's `variant` input when it names one (a choice other than `auto`), else by the file name: the first variant one of whose
+  `words` entries has all its words in the name (read in lower case, `-` as `_`, without the extension), or whose `pattern` (a regular expression) is found
+  in it. Use the words your loader reads, so that the Sampler and the loader agree. A dotted child architecture (`my_family.fast`) may have a block of its own;
+  without one it has its parent's.
+- `sampler` may name a plugin's sampler; it is written only while that plugin is installed.
+
 ## Environments
 
 Graft builds Python environments with uv from the plugins' `pyproject.toml` and `uv.lock`; system Python is

@@ -65,7 +65,7 @@ not protocol errors.
 | `list_templates` | `{query?, limit?}` | the shipped workflows, the best hits for the words first: `[{name, title, description, tags, models}]` (`models`: the kinds it loads, with the architecture when it names one) |
 | `open_template` | `{name}` | `{doc}`: a shipped workflow as a new document, installed models filled in. `name` is a template's name or title; another one is refused with the closest names |
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked, and then `graph.frame_modes` lists each bypassed or muted frame: `{scope, frame, title, mode, nodes}`) |
-| `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust; an op without `scope` acts on `"root"`) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
+| `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust; an op without `scope` acts on `"root"`) | `{revision, id_map, changes, diagnostics, fitting?}` or a structured `EditError`; `fitting` (provisional) when a model was wired into a Sampler: `[{scope, node, arch, variant?, steps, cfg, sampler, scheduler, ops}]`, the settings that fit that model and in `ops` the `set_input` edits that give them (the edit itself sets none) |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
 | `validate_graph` | `{doc?, path?, graph?}` (`path`: a workflow file or a Graft PNG, checked without opening it) | `{ok, diagnostics}` |
 | `save_graph` | `{doc?, path?}` | `{path}` |

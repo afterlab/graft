@@ -80,6 +80,9 @@ the uv cache).
       dotted children for variants: `myfam.v2`), or `g.arch_spec(...)` in its own module. Reuse an existing id when
       the model really is that family. With it the family is among the choices of **Empty latent** (an image or a video latent); add
       `text_encoder = "qwen3_4b"` (the encoder its text slot reads) for **Load text encoder** and `vae = true` for **Load VAE**.
+- [ ] The Sampler settings that fit it: `g.arch_spec(..., sampling=toolkit.family.fitting(_sampling(ARCH), variants))`, with a
+      `fitting_variant` for each variant a loader's `variant` input or the file name picks (the same words the loader reads); a model
+      wired into a new Sampler then gives it these steps, CFG, sampler and scheduler.
 - [ ] A family the shared latent, sampling, LoRA and VAE nodes serve registers a `FamilySpec`
       (docs/contracts/families.md) from its own folder: `family.py` (spec + `toolkit.family.register_family`), `inspect.py` (header-only
       variant, storage, config from shapes), `network.py` (build on meta, key conversion, quantised load), `text.py`,

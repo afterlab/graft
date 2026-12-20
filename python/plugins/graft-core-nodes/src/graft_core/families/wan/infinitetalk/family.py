@@ -14,6 +14,7 @@ import graft as g
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH = "wan21.infinitetalk"
@@ -25,7 +26,6 @@ NEGATIVE_PROMPT = ("bright tones, overexposed, static, blurred details, subtitle
                    "poorly drawn faces, deformed, disfigured, misshapen limbs, fused fingers, still picture, messy background, three "
                    "legs, many people in the background, walking backwards")
 
-g.arch_spec(ARCH, TITLE, parent="wan21")
 PATCH_RULES = [g.model_rule("model_patch", arch=ARCH, prefixes=[""], description="InfiniteTalk / MultiTalk audio branch (Wan 2.1 I2V 14B)",
                             tensors=R.tensors(R.TALK_AUDIO))]
 RULES = [R.INFINITETALK]
@@ -34,6 +34,9 @@ RULES = [R.INFINITETALK]
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": SHIFT}, steps=STEPS, cfg=CFG, sampler="euler",
                             scheduler="simple")
+
+
+g.arch_spec(ARCH, TITLE, parent="wan21", sampling=fitting(_sampling(ARCH)))
 
 
 def sampling_block(shift: float = SHIFT) -> dict:

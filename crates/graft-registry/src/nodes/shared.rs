@@ -3,7 +3,8 @@
 
 use super::NodeRegistry;
 use graft_types::{
-    ArchId, LatentSpec, ModelKind, NodeSpec, NodeTypeRef, PluginName, SubgraphNodeSpec,
+    ArchId, ArchSampling, LatentSpec, ModelKind, NodeSpec, NodeTypeRef, PluginName,
+    SubgraphNodeSpec,
 };
 use std::sync::{Arc, RwLock};
 
@@ -52,6 +53,9 @@ impl graft_graph::SpecSource for SharedRegistry {
     }
     fn latent(&self, arch: &ArchId) -> Option<LatentSpec> {
         graft_graph::SpecSource::latent(&*self.get(), arch)
+    }
+    fn sampling(&self, arch: &ArchId) -> Option<ArchSampling> {
+        graft_graph::SpecSource::sampling(&*self.get(), arch)
     }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         graft_graph::SpecSource::versions(&*self.get(), plugin, name)

@@ -18,7 +18,7 @@ from typing import Any
 
 import torch
 
-from graft_core.families.zimage.config import PREFIXES, ZImageConfig, config_from_shapes
+from graft_core.families.zimage.config import BASE_WORD, OFFICIAL_BASE, PREFIXES, TURBO_WORDS, ZImageConfig, config_from_shapes
 from graft_core.family.descriptor import FILE_DTYPES
 
 PROBE = "x_pad_token"
@@ -78,8 +78,8 @@ def _rename(key: str) -> str:
     return key
 
 
-# The official Base files carry no variant word (z_image_bf16, z_image_int8_convrot, z-image-Q4_K_M); Turbo files say turbo.
-_OFFICIAL_BASE = re.compile(r"^z_?image(_(bf16|fp16|fp32|fp8\w*|int8\w*|nvfp4|mxfp8|q\d\w*|f16|f32))*$")
+# How a name says its variant: config.TURBO_WORDS, BASE_WORD and OFFICIAL_BASE (the manifest's sampling variants say the same).
+_OFFICIAL_BASE = re.compile(OFFICIAL_BASE)
 
 
 def variant_of(name: str, metadata: Mapping[str, Any] | None = None) -> str:
@@ -88,9 +88,9 @@ def variant_of(name: str, metadata: Mapping[str, Any] | None = None) -> str:
     stem = Path(name).stem.lower().replace("-", "_")
     texts = [stem, *(str(v).lower() for v in (metadata or {}).values() if isinstance(v, str) and len(v) < 256)]
     low = " ".join(texts)
-    if "turbo" in low or "distill" in low:
+    if any(word in low for word in TURBO_WORDS):
         return "turbo"
-    if re.search(r"(^|[^a-z])base([^a-z]|$)", low) or _OFFICIAL_BASE.match(stem):
+    if re.search(BASE_WORD, low) or _OFFICIAL_BASE.match(stem):
         return "base"
     return "turbo"
 

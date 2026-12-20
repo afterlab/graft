@@ -199,6 +199,7 @@ impl Session {
             id_map,
             changes,
             diagnostics,
+            fitting: Vec::new(),
         }
     }
 
@@ -223,15 +224,26 @@ impl Session {
                 id_map: out.id_map,
                 changes: ChangeSet::default(),
                 diagnostics: Vec::new(),
+                fitting: Vec::new(),
             });
         }
         let selection_before = self.selection.clone();
+        let before = self.doc.clone();
         let mut recorded = out.resolved;
         recorded
             .ops
             .retain(|op| !matches!(op, EditOp::SetViewport { .. } | EditOp::SetRunCount { .. }));
         let label = tx.label.clone().unwrap_or_else(|| describe(&recorded));
-        let applied = self.install(out.doc, out.id_map, out.inverse.clone());
+        let mut applied = self.install(out.doc, out.id_map, out.inverse.clone());
+        if !applied.changes.links_added.is_empty() {
+            applied.fitting = fitting::fittings(
+                &before,
+                &self.doc,
+                &*self.specs,
+                &*self.models,
+                &applied.changes.links_added,
+            );
+        }
         // The viewport follows the user around and is never an edit: a pan, a zoom or opening a subgraph
         // changes the document's saved view without making it modified or adding an undo step.
         if !recorded.ops.is_empty() && !out.inverse.ops.is_empty() {
@@ -247,6 +259,32 @@ impl Session {
             });
         }
         Ok(applied)
+    }
+
+    /// `tx` with the edits that give the Sampler settings that fit the models its links bring (`Applied::fitting`): what
+    /// the app sends for a gesture that wires something, so that link and settings are one undo step. A transaction that
+    /// makes no link, or that is refused, comes back as it is.
+    pub fn with_fitting(&self, mut tx: Transaction) -> Transaction {
+        if !tx
+            .ops
+            .iter()
+            .any(|op| matches!(op, EditOp::Connect { .. } | EditOp::InsertOnLink { .. }))
+        {
+            return tx;
+        }
+        let Ok(out) = self.run(&tx, false) else {
+            return tx;
+        };
+        let links = changes::diff(&self.doc, &out.doc, &*self.specs, &*self.models).links_added;
+        let fits = fitting::fittings(&self.doc, &out.doc, &*self.specs, &*self.models, &links);
+        tx.ops.extend(fits.into_iter().flat_map(|f| f.ops));
+        tx
+    }
+
+    /// The settings that fit the model wired into a Sampler, with the edits that give it all of them (the node menu's
+    /// "Use the model's settings").
+    pub fn model_settings(&self, scope: &Scope, node: &NodeId) -> Option<crate::Fitting> {
+        fitting::model_settings(&self.doc, &*self.specs, &*self.models, scope, node)
     }
 
     /// Undoes the newest entry as a new revision and restores the selection from before it.

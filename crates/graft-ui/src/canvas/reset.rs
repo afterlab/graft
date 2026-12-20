@@ -1,7 +1,9 @@
 //! Reset to defaults: every constant input of the selected nodes back to its manifest default in
 //! one undoable transaction (links, titles, colours and locks are not touched), or one input from
 //! its widget's right-click menu or Ctrl+click on its label. An input at its default shows no
-//! affordance; a changed one shows the marker the card and the painted rows draw.
+//! affordance; a changed one shows the marker the card and the painted rows draw. A Sampler's menu also has
+//! "Use the Model's Settings": the steps, CFG, sampler and scheduler that fit the model wired into it, over values typed
+//! by hand too (`graft_graph::fitting`).
 
 use gpui_kit::*;
 use graft_graph::{EditOp, Transaction};
@@ -88,5 +90,25 @@ impl CanvasView {
         self.log(format_args!("reset to defaults {label} ({} inputs)", ops.len()));
         self.end_coalescing();
         self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
+    }
+
+    /// The settings that fit the model wired into node `ix`, when it is a Sampler and its model's family has some.
+    pub(super) fn model_settings_of(&self, ix: u32) -> Option<graft_graph::Fitting> {
+        let id = NodeId::new(self.shared.graph.borrow().nodes.get(ix as usize)?.id.as_ref());
+        self.editor.model_settings(self.editor.scope(), &id)
+    }
+
+    /// "Use the Model's Settings": node `ix` takes every fitting value its inputs do not have (linked inputs stay).
+    pub(super) fn use_model_settings(&mut self, ix: u32, cx: &mut Context<Self>) {
+        let Some(fit) = self.model_settings_of(ix) else { return };
+        if fit.ops.is_empty() {
+            self.notice("The Sampler has the model's settings already");
+            return;
+        }
+        let v = &fit.values;
+        let label = format!("Use the model's settings ({} steps, CFG {}, {}, {})", v.steps, v.cfg, v.sampler, v.scheduler);
+        self.log(format_args!("model settings {} {}{} ({} inputs)", fit.node, fit.arch, fit.variant.as_deref().map(|v| format!(" {v}")).unwrap_or_default(), fit.ops.len()));
+        self.end_coalescing();
+        self.transact(Transaction { ops: fit.ops, label: Some(label), coalesce: None }, cx);
     }
 }

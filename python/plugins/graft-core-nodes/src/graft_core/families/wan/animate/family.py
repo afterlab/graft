@@ -14,6 +14,7 @@ import graft as g
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH = "wan21.animate"
@@ -30,8 +31,6 @@ SHIFT2, STEPS2, CFG2, FPS2 = 5.0, 40, 3.0, 24.0
 SEGMENT2 = 81
 REF_PROMPT2 = "人物动作的参考视频"
 
-g.arch_spec(ARCH, TITLE, parent="wan21")
-g.arch_spec(ARCH2, TITLE2, parent="wan21")
 RULES = [R.ANIMATE]
 RULES2 = [R.ANIMATE2]
 
@@ -44,6 +43,10 @@ def _sampling(arch: str) -> SamplingDefaults:
 def _sampling2(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": SHIFT2}, steps=STEPS2, cfg=CFG2,
                             sampler="dpmpp_2m", scheduler="simple")
+
+
+g.arch_spec(ARCH, TITLE, parent="wan21", sampling=fitting(_sampling(ARCH)))
+g.arch_spec(ARCH2, TITLE2, parent="wan21", sampling=fitting(_sampling2(ARCH2)))
 
 
 def sampling_block(shift: float = SHIFT) -> dict:

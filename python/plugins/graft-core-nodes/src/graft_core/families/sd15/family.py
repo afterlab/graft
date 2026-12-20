@@ -8,8 +8,14 @@ from typing import Any
 import graft as g
 
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.family.fitting import fitting
 
-g.arch_spec("sd15", "SD 1.5", latent={"channels": 4, "downscale": 8, "max_pixels": 1024 * 1024})
+
+def _sampling(arch: str) -> SamplingDefaults:
+    return SamplingDefaults(kind="discrete", prediction="eps", steps=20, cfg=7.0, sampler="euler_ancestral", scheduler="normal")
+
+
+g.arch_spec("sd15", "SD 1.5", latent={"channels": 4, "downscale": 8, "max_pixels": 1024 * 1024}, sampling=fitting(_sampling("sd15")))
 
 
 def _inspect(path: Path) -> Any:
@@ -45,7 +51,7 @@ SPEC = FamilySpec(
     title="SD 1.5",
     latent=LatentLayout(kind="image", channels=4, spatial=8, pixel_multiple=8),
     references=False,
-    sampling=lambda arch: SamplingDefaults(kind="discrete", prediction="eps", steps=20, cfg=7.0, sampler="euler_ancestral", scheduler="normal"),
+    sampling=_sampling,
     adapter=_adapter,
     inspect=_inspect,
     load_network=_load,

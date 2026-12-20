@@ -6,7 +6,7 @@ use graft_core::{
     ModelDownloadReport, ModelEntry, NodeSummary, OutputKind, OutputRecord, PluginCapabilities,
     PluginCheck, PluginGcReport, PluginInfo, PluginVersions, ReloadReport, ResolvedPlugin,
     SyncReport, VariableName,
-    graph::{ChangeSet, Diagnostic, Diagnostics, GraphDoc, Revision, Selection},
+    graph::{ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection},
     templates::Template,
     types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
 };
@@ -122,6 +122,11 @@ pub struct Edited {
     pub id_map: BTreeMap<String, String>,
     pub changes: ChangeSet,
     pub diagnostics: Vec<Diagnostic>,
+    /// For each Sampler this edit wired a model into: the steps, CFG, sampler and scheduler that fit that model, and
+    /// in `ops` the `set_input` edits that would give them (for inputs that are unset or hold what fitted the model
+    /// before). The edit itself sets none of them: send `ops` (or your own values) as the next edit.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fitting: Vec<Fitting>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
