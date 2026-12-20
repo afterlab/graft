@@ -12,4 +12,4 @@ Load the T5Gemma b-b-ul2 encoder (one safetensors file with the tokenizer inside
 
 - **Text encoder** (`Clip<stable_audio>`)
 
-Node type `graft.music@1.0/LoadStableAudio3TextEncoder`, category `music/stable_audio3`.
+Node type `graft.music@1.0/LoadStableAudio3TextEncoder`, category `music/stable-audio3`.

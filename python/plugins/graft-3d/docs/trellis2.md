@@ -87,12 +87,12 @@ in all). The 1536 cascade was not run.
 
 ## Measured for 0.1.0
 
-The release files; a GLB has 500,000 faces and 2048 px textures. What the columns mean: [times and memory](../models.md#times-and-memory).
+The release files; a GLB has 500,000 faces and 2048 px textures. What the columns mean: [times and memory](../../../../docs/models.md#times-and-memory).
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
 |---|---|---|---|---|---|
-| [TRELLIS.2 photo to textured 3D model](../../assets/templates/trellis2-image-to-3d.graft) | GLB | 14 s (4.5 s) | 12.4 GB | 13 s, 9.9 GB | 19 s, 5.9 GB |
-| [TRELLIS.2 image to decoded 3D surface (512)](../../python/plugins/graft-3d/examples/trellis2-decode-512.graft) | GLB | 11 s (5.7 s) | 12.0 GB | – | – |
-| [TRELLIS.2 image to sparse structure and latents (512)](../../python/plugins/graft-3d/examples/trellis2-structure-512.graft) | GLB | 3.2 s (2.4 s) | – | – | – |
-| [TRELLIS.2 image to textured GLB (1024 cascade)](../../python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft) | GLB | 47 s (28 s) | 17.9 GB | – | – |
-| [TRELLIS.2 image to textured GLB (512)](../../python/plugins/graft-3d/examples/trellis2-image-to-glb-512.graft) | GLB | 15 s (5.6 s) | 12.3 GB | – | – |
+| [TRELLIS.2 photo to textured 3D model](../../../../assets/templates/trellis2-image-to-3d.graft) | GLB | 14 s (4.5 s) | 12.4 GB | 13 s, 9.9 GB | 19 s, 5.9 GB |
+| [TRELLIS.2 image to decoded 3D surface (512)](../examples/trellis2-decode-512.graft) | GLB | 11 s (5.7 s) | 12.0 GB | – | – |
+| [TRELLIS.2 image to sparse structure and latents (512)](../examples/trellis2-structure-512.graft) | GLB | 3.2 s (2.4 s) | – | – | – |
+| [TRELLIS.2 image to textured GLB (1024 cascade)](../examples/trellis2-image-to-glb-1024.graft) | GLB | 47 s (28 s) | 17.9 GB | – | – |
+| [TRELLIS.2 image to textured GLB (512)](../examples/trellis2-image-to-glb-512.graft) | GLB | 15 s (5.6 s) | 12.3 GB | – | – |

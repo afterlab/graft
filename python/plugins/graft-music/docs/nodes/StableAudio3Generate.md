@@ -27,4 +27,4 @@ Generate audio with Stable Audio 3 from a prompt (T5Gemma). text2audio makes dur
 - **audio** (`Audio`)
 - **latent** (`Latent<A>`)
 
-Node type `graft.music@1.0/StableAudio3Generate`, category `music/stable_audio3`.
+Node type `graft.music@1.0/StableAudio3Generate`, category `music/stable-audio3`.

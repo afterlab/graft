@@ -26,4 +26,4 @@ Draw subtitles into the frames. Give an SRT or WebVTT file, or paste SRT / WebVT
 - **video** (`Video`)
 - **cue_count** (`Int`)
 
-Node type `graft.media@1.0/BurnSubtitles`, category `video/text`.
+Node type `graft.media@1.0/BurnSubtitles`, category `video/subtitles`.

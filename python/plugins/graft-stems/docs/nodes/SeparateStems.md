@@ -8,7 +8,7 @@ Split a track into one stem and the rest with a BS-RoFormer or Mel-Band RoFormer
 - **model** (`ModelFile<stems>`)
 - **chunk_size** (`Int`, default 0, advanced): Samples per chunk at 44.1 kHz; 0 uses the checkpoint's default (352,800 for Mel-Band RoFormer).
 - **overlap** (`Int`, default 0, advanced): Chunks overlapping each sample; 0 uses the default (2).
-- **dtype** (`String`, default fp32, advanced): fp32 matches the reference; fp16 and bf16 are faster and use less memory.
+- **dtype** (`String`, default auto, advanced): auto is fp32, which matches the reference; fp16 and bf16 are faster and use less memory.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
 ## Outputs

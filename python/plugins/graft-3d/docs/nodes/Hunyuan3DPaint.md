@@ -20,4 +20,4 @@ Paint the views of a mesh from an image prompt with the Hunyuan3D 2.1 multi-view
 - **albedo** (`Image`)
 - **metallic_roughness** (`Image`)
 
-Node type `graft.mesh3d@1.0/Hunyuan3DPaint`, category `3d/hunyuan3d`.
+Node type `graft.mesh3d@1.1/Hunyuan3DPaint`, category `3d/hunyuan3d`.

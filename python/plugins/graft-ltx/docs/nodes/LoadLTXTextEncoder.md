@@ -11,6 +11,6 @@ Load the Gemma 4 12B text encoder of LTX-2.5 (the single file with LTX's text pr
 
 ## Outputs
 
-- **clip** (`Clip<ltx2>`)
+- **Text encoder** (`Clip<ltx2>`)
 
 Node type `graft.ltx@1.1/LoadLTXTextEncoder`, category `loaders/text-encoders`.

@@ -7,7 +7,7 @@ The image prompt of TRELLIS.2: DINOv3 tokens of the object. With a mask (alpha, 
 - **encoder** (`Model<dinov3>`)
 - **image** (`Image`)
 - **mask** (`Mask`, optional): The object's alpha, or its inverse (see mask_is).
-- **mask_is** (`String`, default object): object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a PNG's transparency.
+- **mask_is** (`String`, default object): object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.
 - **resolution** (`Int`, default 512): 512 for the 512 stages, 1024 for the 1024 ones.
 - **crop** (`Bool`, default true, advanced): Crop to the mask's bounding box (alpha > 0.8).
 

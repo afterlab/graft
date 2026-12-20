@@ -1,4 +1,4 @@
-# Load style model
+# Load style model (FLUX.1 Redux)
 
 Read a FLUX.1 Redux style model (flux1-redux-dev). It turns the tokens of a picture into extra text tokens for FLUX.1 dev, schnell, Krea dev and Kontext dev; see Apply style model.
 

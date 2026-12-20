@@ -5,11 +5,11 @@ Load the SAME autoencoder of Stable Audio 3 (44.1 kHz stereo, 256 channels, 4096
 ## Inputs
 
 - **VAE** (`ModelFile<vae>`)
-- **dtype** (`String`, default bf16, advanced)
+- **dtype** (`String`, default auto, advanced): auto: bf16.
 - **Residency** (`String`, default auto, advanced): auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.
 
 ## Outputs
 
 - **VAE** (`Vae<stable_audio>`)
 
-Node type `graft.music@1.0/LoadStableAudio3VAE`, category `music/stable_audio3`.
+Node type `graft.music@1.1/LoadStableAudio3VAE`, category `music/stable-audio3`.

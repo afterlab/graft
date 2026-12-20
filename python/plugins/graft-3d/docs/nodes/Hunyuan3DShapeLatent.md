@@ -14,4 +14,4 @@ Sample the shape latent (4096 tokens) from the image conditioning with the Hunyu
 
 - **latent** (`Opaque<graft.mesh3d.hunyuan3d_latent>`)
 
-Node type `graft.mesh3d@1.0/Hunyuan3DShapeLatent`, category `3d/hunyuan3d`.
+Node type `graft.mesh3d@1.1/Hunyuan3DShapeLatent`, category `3d/hunyuan3d`.

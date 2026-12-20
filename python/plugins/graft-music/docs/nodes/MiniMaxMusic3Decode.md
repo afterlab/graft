@@ -11,4 +11,4 @@ Decode MiniMax Music 3 latents to 44.1 kHz stereo audio with the Flow-VAE decode
 
 - **audio** (`Audio`)
 
-Node type `graft.music@1.0/MiniMaxMusic3Decode`, category `music/minimax_music3`.
+Node type `graft.music@1.0/MiniMaxMusic3Decode`, category `music/minimax-music3`.

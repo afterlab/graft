@@ -12,4 +12,4 @@ Check an ABC score the way ACE Flash reads it: a K: header, complete bars (an un
 - **ok** (`Bool`)
 - **report** (`String`)
 
-Node type `graft.music@1.0/AceFlashCheckScore`, category `music/ace_flash`.
+Node type `graft.music@1.0/AceFlashCheckScore`, category `music/ace-flash`.

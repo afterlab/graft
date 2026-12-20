@@ -1,4 +1,4 @@
-# Depth map
+# Depth map (Depth Anything V2)
 
 Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Needs the annotator in Hugging Face layout (config.json next to model.safetensors).
 

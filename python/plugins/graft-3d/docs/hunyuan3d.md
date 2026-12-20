@@ -94,10 +94,10 @@ Example: `examples/hunyuan3d-paint.graft` (image -> shape -> paint -> Real-ESRGA
 
 ## Measured for 0.1.0
 
-The release files in fp16. What the columns mean: [times and memory](../models.md#times-and-memory).
+The release files in fp16. What the columns mean: [times and memory](../../../../docs/models.md#times-and-memory).
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB |
 |---|---|---|---|---|
-| [Hunyuan3D 2.1 photo to textured 3D model](../../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 68 s (26 s) | 16.3 GB | 71 s, 8.0 GB |
-| [Hunyuan3D 2.1 image to mesh](../../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | GLB | 22 s (15 s) | 8.8 GB | – |
-| [Hunyuan3D 2.1 image to textured mesh](../../python/plugins/graft-3d/examples/hunyuan3d-paint.graft) | GLB | 44 s (26 s) | 15.9 GB | – |
+| [Hunyuan3D 2.1 photo to textured 3D model](../../../../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 68 s (26 s) | 16.3 GB | 71 s, 8.0 GB |
+| [Hunyuan3D 2.1 image to mesh](../examples/hunyuan3d-shape.graft) | GLB | 22 s (15 s) | 8.8 GB | – |
+| [Hunyuan3D 2.1 image to textured mesh](../examples/hunyuan3d-paint.graft) | GLB | 44 s (26 s) | 15.9 GB | – |

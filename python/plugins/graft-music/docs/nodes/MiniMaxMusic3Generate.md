@@ -17,4 +17,4 @@ Generate a song's frames (25 per second) from a music description and lyrics: th
 - **frames** (`Opaque<graft.music.minimax_music3_frames>`)
 - **seconds** (`Float`)
 
-Node type `graft.music@1.0/MiniMaxMusic3Generate`, category `music/minimax_music3`.
+Node type `graft.music@1.0/MiniMaxMusic3Generate`, category `music/minimax-music3`.

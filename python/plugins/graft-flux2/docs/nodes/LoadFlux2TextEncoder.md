@@ -11,6 +11,6 @@ Load the Mistral-Small-3 24B text encoder of FLUX.2 dev (bf16, fp8 or nvfp4 comf
 
 ## Outputs
 
-- **clip** (`Clip<flux2>`)
+- **Text encoder** (`Clip<flux2>`)
 
 Node type `graft.flux2@1.1/LoadFlux2TextEncoder`, category `loaders/text-encoders`.

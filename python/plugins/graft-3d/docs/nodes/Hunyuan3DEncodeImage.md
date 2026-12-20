@@ -7,7 +7,7 @@ The image prompt of Hunyuan3D 2.1: DINOv2 tokens of the object. With a mask the 
 - **encoder** (`Model<dinov2>`)
 - **image** (`Image`)
 - **mask** (`Mask`, optional): The object's alpha, or its inverse (see mask_is).
-- **mask_is** (`String`, default object): object: 1 = object (background-removal output). background: 1 = background, as Load image's mask from a PNG's transparency.
+- **mask_is** (`String`, default object): object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.
 - **border_ratio** (`Float`, default 0.15, advanced): Empty margin around the object, as a fraction of the square input.
 
 ## Outputs

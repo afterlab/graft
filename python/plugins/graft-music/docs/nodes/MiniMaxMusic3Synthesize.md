@@ -14,4 +14,4 @@ Turn the frames into Flow-VAE latents by flow matching, in 8 s windows blended i
 
 - **latent** (`Latent<minimax_music3>`)
 
-Node type `graft.music@1.0/MiniMaxMusic3Synthesize`, category `music/minimax_music3`.
+Node type `graft.music@1.0/MiniMaxMusic3Synthesize`, category `music/minimax-music3`.

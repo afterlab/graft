@@ -18,4 +18,4 @@ Render a song's music tokens again with the DiT and the decoder (another seed, s
 - **audio** (`Audio`)
 - **latent** (`Latent<A>`)
 
-Node type `graft.music@1.0/AceFlashRender`, category `music/ace_flash`.
+Node type `graft.music@1.0/AceFlashRender`, category `music/ace-flash`.
