@@ -859,3 +859,83 @@ async fn getting_ready_leaves_a_run_alone() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(app.fake.asked().len(), asked);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_longer_than_a_step_goes_on_with_more_room() {
+    let length = |text: &str| Step {
+        fails: Some(Fails::Length),
+        ..Step::say(text)
+    };
+    let steps = vec![
+        length("one two "),
+        Step::say("one two three"),
+        length("a "),
+        length("a b "),
+        Step::say("a b c"),
+    ];
+    let app = app("length", steps).await;
+    let talk = app.talk();
+    let s = ask(&talk, "Count").await;
+    assert_eq!(
+        (text(&s).as_str(), &last(&s).end),
+        ("one two three", &Some(End::Answered))
+    );
+    let asked = app.fake.asked();
+    let most = |i: usize| asked[i].params["new_tokens"].as_u64().unwrap();
+    assert!(most(1) >= 2 * most(0), "{} and {}", most(0), most(1));
+    assert_eq!(asked[1].so_far["answer"], "one two ");
+    // Twice in a row: it asks before it writes on.
+    let s = ask(&talk, "Letters").await;
+    assert_eq!(
+        (text(&s).as_str(), &last(&s).end),
+        ("a b ", &Some(End::Limit))
+    );
+    talk.go_on();
+    assert_eq!(text(&ended(&talk).await), "a b c");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn many_calls_at_once_stay_within_the_limit() {
+    let call = |id: String| crate::fake::Call {
+        name: "edit_graph".into(),
+        arguments: json!({"ops": [{"op": "add_node", "id": id, "type": "String"}]}),
+    };
+    let step = |from: usize| Step {
+        calls: (from..from + 8).map(|i| call(format!("n{i:02}"))).collect(),
+        ..Step::default()
+    };
+    let app = app(
+        "batch",
+        vec![step(0), step(8), step(16), Step::say("Done.")],
+    )
+    .await;
+    let talk = app.talk();
+    let s = ask(&talk, "Add many").await;
+    assert_eq!(last(&s).end, Some(End::Limit));
+    assert_eq!(app.nodes(&app.doc).await.len(), 20);
+    let left: Vec<&ToolUse> = tools(&s)
+        .into_iter()
+        .filter(|u| u.state == ToolState::Stopped)
+        .collect();
+    assert_eq!(left.len(), 4);
+    assert!(
+        left[0].result.contains("Call it again"),
+        "{}",
+        left[0].result
+    );
+    talk.go_on();
+    let s = ended(&talk).await;
+    assert_eq!(last(&s).end, Some(End::Answered));
+    let answers = |m: &Value| {
+        m.as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["role"] == "tool")
+            .count()
+    };
+    assert_eq!(
+        answers(&app.fake.asked()[3].params["messages"]),
+        24,
+        "every call has its answer"
+    );
+}

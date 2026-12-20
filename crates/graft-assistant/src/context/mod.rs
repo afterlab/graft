@@ -13,7 +13,7 @@ use std::{collections::BTreeSet, fmt::Write};
 /// The rules: the same for every chat and every turn.
 pub const RULES: &str = include_str!("rules.md");
 /// Bytes of one token, on the safe side: JSON and code take more tokens than prose.
-const BYTES_PER_TOKEN: usize = 3;
+pub(crate) const BYTES_PER_TOKEN: usize = 3;
 /// Tokens of one picture.
 const PICTURE: usize = 1_400;
 /// A chat that became too long is cut to this much of the room, not just to the brim: the next turns are then read from
