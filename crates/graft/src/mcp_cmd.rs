@@ -69,6 +69,14 @@ pub async fn run(attach_only: bool, headless: bool) -> CliResult {
         .map_err(|e| CliError::failed(e.message.to_string()))
 }
 
+/// `graft mcp --chat`: only passes on what the app's chat offers to the program that answers in it.
+pub async fn chat() -> CliResult {
+    graft_assistant::outside::bridge::pipe()
+        .await
+        .map(|()| exit::OK)
+        .map_err(|e| CliError::failed(format!("the chat's tools: {e}")))
+}
+
 async fn close(session: Session) {
     session.close().await;
 }

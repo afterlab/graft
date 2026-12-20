@@ -199,21 +199,11 @@ pub(crate) fn fetch_uv(
 fn unpack(archive: &UvArchive, file: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     let name = crate::platform::exe_name("uv");
     let tmp = bin.join(format!("{name}.new"));
-    let found = if archive.is_zip() {
-        unpack_zip(file, &name, &tmp)?
-    } else {
-        unpack_tar_gz(file, &name, &tmp)?
-    };
-    if !found {
+    if !unpack_one(file, archive.is_zip(), &name, &tmp)? {
         return Err(std::io::Error::other(format!(
             "{} holds no {name}",
             archive.file
         )));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
     }
     let exe = bin.join(&name);
     // Windows cannot replace or delete a running executable, but can rename it: the old uv moves aside
@@ -244,6 +234,20 @@ fn sweep_old(bin: &Path, name: &str) {
 
 fn file_name_is(path: &str, name: &str) -> bool {
     path.rsplit(['/', '\\']).next() == Some(name)
+}
+
+/// Takes the program `name`, and only it, out of a zip or tar.gz archive into `out`, ready to run. `false`: not in there.
+pub fn unpack_one(file: &Path, zip: bool, name: &str, out: &Path) -> std::io::Result<bool> {
+    let found = match zip {
+        true => unpack_zip(file, name, out)?,
+        false => unpack_tar_gz(file, name, out)?,
+    };
+    #[cfg(unix)]
+    if found {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(out, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(found)
 }
 
 fn unpack_tar_gz(file: &Path, name: &str, out: &Path) -> std::io::Result<bool> {

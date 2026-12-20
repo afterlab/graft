@@ -74,6 +74,9 @@ pub struct AssistantSection {
     /// A model file of the user's own; wins over `model`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
+    /// A program of the user's own answers instead of a model on the card: `claude` or `codex`. Wins over both.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     /// Off: no button, no panel, no entry points.
     pub enabled: bool,
 }
@@ -83,6 +86,7 @@ impl Default for AssistantSection {
         Self {
             model: None,
             file: None,
+            agent: None,
             enabled: true,
         }
     }

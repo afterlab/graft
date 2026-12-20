@@ -19,7 +19,7 @@ const MAX_THUMBNAIL_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_IMAGE_BLOCKS: usize = 8;
 
 /// A PNG no larger than `max_side` on its longest side (never upscaled).
-fn thumbnail(path: &Path, max_side: u32) -> Result<Vec<u8>, String> {
+pub fn thumbnail(path: &Path, max_side: u32) -> Result<Vec<u8>, String> {
     let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if len > MAX_THUMBNAIL_SOURCE_BYTES {
         return Err(format!(

@@ -5,6 +5,7 @@ mod here;
 
 pub use here::{Found, found};
 
+use crate::outside::{Agent, Row};
 use graft_core::{
     LocalEngine,
     host::{self, Card},
@@ -118,7 +119,17 @@ impl Pc {
         MODELS.iter().filter(fits).max_by_key(least)
     }
 
-    /// Whether the assistant works on this PC at all.
+    /// What the first screen offers: the recommended model; on a PC without a fitting card the user's own Claude Code or
+    /// Codex, which needs none ([`crate::Assistant::outside`]).
+    pub fn offer(&self, programs: &[Row]) -> Offer {
+        match (self.recommended(), programs.first()) {
+            (Some(model), _) => Offer::Model(model),
+            (None, Some(row)) => Offer::Outside(row.agent),
+            (None, None) => Offer::Nothing,
+        }
+    }
+
+    /// Whether a model of the list works on this PC at all.
     pub fn can_run(&self) -> bool {
         self.card_gib() >= LEAST_CARD
     }
@@ -139,6 +150,15 @@ impl Pc {
             Fit::No
         }
     }
+}
+
+/// What a user who has chosen nothing yet is offered.
+#[derive(Clone, Debug)]
+pub enum Offer {
+    Model(&'static Model),
+    Outside(Agent),
+    /// [`NO_CARD`], and how to install one of the programs ([`Agent::install`]).
+    Nothing,
 }
 
 /// How a model runs on this PC.
@@ -248,10 +268,15 @@ pub enum Choice {
     Listed(String),
     /// A file of the user's own.
     File(PathBuf),
+    /// The user's own Claude Code or Codex.
+    Outside(Agent),
 }
 
 impl From<&graft_core::AssistantSection> for Choice {
     fn from(c: &graft_core::AssistantSection) -> Self {
+        if let Some(agent) = c.agent.as_deref().and_then(Agent::from_id) {
+            return Self::Outside(agent);
+        }
         match (&c.file, &c.model) {
             (Some(file), _) => Self::File(file.clone()),
             (None, Some(id)) => Self::Listed(id.clone()),
@@ -261,16 +286,18 @@ impl From<&graft_core::AssistantSection> for Choice {
 }
 
 impl Choice {
-    /// As the config keeps it: `model` and `file`, with `enabled` as it was.
+    /// As the config keeps it: `model`, `file` and `agent`, with `enabled` as it was.
     pub fn to_section(&self, enabled: bool) -> graft_core::AssistantSection {
-        let (model, file) = match self {
-            Self::Recommended => (None, None),
-            Self::Listed(id) => (Some(id.clone()), None),
-            Self::File(file) => (None, Some(file.clone())),
+        let (model, file, agent) = match self {
+            Self::Recommended => (None, None, None),
+            Self::Listed(id) => (Some(id.clone()), None, None),
+            Self::File(file) => (None, Some(file.clone()), None),
+            Self::Outside(agent) => (None, None, Some(agent.id().to_owned())),
         };
         graft_core::AssistantSection {
             model,
             file,
+            agent,
             enabled,
         }
     }
@@ -289,11 +316,31 @@ pub struct Picked {
     pub context: u32,
     pub thinking: u32,
     pub vram_bytes: u64,
+    /// Not a model on the card but the user's own program; there is no file then.
+    pub agent: Option<Agent>,
 }
 
 impl Picked {
+    /// A program of the user's own in place of a model: nothing on the card, at any time.
+    pub fn outside(agent: Agent) -> Self {
+        Self {
+            id: agent.id().into(),
+            title: agent.title().into(),
+            file: PathBuf::new(),
+            pictures: None,
+            sees: true,
+            context: LONG_CONTEXT,
+            thinking: 0,
+            vram_bytes: 0,
+            agent: Some(agent),
+        }
+    }
+
     /// Stands for a model where the answers are recorded.
     pub(crate) fn scripted(choice: &Choice) -> Self {
+        if let Choice::Outside(agent) = choice {
+            return Self::outside(*agent);
+        }
         let listed = match choice {
             Choice::Listed(id) => model(id),
             _ => None,
@@ -307,6 +354,7 @@ impl Picked {
             context: LONG_CONTEXT,
             thinking: 0,
             vram_bytes: 0,
+            agent: None,
         }
     }
 }
@@ -315,6 +363,9 @@ impl Picked {
 pub fn pick(choice: &Choice, pc: &Pc, roots: &[PathBuf]) -> Result<Arc<Picked>, String> {
     if let Choice::File(file) = choice {
         return own(file, pc).map(Arc::new);
+    }
+    if let Choice::Outside(agent) = choice {
+        return Ok(Arc::new(Picked::outside(*agent)));
     }
     let model = match choice {
         Choice::Listed(id) => model(id).ok_or_else(|| format!("No model is called {id}"))?,
@@ -333,6 +384,7 @@ pub fn pick(choice: &Choice, pc: &Pc, roots: &[PathBuf]) -> Result<Arc<Picked>, 
         context,
         thinking: model.thinking,
         vram_bytes: model.vram_bytes(context),
+        agent: None,
     }))
 }
 
@@ -359,6 +411,7 @@ fn own(file: &Path, pc: &Pc) -> Result<Picked, String> {
         context,
         thinking: 0,
         vram_bytes: (gb * 1e9) as u64,
+        agent: None,
     })
 }
 

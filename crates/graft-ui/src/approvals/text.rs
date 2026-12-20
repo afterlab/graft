@@ -92,6 +92,29 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 "Allow",
             )
         }
+        ApprovalKind::AgentTool {
+            agent,
+            wants,
+            detail,
+        } => {
+            lines.push(("Program", agent.clone()));
+            lines.push(("Wants to", wants.clone()));
+            lines.push(("Exactly", detail.clone()));
+            (
+                "Allow a step outside the workflow",
+                "The program does this with your permissions on this computer.",
+                "Allow once",
+            )
+        }
+        ApprovalKind::AgentAccount { agent, notice } => {
+            lines.push(("Program", agent.clone()));
+            lines.push(("Where it goes", notice.clone()));
+            (
+                "Send your messages to this program",
+                "What you write and the workflow leave this computer.",
+                "Agree",
+            )
+        }
     };
     lines.push(("Summary", req.summary.clone()));
     ApprovalText {

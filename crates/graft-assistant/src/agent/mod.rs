@@ -2,6 +2,7 @@
 //! documentation says how a window uses them.
 
 mod calls;
+mod outside;
 mod stop;
 mod talk;
 mod tools;
@@ -14,6 +15,7 @@ use crate::{
     chats::{Chats, Head},
     fake::Fake,
     models::{self, Choice, Pc, Picked},
+    outside::Agents,
 };
 use graft_core::{DocId, EngineApi, LocalEngine, StepRunner};
 use std::{
@@ -54,6 +56,10 @@ struct Shared {
     turn: tokio::sync::Mutex<()>,
     /// The model is being loaded ahead of a message ([`Talk::prepare`]).
     preparing: Mutex<Option<graft_core::StepStop>>,
+    /// The user's own Claude Code and Codex.
+    outside: Agents,
+    /// The one of them that waits for the next message.
+    live: Mutex<Option<outside::Live>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -77,6 +83,10 @@ impl Shared {
     }
 }
 
+fn script(choice: &Choice, _: &Pc) -> Result<Arc<Picked>, String> {
+    Ok(Arc::new(Picked::scripted(choice)))
+}
+
 /// The assistant of the app. Cheap to clone.
 #[derive(Clone)]
 pub struct Assistant(Arc<Shared>);
@@ -86,7 +96,23 @@ impl Assistant {
     pub fn new(engine: Arc<LocalEngine>, choice: Choice) -> Self {
         let (of, steps) = (engine.clone(), engine.clone());
         let picker = move |choice: &Choice, pc: &Pc| models::pick(choice, pc, &models::roots(&of));
-        Self::with(engine, steps, Box::new(picker), choice, Limits::default())
+        let outside = Agents::new(engine.config.data_dir.clone());
+        let limits = Limits::default();
+        Self::with(engine, steps, Box::new(picker), choice, limits, outside)
+    }
+
+    /// Recorded answers in place of a model, and a scripted program in place of Claude Code and Codex
+    /// ([`Agents::scripted`]).
+    pub fn scripted_beside(engine: Arc<LocalEngine>, fake: Fake, outside: Agents) -> Self {
+        let (choice, limits) = (Choice::default(), Limits::default());
+        Self::with(
+            engine,
+            Arc::new(fake),
+            Box::new(script),
+            choice,
+            limits,
+            outside,
+        )
     }
 
     /// With recorded answers in place of a model: for tests of the window and a development build.
@@ -99,17 +125,20 @@ impl Assistant {
         let (steps, model) = (engine.clone(), Arc::new(model));
         let picker = move |_: &Choice, _: &Pc| Ok(model.clone());
         let (choice, limits) = (Choice::default(), Limits::default());
-        Self::with(engine, steps, Box::new(picker), choice, limits)
+        let outside = Agents::new(engine.config.data_dir.clone());
+        Self::with(engine, steps, Box::new(picker), choice, limits, outside)
     }
 
     pub fn scripted_within(engine: Arc<LocalEngine>, fake: Fake, limits: Limits) -> Self {
-        let picker = |choice: &Choice, _: &Pc| Ok(Arc::new(Picked::scripted(choice)));
+        let outside = Agents::new(engine.config.data_dir.clone());
+        let choice = Choice::default();
         Self::with(
             engine,
             Arc::new(fake),
-            Box::new(picker),
-            Choice::default(),
+            Box::new(script),
+            choice,
             limits,
+            outside,
         )
     }
 
@@ -119,6 +148,7 @@ impl Assistant {
         picker: Picker,
         choice: Choice,
         limits: Limits,
+        outside: Agents,
     ) -> Self {
         Self(Arc::new(Shared {
             api: engine.clone(),
@@ -132,6 +162,8 @@ impl Assistant {
             talks: Mutex::default(),
             turn: tokio::sync::Mutex::default(),
             preparing: Mutex::default(),
+            outside,
+            live: Mutex::default(),
         }))
     }
 
@@ -201,10 +233,18 @@ impl Assistant {
         if let Some(other) = lock(&self.0.preparing).take() {
             other.stop();
         }
+        // A program that waited for the next message ends; its goodbye needs the runtime.
+        let _inside = self.0.engine.handle().enter();
+        drop(lock(&self.0.live).take());
         let talks = lock(&self.0.talks).clone();
         for talk in talks {
             talk.switched();
         }
+    }
+
+    /// The user's own Claude Code and Codex: what the picker offers of them is [`Agents::rows`].
+    pub fn outside(&self) -> &Agents {
+        &self.0.outside
     }
 
     /// The model that would answer now, or a sentence that says why there is none.
