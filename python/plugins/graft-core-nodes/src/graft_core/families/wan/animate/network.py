@@ -274,6 +274,8 @@ class WanAnimateModel(WanModel):
     """`forward(x, t, context, clip, patch_ctx=...)` as the Wan network (`x` with the 20 conditioning channels, `clip`
     the reference's CLIP tokens), the pose latents and face pixels read from the patch context's entries."""
 
+    reads = (KEY,)
+
     def __init__(self, cfg: AnimateConfig, *, motion_channels: dict[int, int] | None = None, face_size: int = FACE_SIZE):
         super().__init__(cfg.base)
         self.animate = cfg

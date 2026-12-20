@@ -52,6 +52,11 @@ def attach(name: str, patch: Patch) -> Callable[[], None]:
     return detach
 
 
+def attached() -> bool:
+    """Whether any patch is attached for this thread: it can read whatever a call was given (`PatchContext.extras`)."""
+    return bool(_patches())
+
+
 def point(name: str, hidden: Any, ctx: PatchContext | None = None) -> Any:
     """Run the patches attached at `name` in order (none attached: `hidden` is returned as it is)."""
     items = _patches().get(name)
@@ -102,4 +107,4 @@ def run_blocks(name: str, hidden: Any, ctx: PatchContext | None, blocks: Iterabl
     return hidden
 
 
-__all__ = ["Patch", "PatchContext", "attach", "point", "run_blocks", "set_runner"]
+__all__ = ["Patch", "PatchContext", "attach", "attached", "point", "run_blocks", "set_runner"]

@@ -125,6 +125,8 @@ class FunWanModel(WanModel):
     patch context's entries (or `fun=` directly: `control` `[B, Cc, T, h, w]`, `mask` `[B, 4, T, h, w]`, `masked`
     `[B, C, T, h, w]`, `ref` `[B, C, h, w]`, `camera` the trajectory rows `[B, F, 18]`, `camera.py`)."""
 
+    reads = (KEY,)
+
     def __init__(self, cfg: FunConfig = FunConfig()):
         super().__init__(cfg)
         k = tuple(cfg.patch[1:])

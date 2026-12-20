@@ -74,6 +74,7 @@ class LtxAdapter:
     """`(x_in, t, entries, extra) -> {"video": v, "audio": a}` velocities in float32 (module docstring)."""
 
     batch_tokens = "pad"
+    reads = (GUIDES, "stg_blocks", "isolate_modalities")
 
     def __init__(self, network: torch.nn.Module, device: torch.device, *, dtype: torch.dtype = torch.bfloat16,
                  descriptor: dict | None = None):

@@ -150,6 +150,8 @@ def _sigma(t: Any) -> float:
 
 
 class H3Adapter:
+    reads = ()
+
     def __init__(self, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         self.module, self.device = module, device
         self.dtype = compute_dtype("flow", module, descriptor)

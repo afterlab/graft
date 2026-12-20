@@ -10,6 +10,8 @@ from typing import Any
 
 import torch
 
+from graft_core.toolkit.sampling import cfg_mix
+
 
 def alphas_cumprod(cfg: dict[str, Any]) -> torch.Tensor:
     n = int(cfg["num_train_timesteps"])
@@ -65,7 +67,7 @@ def sample(model: Callable[[torch.Tensor, int, bool], torch.Tensor], noise: torc
         v = model(x, t, True).float()
         if guidance != 1.0:
             v_neg = model(x, t, False).float()
-            v = v_neg + guidance * (v - v_neg)
+            v = cfg_mix(v, v_neg, guidance)
         x0, eps = v_to_x0_eps(x, v, a)
         x = a_prev**0.5 * x0 + (1.0 - a_prev) ** 0.5 * eps
         if on_step is not None:

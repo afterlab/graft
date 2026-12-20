@@ -135,6 +135,7 @@ class ConditionalCFM(BASECFM):
                 r=r_in if meanflow else None,
             )
             dxdt, cfg_dxdt = torch.split(dxdt, [B, B], dim=0)
+            # Upstream's form of CFG: it rounds differently from both forms of `cfg_mix`.
             dxdt = ((1.0 + self.inference_cfg_rate) * dxdt - self.inference_cfg_rate * cfg_dxdt)
             dt = r - t
             x = x + dt * dxdt

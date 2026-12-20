@@ -87,6 +87,8 @@ def _qkv(attn: nn.Module, x: torch.Tensor, dt: torch.dtype) -> tuple[torch.Tenso
 
 
 class WanAnimate2Model(WanModel):
+    reads = (KEY,)
+
     def __init__(self, cfg: WanConfig):
         super().__init__(cfg)
         self.blocks = nn.ModuleList([Wrapped(cfg) for _ in range(cfg.num_layers)])

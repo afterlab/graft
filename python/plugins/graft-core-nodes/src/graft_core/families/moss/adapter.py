@@ -17,7 +17,6 @@ from graft_core.patches import PatchContext
 
 log = logging.getLogger(__name__)
 TIME_SCALE = 1000.0
-_KNOWN = {"skip_layers"}
 
 
 def _row(t: torch.Tensor, i: int) -> torch.Tensor:
@@ -36,11 +35,12 @@ def context_of(entry: Any, i: int) -> torch.Tensor:
 
 
 class MossAdapter:
+    reads = ("skip_layers",)
+
     def __init__(self, net: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         self.net, self.device = net, device
         self.dtype = net.dtype
         self._kv: dict[tuple, tuple[list, list]] = {}
-        self._warned = False
 
     def reference_kv(self, refs: list[Any], row: int, skip: frozenset[int]) -> list:
         latents = [_row(r.latent, row) if r.latent.ndim == 4 else r.latent for r in refs]
@@ -61,10 +61,6 @@ class MossAdapter:
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         extra = dict(extra or {})
-        unknown = sorted(set(extra) - _KNOWN)
-        if unknown and not self._warned:
-            log.info("MOSS-Image ignores these sampler extension inputs: %s", ", ".join(unknown))
-            self._warned = True
         depth = len(self.net.layers)
         skip = frozenset(int(i) for i in extra.get("skip_layers") or ())
         if any(not 0 <= i < depth for i in skip):

@@ -54,6 +54,7 @@ class Flux2Adapter:
         config = network.config
         self.guidance = bool(config.guidance_embeds)
         self.text_width = int(config.joint_attention_dim)
+        self.reads = ("guidance",) if self.guidance else ()
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         nb, _, h, w = x_in.shape
