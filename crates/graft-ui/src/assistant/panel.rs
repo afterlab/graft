@@ -107,7 +107,7 @@ impl AssistantPanel {
         let enabled = |e: &Arc<graft_core::LocalEngine>| e.config.assistant.enabled;
         let assistant = engine.filter(enabled).map(|e| super::shared(&e, cx));
         Self {
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_index(2).tab_stop(true),
             bridge,
             graph,
             outputs,
@@ -143,9 +143,11 @@ impl AssistantPanel {
         let (new, list) = (panel.clone(), panel.clone());
         vec![
             transcript::press("assistant-new-chat", Icon::Plus, "New chat")
+                .tab_index(0)
                 .on_click(move |_, window, cx| new.update(cx, |this, cx| this.new_chat(window, cx)))
                 .into_any_element(),
             transcript::press("assistant-chats", Icon::Clock, "Earlier chats")
+                .tab_index(0)
                 .on_click(move |event, window, cx| {
                     let at = event.position();
                     list.update(cx, |this, cx| slots::chats(this, at, window, cx))
@@ -554,10 +556,11 @@ impl AssistantPanel {
         self.hovered.as_deref() == Some(turn)
     }
 
-    /// The message the arrow keys are on, while the messages have the keyboard.
+    /// The message the arrow keys are on, while the messages have the keyboard: the newest one at first.
     pub(super) fn marked(&self, window: &Window) -> Option<&String> {
         let keys = self.focus.is_focused(window) && window.last_input_was_keyboard();
-        self.at.as_ref().filter(|_| keys)
+        let last = || Some(&self.shown.as_ref()?.chat.turns().next_back()?.id);
+        self.at.as_ref().or_else(last).filter(|_| keys)
     }
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -573,10 +576,11 @@ impl AssistantPanel {
             .at
             .as_ref()
             .and_then(|id| turns.iter().position(|t| t == id));
+        let at = at.unwrap_or(last);
         let to = match event.keystroke.key.as_str() {
-            "up" => at.map_or(last, |at| at.saturating_sub(1)),
-            "down" if at == Some(last) => return self.focus_box(window, cx),
-            "down" => at.map_or(last, |at| at + 1),
+            "up" => at.saturating_sub(1),
+            "down" if at == last => return self.focus_box(window, cx),
+            "down" => at + 1,
             "home" => 0,
             "end" => last,
             "escape" => return self.focus_box(window, cx),
@@ -690,7 +694,6 @@ impl AssistantPanel {
             .role(Role::List)
             .aria_label("Messages")
             .track_focus(&self.focus)
-            .tab_index(2)
             .size_full()
             .on_key_down(cx.listener(Self::key))
             .child(
@@ -764,6 +767,8 @@ impl Render for AssistantPanel {
             .overflow_hidden();
         div()
             .id("assistant")
+            // Tab goes from the box to its buttons, to the buttons of the chat, and to its messages.
+            .tab_group()
             .key_context(crate::actions::ctx::ASSISTANT)
             .relative()
             .size_full()

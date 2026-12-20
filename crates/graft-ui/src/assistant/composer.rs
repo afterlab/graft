@@ -2,7 +2,7 @@
 //! stops, and what waits over it (the next message, a question before a message is changed).
 
 use gpui_kit::component::attachment::{
-    Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle,
+    Attachment, AttachmentActions, AttachmentContent, AttachmentMedia, AttachmentTitle,
 };
 use gpui_kit::component::input::{
     Enter, Escape, IndentInline, InlineToken, InputContent, InputEvent, MoveDown, MoveUp,
@@ -512,7 +512,6 @@ impl AssistantPanel {
         let me = cx.entity().downgrade();
         let field = Textarea::new(&input)
             .appearance(false)
-            .tab_index(1)
             .aria_label("Message to the Assistant")
             .type_role(tk::TypeRole::Read)
             .px(px(0.0))
@@ -551,12 +550,12 @@ impl AssistantPanel {
                     .items_center()
                     .gap(theme::px_space(tk::Space::Xs))
                     .child(
-                        transcript::press("assistant-add", Icon::Plus, "Add a picture").on_click(
-                            cx.listener(|this, _, window, cx| {
+                        transcript::press("assistant-add", Icon::Plus, "Add a picture")
+                            .tab_index(0)
+                            .on_click(cx.listener(|this, _, window, cx| {
                                 cx.stop_propagation();
                                 this.choose_pictures(window, cx)
-                            }),
-                        ),
+                            })),
                     )
                     .child(slots::model_button(self, cx))
                     .child(div().flex_1())
@@ -602,7 +601,7 @@ impl AssistantPanel {
             .id("assistant-send")
             .role(Role::Button)
             .aria_label(if running { "Stop" } else { "Send" })
-            .tab_index(1)
+            .tab_index(0)
             .size(side)
             .flex_none()
             .flex()
@@ -644,16 +643,23 @@ impl AssistantPanel {
         let cards = self.composer.pictures.iter().enumerate().map(|(i, path)| {
             Attachment::new()
                 .id(("assistant-picture", i))
-                .xsmall()
+                .small()
+                .bg(theme::color(tk::ColorRole::Field))
+                .type_role(tk::TypeRole::UiSmall)
                 .media(AttachmentMedia::new().src(path.clone()))
                 .content(AttachmentContent::new().title(AttachmentTitle::new(name_of(path))))
-                .on_remove(cx.listener(move |this, _, window, cx| {
-                    if i < this.composer.pictures.len() {
-                        this.composer.pictures.remove(i);
-                    }
-                    this.focus_box(window, cx);
-                    cx.notify();
-                }))
+                .actions(AttachmentActions::new().child(
+                    transcript::press(("remove-picture", i), Icon::Close, "Remove").on_click(
+                        cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            if i < this.composer.pictures.len() {
+                                this.composer.pictures.remove(i);
+                            }
+                            this.focus_box(window, cx);
+                            cx.notify();
+                        }),
+                    ),
+                ))
         });
         Some(
             div()
@@ -713,7 +719,7 @@ impl AssistantPanel {
         })
     }
 
-    fn keep_or_take_back(&self, cx: &mut Context<Self>) -> Option<Div> {
+    fn keep_or_take_back(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         self.composer.asking.as_ref()?;
         let choice = |id: &'static str, label: &'static str, keep: bool, cx: &mut Context<Self>| {
             transcript::words(id, label).on_click(
@@ -721,12 +727,13 @@ impl AssistantPanel {
             )
         };
         Some(
-            note(
-                Icon::Tree,
-                "The answer changed the workflow. Keep the changes?",
-            )
-            .child(choice("assistant-take-back", "Take back", false, cx))
-            .child(choice("assistant-keep", "Keep", true, cx)),
+            note(Icon::Tree, "Keep the changes?")
+                .id("assistant-keep-changes")
+                .tooltip(|window, cx| {
+                    Tooltip::new("The answer you replace changed the workflow").build(window, cx)
+                })
+                .child(choice("assistant-take-back", "Take back", false, cx))
+                .child(choice("assistant-keep", "Keep", true, cx)),
         )
     }
 

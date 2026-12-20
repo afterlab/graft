@@ -134,8 +134,15 @@ pub(super) fn picture_row(pictures: &[PathBuf], of: &str) -> Div {
             .rounded(theme::px_radius(tk::Radius::Medium))
             .border_1()
             .border_color(theme::color(tk::ColorRole::Border))
+            .tab_index(1)
+            .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
             .cursor_pointer()
-            .child(img(path.clone()).size_full().object_fit(ObjectFit::Cover))
+            .child(
+                img(path.clone())
+                    .size_full()
+                    .rounded(theme::px_radius(tk::Radius::Medium))
+                    .object_fit(ObjectFit::Cover),
+            )
             .on_click(move |_, _, cx| cx.open_with_system(&file))
     });
     div()
@@ -225,10 +232,12 @@ impl AssistantPanel {
         let Some(row) = self.rows.get(ix).cloned() else {
             return div().into_any_element();
         };
-        let gap = match row.gap {
-            Gap::None => px(0.0),
-            Gap::Part => theme::px_space(tk::Space::S),
-            Gap::Turn => theme::px_space(tk::Space::L),
+        // Between the parts of a message the mark at its left goes on.
+        let none = px(0.0);
+        let (over, inside) = match row.gap {
+            Gap::None => (none, none),
+            Gap::Part => (none, theme::px_space(tk::Space::S)),
+            Gap::Turn => (theme::px_space(tk::Space::L), none),
         };
         let turn = row.key.turn.clone();
         let marked = self.marked(window).is_some_and(|t| *t == turn);
@@ -240,7 +249,7 @@ impl AssistantPanel {
             .w_full()
             .flex()
             .justify_center()
-            .pt(gap)
+            .pt(over)
             .px(theme::px_space(tk::Space::M))
             .on_hover(cx.listener(move |this, over: &bool, _, cx| this.hover(&turn, *over, cx)))
             .child(
@@ -250,6 +259,7 @@ impl AssistantPanel {
                     .max_w(theme::px_size(tk::Size::ChatColumn))
                     // The message the arrow keys are on.
                     .border_l_2()
+                    .pt(inside)
                     .pl(theme::px_space(tk::Space::S))
                     .pr(theme::px_space(tk::Space::S))
                     .border_color(match marked {
@@ -397,6 +407,9 @@ impl AssistantPanel {
             .flex()
             .gap(theme::px_space(tk::Space::Xs))
             .when(row.inside, |l| l.pl(theme::px_space(tk::Space::L)))
+            .tab_index(1)
+            .rounded(theme::px_radius(tk::Radius::Small))
+            .focus_visible(|s| s.bg(theme::color(tk::ColorRole::Field)))
             .cursor_pointer()
             .child(line(glyph, text, row.live).w_auto().min_w_0())
             .child(
@@ -554,9 +567,17 @@ impl AssistantPanel {
                     .tooltip(|window, cx| Tooltip::new(OLDER).build(window, cx))
             })
         });
-        let show = (there && !redo).then(|| {
-            words(("show-turn", hash(&turn.id)), "Show")
-                .on_click(cx.listener(move |this, _, _, cx| this.show_nodes(&nodes, cx)))
+        // After Undo it stays in its place, so that Redo is where Undo was.
+        let show = (there || redo).then(|| {
+            let show = words(("show-turn", hash(&turn.id)), "Show");
+            match there && !redo {
+                true => {
+                    show.on_click(cx.listener(move |this, _, _, cx| this.show_nodes(&nodes, cx)))
+                }
+                false => show
+                    .text_color(theme::color(tk::ColorRole::Faint))
+                    .cursor_default(),
+            }
         });
         card()
             .child(icon(Icon::Tree, tk::Size::ChatIcon, tk::ColorRole::Muted))

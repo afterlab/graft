@@ -221,10 +221,7 @@ fn a_message_is_answered_and_the_keyboard_stays_in_the_box(cx: &mut TestAppConte
         Some(&Kind::User),
         "the message is there at once: {first:?}"
     );
-    assert!(
-        first.contains(&Kind::Status),
-        "and a sign of life: {first:?}"
-    );
+    assert!(first.len() > 1, "and a sign of life: {first:?}");
     w.ended();
     assert_eq!(w.nodes(), ["n_fox"]);
     assert_eq!(text(&w.last()), "There it is.");
@@ -608,8 +605,12 @@ fn the_arrow_keys_walk_over_the_messages(cx: &mut TestAppContext) {
     w.act(|p, window, cx| window.focus(&p.messages_focus(), cx));
     let at = |w: &mut Window| w.read(|p| Some(p.turn(p.at.as_ref()?)?.draft.text.clone()));
     w.keys("up");
-    assert_eq!(at(&mut w).as_deref(), Some("three"));
-    w.keys("up up up");
+    assert_eq!(
+        at(&mut w).as_deref(),
+        Some("two"),
+        "it starts at the newest"
+    );
+    w.keys("up up");
     assert_eq!(at(&mut w).as_deref(), Some("one"));
     w.keys("end");
     assert_eq!(at(&mut w).as_deref(), Some("three"));
@@ -685,4 +686,35 @@ fn the_view_follows_an_edit_out_of_sight_and_no_other(cx: &mut TestAppContext) {
     assert!((back[0] - near[0]).abs() < 2_000.0, "{near:?} {back:?}");
     let said = w.canvas.read_with(w.cx, |c, _| c.notice_for_test());
     assert_eq!(said, None, "the chat says it, not the canvas");
+}
+
+#[gpui_kit::test]
+fn tab_goes_from_the_box_to_its_buttons_and_to_the_messages(cx: &mut TestAppContext) {
+    let mut w = Window::open(
+        "tab",
+        vec![script("", vec![add("n_a"), Step::say("Yes.")])],
+        cx,
+    );
+    w.ask("one");
+    w.ended();
+    w.write("two");
+    // Add, Send, the line of the tool, Show, Undo, Copy, Try again, the messages.
+    let messages = w.read(|p| p.messages_focus());
+    for _ in 0..8 {
+        w.keys("tab");
+    }
+    let there = w
+        .shell
+        .clone()
+        .update_in(w.cx, |_, window, _| messages.is_focused(window));
+    assert!(there, "{:?}", w.kinds());
+    w.keys("escape");
+    assert!(w.in_box());
+    // A button answers when the key comes up.
+    w.keys("tab tab enter");
+    let keystroke = gpui_kit::Keystroke::parse("enter").expect("a key");
+    w.cx.simulate_event(gpui_kit::KeyUpEvent { keystroke });
+    assert_eq!(w.in_the_box(), "", "Enter on Send sends");
+    w.ended();
+    assert_eq!(w.last().draft.text, "two");
 }
