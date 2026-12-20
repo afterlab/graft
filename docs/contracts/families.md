@@ -76,7 +76,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 
 ### Text encoders (decoder-LLM runtime, `CN/text`)
 
-- **API** (`api.py`, frozen: additions only, SM9): `load(spec, path, device, storage)` builds a Qwen3 / Qwen3-VL /
+- **API** (`api.py`, frozen: additions only): `load(spec, path, device, storage)` builds a Qwen3 / Qwen3-VL /
   Qwen2.5-VL / Qwen3.5 encoder from one file with transformers' text-model class (sizes from the header, the rest
   from `configs/<family>/config.json`), filled through `components.quant`; `spec.max_tap` (0-based layer) builds only
   `max_tap + 1` layers; `lm_head`, the vision tower and Qwen3.5's MTP head are never loaded. `encode(module, recipe,
@@ -96,8 +96,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   `RenderedPrompt.extras["position_ids"]`), `batch_policy` (prompts share a batch only with fixed-length padding and no
   linear-attention layers, so batching never changes a result), `drop_prefix` (int or `system` = the rendered
   `extras["prefix"]`), `post` masked_list | trim_zero_pad | keep_pads | times_mask, `outputs` embeds (+ ids, taps).
-  Prompt weight markup is stripped before rendering. Family lanes own their recipes (SM8), register them with
-  `registry.register_recipe` and name them in `TextSlot.options["recipe"]`; `recipe.chat(tokenizer, system=,
+  Prompt weight markup is stripped before rendering. Each family registers its own recipes with
+  `registry.register_recipe` and names them in `TextSlot.options["recipe"]`; `recipe.chat(tokenizer, system=,
   enable_thinking=)` applies the release's own chat template, `recipe.template("...{}...")` a fixed format string.
 - **Tokenizers** (`tokenize.tokenizer(name)`): `qwen3`, `qwen3_vl`, `qwen2_5_vl`, `qwen3_5`, `umt5`, vendored, each
   checked against golden ids of the release's tokenizer; Gemma / T5Gemma / H3 tokenizers come from the user's files
@@ -158,7 +158,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 - **LoadLLM**`(file: ModelFile<text_encoder>, weight_dtype, device auto|gpu|stream|cpu) -> Opaque<graft.core.llm>` (a model
   handle, loader `graft_core.llm`; the same files as LoadTextEncoder).
 
-## 5. Shared call sites (seam SM17)
+## 5. Shared call sites
 
 - `CN/components/attention.attention(q, k, v, *, mask, causal, scale, layout)`: every network's attention; its one
   backend is `F.scaled_dot_product_attention` (bit-identical to calling it directly); `hf_impl()` is the transformers
@@ -224,7 +224,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   (names of the other world, fused / split / reordered rows, DiffSynth's per-head rows as a `styles` entry);
   `side_inputs.register_lora_inputs(arch_root, reader)` lets a family read what a LoRA file's metadata asks for (LTX IC-LoRA
   reference inputs) from the patched model's `lora_inputs`.
-- **References (SM3).** `references.add(cond, latent, desc=, src_bbox=, tgt_bbox=)` (node `ReferenceLatent`) appends to
+- **References.** `references.add(cond, latent, desc=, src_bbox=, tgt_bbox=)` (node `ReferenceLatent`) appends to
   `extras["references"]` (JSON) with the latent in `extras["reference.<n>"]`; families read `references.of(entry)` /
   `latents(entries, b)`, place tokens with `sequence(refs, pack, ids, scheme)` and `offsets(scheme, n)` (`kontext` 1,
   `index` i+1, `flux2` 10+10i, `qwen` frame i+1), and read layouts with `layout(refs)` (`{id, desc, src_bbox, tgt_bbox}`).

@@ -32,7 +32,7 @@ the file's names are the live names.
   read by the text encoder at the 384x384 area (sides multiples of 32, Lanczos, then the processor's own patch grid) as
   "Picture N: " before the instruction, with the edit system turn and its 64 tokens dropped, no truncation. With `vae`
   connected each picture is also resized to the 1024x1024 area (multiples of 32) and VAE-encoded as a reference latent
-  (seam SM3) the model attends to after the target's tokens (RoPE frame 1, 2, 3). Encode the negative prompt with this node
+  the model attends to after the target's tokens (RoPE frame 1, 2, 3). Encode the negative prompt with this node
   and the same pictures; a plain negative borrows the positive's references.
 - **Qwen-Image-Layered input** (`QwenImageLayeredInput`): the picture (and an optional alpha) resized to the 640 or 1024 bucket
   (its aspect, multiples of 32), encoded with the RGBA VAE and attached to both prompts as the condition frame; the latent is
