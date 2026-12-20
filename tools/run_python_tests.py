@@ -37,8 +37,8 @@ def main(args: list[str]) -> int:
             continue
         started = time.monotonic()
         print(f"== {name}", flush=True)
-        done = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(folder), "-v" if os.environ.get("VERBOSE") else "-q"], env=env, cwd=ROOT)
-        print(f"-- {name}: {'ok' if done.returncode == 0 else 'FAILED'} in {time.monotonic() - started:.0f} s", flush=True)
+        done = subprocess.run([sys.executable, "-X", "faulthandler", "-m", "unittest", "discover", "-s", str(folder), "-v" if os.environ.get("VERBOSE") else "-q"], env=env, cwd=ROOT)
+        print(f"-- {name}: {'ok' if done.returncode == 0 else f'FAILED ({done.returncode:#x})'} in {time.monotonic() - started:.0f} s", flush=True)
         if done.returncode:
             failed.append(name)
     if failed:
