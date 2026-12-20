@@ -179,7 +179,7 @@ class AMPBlock2(torch.nn.Module):
 
     def remove_weight_norm(self):
         for l in self.convs:
-            remove_weight_norm(l)
+            remove_parametrizations(l, "weight")
 
 
 class BigVGAN(nn.Module):
