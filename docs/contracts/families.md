@@ -262,5 +262,9 @@ truncation, pre-norm, batching, post modes, LoadTextEncoder in-process, dry load
 `python -m graft_core_dev.checks.stream_devices`: encoders, language models and VAEs on a stand-in card
 (`graft_core_dev.tiny.fake_cuda`, no GPU needed), whole and streamed with all, some and no blocks resident, against the
 plain CPU run bit for bit.
+`python -m graft_core_dev.streamed [family or case ...]`: the chains of every family harness on the same stand-in card, every model
+whole and then with every block streamed: the same results bit for bit, and no block's weight used outside the block's own call.
+Networks that no harness runs have a case in their pack's `dev/**/streamed_cases.py`. In CI as `test_streamed_families.py`, which
+fails for a loader or a node with `ctx.models.get` that neither runs.
 `python -m graft_core_dev.tiny.legacy --save|--compare` hashes tiny SDXL and FLUX.1 chains (EmptyLatent, Sampler,
 SamplerAdvanced, LatentUpscale, VAE encode / decode, inpaint) for changes that must keep those outputs identical.

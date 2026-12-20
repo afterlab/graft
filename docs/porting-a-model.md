@@ -226,7 +226,9 @@ declared kind and arch, and a workflow that names it runs on a machine that down
 - [ ] Compute nodes take the handle: `entry = ctx.models.materialize(handle)` then `with
       ctx.models.use(entry, workspace=<activation bytes>):` around the forward pass; `g.module_device(module)` inside the
       block says where the inputs go (not a parameter's device: a streamed model's blocks wait on the CPU). Never move modules
-      yourself or keep them past the block.
+      yourself, change their dtype or keep them past the block.
+- [ ] With little memory a block (an entry of a `ModuleList` or `Sequential`) is on the card during its own call only. Call the block, not a
+      part of it: no `block.attn.kv(x)` or `block.proj.weight` from outside. What the network needs of a block, the block's `forward` makes.
 - [ ] Several models in one call: `use(a, b)`. Large activations: pass `workspace`, and when
       `ctx.models.fits(workspace, entry)` is false switch to a tiled path.
 - [ ] Declare `models=[...]` (the ports that carry models), `device`, `chain=True` for GPU chains, `cache`.

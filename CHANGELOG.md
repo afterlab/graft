@@ -145,6 +145,9 @@ again, also with a card limited to 12 and 8 GB.
 - Graft plans for what it left out before: the pictures and the cache of Qwen-Image 2.1 editing, the start picture of Wan 2.2 TI2V 5B, int8
   layers, VAE decode with alpha, and caption, upscale, depth and CLIP vision models.
 - **Qwen-Image 2.1 editing with three pictures** works with a card limited to 8 GB. A model whose call fills the card by itself is streamed.
+- **ACE-Step and ACE-Step Flash on a small card** no longer stop with "Expected all tensors to be on the same device". The same mistake is
+  fixed in Wan-Animate 2, Wan sound to video, YuE2, Stable Audio 3, TRELLIS.2, Pixal3D, Kokoro, Interpolate frames (RIFE and FILM) and model
+  upscaling. A card that holds the whole model makes the same as before. Every family is now checked with all of its weights streamed.
 
 **Pictures, video and 3D**
 
@@ -181,6 +184,11 @@ again, also with a card limited to 12 and 8 GB.
 - **Empty audio latent** can be wired to other nodes: every workflow that used its latent was refused.
 - **Chatterbox speak** says in the log when a text helper for Japanese, Hebrew, Chinese or Russian is missing, and **Perth watermark detect**
   refuses a batch of clips instead of reading only the first.
+
+**Secrets**
+
+- **A secret that was deleted** while others were saved or read at the same moment could still be read on Windows. Graft now makes one call to the system's
+  keychain at a time.
 
 **In the window**
 
