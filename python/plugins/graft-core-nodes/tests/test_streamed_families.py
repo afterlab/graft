@@ -28,6 +28,7 @@ def setUpModule() -> None:
     chain.host_for(legacy.PLUGIN)  # the core pack first, as a worker loads it
 
 
+@unittest.skipIf(os.environ.get("GRAFT_STREAMED_APART"), "this run leaves it to a job of its own (.github/workflows/checks.yml)")
 @unittest.skipIf(sys.platform == "win32", "nothing here depends on the system, and it takes a quarter of an hour on the Windows runner")
 class EveryBlockWaits(unittest.TestCase):
     maxDiff = None

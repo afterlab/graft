@@ -12,6 +12,7 @@ from pathlib import Path
 import torch
 
 from graft_core_dev import settings_matrix as matrix
+from graft_core_dev.half import compute_in_full
 from graft_core_dev.own_process import own_process
 from graft_core_dev.tiny import chain, legacy
 
@@ -21,6 +22,7 @@ MANIFESTS = sorted(REPO.glob("python/plugins/*/graft-plugin.json"))
 
 def setUpModule() -> None:
     torch.set_num_threads(1)  # tiny networks: more threads only wait for each other, on a small runner for minutes
+    compute_in_full()  # only this process: the file has one of its own
     chain.host_for(legacy.PLUGIN)  # the core pack first, as a worker loads it
 
 

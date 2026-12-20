@@ -42,8 +42,14 @@ jobs:
             os: windows-latest
           - name: Linux
             os: ubuntu-22.04
+          # Every family with every block streamed: half an hour on a fast runner, so it runs beside the rest.
+          - name: Linux, streamed models
+            os: ubuntu-22.04
+            only: test_streamed_families.py
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.only && 180 || 60 }}
+    env:
+      GRAFT_STREAMED_APART: ${{ !matrix.only && '1' || '' }}
     defaults:
       run:
         shell: bash
@@ -55,7 +61,7 @@ jobs:
           python-version: "3.13"
           activate-environment: true
           enable-cache: true
-          cache-suffix: python-${{ matrix.name }}
+          cache-suffix: python-${{ matrix.os }}
           cache-dependency-glob: |
             python/**/pyproject.toml
             examples/plugins/**/pyproject.toml
@@ -72,15 +78,20 @@ jobs:
           python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 
       - name: Tests
+        if: "!matrix.only"
         run: python tools/run_python_tests.py
+
+      - name: Streamed models
+        if: matrix.only
+        run: PYTHONPATH="$(python tools/ci_python.py pythonpath)" python -m unittest discover -s python/plugins/graft-core-nodes/tests -p ${{ matrix.only }}
 
       # Every relative link and anchor of README.md and docs/, and the code the guides quote from the sample plugins (under a second).
       - name: Docs links and examples
-        if: success() || failure()
+        if: (success() || failure()) && !matrix.only
         run: python tools/check_docs.py
 
       - name: graft check, every pack and sample plugin
-        if: success() || failure()
+        if: (success() || failure()) && !matrix.only
         run: |
           export PYTHONPATH="$(python tools/ci_python.py pythonpath)"
           failed=0
@@ -92,12 +103,12 @@ jobs:
 
       # docs/building.md, "When the freeze check fails", says what to do.
       - name: "0.1.x freeze: SDK and toolkit"
-        if: success() || failure()
+        if: (success() || failure()) && !matrix.only
         run: python tools/freeze.py check sdk $FREEZE
 
       # A sample plugin copied anywhere locks by itself (no path into the checkout).
       - name: Sample plugins lock outside the repository
-        if: success() || failure()
+        if: (success() || failure()) && !matrix.only
         run: |
           for dir in examples/plugins/*/; do
             copy="$RUNNER_TEMP/sample-$(basename "$dir")"
