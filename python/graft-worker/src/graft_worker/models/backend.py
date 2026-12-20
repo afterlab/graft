@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Callable
 from typing import Any
+
+import graft as g
 
 from graft_worker import _protocol as p
 from graft_worker.models import offload
@@ -31,6 +34,8 @@ class Backend:
     accelerated = False
     device: Any = "cpu"
     name = "cpu"
+    check: Callable[[], None] = staticmethod(lambda: None)
+    """Comes between the pieces of a move to the accelerator and may raise: the module is then as it was. Set while a `call` runs."""
 
     def capacity(self) -> int | None:
         """Bytes models may use on the accelerator (after any budget), None without one."""
@@ -112,7 +117,11 @@ class TorchBackend(Backend):
 
     def to_device(self, module: Any) -> None:
         if self.accelerated and _per_tensor(module):
-            stats = offload.to_device(self._t, module, self.device)
+            try:
+                stats = offload.to_device(self._t, module, self.device, check=self.check)
+            except g.Cancelled:
+                self.release_cache()
+                raise
             log.debug("to %s: %d MB read from files, %d MB copied", self.name, stats["file"] >> 20, stats["copied"] >> 20)
         else:
             _move(module, self.device)

@@ -10,6 +10,7 @@ one level up, in [docs/](../README.md).
 | Graph document format (+ two complete examples) | [graph-format.md](graph-format.md), [examples/](examples/) | `crates/graft-graph/src/doc.rs`, `protocol/graph.schema.json` |
 | Core public Rust API: sessions, edit ops, undo, selection, validation, compile, cache keys, run, events, outputs | [core-api.md](core-api.md) | `crates/graft-graph`, `crates/graft-compile`, `crates/graft-engine`, `crates/graft-core` |
 | Worker protocol: framing, messages, values, shared memory | [worker-protocol.md](worker-protocol.md) | `crates/graft-protocol`, `protocol/worker.schema.json` |
+| A step of the built-in assistant: conversation, tools, result | [assistant-step.md](assistant-step.md) | `python/plugins/graft-core-nodes/src/graft_core/assistant` |
 | Plugin manifest | [plugin-manifest.md](plugin-manifest.md) | `crates/graft-types/src/spec.rs`, `protocol/plugin-manifest.schema.json` |
 | Python SDK surface | [python-sdk.md](python-sdk.md) | `python/graft-sdk`, `python/graft-worker` |
 | Python node catalog | [node-catalog.md](node-catalog.md) | manifests generated from `python/plugins/*` |
