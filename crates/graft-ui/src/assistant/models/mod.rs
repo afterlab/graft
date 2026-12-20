@@ -13,6 +13,8 @@
 //! | `trouble` | what a failed turn offers |
 
 mod config;
+#[cfg(feature = "dev")]
+pub mod demo;
 mod first;
 mod hub;
 mod list;

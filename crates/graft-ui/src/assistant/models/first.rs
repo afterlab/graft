@@ -3,7 +3,6 @@
 //! one bar for both. A PC without an NVIDIA card is told so, and offered Claude Agent or Codex.
 
 use gpui_kit::component::skeleton::Skeleton;
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::models::{Choice, Model, NO_CARD, Pc};
 use graft_assistant::outside::Agent;
@@ -230,7 +229,6 @@ fn model_card(
     };
     let python_bytes = state.python_bytes();
     let needs_python = matches!(python, Python::Needed(_) | Python::Failed { .. });
-    let waiting_for_python = matches!(python, Python::Looking);
     if busy || (state.starting().is_some() && failed.is_none()) {
         return working(hub, state, model, &dl, cx);
     }
@@ -256,7 +254,8 @@ fn model_card(
             model.good_at,
             words::size(model.size())
         )));
-    if needs_python {
+    // After a failure the size of the parts is not known any more: the failure says what is wrong.
+    if needs_python && python_bytes > 0 {
         card = card.child(muted(format!(
             "Graft's Python parts, once · {}",
             words::size(python_bytes)
@@ -293,12 +292,10 @@ fn model_card(
             let id = id.clone();
             retry.update(cx, |h, cx| h.retry(&id, cx));
         }),
-        None => transcript::words("assistant-first-start", label)
-            .when(waiting_for_python, |b| b.opacity(0.5))
-            .on_click(move |_, _, cx| {
-                let id = id_start.clone();
-                start.update(cx, |h, cx| h.set_up_and_start(&id, cx));
-            }),
+        None => transcript::words("assistant-first-start", label).on_click(move |_, _, cx| {
+            let id = id_start.clone();
+            start.update(cx, |h, cx| h.set_up_and_start(&id, cx));
+        }),
     };
     div()
         .flex()

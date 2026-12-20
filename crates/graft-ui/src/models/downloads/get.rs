@@ -443,6 +443,24 @@ impl GetModels {
         .detach();
     }
 
+    /// A download in a state for a picture: nothing runs behind it (development builds).
+    #[cfg(feature = "dev")]
+    pub(crate) fn demo(
+        &mut self,
+        model: ResolvedModel,
+        item: DownloadItem,
+        cx: &mut Context<Self>,
+    ) {
+        let install = Install {
+            model,
+            item,
+            cancel: Arc::new(AtomicBool::new(false)),
+            discard: Arc::new(AtomicBool::new(false)),
+        };
+        self.installs.push(install);
+        cx.notify();
+    }
+
     /// The state of one download started here, by its key (`assistant:<id>` for the Assistant's models).
     pub(crate) fn item_of(&self, key: &str) -> Option<DownloadItem> {
         let found = self.installs.iter().find(|i| i.model.key == key);

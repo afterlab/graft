@@ -24,6 +24,9 @@
 //! - `--demo-approval SECS`: after SECS seconds an agent stand-in asks for an action that needs a yes.
 //! - `--assistant FILE`: recorded answers in place of a model for the Assistant (`graft_assistant::fake`);
 //!   `--assistant-models DIR` puts the model files there that its tasks speak of, without weights.
+//! - `--assistant-card "NAME:MIB"` (or `none`): the real Assistant (no recorded answers) on a PC with that card, as the
+//!   driver would tell; `--assistant-demo SCENE` puts downloads and the Python setup into a state for a picture
+//!   (python-needed, python-ready, running, running-model, paused, failed, python-failed, no-room, picker).
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
 //! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
@@ -591,6 +594,11 @@ fn main() {
                 let text = std::fs::read_to_string(path).ok()?;
                 graft_assistant::fake::Fake::from_json(&text).ok()
             }),
+            assistant_card: arg_value("--assistant-card").map(|spec| {
+                let (name, mib) = spec.rsplit_once(':')?;
+                Some((name.to_owned(), mib.parse().ok()?))
+            }),
+            assistant_demo: arg_value("--assistant-demo"),
             at_launch: graft_ui::dev::AtLaunch {
                 run_on_start: has_flag("--run"),
                 export_to: arg_value("--export-bundle").map(PathBuf::from),

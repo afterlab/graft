@@ -24,6 +24,10 @@ mod transcript;
 
 pub use panel::AssistantPanel;
 
+/// Development builds: the state of the downloads for a picture (`dev_app --assistant-demo SCENE`).
+#[cfg(feature = "dev")]
+pub use models::demo::set as demo_scene;
+
 use gpui_kit::{App, Global};
 use graft_assistant::{Assistant, models::Choice};
 use graft_core::LocalEngine;

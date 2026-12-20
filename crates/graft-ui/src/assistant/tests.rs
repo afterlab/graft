@@ -698,9 +698,9 @@ fn tab_goes_from_the_box_to_its_buttons_and_to_the_messages(cx: &mut TestAppCont
     w.ask("one");
     w.ended();
     w.write("two");
-    // Add, Send, the line of the tool, Show, Undo, Copy, Try again, the messages.
+    // Add, the model, Send, the line of the tool, Show, Undo, Copy, Try again, the messages.
     let messages = w.read(|p| p.messages_focus());
-    for _ in 0..8 {
+    for _ in 0..9 {
         w.keys("tab");
     }
     let there = w
@@ -711,7 +711,7 @@ fn tab_goes_from_the_box_to_its_buttons_and_to_the_messages(cx: &mut TestAppCont
     w.keys("escape");
     assert!(w.in_box());
     // A button answers when the key comes up.
-    w.keys("tab tab enter");
+    w.keys("tab tab tab enter");
     let keystroke = gpui_kit::Keystroke::parse("enter").expect("a key");
     w.cx.simulate_event(gpui_kit::KeyUpEvent { keystroke });
     assert_eq!(w.in_the_box(), "", "Enter on Send sends");

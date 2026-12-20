@@ -87,6 +87,9 @@ pub enum Problem {
     NoRoom { needed: u64, free: u64 },
 }
 
+/// How a choice is kept.
+pub(super) type Keep = Rc<dyn Fn(&Choice) -> Result<(), String>>;
+
 /// How the Python parts are looked at and built: Graft's own setup. Tests have a stand-in that downloads nothing.
 pub(super) trait Parts {
     /// What the setup would fetch; `None`: nothing is missing.
@@ -162,10 +165,12 @@ pub struct Hub {
     /// How a model of the list is fetched: from Hugging Face. Tests fetch from a file server on this PC.
     pub(super) resolver: Rc<dyn Fn(&Model) -> ResolvedModel>,
     /// Where a choice is kept: the config file. Tests keep it in a list.
-    pub(super) keep: Rc<dyn Fn(&Choice) -> Result<(), String>>,
+    pub(super) keep: Keep,
     /// Downloads of the list that were on their way at the last look.
     watching: HashSet<String>,
-    looked: bool,
+    pub(super) looked: bool,
+    /// A picture holds the state of the Python parts (development builds).
+    pub(super) fixed: bool,
     steps: BTreeMap<StepKey, (u64, u64)>,
     _subs: Vec<Subscription>,
 }
@@ -188,7 +193,7 @@ impl Hub {
                 this.look_at_files(cx);
             }
         })];
-        Self {
+        let mut hub = Self {
             bridge,
             assistant,
             pc: None,
@@ -210,8 +215,12 @@ impl Hub {
             watching: HashSet::new(),
             looked: false,
             steps: BTreeMap::new(),
+            fixed: false,
             _subs: subs,
-        }
+        };
+        #[cfg(feature = "dev")]
+        super::demo::apply(&mut hub, cx);
+        hub
     }
 
     pub fn engine(&self, cx: &App) -> Option<Arc<LocalEngine>> {
@@ -270,7 +279,7 @@ impl Hub {
         let Some(engine) = self.engine(cx) else {
             return;
         };
-        if matches!(self.python, Python::Running { .. }) {
+        if matches!(self.python, Python::Running { .. }) || self.fixed {
             return;
         }
         let asked = self.parts.plan(engine);
@@ -626,10 +635,8 @@ impl Hub {
             cx,
             async move {
                 let current = assistant.model().await.ok().is_some_and(|m| m.id == id);
-                if current {
-                    if let Some(talk) = assistant.at_work() {
-                        talk.stop();
-                    }
+                if current && let Some(talk) = assistant.at_work() {
+                    talk.stop();
                 }
                 for held in resident_of(&name, &resident) {
                     if let Err(e) = engine

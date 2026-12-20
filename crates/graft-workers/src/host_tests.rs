@@ -49,7 +49,7 @@ fn parses_the_cards_and_leaves_out_hidden_ones() {
         ("NVIDIA RTX A2000, Laptop".to_owned(), 8192),
     );
     assert_eq!(names(None), [first.clone(), second.clone()]);
-    assert_eq!(names(Some("1")), [second.clone()]);
+    assert_eq!(names(Some("1")), std::slice::from_ref(&second));
     // The list's own order: a worker's first device is the first it names.
     assert_eq!(names(Some("1, 0")), [second.clone(), first.clone()]);
     assert_eq!(names(Some("")), []);
