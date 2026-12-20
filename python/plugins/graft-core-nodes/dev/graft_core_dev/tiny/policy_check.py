@@ -88,8 +88,8 @@ def loader() -> bool:
     for what, card, want in (("large", 10**6, DecodedInt8Weight), ("small", 60_000, WxA8Weight)):  # 49 kB as int8
         weight = build_weight(spec, WEIGHT_CLASSES["w4a8"].quantize(torch.randn(96, 512) * 0.05, bits=4, convrot=256))
         module = torch.nn.Sequential(torch.nn.Linear(512, 96, bias=False, device="meta"))
-        with mock.patch.multiple(torch.cuda, is_available=lambda: True, current_device=lambda: 0,
-                                 get_device_properties=lambda _d, size=card: SimpleNamespace(total_memory=size)), \
+        with mock.patch.multiple(torch.cuda, is_available=lambda: True, current_device=lambda: 0, mem_get_info=lambda: (0, 0), memory_reserved=lambda: 0,
+                                 memory_allocated=lambda: 0, get_device_properties=lambda _d, size=card: SimpleNamespace(total_memory=size)), \
                 mock.patch.object(quant, "_decode_caps", lambda _d: policy.Capabilities("cuda", 8, 9)):
             quant._swap_linears(module, {"0.weight": weight}, torch.float32, quant.QuantReport())
         ok &= _check(f"w4a8 loaded for a {what} card", type(module[0].qweight) is want, type(module[0].qweight).__name__)

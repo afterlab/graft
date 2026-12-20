@@ -1,6 +1,6 @@
-"""Native low-precision matmuls behind `QuantLinear`: scaled fp8 and int8, plain torch around the two torch ops.
+"""Native low-precision matmuls behind `QuantLinear`: scaled fp8, int8 and packed 4 bits, plain torch around the torch ops.
 
-Both return None when the shapes do not fit the kernel (the caller dequantises). int8 activation quantisation is plain
+All return None when the shapes do not fit the kernel (the caller dequantises). int8 activation quantisation is plain
 torch (per-token scale) so a compile pass can fuse it with the neighbouring ops.
 """
 
@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import torch
 import torch.nn.functional as F
+
+from graft_core.components.quant.formats.int4 import Int4Weight
 
 _FP8_MAX = float(torch.finfo(torch.float8_e4m3fn).max)  # 448
 _TINY = float(torch.finfo(torch.float16).tiny)  # the dynamic activation scale's floor (an all-zero input)
@@ -61,6 +63,17 @@ def fp8_linear(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor
     if bias is not None:
         y = y + bias.to(device=x.device, dtype=dtype)
     return y.reshape(*lead, n)
+
+
+def int4_linear(x: torch.Tensor, w: Int4Weight, bias: torch.Tensor | None, dtype: torch.dtype) -> torch.Tensor | None:
+    """x [..., K] @ a weight of 4-bit codes."""
+    if dtype != torch.bfloat16:
+        return None
+    n, k = w.shape
+    y = w.matmul(x.reshape(-1, k).to(dtype))
+    if bias is not None:
+        y = y + bias.to(device=x.device, dtype=dtype)
+    return y.reshape(*x.shape[:-1], n)
 
 
 def int8_linear(x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor, bias: torch.Tensor | None,

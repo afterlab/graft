@@ -17,9 +17,11 @@ needs no `general.*` metadata (the tensor table is what is read), and tensors of
 
 from __future__ import annotations
 
+import struct
 from collections.abc import Iterable
 from pathlib import Path
 
+import numpy as np
 import torch
 
 PLAIN_TYPES = ("F32", "F16", "BF16")
@@ -27,10 +29,28 @@ PLAIN_TYPES = ("F32", "F16", "BF16")
 
 def _reader(path: str | Path):
     """The file mapped copy-on-write: tensors are views of the page cache (no anonymous copy of the weights), and an
-    in-place write lands in private pages, never in the file."""
-    from gguf import GGUFReader
+    in-place write lands in private pages, never in the file. Metadata arrays are stepped over: gguf-py takes a tokenizer's
+    tables apart string by string, which is 4 seconds for every time a language model's file is opened."""
+    from gguf import GGUFReader, GGUFValueType
 
-    return GGUFReader(str(path), "c")
+    class Reader(GGUFReader):
+        def _get_field_parts(self, orig_offs, raw_type):
+            if raw_type != GGUFValueType.ARRAY or self.byte_order == "S":
+                return super()._get_field_parts(orig_offs, raw_type)
+            data, start = memoryview(self.data), int(orig_offs)
+            kind, count = struct.unpack_from("<IQ", data, start)
+            item = self.gguf_scalar_to_np.get(kind)
+            if count < 2 or (item is None and kind != GGUFValueType.STRING):
+                return super()._get_field_parts(orig_offs, raw_type)
+            end = start + 12
+            if item is not None:
+                end += count * np.dtype(item).itemsize
+            else:
+                for _ in range(count):
+                    end += 8 + struct.unpack_from("<Q", data, end)[0]
+            return end - start, [], [], [GGUFValueType.ARRAY]
+
+    return Reader(str(path), "c")
 
 
 def torch_shape(tensor) -> tuple[int, ...]:
@@ -41,13 +61,13 @@ def torch_shape(tensor) -> tuple[int, ...]:
 def read_gguf_header(path: str | Path) -> tuple[dict[str, tuple[str, tuple[int, ...]]], dict[str, object]]:
     """Tensor name -> (GGML type name, torch-order shape), and the scalar metadata fields.
 
-    Array fields (the embedded tokenizer tables) are left out of the metadata.
+    Array fields (the embedded tokenizer tables) are left out of the metadata; of the tokenizer's, only the chat template is kept.
     """
     reader = _reader(path)
     tensors = {t.name: (t.tensor_type.name, torch_shape(t)) for t in reader.tensors}
     meta: dict[str, object] = {}
     for name, field in reader.fields.items():
-        if name.startswith("tokenizer.") or len(field.data) != 1:
+        if (name.startswith("tokenizer.") and name != "tokenizer.chat_template") or len(field.data) != 1:
             continue
         try:
             meta[name] = field.contents()
