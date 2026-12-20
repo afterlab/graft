@@ -1,0 +1,63 @@
+"""Every family on a card with too little memory: every block of every model streamed, on tiny networks and a stand-in card (CPU).
+
+A block's weights are on the card during the block's own call alone, so a part of it or one of its weights used anywhere else stops a
+small card ("Expected all tensors to be on the same device") and goes unseen on a large one. `graft_core_dev.streamed` runs what the nodes
+run and sees every such use. A new loader or a new node that loads a model fails here until a harness or a case runs its network."""
+
+from __future__ import annotations
+
+import logging
+import os
+import unittest
+from pathlib import Path
+
+import torch
+
+from graft_core_dev import streamed
+from graft_core_dev.checks import stream_devices
+from graft_core_dev.own_process import own_process
+from graft_core_dev.tiny import chain, legacy
+
+REPO = Path(__file__).resolve().parents[4]
+
+
+def setUpModule() -> None:
+    torch.set_num_threads(min(4, os.cpu_count() or 1))  # the audio VAEs need them; more only wait for each other
+    logging.getLogger("graft").setLevel(logging.ERROR)
+    chain.host_for(legacy.PLUGIN)  # the core pack first, as a worker loads it
+
+
+class EveryBlockWaits(unittest.TestCase):
+    maxDiff = None
+
+    def test_every_family_gives_the_whole_models_result(self):
+        for name in streamed.harnesses():
+            seen: list[str] = []
+            with self.subTest(family=name):
+                self.assertEqual(streamed.problems(name, seen=seen), [])
+                self.assertTrue(seen, "nothing was streamed")
+        files = {p.relative_to(REPO / "python/plugins").as_posix() for p in REPO.glob("python/plugins/*/src/**/*.py")
+                 if "ctx.models.get(" in p.read_text(encoding="utf-8")}
+        for what in sorted((files | set(streamed.packs_loaders())) - streamed.RAN):
+            with self.subTest(loads=what):
+                self.assertTrue(what in streamed.BESIDE, "no run above loads a model with it: give its network a harness, or a case that "
+                                                         "graft_core_dev/streamed.py names for it")
+
+    def test_every_other_network_gives_the_whole_models_result(self):
+        cases = streamed.cases()
+        for name, run in cases.items():
+            with self.subTest(network=name):
+                self.assertEqual(streamed.case_problems(name, run), [])
+        for what, names in streamed.BESIDE.items():
+            for name in names if isinstance(names, tuple) else ():
+                with self.subTest(loads=what):
+                    self.assertIn(name, cases)
+
+    def test_encoders_language_models_and_vaes_give_the_whole_models_result(self):
+        self.assertEqual(stream_devices.check(), [])
+
+
+load_tests = own_process(__file__)
+
+if __name__ == "__main__":
+    unittest.main()
