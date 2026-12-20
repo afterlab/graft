@@ -13,7 +13,9 @@
   resident blocks, a new streamer) restores and re-applies, so the patch set is always applied exactly once.
 - **Side path** (fp8 `CastLinear`, GGUF, NF4, QuantLinear and anything else that is not a plain float weight, or on
   request): the weight is never touched; a forward hook adds `s * up(down(x))` (conv analog) for LoRA / LoCon, or
-  `x @ dW` with the dense delta for the other kinds, in the module's output dtype.
+  `x @ dW` with the dense delta for the other kinds, in the module's output dtype. The factors stay on the accelerator after their first use.
+  Those of blocks that stream leave it with their block when all of them do not fit beside the call (the streamer's `spare`): a LoRA of 8 GB
+  on a streamed model otherwise fills the card block by block.
 - **Bake** (on request, for a static LoRA set on fp8 / int8 weights): the dequantised weight plus the change is
   quantised again with a recalculated scale (per tensor for fp8 with Q1's scaled-fp8 writer, per row for int8, ConvRot
   rotation kept) and seeded stochastic rounding (one seed per module name), so the patched model runs at the base
@@ -78,6 +80,8 @@ class PatchState:
     backups: dict[tuple[str, str], Original] = field(default_factory=dict)
     hooks: dict[tuple[str, str], SideHook] = field(default_factory=dict)
     uploads: dict[int, list[Callable[[], None]]] = field(default_factory=dict)  # streamed block -> in-place terms
+    side: dict[int, list[_Cached]] = field(default_factory=dict)  # streamed block -> its side paths' tensors
+    last: int | None = None  # the streamed block that arrived last
     streamer: Any = None
     callback: Callable[[int, Any], None] | None = None
 
@@ -107,6 +111,10 @@ class _Cached:
         if key not in self.copies:
             self.copies[key] = {k: None if v is None else v.to(device, dtype) for k, v in self.cpu.items()}
         return self.copies[key]
+
+    def size(self) -> int:
+        """Bytes of one copy in half precision."""
+        return 2 * sum(v.numel() for v in self.cpu.values() if v is not None)
 
 
 class Streaming:
@@ -335,13 +343,26 @@ def _upload_term(state: PatchState, ctx: _Apply, module: nn.Module, planned: Pla
             _write_bias(module, planned, p, strength, module.bias.device, rebind=False)
 
     state.uploads.setdefault(index, []).append(term)
-    if state.callback is None:
-        def on_upload(i: int, _block: Any, uploads=state.uploads) -> None:
-            for fn in uploads.get(i, ()):
-                fn()
+    _on_arrival(state, ctx.streaming.streamer)
 
-        state.callback, state.streamer = on_upload, ctx.streaming.streamer
-        ctx.streaming.streamer.on_upload.append(on_upload)
+
+def _on_arrival(state: PatchState, streamer: Any) -> None:
+    """Have the streamer say when a block arrived: its weights are patched, and the side path of the block before it may leave the card."""
+    if state.callback is not None:
+        return
+
+    def on_upload(i: int, _block: Any) -> None:
+        before, state.last = state.last, i
+        if before is not None and before != i:
+            spare = getattr(streamer, "spare", None)
+            if spare is not None and sum(c.size() for cached in state.side.values() for c in cached) > spare:
+                for c in state.side.get(before, ()):
+                    c.copies.clear()
+        for fn in state.uploads.get(i, ()):
+            fn()
+
+    state.callback, state.streamer = on_upload, streamer
+    streamer.on_upload.append(on_upload)
 
 
 def _bake_slots(module: nn.Module) -> tuple[nn.Module, tuple[str, ...]]:
@@ -409,7 +430,8 @@ def _bake(state: PatchState, ctx: _Apply, key, module: nn.Module, planned: Plann
 
 
 @torch.no_grad()
-def _side(state: PatchState, key, module: nn.Module, planned: Planned, p: Placement, strength: float, work) -> None:
+def _side(state: PatchState, ctx: _Apply, key, module: nn.Module, planned: Planned, p: Placement, strength: float) -> None:
+    work = ctx.work
     hook = state.hooks.get(key)
     if hook is None:
         hook = state.hooks[key] = SideHook(module)
@@ -448,6 +470,10 @@ def _side(state: PatchState, key, module: nn.Module, planned: Planned, p: Placem
             t = c.on(x.device, out.dtype)
             return side_dense(x.to(out.dtype), t["delta"], t["bias"], conv)
     hook.terms.append(term)
+    block = None if ctx.streaming is None else ctx.streaming.block_of.get(id(module))
+    if block is not None and not ctx.streaming.streamer.blocks[block].resident:
+        state.side.setdefault(block, []).append(cached)
+        _on_arrival(state, ctx.streaming.streamer)
 
 
 def _work_device() -> torch.device:
@@ -505,7 +531,8 @@ def restore(state: PatchState, components: Mapping[str, nn.Module], streaming: S
     state.backups.clear()
     state.hooks.clear()
     state.uploads.clear()
-    state.callback = state.streamer = None
+    state.side.clear()
+    state.callback = state.streamer = state.last = None
     state.signature = ()
     state.plan = None
 
@@ -532,7 +559,7 @@ def apply_patch(state: PatchState, components: Mapping[str, nn.Module], patch: P
                 _bake(state, ctx, key, module, planned, p, patch.strength)
                 merged += 1
             else:
-                _side(state, key, module, planned, p, patch.strength, ctx.work)
+                _side(state, ctx, key, module, planned, p, patch.strength)
                 side += 1
     state.signature = (*state.signature, patch.signature)
     state.plan = streaming.key if streaming is not None else None

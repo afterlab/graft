@@ -680,6 +680,7 @@ class BlockStreamer:
         self._size = nbytes or _nbytes
         self.files = FileMap()
         self.on_upload: list[Callable[[int, Any], None]] = []
+        self.spare: int | None = None  # bytes free beside the plan and the call's need: what patches may keep there (None: not known)
         self.stats = {"uploads": 0, "waited": 0, "prefetched": 0, "file_bytes": 0, "copied_bytes": 0, "ring_max_fill": 0}
         self._lock = threading.RLock()
         threaded = self.cuda if threaded is None else threaded

@@ -220,6 +220,51 @@ class Estimates(unittest.TestCase):
         self.assertEqual(quant.matmul_bytes(torch.nn.Linear(4, 4)), 0)
 
 
+class LoraBesideStreamedBlocks(unittest.TestCase):
+    """A LoRA beside quantised layers stayed on the card after its first use. With an 8 GB one (the H3 refiner) the card filled up block by
+    block, whatever was streamed."""
+
+    def run_steps(self, spare: int | None) -> tuple[torch.Tensor, int, int]:
+        """(the result of two steps, the most blocks whose LoRA was on the card at once, the streamed blocks)"""
+        from graft_core.loras import apply
+        from graft_core.loras.adapters import Adapter
+        from graft_core.loras.mapping import Placement, Planned
+        from graft_core.loras.targets import Target
+        from graft_worker.models import offload
+
+        torch.manual_seed(0)
+        net = torch.nn.Sequential(*(torch.nn.Linear(256, 256, bias=False) for _ in range(8)))
+        planned = [Planned(f"{i}", Adapter("lora", {"lora_down.weight": torch.randn(4, 256), "lora_up.weight": torch.randn(256, 4)}),
+                           [Placement(Target("net", f"{i}", (256, 256)), None)]) for i in range(8)]
+        s = offload.install(torch, net, "cpu", available=4 * 256 * 256 * 4)
+        s.spare = spare
+        apply.sync(net, {"net": net}, [apply.Patch(("lora",), planned, 0.01, side=True)], "net", hooks=s, host_copies=lambda _m: {})
+        state, most = getattr(net, apply.STATE_ATTR), []
+        held = lambda: sum(any(c.copies for c in cached) for cached in state.side.values())  # noqa: E731
+        for layer in net:
+            layer.register_forward_hook(lambda *_a: most.append(held()))
+        x = torch.ones(1, 256)
+        with torch.inference_mode():
+            for _ in range(2):
+                x = net(x)
+        streamed = len(state.side)
+        apply.sync(net, {"net": net}, [], "net", hooks=s, host_copies=lambda _m: {})
+        self.assertEqual((s.on_upload, state.side), ([], {}))
+        s.remove()
+        return x, max(most), streamed
+
+    def test_it_leaves_with_its_block_when_it_does_not_fit(self):
+        want, held, streamed = self.run_steps(None)
+        self.assertGreater(streamed, 3)
+        self.assertEqual(held, streamed)  # as before: every one stays
+        size = streamed * 2 * 2 * 4 * 256
+        roomy, held, _n = self.run_steps(size)
+        self.assertEqual(held, streamed)
+        tight, held, _n = self.run_steps(size - 1)
+        self.assertEqual(held, 1)
+        self.assertTrue(torch.equal(want, roomy) and torch.equal(want, tight))
+
+
 class MiniMaxLongSequence(unittest.TestCase):
     """H3 at 2560x1440: 134,000 rows took 21 GB beside the weights, 28 with every row's modulation held through the block."""
 

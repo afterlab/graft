@@ -45,6 +45,8 @@ again, also with a card limited to 12 and 8 GB.
   model and size starts that way until Graft is closed. [Times and memory](docs/models.md#times-and-memory) lists what ran with a card limited
   to 12 and 8 GB.
 - **MiniMax H3 at 2560x1440** (template "MiniMax H3 regenerate a clip at 1440p") runs on a 24 GB card. It ran out of memory before.
+- **A large LoRA on a quantised model that streams** no longer fills the card: its part for a block comes and goes with the block when all of it
+  does not fit beside the run.
 
 ### Changed
 

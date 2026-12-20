@@ -148,6 +148,18 @@ class Retry(unittest.TestCase):
         self.assertEqual(len(b.held), 5)
         self.assertEqual(set(b.held[2:]), {2 * BLOCK})
 
+    def test_patches_are_told_what_is_spare(self):
+        b = Bench()
+        e = b.entry()
+        with b.models.use(e, workspace=18 * GB):
+            first = e.hooks.spare
+        self.assertTrue(2 * GB < first < 4 * GB, first)  # the reserve and what is left of a block
+        b.need = 22 * GB
+        seen = []
+        b.on_try = lambda: seen.append(getattr(b.entry().hooks, "spare", None))
+        b.engine()
+        self.assertEqual(seen[1:], [0] * (len(seen) - 1))  # after running out of memory: nothing
+
     def test_a_task_without_the_hosts_retry_is_tried_once(self):
         b = Bench()
         b.need = 23 * GB

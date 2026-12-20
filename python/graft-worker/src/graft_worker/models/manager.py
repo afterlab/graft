@@ -601,6 +601,9 @@ class ModelManager:
         available = self._planned[e.key] = self._stream_room(e, workspace, keep)
         try:
             self._stream(e, available)
+            if hasattr(e.hooks, "spare"):  # nothing once the call ran out of memory: what it had spare is not known any more
+                free = self.backend.free(self._gpu_used()) or 0
+                e.hooks.spare = 0 if keep is not None else max(0, free - (workspace or modes.auto_headroom(self.backend.capacity() or 0)))
         except Exception as exc:
             if isinstance(exc, MemoryError) or not is_out_of_memory(exc):  # a MemoryError is the host's
                 raise
