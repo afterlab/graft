@@ -8,10 +8,10 @@ Example: `python/plugins/graft-music/examples/stable-audio-3-proof.graft`; templ
 
 | File | Kind / arch | Loader node |
 |---|---|---|
-| `stable-audio-3-small-music`, `-small-sfx`, `-medium` checkpoints (distilled; each holds the network, the duration embedder, the text padding embedding and the SAME autoencoder) | `diffusion_model` / `stable_audio` | Load Stable Audio 3 |
+| `stable-audio-3-small-music`, `-small-sfx`, `-medium` checkpoints (distilled; each holds the network, the duration embedder, the text padding embedding and the SAME autoencoder) | `diffusion_model` / `stable_audio` | Load Stable Audio 3 model |
 | the same checkpoint (`pretransform.model.*`), or a standalone SAME file | `vae` / `stable_audio` | Load Stable Audio 3 VAE or Load VAE |
 | `t5gemma_b_b_ul2.safetensors` (one file, tokenizer inside) | `text_encoder` / `t5gemma_b` | Load Stable Audio 3 text encoder |
-| `*_base` checkpoints (small music, small sfx, medium) | `diffusion_model` / `stable_audio` | Load Stable Audio 3 (variant base) |
+| `*_base` checkpoints (small music, small sfx, medium) | `diffusion_model` / `stable_audio` | Load Stable Audio 3 model (variant base) |
 
 - The variant is read from the file name (`base` -> base), or set on the loader. The network's size and options (width,
   depth, differential attention, memory tokens, local-condition width, time features) come from the tensor shapes.
@@ -28,7 +28,7 @@ Example: `python/plugins/graft-music/examples/stable-audio-3-proof.graft`; templ
     `steps` and `cfg` override (0 = the variant's default); `logsnr_min` / `logsnr_max` are the release's schedule ends.
   - The prompt is encoded with T5Gemma (256 tokens, no special tokens); unused text positions carry the checkpoint's learned
     padding embedding. An empty negative prompt is the unconditional pass.
-- **Load Stable Audio 3**, **Load Stable Audio 3 VAE**, **Load Stable Audio 3 text encoder**.
+- **Load Stable Audio 3 model**, **Load Stable Audio 3 VAE**, **Load Stable Audio 3 text encoder**.
 - LoRA: Load LoRA applies a LoRA (PEFT or kohya names of the network, with or without a `transformer.` / `diffusion_model.` prefix) to
   the model; the shared nodes Empty audio latent (`stable_audio`), VAE encode / decode audio and Audio latent mask work with it.
 

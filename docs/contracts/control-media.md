@@ -236,7 +236,7 @@ manifest is right. Add Node shows two sections:
 | `control` | ApplyControlNet (Apply ControlNet) | CPU (reads the file header; the weights load with the sampler) | `control_net` |
 | `control` | ApplyIPAdapter (Apply IP-Adapter) | GPU (vision encoder and projection) | `ipadapter`, `clip_vision` |
 | `control/preprocessors` | Canny (Canny edges) | CPU always | — |
-| `control/preprocessors` | DepthMap (Depth map) | GPU when there is one | annotator (`model`) |
+| `control/preprocessors` | DepthMap (Depth map (Depth Anything V2)) | GPU when there is one | annotator (`model`) |
 | `control/preprocessors` | Lineart (Line art) | GPU when there is one | annotator (`model`) |
 | `control/preprocessors` | OpenPose (OpenPose (DWPose)) | onnxruntime: CPU unless its CUDA provider is installed | annotators (`detector`, `pose`) |
 | `control/preprocessors` | SoftEdge (Soft edges (HED)) | GPU when there is one | annotator (`model`) |

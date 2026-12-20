@@ -4,7 +4,7 @@ Text nodes in the `text/llm` category. All of them run in the Python worker and 
 
 | Node | What it does | Model file |
 |---|---|---|
-| LLM generate | Text from a loaded LLM: a prompt rewrite, a caption, any chat answer. Pictures go in with a VL model file. | Load LLM: Qwen3, Qwen3.5, Qwen3-VL, Qwen2.5-VL (bf16, fp16, fp8, int8, GGUF) |
+| LLM generate | Text from a loaded LLM: a prompt rewrite, a caption, any chat answer. Pictures go in with a VL model file. | Load LLM (Qwen): Qwen3, Qwen3.5, Qwen3-VL, Qwen2.5-VL (bf16, fp16, fp8, int8, GGUF) |
 | Describe image | One description per picture (batch in, list of texts out), default preset captions in one paragraph. | A VL file that ships its vision tower (Qwen3-VL, Qwen2.5-VL, Qwen3.5) |
 | Caption (Florence-2) | Captions, object detection, region captions, OCR, phrase grounding. Boxes come out as text and as JSON in pixels. | A Florence-2 release (MIT): `model.safetensors`, with `config.json` and the tokenizer files beside it. No remote code is run. |
 | Tag image (WD tagger) | Booru-style tags, most likely first, with the rating; threshold per category, exclude list, trigger-word prefix. | The WD EVA02 large tagger v3 (Apache-2.0): `model.safetensors` with `selected_tags.csv` beside it. |

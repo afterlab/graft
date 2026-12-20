@@ -13,7 +13,7 @@ save keep opening when the plugin changes, if you follow [Changing a node](#chan
 The whole promise is in [contracts/README.md](contracts/README.md#compatibility-in-01x).
 
 This guide covers the layout, what a plugin may import, the SDK (decorators, types, widgets, errors), changing nodes,
-environments, the manifest, `graft check`, testing and publishing, then three worked examples you can run from
+environments, the manifest, `python -m graft check`, testing and publishing, then three worked examples you can run from
 `examples/plugins/`. To bring a whole model to Graft, follow the checklist in [porting-a-model.md](porting-a-model.md).
 The exact contracts are in [contracts/python-sdk.md](contracts/python-sdk.md) and
 [contracts/plugin-manifest.md](contracts/plugin-manifest.md).
@@ -62,7 +62,7 @@ acme.hello/
   preview_matrices.json   optional: latent -> RGB maps for live previews of new architectures
   subgraphs/*.graft  optional: node types implemented by a graph
   docs/nodes/<id>.md optional: the help page of node <id> (see Node help pages)
-  tests/             a test per node, `graft check` as a test, and one for what the code may import (see Testing a plugin without Graft's window)
+  tests/             a test per node, `python -m graft check` as a test, and one for what the code may import (see Testing a plugin without Graft's window)
   example.graft      example graphs (graft run them)
 ```
 
@@ -87,7 +87,7 @@ acme.hello/
 
 Every name your plugin registers starts with its name or its package name (`acme_hello`, `acme_hello.weights`), so that two plugins never mean different things by one name:
 architectures, latent previews, model kinds, model loaders, opaque kinds, caches, model families, VAEs, text recipes, sampler hooks and the extras keys of sampler
-extensions. What belongs to a known architecture may start with that (`sdxl.acme_hello`). Names without an owner in front are Graft's. `graft check` refuses another name, unless
+extensions. What belongs to a known architecture may start with that (`sdxl.acme_hello`). Names without an owner in front are Graft's. `python -m graft check` refuses another name, unless
 `unprefixed` lists it: a name that saved workflows hold must not change. In the app, the first plugin that registers a name in its code keeps it (Graft's packs come
 before all others), and a second one is turned off with a reason that names both. Name your own keys in a model's descriptor, and capabilities and
 sub-types in your model rules, the same way; no check sees those.
@@ -108,7 +108,7 @@ beyond the toolkit, `graft_core.packs`; it is theirs alone.)
 
 **Promised and provisional.** `graft` and each module of the toolkit have two lists of names. Those in `__all__` are promised: they stay as they are in all of
 0.1.x. Those in `PROVISIONAL` work as well and are there to be used, but they follow the models that come out, so a later 0.1.x may change them or
-take them away, and the changelog then says so. If your plugin uses one, try it with each new Graft; `graft check` names those it uses. A name in neither list is private.
+take them away, and the changelog then says so. If your plugin uses one, try it with each new Graft; `python -m graft check` names those it uses. A name in neither list is private.
 
 `graft` itself has four provisional names: `hold_cache`, `lookup_loader`, `comfy` and `ctx.audio_chunk`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
 them on, and do not count on what is in them.
@@ -248,7 +248,7 @@ Architectures make wrong links impossible: `Model<A>` with `type_params={"A": g.
 serves every family), `g.arch(bound="sdxl")` limits a node to a family and its children, and
 `g.arch(from_model_file="ckpt")` takes `A` from the architecture the registry detected for a file input.
 `g.tvar("Int", "Float")` is a whole-type parameter. A type variable is one capital letter, with digits when you need more (`A`, `T2`): every longer
-name belongs to Graft, now or in a later 0.1.x, so `graft check` refuses `Mesh` as a variable. `Opaque<graft.secret>` is Graft's own as well: there is no
+name belongs to Graft, now or in a later 0.1.x, so `python -m graft check` refuses `Mesh` as a variable. `Opaque<graft.secret>` is Graft's own as well: there is no
 way yet for a plugin to be given a secret, so do not take a key as an input (it would be saved in the workflow and its pictures). Architecture ids are dotted by family (`flux1.dev` is within
 `flux1`); a plugin declares new ones in `archs`.
 
@@ -302,8 +302,8 @@ Raise the SDK's exceptions; the app shows them on the node with the message firs
 
 The first four are all `g.GraftError`, so `except g.GraftError` catches them and not a cancel. A plugin may subclass one of them.
 
-Out-of-memory errors are caught by the worker, which frees the accelerator and lets the engine retry once more
-conservatively (`ctx.oom_retry`); any other exception becomes a failed node with its traceback in the log.
+Out-of-memory errors are caught by the worker, which frees the accelerator. The node then runs again with less of its models on the card
+(`ctx.oom_retry` is true), and once more with every block streamed if that was not enough either, so a node must be able to start over. Any other exception becomes a failed node with its traceback in the log.
 
 ## Changing a node without breaking workflows
 
@@ -348,7 +348,7 @@ installed.
 Retiring a node: `@g.node(..., deprecated="Use Sharpen")`. It stays in saved workflows and still runs, with the warning
 `node.deprecated`; search and the node catalogue no longer offer it. In 0.1.x it is kept; Graft's own deprecated names can go in 0.2.0.
 
-`graft check` refuses a former name that is still the name of something else in the node, and a former name claimed twice
+`python -m graft check` refuses a former name that is still the name of something else in the node, and a former name claimed twice
 ([below](#what-graft-check-refuses-and-why)). It cannot know whether you also bumped the version: do that by hand.
 
 ## The model manager
@@ -418,7 +418,7 @@ versions there are not only yours to choose:
   turned off, with the plugins that need it. The rest of Graft runs on. The plugin list says, for example:
   `it needs torch >=2.7,<2.9, and Graft has torch 2.9.1.`
 - So declare ranges that are as wide as what you know to work: `"torch>=2.9"`, not `"torch==2.9.1"` and not `"torch"`. A later
-  0.1.x ships newer packages, and an exact version then turns your plugin off. `graft check` warns about both.
+  0.1.x ships newer packages, and an exact version then turns your plugin off. `python -m graft check` warns about both.
 - When two plugins lock a package differently, the version that suits both ranges is taken. When a locked version does not go
   with the others for a reason of its own (it needs an older numpy), uv picks another one within your ranges.
 - A package that Graft locks always comes from where Graft takes it: a fork of it (git, a URL, a folder) cannot run there.

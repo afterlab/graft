@@ -12,7 +12,7 @@ The release folders, as published:
 | Folder or file | Kind / arch | Loader node |
 |---|---|---|
 | `lm/` (bf16, 3.9 GB), `lm-int8/`, `lm-int4/`, `lm-fp8/`, `lm-mxfp8/`: `model.safetensors`, `tokenizer.json`, `loop/weights.safetensors` | `llm` / `ace_flash_lm` | Load ACE Flash language model |
-| `dit/`: `weights.safetensors` (2B flow DiT, caption and lyrics encoders, silence latents), `config.json`, `tokenizer/` | `diffusion_model` / `ace_flash` | Load ACE Flash DiT |
+| `dit/`: `weights.safetensors` (2B flow DiT, caption and lyrics encoders, silence latents), `config.json`, `tokenizer/` | `diffusion_model` / `ace_flash` | Load ACE Flash model |
 | `decoder/weights.safetensors` (spectral decoder, 48 kHz stereo) | `vae` / `ace_flash` | Load ACE Flash decoder |
 
 - The language model is Qwen3.5-2B looped: 24 stored layers run as 32 (8 prelude, layers 8 to 15 twice, 8 coda; loop

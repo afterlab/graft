@@ -22,7 +22,7 @@ No upstream package is imported, and nothing is fetched at run time.
 - **Demucs**: `htdemucs` and `htdemucs_6s` are one `.th` file each. `htdemucs_ft` is four files (one per source); choose any of them and keep all
   four in one folder, the node finds the others by their names. With a four-source model `guitar` and `piano` are silent. Segments of the
   model's length overlap by `overlap` (default 0.25) with a triangular cross-fade; `shifts` random time shifts are averaged (default 1, drawn from `seed`).
-- **Stems view**: both separation nodes show their stems as stacked lanes on one clock after a run, with solo, mute and a gain in dB per lane (the mix is heard as you change it). **Apply** adds a Gain node for every heard stem whose gain is not 0 dB, a Make list and a Mix audio list to the right of the node, in one edit. A `PlaceAt` node wired straight to a stem output shows as a read-only bar on a "placed clips" lane.
+- **Stems view**: both separation nodes show their stems as stacked lanes on one clock after a run, with solo, mute and a gain in dB per lane (the mix is heard as you change it). **Apply** adds an Audio gain node for every heard stem whose gain is not 0 dB, a Make list and a Mix audio list to the right of the node, in one edit. A `PlaceAt` node wired straight to a stem output shows as a read-only bar on a "placed clips" lane.
 - **Recombine**: connect the stems you want; `-96` dB mutes one (a karaoke mix is the others with vocals at -96).
 
 ## Limits

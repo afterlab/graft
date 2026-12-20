@@ -243,6 +243,10 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 | `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
 | `--target n1` | (repeat for more, or `n1,n2`; `--targets` is the same) run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
 | `--count N` | queue the workflow N times, 1 to 9999: a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays |
+| `--each FILES` | run the workflow once per file: a pattern (`'photos/*.png'`), a list with commas, or a `.csv` file with a row per run, whose columns are the workflow's inputs. The outputs carry the name of the file |
+| `--watch DIR` | run the workflow for each file that appears in a folder, until Ctrl+C |
+| `--each-input name` | the input that gets the file of `--each` or `--watch`, when the workflow has more than one file input |
+| `--skip-existing` | with `--each` or `--watch`: skip a file whose outputs are there already. With `--watch` it also runs the files that are in the folder at the start |
 | `--out DIR` | write the outputs to this folder (a save node with a folder of its own writes there; a relative one is inside DIR). Change a node's folder with `--set 'n_save:folder="shots"'` |
 | `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
 | `--json` | print one JSON event per line on stdout instead of progress lines |
@@ -256,7 +260,7 @@ Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ct
 (`inputs/photo.png`) are read relative to the workflow file. A `Seed` input takes a plain number
 (`--input seed=7`: that seed, fixed). Side-effect nodes run on your own runs without a question; a run an
 agent starts over MCP asks first (Preferences > Agents and Approvals, "Agent actions"). The publishing nodes read the
-variables Graft keeps (`graft vars list`, `set` and `delete`; [Variables and secrets](variables.md)).
+variables Graft keeps (`graft vars list`, `set` and `remove`; [Variables and secrets](variables.md)).
 
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
 exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes

@@ -86,6 +86,21 @@ From 0.1.0 on a name changes only together with such an alias ([the promise](con
 | `graft.music/LoadAceStep` | `graft.music/LoadAceStepModel` (Load ACE-Step 1.5 model) |
 | `graft.music/LoadStableAudio3` | `graft.music/LoadStableAudio3Model` (Load Stable Audio 3 model) |
 
+## CFG of Z-Image and Krea 2
+
+The alphas counted the CFG of these two from 0, every other model from 1. Now all count from 1, so the number is one higher for the same picture.
+Graft raises it when it opens a file that an alpha saved.
+
+| Before | Now |
+|---|---|
+| CFG 0 (one pass, Z-Image Turbo and Krea 2 Turbo) | CFG 1 |
+| CFG 3.5 (Krea 2 Raw) | CFG 4.5 |
+| CFG 4 (Z-Image Base) | CFG 5 |
+
+A workflow keeps the old loader and its old numbers when the CFG comes over a wire, or when Perp-Neg or Mahiro guidance reads the number. The
+loader is then titled **Load Z-Image model (older CFG scale)** or **Load Krea 2 model (older CFG scale)**. To change such a workflow, place a new loader
+and raise the CFG by 1. A value given with `--set` or `--input` to a file that an alpha saved counts as that file does.
+
 ## Older nodes that still run
 
 These pass files or loose frames. Add Node no longer offers them; a saved workflow runs them as before.
