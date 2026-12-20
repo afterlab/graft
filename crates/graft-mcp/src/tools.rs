@@ -212,6 +212,27 @@ pub fn static_tools() -> Vec<Tool> {
             false,
         ),
         tool(
+            "list_templates",
+            "The workflows Graft ships with: name (for open_template), title, description, tags and the models each loads. Starting from one is the surest way to a working graph.",
+            object(
+                json!({
+                    "query": {"type": "string", "description": "Words for what it should make or the model, e.g. 'upscale photo'; empty lists all."},
+                    "limit": {"type": "integer", "minimum": 1, "description": "The best hits first."},
+                }),
+                &[],
+            ),
+            true,
+        ),
+        tool(
+            "open_template",
+            "Open a shipped workflow as a new document, with the installed models filled in. Returns the document id; the next document edits go to it. A name that does not exist is answered with the closest ones.",
+            object(
+                json!({"name": {"type": "string", "description": "A name from list_templates, e.g. 'sdxl-basic'."}}),
+                &["name"],
+            ),
+            false,
+        ),
+        tool(
             "get_graph",
             "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true; then bypassed and muted frames are listed as frame_modes with the nodes they bypass or mute (a frame's mode overrides its nodes' own). Named wires (graft.std Set and Get) are listed as named_wires (scope, name, sets, gets): each Get's value is what feeds its Set's value, as if linked.",
             object(

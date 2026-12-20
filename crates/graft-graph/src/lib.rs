@@ -51,3 +51,5 @@ pub use validate::model_archs;
 
 #[cfg(test)]
 mod doc_tests;
+#[cfg(test)]
+mod history_tests;

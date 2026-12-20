@@ -1,35 +1,87 @@
-//! Per-request context shared by every tool: the engine, who is asking, and the progress channel.
+//! Per-request context shared by every tool: the engine and who is asking. An MCP client asks through a request
+//! of its own; the assistant in the app calls the same tools in the process ([`crate::call_tool`]).
 
 use crate::reply::Reply;
 use graft_core::{
-    DocId, EngineApi, GraphSource,
-    graph::{GraphDoc, Origin},
+    ASSISTANT, DocId, EngineApi, GraphSource,
+    graph::{CoalesceKey, GraphDoc, Origin},
 };
 use rmcp::{RoleServer, model::ProgressNotificationParam, service::RequestContext};
 use std::{path::PathBuf, sync::Arc};
 
+/// What a tool needs to know from whoever calls it.
+#[async_trait::async_trait]
+pub trait Caller: Send + Sync {
+    /// The name its edits, runs and questions carry.
+    fn name(&self) -> String;
+    /// Whether [`Self::progress`] goes anywhere; messages are not formatted otherwise.
+    fn wants_progress(&self) -> bool;
+    async fn progress(&self, progress: f64, total: Option<f64>, message: String);
+    /// Resolves when the caller gives the call up; a run it waits for is cancelled then.
+    async fn cancelled(&self);
+}
+
 pub struct Call<'a> {
     pub engine: &'a Arc<dyn EngineApi>,
-    pub ctx: &'a RequestContext<RoleServer>,
+    pub caller: &'a dyn Caller,
     /// Attached to the running app (approvals appear there) or headless (approvals are denied).
     pub attached: bool,
+    /// The one workflow this caller works on, whatever the user looks at. `None`: the `doc` argument or the
+    /// active document, and files and graphs given inline.
+    pub doc: Option<DocId>,
+    /// The caller's turn: its edits are one undo step.
+    pub turn: Option<CoalesceKey>,
+}
+
+#[async_trait::async_trait]
+impl Caller for RequestContext<RoleServer> {
+    fn name(&self) -> String {
+        let name = self.peer.peer_info().map(|i| i.client_info.name.clone());
+        match name {
+            // The built-in assistant's questions are answered in its chat: nobody else goes by its name.
+            Some(name) if name == ASSISTANT => format!("{name} (MCP)"),
+            Some(name) => name,
+            None => "mcp".into(),
+        }
+    }
+
+    fn wants_progress(&self) -> bool {
+        self.meta.get_progress_token().is_some()
+    }
+
+    async fn progress(&self, progress: f64, total: Option<f64>, message: String) {
+        let Some(token) = self.meta.get_progress_token() else {
+            return;
+        };
+        let mut p = ProgressNotificationParam::new(token, progress).with_message(message);
+        if let Some(t) = total {
+            p = p.with_total(t);
+        }
+        if let Err(e) = self.peer.notify_progress(p).await {
+            tracing::debug!("progress notification not sent: {e}");
+        }
+    }
+
+    async fn cancelled(&self) {
+        self.ct.cancelled().await;
+    }
 }
 
 impl Call<'_> {
     /// Edits and runs from this session carry the client's name (history, toasts, the approval
     /// policy). An MCP origin can never carry approval grants.
     pub fn origin(&self) -> Origin {
-        let client = self
-            .ctx
-            .peer
-            .peer_info()
-            .map(|i| i.client_info.name.clone())
-            .unwrap_or_else(|| "mcp".into());
-        Origin::Mcp { client }
+        Origin::Mcp {
+            client: self.caller.name(),
+        }
     }
 
-    /// The document argument, else the one the user is looking at, else the only open one.
+    /// The caller's own document; without one the document argument, else the one the user is looking at, else
+    /// the only open one.
     pub async fn doc(&self, given: Option<String>) -> Result<DocId, Reply> {
+        if let Some(d) = &self.doc {
+            return Ok(d.clone());
+        }
         if let Some(d) = given {
             return Ok(DocId(d));
         }
@@ -55,6 +107,11 @@ impl Call<'_> {
         path: Option<PathBuf>,
         graph: Option<GraphDoc>,
     ) -> Result<GraphSource, Reply> {
+        if self.doc.is_some() && (path.is_some() || graph.is_some()) {
+            return Err(Reply::error(
+                "this works on the open workflow only: leave out path and graph",
+            ));
+        }
         let graph = match (graph, path) {
             (Some(graph), _) => graph,
             (None, Some(path)) => {
@@ -72,20 +129,11 @@ impl Call<'_> {
     }
 
     pub(crate) fn wants_progress(&self) -> bool {
-        self.ctx.meta.get_progress_token().is_some()
+        self.caller.wants_progress()
     }
 
-    /// Sends a progress notification when the client asked for them (it sent a progress token).
+    /// Reports progress when the caller asked for it.
     pub async fn progress(&self, progress: f64, total: Option<f64>, message: String) {
-        let Some(token) = self.ctx.meta.get_progress_token() else {
-            return;
-        };
-        let mut p = ProgressNotificationParam::new(token, progress).with_message(message);
-        if let Some(t) = total {
-            p = p.with_total(t);
-        }
-        if let Err(e) = self.ctx.peer.notify_progress(p).await {
-            tracing::debug!("progress notification not sent: {e}");
-        }
+        self.caller.progress(progress, total, message).await;
     }
 }

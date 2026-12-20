@@ -24,7 +24,7 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 |---|---|
 | **119 templates** | ready workflows, grouped by 33 model families; with the examples there are 283 |
 | **[476 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
-| **[28 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
+| **[30 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
 <p align="center">
