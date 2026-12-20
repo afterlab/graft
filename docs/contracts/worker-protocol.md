@@ -24,13 +24,14 @@ Code: `crates/graft-protocol` (single definition); generated `protocol/worker.sc
 
 ## 2. Messages
 
-Host → worker (`HostMsg`): `init`, `execute`, `cancel {task, reason: user|job_failed|shutdown}`,
+Host → worker (`HostMsg`): `init`, `execute`, `call` (since 0.1.1), `cancel {task, reason: user|job_failed|shutdown}`,
 `release {values}`, `export {req, value, mode}`, `import {req, value, desc}`, `chunk`,
 `transfer_done {segment}`, `model_cmd {req, cmd}`, `query {req, what}`, `ping {nonce}`,
 `shutdown {grace_ms}`.
 
 Worker → host (`WorkerMsg`): `hello` (first frame, unprompted), `ready`, `init_failed`, `started`,
-`progress`, `preview`, `audio_chunk`, `log`, `result {task, outputs, stats}`, `failed {task, error}`, `cancelled`,
+`progress`, `preview`, `audio_chunk`, `text_chunk`, `log`, `result {task, outputs, stats}`, `done {task, result, stats}` (the end of a `call`),
+`failed {task, error}`, `cancelled`,
 `exported`, `imported`, `chunk`, `transfer_done`, `model_state` (after every task and whenever
 residency changes), `req_error`, `pong {nonce, busy}`, `bye`.
 
@@ -41,9 +42,13 @@ worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, device
 host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash, interface_hash?}], settings, dirs,
               path_map, shm_prefix, log_level}
 worker: ready {nodes, warnings, failed[{plugin, error}]}        (or init_failed: no plugin could be loaded)
-host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?}
-        hints: {memory_mode?, device_index?, dtype?, oom_retry}; outputs_dir: the outputs folder of this job
-worker: started → progress* / preview* / audio_chunk* / log* → result | failed | cancelled
+host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?, outputs_dir?, model_roots?}
+        hints: {memory_mode?, device_index?, dtype?, oom_retry}; outputs_dir: the outputs folder of this job;
+        model_roots: the folders searched for models when the task was sent (since 0.1.1; without it: GRAFT_MODEL_DIRS of the worker)
+worker: started → progress* / preview* / audio_chunk* / text_chunk* / log* → result | failed | cancelled
+worker: model_state
+host:   call {task, plugin, entry, params, model_roots?}
+worker: started → progress* / text_chunk* / log* → done | failed | cancelled
 worker: model_state
 ```
 
@@ -54,6 +59,12 @@ computes that hash from the manifest as written, so a plugin built with an older
 `manifest_hash` alone (a text or a default, also one the SDK writes) only gives a warning. Pickle model files need no approval, so no hint names them. A task
 on a CUDA worker initialises CUDA before it resets the peak-memory statistics, so a CPU node may be a fresh
 worker's first task.
+
+**A `call`** runs a function that no node is behind: the steps of the assistant (core-api.md §8a). `entry` is `module:function` of `plugin`,
+imported from the `src` of that plugin only; `params` (JSON) are its keyword arguments, beside the same context object a node gets, on the same
+executor thread. What it returns must be JSON and comes back in `done`. It has no node id, so it is in no manifest, no search and no workflow;
+the host sends only entries of Graft's own core pack. `cancel` and the task ids are those of `execute`. The models it uses are marked
+`assistant` in `model_state` until a node uses them (§7).
 
 Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `dependency`,
 `model_load`, `unsupported`, `worker_crashed`, `protocol`, `internal`; each with a one-sentence
@@ -69,7 +80,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - fd 0 is also protected: the protocol input is a private duplicate and fd 0 points at the null device, so a
   node cannot swallow a frame by reading stdin. `faulthandler` writes native crash traces to stderr.
 - A frame that does not decode is consumed whole and never fatal: an `execute` that cannot be decoded is
-  answered with `failed` (kind `protocol`), a request with a `req` id with `req_error`, anything else
+  answered with `failed` (kind `protocol`), as is a `call`, a request with a `req` id with `req_error`, anything else
   leaves a stderr line. An oversized frame (payload not consumed) ends the conversation like EOF.
   `execute` before `init` fails with `protocol`; a second `init` is answered with `init_failed`.
 - `hello` is sent before any plugin is imported (torch is imported first, so `devices` and `runtime.torch`
@@ -191,6 +202,10 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
   one in `configure`) comes with each `execute`, so a changed setting applies to the next task.
 - `audio_chunk {task, port, sample_rate, channels, pcm}`: a node streams audio while it runs with `ctx.audio_chunk(port, pcm, rate)`;
   `pcm` is interleaved little-endian f32 in -1..1, in order per port. The host may play or store it; the final value still arrives in `result`.
+- `text_chunk {task, port, text}`: a task writes text while it runs with `ctx.stream(port, text)`. Each adds to the text of its port; the order
+  across ports is kept. The worker joins what comes within 1/30 s into one message and sends the rest before the message that ends the task, also
+  when that is `failed` or `cancelled`. The task gives whole characters. A node's full text still arrives in `result`, and only that is cached.
+  The assistant's ports are `answer`, `thinking` and `tool`.
 - **Cancel**: a reader thread decodes frames while the executor thread runs a node. `cancel` sets the
   task's flag at once; `ctx.check_cancelled()` (every sampler step, between model-load shards, per tile)
   raises `graft.Cancelled` → `cancelled`. No reply within `cancel_grace` (default 5 s) → the host kills
@@ -251,13 +266,14 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
 ## 7. Model manager commands
 
 `model_cmd`: `unload {key}`, `unload_all`, `offload {key, tier: gpu|cpu|mmap}`, `trim_vram {target_free}`
-(offload LRU unpinned models until free ≥ target; kept-loaded models stay), `prefetch {descriptor, tier}`,
+(offload LRU unpinned models until free ≥ target; kept-loaded models stay), `yield_card {keep_ram}` (the assistant's models leave the
+accelerator: to RAM while `keep_ram` bytes stay available beside them, else to their files; the host sends it before the first GPU task of a run), `prefetch {descriptor, tier}`,
 `free_vram {mode: offload|unload|trim, target_free?}` (the Free VRAM node and action: `offload` moves accelerator
 models to the `cpu` tier, `unload` drops models from the worker, `trim` offloads least recently used ones until
 `target_free` bytes are free; models in use or kept loaded stay; afterwards the accelerator cache and torch's pinned
 host cache are emptied). `model_state`: `reply_to` (the `req` it answers, else empty), entries `{key, label, arch,
-bytes, tier, pinned, last_used_ms, residency}` (`pinned` = in use by the running call; `residency` = `auto |
-keep_loaded | unload_after_use`, python-sdk.md §4), VRAM `{total, free, reserved}`, RAM, `pinned_host_bytes`
+bytes, tier, pinned, last_used_ms, residency, assistant}` (`pinned` = in use by the running call; `residency` = `auto |
+keep_loaded | unload_after_use`, python-sdk.md §4; `assistant` = a `call` used it last, so it is the first to leave whatever is short), VRAM `{total, free, reserved}`, RAM, `pinned_host_bytes`
 (page-locked host memory the worker holds, group offloading's copies included).
 `unload {key}` drops kept-loaded models too (an explicit request); `unload_all` likewise. The host's idle shutdown
 skips a worker whose last `model_state` lists a kept-loaded model.

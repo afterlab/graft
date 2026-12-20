@@ -16,6 +16,7 @@ import os
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterable
 
 import graft as g
 import torch
@@ -35,17 +36,27 @@ class Embedding:
     vectors: dict[str, torch.Tensor]  # tower -> [n, width] float32 (a CLIP-L-only file has just clip_l)
 
 
-def _roots() -> list[Path]:
-    return [Path(p) for p in os.environ.get("GRAFT_MODEL_DIRS", "").split(os.pathsep) if p]
+def _files(folder: Path) -> list[Path]:
+    """Every file below `folder`, sorted. Linked folders are followed, each target once, so a loop ends."""
+    seen: set[str] = set()
+    out: list[Path] = []
+    for at, below, names in os.walk(folder, followlinks=True):
+        real = os.path.realpath(at)
+        if real in seen:
+            below.clear()
+            continue
+        seen.add(real)
+        out += [Path(at) / n for n in names]
+    return sorted(out)
 
 
-def find_embedding(name: str, roots: list[Path] | None = None) -> Path:
+def find_embedding(name: str, roots: Iterable[Path] | None = None) -> Path:
     """The file for `name` (with or without extension, any case, optional sub-folder) under `<root>/embeddings`."""
     want = name.strip().lower().replace("\\", "/")
     stem = want.rsplit(".", 1)[0] if want.endswith(EXTENSIONS) else want
-    for root in roots if roots is not None else _roots():
+    for root in roots if roots is not None else g.model_folders():
         folder = root / "embeddings"
-        for path in sorted(folder.rglob("*")) if folder.is_dir() else []:
+        for path in _files(folder):
             if path.suffix.lower() not in EXTENSIONS:
                 continue
             rel = path.relative_to(folder).with_suffix("").as_posix().lower()

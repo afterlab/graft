@@ -12,7 +12,8 @@ model streams with partial residency inside it). Text encoders (descriptors with
 use when `free_after_encode` asks for it, or by default when one over 8 GB is idle and a model over 12 GB comes in. Residency (`graft.memory`): `keep_loaded` entries are never dropped to `mmap` or
 evicted for headroom, skipped by `free_vram`, and leave the accelerator only when a call cannot fit otherwise;
 `unload_after_use` is the engine's (it sends `unload` after the last consumer). `ram_keep_free_bytes` is the available system
-memory below which idle `cpu`-tier models go to `mmap` too, whatever the budget says. Public methods may be called
+memory below which idle `cpu`-tier models go to `mmap` too, whatever the budget says. The models of a `call` (the assistant's) are the first
+to leave whatever is short, and `yield_card` takes them off the accelerator before a run needs it. Public methods may be called
 from the executor thread and from the prefetch thread; `on_change` runs after the lock is released.
 """
 
@@ -70,6 +71,7 @@ class ModelManager:
         self._key_locks: dict[str, threading.Lock] = {}
         self._dirty = False
         self._mode, self._escalate = "auto", False
+        self.assistant = False  # whether the task that runs is a `call`: the models it uses are marked
         self.on_change: Callable[[], None] = lambda: None
         # The streaming hook: (torch, module, onload device, offload device, available=bytes) -> handle with remove(),
         # describe(), and optionally replan(available) and device_bytes().
@@ -115,11 +117,11 @@ class ModelManager:
             self.on_change()
 
     def _lru(self, keep: Callable[[Entry], bool], *, kept: bool = True) -> Entry | None:
-        """The least recently used unpinned entry `keep` accepts; `keep_loaded` entries only when nothing
-        else qualifies, and never when `kept` is False."""
+        """The least recently used unpinned entry `keep` accepts, the assistant's before those of runs; `keep_loaded` entries
+        only when nothing else qualifies, and never when `kept` is False."""
         pool = [e for e in self._entries.values() if e.pins == 0 and keep(e)]
         normal = [e for e in pool if e.residency != "keep_loaded"]
-        return min(normal or (pool if kept else []), key=lambda e: e.last_used, default=None)
+        return min(normal or (pool if kept else []), key=lambda e: (not e.assistant, e.last_used), default=None)
 
     def _streamed(self, e: Entry) -> int:
         """Accelerator bytes a streamed entry holds (its rest, resident blocks and slots)."""
@@ -335,7 +337,7 @@ class ModelManager:
                     with self._lock:
                         size = int(bytes_hint or module_nbytes(module))
                         entry = Entry(key=key, label=label or key, bytes=size, module=module, arch=arch, loader=load, policy=_policy(offload),
-                                      residency=wanted or "auto")
+                                      residency=wanted or "auto", assistant=self.assistant)
                         self._entries[key] = entry
                         self._dirty = True
                         log.info("loaded %s (%d MB) into the cpu tier", entry.label, size // _MB)
@@ -357,6 +359,7 @@ class ModelManager:
         entry = self._entries.get(key)
         if entry is not None:
             entry.touch()
+            entry.assistant = self.assistant
             if entry.module is None:
                 self._reload(entry)
                 self._enforce_ram(keep=entry)
@@ -444,6 +447,7 @@ class ModelManager:
             for e in entries:
                 e.pins += 1
                 e.touch()
+                e.assistant = self.assistant
         level, oom, placed = None, False, False
         try:
             try:
@@ -708,6 +712,21 @@ class ModelManager:
             self._dirty = True
         self._notify()
 
+    def yield_card(self, keep_ram: int) -> None:
+        """A run takes the card: the assistant's models leave it. They stay in RAM while `keep_ram` bytes remain available beside them,
+        else they go to the mmap tier and the next step reads their file again."""
+        with self._lock:
+            for e in [e for e in self._entries.values() if e.assistant and not e.pins and e.tier != "mmap"]:
+                comes_to_ram = e.bytes if e.tier == "gpu" else 0
+                if e.loader is not None and self._available_ram() - comes_to_ram < keep_ram:
+                    self._move(e, "mmap", f"a run takes the card, and {_size(keep_ram)} of system memory are kept free beside it")
+                elif self._holds_gpu(e):
+                    self._evict(e, "a run takes the card")
+            self._free_memory()
+            self._enforce_ram()
+            self._dirty = True
+        self._notify()
+
     def host_copies(self, module: Any) -> dict[tuple[int, str], Any]:
         """The CPU tensors the weights of `module` on the accelerator were copied from (`offload.host_copies`)."""
         return offload.host_copies(module)
@@ -773,7 +792,7 @@ class ModelManager:
         with self._lock:
             now = time.monotonic()
             entries = [p.ModelEntryState(key=e.key, label=e.label, arch=e.arch, bytes=e.bytes, tier=e.tier, pinned=e.pins > 0,
-                                         last_used_ms=int((now - e.last_used) * 1000), residency=e.residency)
+                                         last_used_ms=int((now - e.last_used) * 1000), residency=e.residency, assistant=e.assistant)
                        for e in sorted(self._entries.values(), key=lambda e: e.last_used)]
             # What plugins keep outside any model counts too, while it is held (the memory card lists it, Unload All drops it).
             entries += [p.ModelEntryState(key=h.key, label=h.label, arch=None, bytes=n, tier="cpu", pinned=False, last_used_ms=0, residency="auto")
