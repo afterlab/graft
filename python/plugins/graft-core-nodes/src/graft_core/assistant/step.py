@@ -16,7 +16,7 @@ import torch
 
 from graft_core.assistant.calls import Tool
 from graft_core.assistant.session import SESSION, Open, running
-from graft_core.assistant.template import Chat, Conversation, Picture, Written, checked, picture_inputs
+from graft_core.assistant.template import Chat, Conversation, Picture, Written, chat_of, checked, picture_inputs
 from graft_core.assistant.writing import PORTS, Sampling, Writing, again, vocabulary
 from graft_core.text.api import NotReady
 from graft_core.text.generate import LLM, load_llm
@@ -109,8 +109,11 @@ def descriptor(req: Request) -> dict[str, Any]:
 def memory_bytes(config: Any, tokens: int) -> int:
     """What the model remembers of `tokens` tokens."""
     kinds = list(getattr(config, "layer_types", None) or ["full_attention"] * config.num_hidden_layers)
-    linear = kinds.count("linear_attention")
-    out = (len(kinds) - linear) * 2 * config.num_key_value_heads * config.head_dim * tokens * 2
+    linear, out = kinds.count("linear_attention"), 0
+    for n, kind in enumerate(kinds):
+        layer = config.per_layer_config[n]
+        held = min(tokens, config.sliding_window - 1 + PART) if kind == "sliding_attention" else 0 if kind == "linear_attention" else tokens
+        out += 2 * layer.num_key_value_heads * layer.head_dim * held * 2
     if linear:
         keys, values = config.linear_num_key_heads * config.linear_key_head_dim, config.linear_num_value_heads * config.linear_value_head_dim
         out += linear * 4 * (config.linear_num_value_heads * config.linear_key_head_dim * config.linear_value_head_dim
@@ -121,7 +124,8 @@ def memory_bytes(config: Any, tokens: int) -> int:
 def reading_bytes(config: Any, part: int, tokens: int) -> int:
     """What reading `part` tokens at once takes beside the weights and the memory, with `tokens` in the end. Measured with
     `python -m graft_core_dev.tiny.assistant_proof memory`: one layer at a time has its keys and values once for every head."""
-    return (200 << 20) + part * config.hidden_size * 32 + tokens * 4 * (config.num_attention_heads * config.head_dim + part)
+    layers = [config.per_layer_config[n] for n in range(config.num_hidden_layers)]
+    return (200 << 20) + part * config.hidden_size * 32 + tokens * 4 * (max(c.num_attention_heads * c.head_dim for c in layers) + part)
 
 
 def tower_bytes(llm: LLM) -> int:
@@ -251,9 +255,9 @@ class _Step:
         req, models = self.req, self.ctx.models
         entry = self._model()
         llm: LLM = entry.module
-        chat = Chat(llm.tokenizer, llm.chat_template, llm.info.family)
+        chat = chat_of(llm.tokenizer, llm.chat_template, llm.info.family)
         vocabulary(llm.tokenizer)  # made once; `prepare` has the time
-        talk = self._conversation(chat, bool(req.picture_file) or llm.info.vision)
+        talk = self._conversation(chat, bool(req.picture_file) or _sees(llm))
         ids, keys, prompt, left = talk.ids, talk.keys, len(talk.ids), 0
         if write:
             written = self._begin(chat, talk, llm.eos).ids
@@ -264,8 +268,8 @@ class _Step:
         if talk.pictures:
             llm._encoder.ensure_vision().visual.to("cpu")
         config = llm.model.config
-        linear = "linear_attention" in (getattr(config, "layer_types", None) or ())
-        at = SESSION.place(keys, linear)
+        saved = not {"linear_attention", "sliding_attention"}.isdisjoint(getattr(config, "layer_types", None) or ())
+        at = SESSION.place(keys, saved)
         looks = any(p.at + p.tokens > at for p in talk.pictures if p.at < len(ids))
         part = SMALL_PART if tight else PART
 
@@ -280,7 +284,7 @@ class _Step:
             return self._result("context", context, prompt, kept=0, read=0, streamed=False)
         room, need = needs(context)
         with self._placed(entry, need, whole):
-            at = SESSION.place(keys, linear)
+            at = SESSION.place(keys, saved)
             SESSION.cut(at, (talk.start, talk.newest, talk.answer))
             stop, streamed, started = "end", g.is_streamed(llm.model), time.monotonic()
             try:
@@ -341,6 +345,11 @@ class _Step:
         return {"message": w.message, "stop": stop, "cut_call": w.cut_call if stop == "length" else None, **out, "searches": w.searches}
 
 
+def _sees(llm: LLM) -> bool:
+    """Whether the model's own file holds the part that looks at pictures (a Qwen VL release says `vision`, Gemma 4 `pictures`)."""
+    return bool(getattr(llm.info, "vision", False) or getattr(llm.info, "pictures", False))
+
+
 def _backend(models: Any) -> Any:
     return models.backend
 
@@ -361,8 +370,10 @@ class _Reader:
         self.prompt = len(talk.ids)
         self.seen: list[tuple[Picture, Any]] = []
         self.positions: torch.Tensor | None = None
+        self.whole = [p for p in talk.pictures if getattr(llm.model.config, "use_bidirectional_attention", None) == "vision"]  # the tokens of such a
+        # picture look at each other, so they are read in one part
         self.before: Any = None  # the running state before the part that was stopped in the middle
-        self.cache = SESSION.to_card(llm.model.config, self.device, room)
+        self.cache = SESSION.to_card(llm.model.config, self.device, room, max([part, *(p.tokens for p in self.whole)]))
         if talk.pictures:
             self._look(talk)
 
@@ -376,6 +387,9 @@ class _Reader:
         while True:
             self.ctx.check_cancelled()
             stop = min([p for p in SESSION.places if p > self.used] + [self.used + self.part, end])
+            for p in self.whole:
+                if p.at < stop < p.at + p.tokens:
+                    stop = p.at if p.at > self.used else p.at + p.tokens
             out = self._stoppable(stop) if stop - self.used >= LONG else self._forward(self.used, stop)
             self.used = stop
             if stop in SESSION.places:
@@ -411,19 +425,26 @@ class _Reader:
 
     def _forward(self, start: int, stop: int) -> Any:
         ids = torch.tensor([self.ids[start:stop]], device=self.device)
-        if self.positions is None:
+        shown = self._part(start, stop)
+        if self.positions is None and not shown:
             return self.llm.model(input_ids=ids, cache=self.cache, use_cache=True)
+        if self.positions is None:
+            types = torch.zeros(1, stop, dtype=torch.long, device=self.device)
+            for p in self.whole:
+                types[0, p.at:p.at + p.tokens] = 1
+            return self.llm._encoder.vl(input_ids=ids, mm_token_type_ids=types, cache=self.cache, use_cache=True, mm_encoder_outputs=shown)
         behind = torch.arange(max(0, stop - max(start, self.prompt))) + int(self.positions.max()) + 1 + max(0, start - self.prompt)  # what is written
         places = torch.cat([self.positions[:, :, start:stop], behind.expand(3, 1, -1)], dim=-1)
-        return self.llm._encoder.vl(input_ids=ids, position_ids=places.to(self.device), cache=self.cache, use_cache=True, mm_encoder_outputs=self._part(start, stop))
+        return self.llm._encoder.vl(input_ids=ids, position_ids=places.to(self.device), cache=self.cache, use_cache=True, mm_encoder_outputs=shown)
 
     def _look(self, talk: Conversation) -> None:
         """Work out where everything is, and look at the pictures that are not read yet."""
         encoder, family = self.llm._encoder, self.llm.info.family
-        types = torch.zeros(1, self.prompt, dtype=torch.long)
-        for p in talk.pictures:
-            types[0, p.at:p.at + p.tokens] = 1
-        self.positions = encoder.vl.get_rope_index(torch.tensor([talk.ids]), types, image_grid_thw=torch.tensor([p.grid for p in talk.pictures]))[0]
+        if not self.whole:
+            types = torch.zeros(1, self.prompt, dtype=torch.long)
+            for p in talk.pictures:
+                types[0, p.at:p.at + p.tokens] = 1
+            self.positions = encoder.vl.get_rope_index(torch.tensor([talk.ids]), types, image_grid_thw=torch.tensor([p.grid for p in talk.pictures]))[0]
         new = [p for p in talk.pictures if self.used < p.at + p.tokens and p.at < len(self.ids)]
         if not new:
             return

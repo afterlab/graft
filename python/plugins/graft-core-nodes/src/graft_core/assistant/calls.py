@@ -6,15 +6,17 @@ needs no look-ahead, and it never changes: `after(bytes)` is a new one, or None 
 only be one thing.
 
 `Schemas` turns the JSON schemas of the tools into such items (the part of JSON Schema that assistant-step.md lists; other words are refused) and
-`fits` checks a value against one. JSON is written as Python's json.dumps does, which is how the chat templates show it to the model.
+`fits` checks a value against one. How a value is written is a `Notation`: `JSON` as Python's json.dumps does it, or `GEMMA`, each as the chat
+templates show it to the model.
 
-A model family's way to write a call is a `Format`: `XmlFormat` (Qwen3.5, Qwen3.8) and `JsonFormat` (Qwen3, Qwen3-VL)."""
+A model family's way to write a call is a `Format`: `XmlFormat` (Qwen3.5, Qwen3.8), `JsonFormat` (Qwen3, Qwen3-VL) and `GemmaFormat` (Gemma 4)."""
 
 from __future__ import annotations
 
 import json
 import re
 from collections.abc import Callable, Iterable, Sequence
+from copy import copy
 from dataclasses import dataclass, replace
 from fractions import Fraction
 from functools import cached_property
@@ -210,6 +212,41 @@ class Number(Item):
         return (replace(self, text=text),) if self._reaches(text) else None
 
 
+@dataclass(frozen=True)
+class Notation:
+    """How values are written."""
+
+    literal: Callable[[Any], bytes]  # a fixed value
+    text: Items
+    comma: str
+    key: Callable[[str], str]  # the name of a field, up to its value
+    free_key: str  # what a field no schema names begins with
+    key_end: int  # the byte that ends such a name
+    after_key: Items
+    key_bytes: frozenset[int]
+
+
+JSON = Notation(literal=lambda v: dumps(v).encode(), text=STRING, comma=", ", key=lambda name: dumps(name) + ": ", free_key='"', key_end=0x22,
+                after_key=(Lit(b": "),), key_bytes=frozenset(range(0x20, 0x7F)) - frozenset(b'"\\'))
+
+QUOTE, CLOSE = b"\xff", b"\xfe"  # two marks of Gemma's as bytes that no text has, so that only the marks themselves open and close
+
+
+def _gemma(value: Any) -> bytes:
+    """A value as Gemma's chat template writes it: no spaces, names bare and in order, texts between marks."""
+    if isinstance(value, str):
+        return QUOTE + value.encode() + QUOTE
+    if isinstance(value, dict):
+        return b"{" + b",".join(k.encode() + b":" + _gemma(value[k]) for k in sorted(value, key=str.lower)) + b"}"
+    if isinstance(value, list):
+        return b"[" + b",".join(map(_gemma, value)) + b"]"
+    return dumps(value).encode()
+
+
+GEMMA = Notation(literal=_gemma, text=(Lit(QUOTE), Until(QUOTE)), comma=",", key=lambda name: name + ":", free_key="", key_end=0x3A, after_key=(),
+                 key_bytes=frozenset(range(0x21, 0x7F)) - frozenset(b':,{}[]<>"\\'))
+
+
 @dataclass(frozen=True, eq=False)
 class Fields(Item):
     """What can come next in an object: a named field that is not there yet, a free one, or the end."""
@@ -221,14 +258,16 @@ class Fields(Item):
 
     def open(self) -> Iterable[Items]:
         named, extra = self.schema.get("properties") or {}, _extra(self.schema)
-        comma = ", " if self.used else ""
+        note = self.schemas.notation
+        comma = note.comma if self.used else ""
         if self.used.issuperset(self.schema.get("required") or ()):
             yield (Lit(b"}"),)
         for name, schema in named.items():
             if name not in self.used:
-                yield (lit(f"{comma}{dumps(name)}: "), *self.schemas.value(schema), replace(self, used=self.used | {name}))
+                yield (lit(comma + note.key(name)), *self.schemas.value(schema), replace(self, used=self.used | {name}))
         if extra is not None:
-            yield (lit(comma + '"'), Key(self, self.used | named.keys(), extra))
+            begin = comma + note.free_key
+            yield (*((lit(begin),) if begin else ()), Key(self, self.used | named.keys(), extra))
 
 
 @dataclass(frozen=True, eq=False)
@@ -239,17 +278,19 @@ class Key(Item):
     taken: frozenset[str]
     schema: Any
     text: str = ""
-    _first = frozenset(range(0x20, 0x7F)) - {0x5C}
 
     def first(self) -> frozenset[int]:
-        ends = self.text and self.text not in self.taken
-        return frozenset((0x22,)) if ends and len(self.text) >= KEY_LENGTH else self._first if ends else self._first - {0x22}
+        note = self.fields.schemas.notation
+        if not self.text or self.text in self.taken:
+            return note.key_bytes
+        return (frozenset() if len(self.text) >= KEY_LENGTH else note.key_bytes) | {note.key_end}
 
     def step(self, byte: int) -> Items | None:
         if byte not in self.first():
             return None
-        if byte == 0x22:
-            return (Lit(b": "), *self.fields.schemas.value(self.schema), replace(self.fields, used=self.fields.used | {self.text}))
+        note = self.fields.schemas.notation
+        if byte == note.key_end:
+            return (*note.after_key, *self.fields.schemas.value(self.schema), replace(self.fields, used=self.fields.used | {self.text}))
         return (replace(self, text=self.text + chr(byte)),)
 
 
@@ -266,7 +307,7 @@ class More(Item):
         if self.count >= self.schema.get("minItems", 0):
             yield (Lit(b"]"),)
         if self.count < self.schema.get("maxItems", float("inf")):
-            comma = (Lit(b", "),) if self.count else ()
+            comma = (lit(self.schemas.notation.comma),) if self.count else ()
             yield (*comma, *self.schemas.value(self.schema.get("items", True)), replace(self, count=self.count + 1))
 
 
@@ -286,12 +327,21 @@ def _types(schema: dict[str, Any]) -> tuple[str, ...]:
 class Schemas:
     """The schemas of one tool. Built once, with every word in them checked."""
 
+    notation = JSON
+
     def __init__(self, root: Any):
         self.defs = root.get("$defs", {}) if isinstance(root, dict) else {}
         self._made: dict[int, Items] = {}
         self.root = root
         for schema in (root, *self.defs.values()):
             self._check(schema)
+
+    @cached_property
+    def gemma(self) -> "Schemas":
+        """The same, its values in Gemma's notation."""
+        out = copy(self)
+        out.notation, out._made = GEMMA, {}
+        return out
 
     def _check(self, schema: Any) -> None:
         if isinstance(schema, bool):
@@ -338,7 +388,7 @@ class Schemas:
         return [{**{k: v for k, v in schema.items() if k in WORDS}, "type": t} for t in _types(schema)]
 
     def value(self, schema: Any) -> Items:
-        """A value as JSON."""
+        """A value in the notation."""
         made = self._made.get(id(schema))
         if made is None:
             made = self._made[id(schema)] = (Later(lambda: self._value(schema)),)
@@ -349,16 +399,16 @@ class Schemas:
         return options[0] if len(options) == 1 else (Choice(tuple(options)),)
 
     def plain(self, schema: dict[str, Any]) -> Items:
-        """A value of one of `options` as JSON."""
+        """A value of one of `options`."""
         if "enum" in schema:
-            return (Choice(tuple((lit(dumps(v)),) for v in schema["enum"])),)
+            return (Choice(tuple((Lit(self.notation.literal(v)),) for v in schema["enum"])),)
         kind = schema["type"]
         if kind == "object":
             return (Lit(b"{"), Fields(self, schema))
         if kind == "array":
             return (Lit(b"["), More(self, schema))
         if kind == "string":
-            return STRING
+            return self.notation.text
         if kind == "null":
             return (Lit(b"null"),)
         if kind == "boolean":
@@ -476,10 +526,21 @@ class Tool:
 
 class Format:
     """`open` is the token a call begins with; `items` is everything after it, with the closing mark; `name` finds the tool in the text
-    written so far; `read` takes a complete call apart."""
+    written so far; `read` takes a complete call apart. `marks`: the model's own marks that occur inside a call, and the byte that stands for
+    each in `items`; `spelled` gives the text with the marks, `text` the one for `name` and `read`, where no text a value holds looks like one."""
 
     open = "<tool_call>"
     close = "</tool_call>"
+    marks: dict[str, bytes] = {}
+
+    def spelled(self, call: bytes) -> str:
+        for mark, byte in self.marks.items():
+            call = call.replace(byte, mark.encode())
+        return call.decode("utf-8", "ignore")
+
+    @staticmethod
+    def text(call: bytes) -> str:
+        return call.decode("utf-8", "surrogateescape")
 
     def items(self, tools: Sequence[Tool]) -> Items:
         raise NotImplementedError
@@ -579,3 +640,45 @@ class XmlFormat(Format):
         schemas = next(t.schemas for t in tools if t.name == name)
         named = schemas.root.get("properties") or {}
         return str(name), {k: _value(schemas, named[k], v) for k, v in self._param.findall(text)}
+
+
+class GemmaFormat(Format):
+    """`call:NAME{field:value,…}` between the marks, the values in `GEMMA`."""
+
+    open = "<|tool_call>"
+    close = "<tool_call|>"
+    marks = {'<|"|>': QUOTE, close: CLOSE}
+
+    _name = re.compile(r"call:([^{]+)\{")
+    _plain = re.compile(r"[^,{}\[\]]+")
+
+    def items(self, tools: Sequence[Tool]) -> Items:
+        return (Lit(b"call:"), Choice(tuple((lit(t.name), *t.schemas.gemma.value(t.schemas.root)) for t in tools)), Lit(CLOSE))
+
+    def name(self, text: str) -> str | None:
+        found = self._name.match(text)
+        return found and found[1]
+
+    def read(self, text: str, tools: Sequence[Tool]) -> tuple[str, dict[str, Any]]:
+        name = str(self.name(text))
+        return name, self._read(text, len(f"call:{name}"))[0]
+
+    def _read(self, text: str, at: int) -> tuple[Any, int]:
+        """The value that begins at `at`, and where it ends."""
+        quote = self.text(QUOTE)
+        if text[at] == quote:
+            end = text.index(quote, at + 1)
+            return text[at + 1:end], end + 1
+        if text[at] not in "{[":
+            word = self._plain.match(text, at)
+            assert word is not None  # the machine let nothing else through
+            return json.loads(word[0]), word.end()
+        named, out, at = text[at] == "{", [], at + 1
+        while text[at] not in "}]":
+            key, at = None, at + (text[at] == ",")
+            if named:
+                end = text.index(":", at)
+                key, at = text[at:end], end + 1
+            value, at = self._read(text, at)
+            out.append((key, value))
+        return (dict(out) if named else [v for _, v in out]), at + 1

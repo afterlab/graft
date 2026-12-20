@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -253,6 +254,104 @@ class Model(unittest.TestCase):
         self.assertEqual(SIZES["qwen3_5", 64, 5120], "27b")
         self.assertEqual(RELEASES["qwen35_27b"], ("qwen3_5", 64, 5120, 248320))
         self.assertIn("qwen35_27b", generate.UNTIED)
+
+
+class Gemma(unittest.TestCase):
+    """Gemma 4, from a file with its tokenizer and chat template in the header."""
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        cls.addClassCleanup(tmp.cleanup)
+        cls.folder, cls.model = Path(tmp.name), tiny.tiny_gemma4()
+        cls.exact = tiny.write_gemma(cls.folder / "exact.gguf", cls.model, exact=True)
+        cls.file = tiny.write_gemma(cls.folder / "q4.gguf", cls.model)
+        cls.ids = torch.randint(290, 400, (1, 60), generator=torch.Generator().manual_seed(0))
+
+    @torch.inference_mode()
+    def test_the_scores_are_those_of_transformers_own_model(self):
+        hidden = self.model.language_model(input_ids=self.ids, use_cache=False).last_hidden_state[:, -1]
+        want = 30 * torch.tanh(torch.nn.functional.linear(hidden, self.model.language_model.embed_tokens.weight).float() / 30)
+        for kernels in (False, True):
+            llm = generate.load_llm(self.exact, kernels=kernels)
+            self.assertTrue(torch.equal(llm.step(self.ids, None), want))
+            self.assertLess(float(want.abs().max()), 30)
+
+    @torch.inference_mode()
+    def test_the_same_words_as_the_file_unpacked(self):
+        plain, fast = generate.load_llm(self.file), generate.load_llm(self.file, kernels=True)
+        self.assertLess(off(fast.step(self.ids, None), plain.step(self.ids, None)), 0.03)
+        self.assertEqual({m.spec.fmt for m in fast.modules() if isinstance(m, QuantLinear)}, {"int4", "int4x2"})
+        self.assertFalse(any(isinstance(m, (QuantLinear, QuantEmbedding)) for m in plain.modules()))
+        table = fast.model.embed_tokens
+        self.assertTrue(isinstance(table, QuantEmbedding) and table.host)  # the word table stays in RAM, and is scaled as the model does it
+        self.assertTrue(torch.equal(table(self.ids), plain.model.embed_tokens(self.ids)))
+
+    @torch.inference_mode()
+    def test_word_by_word_it_is_the_whole_text(self):
+        llm = generate.load_llm(self.exact)
+        llm.cache_len = 80
+        cache = llm.new_cache()
+        llm.step(self.ids[:, :30], cache)
+        for i in range(30, 60):
+            got = llm.step(self.ids[:, i:i + 1], cache)
+        self.assertLess(off(got, llm.step(self.ids, None)), 0.02)
+
+    def test_the_tokenizer_of_the_header(self):
+        llm = generate.load_llm(self.file)
+        tok, tokens = llm.tokenizer, tiny.gemma_vocabulary()[0]
+        text = "<|turn>user\nthe fox  runs: \N{FOX FACE}\n\n<turn|>"
+        ids = tok(text, add_special_tokens=False)["input_ids"]
+        self.assertEqual(tok.decode(ids), text)
+        self.assertEqual([tokens[i] for i in ids[:3]], ["<|turn>", "user", "\n"])
+        self.assertEqual([tokens[i] for i in ids if tokens[i].startswith("<0x")], ["<0xF0>", "<0x9F>", "<0xA6>", "<0x8A>"])
+        self.assertIn(tiny.SPACE + "fox", [tokens[i] for i in ids])
+        self.assertEqual((tok.bos_token_id, tok.eos_token_id, tok.pad_token_id), (2, 1, 0))
+        self.assertEqual({tokens[i] for i in llm.eos}, {"<turn|>", "<eos>", "<|tool_response>"})
+        self.assertIn("<|turn>", tok.chat_template)
+
+    def test_a_folder_of_safetensors_with_its_tokenizer(self):
+        from graft_core_dev.tiny.writers import write_safetensors
+
+        folder = self.folder / "release"
+        parts = {"language_model": self.model.language_model, "embed_vision": self.model.embed_vision}
+        path = write_safetensors(folder / "model.safetensors", {f"model.{name}.{k}": v for name, part in parts.items() for k, v in part.state_dict().items()},
+                                 metadata={"gemma_config": json.dumps({**tiny.GEMMA_TEXT, "sliding_window": 16, "vocab_size": len(tiny.gemma_vocabulary()[0])})})  # as LTX-2.5's file; a release of the 12B needs none
+        tok = generate.load_llm(self.exact).tokenizer
+        tok.save_pretrained(folder)
+        llm = generate.load_llm(path, kernels=True)
+        self.assertTrue(llm.info.pictures)
+        self.assertEqual(llm.tokenizer.get_vocab(), tok.get_vocab())
+        with torch.inference_mode():
+            self.assertLess(off(llm.step(self.ids, None), generate.load_llm(self.exact, kernels=True).step(self.ids, None)), 0.01)
+            self.assertIsNotNone(llm._encoder.ensure_vision().visual)
+
+    def test_tokenizer_files_beside_a_gguf_file_come_first(self):
+        from graft_core.text import encoders
+
+        folder = self.folder / "beside"
+        folder.mkdir()
+        (folder / "q4.gguf").write_bytes(self.file.read_bytes())
+        tok = generate.load_llm(self.exact).tokenizer
+        tok.add_tokens(["<only beside>"])
+        tok.save_pretrained(folder)
+        self.assertIn("<only beside>", encoders.load(folder / "q4.gguf").tokenizer.get_vocab())
+
+    def test_as_a_text_encoder_the_file_is_read_as_before(self):
+        from graft_core.text import encoders
+
+        encoder = encoders.load(self.file)
+        self.assertEqual((encoder.info.kind, encoder.info.pictures), ("gemma4_unified", False))
+        self.assertFalse(any(isinstance(m, (QuantLinear, QuantEmbedding)) for m in encoder.modules()))
+        self.assertEqual(type(encoder.model.embed_tokens).__name__, "Gemma4UnifiedTextScaledWordEmbedding")
+
+    def test_gemma_3_is_refused_in_words(self):
+        from graft_core.text.encoders import EncoderInfo
+        from graft_core.text.registry import NotAnEncoder
+
+        info = EncoderInfo(kind="gemma3", prefix="", layers=1, hidden=1, vocab=1, subtype="gemma3_12b")
+        with mock.patch("graft_core.text.loader.inspect_encoder", return_value=info), self.assertRaisesRegex(NotAnEncoder, "a Gemma 3 text encoder: Qwen and Gemma 4"):
+            generate.load_llm(self.file)
 
 
 if __name__ == "__main__":

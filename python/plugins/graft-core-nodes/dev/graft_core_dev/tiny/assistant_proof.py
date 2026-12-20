@@ -4,7 +4,7 @@
 
 Sections: `memory` (what reading takes beside the weights, against `step.reading_bytes`), `same` (20 conversations: the answer with what is
 kept is that of everything read afresh), `moves` (the model in RAM, dropped to its file and forgotten between steps; a stop in a long answer; 50 steps leave the
-card as they found it), `stops` (how long a stop takes while it loads, goes to the card, reads and writes), `talk` (a real conversation with tools, thoughts and a picture: speed and text), `full` (a long conversation on a card of `--budget` GB)."""
+card as they found it), `stops` (how long a stop takes while it loads, goes to the card, reads and writes), `talk` (a real conversation with tools, thoughts and a picture: speed and text), `full` (a long conversation on a card of `--budget` GB), `answers` (ten fixed questions, to be read)."""
 
 from __future__ import annotations
 
@@ -123,7 +123,8 @@ def memory(rig: Rig) -> None:
             room = steps.memory_bytes(config, tokens)
             took, planned = peak["took"] - room, steps.reading_bytes(config, part, tokens)
             worst = max(worst, took / planned)
-            print(f"     hidden {config.hidden_size}, heads {config.num_attention_heads} of {config.head_dim}, for keys {config.num_key_value_heads}, parts of {part}, {out['tokens']['prompt']} tokens: memory {room / 1e6:.0f} MB, reading {took / 1e6:.0f} MB beside it, planned {planned / 1e6:.0f} MB; "
+            layer = max((config.per_layer_config[n] for n in range(config.num_hidden_layers)), key=lambda c: c.head_dim)  # the widest
+            print(f"     hidden {config.hidden_size}, heads {layer.num_attention_heads} of {layer.head_dim}, for keys {layer.num_key_value_heads}, parts of {part}, {out['tokens']['prompt']} tokens: memory {room / 1e6:.0f} MB, reading {took / 1e6:.0f} MB beside it, planned {planned / 1e6:.0f} MB; "
                   f"{out['tokens']['read'] / out['seconds']['read']:.0f} per s", flush=True)
     check(worst <= 1, f"{rig.file.name}: reading takes at most {100 * worst:.0f} % of what is planned for it")
 
@@ -388,9 +389,23 @@ def full(rig: Rig) -> None:
               f"{torch.cuda.max_memory_reserved() / 1e9:.2f} GB held; read {t['read'] / max(s['read'], 1e-3):.0f} per s, wrote {t['written'] / max(s['write'], 1e-3):.1f} per s")
 
 
+QUESTIONS = ["What does a VAE do in a picture workflow? Two sentences.", "Write a prompt for a photo of a red fox in the snow at dawn.", "Was ist ein Seed, in einem Satz?",
+             "Give three ways to make a picture sharper.", "Why does a larger picture need more memory?", "What is 12 * 14?", "Explain LoRA strength in one sentence.",
+             "Rewrite as a short prompt: a cosy cabin, snowy forest, warm light in the windows, night, wide shot.", "List the nodes a text-to-image workflow needs.",
+             "Is 20 steps enough for a sampler? Answer briefly."]
+
+
+def answers(rig: Rig) -> None:
+    for n, question in enumerate(QUESTIONS):
+        out = rig.step([{"role": "system", "text": SYSTEM}, {"role": "user", "text": question}], new_tokens=600, tools=[], thinking=200 * (n % 2),
+                       sampling={"temperature": 0})
+        print(f"     > {question}\n{out['message']['text']}\n     ({out['stop']}, {out['tokens']['written']} tokens, {out['tokens']['thinking']} of them thinking)\n", flush=True)
+        check(out["stop"] == "end" and bool(out["message"]["text"].strip()), f"question {n + 1}: answered")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("section", choices=["memory", "same", "moves", "stops", "talk", "full"])
+    parser.add_argument("section", choices=["memory", "same", "moves", "stops", "talk", "full", "answers"])
     parser.add_argument("file", type=Path)
     parser.add_argument("--mmproj", type=Path)
     parser.add_argument("--budget", type=float)

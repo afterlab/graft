@@ -8,7 +8,7 @@ its transformers class on the meta device from the header's sizes plus the relea
 
 Tokenizers come from the file when it embeds one (`spiece_model`, `tekken_model` or `tokenizer_json` U8 tensors, as
 the ComfyUI and LTX single files do), else from tokenizer files next to the weights (`tokenize.from_files`), else from a GGUF
-file's own vocabulary (transformers' GGUF tokenizer reader); they are
+file's own vocabulary (Gemma 4: read here, else transformers' GGUF tokenizer reader); they are
 never vendored.
 
 - `inspect(path) -> EncoderInfo`: family, prefix, depth, sizes, storage, quant format, subtype; no tensor data read.
@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -69,6 +70,7 @@ class EncoderInfo:
     meta: dict[str, Any] = field(default_factory=dict)
     gguf: bool = False
     hybrid: bool = False  # no linear-attention layers here (read by text.run's batching rule)
+    pictures: bool = False  # the file holds the part that looks at pictures (Gemma 4; used when the model writes text)
 
     @property
     def family(self) -> str:
@@ -180,6 +182,17 @@ class Encoder(nn.Module):
         self.compute_dtype = compute_dtype
         self.path = path
         self._tokenizer = None
+        self.visual: nn.Module | None = None  # the part that looks at pictures, once attached
+        self.vision_file: str | None = None  # a separate file (a GGUF mmproj) it is read from
+
+    def ensure_vision(self) -> "Encoder":
+        """Attach the part of the model that looks at pictures if it is not loaded yet, and return self."""
+        if self.visual is None:
+            attach = getattr(_kind(self.info.kind), "attach_vision", None)
+            if attach is None or not (self.info.pictures or self.vision_file):
+                raise ValueError(f"{Path(self.path).name} has no part that looks at pictures ({self.info.subtype})")
+            attach(self, self.vision_file or self.path)
+        return self
 
     @property
     def tokenizer(self) -> Any:
@@ -224,8 +237,9 @@ def build_model(info: EncoderInfo, layers: int) -> nn.Module:
 
 
 def load(path: str | Path, *, layers: int | None = None, device: str | torch.device = "cpu", storage: torch.dtype | None = None,
-         compute_dtype: torch.dtype = torch.bfloat16, info: EncoderInfo | None = None) -> Encoder:
-    """Build the encoder of `path` with `layers` blocks (default: all the file has)."""
+         compute_dtype: torch.dtype = torch.bfloat16, info: EncoderInfo | None = None, kernels: bool = False,
+         check: Callable[[], None] | None = None) -> Encoder:
+    """Build the encoder of `path` with `layers` blocks (default: all the file has). `kernels` and `check`: see `loading.quant.load_quantized`."""
     from graft_core.components.quant import policy
     from graft_core.loading.meta import LoadError
     from graft_core.loading.quant import load_quantized
@@ -238,7 +252,7 @@ def load(path: str | Path, *, layers: int | None = None, device: str | torch.dev
     wanted = plan(info, header, n)
     model = build_model(info, n)
     prefixes = sorted({k.rpartition(".")[0] + "." for k in wanted})
-    raw = read_quant_state(path, prefixes=prefixes)
+    raw = read_quant_state(path, prefixes=prefixes, kernels=kernels)
     state: dict[str, Any] = {}
     for key, tensor in raw.items():
         for name in wanted.get(key, ()):
@@ -251,7 +265,7 @@ def load(path: str | Path, *, layers: int | None = None, device: str | torch.dev
     # a kind whose activations do not survive low-precision matmuls (umT5's outliers under per-tensor fp8 activation
     # scaling) computes dequantised unless the user chose a route (GRAFT_QUANT_COMPUTE)
     compute = getattr(mod, "COMPUTE", None) if policy.configured_mode() == "auto" else None
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage, compute=compute)
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage, compute=compute, kernels=kernels, check=check)
     mod.finish(model, info)
     return Encoder(model.eval().requires_grad_(False), info, n, compute_dtype, str(path))
 
@@ -335,8 +349,9 @@ def tokenizer_for(path: str | Path, info: EncoderInfo) -> Any:
     return tok
 
 
-def files_tokenizer(path: Path) -> Any:
-    """A tokenizer from files next to the weights (a `tokenizer` folder beside the file, or the file's folder)."""
+def files_tokenizer(path: Path, own: Callable[[Path], Any] | None = None) -> Any:
+    """A tokenizer from files next to the weights (a `tokenizer` folder beside the file, or the file's folder). `own`: reads the vocabulary of a
+    GGUF file when there are none."""
     from graft_core.text.tokenize import TokenizerError, from_files
 
     for folder in (path.parent / "tokenizer", path.parent / f"{path.stem}_tokenizer", path.parent):
@@ -344,6 +359,8 @@ def files_tokenizer(path: Path) -> Any:
             return from_files(folder)
         except TokenizerError:
             continue
+    if own is not None and path.suffix.lower() == ".gguf":
+        return own(path)
     if path.suffix.lower() == ".gguf":  # the vocabulary llama.cpp's converter stored in the file's metadata
         from transformers import AutoTokenizer
 

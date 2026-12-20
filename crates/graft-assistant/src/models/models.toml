@@ -49,9 +49,8 @@ sha256 = "853698ce7aa6c7ba732478bad280240969ddf7b0fcbf93900046f63903a83383"
 id = "gemma-4-12b"
 title = "Gemma 4 12B"
 good_at = "Writing prompts, looking at pictures"
-vram_16k = 9.0
-vram_32k = 9.9
-estimate = true
+vram_16k = 9.9
+vram_32k = 10.2
 license = { name = "Apache 2.0", url = "https://www.apache.org/licenses/LICENSE-2.0" }
 repo = "google/gemma-4-12B-it-qat-q4_0-gguf"
 revision = "29d097773436b69ff9feafd636ab4cf873786537"

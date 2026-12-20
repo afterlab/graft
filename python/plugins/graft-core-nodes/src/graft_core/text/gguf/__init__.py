@@ -3,7 +3,7 @@ the text runtimes already build from.
 
 llama.cpp-named files (`blk.N.attn_q`, `token_embd`, ...) are translated per architecture with the inverse of the
 converter's value transforms (`maps`: qwen2, qwen2vl, qwen3, qwen3vl, qwen35 with its Gated DeltaNet tensors, gemma2,
-gemma3, gemma4, llama / mistral3, t5 / t5encoder; mmproj `clip` files of the Qwen VL towers). Files already in
+gemma3, gemma4, llama / mistral3, t5 / t5encoder; mmproj `clip` files of the Qwen VL towers and of Gemma 4). Files already in
 Hugging Face names (`model.layers.*`, `visual.*`, no metadata at all, as some single-file exports are) are read as they
 are. The architecture comes from `general.architecture`, else from the tensor names.
 
@@ -33,6 +33,7 @@ from graft_core.components.quant.formats.int4 import GROUP
 from graft_core.text.gguf.maps import (
     ARCHS,
     DEEPSTACK,
+    GEMMA_VISION,
     GLOBAL,
     IGNORED,
     NORMS,
@@ -44,7 +45,7 @@ from graft_core.text.gguf.maps import (
     Rule,
 )
 
-VISION_PREFIX = "model.visual."
+VISION_PREFIX, GEMMA_VISION_PREFIX = "model.visual.", "model.embed_vision."
 _HF_ROOTS = ("model.", "visual.", "encoder.", "decoder.", "shared.", "language_model.", "lm_head.", "embed_tokens.", "layers.")
 _BLOCK = re.compile(r"(?:(enc|dec|v)\.)?blk\.(\d+)\.(.+)")
 
@@ -235,6 +236,8 @@ def _linear_rules(root: str, base: str, suffix: str, name: str, kind: str, shape
 
 def _vision_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, Any]) -> Plan:
     names = set(tensors)
+    if meta.get("clip.vision.projector_type") == "gemma4uv":
+        return _gemma_vision_plan(tensors)
     kind = PROJECTORS.get(str(meta.get("clip.projector_type") or ""))
     if kind is None:
         if any(n.endswith(".attn_qkv.weight") for n in names):
@@ -293,6 +296,22 @@ def _vision_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str
             plan.rules[f"{VISION_PREFIX}{glob[stem]}.{suffix}"] = Rule((name,), (), shape(name), kind_of(name))
             used.add(name)
     plan.without_target = sorted(names - used)
+    return plan
+
+
+def _gemma_vision_plan(tensors: dict[str, tuple[str, tuple[int, ...]]]) -> Plan:
+    """Gemma 4's picture part (`text.encoders.gemma.attach_vision`)."""
+    plan = Plan("clip", params={"projector": "gemma4"})
+    for name, (kind, shape) in tensors.items():
+        base, _, suffix = name.rpartition(".")
+        shape = tuple(int(d) for d in shape)
+        if base == "v.position_embd":
+            plan.rules[GEMMA_VISION_PREFIX + "pos_embedding"] = Rule((name,), (("swap", {}),), (shape[1], shape[0], *shape[2:]), kind)
+        elif base in GEMMA_VISION:
+            pixels = base == "v.patch_norm.1" or (base, suffix) == ("v.patch_embd", "weight")
+            plan.rules[f"{GEMMA_VISION_PREFIX}{GEMMA_VISION[base]}.{suffix}"] = Rule((name,), (("pixels", {}),) if pixels else (), shape, kind)
+        else:
+            (plan.ignored if name.startswith("mm.a.") else plan.without_target).append(name)
     return plan
 
 
@@ -422,6 +441,12 @@ def apply(rule: Rule, tensors: list[Any], *, kernels: bool = False) -> Any:
             t = _dense(t).float() + kw["by"]
         elif op == "a_log":
             t = torch.log(-_dense(t).float())
+        elif op == "swap":
+            t = _dense(t).transpose(0, 1)
+        elif op == "pixels":  # of a patch: [color, row, column] in the file, [row, column, color] in the model
+            t = _dense(t)
+            side = round((t.shape[-1] / 3) ** 0.5)
+            t = t.unflatten(-1, (3, side, side)).movedim(-3, -1).flatten(-3)
         elif op == "unsqueeze":
             t = _dense(t).unsqueeze(kw["dim"])
         elif op == "rows":
