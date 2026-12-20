@@ -496,7 +496,8 @@ impl Run<'_> {
                 u.seconds = seconds;
             }
             t.tell(Event::Changed);
-            self.talk.save(&mut t);
+            drop(t);
+            self.talk.save();
         }
     }
 
