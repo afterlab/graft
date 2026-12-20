@@ -138,17 +138,19 @@ def gemma_vocabulary() -> tuple[list[str], list[int], list[str]]:
     return tokens + plain, kinds + [1] * len(plain), merges
 
 
+GEMMA_TEXT = {"hidden_size": 64, "intermediate_size": 128, "num_hidden_layers": 4, "num_attention_heads": 4, "num_key_value_heads": 2, "head_dim": 16, "global_head_dim": 32,
+              "num_global_key_value_heads": 1, "attention_k_eq_v": True, "final_logit_softcapping": 30.0, "layer_types": ["sliding_attention"] * 3 + ["full_attention"]}
+
+
 def tiny_gemma4(seed: int = 0, window: int = 16) -> torch.nn.Module:
-    """transformers' whole model with three layers that look at `window` tokens and one that looks at all, and the part for pictures."""
+    """transformers' whole model with three layers that look at `window` tokens and one that looks at all (`GEMMA_TEXT`), and the part for pictures."""
     from transformers.models.gemma4_unified.configuration_gemma4_unified import Gemma4UnifiedConfig, Gemma4UnifiedTextConfig
     from transformers.models.gemma4_unified.modeling_gemma4_unified import Gemma4UnifiedModel
 
     from graft_core_dev.text_check import fill_tiny
 
     tokens = gemma_vocabulary()[0]
-    text = Gemma4UnifiedTextConfig(
-        vocab_size=len(tokens), hidden_size=64, intermediate_size=128, num_hidden_layers=4, num_attention_heads=4, num_key_value_heads=2, head_dim=16, global_head_dim=32,
-        num_global_key_value_heads=1, attention_k_eq_v=True, sliding_window=window, final_logit_softcapping=30.0, layer_types=["sliding_attention"] * 3 + ["full_attention"])
+    text = Gemma4UnifiedTextConfig(vocab_size=len(tokens), sliding_window=window, **GEMMA_TEXT)
     ids = {f"{kind}_token_id": tokens.index(f"<|{kind}|>") for kind in ("image", "video", "audio")}
     config = Gemma4UnifiedConfig(text_config=text.to_dict(), audio_config=None, **ids, vision_config={"mm_embed_dim": 64, "output_proj_dims": 64, "mm_posemb_size": 64})
     for c in (config, config.text_config):

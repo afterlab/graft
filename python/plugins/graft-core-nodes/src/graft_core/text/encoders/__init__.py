@@ -70,7 +70,7 @@ class EncoderInfo:
     meta: dict[str, Any] = field(default_factory=dict)
     gguf: bool = False
     hybrid: bool = False  # no linear-attention layers here (read by text.run's batching rule)
-    vision: bool = False  # the file holds the part that looks at pictures (Gemma 4; used when the model writes text)
+    pictures: bool = False  # the file holds the part that looks at pictures (Gemma 4; used when the model writes text)
 
     @property
     def family(self) -> str:
@@ -189,7 +189,7 @@ class Encoder(nn.Module):
         """Attach the part of the model that looks at pictures if it is not loaded yet, and return self."""
         if self.visual is None:
             attach = getattr(_kind(self.info.kind), "attach_vision", None)
-            if attach is None or not (self.info.vision or self.vision_file):
+            if attach is None or not (self.info.pictures or self.vision_file):
                 raise ValueError(f"{Path(self.path).name} has no part that looks at pictures ({self.info.subtype})")
             attach(self, self.vision_file or self.path)
         return self
@@ -349,8 +349,9 @@ def tokenizer_for(path: str | Path, info: EncoderInfo) -> Any:
     return tok
 
 
-def files_tokenizer(path: Path) -> Any:
-    """A tokenizer from files next to the weights (a `tokenizer` folder beside the file, or the file's folder)."""
+def files_tokenizer(path: Path, own: Callable[[Path], Any] | None = None) -> Any:
+    """A tokenizer from files next to the weights (a `tokenizer` folder beside the file, or the file's folder). `own`: reads the vocabulary of a
+    GGUF file when there are none."""
     from graft_core.text.tokenize import TokenizerError, from_files
 
     for folder in (path.parent / "tokenizer", path.parent / f"{path.stem}_tokenizer", path.parent):
@@ -358,6 +359,8 @@ def files_tokenizer(path: Path) -> Any:
             return from_files(folder)
         except TokenizerError:
             continue
+    if own is not None and path.suffix.lower() == ".gguf":
+        return own(path)
     if path.suffix.lower() == ".gguf":  # the vocabulary llama.cpp's converter stored in the file's metadata
         from transformers import AutoTokenizer
 

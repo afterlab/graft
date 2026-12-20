@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -309,11 +310,38 @@ class Gemma(unittest.TestCase):
         self.assertEqual({tokens[i] for i in llm.eos}, {"<turn|>", "<eos>", "<|tool_response>"})
         self.assertIn("<|turn>", tok.chat_template)
 
+    def test_a_folder_of_safetensors_with_its_tokenizer(self):
+        from graft_core_dev.tiny.writers import write_safetensors
+
+        folder = self.folder / "release"
+        parts = {"language_model": self.model.language_model, "embed_vision": self.model.embed_vision}
+        path = write_safetensors(folder / "model.safetensors", {f"model.{name}.{k}": v for name, part in parts.items() for k, v in part.state_dict().items()},
+                                 metadata={"gemma_config": json.dumps({**tiny.GEMMA_TEXT, "sliding_window": 16, "vocab_size": len(tiny.gemma_vocabulary()[0])})})  # as LTX-2.5's file; a release of the 12B needs none
+        tok = generate.load_llm(self.exact).tokenizer
+        tok.save_pretrained(folder)
+        llm = generate.load_llm(path, kernels=True)
+        self.assertTrue(llm.info.pictures)
+        self.assertEqual(llm.tokenizer.get_vocab(), tok.get_vocab())
+        with torch.inference_mode():
+            self.assertLess(off(llm.step(self.ids, None), generate.load_llm(self.exact, kernels=True).step(self.ids, None)), 0.01)
+            self.assertIsNotNone(llm._encoder.ensure_vision().visual)
+
+    def test_tokenizer_files_beside_a_gguf_file_come_first(self):
+        from graft_core.text import encoders
+
+        folder = self.folder / "beside"
+        folder.mkdir()
+        (folder / "q4.gguf").write_bytes(self.file.read_bytes())
+        tok = generate.load_llm(self.exact).tokenizer
+        tok.add_tokens(["<only beside>"])
+        tok.save_pretrained(folder)
+        self.assertIn("<only beside>", encoders.load(folder / "q4.gguf").tokenizer.get_vocab())
+
     def test_as_a_text_encoder_the_file_is_read_as_before(self):
         from graft_core.text import encoders
 
         encoder = encoders.load(self.file)
-        self.assertEqual((encoder.info.kind, encoder.info.vision), ("gemma4_unified", False))
+        self.assertEqual((encoder.info.kind, encoder.info.pictures), ("gemma4_unified", False))
         self.assertFalse(any(isinstance(m, (QuantLinear, QuantEmbedding)) for m in encoder.modules()))
         self.assertEqual(type(encoder.model.embed_tokens).__name__, "Gemma4UnifiedTextScaledWordEmbedding")
 

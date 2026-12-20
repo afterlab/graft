@@ -108,7 +108,7 @@ def detect(header: dict[str, Any], meta: dict[str, Any]) -> EncoderInfo | None:
                        has_norm=f"{prefix}norm.weight" in header, storage=storage_of(header, linears),
                        quant=quant_of(header, False), tokenizer=embedded_tokenizer(header), config=cfg,
                        ignored=sorted(k for k in header if not (k.startswith(prefix) and rename_ok(k[len(prefix):]))),
-                       vision=kind == "gemma4_unified" and _vision_prefix(header) is not None)
+                       pictures=kind == "gemma4_unified" and _vision_prefix(header) is not None)
 
 
 def rename_ok(name: str) -> bool:
@@ -196,13 +196,11 @@ def tokenizer(path: Any, info: EncoderInfo) -> Any:
         return gemma_spm_tokenizer(embedded_bytes(path, "spiece_model"))
     if info.tokenizer == "tokenizer_json":
         return _json_tokenizer(path)
-    if info.gguf and info.kind == "gemma4_unified":
-        return _gguf_tokenizer(path)
-    return files_tokenizer(path)
+    return files_tokenizer(path, own=_gguf_tokenizer if info.gguf and info.kind == "gemma4_unified" else None)
 
 
 def _gguf_tokenizer(path: Any) -> Any:
-    """The tokenizer a GGUF file of Gemma 4 has in its header (transformers does not read it): the vocabulary and merges as they are, the marks
+    """The tokenizer a GGUF file of Gemma 4 has in its header, when no tokenizer files are beside it (transformers does not read it): the vocabulary and merges as they are, the marks
     (token types 3, control, and 4, defined by the user) matched before anything else, the bytes of what no token covers one by one (type 6)."""
     from tokenizers import AddedToken
     from transformers.models.gemma.tokenization_gemma import GemmaTokenizer

@@ -257,7 +257,7 @@ class _Step:
         llm: LLM = entry.module
         chat = chat_of(llm.tokenizer, llm.chat_template, llm.info.family)
         vocabulary(llm.tokenizer)  # made once; `prepare` has the time
-        talk = self._conversation(chat, bool(req.picture_file) or llm.info.vision)
+        talk = self._conversation(chat, bool(req.picture_file) or _sees(llm))
         ids, keys, prompt, left = talk.ids, talk.keys, len(talk.ids), 0
         if write:
             written = self._begin(chat, talk, llm.eos).ids
@@ -343,6 +343,11 @@ class _Step:
             return out
         out["tokens"] |= {"written": len(w.ids), "thinking": w.thought}
         return {"message": w.message, "stop": stop, "cut_call": w.cut_call if stop == "length" else None, **out, "searches": w.searches}
+
+
+def _sees(llm: LLM) -> bool:
+    """Whether the model's own file holds the part that looks at pictures (a Qwen VL release says `vision`, Gemma 4 `pictures`)."""
+    return bool(getattr(llm.info, "vision", False) or getattr(llm.info, "pictures", False))
 
 
 def _backend(models: Any) -> Any:
