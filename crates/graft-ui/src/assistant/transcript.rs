@@ -177,7 +177,10 @@ fn reading(
         .stream_fade(live)
         .code_block_actions(|block, _, _| {
             let code = block.code();
-            Clipboard::new("copy-code").small().value(code).tooltip("Copy")
+            Clipboard::new("copy-code")
+                .small()
+                .value(code)
+                .tooltip("Copy")
         })
         .on_link_click(move |url, _, _, cx| match url.strip_prefix(links::SCHEME) {
             Some(id) => {
@@ -448,15 +451,11 @@ impl AssistantPanel {
             .motion_id("thoughts")
             .w_full()
             .child(head)
-            .content(behind(
-                div()
-                    .w_full()
-                    .children(text.map(|t| {
-                        reading(&t, row.live, cx.entity().downgrade())
-                            .type_role(tk::TypeRole::Ui)
-                            .text_color(theme::color(tk::ColorRole::Muted))
-                    })),
-            ))
+            .content(behind(div().w_full().children(text.map(|t| {
+                reading(&t, row.live, cx.entity().downgrade())
+                    .type_role(tk::TypeRole::Ui)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+            }))))
             .into_any_element()
     }
 

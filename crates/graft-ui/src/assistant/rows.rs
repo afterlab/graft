@@ -414,4 +414,30 @@ mod tests {
         let more = one(vec![text("It"), done("edit_graph")], State::Thinking);
         assert_eq!(difference(&after, &more), (2..2, 2));
     }
+
+    #[test]
+    fn a_question_stands_under_the_step_that_asks() {
+        let question = graft_core::ApprovalRequest {
+            id: "a1".into(),
+            kind: graft_core::ApprovalKind::SideEffect {
+                node: "n".into(),
+                effect: "post".into(),
+            },
+            summary: String::new(),
+            details: serde_json::Value::Null,
+            origin: graft_core::graph::Origin::Cli,
+        };
+        let parts = vec![
+            done("list_models"),
+            tool("download_models", ToolState::Running),
+        ];
+        let turns = vec![turn("a", parts, None)];
+        let all = rows(
+            &snapshot(turns, State::Question(question.into())),
+            &HashSet::new(),
+        );
+        let kinds: Vec<Kind> = all.iter().map(|r| r.key.kind).collect();
+        assert_eq!(kinds, [Kind::User, Kind::Tool, Kind::Tool, Kind::Question]);
+        assert!(!all[2].live, "it waits for the user");
+    }
 }
