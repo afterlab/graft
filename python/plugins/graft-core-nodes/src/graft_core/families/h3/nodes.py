@@ -235,7 +235,7 @@ def text_encode_minimax_h3_keyframes(ctx: g.Context, *, clip: g.ModelHandle, vae
         raise g.UserError(f"MiniMax H3 keyframes need the joint latent (Empty MiniMax H3 latent), got {tuple(video.shape)}")
     h, w = int(video.shape[-2]) * C.SPATIAL, int(video.shape[-1]) * C.SPATIAL
     lat_frames = int(video.shape[2])
-    frames = (lat_frames - 2) // C.LATENTS_PER_CHUNK * C.FRAMES_PER_CHUNK + C.LATENTS_PER_CHUNK
+    frames = (lat_frames - 2) // C.LATENTS_PER_CHUNK * C.FRAMES_PER_CHUNK + C.LATENTS_PER_CHUNK  # stays: a 1-frame latent gives -12, not 5
     keys = keyframes_of(guides, frames)
     pictures, _h, _w = h3_keyframes([pic for _a, pic in keys], h, w)
     emb, tags = encode_keyframes(ctx, clip, text, pictures)
@@ -350,7 +350,7 @@ def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, va
     if video.ndim != 5:
         raise g.UserError(f"Ref2VA needs the joint latent (Empty MiniMax H3 latent), got {tuple(video.shape)}")
     lat_frames = int(video.shape[2])
-    frames = (lat_frames - 2) // C.LATENTS_PER_CHUNK * C.FRAMES_PER_CHUNK + C.LATENTS_PER_CHUNK
+    frames = (lat_frames - 2) // C.LATENTS_PER_CHUNK * C.FRAMES_PER_CHUNK + C.LATENTS_PER_CHUNK  # stays: a 1-frame latent gives -12, not 5
     area = None if picture_size.startswith("release") else int(video.shape[-1]) * int(video.shape[-2]) * C.SPATIAL * C.SPATIAL
     refs = R.normalize(references, frames, ctx.log, area)
     if any(r.has_audio for r in refs) and audio_vae.descriptor.get("vae") != avae.VAE_ID:

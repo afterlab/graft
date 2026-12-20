@@ -14,6 +14,7 @@ from graft import In, Out
 
 from graft_core.family.latent import seconds_to_latents
 from graft_core.family.registry import find_family
+from graft_core.image.scale import cover_crop
 from graft_core.video import frames as vf
 from graft_core.video.nodes import _clip, _fps, _frames_of, _vae_layout, resample_indexes, vae_encode_video
 
@@ -27,11 +28,7 @@ def fit_frames(frames: torch.Tensor, width: int, height: int, fit: str) -> torch
         return frames
     x = frames.permute(0, 3, 1, 2)
     if fit == "crop":
-        s = max(width / w, height / h)
-        nh, nw = max(height, round(h * s)), max(width, round(w * s))
-        x = F.interpolate(x, size=(nh, nw), mode="bicubic", antialias=True, align_corners=False)
-        top, left = (nh - height) // 2, (nw - width) // 2
-        x = x[..., top:top + height, left:left + width]
+        x = cover_crop(x, width, height, resize_same=True)
     else:
         x = F.interpolate(x, size=(height, width), mode="bicubic", antialias=True, align_corners=False)
     return x.clamp(0.0, 1.0).permute(0, 2, 3, 1).contiguous()

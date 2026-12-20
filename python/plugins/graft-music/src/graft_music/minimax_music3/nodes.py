@@ -51,10 +51,6 @@ class MusicFrames:
         return self.hidden.shape[0] / p.FRAME_RATE
 
 
-def _dtype(choice: str) -> str:
-    return ("bf16" if torch.cuda.is_available() else "fp32") if choice == "auto" else choice
-
-
 def _register(ctx: g.Context, desc: dict, loader_id: str, residency: str) -> dict:
     desc = g.with_residency(desc, residency)
     ctx.models.get(desc["key"], load=lambda: g.lookup_loader(loader_id)(desc), bytes_hint=desc["bytes"], label=desc["name"],
@@ -82,7 +78,7 @@ def _register(ctx: g.Context, desc: dict, loader_id: str, residency: str) -> dic
 )
 def load_minimax_music3(ctx: g.Context, *, text_encoder: g.ModelFileRef, dit: g.ModelFileRef, vae: g.ModelFileRef, dtype: str = "auto",
                         residency: str = "auto") -> dict:
-    dt = _dtype(dtype)
+    dt = d.auto_dtype(dtype, ("bf16", "fp16", "fp32"))
     lm_path, dit_path, vae_path = ctx.resolve_model(text_encoder), ctx.resolve_model(dit), ctx.resolve_model(vae)
     cfg = loader.lm_config(lm_path)
     ldesc = d.component(loader.LM_LOADER, "language models", ref=text_encoder, path=lm_path,

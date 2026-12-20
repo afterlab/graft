@@ -9,11 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from graft_core.families.krea2.network import NetConfig, config_from
+from graft_core.family.descriptor import FILE_LABELS
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.", "transformer.")
 MARKERS = {"original": "txtfusion.projector.weight", "diffusers": "text_fusion.projector.weight"}
 SKIPPED = (".comfy_attention.config",)  # ComfyUI attention hints, not weights
-_DTYPES = {"BF16": "bf16", "F16": "fp16", "F32": "fp32", "F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "I8": "int8"}
+_DTYPES = {**FILE_LABELS, "I8": "int8"}
 
 # diffusers -> original (the inverse of diffusers' convert_krea2_transformer_checkpoint_to_diffusers).
 _PREFIX_NAMES = (

@@ -10,10 +10,11 @@ from typing import Any
 
 from graft_core.families.h3_image import config as C
 from graft_core.families.minimax_dit.network import SKIPPED, NetConfig, config_from
+from graft_core.family.descriptor import FILE_LABELS
 
 PREFIXES = ("", "model.diffusion_model.", "diffusion_model.")
 MARKER = "final_layer.video_out.weight"
-_DTYPES = {"BF16": "bf16", "F16": "fp16", "F32": "fp32", "F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "I8": "int8"}
+_DTYPES = {**FILE_LABELS, "I8": "int8"}
 
 
 class NotH3Image(ValueError):

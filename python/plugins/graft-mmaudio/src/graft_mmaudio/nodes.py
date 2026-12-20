@@ -9,6 +9,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit.audio import fit_audio
+from graft_core.toolkit.descriptors import compute_dtype
 from graft_mmaudio import pipeline as pl
 
 PRECISIONS = ["auto", "bf16", "fp16", "fp32"]
@@ -23,12 +24,6 @@ g.model_rule("mmaudio", arch="mmaudio_44k", description="MMAudio flow transforme
 
 def _device(ctx: g.Context) -> torch.device:
     return torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
-
-
-def _dtype(precision: str, device: torch.device) -> torch.dtype:
-    if precision == "auto":
-        return torch.bfloat16 if device.type == "cuda" else torch.float32
-    return {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}[precision]
 
 
 @g.node(
@@ -84,7 +79,7 @@ def mmaudio(ctx: g.Context, *, video, model, prompt, negative_prompt, duration, 
 
     path = Path(model.path)
     device = _device(ctx)
-    dtype = _dtype(dtype, device)
+    dtype = compute_dtype(dtype, cuda=device.type == "cuda")
     key = f"graft.mmaudio:{model.sha256 or path}:{dtype}"
     entry = ctx.models.get(key, arch="mmaudio", label=model.name or path.name, load=lambda: load.load_bundle(path, dtype),
                            residency=residency)

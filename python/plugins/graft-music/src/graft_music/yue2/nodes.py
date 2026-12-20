@@ -105,7 +105,7 @@ def load_yue2(ctx: g.Context, *, model: g.ModelDirRef, vae: g.ModelFileRef, dtyp
 
     folder = Path(model.path)
     cfg, params = loader.check_folder(folder)
-    dt = ("bf16" if torch.cuda.is_available() else "fp32") if dtype == "auto" else dtype
+    dt = d.auto_dtype(dtype, loader._ITEMSIZE)
     desc = d.component(loader.LOADER, "YuE2", ref=model, path=folder, identity=d.file_identity(model, folder), dtype=dt, arch=family.ARCH,
                        nbytes=loader.nbytes(params, dt),
                        options={"tokenizer": str(folder / "qwen.tiktoken"), "config": {"layers": cfg.layers, "kv_heads": cfg.kv_heads, "head_dim": cfg.head_dim, "hidden": cfg.hidden}})

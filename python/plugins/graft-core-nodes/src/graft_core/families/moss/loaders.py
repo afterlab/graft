@@ -11,17 +11,10 @@ from torch import nn
 
 from graft_core.families.moss.inspect import NotMoss, inspect_file, is_ignored
 from graft_core.families.moss.network import MossDiT
+from graft_core.family.descriptor import compute_dtype
 
 LOADER = "graft_core.moss_dit"
 STORAGE = {"auto": None, "bf16": torch.bfloat16, "fp8_e4m3fn": torch.float8_e4m3fn}
-COMPUTE = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
-
-
-def compute_dtype(label: str) -> torch.dtype:
-    """`auto`: bf16 where a CUDA device runs the model, float32 on a CPU-only worker."""
-    if label == "auto":
-        return torch.bfloat16 if torch.cuda.is_available() else torch.float32
-    return COMPUTE[label]
 
 
 def fuse_split(state: dict[str, Any]) -> dict[str, Any]:

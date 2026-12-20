@@ -262,6 +262,15 @@ impl Inner {
         })
     }
 
+    /// Takes back what a node warned about when it made the disk cache entry of `key` in an earlier session, so that
+    /// the hit says it again, as a hit of this session does.
+    pub fn restore_warnings(&self, key: &CacheKey) {
+        let said = self.disk.warnings(key);
+        if !said.is_empty() {
+            crate::lock(&self.warned).entry(*key).or_insert(said);
+        }
+    }
+
     /// Stores outputs in the memory cache; what that pushes out is released in its worker.
     pub fn remember(&self, key: &CacheKey, outs: Arc<Outs>) {
         self.memory.put(key, outs);

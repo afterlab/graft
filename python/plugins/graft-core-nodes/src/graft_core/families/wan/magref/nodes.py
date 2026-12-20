@@ -14,7 +14,7 @@ from graft_core.families.wan.adapter import CLIP_KEY, CONCAT_KEY
 from graft_core.families.wan.magref import compose
 from graft_core.families.wan.nodes import _clip_descriptor, clip_features
 from graft_core.family.descriptor import handle
-from graft_core.family.latent import shape_for
+from graft_core.family.latent import latents_to_frames, shape_for
 from graft_core.family.registry import find_family
 from graft_core.sampling.settings import with_inputs
 
@@ -89,7 +89,7 @@ def wan_magref_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negati
         raise g.UserError(f"Wan MAGREF lays out at most {compose.MAX_PICTURES} pictures, got {len(pictures)}")
     shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    asked, frames = frames, (latents - 1) * 4 + 1
+    asked, frames = frames, latents_to_frames(layout, latents)
     if frames != asked:
         ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     board, region = compose.canvas(pictures, width, height)

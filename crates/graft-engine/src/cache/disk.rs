@@ -56,6 +56,15 @@ enum Stored {
 struct Entry {
     format: u32,
     ports: BTreeMap<PortName, (Stored, String)>,
+    /// What the node warned about when it made these values (`ctx.log.warning`), said again on a hit; entries of 0.1.0 have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    warnings: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Said {
+    #[serde(default)]
+    warnings: Vec<String>,
 }
 
 pub(crate) struct DiskCache {
@@ -90,7 +99,12 @@ impl DiskCache {
     }
 
     /// Writes an entry; returns its size in bytes.
-    pub fn store(&self, key: &CacheKey, ports: Vec<(PortName, Item, Ident)>) -> io::Result<u64> {
+    pub fn store(
+        &self,
+        key: &CacheKey,
+        ports: Vec<(PortName, Item, Ident)>,
+        warnings: Vec<String>,
+    ) -> io::Result<u64> {
         let _g = crate::lock(&self.write);
         let final_dir = self.entry_dir(key);
         if final_dir.join(ENTRY).is_file() {
@@ -107,6 +121,7 @@ impl DiskCache {
         let mut entry = Entry {
             format: FORMAT,
             ports: BTreeMap::new(),
+            warnings,
         };
         for (port, item, id) in ports {
             let stored = to_stored(&tmp, item, &mut files, &mut size)?;
@@ -152,6 +167,15 @@ impl DiskCache {
                 None
             }
         }
+    }
+
+    /// What the node warned about when it made the entry of `key`; none when there is no entry or it has none.
+    pub fn warnings(&self, key: &CacheKey) -> Vec<String> {
+        std::fs::read(self.entry_dir(key).join(ENTRY))
+            .ok()
+            .and_then(|text| serde_json::from_slice::<Said>(&text).ok())
+            .map(|said| said.warnings)
+            .unwrap_or_default()
     }
 
     /// Entries (key folder, bytes, last use), oldest first.
@@ -302,9 +326,45 @@ mod tests {
         std::fs::write(&prompt, b"prompt").expect("a file");
         let cache = DiskCache::new(dir.clone(), 1);
         let one = || vec![(PortName::new("n"), Item::Const(ConstValue::Int(1)), [0; 32])];
-        cache.store(&CacheKey([1; 32]), one()).expect("stored");
+        cache
+            .store(&CacheKey([1; 32]), one(), Vec::new())
+            .expect("stored");
         assert_eq!(cache.usage().0, 0, "over the limit of one byte");
         assert!(prompt.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A node's warning is part of what it made: an entry brings it back in the next session, and an entry
+    /// written before (no `warnings` in it) brings none and is still read.
+    #[test]
+    fn an_entry_keeps_what_its_node_warned_about() {
+        let dir = std::env::temp_dir().join(format!("graft-disk-warn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cache = DiskCache::new(dir.clone(), u64::MAX);
+        let one = || vec![(PortName::new("n"), Item::Const(ConstValue::Int(1)), [0; 32])];
+        let (said, quiet, old) = (CacheKey([2; 32]), CacheKey([3; 32]), CacheKey([4; 32]));
+        cache
+            .store(&said, one(), vec!["the input x does nothing".into()])
+            .expect("stored");
+        cache.store(&quiet, one(), Vec::new()).expect("stored");
+        cache.store(&old, one(), Vec::new()).expect("stored");
+        let entry = cache.entry_dir(&old).join(ENTRY);
+        let text = std::fs::read_to_string(&entry).expect("an entry");
+        assert!(
+            !text.contains("warnings"),
+            "an entry without warnings writes none: 0.1.0 reads it as before"
+        );
+        let again = DiskCache::new(dir.clone(), u64::MAX);
+        assert_eq!(
+            again.warnings(&said),
+            vec!["the input x does nothing".to_owned()]
+        );
+        assert!(again.warnings(&quiet).is_empty() && again.warnings(&old).is_empty());
+        assert!(
+            again.warnings(&CacheKey([9; 32])).is_empty(),
+            "no entry, no warning"
+        );
+        assert!(again.load(&said).is_some() && again.load(&old).is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

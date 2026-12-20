@@ -28,7 +28,7 @@ from diffusers.models.embeddings import apply_rotary_emb
 from diffusers.models.transformers.transformer_flux3 import Flux3Transformer2DModel, _get_qkv_projections
 
 from graft_core.toolkit.attention import attention
-from graft_core.toolkit.weights import empty_module, QuantReport, load_quantized, open_state_dict, read_header, strip_prefixes
+from graft_core.toolkit.weights import FILE_DTYPES, empty_module, QuantReport, load_quantized, open_state_dict, read_header, strip_prefixes
 from graft_core.toolkit.sampling import PatchContext, point, run_blocks
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.")
@@ -252,8 +252,5 @@ def load_transformer(path: str | Path, *, device: str | torch.device, compute_dt
     return model.keep_fp32_norms().eval().requires_grad_(False), info, report
 
 
-_FORMATS = {"F8_E4M3": "float8_e4m3fn", "F8_E5M2": "float8_e5m2", "BF16": "bfloat16", "F16": "float16", "F32": "float32"}
-
-
 def _fmt(dtype: str) -> str:
-    return _FORMATS.get(dtype, dtype)
+    return FILE_DTYPES.get(dtype, dtype)

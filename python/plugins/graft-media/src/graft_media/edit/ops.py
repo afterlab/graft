@@ -7,6 +7,7 @@ import math
 import graft as g
 import torch
 import torch.nn.functional as F
+from graft_core.toolkit.images import cover_crop
 
 EPS = 1e-6
 
@@ -156,17 +157,16 @@ def resize_frames(frames: torch.Tensor, h: int, w: int, fit: str) -> torch.Tenso
         if fit == "stretch":
             y = F.interpolate(x, size=(h, w), mode="bilinear", antialias=True, align_corners=False)
         else:
-            s = min(h / H, w / W) if fit == "contain" else max(h / H, w / W)
-            nh, nw = max(1, round(H * s)), max(1, round(W * s))
-            y = F.interpolate(x, size=(nh, nw), mode="bilinear", antialias=True, align_corners=False)
             if fit == "contain":
+                s = min(h / H, w / W)
+                nh, nw = max(1, round(H * s)), max(1, round(W * s))
+                y = F.interpolate(x, size=(nh, nw), mode="bilinear", antialias=True, align_corners=False)
                 canvas = torch.zeros(y.shape[0], y.shape[1], h, w)
                 t, l = (h - nh) // 2, (w - nw) // 2
                 canvas[:, :, t:t + nh, l:l + nw] = y
                 y = canvas
             else:
-                t, l = (nh - h) // 2, (nw - w) // 2
-                y = y[:, :, t:t + h, l:l + w]
+                y = cover_crop(x, w, h, "bilinear", resize_same=True)
         out.append(from_float(y.permute(0, 2, 3, 1), like))
     return torch.cat(out)
 

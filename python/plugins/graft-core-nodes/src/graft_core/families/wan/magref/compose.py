@@ -42,6 +42,7 @@ def flatten(picture: torch.Tensor) -> torch.Tensor:
     return rgb.clamp(0.0, 1.0)
 
 
+# Stays: Lanczos with sizes cut by int() (the reference's), not the antialiased bicubic / bilinear of `cover_crop`.
 def fit_pad(picture: torch.Tensor, width: int, height: int) -> tuple[torch.Tensor, torch.Tensor]:
     """`picture` `[H, W, 3]` scaled to fit `width` x `height` with its aspect kept (Lanczos) and centred on white:
     the padded picture `[height, width, 3]` and its mask `[height, width]` (1 on the picture)."""
