@@ -112,8 +112,8 @@ Before it starts a step works out what it needs beside the model: the conversati
 16,384 instead of 32,768; then the model is streamed (`streamed`); then the step fails. A step that runs out of memory all the same releases everything, and starts
 once more by itself with 16,384, smaller parts and the model streamed; text already sent is not sent again.
 
-Held on the card at most, with a conversation of 32,000 tokens (measured, for `vram_bytes`): Qwen3.8 27B 21.8 GB, Qwen3.5 9B 8.4 GB, Qwen3.5 4B 5.7 GB; with 15,000
-tokens 20.1, 7.6 and 4.7 GB.
+Held on the card at most, with a conversation of 32,000 tokens (measured, for `vram_bytes`): Qwen3.8 27B 21.8 GB, Qwen3.5 9B 8.4 GB, Qwen3.5 4B 5.7 GB, Gemma 4 12B
+10.1 GB; with 15,000 tokens 20.1, 7.6, 4.7 and 9.8 GB. Gemma's layers with a window remember only their last 1,024 tokens, so its conversation grows by 16 kB a token.
 
 ## Errors
 
