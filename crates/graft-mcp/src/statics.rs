@@ -295,6 +295,7 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
         id_map: applied.id_map,
         changes: applied.changes,
         diagnostics: applied.diagnostics,
+        fitting: applied.fitting,
     }))
 }
 

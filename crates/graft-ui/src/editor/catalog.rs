@@ -25,6 +25,8 @@ pub struct Catalog {
     extra: Vec<(PluginName, Arc<NodeSpec>)>,
     /// Architecture parents declared by extra manifests.
     extra_archs: BTreeMap<ArchId, ArchId>,
+    /// The Sampler settings extra manifests declare for their architectures (`ArchSpec::sampling`).
+    extra_sampling: BTreeMap<ArchId, ArchSampling>,
     entries: Vec<Entry>,
 }
 
@@ -72,10 +74,14 @@ impl Catalog {
     pub fn over(registry: Arc<NodeRegistry>, extra: Vec<PluginManifest>) -> Self {
         let mut specs: Vec<(PluginName, Arc<NodeSpec>)> = Vec::new();
         let mut extra_archs = BTreeMap::new();
+        let mut extra_sampling = BTreeMap::new();
         for m in extra {
             for a in &m.archs {
                 if let Some(p) = &a.parent {
                     extra_archs.insert(a.id.clone(), p.clone());
+                }
+                if let Some(s) = &a.sampling {
+                    extra_sampling.insert(a.id.clone(), s.clone());
                 }
             }
             for spec in m.nodes {
@@ -88,13 +94,14 @@ impl Catalog {
                 }
             }
         }
-        Self::build(registry, specs, extra_archs)
+        Self::build(registry, specs, extra_archs, extra_sampling)
     }
 
     fn build(
         registry: Arc<NodeRegistry>,
         extra: Vec<(PluginName, Arc<NodeSpec>)>,
         extra_archs: BTreeMap<ArchId, ArchId>,
+        extra_sampling: BTreeMap<ArchId, ArchSampling>,
     ) -> Self {
         let subgraphs = registry.subgraph_specs(&NoModels);
         let mut catalog = Self {
@@ -102,6 +109,7 @@ impl Catalog {
             subgraphs,
             extra,
             extra_archs,
+            extra_sampling,
             entries: Vec::new(),
         };
         catalog.entries = catalog.collect_entries();
@@ -117,7 +125,12 @@ impl Catalog {
             .filter(|(p, s)| registry.versions(p, &s.id).is_empty())
             .cloned()
             .collect();
-        Self::build(registry, extra, self.extra_archs.clone())
+        Self::build(
+            registry,
+            extra,
+            self.extra_archs.clone(),
+            self.extra_sampling.clone(),
+        )
     }
 
     fn collect_entries(&self) -> Vec<Entry> {
@@ -227,6 +240,21 @@ impl SpecSource for Catalog {
 
     fn latent(&self, arch: &ArchId) -> Option<LatentSpec> {
         self.registry.latent(arch)
+    }
+
+    fn sampling(&self, arch: &ArchId) -> Option<ArchSampling> {
+        self.registry.sampling(arch).or_else(|| {
+            // An id has at most a few dotted parts, so the chain of parents is short.
+            let mut at = Some(arch.clone());
+            for _ in 0..8 {
+                let id = at?;
+                if let Some(s) = self.extra_sampling.get(&id) {
+                    return Some(s.clone());
+                }
+                at = self.arch_parent(&id);
+            }
+            None
+        })
     }
 
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
