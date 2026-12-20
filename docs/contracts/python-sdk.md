@@ -81,7 +81,7 @@ after the pyproject entries for the plugin whose modules made them (an arch decl
 
 | Call | Same as |
 |---|---|
-| `g.arch_spec(id, title, parent=None, latent={channels, downscale, size_step, max_pixels, kind, temporal, frames_rule, audio_rate, sample_rate, parts}, text_encoder=None, vae=False)` | `archs`; Empty latent offers the family when its latent is an image or a video, Load text encoder when `text_encoder` names the encoder its text slot reads (`qwen3_4b`), Load VAE when `vae` is set |
+| `g.arch_spec(id, title, parent=None, latent={channels, downscale, size_step, max_pixels, kind, temporal, frames_rule, audio_rate, sample_rate, parts}, text_encoder=None, vae=False, sampling=None)` | `archs`; Empty latent offers the family when its latent is an image or a video, Load text encoder when `text_encoder` names the encoder its text slot reads (`qwen3_4b`), Load VAE when `vae` is set. `sampling` (provisional): the Sampler settings that fit its models, `{steps, cfg, sampler, scheduler, variants}` (plugin-manifest.md, `archs`); `graft_core.toolkit.family.fitting(defaults, variants)` makes it from a family's `SamplingDefaults` |
 | `g.model_rule(kind, tensors=[{name, shape}], arch=, subtype=, capabilities=, prefixes=, description=, folder=, config=, files=)` | `[[tool.graft.model_rules]]` (None or -1 in a shape = any size) |
 | `g.declare_model(id=, title=, kind=, files=[...], huggingface={...}, ...)` | `[[tool.graft.models]]` (`graft.model_decl` keys) |
 | `g.category_label(path, label)` | `[tool.graft.category_labels]` |

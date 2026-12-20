@@ -25,7 +25,9 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
   status line shows and MCP returns verbatim.
 - **Chaining.** An op may reference ids created by an earlier op of the same transaction (caller-chosen
   ids, or a `Paste` fragment's ids), so an agent can add and wire a chain in one call.
-  `Applied.id_map` maps requested ids to actual ids; an op that asked for none is listed as `#<op index>`
+  `Applied.id_map` maps requested ids to actual ids; an op that asked for none is listed as `#<op index>`. `Applied.fitting` (provisional): for each Sampler
+  the edit wired a model into, the settings that fit that model (`ArchSpec.sampling`) and the `set_input` edits that would give them to the
+  inputs that are unset or hold what fitted the model wired before; `Session::with_fitting` adds those edits to a transaction (the app's gestures)
   (a `collapse_to_subgraph` lists its subgraph as `#<op index>:subgraph`). The transaction stored in
   history carries every generated id, so redo recreates exactly the same ids.
 - **No-ops.** A transaction that leaves the document unchanged does not bump the revision and is not
