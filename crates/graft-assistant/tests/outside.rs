@@ -687,7 +687,12 @@ async fn it_is_given_no_key_and_its_login_is_never_touched() {
         };
         assert_eq!(rules, graft_assistant::context::RULES.trim());
         if agent == Agent::Codex {
-            assert_eq!(params["config"]["web_search"], "disabled");
+            let config = &params["config"];
+            assert_eq!(config["web_search"], "disabled");
+            // What it would use without a question is not there.
+            for tool in ["shell_tool", "view_image", "apps"] {
+                assert_eq!(config["features"][tool], false, "{tool}");
+            }
         }
     }
 }

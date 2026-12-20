@@ -200,6 +200,9 @@ fn thread(start: &Start) -> Value {
         "config": {
             // Codex never asks before a search of the web, so there is none.
             "web_search": "disabled",
+            // Nor before it runs a command that changes nothing, such as reading any file of the user, or opens a
+            // picture. Its connectors to other services have no business in a chat about a workflow.
+            "features": {"shell_tool": false, "view_image": false, "apps": false},
             "mcp_servers": {NAME: {
                 "command": way.command,
                 "args": way.args,

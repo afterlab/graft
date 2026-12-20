@@ -29,10 +29,10 @@ nothing is sent to anybody unless you choose one of these.
   Runs that act outside Graft and downloads ask as always.
 - **On your computer:** the program has tools of its own, for commands, files and web pages. Each use is a question in the chat with the
   whole command or file in it. No setting and no "remember" answers it for you. It starts in an empty folder in Graft's data
-  folder, not in your home or a project. Codex's web search is off in Graft, because Codex does not ask before it.
+  folder, not in your home or a project. Codex's commands, web search, picture tool and connectors are off in
+  Graft, because Codex uses them without a question; it asks before it changes a file.
 - **What is not asked.** Graft shows the questions the program has; it cannot add any. Claude Code reads files in its own empty folder without a
-  question. Codex works in its own sandbox, where it may read files and run commands that change nothing and have no network; it asks for
-  everything beyond that. And what you have allowed for good in the program's own settings stays allowed here.
+  question. And what you have allowed for good in the program's own settings stays allowed here.
 - **Limits** are the vendor's. When one is used up, the chat shows the vendor's message as it came.
 
 Switching in the middle of a chat is fine in both directions: the conversation so far goes along as text. What the program did with
@@ -56,7 +56,7 @@ For contributors; the code is `crates/graft-assistant/src/outside`.
   `CLAUDE_CODE_EXECUTABLE` is added, the path of your program.
 - The tools are an MCP server. The program starts `graft mcp --chat`, which passes bytes to the app over a private socket or pipe of this user, with a key made
   for that session, and nothing else. Outside a turn every call is refused.
-- Claude is put into its mode "default" and Codex into its sandbox "read-only" with approvals "on-request", for this conversation only. If the program
+- Claude is put into its mode "default" and Codex into its sandbox "read-only" with approvals "on-request" and without its tools `shell_tool`, `view_image` and `apps`, for this conversation only. If the program
   does not agree to that, it is not used. Yes is always "once", so nothing is written into the vendor's settings.
 - `agent/outside.rs` is the turn. The limits of the local model (20 tools, 5 minutes, the same refusal three times) are not applied: these programs have
   their own, and Stop ends everything within a second.
