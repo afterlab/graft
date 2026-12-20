@@ -285,12 +285,17 @@ class Head(nn.Module):
         return _lin32(self.head, _layer_norm(x, self.eps) * (1 + scale) + shift, dtype)
 
 
+class LayerNorm32(nn.LayerNorm):
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return _layer_norm(x, self.eps, self)
+
+
 class ImageProjection(nn.Module):
     """`img_emb`: LayerNorm, Linear, GELU, Linear, LayerNorm over the CLIP tokens (FLF2V adds `emb_pos` for its two pictures)."""
 
     def __init__(self, img_dim: int, dim: int, pos: int | None):
         super().__init__()
-        self.proj = nn.Sequential(nn.LayerNorm(img_dim), nn.Linear(img_dim, img_dim), nn.GELU(), nn.Linear(img_dim, dim), nn.LayerNorm(dim))
+        self.proj = nn.Sequential(LayerNorm32(img_dim), nn.Linear(img_dim, img_dim), nn.GELU(), nn.Linear(img_dim, dim), LayerNorm32(dim))
         if pos is not None:
             self.emb_pos = nn.Parameter(torch.zeros(1, pos, img_dim))
 
@@ -298,10 +303,10 @@ class ImageProjection(nn.Module):
         x = clip.float()
         if hasattr(self, "emb_pos"):
             x = x.reshape(-1, self.emb_pos.shape[1], x.shape[-1]) + self.emb_pos.float()
-        x = _layer_norm(x, 1e-5, self.proj[0])
+        x = self.proj[0](x)
         x = self.proj[2](_lin(self.proj[1], x.to(dtype), dtype).float())
         x = _lin(self.proj[3], x.to(dtype), dtype)
-        return _layer_norm(x.float(), 1e-5, self.proj[4])
+        return self.proj[4](x)
 
 
 class WanModel(nn.Module):
@@ -309,6 +314,8 @@ class WanModel(nn.Module):
     conditioning channels already concatenated), `t` the timestep in [0, 1000] per item `[B]` or per token `[B, N]`,
     `context [B, L, text_dim]` umT5 states (zero-padded to 512 here), `clip [B, n, img_dim]` CLIP tokens (I2V / FLF2V);
     returns the flow prediction `[B, out_dim, T, h, w]` float32."""
+
+    block_type: type[WanBlock] = WanBlock
 
     def __init__(self, cfg: WanConfig = WanConfig()):
         super().__init__()
@@ -319,7 +326,7 @@ class WanModel(nn.Module):
         self.text_embedding = nn.Sequential(nn.Linear(cfg.text_dim, d), nn.GELU(approximate="tanh"), nn.Linear(d, d))
         self.time_embedding = nn.Sequential(nn.Linear(cfg.freq_dim, d), nn.SiLU(), nn.Linear(d, d))
         self.time_projection = nn.Sequential(nn.SiLU(), nn.Linear(d, d * 6))
-        self.blocks = nn.ModuleList([WanBlock(cfg) for _ in range(cfg.num_layers)])
+        self.blocks = nn.ModuleList([self.block_type(cfg) for _ in range(cfg.num_layers)])
         self.head = Head(cfg)
         if cfg.img_dim is not None:
             self.img_emb = ImageProjection(cfg.img_dim, d, cfg.img_pos)

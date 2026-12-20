@@ -20,22 +20,17 @@ class Upscaler(torch.nn.Module):
     """The spandrel network as a module the model manager can move; `__call__` pads to the model's size
     requirements and trims the result."""
 
-    def __init__(self, descriptor: Any):
+    def __init__(self, descriptor: Any, device: torch.device):
+        """`device`: where it will compute, half precision on an accelerator when the architecture allows it. Chosen here: the weights of
+        a network the manager streams are not converted later."""
         super().__init__()
-        self.net = descriptor.model
+        self.dtype = torch.float16 if device.type == "cuda" and descriptor.supports_half else torch.float32
+        self.net = descriptor.model.to(self.dtype)
         self.descriptor = descriptor
 
     @property
     def scale(self) -> int:
         return int(self.descriptor.scale)
-
-    def prepare(self, device: torch.device) -> torch.dtype:
-        """Choose and apply the compute dtype: half precision on an accelerator when the architecture allows it."""
-        d = self.descriptor
-        dtype = torch.float16 if device.type == "cuda" and d.supports_half else torch.float32
-        if next(self.net.parameters()).dtype != dtype:
-            self.net.to(dtype)
-        return dtype
 
     @torch.inference_mode()
     def run(self, x: torch.Tensor) -> torch.Tensor:
@@ -55,7 +50,7 @@ class UpscaleModel:
     def key(self) -> str:
         return f"graft.upscale:{self.sha256}"
 
-    def build(self) -> Upscaler:
+    def build(self, device: torch.device = torch.device("cpu")) -> Upscaler:
         from spandrel import ModelLoader
 
         try:
@@ -66,7 +61,7 @@ class UpscaleModel:
             raise g.Unsupported(f"{self.name} is not an image-to-image model (purpose {descriptor.purpose})")
         if descriptor.input_channels != 3 or descriptor.output_channels != 3:
             raise g.Unsupported(f"{self.name} takes {descriptor.input_channels} and returns {descriptor.output_channels} channels; only 3 -> 3 is supported")
-        return Upscaler(descriptor.eval())
+        return Upscaler(descriptor.eval(), device)
 
     def to_bundle(self) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
         return dict(self.state), {"name": self.name, "sha256": self.sha256, "residency": self.residency}
@@ -165,7 +160,7 @@ def upscale_image(ctx: g.Context, model: UpscaleModel, image: torch.Tensor, tile
     """Upscale `[B, H, W, 3]` by the model's scale; on an out-of-memory error the tile halves (down to 64) and the
     frame is retried."""
     device = compute_device(ctx)
-    entry = ctx.models.get(model.key, load=model.build, label=model.name, arch="upscale", residency=model.residency)
+    entry = ctx.models.get(model.key, load=lambda: model.build(device), label=model.name, arch="upscale", residency=model.residency)
     b, h, w, _ = image.shape
     check_side(w * entry.module.scale, h * entry.module.scale, "the upscaled image")
     size = tile
@@ -174,9 +169,8 @@ def upscale_image(ctx: g.Context, model: UpscaleModel, image: torch.Tensor, tile
     done = 0
     with ctx.models.use(entry):
         net: Upscaler = entry.module
-        dtype = net.prepare(device)
         for i in range(b):
-            x = image[i : i + 1].permute(0, 3, 1, 2).to(device, dtype)
+            x = image[i : i + 1].permute(0, 3, 1, 2).to(device, net.dtype)
             while True:
                 try:
                     def tick() -> None:
