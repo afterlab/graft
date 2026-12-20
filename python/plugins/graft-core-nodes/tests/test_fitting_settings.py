@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib
 import json
 import pkgutil
+import sys
 import unittest
 from pathlib import Path
 
@@ -40,6 +41,12 @@ def archs() -> dict[str, dict]:
 def own_sampling() -> set[str]:
     """The families of the packs that sample on their own."""
     return {f.arch for pack in OWN_SAMPLING for a in manifests()[pack]["archs"] if (f := find_family(a["id"])) is not None}
+
+
+def of_a_pack(family) -> bool:
+    """A family a pack registers (not one a test of this process made up)."""
+    module = sys.modules.get(getattr(family.sampling, "__module__", ""))
+    return "/src/" in Path(getattr(module, "__file__", None) or "").as_posix()
 
 
 def block_of(arch: str, table: dict[str, dict]) -> dict | None:
@@ -78,7 +85,7 @@ class EveryFamily(unittest.TestCase):
 
                     want |= {"steps": ltx.DEV_STEPS, "cfg": ltx.DEV_CFG}
                 self.assertEqual({k: block[k] for k in F.VALUES}, want)
-        registered = {f.arch for f in families()} - own_sampling()
+        registered = {f.arch for f in families() if of_a_pack(f)} - own_sampling()
         self.assertEqual(registered - seen, set(), "a family without an arch in any manifest")
 
     def test_the_values_are_ones_the_sampler_takes(self):
