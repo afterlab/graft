@@ -295,6 +295,19 @@ class NothingFits(unittest.TestCase):
                 room += 1
             self.assertGreater(room, 2)
 
+    def test_a_card_that_is_full_can_still_be_left(self):
+        """After an out-of-memory error there may be no room to compare the copies on the card with what they were."""
+        for available in (0, None):  # every block streamed, every block on the card
+            net = Net()
+            want = net(self.x)
+            m = ModelManager(torch, backend=SimulatedBackend(1 << 34))
+            e = m.get("flow", load=lambda net=net: net, bytes_hint=1 << 20, label="flow.safetensors")
+            e.hooks = offload.install(torch, net, "cpu", available=available)
+            with mock.patch.object(offload, "_digest", side_effect=torch.OutOfMemoryError(FullCard.TEXT)):
+                m._detach(e)
+            self.assertEqual((e.hooks, is_streamed(net), sum(len(x._forward_pre_hooks) for x in net.modules())), (None, False, 0))
+            self.assertTrue(torch.equal(net(self.x), want))
+
     def test_a_move_that_is_stopped_leaves_the_model_as_it_was(self):
         net, at = Net(), 0
         own = [t.data_ptr() for t in net.state_dict().values()]

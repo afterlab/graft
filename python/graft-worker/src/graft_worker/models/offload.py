@@ -502,12 +502,21 @@ def place(torch: Any, refs: list[tuple[Ref, int, Any]], device: Any, files: File
     return held, stats
 
 
+def _same(torch: Any, items: list[Any], digests: Callable[[], tuple[list[Any], list[Any]]]) -> list[bool]:
+    """Per item: whether its digests now and then are equal. On a card so full that they cannot be compared none is: what is not known to be
+    unchanged is copied back, and that takes no memory of the card."""
+    if not items:
+        return []
+    try:
+        now, then = digests()
+        return (torch.stack(now) == torch.stack(then)).tolist()
+    except torch.OutOfMemoryError:
+        return [False] * len(items)
+
+
 def changed(torch: Any, held: list[Held]) -> list[bool]:
     """Per held tensor: whether its device copy was written since it arrived (or the slot holds another tensor now)."""
-    if not held:
-        return []
-    now = torch.stack([_digest(torch, h.dev) for h in held])
-    same = (now == torch.stack([h.digest for h in held])).tolist()
+    same = _same(torch, held, lambda: ([_digest(torch, h.dev) for h in held], [h.digest for h in held]))
     return [not ok or h.ref.get().data_ptr() != h.dev.data_ptr() for h, ok in zip(held, same)]
 
 
@@ -848,7 +857,7 @@ class BlockStreamer:
     def _demote(self, b: _Block) -> None:
         """A resident block goes back to streaming: tensors a patch changed on the device are copied to the CPU first."""
         uniq = self._unique(b)
-        same = (self._t.stack(self._digests(b)) == self._t.stack(b.digests)).tolist() if uniq else []
+        same = _same(self._t, uniq, lambda: (self._digests(b), b.digests))
         for (k, src, off), same in zip(uniq, same):
             if not same:
                 r, t = b.refs[k]
