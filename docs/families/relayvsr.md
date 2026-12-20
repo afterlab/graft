@@ -40,8 +40,13 @@ their metadata (or an `x2` in the file name).
 - The clip is held in memory (frames in, frames out): load it with Load video in memory mode and keep long or very
   large clips to a range.
 - What the card needs grows with the size of a frame. The template's 81 frames from 640x384 to 2560x1536 take 13.9 GB, and run with a
-  card limited to 12 GB after one retry (42 s instead of 40). With 8 GB they do not fit, and the run stops with a message that says so: use a
-  clip with smaller frames.
+  card limited to 12 GB after one retry (42 s instead of 40).
+- A frame that does not fit, even with every block of the models streamed from system memory, runs in parts that overlap by 64 input px at 4x
+  and 128 at 2x. The parts go through the clip one after the other and fade into each other. If a part is still too large, Graft tries
+  smaller ones; the log names their number and size. Only when parts of about 190 px (4x) or 380 px (2x) do not fit either does the run stop
+  with the out-of-memory message. The template runs that way with a card limited to 8 GB (two parts) and to 4 GB (four).
+- A part sees less of the picture than the whole frame does, so fine texture comes out a little different, and up to 7 % softer where two parts
+  overlap. No seam and no flicker was seen between them. Where the whole frame fits, the result is the same as before, bit for bit.
 - The model files have the layout of Wan 2.2 TI2V-5B and one part more. Graft tells them apart by that part, so the RelayVSR loader
   lists only RelayVSR files and the Wan loaders do not take them.
 
@@ -72,3 +77,18 @@ set on the 24 GB card; a smaller card was not tried.
 |---|---|---|---|---|
 | [RelayVSR video upscale](../../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB |
 | [RelayVSR video upscale 4x, 16 frames](../../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | 1280x960, 16 frames | 3.2 s | – | – |
+
+## Measured for 0.1.1
+
+The template again, on the same card with the rest of its memory taken by another program. Other jobs kept the processor busy, so compare the
+times with each other and not with those above.
+
+| Card limited to | Runs as | Time | Memory | Against the whole frame |
+|---|---|---|---|---|
+| not limited | whole frame | 50 s | 13.8 GB | – |
+| 12 GB | whole frame, models streamed | 53 s | 11.9 GB | equal bit for bit |
+| 8 GB | 2 parts of 352x384 | 47 s | 7.7 GB | 35.7 dB |
+| 6 GB | 2 parts of 352x384 | 49 s | 6.0 GB | 35.7 dB |
+| 4 GB | 4 parts of 352x224 | 57 s | 4.0 GB | 35.2 dB |
+
+Parts at 2x were tested with tiny made-up weights only.

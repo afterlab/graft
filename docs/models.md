@@ -172,7 +172,7 @@ model is listed here; the [family pages](families/) have the others and say whic
 | [Hunyuan3D 2.1 photo to textured 3D model](../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 62 s (26 s) | 16.3 GB | 62 s, 8.0 GB | – |
 | [Pixal3D photo to textured 3D model](../assets/templates/pixal3d-image-to-3d.graft) | GLB | 24 s (7.5 s) | 17.9 GB | 24 s, 8.7 GB | – |
 | [SeedVR2 restore and upscale a picture](../assets/templates/seedvr2-upscale.graft) | 1280x720 | 2.1 s | – | 2.1 s | 2.1 s |
-| [RelayVSR video upscale](../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB | – |
+| [RelayVSR video upscale](../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB | 47 s, 7.7 GB, 36 dB |
 
 - **Time** is the whole run, from Run to the saved file. Behind it, in brackets, is the sampling alone: the rest is loading, decoding and
   saving, and grows when the files come from a slow disk.
@@ -209,7 +209,8 @@ Speech, music, sound for video, video upscaling, Pixal3D and the other Wan model
 - GFPGAN and RestoreFormer++ draw a likely face, not the lost one, and tend to smooth freckles away.
 - SeedVR2 is a little softer in the few frames where two batches of a clip join. RelayVSR at 2x leaves a very faint grid on flat areas.
 - SeedVR2 and RelayVSR hold the whole clip in memory: keep long or very large clips to a range.
-- RelayVSR to 2560x1536 (4x from 640x384) runs with a card limited to 12 GB, but not to 8 GB; 320x240 to 1280x960 needs 7.7 GB.
+- RelayVSR runs a frame that does not fit the card in overlapping parts: 2560x1536 (4x from 640x384) in two with a card limited to 8 GB. Fine
+  texture is then a little different, and slightly softer where the parts overlap ([what was measured](families/relayvsr.md#measured-for-011)).
 - InstantID (SDXL) can give hard contrast; lower its IP-Adapter or ControlNet strength.
 - SAM 3 can leave specks in the mask of a drawing.
 - The prompt upsampler of FLUX 3 needs the `system_prompts.json` of its release beside its file; Graft may not ship it.
