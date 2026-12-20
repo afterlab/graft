@@ -123,7 +123,8 @@ def memory(rig: Rig) -> None:
             room = steps.memory_bytes(config, tokens)
             took, planned = peak["took"] - room, steps.reading_bytes(config, part, tokens)
             worst = max(worst, took / planned)
-            print(f"     hidden {config.hidden_size}, heads {config.num_attention_heads} of {config.head_dim}, for keys {config.num_key_value_heads}, parts of {part}, {out['tokens']['prompt']} tokens: memory {room / 1e6:.0f} MB, reading {took / 1e6:.0f} MB beside it, planned {planned / 1e6:.0f} MB; "
+            layer = max((config.per_layer_config[n] for n in range(config.num_hidden_layers)), key=lambda c: c.head_dim)  # the widest
+            print(f"     hidden {config.hidden_size}, heads {layer.num_attention_heads} of {layer.head_dim}, for keys {layer.num_key_value_heads}, parts of {part}, {out['tokens']['prompt']} tokens: memory {room / 1e6:.0f} MB, reading {took / 1e6:.0f} MB beside it, planned {planned / 1e6:.0f} MB; "
                   f"{out['tokens']['read'] / out['seconds']['read']:.0f} per s", flush=True)
     check(worst <= 1, f"{rig.file.name}: reading takes at most {100 * worst:.0f} % of what is planned for it")
 

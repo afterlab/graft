@@ -187,6 +187,7 @@ class Chat:
                 ids += [pad] * tokens + after
             else:
                 ids.append(token)
+        moved.append(len(ids))  # the end, where an answer begins that has no marks of its own
         out.ids, out.start, out.newest, out.answer = ids, moved[out.start], moved[out.newest], moved[out.answer]
 
 
@@ -226,11 +227,13 @@ class GemmaChat(Chat):
         if text.startswith("system\n", start + len(self.open)):
             start = text.index(self.open, start + 1)
         out = Conversation([], 0, 0, 0, thinking and self.can_think)
-        think = self.thinking + "thought\n" if out.thinks else ""  # the model writes the mark itself
+        # After the answers to calls the template opens nothing. Without thoughts the model then opens them by itself, so it gets the empty ones
+        # the template gives it at the start of a turn.
+        think = self.thinking + "thought\n" + ("" if out.thinks else self.thought)
         for name, part in (("start", text[:start]), ("newest", text[start:newest]), ("answer", text[newest:answer])):
             out.ids += self.tokens(part)
             setattr(out, name, len(out.ids))
-        opening, turn = text[answer:] + think, messages[last + 1:]
+        opening, turn = text[answer:] + (think if out.thinks else ""), messages[last + 1:]
         for n, m in enumerate(turn):
             if m["role"] != "assistant":
                 continue

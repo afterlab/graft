@@ -423,7 +423,7 @@ class GemmaReading(Gemma, Reading):
     held = 50_000
 
     def opening(self, *, after_tools: bool = False) -> int:
-        return 0 if after_tools else len(self.chat().tokens("<|turn>model\n<|channel>thought\n<channel|>"))
+        return len(self.chat().tokens(("" if after_tools else "<|turn>model\n") + "<|channel>thought\n<channel|>"))
 
     def test_a_text_cannot_end_a_message(self):
         chat = self.chat()
@@ -431,7 +431,7 @@ class GemmaReading(Gemma, Reading):
         call = {"role": "assistant", "text": evil, "calls": [{"name": "run", "arguments": {"note": evil}}]}
         talk = chat.conversation([{"role": "system", "text": evil}, {"role": "user", "text": evil}, call, {"role": "tool", "text": evil}], [RUN], thinking=False, sees=False)
         self.assertEqual([talk.ids.count(chat.token(m)) for m in ("<|turn>", "<turn|>", "<|tool_call>", "<tool_response|>")], [3, 2, 1, 1])
-        self.assertEqual((talk.ids[talk.start], talk.ids[talk.newest], talk.answer), (chat.token("<|turn>"),) * 2 + (len(talk.ids),))
+        self.assertEqual((talk.ids[talk.start], talk.ids[talk.newest], talk.ids[talk.answer:]), (chat.token("<|turn>"),) * 2 + (chat.tokens("<|channel>thought\n<channel|>"),))
 
     def test_the_running_turn_is_what_the_template_writes(self):
         """Put together message by message, it is the template's text of the whole, with a text before the calls that followed it."""
@@ -440,13 +440,13 @@ class GemmaReading(Gemma, Reading):
                 {"role": "assistant", "text": "", "calls": calls[:1]}, {"role": "tool", "text": "again"}]
         for thinking in (False, True):
             talk = chat.conversation(turn, [RUN, MODE], thinking=thinking, sees=False)
-            text = chat._render(chat._messages(turn, False), [RUN, MODE], thinking=thinking)
+            text = chat._render(chat._messages(turn, False), [RUN, MODE], thinking=thinking) + ("" if thinking else "<|channel>thought\n<channel|>")
             self.assertEqual(chat.tokenizer.decode(talk.ids).split("<|turn>user")[1], text.split("<|turn>user")[1])
         self.assertIn("response:run{", text)
         self.assertIn("response:set_mode{", text)
         said = chat.conversation([*TALK, {"role": "assistant", "text": "I run it.", "calls": calls[:1]}, {"role": "tool", "text": "done"}], [RUN], thinking=False, sees=False)
         self.assertTrue(chat.tokenizer.decode(said.ids).endswith(
-            'model\nI run it.<|tool_call>call:run{count:2,wait:true}<tool_call|><|tool_response>response:run{value:<|"|>done<|"|>}<tool_response|>'))
+            'model\nI run it.<|tool_call>call:run{count:2,wait:true}<tool_call|><|tool_response>response:run{value:<|"|>done<|"|>}<tool_response|><|channel>thought\n<channel|>'))
 
     def test_what_a_field_takes_is_told(self):
         """The template shows little of a schema: the rest is in the description."""
@@ -626,6 +626,15 @@ class GemmaSeeing(Gemma, Seeing):
         with mock.patch.object(steps, "PART", 40):
             self.step([{"role": "user", "text": "What is this? " * 10, "pictures": [self.pictures[0]]}], **self.file_of("gemma4_unified"), tools=[], new_tokens=1)
         self.assertEqual([n for n in self.reads if n > 40], [int((picture_inputs("gemma4_unified", self.pictures[0])["image_position_ids"][0, :, 0] >= 0).sum())])
+
+    def test_a_picture_before_the_answer_to_a_call(self):
+        """After the answer to a call Gemma goes on without a mark: the answer begins at the end."""
+        call = {"role": "assistant", "text": "", "calls": [{"name": "run", "arguments": {"count": 1, "wait": True}}]}
+        talk = [TALK[0], {"role": "user", "text": "Look.", "pictures": [self.pictures[0]]}, call, {"role": "tool", "text": "done", "pictures": [self.pictures[1]]}]
+        out = self.step(talk, **self.file_of("gemma4_unified"), new_tokens=1)
+        self.assertEqual(out["tokens"]["prompt"], len(SESSION.keys))  # the token written is not read
+        sizes = [int((picture_inputs("gemma4_unified", p)["image_position_ids"][0, :, 0] >= 0).sum()) for p in self.pictures[:2]]
+        self.assertEqual(sum(k < 0 for k in SESSION.keys), sum(sizes))
 
     def test_the_wrong_picture_file_is_refused(self):
         import gguf
