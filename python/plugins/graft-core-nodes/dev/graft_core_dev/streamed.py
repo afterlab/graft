@@ -16,12 +16,13 @@ from __future__ import annotations
 import argparse
 import contextlib
 import gc
+import json
 import logging
 import sys
 import tempfile
 import traceback
 import wave
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -300,7 +301,39 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
     return out
 
 
+# Seconds of what a run does on the slowest runner of the CI (AMD EPYC 7763, 4 processors), to share it among the jobs; the rest counts 15.
+COSTS = {"ace_step": 254, "h3": 238, "cases": 190, "ace_flash": 154, "qwen_image": 74, "minimax_music3": 66, "wan_animate": 66, "h3_image": 56,
+         "ltx2": 51, "pixal3d": 49, "encoders": 40, "bfloat16": 40, "krea2": 36, "qwen_image21": 36}
+
+
+def share(spec: str) -> set[str]:
+    """What the job `spec` ("2/4": the second of four) runs: every family (by harness name), "cases" (every other network), "encoders" (the
+    encoders, language models and VAEs) and "bfloat16" (one small network computed in bf16), given to the job with the least to do so far,
+    the longest first."""
+    index, count = (int(n) for n in spec.split("/"))
+    load, mine = [0] * count, set()
+    for unit in sorted([*harnesses(), "cases", "encoders", "bfloat16"], key=lambda u: (-COSTS.get(u, 15), u)):
+        job = min(range(count), key=lambda j: (load[j], j))
+        load[job] += COSTS.get(unit, 15)
+        if job == index - 1:
+            mine.add(unit)
+    return mine
+
+
+def uncovered(ran: Iterable[str]) -> list[str]:
+    """The loaders of the packs and the files with `ctx.models.get` that no run in `ran` loaded a model with, and that `BESIDE` does not
+    explain: a new loader or a new node that loads a model needs a harness, or a case that `BESIDE` names."""
+    files = {p.relative_to(check_family.REPO / "python/plugins").as_posix() for p in check_family.REPO.glob("python/plugins/*/src/**/*.py")
+             if "ctx.models.get(" in p.read_text(encoding="utf-8")}
+    return sorted((files | set(packs_loaders())) - set(ran) - BESIDE.keys())
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None and sys.argv[1:2] == ["coverage"]:  # python -m graft_core_dev.streamed coverage ran-*.json: the runs of all jobs together
+        ran = {name for path in sys.argv[2:] for name in json.loads(Path(path).read_text(encoding="utf-8"))}
+        missing = uncovered(ran)
+        print(f"{len(ran)} loaders and files ran a model; not run by any, not in BESIDE: {missing or 'none'}")
+        return 1 if missing or not ran else 0
     ap = argparse.ArgumentParser(prog="streamed", description=__doc__.split("\n\n")[0])
     ap.add_argument("harness", nargs="*")
     ap.add_argument("--chain")
