@@ -48,8 +48,8 @@ from graft.values import (
 
 __version__ = "0.1.0"
 
-# For every plugin to try, and not promised: the next 0.1.x may change them, and its changelog then says so. `Context.audio_chunk` is a member.
-PROVISIONAL = ("Context.audio_chunk", "comfy", "hold_cache", "lookup_loader", "model_folders")
+# For every plugin to try, and not promised: the next 0.1.x may change them, and its changelog then says so. `Context.audio_chunk` and `Context.stream` are members.
+PROVISIONAL = ("Context.audio_chunk", "Context.stream", "comfy", "hold_cache", "lookup_loader", "model_folders")
 
 # `Bundle`, `declarations` and `opaque_classes` can still be imported, but they are plumbing and not promised.
 # `__version__` is promised as a name: the SDK's version, `major.minor.patch`.

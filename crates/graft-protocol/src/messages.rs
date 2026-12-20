@@ -15,6 +15,7 @@ pub type StreamId = u64;
 pub enum HostMsg {
     Init(Init),
     Execute(Execute),
+    Call(Call),
     Cancel {
         task: TaskId,
         reason: CancelReason,
@@ -72,10 +73,18 @@ pub enum WorkerMsg {
     Preview(Preview),
     /// A piece of audio a node produced while it runs (streamed playback, `ctx.audio_chunk`).
     AudioChunk(AudioChunk),
+    /// A piece of text a task writes while it runs (`ctx.stream`).
+    TextChunk(TextChunk),
     Log(LogLine),
     Result {
         task: TaskId,
         outputs: BTreeMap<PortName, ValueDesc>,
+        stats: TaskStats,
+    },
+    /// The end of a `call`: what the function returned.
+    Done {
+        task: TaskId,
+        result: serde_json::Value,
         stats: TaskStats,
     },
     Failed {
@@ -249,6 +258,21 @@ pub struct Execute {
     pub effect: Option<EffectCtx>,
 }
 
+/// Runs a function of a plugin that no node is behind (a step of the assistant). It gets the context a node gets and
+/// `params` as keyword arguments. Answered like `execute`, but with `done` instead of `result`.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Call {
+    pub task: TaskId,
+    pub plugin: String,
+    /// `module:function` in the plugin's own `src`.
+    pub entry: String,
+    #[serde(default)]
+    pub params: BTreeMap<String, serde_json::Value>,
+    /// As in `execute`.
+    #[serde(default)]
+    pub model_roots: Vec<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct PreviewSpec {
     pub enabled: bool,
@@ -331,6 +355,15 @@ pub struct AudioChunk {
     #[serde(with = "serde_bytes")]
     #[schemars(with = "BinaryData")]
     pub pcm: Vec<u8>,
+}
+
+/// A piece of text a task writes while it runs, in order per task. `port`: the output it belongs to, or for a `call`
+/// what it is (the assistant: `answer`, `thinking`, `tool`).
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TextChunk {
+    pub task: TaskId,
+    pub port: PortName,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -431,6 +464,11 @@ pub enum ModelCmd {
         #[serde(default)]
         target_free: Option<u64>,
     },
+    /// A run takes the card: the models a `call` used leave the accelerator. They stay in RAM while `keep_ram` bytes
+    /// remain available beside them, else they are dropped to their file.
+    YieldCard {
+        keep_ram: u64,
+    },
 }
 
 /// How `free_vram` frees the accelerator: `offload` moves accelerator models to the CPU tier (fast to
@@ -508,6 +546,9 @@ pub struct ModelEntryState {
     pub last_used_ms: u64,
     #[serde(default)]
     pub residency: Residency,
+    /// Last used by a `call`, not by a node: the assistant's model.
+    #[serde(default)]
+    pub assistant: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]

@@ -259,6 +259,12 @@ fn forward(
                     channels: c.channels,
                     pcm: c.pcm,
                 }),
+                TaskEvent::TextChunk(c) => job.emit(RunEvent::NodeText {
+                    job: job.id().clone(),
+                    node: path.clone(),
+                    port: c.port.to_string(),
+                    text: c.text,
+                }),
                 TaskEvent::Log(l) => {
                     if for_the_user(&l) && !warned.contains(&l.message) {
                         warned.push(l.message.clone());
@@ -407,6 +413,10 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                     .collect());
             }
             Ok(TaskOutcome::Cancelled) => return Err(Fail::Cancelled),
+            Ok(TaskOutcome::Returned { .. }) => {
+                let message = "the worker answered a node as if it were a call";
+                return Err(Fail::error(path, "protocol", message));
+            }
             Ok(TaskOutcome::Failed(e))
                 if e.kind == ErrorKind::OutOfMemory
                     && auto
