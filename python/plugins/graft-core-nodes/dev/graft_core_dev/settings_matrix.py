@@ -63,7 +63,7 @@ CONDITIONING = ("ConditioningCombine", "ConditioningConcat", "ConditioningSetAre
                 "NormalizedAttentionGuidance", "PerpNegGuidance")  # `Case.conditioning`
 SPEED = {"ModelAttention", "CompileModel"}
 UNSEEN = {  # acts, but not so that a tiny network shows it
-    ("sd15", "MahiroGuidance"), ("hunyuan_video15", "MahiroGuidance"),  # weighs by how far the two predictions point apart: here less than float32 tells
+    ("sd15", "MahiroGuidance"), ("hunyuan_video15", "MahiroGuidance"), ("ltx2", "MahiroGuidance"),  # weighs by how far the two predictions point apart: here less than float32 tells
 }
 ELSEWHERE = {
     **dict.fromkeys(("LoadLoRA", "LoraStack", "PromptLoras", "LoraStrengthSchedule"), "a LoRA file: the LoRA chains of every family's harness; the loader names keys that match nothing"),

@@ -6,6 +6,8 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+import torch
+
 import graft as g
 
 from graft_core.components import attention
@@ -13,6 +15,7 @@ from graft_core.families.wan.humo.guidance import HuMoGuidance
 from graft_core.families.wan.infinitetalk.guidance import TalkGuidance
 from graft_core.sampling import settings
 from graft_core.sampling.run import with_call
+from graft_core.sampling.state import PartState
 from graft_core_dev import settings_matrix as matrix
 from graft_core_dev.own_process import own_process
 
@@ -25,13 +28,24 @@ class JointLatents(unittest.TestCase):
     def test_settings_act_on_a_joint_latent(self):
         acts = {"h3": ("VariationSeed", "SetFlowShift", "PerturbedAttentionGuidance", "SkipLayerGuidance", "DetailDaemon", "StepCache"),
                 "ltx2": ("VariationSeed", "PerturbedAttentionGuidance", "SkipLayerGuidance", "DetailDaemon", "AdaptiveProjectedGuidance", "CFGZeroStar",
-                         "FreSca", "TangentialDampingCFG", "MahiroGuidance")}
+                         "FreSca", "TangentialDampingCFG")}
         for arch, nodes in acts.items():
             with matrix.case(arch) as case:
                 base = case.sample(id="base")
                 for node in nodes:
                     with self.subTest(family=arch, node=node):
                         self.assertNotEqual(case.on_model(node, **matrix.MODEL[node]), base)
+
+    def test_mahiro_acts_on_a_joint_latent(self):
+        # Not through the tiny network: its two predictions are so close that the effect is a rounding, which some processors round away.
+        from graft_core.sampling.ext.guiders.methods import Mahiro
+
+        draw = torch.Generator().manual_seed(0)
+        cond, uncond = (PartState({"video": torch.randn(1, 8, 2, 4, 4, generator=draw), "audio": torch.randn(1, 4, 16, generator=draw)}) for _ in range(2))
+        guided = uncond + (cond - uncond) * 3.0
+        got = Mahiro.guide(SimpleNamespace(_cfg_input=None), SimpleNamespace(cond=cond, uncond=uncond, guided=guided, cfg=3.0, _cfg_input=None))
+        for part in ("video", "audio"):
+            self.assertGreater((got[part] - guided[part]).abs().max().item(), 0.1, part)
 
     def test_the_attention_backend_and_compiled_blocks_are_in_force(self):
         from graft_core.sampling.ext.compile import regional
