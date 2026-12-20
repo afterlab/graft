@@ -7,6 +7,7 @@
 
 pub mod activity;
 pub mod canvas;
+pub mod chat;
 mod metrics;
 mod palette;
 

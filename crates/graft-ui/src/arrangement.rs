@@ -1,5 +1,6 @@
 //! The window's regions and how they start: the workspace (workflow tabs and canvas) in the middle, the
-//! left sidebar (Workflows, Templates), the right sidebar (Outputs, Models) and the bottom panel (Queue, Log).
+//! left sidebar (Workflows, Templates), the right sidebar (Outputs, Models, Assistant) and the bottom panel (Queue,
+//! Log).
 //! All three start closed; the right sidebar opens by itself once, at the first output, and the bottom
 //! panel at the first job or log error.
 //!
@@ -113,7 +114,14 @@ pub fn show(
     cx: &mut Context<DockArea>,
 ) {
     if let Some(region) = kind.home() {
+        let new = !complete(area, region, panels);
         set_open(area, region, true, panels, window, cx);
+        if new && kind == PanelKind::Assistant {
+            // Text to read wants more width than a list of files.
+            let size = default_size(region, window).max(theme::px_size(tk::Size::ChatPanelWidth));
+            area.set_dock_size(region, size, window, cx);
+            fit(area, window, cx);
+        }
     }
     area.select_panel(PanelId::from(panels.entity_id(kind)), window, cx);
 }

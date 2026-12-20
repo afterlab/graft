@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 
 /// Bump when panel names or the arrangement structure change. 4: the sidebars hold Workflows, Frames and
 /// Outputs, and the bottom panel the Queue and the Log. 5: Models is in the right sidebar, and Templates
-/// takes the place of Frames.
-pub const LAYOUT_VERSION: usize = 5;
+/// takes the place of Frames. 6: the Assistant is in the right sidebar.
+pub const LAYOUT_VERSION: usize = 6;
 
 /// The oldest version whose regions are the same: its layouts only get the panels that are new.
 const SAME_REGIONS: usize = 4;
@@ -77,9 +77,11 @@ impl LayoutStore {
         match serde_json::from_str::<SavedLayouts>(&text) {
             Ok(saved) if (SAME_REGIONS..=LAYOUT_VERSION).contains(&saved.version) => {
                 let read = |state: Option<DockAreaState>, which| {
-                    let state = match saved.version {
-                        LAYOUT_VERSION => state?,
-                        _ => upgrade(state?),
+                    let state = state?;
+                    // The same when the assistant was turned on or off since.
+                    let state = match saved.version == LAYOUT_VERSION && holds_its_panels(&state) {
+                        true => state,
+                        false => upgrade(state),
                     };
                     self.usable(state, which)
                 };
@@ -154,6 +156,25 @@ fn upgrade(mut state: DockAreaState) -> DockAreaState {
         ));
     }
     state
+}
+
+/// Whether each region of the layout has the panels it has now, no more and no less.
+fn holds_its_panels(state: &DockAreaState) -> bool {
+    fn names<'a>(panel: &'a PanelState, out: &mut Vec<&'a str>) {
+        if !CONTAINERS.contains(&panel.panel_name.as_str()) {
+            out.push(&panel.panel_name);
+        }
+        panel.children.iter().for_each(|p| names(p, out));
+    }
+    let docks = [&state.left_dock, &state.right_dock, &state.bottom_dock];
+    docks.into_iter().flatten().all(|dock| {
+        let mut there = Vec::new();
+        names(dock.panel(), &mut there);
+        let kinds: Vec<&str> = PanelKind::of(dock.placement())
+            .map(PanelKind::name)
+            .collect();
+        there.len() == kinds.len() && kinds.iter().all(|k| there.contains(k))
+    })
 }
 
 /// The name of the panel a region shows.

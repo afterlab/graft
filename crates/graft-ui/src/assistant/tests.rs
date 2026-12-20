@@ -1,0 +1,758 @@
+//! The panel in the real window, over a real engine: only the model's answers are recorded.
+
+use gpui_kit::component::Root;
+use gpui_kit::{
+    AppContext as _, ClipboardItem, Entity, Focusable as _, TestAppContext, VisualTestContext, px,
+    size,
+};
+use graft_assistant::chats::{End, Part, ToolState, Turn};
+use graft_assistant::fake::{Fails, Fake, Script, Step};
+use graft_assistant::{Assistant, State};
+use graft_core::{Config, EngineApi as _, LocalEngine};
+use graft_tokens as tk;
+use serde_json::json;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use super::panel::AssistantPanel;
+use super::rows::Kind;
+use crate::bridge::EngineBridge;
+use crate::canvas::{CanvasOptions, CanvasView};
+use crate::layout_store::LayoutStore;
+use crate::shell::Shell;
+
+struct Dir(PathBuf);
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The window with the panel open and the cursor in the box.
+struct Window<'a> {
+    shell: Entity<Shell>,
+    panel: Entity<AssistantPanel>,
+    canvas: Entity<CanvasView>,
+    fake: Fake,
+    cx: &'a mut VisualTestContext,
+    dir: Dir,
+}
+
+fn script(when: &str, steps: Vec<Step>) -> Script {
+    Script {
+        when: (!when.is_empty()).then(|| when.to_owned()),
+        steps,
+    }
+}
+
+fn add(id: &str) -> Step {
+    Step::call(
+        "edit_graph",
+        json!({"ops": [{"op": "add_node", "id": id, "type": "String"}]}),
+    )
+}
+
+fn set(id: &str, text: &str) -> Step {
+    Step::call(
+        "edit_graph",
+        json!({"ops": [{"op": "set_input", "to": format!("{id}:value"), "value": text}]}),
+    )
+}
+
+fn slow(step: Step) -> Step {
+    Step {
+        word_ms: 40,
+        ..step
+    }
+}
+
+const LONG: &str = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen \
+                    fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two";
+
+impl<'a> Window<'a> {
+    fn open(name: &str, scripts: Vec<Script>, cx: &'a mut TestAppContext) -> Self {
+        let dir = std::env::temp_dir().join(format!("graft-panel-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("ui")).expect("a temporary folder");
+        let dir = Dir(dir);
+        let config = Config {
+            data_dir: dir.0.clone(),
+            outputs_dir: dir.0.join("out"),
+            ..Config::defaults()
+        };
+        let engine = LocalEngine::start(config, false).expect("an engine");
+        cx.executor().allow_parking();
+        let fake = Fake::new(scripts);
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+            crate::actions::install(cx);
+            crate::mounts::install(cx);
+            super::share(Assistant::scripted(engine.clone(), fake.clone()), cx);
+        });
+        let (mut shell, own): (Option<Entity<Shell>>, Arc<LocalEngine>) = (None, engine.clone());
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let events = own.subscribe();
+            let bridge = cx.new(|cx| EngineBridge::new(Some(own), Some(events), cx));
+            let store = LayoutStore::in_data_dir(&dir.0);
+            let view = cx.new(|cx| Shell::new(bridge, store, CanvasOptions::default(), window, cx));
+            shell = Some(view.clone());
+            Root::new(view, window, cx)
+        });
+        cx.simulate_resize(size(px(1600.0), px(1000.0)));
+        cx.run_until_parked();
+        let shell = shell.expect("the window made its shell");
+        let (panel, canvas) = shell.read_with(cx, |s, _| {
+            (s.panels.assistant().clone(), s.panels.graph().clone())
+        });
+        let mut window = Self {
+            shell,
+            panel,
+            canvas,
+            fake,
+            cx,
+            dir,
+        };
+        window.keys("ctrl-i");
+        assert!(window.in_box(), "Ctrl+I puts the cursor into the box");
+        window
+    }
+
+    fn keys(&mut self, keys: &str) {
+        self.cx.simulate_keystrokes(keys);
+        self.cx.run_until_parked();
+    }
+
+    fn write(&mut self, text: &str) {
+        self.cx.simulate_input(text);
+        self.cx.run_until_parked();
+    }
+
+    fn ask(&mut self, text: &str) {
+        self.write(text);
+        self.keys("enter");
+    }
+
+    fn in_box(&mut self) -> bool {
+        let panel = self.panel.clone();
+        panel.update_in(self.cx, |p, window, cx| p.box_focused(window, cx))
+    }
+
+    fn in_the_box(&mut self) -> String {
+        self.panel.read_with(self.cx, |p, cx| p.draft(cx).text)
+    }
+
+    fn read<R>(&mut self, f: impl FnOnce(&AssistantPanel) -> R) -> R {
+        self.panel.read_with(self.cx, |p, _| f(p))
+    }
+
+    fn act(
+        &mut self,
+        f: impl FnOnce(
+            &mut AssistantPanel,
+            &mut gpui_kit::Window,
+            &mut gpui_kit::Context<AssistantPanel>,
+        ),
+    ) {
+        self.panel.clone().update_in(self.cx, f);
+        self.cx.run_until_parked();
+    }
+
+    /// Lets the turn go on until the panel shows this; fails after 20 s.
+    #[track_caller]
+    fn until(&mut self, what: &str, shows: impl Fn(&AssistantPanel) -> bool) {
+        let began = Instant::now();
+        while !self.read(&shows) {
+            let state = self.read(|p| p.shown.as_ref().map(|s| s.state.clone()));
+            assert!(began.elapsed().as_secs() < 20, "{what}: still {state:?}");
+            std::thread::sleep(Duration::from_millis(4));
+            self.cx.executor().advance_clock(tk::chat::EVERY);
+            self.cx.run_until_parked();
+        }
+    }
+
+    #[track_caller]
+    fn ended(&mut self) {
+        self.until("the end", |p| {
+            !p.running() && last(p).is_some_and(|t| t.end.is_some())
+        });
+        // Also what follows the last event.
+        self.cx.executor().advance_clock(tk::chat::EVERY);
+        self.cx.run_until_parked();
+    }
+
+    fn last(&mut self) -> Turn {
+        self.read(|p| last(p).cloned()).expect("a turn")
+    }
+
+    fn kinds(&mut self) -> Vec<Kind> {
+        self.read(|p| p.rows.iter().map(|r| r.key.kind).collect())
+    }
+
+    fn nodes(&mut self) -> Vec<String> {
+        let names = self.canvas.read_with(self.cx, |c, _| c.names());
+        names.doc.nodes.keys().map(ToString::to_string).collect()
+    }
+}
+
+fn last(panel: &AssistantPanel) -> Option<&Turn> {
+    panel.shown.as_ref()?.chat.turns().next_back()
+}
+
+fn text(turn: &Turn) -> String {
+    let parts = turn.parts.iter().filter_map(|p| match p {
+        Part::Text { text } => Some(text.as_str()),
+        _ => None,
+    });
+    parts.collect()
+}
+
+#[gpui_kit::test]
+fn a_message_is_answered_and_the_keyboard_stays_in_the_box(cx: &mut TestAppContext) {
+    let steps = vec![slow(add("n_fox")), slow(Step::say("There it is."))];
+    let mut w = Window::open("answer", vec![script("", steps)], cx);
+    w.ask("Add a text");
+    assert_eq!(w.in_the_box(), "", "the box is free for the next one");
+    let first = w.kinds();
+    assert_eq!(
+        first.first(),
+        Some(&Kind::User),
+        "the message is there at once: {first:?}"
+    );
+    assert!(first.len() > 1, "and a sign of life: {first:?}");
+    w.ended();
+    assert_eq!(w.nodes(), ["n_fox"]);
+    assert_eq!(text(&w.last()), "There it is.");
+    assert_eq!(w.last().end, Some(End::Answered));
+    let kinds = w.kinds();
+    for kind in [Kind::Tool, Kind::Text, Kind::Changes, Kind::Actions] {
+        assert!(kinds.contains(&kind), "{kind:?} in {kinds:?}");
+    }
+    assert!(!kinds.contains(&Kind::Status));
+    let id = w.last().id;
+    assert_eq!(w.read(|p| p.changed[&id].clone()), "1 node added");
+    assert!(w.in_box());
+}
+
+#[gpui_kit::test]
+fn ctrl_i_opens_and_closes(cx: &mut TestAppContext) {
+    let mut w = Window::open("open", vec![script("", vec![Step::say("Yes.")])], cx);
+    let open = |w: &mut Window| {
+        let shell = w.shell.clone();
+        shell.read_with(w.cx, |s, cx| {
+            s.shown_panel(gpui_kit::component::dock::DockPlacement::Right, cx)
+        })
+    };
+    assert_eq!(open(&mut w), Some(crate::panels::PanelKind::Assistant));
+    w.write("half a thought");
+    w.keys("ctrl-i");
+    assert_eq!(open(&mut w), None, "pressed in the box it closes the panel");
+    let canvas = w.canvas.read_with(w.cx, |c, cx| c.focus_handle(cx));
+    let on_canvas = w
+        .shell
+        .clone()
+        .update_in(w.cx, |_, window, _| canvas.is_focused(window));
+    assert!(on_canvas, "and the canvas has the keyboard");
+    w.keys("ctrl-i");
+    assert!(w.in_box());
+    assert_eq!(w.in_the_box(), "half a thought");
+}
+
+#[gpui_kit::test]
+fn enter_while_it_answers_holds_the_message(cx: &mut TestAppContext) {
+    let scripts = vec![
+        script("second", vec![Step::say("And two.")]),
+        script("", vec![slow(Step::say(LONG))]),
+    ];
+    let mut w = Window::open("next", scripts, cx);
+    w.ask("first");
+    w.until("text", |p| last(p).is_some_and(|t| !text(t).is_empty()));
+    w.ask("second");
+    let next = w.read(|p| p.shown.as_ref().and_then(|s| s.next.clone()));
+    assert_eq!(next.map(|d| d.text).as_deref(), Some("second"));
+    // × gives it back, and it can be held again.
+    w.act(|p, window, cx| p.take_next(window, cx));
+    assert_eq!(w.in_the_box(), "second");
+    w.keys("enter");
+    w.until("the second answer", |p| {
+        last(p).is_some_and(|t| text(t) == "And two.")
+    });
+    w.ended();
+    assert!(w.read(|p| p.shown.as_ref().is_some_and(|s| s.next.is_none())));
+}
+
+#[gpui_kit::test]
+fn escape_stops_and_continue_goes_on(cx: &mut TestAppContext) {
+    let scripts = vec![script(
+        "",
+        vec![slow(Step::say(LONG)), Step::say("The rest.")],
+    )];
+    let mut w = Window::open("stop", scripts, cx);
+    w.ask("count");
+    w.until("text", |p| last(p).is_some_and(|t| text(t).contains("two")));
+    w.keys("escape");
+    w.ended();
+    let stopped = w.last();
+    assert_eq!(stopped.end, Some(End::Stopped));
+    assert!(text(&stopped).contains("two"), "what was written stays");
+    assert!(w.kinds().contains(&Kind::End));
+    assert!(w.in_box());
+    w.act(|p, window, cx| p.go_on(window, cx));
+    w.ended();
+    let on = w.last();
+    assert_eq!(on.id, stopped.id, "in the same answer");
+    assert!(text(&on).len() > text(&stopped).len());
+}
+
+#[gpui_kit::test]
+fn undo_takes_the_whole_turn_back(cx: &mut TestAppContext) {
+    let scripts = vec![script(
+        "",
+        vec![
+            add("n_a"),
+            add("n_b"),
+            set("n_a", "fox"),
+            Step::say("Done."),
+        ],
+    )];
+    let mut w = Window::open("undo", scripts, cx);
+    w.ask("two texts");
+    w.ended();
+    let id = w.last().id;
+    assert_eq!(w.nodes(), ["n_a", "n_b"]);
+    assert!(w.kinds().contains(&Kind::Steps), "four steps are one line");
+    let button = |w: &mut Window, label: &str| {
+        let talk = w.read(|p| p.talk.clone()).expect("a talk");
+        match label {
+            "Undo" => talk.undo(&id),
+            _ => talk.redo(&id),
+        }
+        w.cx.run_until_parked();
+    };
+    button(&mut w, "Undo");
+    assert!(w.nodes().is_empty());
+    button(&mut w, "Redo");
+    assert_eq!(w.nodes(), ["n_a", "n_b"]);
+    // After an edit of the user it would take back more than its own.
+    w.canvas.update(w.cx, |c, cx| c.add_a_text_for_test(cx));
+    w.cx.run_until_parked();
+    let edits = w.read(|p| p.talk.as_ref().map(|t| t.edits(&id)));
+    assert_eq!(edits, Some(graft_graph::TurnEdits::Older));
+}
+
+#[gpui_kit::test]
+fn a_changed_message_can_keep_the_changes(cx: &mut TestAppContext) {
+    change_a_message(true, cx);
+}
+
+#[gpui_kit::test]
+fn a_changed_message_can_take_the_changes_back(cx: &mut TestAppContext) {
+    change_a_message(false, cx);
+}
+
+fn change_a_message(keep: bool, cx: &mut TestAppContext) {
+    let scripts = vec![
+        script("two", vec![add("n_b"), Step::say("Two.")]),
+        script("", vec![add("n_a"), Step::say("One.")]),
+    ];
+    let mut w = Window::open(if keep { "keep" } else { "take-back" }, scripts, cx);
+    w.ask("add one");
+    w.ended();
+    let id = w.last().id;
+    w.act(|p, window, cx| p.edit_message(&id, window, cx));
+    assert_eq!(w.in_the_box(), "add one");
+    assert!(w.in_box());
+    w.write(" or two");
+    w.keys("enter");
+    assert!(w.read(|p| p.composer.asking.is_some()), "it asks first");
+    assert_eq!(text(&w.last()), "One.");
+    w.act(|p, window, cx| p.answer_keep(keep, window, cx));
+    w.ended();
+    assert_eq!(w.last().draft.text, "add one or two");
+    assert_eq!(
+        w.read(|p| p.shown.as_ref().map(|s| s.chat.turns().count())),
+        Some(1)
+    );
+    assert_eq!(
+        w.nodes(),
+        if keep {
+            vec!["n_a", "n_b"]
+        } else {
+            vec!["n_b"]
+        }
+    );
+    assert_eq!(w.in_the_box(), "");
+}
+
+#[gpui_kit::test]
+fn up_brings_the_last_message_back_and_shift_enter_makes_a_line(cx: &mut TestAppContext) {
+    let mut w = Window::open("up", vec![script("", vec![Step::say("Yes.")])], cx);
+    w.ask("Make it blue");
+    w.ended();
+    w.keys("up");
+    assert_eq!(w.in_the_box(), "Make it blue");
+    w.keys("shift-enter");
+    w.write("and round");
+    assert_eq!(w.in_the_box(), "Make it blue\nand round");
+    assert_eq!(
+        w.read(|p| p.shown.as_ref().map(|s| s.chat.turns().count())),
+        Some(1)
+    );
+}
+
+#[gpui_kit::test]
+fn a_node_is_named_with_at(cx: &mut TestAppContext) {
+    let mut w = Window::open("at", vec![script("", vec![Step::say("Yes.")])], cx);
+    w.canvas.update(w.cx, |c, cx| c.add_a_text_for_test(cx));
+    w.cx.run_until_parked();
+    let (id, title) = {
+        let names = w.canvas.read_with(w.cx, |c, _| c.names());
+        names.all().first().cloned().expect("the node")
+    };
+    w.write("Change @");
+    assert_eq!(
+        w.read(|p| p.composer.at.as_ref().map(|at| at.items.len())),
+        Some(1)
+    );
+    w.keys("enter");
+    assert!(w.read(|p| p.composer.at.is_none()));
+    let draft = w.panel.read_with(w.cx, |p, cx| p.draft(cx));
+    assert_eq!(
+        (draft.text, draft.nodes),
+        (format!("Change @{title}"), vec![id.clone()])
+    );
+    w.write("please");
+    w.keys("enter");
+    w.ended();
+    assert_eq!(w.last().draft.nodes, [id]);
+    let told = format!("{:?}", w.fake.asked().last().expect("a step").params);
+    assert!(
+        told.contains(&w.last().draft.nodes[0]),
+        "the model is told which node: {told}"
+    );
+    // An address is no name of a node, and a name nobody has closes the list.
+    w.write("mail me@");
+    assert!(w.read(|p| p.composer.at.is_none()));
+    w.write(" @qqq");
+    assert!(w.read(|p| p.composer.at.is_none()));
+}
+
+#[gpui_kit::test]
+fn a_failure_offers_to_try_again(cx: &mut TestAppContext) {
+    let crash = Step {
+        fails: Some(Fails::Crash),
+        ..Step::say("I look")
+    };
+    let mut w = Window::open(
+        "crash",
+        vec![script("", vec![crash, Step::say("Here.")])],
+        cx,
+    );
+    w.ask("help");
+    w.ended();
+    let Some(End::Failed(failure)) = w.last().end else {
+        panic!("{:?}", w.last().end)
+    };
+    assert_eq!(failure.message, "The assistant stopped");
+    let said = w.read(|p| p.said.clone());
+    assert_eq!(
+        said,
+        ("The assistant stopped".to_owned(), true),
+        "a failure is heard at once"
+    );
+    w.act(|p, window, cx| p.go_on(window, cx));
+    w.ended();
+    assert_eq!(w.last().end, Some(End::Answered));
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_hears_each_step_once_and_no_words(cx: &mut TestAppContext) {
+    let steps = vec![
+        slow(add("n_a")),
+        slow(Step::call("no_such_tool", json!({}))),
+        slow(Step::say(LONG)),
+    ];
+    let mut w = Window::open("heard", vec![script("", steps)], cx);
+    w.write("go");
+    let mut heard: Vec<String> = Vec::new();
+    w.keys("enter");
+    let began = Instant::now();
+    loop {
+        let said = w.read(|p| p.said.0.clone());
+        if !said.is_empty() && heard.last() != Some(&said) {
+            heard.push(said);
+        }
+        if !w.read(|p| p.running()) || began.elapsed().as_secs() > 20 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+        w.cx.executor().advance_clock(tk::chat::EVERY);
+        w.cx.run_until_parked();
+    }
+    let all = heard.join(" | ");
+    assert!(all.starts_with("The assistant is answering"), "{all}");
+    assert_eq!(all.matches("Added").count(), 1, "{all}");
+    assert!(all.ends_with("The answer is finished"), "{all}");
+    assert!(!all.contains("seven"), "{all}");
+}
+
+#[gpui_kit::test]
+fn scrolled_up_stays_where_it_is(cx: &mut TestAppContext) {
+    let lines: Vec<String> = (0..80)
+        .map(|i| format!("{i}. a line of the list"))
+        .collect();
+    let scripts = vec![
+        script("more", vec![slow(Step::say(LONG))]),
+        script("", vec![Step::say(&lines.join("\n"))]),
+    ];
+    let mut w = Window::open("scroll", scripts, cx);
+    w.ask("a list");
+    w.ended();
+    let scroll = w.read(|p| p.scroll.clone());
+    assert!(
+        !scroll.read_with(w.cx, |s, _| s.is_scrolled_up()),
+        "it follows the newest"
+    );
+    w.ask("more");
+    w.until("text", |p| last(p).is_some_and(|t| text(t).contains("two")));
+    scroll.update(w.cx, |s, cx| {
+        s.scroll_to_item(0, cx);
+    });
+    w.cx.run_until_parked();
+    let top = scroll.read_with(w.cx, |s, _| s.logical_scroll_top().item_ix);
+    w.ended();
+    assert!(scroll.read_with(w.cx, |s, _| s.is_scrolled_up()));
+    assert_eq!(
+        scroll.read_with(w.cx, |s, _| s.logical_scroll_top().item_ix),
+        top
+    );
+    w.ask("more");
+    assert!(
+        !scroll.read_with(w.cx, |s, _| s.is_scrolled_up()),
+        "sending goes to the newest"
+    );
+}
+
+#[gpui_kit::test]
+fn each_workflow_has_its_chat_and_its_draft(cx: &mut TestAppContext) {
+    let mut w = Window::open("tabs", vec![script("", vec![Step::say("Yes.")])], cx);
+    // An empty workflow gives its tab to the next one.
+    w.canvas.update(w.cx, |c, cx| c.add_a_text_for_test(cx));
+    w.cx.run_until_parked();
+    w.ask("about the first");
+    w.ended();
+    w.write("not sent");
+    let first = w.canvas.read_with(w.cx, |c, _| c.workflows()[0].uid);
+    w.canvas.update(w.cx, |c, cx| {
+        c.open_workflow(graft_graph::GraphDoc::new("second"), None, cx)
+    });
+    w.cx.run_until_parked();
+    assert!(
+        w.read(|p| p.rows.is_empty()),
+        "another workflow, another chat"
+    );
+    assert_eq!(w.in_the_box(), "");
+    let at = w.canvas.read_with(w.cx, |c, _| {
+        c.workflows().iter().position(|t| t.uid == first)
+    });
+    w.canvas
+        .update(w.cx, |c, cx| c.activate_workflow(at.expect("its tab"), cx));
+    w.cx.run_until_parked();
+    assert_eq!(w.last().draft.text, "about the first");
+    assert_eq!(w.in_the_box(), "not sent");
+}
+
+#[gpui_kit::test]
+fn new_chat_during_an_answer_stops_it(cx: &mut TestAppContext) {
+    let mut w = Window::open("new", vec![script("", vec![slow(Step::say(LONG))])], cx);
+    w.ask("count");
+    w.until("text", |p| last(p).is_some_and(|t| !text(t).is_empty()));
+    w.act(|p, window, cx| p.new_chat(window, cx));
+    w.until("an empty chat", |p| p.rows.is_empty() && !p.running());
+    assert!(w.in_box());
+}
+
+#[gpui_kit::test]
+fn a_tool_that_fails_is_quiet_while_it_goes_on(cx: &mut TestAppContext) {
+    let wrong = Step::call(
+        "edit_graph",
+        json!({"ops": [{"op": "set_value", "input": "gone:value", "value": 1}]}),
+    );
+    let mut w = Window::open(
+        "tool",
+        vec![script("", vec![wrong, Step::say("Sorry.")])],
+        cx,
+    );
+    w.ask("go");
+    w.ended();
+    let turn = w.last();
+    let Some(Part::Tool(tool)) = turn.parts.first() else {
+        panic!("{:?}", turn.parts)
+    };
+    assert_eq!(tool.state, ToolState::Failed);
+    assert!(!w.kinds().contains(&Kind::Changes), "nothing changed");
+}
+
+#[gpui_kit::test]
+fn the_arrow_keys_walk_over_the_messages(cx: &mut TestAppContext) {
+    let mut w = Window::open("keys", vec![script("", vec![Step::say("Yes.")])], cx);
+    for text in ["one", "two", "three"] {
+        w.ask(text);
+        w.ended();
+    }
+    w.act(|p, window, cx| window.focus(&p.messages_focus(), cx));
+    let at = |w: &mut Window| w.read(|p| Some(p.turn(p.at.as_ref()?)?.draft.text.clone()));
+    w.keys("up");
+    assert_eq!(
+        at(&mut w).as_deref(),
+        Some("two"),
+        "it starts at the newest"
+    );
+    w.keys("up up");
+    assert_eq!(at(&mut w).as_deref(), Some("one"));
+    w.keys("end");
+    assert_eq!(at(&mut w).as_deref(), Some("three"));
+    w.keys("down");
+    assert!(w.in_box(), "under the last message is the box");
+}
+
+#[gpui_kit::test]
+fn pictures_are_taken_and_other_files_are_not(cx: &mut TestAppContext) {
+    let mut w = Window::open("pictures", vec![script("", vec![Step::say("A cat.")])], cx);
+    let file = w.dir.0.join("cat.png");
+    let pictures = vec![file.clone(), w.dir.0.join("notes.txt"), file.clone()];
+    w.act(|p, _, cx| p.add_pictures(pictures, cx));
+    assert_eq!(w.read(|p| p.composer.pictures.clone()), [file]);
+    // Text is pasted as text.
+    w.cx.write_to_clipboard(ClipboardItem::new_string("a word".into()));
+    w.keys("ctrl-v");
+    assert_eq!(w.in_the_box(), "a word");
+}
+
+#[gpui_kit::test]
+fn a_starter_fills_the_box_and_sends_nothing(cx: &mut TestAppContext) {
+    let mut w = Window::open("starter", vec![script("", vec![Step::say("Yes.")])], cx);
+    let starters = |w: &mut Window| {
+        let panel = w.panel.clone();
+        panel.read_with(w.cx, |p, cx| {
+            p.starters(cx).into_iter().map(|s| s.1).collect::<Vec<_>>()
+        })
+    };
+    let empty = [
+        "Make a picture from a text",
+        "Upscale a photo",
+        "Turn a photo into a 3D model",
+    ];
+    assert_eq!(starters(&mut w), empty);
+    w.canvas.update(w.cx, |c, cx| c.add_a_text_for_test(cx));
+    w.cx.run_until_parked();
+    assert_eq!(
+        starters(&mut w),
+        ["Explain this workflow", "Make it faster"]
+    );
+    w.act(|p, window, cx| p.fill("Make it faster".into(), window, cx));
+    assert_eq!(w.in_the_box(), "Make it faster");
+    assert!(
+        w.read(|p| p.rows.is_empty() && p.shown.as_ref().is_none_or(|s| s.state == State::Idle))
+    );
+}
+
+#[gpui_kit::test]
+fn the_view_follows_an_edit_out_of_sight_and_no_other(cx: &mut TestAppContext) {
+    let scripts = vec![
+        script("rename", vec![set("n_a", "dog"), Step::say("Done.")]),
+        script("once more", vec![set("n_a", "cat"), Step::say("Done.")]),
+        script("", vec![add("n_a"), Step::say("Done.")]),
+    ];
+    let mut w = Window::open("view", scripts, cx);
+    let view = |w: &mut Window, to| {
+        w.canvas.update(w.cx, |c, cx| {
+            cx.notify();
+            c.view_for_test(to)
+        })
+    };
+    w.ask("add");
+    w.ended();
+    let near = view(&mut w, None);
+    w.ask("rename");
+    w.ended();
+    assert_eq!(view(&mut w, None), near, "what is on screen does not move");
+    view(&mut w, Some([near[0] + 50_000.0, near[1]]));
+    w.ask("once more");
+    w.ended();
+    let back = view(&mut w, None);
+    assert!((back[0] - near[0]).abs() < 2_000.0, "{near:?} {back:?}");
+    let said = w.canvas.read_with(w.cx, |c, _| c.notice_for_test());
+    assert_eq!(said, None, "the chat says it, not the canvas");
+}
+
+#[gpui_kit::test]
+fn tab_goes_from_the_box_to_its_buttons_and_to_the_messages(cx: &mut TestAppContext) {
+    let mut w = Window::open(
+        "tab",
+        vec![script("", vec![add("n_a"), Step::say("Yes.")])],
+        cx,
+    );
+    w.ask("one");
+    w.ended();
+    w.write("two");
+    // Add, Send, the line of the tool, Show, Undo, Copy, Try again, the messages.
+    let messages = w.read(|p| p.messages_focus());
+    for _ in 0..8 {
+        w.keys("tab");
+    }
+    let there = w
+        .shell
+        .clone()
+        .update_in(w.cx, |_, window, _| messages.is_focused(window));
+    assert!(there, "{:?}", w.kinds());
+    w.keys("escape");
+    assert!(w.in_box());
+    // A button answers when the key comes up.
+    w.keys("tab tab enter");
+    let keystroke = gpui_kit::Keystroke::parse("enter").expect("a key");
+    w.cx.simulate_event(gpui_kit::KeyUpEvent { keystroke });
+    assert_eq!(w.in_the_box(), "", "Enter on Send sends");
+    w.ended();
+    assert_eq!(w.last().draft.text, "two");
+}
+
+#[gpui_kit::test]
+fn an_answer_without_a_word_says_so(cx: &mut TestAppContext) {
+    let thought = Step {
+        thinking: "Hm.".into(),
+        ..Step::default()
+    };
+    let mut w = Window::open("silent", vec![script("", vec![thought])], cx);
+    w.ask("go");
+    w.ended();
+    assert_eq!(w.last().end, Some(End::Answered));
+    assert_eq!(
+        w.kinds(),
+        [Kind::User, Kind::Thinking, Kind::End, Kind::Actions]
+    );
+}
+
+#[gpui_kit::test]
+fn reading_is_timed_from_its_start(cx: &mut TestAppContext) {
+    let step = Step {
+        read: 10,
+        ..slow(Step::say("Yes."))
+    };
+    let mut w = Window::open("reading", vec![script("", vec![step])], cx);
+    w.ask("go");
+    let part = |p: &AssistantPanel| match p.shown.as_ref().map(|s| s.state.clone()) {
+        Some(State::Reading { done, .. }) => done,
+        _ => 0,
+    };
+    w.until("the first part", |p| part(p) >= 1);
+    let since = w.read(|p| p.since);
+    w.until("more", |p| part(p) >= 4);
+    assert_eq!(
+        w.read(|p| p.since),
+        since,
+        "each part does not begin it again"
+    );
+}

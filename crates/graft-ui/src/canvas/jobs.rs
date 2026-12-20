@@ -340,11 +340,16 @@ impl CanvasView {
                 if on_screen {
                     self.refresh(cx);
                     if agent::is_agent(origin) {
+                        self.follow_agent(changes);
+                    }
+                    // The Assistant says it in the chat.
+                    if agent::is_agent(origin) && !agent::is_the_assistant(origin) {
                         let what = label.as_deref().unwrap_or("an edit");
                         self.notice(if what.starts_with("Agent") { what.to_owned() } else { format!("Agent: {what}") });
                     }
                 } else if agent::is_agent(origin) && let Some(tab) = self.tab_of(uid) {
-                    self.notice(format!("Agent edited another workflow (tab {})", tab + 1));
+                    let who = if agent::is_the_assistant(origin) { "The assistant" } else { "Agent" };
+                    self.notice(format!("{who} edited another workflow (tab {})", tab + 1));
                 }
                 cx.emit(super::events::CanvasEvent::WorkflowsChanged);
                 cx.notify();

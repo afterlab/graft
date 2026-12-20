@@ -107,6 +107,8 @@ pub(super) struct Inner {
 pub struct Talk {
     pub(super) shared: Arc<Shared>,
     pub(super) inner: Arc<Mutex<Inner>>,
+    /// Held while the chat is written to its file, so that `inner` is not: the window reads that one for every frame.
+    saving: Arc<Mutex<()>>,
 }
 
 impl Talk {
@@ -130,6 +132,7 @@ impl Talk {
         Some(Self {
             shared,
             inner: Arc::new(Mutex::new(inner)),
+            saving: Arc::default(),
         })
     }
 
@@ -333,7 +336,8 @@ impl Talk {
         let mut t = lock(&self.inner);
         t.chat.head.title = title.trim().to_owned();
         t.tell(Event::Changed);
-        self.shared.chats.save(&mut t.chat)
+        drop(t);
+        self.write()
     }
 
     /// The app uses another model now.
@@ -366,7 +370,8 @@ impl Talk {
             t.first = 0;
             t.context = None;
             t.tell(Event::Changed);
-            me.save(&mut t);
+            drop(t);
+            me.save();
         });
     }
 
@@ -379,7 +384,7 @@ impl Talk {
         drop(t);
         let me = self.clone();
         self.shared.engine.handle().spawn(async move {
-            me.save(&mut lock(&me.inner));
+            me.save();
             let end = turn::run(&me, &id, &stop).await;
             me.ended(&id, end);
         });
@@ -393,10 +398,13 @@ impl Talk {
                 .retain(|p| !matches!(p, Part::Tool(u) if u.state == ToolState::Writing));
             turn.end = Some(end);
         }
+        drop(t);
+        // Who sees that the turn is over finds it in its file.
+        self.save();
+        let mut t = lock(&self.inner);
         t.stop = None;
         t.set_state(State::Idle);
         t.tell(Event::Changed);
-        self.save(&mut t);
         if std::mem::take(&mut t.deleted) {
             drop(t);
             self.new_chat();
@@ -413,6 +421,8 @@ impl Talk {
     /// The chat shown here is deleted: a new one takes its place, after the turn when one goes on.
     pub(super) fn forget_chat(&self) {
         let running = {
+            // What is being written now is written before it is deleted.
+            let _saving = lock(&self.saving);
             let mut t = lock(&self.inner);
             t.deleted = t.stop.is_some();
             t.deleted
@@ -423,13 +433,30 @@ impl Talk {
         }
     }
 
-    pub(super) fn save(&self, t: &mut Inner) {
-        if t.deleted {
-            return;
-        }
-        if let Err(e) = self.shared.chats.save(&mut t.chat) {
+    pub(super) fn save(&self) {
+        if let Err(e) = self.write() {
             tracing::warn!("the chat was not saved: {e}");
         }
+    }
+
+    fn write(&self) -> std::io::Result<()> {
+        let _saving = lock(&self.saving);
+        let mut chat = {
+            let t = lock(&self.inner);
+            if t.deleted {
+                return Ok(());
+            }
+            t.chat.clone()
+        };
+        self.shared.chats.save(&mut chat)?;
+        let mut t = lock(&self.inner);
+        if t.chat.head.id == chat.head.id {
+            t.chat.head.updated = chat.head.updated;
+            if t.chat.head.title.is_empty() {
+                t.chat.head.title = chat.head.title;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn set_state(&self, state: State) {

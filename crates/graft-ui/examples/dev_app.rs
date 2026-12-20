@@ -22,6 +22,8 @@
 //! - `--demo-agent SECS[:TAB]`: after SECS seconds an agent stand-in edits the document of workflow tab TAB through the engine (the agent-edit highlight).
 //! - `--also-graph PATH`: open another graph document in its own workflow tab (repeatable; the first graph stays on screen).
 //! - `--demo-approval SECS`: after SECS seconds an agent stand-in asks for an action that needs a yes.
+//! - `--assistant FILE`: recorded answers in place of a model for the Assistant (`graft_assistant::fake`);
+//!   `--assistant-models DIR` puts the model files there that its tasks speak of, without weights.
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
 //! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
@@ -532,6 +534,10 @@ fn main() {
     if let Some(answer) = arg_value("--locate-answer") {
         graft_ui::canvas::locate::preset_answer(PathBuf::from(answer));
     }
+    // The model files the assistant's recorded tasks speak of, as headers without weights.
+    if let Some(dir) = arg_value("--assistant-models") {
+        graft_assistant::tasks::put_models(std::path::Path::new(&dir)).expect("the model files");
+    }
     let no_engine = has_flag("--no-engine");
     let engine = (!no_engine).then(|| {
         let cwd = std::env::current_dir().expect("working directory");
@@ -574,11 +580,17 @@ fn main() {
             .map(PathBuf::from)
             .collect(),
         start_screen: has_flag("--start"),
+        on_quit: None,
         dev: graft_ui::dev::Presets {
             events,
             data_dir: arg_value("--data-dir").map(PathBuf::from),
             window_size,
             canvas: canvas_options(),
+            // Recorded answers: a file as `graft_assistant::fake` documents it.
+            assistant: parsed_arg("--assistant", "a file with recorded answers", |path| {
+                let text = std::fs::read_to_string(path).ok()?;
+                graft_assistant::fake::Fake::from_json(&text).ok()
+            }),
             at_launch: graft_ui::dev::AtLaunch {
                 run_on_start: has_flag("--run"),
                 export_to: arg_value("--export-bundle").map(PathBuf::from),

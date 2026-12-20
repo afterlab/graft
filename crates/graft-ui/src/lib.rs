@@ -18,6 +18,7 @@ dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
 mod about;
 mod approvals;
 mod arrangement;
+mod assistant;
 #[allow(dead_code)]
 mod awake;
 mod batch;
@@ -130,6 +131,7 @@ pub fn run_with(launch: Launch) {
         data_dir,
         window_size,
         canvas,
+        assistant,
         mut at_launch,
     } = launch.dev;
     #[cfg(not(feature = "dev"))]
@@ -150,6 +152,13 @@ pub fn run_with(launch: Launch) {
                 tracing::error!("could not register the vendored fonts: {e}");
             }
             gpui_kit::init(cx);
+            // The kit follows the system's setting; this is for a desktop that has none.
+            if std::env::var_os("GRAFT_REDUCED_MOTION").is_some() {
+                gpui_kit::base::set_reduce_motion_preference(
+                    gpui_kit::base::ReduceMotionPreference::Reduce,
+                    cx,
+                );
+            }
             theme::apply(cx);
             actions::install(cx);
             menus::install(cx);
@@ -162,6 +171,17 @@ pub fn run_with(launch: Launch) {
             })
             .detach();
 
+            if let Some(engine) = &engine {
+                panels::set_assistant(engine.config.assistant.enabled);
+                #[cfg(feature = "dev")]
+                if let Some(answers) = assistant {
+                    let scripted = graft_assistant::Assistant::scripted(engine.clone(), answers);
+                    // It goes by the name of the model the config chooses.
+                    let choice = &engine.config.assistant;
+                    scripted.use_model(graft_assistant::models::Choice::from(choice));
+                    assistant::share(scripted, cx);
+                }
+            }
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
                 engine.set_network(&graft_core::sources::NetworkSettings::load());

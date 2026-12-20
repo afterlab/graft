@@ -454,10 +454,30 @@ impl Shell {
         match kind {
             PanelKind::Workflows => panels.workflows().update(cx, |w, cx| w.reload(cx)),
             PanelKind::Outputs => panels.outputs().update(cx, |o, cx| o.refresh(cx)),
+            PanelKind::Assistant => panels
+                .assistant()
+                .update(cx, |a, cx| a.focus_box(window, cx)),
             _ => {}
         }
         self.schedule_save(cx);
         cx.notify();
+    }
+
+    /// Ctrl+I: the Assistant with the cursor in its box; pressed there, the panel closes. A click on its tab only
+    /// shows it.
+    fn show_assistant(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let kind = PanelKind::Assistant;
+        if !kind.enabled() {
+            return;
+        }
+        let shown = self.shown_panel(DockPlacement::Right, cx) == Some(kind);
+        let writing = self.panels.assistant().read(cx).box_focused(window, cx);
+        if shown && writing && window.last_input_was_keyboard() {
+            self.toggle(DockPlacement::Right, window, cx);
+            self.focus_canvas(window, cx);
+        } else {
+            self.show_panel(kind, window, cx);
+        }
     }
 
     /// What covers the canvas: the start screen, with its notices over it.
@@ -707,6 +727,9 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ShowModels, w, cx| {
                 this.show_panel(PanelKind::Models, w, cx)
             }))
+            .on_action(
+                cx.listener(|this, _: &actions::ShowAssistant, w, cx| this.show_assistant(w, cx)),
+            )
             .on_action(cx.listener(|this, _: &actions::ShowLog, w, cx| {
                 this.show_panel(PanelKind::Log, w, cx)
             }))

@@ -507,7 +507,8 @@ impl Run<'_> {
                 u.seconds = seconds;
             }
             t.tell(Event::Changed);
-            self.talk.save(&mut t);
+            drop(t);
+            self.talk.save();
         }
     }
 
@@ -700,7 +701,10 @@ fn failure(e: ErrorInfo) -> Failure {
     };
     Failure {
         help,
-        message: e.message,
+        message: match e.kind {
+            ErrorKind::WorkerCrashed => "The assistant stopped".into(),
+            _ => e.message,
+        },
         detail: e.detail,
     }
 }

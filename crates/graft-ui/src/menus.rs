@@ -6,6 +6,7 @@ use gpui_kit::*;
 
 use crate::actions::*;
 use crate::mounts::Section;
+use crate::panels::PanelKind;
 use crate::prefs::Page;
 use crate::start::Recent;
 
@@ -242,9 +243,8 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Clear Results", ClearResults),
             ],
         ),
-        menu(
-            "Window",
-            vec![
+        menu("Window", {
+            let mut window = vec![
                 MenuItem::submenu(menu(
                     "Workflow Tabs",
                     vec![
@@ -271,6 +271,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Workflows", ShowWorkflows),
                 item("Templates", ShowTemplates),
                 item("Models", ShowModels),
+                item("Assistant", ShowAssistant),
                 sep(),
                 item("Plugins…", ShowPlugins),
                 item("Reload Plugins", ReloadPlugins),
@@ -283,8 +284,13 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Python Setup…", ShowSetup),
                 sep(),
                 item("Reset Layout", ResetLayout),
-            ],
-        ),
+            ];
+            if !PanelKind::Assistant.enabled() {
+                let there = |i: &MenuItem| matches!(i, MenuItem::Action { name, .. } if name == "Assistant");
+                window.retain(|i| !there(i));
+            }
+            window
+        }),
         menu(
             "Help",
             vec![

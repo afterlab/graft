@@ -6,8 +6,10 @@ use gpui_kit::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::actions;
+use crate::assistant::AssistantPanel;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::canvas::{CanvasEvent, CanvasOptions, CanvasView, InputTarget};
 use crate::logs::LogPanel;
@@ -24,21 +26,36 @@ pub enum PanelKind {
     Templates,
     Outputs,
     Models,
+    Assistant,
     Queue,
     Log,
 }
 
+/// The assistant is turned off (`[assistant] enabled = false`): its panel, button and menu item are not there.
+static NO_ASSISTANT: AtomicBool = AtomicBool::new(false);
+
+/// Said once, before the window is built.
+pub fn set_assistant(enabled: bool) {
+    NO_ASSISTANT.store(!enabled, Ordering::Relaxed);
+}
+
 impl PanelKind {
     /// Every panel, in the order its region shows it.
-    pub const ALL: [PanelKind; 7] = [
+    pub const ALL: [PanelKind; 8] = [
         PanelKind::Graph,
         PanelKind::Workflows,
         PanelKind::Templates,
         PanelKind::Outputs,
         PanelKind::Models,
+        PanelKind::Assistant,
         PanelKind::Queue,
         PanelKind::Log,
     ];
+
+    /// Whether the app has this panel.
+    pub fn enabled(self) -> bool {
+        self != PanelKind::Assistant || !NO_ASSISTANT.load(Ordering::Relaxed)
+    }
 
     /// The persisted panel name. Never change one once shipped.
     pub fn name(self) -> &'static str {
@@ -50,6 +67,7 @@ impl PanelKind {
             PanelKind::Queue => "graft.queue",
             PanelKind::Log => "graft.log",
             PanelKind::Models => "graft.models",
+            PanelKind::Assistant => "graft.assistant",
         }
     }
 
@@ -66,6 +84,7 @@ impl PanelKind {
             PanelKind::Queue => "Queue",
             PanelKind::Log => "Log",
             PanelKind::Models => "Models",
+            PanelKind::Assistant => "Assistant",
         }
     }
 
@@ -74,7 +93,9 @@ impl PanelKind {
         match self {
             PanelKind::Graph => None,
             PanelKind::Workflows | PanelKind::Templates => Some(DockPlacement::Left),
-            PanelKind::Outputs | PanelKind::Models => Some(DockPlacement::Right),
+            PanelKind::Outputs | PanelKind::Models | PanelKind::Assistant => {
+                Some(DockPlacement::Right)
+            }
             PanelKind::Queue | PanelKind::Log => Some(DockPlacement::Bottom),
         }
     }
@@ -83,7 +104,7 @@ impl PanelKind {
     pub fn of(region: DockPlacement) -> impl Iterator<Item = PanelKind> {
         PanelKind::ALL
             .into_iter()
-            .filter(move |k| k.home() == Some(region))
+            .filter(move |k| k.home() == Some(region) && k.enabled())
     }
 
     /// The Window menu's action for this panel: opens its region and shows it.
@@ -96,6 +117,7 @@ impl PanelKind {
             PanelKind::Queue => Box::new(actions::ShowQueue),
             PanelKind::Log => Box::new(actions::ShowLog),
             PanelKind::Models => Box::new(actions::ShowModels),
+            PanelKind::Assistant => Box::new(actions::ShowAssistant),
         }
     }
 }
@@ -110,6 +132,7 @@ pub struct PanelSet {
     templates: Entity<TemplatesPanel>,
     outputs: Entity<OutputsPanel>,
     models: Entity<ModelsPanel>,
+    assistant: Entity<AssistantPanel>,
     log: Entity<LogPanel>,
     queue: Entity<QueuePanel>,
     /// The mask input the painter was opened from; a saved mask goes there.
@@ -158,6 +181,8 @@ impl PanelSet {
             | ModelsEvent::Closed => {}
         })
         .detach();
+        let assistant =
+            cx.new(|cx| AssistantPanel::new(bridge.clone(), graph.clone(), outputs.clone(), cx));
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
         let queue =
             cx.new(|cx| QueuePanel::new(bridge.clone(), graph.clone(), outputs.clone(), cx));
@@ -196,6 +221,7 @@ impl PanelSet {
             templates,
             outputs,
             models,
+            assistant,
             log,
             queue,
             mask_target,
@@ -260,6 +286,7 @@ impl PanelSet {
             PanelKind::Templates => self.templates.entity_id(),
             PanelKind::Outputs => self.outputs.entity_id(),
             PanelKind::Models => self.models.entity_id(),
+            PanelKind::Assistant => self.assistant.entity_id(),
             PanelKind::Log => self.log.entity_id(),
             PanelKind::Queue => self.queue.entity_id(),
         }
@@ -278,12 +305,17 @@ impl PanelSet {
         &self.models
     }
 
+    pub fn assistant(&self) -> &Entity<AssistantPanel> {
+        &self.assistant
+    }
+
     /// The buttons a panel puts at the right end of its region's header while it shows.
     pub fn header_actions(&self, kind: PanelKind, cx: &App) -> Vec<AnyElement> {
         match kind {
             PanelKind::Workflows => WorkflowsPanel::header_actions(&self.workflows),
             PanelKind::Outputs => OutputsPanel::header_actions(&self.outputs),
             PanelKind::Models => ModelsPanel::header_actions(&self.models),
+            PanelKind::Assistant => AssistantPanel::header_actions(&self.assistant),
             PanelKind::Log => LogPanel::header_actions(&self.log, cx),
             _ => Vec::new(),
         }
@@ -313,6 +345,7 @@ impl PanelSet {
             PanelKind::Templates => panel_handle(self.templates.clone()),
             PanelKind::Outputs => panel_handle(self.outputs.clone()),
             PanelKind::Models => panel_handle(self.models.clone()),
+            PanelKind::Assistant => panel_handle(self.assistant.clone()),
             PanelKind::Log => panel_handle(self.log.clone()),
             PanelKind::Queue => panel_handle(self.queue.clone()),
         }
