@@ -227,7 +227,7 @@ pub fn static_tools() -> Vec<Tool> {
             "open_template",
             "Open a shipped workflow as a new document, with the installed models filled in. Returns the document id; the next document edits go to it. A name that does not exist is answered with the closest ones.",
             object(
-                json!({"name": {"type": "string", "description": "A name from list_templates, e.g. 'sdxl-basic'."}}),
+                json!({"name": {"type": "string", "description": "A name from list_templates, e.g. 'sdxl-text-to-image'."}}),
                 &["name"],
             ),
             false,
