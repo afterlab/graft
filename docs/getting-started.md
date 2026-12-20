@@ -68,7 +68,7 @@ The nodes show their progress. The picture appears in the Save Image node and in
 file is in Graft's outputs folder (the folder button in Outputs opens it).
 
 <p align="center">
-  <img src="images/sdxl-basic.jpg" alt="A small SDXL workflow after a run, with the picture inside the Save Image node and in the Outputs panel on the right">
+  <img src="images/sdxl-basic.jpg" alt="The window after a run of an SDXL workflow: Templates on the left, the workflow in the middle with a lighthouse in its save node, and the same picture in Outputs on the right">
 </p>
 
 The same steps make a sound: the Templates list also has speech, music, stem separation and sound for a video (for example
@@ -87,7 +87,7 @@ Press **Space** on the canvas, or double-click it, and type what you need. Drag 
 nodes. Drop a wire on an empty spot and Graft offers the nodes that fit. Press F to see the whole graph.
 
 <p align="center">
-  <img src="images/add-node-search.jpg" alt="The Add Node menu filtered by the word upscale">
+  <img src="images/add-node-search.jpg" alt="The Add Node menu over a workflow, with the word upscale typed and the nodes that match it">
 </p>
 
 Ctrl+S saves the workflow. Work you did not save is not lost with a crash or a power cut: the next start opens it again

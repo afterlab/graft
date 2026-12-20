@@ -28,20 +28,37 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
 <p align="center">
-  <img src="docs/images/hero.jpg" alt="The Graft window: a finished workflow that grades a photo of a mountain lake, with the result in its Save node and in the Outputs panel, above thumbnails of earlier pictures and a clip" width="100%">
+  <img src="docs/images/hero.jpg" alt="The Graft window after a text-to-image run. The workflow reads from left to right: model, text encoder, prompt, sampler, decode and save. The result, a ramen bar on a rainy night with a red neon sign that says GRAFT, is large in its node and in Outputs, above thumbnails of other pictures, two clips and a 3D model" width="100%">
+  <br><sub><b>Write a prompt, press Run.</b> The <a href="docs/families/zimage.md">Z-Image Turbo</a> template made this picture in about 11 seconds on an RTX 4090.
+  The thumbnails on the right came out of Graft too.</sub>
+</p>
+
+## What else it makes
+
+<p align="center">
+  <img src="docs/images/edit.jpg" alt="An image editing workflow after a run: on the left the photo of a red cabin by a lake in summer and the prompt that asks for winter, on the right the same cabin and boat in deep snow under northern lights" width="100%">
+  <br><sub><b>Change a picture by saying what to change.</b> Same cabin, same boat, another season, with <a href="docs/families/moss.md">MOSS-Image</a>.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/photo-to-3d.jpg" alt="A photo of a leather hiking boot, and beside it the 3D model made from it, seen from the side in the photo and from the other side" width="100%">
-  <br><sub><b>A photo becomes a textured 3D model</b> in 14 seconds on an RTX 4090 with the
-  <a href="docs/families/trellis2.md">TRELLIS.2</a> template. Left the photo, then the model from two sides; the photo never showed the last one.</sub>
+  <img src="docs/images/video.webp" alt="An image-to-video workflow: a photo of a steam train on a viaduct, and the clip made from it playing in its node and in Outputs, with the train moving and the steam rolling over the carriages" width="100%">
+  <br><sub><b>Bring a photo to life.</b> Three seconds at 1280x704 with <a href="docs/families/wan.md">Wan 2.2 TI2V 5B</a>.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/face-restored.jpg" alt="Before and after: a blurred, blocky photo of a woman in front of a bookshelf, and the same photo with her face sharp again" width="75%">
-  <br><sub><b>A blurred face made sharp again</b> with the <a href="docs/families/face-restore.md">face restoration</a> template and its example
-  photo, which was made this bad on purpose. The step takes about half a second. For a whole picture or a clip there are
-  <a href="docs/families/seedvr2.md">SeedVR2</a> and <a href="docs/families/relayvsr.md">RelayVSR</a>.</sub>
+  <img src="docs/images/photo-to-3d.jpg" alt="A photo-to-3D workflow after a run: a photo of a mint green scooter on the left, and on the right its textured 3D model, turned to show the front, in its node and large in Outputs with its triangle count" width="100%">
+  <br><sub><b>One photo, a textured 3D model</b> to turn in the window and save as GLB, with <a href="docs/families/trellis2.md">TRELLIS.2</a>.
+  The photo shows the scooter from the side only. The steps of the template are folded into one node here.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/speech.jpg" alt="A text-to-speech workflow after a run: the text on the left, the sound as a waveform in its Save node and in Outputs, each with its own player" width="100%">
+  <br><sub><b>Speech, music and sound effects</b> have their own player. This voice is <a href="docs/families/kokoro-tts.md">Kokoro</a>.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/canvas.jpg" alt="The window with everything open: the list of workflows on the left, a text-to-image workflow with its result, a paper village at night, in the middle, Outputs on the right, and the Queue with earlier runs and their times below" width="100%">
+  <br><sub><b>Everything in one window:</b> your workflows, what you made, and every run with its time. <a href="docs/window.md">How the window works</a>.</sub>
 </p>
 
 ## Why try it
@@ -189,28 +206,6 @@ shows what the plugin can do and asks before it installs an exact commit.
   [graft-diarize](https://github.com/afterlab/graft-diarize) tells speakers apart. They live in repositories of their own, because of
   their licence terms (graft-heic) and a model you accept and download yourself (graft-diarize); see
   [Separate plugins](docs/plugins.md#separate-plugins).
-
-## A look inside
-
-<p align="center">
-  <img src="docs/images/outputs.jpg" alt="The Outputs panel: a selected clip of a fox in the snow with its controls and details, and thumbnails of earlier pictures" width="60%">
-  <br><sub><b>Outputs</b> keeps every picture, clip and sound you made.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/images/models.jpg" alt="The Models panel: the installed models by kind with their size, and starter models to download with their size and licence" width="60%">
-  <br><sub><b>Models</b> shows what is loaded and installed, and downloads starter models.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/images/mesh-viewer.jpg" alt="The Outputs panel with a 3D model of a spotted cow, its triangle count, and the controls to turn, move and zoom it" width="60%">
-  <br><sub><b>3D models</b> open in Outputs too: turn, move and zoom them. A mesh of a million triangles still turns at about 30 pictures a second.</sub>
-</p>
-
-<p align="center">
-  <img src="docs/images/model-offer.jpg" alt="A text encoder node without a file: its list says that no Qwen3-VL 8B file is there yet and offers the download with its size and licence" width="60%">
-  <br><sub><b>A missing model</b> is named on its node, with the download next to it.</sub>
-</p>
 
 ## Download
 

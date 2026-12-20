@@ -457,5 +457,5 @@ and `face-restore`. The 3D ones start from an ordinary photo and cut the object 
 background is already transparent.
 
 <p align="center">
-  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas: a photo of a fox, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
+  <img src="images/template-3d.jpg" alt="The TRELLIS.2 template on the canvas: a photo of a leather boot, background removal, the structure, shape and texture steps, the decoders, the textured mesh and Save 3D model">
 </p>
