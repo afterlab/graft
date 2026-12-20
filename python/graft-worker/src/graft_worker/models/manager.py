@@ -200,6 +200,7 @@ class ModelManager:
                 self.backend.to_device(e.module)
             elif src == "gpu":
                 self.backend.to_host(e.module)
+                self._left_card(e)
         e.tier = tier
         self._dirty = True
         log.info("moved %s %s -> %s (%s): %s", e.label, src, tier, _size(e.bytes), reason)
@@ -207,6 +208,14 @@ class ModelManager:
             self.backend.release_cache()
         if tier == "mmap":
             self.backend.release_host_cache()
+
+    @staticmethod
+    def _left_card(e: Entry) -> None:
+        """The module's weights left the accelerator: so do tensors a plugin put there beside them (`_graft_left_card`, a function in the
+        module's `__dict__`: the side paths of a LoRA)."""
+        release = getattr(e.module, "__dict__", {}).get("_graft_left_card")
+        if release is not None:
+            release()
 
     def _reload(self, e: Entry) -> None:
         """mmap -> cpu: rebuild the module from its loader (the weight file's pages are in the page cache), after
@@ -227,6 +236,7 @@ class ModelManager:
                 raise g.Unsupported(f"{e.label} was group-offloaded by diffusers and cannot be moved without a loader")
             e.module = None
             e.tier = "mmap"
+        self._left_card(e)
         log.info("removed group offloading from %s", e.label)
         e.hooks = None
         # The pinned copies of the offloaded groups are garbage now: hand them back to the system.

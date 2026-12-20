@@ -265,6 +265,33 @@ class LoraBesideStreamedBlocks(unittest.TestCase):
         self.assertTrue(torch.equal(want, roomy) and torch.equal(want, tight))
 
 
+    def test_it_leaves_with_the_model(self):
+        """After a run 2 GB of the LoRA stayed on the card without its model, and the decode that followed ran out of memory."""
+        from graft_core.loras import apply
+        from graft_core.loras.adapters import Adapter
+        from graft_core.loras.mapping import Placement, Planned
+        from graft_core.loras.targets import Target
+        from graft_worker.models import ModelManager, SimulatedBackend
+
+        for level in ("gpu", "sequential_offload"):
+            with self.subTest(level), torch.inference_mode():
+                models = ModelManager(torch, backend=SimulatedBackend(24 * GB))
+                e = models.get("net", load=lambda: torch.nn.Sequential(*(torch.nn.Linear(256, 256) for _ in range(4))), bytes_hint=1 << 20)
+                planned = [Planned(f"{i}", Adapter("lora", {"lora_down.weight": torch.randn(4, 256), "lora_up.weight": torch.randn(256, 4)}),
+                                   [Placement(Target("net", f"{i}", (256, 256)), None)]) for i in range(4)]
+                models.begin_task(level)
+                with models.use(e):
+                    apply.sync(e.module, {"net": e.module}, [apply.Patch(("lora",), planned, 0.1, side=True)], "net", hooks=e.hooks, host_copies=models.host_copies)
+                    want = e.module(torch.ones(1, 256))
+                    state = getattr(e.module, apply.STATE_ATTR)
+                    self.assertTrue(all(c.copies for c in state.cached))
+                models.free_vram("offload")
+                self.assertEqual([c.copies for c in state.cached], [{}] * 4)
+                with models.use(e):
+                    apply.sync(e.module, {"net": e.module}, [apply.Patch(("lora",), planned, 0.1, side=True)], "net", hooks=e.hooks, host_copies=models.host_copies)
+                    self.assertTrue(torch.equal(e.module(torch.ones(1, 256)), want))
+
+
 class MiniMaxLongSequence(unittest.TestCase):
     """H3 at 2560x1440: 134,000 rows took 21 GB beside the weights, 28 with every row's modulation held through the block."""
 

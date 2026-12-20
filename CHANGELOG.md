@@ -46,7 +46,7 @@ again, also with a card limited to 12 and 8 GB.
   to 12 and 8 GB.
 - **MiniMax H3 at 2560x1440** (template "MiniMax H3 regenerate a clip at 1440p") runs on a 24 GB card. It ran out of memory before.
 - **A large LoRA on a quantised model that streams** no longer fills the card: its part for a block comes and goes with the block when all of it
-  does not fit beside the run.
+  does not fit beside the run. A LoRA beside quantised layers also leaves the card with its model, so the decode after it has that room.
 
 ### Changed
 
