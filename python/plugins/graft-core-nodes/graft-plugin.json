@@ -24509,6 +24509,2357 @@
   ],
   "models": [
     {
+      "id": "sd15",
+      "title": "Stable Diffusion 1.5 (fp16)",
+      "kind": "checkpoint",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/stable-diffusion-1.5",
+        "revision": "9cfd069101959ca3828bf9c04a4419870832b74f",
+        "patterns": [
+          "v1-5-pruned-emaonly-fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "v1-5-pruned-emaonly-fp16.safetensors",
+          "size": 2132696762,
+          "sha256": "e9476a13728cd75d8279f6ec8bad753a66a1957ca375a1464dc63b37db6e3916"
+        }
+      ],
+      "arch": "sd15",
+      "license": {
+        "name": "creativeml-openrail-m",
+        "url": "https://huggingface.co/spaces/CompVis/stable-diffusion-license",
+        "note": "its use restrictions apply to the pictures too"
+      }
+    },
+    {
+      "id": "sdxl-base",
+      "title": "SDXL 1.0 base",
+      "kind": "checkpoint",
+      "source": {
+        "type": "hugging_face",
+        "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+        "revision": "462165984030d82259a11f4367a4eed129e94a7b",
+        "patterns": [
+          "sd_xl_base_1.0.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "sd_xl_base_1.0.safetensors",
+          "size": 6938078334,
+          "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
+        }
+      ],
+      "arch": "sdxl",
+      "license": {
+        "name": "openrail++",
+        "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md",
+        "note": "its use restrictions apply to the pictures too"
+      }
+    },
+    {
+      "id": "flux1-dev-q8",
+      "title": "FLUX.1 dev (Q8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "city96/FLUX.1-dev-gguf",
+        "revision": "3c60ac659f4b1f2ab3ca8bd4488272069b36a148",
+        "patterns": [
+          "flux1-dev-Q8_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux1-dev-Q8_0.gguf",
+          "size": 12708281504,
+          "sha256": "129032f32224bf7138f16e18673d8008ba5f84c1ec74063bf4511a8bb4cf553d"
+        }
+      ],
+      "arch": "flux1.dev",
+      "license": {
+        "name": "flux-1-dev-non-commercial-license",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "flux1-dev-q4",
+      "title": "FLUX.1 dev (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "city96/FLUX.1-dev-gguf",
+        "revision": "3c60ac659f4b1f2ab3ca8bd4488272069b36a148",
+        "patterns": [
+          "flux1-dev-Q4_K_S.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux1-dev-Q4_K_S.gguf",
+          "size": 6805988640,
+          "sha256": "75bb19459b5240c9f373b5af527584af15b675867fa142efadf7478d6abbf62b"
+        }
+      ],
+      "arch": "flux1.dev",
+      "license": {
+        "name": "flux-1-dev-non-commercial-license",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "flux1-schnell-q8",
+      "title": "FLUX.1 schnell (Q8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "city96/FLUX.1-schnell-gguf",
+        "revision": "f495746ed9c5efcf4661f53ef05401dceadc17d2",
+        "patterns": [
+          "flux1-schnell-Q8_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux1-schnell-Q8_0.gguf",
+          "size": 12687821728,
+          "sha256": "f6694941193b10148dbf1f0f498d4ccd3e9875c127fc53946213b68580c66f10"
+        }
+      ],
+      "arch": "flux1.schnell",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "flux1-schnell-q4",
+      "title": "FLUX.1 schnell (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "city96/FLUX.1-schnell-gguf",
+        "revision": "f495746ed9c5efcf4661f53ef05401dceadc17d2",
+        "patterns": [
+          "flux1-schnell-Q4_K_S.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux1-schnell-Q4_K_S.gguf",
+          "size": 6783943712,
+          "sha256": "4fd16477b3a5296d0cf722c4b92a9fd7f30d09ac7495826e4465d8de9c9fd973"
+        }
+      ],
+      "arch": "flux1.schnell",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "flux1-kontext-q8",
+      "title": "FLUX.1 Kontext dev (Q8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/FLUX.1-Kontext-dev-GGUF",
+        "revision": "2d083027732f81e5548620b57ac47da22d30aa5a",
+        "patterns": [
+          "flux1-kontext-dev-Q8_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux1-kontext-dev-Q8_0.gguf",
+          "size": 12714452256,
+          "sha256": "ff2ff71c3755c8ab394398a412252c23382a83138b65190b16e736d457b80f73"
+        }
+      ],
+      "arch": "flux1.kontext",
+      "license": {
+        "name": "flux-1-dev-non-commercial-license",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "flux1-kontext-q4",
+      "title": "FLUX.1 Kontext dev (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/FLUX.1-Kontext-dev-GGUF",
+        "revision": "2d083027732f81e5548620b57ac47da22d30aa5a",
+        "patterns": [
+          "flux1-kontext-dev-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux1-kontext-dev-Q4_K_M.gguf",
+          "size": 6931817760,
+          "sha256": "ebd4e92c44c47f104ad64e4353692f37addf06eb99420c9b459334d871c8b750"
+        }
+      ],
+      "arch": "flux1.kontext",
+      "license": {
+        "name": "flux-1-dev-non-commercial-license",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "flux1-krea-dev-q8",
+      "title": "FLUX.1 Krea dev (Q8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/FLUX.1-Krea-dev-GGUF",
+        "revision": "b17b5df266ee23dcdea70e027173002aac36a1c8",
+        "patterns": [
+          "flux1-krea-dev-Q8_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux1-krea-dev-Q8_0.gguf",
+          "size": 12714452256,
+          "sha256": "0d085b1e3ae0b90e5dbf74da049a80a565617de622a147d28ee37a07761fbd90"
+        }
+      ],
+      "arch": "flux1.krea",
+      "license": {
+        "name": "flux-1-dev-non-commercial-license",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "flux1-krea-dev-q4",
+      "title": "FLUX.1 Krea dev (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/FLUX.1-Krea-dev-GGUF",
+        "revision": "b17b5df266ee23dcdea70e027173002aac36a1c8",
+        "patterns": [
+          "flux1-krea-dev-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "flux1-krea-dev-Q4_K_M.gguf",
+          "size": 6931817760,
+          "sha256": "cf199b88509be2b3476a3372ff03eaaa662cb2b5d3710abf939ebb4838dbdcaf"
+        }
+      ],
+      "arch": "flux1.krea",
+      "license": {
+        "name": "flux-1-dev-non-commercial-license",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.1-dev/blob/main/LICENSE.md",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "clip-l",
+      "title": "CLIP-L text encoder",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "comfyanonymous/flux_text_encoders",
+        "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+        "patterns": [
+          "clip_l.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "clip_l.safetensors",
+          "size": 246144152,
+          "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd"
+        }
+      ],
+      "arch": "clip_l",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "t5xxl-fp16",
+      "title": "T5-XXL text encoder (fp16)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "comfyanonymous/flux_text_encoders",
+        "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+        "patterns": [
+          "t5xxl_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "t5xxl_fp16.safetensors",
+          "size": 9787841024,
+          "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635"
+        }
+      ],
+      "arch": "t5xxl",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "t5xxl-fp8",
+      "title": "T5-XXL text encoder (fp8)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "comfyanonymous/flux_text_encoders",
+        "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+        "patterns": [
+          "t5xxl_fp8_e4m3fn.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "t5xxl_fp8_e4m3fn.safetensors",
+          "size": 4893934904,
+          "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
+        }
+      ],
+      "arch": "t5xxl",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "flux1-vae",
+      "title": "FLUX.1 VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Z-Image-Turbo",
+        "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+        "patterns": [
+          "split_files/vae/ae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/vae/ae.safetensors",
+          "size": 335304388,
+          "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+        }
+      ],
+      "arch": "flux1",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "zimage-turbo-int8",
+      "title": "Z-Image Turbo (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Z-Image-Turbo",
+        "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+        "patterns": [
+          "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+          "size": 6201001296,
+          "sha256": "be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635"
+        }
+      ],
+      "arch": "zimage",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "zimage-turbo-nvfp4",
+      "title": "Z-Image Turbo (nvfp4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Z-Image-Turbo",
+        "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+        "patterns": [
+          "split_files/diffusion_models/z_image_turbo_nvfp4.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/z_image_turbo_nvfp4.safetensors",
+          "size": 4509509600,
+          "sha256": "a553c889dbcb910de4c98293237573219a37007c1074a3f04576646a088bd5c8"
+        }
+      ],
+      "arch": "zimage",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "zimage-int8",
+      "title": "Z-Image (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/z_image",
+        "revision": "94d47a468ec820d29a5dc09d4642539d76d49542",
+        "patterns": [
+          "split_files/diffusion_models/z_image_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/z_image_int8_convrot.safetensors",
+          "size": 6201001296,
+          "sha256": "eb2b470694fbd9778f15efd309000ea0091312c018c10a352c120b1da9bf4279"
+        }
+      ],
+      "arch": "zimage",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen3-4b-q4",
+      "title": "Qwen3-4B text encoder (Q4)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/Qwen3-4B-GGUF",
+        "revision": "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
+        "patterns": [
+          "Qwen3-4B-UD-Q4_K_XL.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "Qwen3-4B-UD-Q4_K_XL.gguf",
+          "size": 2546341152,
+          "sha256": "f6e3fb6c2cdc869d16e66c719e94f2c02095d195967230e759a2d77fe814c71f"
+        }
+      ],
+      "arch": "qwen3_4b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-2512-fp8",
+      "title": "Qwen-Image 2512 (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Qwen-Image",
+        "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+        "patterns": [
+          "split_files/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/qwen_image_2512_fp8_e4m3fn.safetensors",
+          "size": 20430679144,
+          "sha256": "5dc80554d5d83390046a2f4a94ece06afb7700bf7b0aaf8bde9769793875876b"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen25vl-7b-fp8",
+      "title": "Qwen2.5-VL-7B text encoder (fp8)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Qwen-Image",
+        "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+        "patterns": [
+          "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "size": 9384670680,
+          "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4"
+        }
+      ],
+      "arch": "qwen25vl_7b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-vae",
+      "title": "Qwen-Image VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Qwen-Image",
+        "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+        "patterns": [
+          "split_files/vae/qwen_image_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/vae/qwen_image_vae.safetensors",
+          "size": 253806246,
+          "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-2512-q4",
+      "title": "Qwen-Image 2512 (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/Qwen-Image-2512-GGUF",
+        "revision": "899597deea5b6e8593a021684b4571e06b59ebea",
+        "patterns": [
+          "qwen-image-2512-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "qwen-image-2512-Q4_K_M.gguf",
+          "size": 13299575328,
+          "sha256": "134aa66a4cb27b46e7528486a37d87736a03e48cea6ba88e5de2068543ec6bcc"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-2512-q3",
+      "title": "Qwen-Image 2512 (Q3)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/Qwen-Image-2512-GGUF",
+        "revision": "899597deea5b6e8593a021684b4571e06b59ebea",
+        "patterns": [
+          "qwen-image-2512-Q3_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "qwen-image-2512-Q3_K_M.gguf",
+          "size": 9012955680,
+          "sha256": "3c9d3d83e0cd5729ef10e75cf1be9168d3565f855881b8697e07eeaf55d4f2d2"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-edit-2511-q8",
+      "title": "Qwen-Image-Edit 2511 (Q8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/Qwen-Image-Edit-2511-GGUF",
+        "revision": "52838251db242ddd8e8d0118de36c71006d7c397",
+        "patterns": [
+          "qwen-image-edit-2511-Q8_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "qwen-image-edit-2511-Q8_0.gguf",
+          "size": 22354590304,
+          "sha256": "0bf71797bf27dac40e3d8c1dc344309cb53f2a08beed6a96120dd77164b3806f"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-edit-2511-q4",
+      "title": "Qwen-Image-Edit 2511 (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/Qwen-Image-Edit-2511-GGUF",
+        "revision": "52838251db242ddd8e8d0118de36c71006d7c397",
+        "patterns": [
+          "qwen-image-edit-2511-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "qwen-image-edit-2511-Q4_K_M.gguf",
+          "size": 12842830432,
+          "sha256": "07951f61941a81e236cbd4a9b6f250d49626b3ba518f260135bf2e01a87cf1c8"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-edit-2511-q3",
+      "title": "Qwen-Image-Edit 2511 (Q3)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/Qwen-Image-Edit-2511-GGUF",
+        "revision": "52838251db242ddd8e8d0118de36c71006d7c397",
+        "patterns": [
+          "qwen-image-edit-2511-Q3_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "qwen-image-edit-2511-Q3_K_M.gguf",
+          "size": 9920805472,
+          "sha256": "5631fd3a407880e1fb541dc47696628633c898565136c128d5a2741d4b84e9e9"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-layered-fp8",
+      "title": "Qwen-Image-Layered (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Qwen-Image-Layered",
+        "revision": "02130716aaf54a36f84c9fcfa8a373ab06284e2b",
+        "patterns": [
+          "split_files/diffusion_models/qwen_image_layered_fp8mixed.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/qwen_image_layered_fp8mixed.safetensors",
+          "size": 20533591821,
+          "sha256": "e68c406b1bc08c97382a46dce6ed46699bc18a0f50422d97952ee4e8b63ad50a"
+        }
+      ],
+      "arch": "qwen_image.layered",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-layered-vae",
+      "title": "Qwen-Image-Layered VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Qwen-Image-Layered",
+        "revision": "02130716aaf54a36f84c9fcfa8a373ab06284e2b",
+        "patterns": [
+          "split_files/vae/qwen_image_layered_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/vae/qwen_image_layered_vae.safetensors",
+          "size": 253816616,
+          "sha256": "c5320595fc61859ccdd0282184208f7b781c983b8ce4c6bc3e7723a807d3d28d"
+        }
+      ],
+      "arch": "qwen_image.layered",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-layered-q4",
+      "title": "Qwen-Image-Layered (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/Qwen-Image-Layered-GGUF",
+        "revision": "4bb0a560b7a8fb190b10498992ea39af5a80ff04",
+        "patterns": [
+          "qwen-image-layered-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "qwen-image-layered-Q4_K_M.gguf",
+          "size": 12843358848,
+          "sha256": "6eedc0c9a08f91f1f39959b9ac991d643d351baf45d1248267c4fdd61645dfd0"
+        }
+      ],
+      "arch": "qwen_image.layered",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-layered-q3",
+      "title": "Qwen-Image-Layered (Q3)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/Qwen-Image-Layered-GGUF",
+        "revision": "4bb0a560b7a8fb190b10498992ea39af5a80ff04",
+        "patterns": [
+          "qwen-image-layered-Q3_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "qwen-image-layered-Q3_K_M.gguf",
+          "size": 9013410432,
+          "sha256": "a32683a300661388b8a837f6aa8c432f389946a19110ab10bbee280abfed0987"
+        }
+      ],
+      "arch": "qwen_image.layered",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-21-turbo-int8",
+      "title": "Qwen-Image 2.1 Turbo (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Qwen-Image-2.1",
+        "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
+        "patterns": [
+          "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+          "size": 7256787829,
+          "sha256": "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c"
+        }
+      ],
+      "arch": "qwen_image21",
+      "license": {
+        "name": "qwen-research",
+        "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "qwen-image-21-vae",
+      "title": "Qwen-Image 2.1 VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Qwen-Image-2.1",
+        "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
+        "patterns": [
+          "vae/qwen_image_2.1_vae_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
+          "size": 675509688,
+          "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+        }
+      ],
+      "arch": "qwen_image21",
+      "license": {
+        "name": "qwen-research",
+        "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "krea2-turbo-fp8",
+      "title": "Krea 2 Turbo (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Krea-2",
+        "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+        "patterns": [
+          "diffusion_models/krea2_turbo_fp8_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/krea2_turbo_fp8_scaled.safetensors",
+          "size": 13141730784,
+          "sha256": "eb4dd8c612cfd10f64f25b057e6e6bbcb5737c94a7372177e456dbf7579502f1"
+        }
+      ],
+      "arch": "krea2",
+      "license": {
+        "name": "krea-2-community-license",
+        "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
+        "note": "commercial use only below 1 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "krea2-turbo-nvfp4",
+      "title": "Krea 2 Turbo (nvfp4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Krea-2",
+        "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+        "patterns": [
+          "diffusion_models/krea2_turbo_nvfp4.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/krea2_turbo_nvfp4.safetensors",
+          "size": 7673668448,
+          "sha256": "61527003b2d537055494d01bc8efe51d6e86e64192ba23e3721a5647231fe394"
+        }
+      ],
+      "arch": "krea2",
+      "license": {
+        "name": "krea-2-community-license",
+        "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
+        "note": "commercial use only below 1 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "krea2-raw-int8",
+      "title": "Krea 2 Raw (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Krea-2",
+        "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+        "patterns": [
+          "diffusion_models/krea2_raw_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/krea2_raw_int8_convrot.safetensors",
+          "size": 13492686496,
+          "sha256": "5585a4a38c4bcfb6fde2d480a4aa6edf7f665721ebde56d30662c35a45f5fa5c"
+        }
+      ],
+      "arch": "krea2",
+      "license": {
+        "name": "krea-2-community-license",
+        "url": "https://huggingface.co/krea/Krea-2-Turbo/blob/main/LICENSE.pdf",
+        "note": "commercial use only below 1 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "krea2-edit-lora",
+      "title": "Krea 2 edit LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "conradlocke/krea2-identity-edit",
+        "revision": "f33b26291c640e8ec50b0da420bfee3c9a660daa",
+        "patterns": [
+          "krea2_general_edit_v2_r64.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "krea2_general_edit_v2_r64.safetensors",
+          "size": 457140008,
+          "sha256": "9d784bd3669388c9ae0069ad42fadac1302740fbab4cfe27b62a5565478a6aa4"
+        }
+      ],
+      "arch": "krea2",
+      "license": {
+        "name": "krea-2-identity-edit-v2-license",
+        "url": "https://huggingface.co/conradlocke/krea2-identity-edit",
+        "note": "read the licence before commercial use"
+      }
+    },
+    {
+      "id": "anima-base",
+      "title": "Anima base",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "circlestone-labs/Anima",
+        "revision": "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101",
+        "patterns": [
+          "split_files/diffusion_models/anima-base-v1.0.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/anima-base-v1.0.safetensors",
+          "size": 4182218328,
+          "sha256": "bd43b7cffe1ed1153d9c41e7beb2f18cb1273eafbaa3af3edd6a173dc90a006e"
+        }
+      ],
+      "arch": "anima",
+      "license": {
+        "name": "circlestone-labs-non-commercial-license",
+        "url": "https://huggingface.co/circlestone-labs/Anima",
+        "note": "non-commercial use only; the pictures may be used commercially"
+      }
+    },
+    {
+      "id": "qwen3-06b",
+      "title": "Qwen3-0.6B text encoder",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "circlestone-labs/Anima",
+        "revision": "1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101",
+        "patterns": [
+          "split_files/text_encoders/qwen_3_06b_base.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/text_encoders/qwen_3_06b_base.safetensors",
+          "size": 1192135096,
+          "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba"
+        }
+      ],
+      "arch": "qwen3_06b",
+      "license": {
+        "name": "circlestone-labs-non-commercial-license",
+        "url": "https://huggingface.co/circlestone-labs/Anima",
+        "note": "non-commercial use only; the pictures may be used commercially"
+      }
+    },
+    {
+      "id": "moss-image-sft-int8",
+      "title": "MOSS-Image SFT (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MOSS-Image",
+        "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+        "patterns": [
+          "diffusion_models/moss_image_sft_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+          "size": 5413698958,
+          "sha256": "b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f"
+        }
+      ],
+      "arch": "moss",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "moss-image-edit-lora",
+      "title": "MOSS-Image edit LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MOSS-Image",
+        "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+        "patterns": [
+          "loras/moss_image_edit_lora_rank_64_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/moss_image_edit_lora_rank_64_bf16.safetensors",
+          "size": 297382216,
+          "sha256": "17a48b8c605dcffdedb92a2b887d18cf316505be90802717669fb6556098dcdf"
+        }
+      ],
+      "arch": "moss",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen35-9b-w4a8",
+      "title": "Qwen3.5-9B text encoder (4-bit)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MOSS-Image",
+        "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+        "patterns": [
+          "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+          "size": 7343591088,
+          "sha256": "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c"
+        }
+      ],
+      "arch": "qwen35_9b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "kromoss-int8",
+      "title": "Kromoss (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "lodestones/Kromoss",
+        "revision": "6aa0ae3503a073dc1b23d506a188972cc3cb8972",
+        "patterns": [
+          "diffusion_models/kromoss_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/kromoss_int8_convrot.safetensors",
+          "size": 5413698958,
+          "sha256": "cacff0dd25cd2cf531e1f5ddae7872c3d57a54dbf66f1a1279f2f118514e7905"
+        }
+      ],
+      "arch": "moss",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "kromoss-dmd2-lora",
+      "title": "Kromoss 8-step LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "lodestones/Kromoss",
+        "revision": "6aa0ae3503a073dc1b23d506a188972cc3cb8972",
+        "patterns": [
+          "8-steps-dmd2-lora.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "8-steps-dmd2-lora.safetensors",
+          "size": 1189176800,
+          "sha256": "7683fe1fb51f73f5d690f24dd6b7f46f31ab9a9873729a854ac5c9a420ffe6f2"
+        }
+      ],
+      "arch": "moss",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "flux2-vae",
+      "title": "FLUX.2 VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Flux-2-Klein-4B",
+        "revision": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+        "patterns": [
+          "split_files/vae/flux2-vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/vae/flux2-vae.safetensors",
+          "size": 336211292,
+          "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
+        }
+      ],
+      "arch": "flux2",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "h3-fl2va-int8",
+      "title": "MiniMax H3 (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3",
+        "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+        "patterns": [
+          "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors",
+          "size": 20970379616,
+          "sha256": "e889202c41dafb67b10d67b97f0d8541508036a6090af23425a5c2615d03c47a"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-ref2va-int8",
+      "title": "MiniMax H3 with references (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3",
+        "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+        "patterns": [
+          "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+          "size": 20970379616,
+          "sha256": "9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-text-encoder-int8",
+      "title": "Qwen3-VL-32B text encoder for H3 (int8)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3",
+        "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+        "patterns": [
+          "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+          "size": 27141342152,
+          "sha256": "bc2ced0fbea64757fa9acddccfc0b3f4819d1dcf1da6c124d690d368be283923"
+        }
+      ],
+      "arch": "qwen3vl_32b_h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-text-encoder-nvfp4",
+      "title": "Qwen3-VL-32B text encoder for H3 (nvfp4)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3",
+        "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+        "patterns": [
+          "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+          "size": 15687142551,
+          "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6"
+        }
+      ],
+      "arch": "qwen3vl_32b_h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-video-vae",
+      "title": "MiniMax H3 video VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3",
+        "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+        "patterns": [
+          "vae/minimax_h3_video_vae_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/minimax_h3_video_vae_fp16.safetensors",
+          "size": 5207808496,
+          "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-audio-vae",
+      "title": "MiniMax H3 audio VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3",
+        "revision": "4b53a35191437de05370da548e59aeabe2a5a09a",
+        "patterns": [
+          "vae/minimax_h3_audio_vae_fp32.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+          "size": 605254808,
+          "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-fl2va-q4",
+      "title": "MiniMax H3 (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/MiniMax-H3-GGUF",
+        "revision": "babc040eff0084465460ead58fdb8ec44296f8dd",
+        "patterns": [
+          "minimax_h3_fl2va_pruned-Q4_K.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "minimax_h3_fl2va_pruned-Q4_K.gguf",
+          "size": 11420663904,
+          "sha256": "dd948e08ad0ba3c71bd42f368e283dd82e790f5122a63b276e22a3e0283d0c10"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-fl2va-q3",
+      "title": "MiniMax H3 (Q3)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/MiniMax-H3-GGUF",
+        "revision": "babc040eff0084465460ead58fdb8ec44296f8dd",
+        "patterns": [
+          "minimax_h3_fl2va_pruned-Q3_K.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "minimax_h3_fl2va_pruned-Q3_K.gguf",
+          "size": 8759328864,
+          "sha256": "2c3cadbcc87ce2ed550b9be1e3b099198ba31a33a83f051411254c5149f6f59f"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-ref2va-q4",
+      "title": "MiniMax H3 with references (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/MiniMax-H3-GGUF",
+        "revision": "babc040eff0084465460ead58fdb8ec44296f8dd",
+        "patterns": [
+          "minimax_h3_ref2va_pruned-Q4_K.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "minimax_h3_ref2va_pruned-Q4_K.gguf",
+          "size": 11381096544,
+          "sha256": "2fa5840021cf6967843eaeefde9aaa277e540de02986d5ee3d5b0e6a7a8c9dec"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-ref2va-q3",
+      "title": "MiniMax H3 with references (Q3)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/MiniMax-H3-GGUF",
+        "revision": "babc040eff0084465460ead58fdb8ec44296f8dd",
+        "patterns": [
+          "minimax_h3_ref2va_pruned-Q3_K.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "minimax_h3_ref2va_pruned-Q3_K.gguf",
+          "size": 8716105824,
+          "sha256": "1e93dbb3b88177c2ea459bcc86bed45c98e60dd39447306ce65680b590045559"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-regenerate-2k-lora",
+      "title": "MiniMax H3 Regenerate 2K LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Efficient-Large-Model/Open-H3-Regenerate-2K-LoRA",
+        "revision": "aa972e8da0c94a73918b48df74bb8da5ec1d9e16",
+        "patterns": [
+          "open_h3_regenerate_2k_refiner_lora.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "open_h3_regenerate_2k_refiner_lora.safetensors",
+          "size": 8301660712,
+          "sha256": "44a24cb8244d6f4aa1748785dcaa6f95c04f38036bd047a41621c155278691a6"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "h3-image-int8",
+      "title": "MiniMax H3-Image (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3-Image",
+        "revision": "bacff39403ac8e4a4cb6e34d5a130455b3da3bf2",
+        "patterns": [
+          "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+          "size": 20979314802,
+          "sha256": "83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622"
+        }
+      ],
+      "arch": "h3_image",
+      "license": {
+        "name": "minimax-h3-image-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service"
+      }
+    },
+    {
+      "id": "h3-image-w4a8",
+      "title": "MiniMax H3-Image (4-bit)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3-Image",
+        "revision": "bacff39403ac8e4a4cb6e34d5a130455b3da3bf2",
+        "patterns": [
+          "diffusion_models/minimax_h3_image_pruned_w4a8.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
+          "size": 12549794530,
+          "sha256": "517cc19b85348386f4df7c806dce80d839d0899e7cdaa3e1dbb09de964381dbb"
+        }
+      ],
+      "arch": "h3_image",
+      "license": {
+        "name": "minimax-h3-image-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service"
+      }
+    },
+    {
+      "id": "h3-image-vae",
+      "title": "MiniMax H3-Image VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/MiniMax-H3-Image",
+        "revision": "bacff39403ac8e4a4cb6e34d5a130455b3da3bf2",
+        "patterns": [
+          "vae/minimax_h3_image_vae_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/minimax_h3_image_vae_fp16.safetensors",
+          "size": 1168505312,
+          "sha256": "d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af"
+        }
+      ],
+      "arch": "h3_image",
+      "license": {
+        "name": "minimax-h3-image-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service"
+      }
+    },
+    {
+      "id": "wan21-t2v-1.3b",
+      "title": "Wan 2.1 text to video 1.3B",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.1",
+        "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+        "patterns": [
+          "split_files/diffusion_models/wan2.1_t2v_1.3B_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.1_t2v_1.3B_bf16.safetensors",
+          "size": 2838104528,
+          "sha256": "6f999b0d6cb9a72b3d98ac386ed96f57f8cecae13994a69232514ea4974ad5fd"
+        }
+      ],
+      "arch": "wan21.t2v1_3b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan21-i2v-14b-fp8",
+      "title": "Wan 2.1 image to video 14B, 480p (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.1",
+        "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+        "patterns": [
+          "split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.1_i2v_480p_14B_fp8_scaled.safetensors",
+          "size": 16401356938,
+          "sha256": "b2de21b99b2e72cb0ff15253b07e926f26e7cf1b7e229efc32f94ad1f1ed9395"
+        }
+      ],
+      "arch": "wan21.i2v14b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan21-flf2v-14b-fp8",
+      "title": "Wan 2.1 first and last frame 14B (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.1",
+        "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+        "patterns": [
+          "split_files/diffusion_models/wan2.1_flf2v_720p_14B_fp8_e4m3fn.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.1_flf2v_720p_14B_fp8_e4m3fn.safetensors",
+          "size": 16397952536,
+          "sha256": "d68ca694a695274e48e00974128337e06e497d95a1dc09e86fd2a01a405f455f"
+        }
+      ],
+      "arch": "wan21.flf2v14b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan21-vace-1.3b",
+      "title": "Wan 2.1 VACE 1.3B",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.1",
+        "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+        "patterns": [
+          "split_files/diffusion_models/wan2.1_vace_1.3B_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.1_vace_1.3B_fp16.safetensors",
+          "size": 4309519800,
+          "sha256": "640ccc0577e6a5d4bb15cd91b11b699ef914fc55f126c5a1c544e152130784f2"
+        }
+      ],
+      "arch": "wan21.vace1_3b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "umt5-xxl-fp8",
+      "title": "UMT5-XXL text encoder (fp8)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.1",
+        "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+        "patterns": [
+          "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+          "size": 6735906897,
+          "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"
+        }
+      ],
+      "arch": "umt5_xxl",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "clip-vision-h",
+      "title": "CLIP ViT-H image encoder",
+      "kind": "clip_vision",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.1",
+        "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+        "patterns": [
+          "split_files/clip_vision/clip_vision_h.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/clip_vision/clip_vision_h.safetensors",
+          "size": 1264219396,
+          "sha256": "64a7ef761bfccbadbaa3da77366aac4185a6c58fa5de5f589b42a65bcc21f161"
+        }
+      ],
+      "arch": "vit_h",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan21-vae",
+      "title": "Wan 2.1 VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.1",
+        "revision": "d6258323e18f14c60d37899da97ca555f3118259",
+        "patterns": [
+          "split_files/vae/wan_2.1_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/vae/wan_2.1_vae.safetensors",
+          "size": 253815318,
+          "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan21-i2v-14b-q4",
+      "title": "Wan 2.1 image to video 14B, 480p (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "city96/Wan2.1-I2V-14B-480P-gguf",
+        "revision": "b4b6b3b3f0f64975fb33b1d5d1a46ca24e065f03",
+        "patterns": [
+          "wan2.1-i2v-14b-480p-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "wan2.1-i2v-14b-480p-Q4_K_M.gguf",
+          "size": 11341184384,
+          "sha256": "d91f7139acadb42ea05cdf97b311e5099f714f11fbe4d90916500e2f53cbba82"
+        }
+      ],
+      "arch": "wan21.i2v14b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan21-flf2v-14b-q4",
+      "title": "Wan 2.1 first and last frame 14B (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "city96/Wan2.1-FLF2V-14B-720P-gguf",
+        "revision": "0fef557a0a13cbe66000526d2161436e693de93a",
+        "patterns": [
+          "wan2.1-flf2v-14b-720p-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "wan2.1-flf2v-14b-720p-Q4_K_M.gguf",
+          "size": 11343816128,
+          "sha256": "7652d7d8b0795009ff21ed83d806af762aae8a8faa8640dd07b3a67e4dfab445"
+        }
+      ],
+      "arch": "wan21.flf2v14b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan21-magref-14b-fp8",
+      "title": "MAGREF 14B (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Kijai/WanVideo_comfy",
+        "revision": "8260d429d19fd7a72304cad059160b95d843913f",
+        "patterns": [
+          "Wan2_1-Wan-I2V-MAGREF-14B_fp8_e4m3fn.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "Wan2_1-Wan-I2V-MAGREF-14B_fp8_e4m3fn.safetensors",
+          "size": 17135435696,
+          "sha256": "b397bd455b6d1cc2c638a6d7fffb4ef51aaa0df67aada564e8a5559f6b5ae79f"
+        }
+      ],
+      "arch": "wan21.magref14b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://github.com/MAGREF-Video/MAGREF"
+      }
+    },
+    {
+      "id": "wan21-humo-17b-fp8",
+      "title": "HuMo 17B (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/HuMo",
+        "revision": "41dae8144803b33957fa2a675a69f571ef5c952c",
+        "patterns": [
+          "split_files/diffusion_models/humo_17B_fp8_e4m3fn.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/humo_17B_fp8_e4m3fn.safetensors",
+          "size": 17058372152,
+          "sha256": "222ddeac4dea6b78363cb5be78c47660c92963a69386026cd6dc0de4d3094f66"
+        }
+      ],
+      "arch": "wan21.humo17b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "whisper-large-v3",
+      "title": "Whisper large v3 speech encoder",
+      "kind": "audio_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/HuMo",
+        "revision": "41dae8144803b33957fa2a675a69f571ef5c952c",
+        "patterns": [
+          "split_files/audio_encoders/whisper_large_v3_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/audio_encoders/whisper_large_v3_fp16.safetensors",
+          "size": 3087130976,
+          "sha256": "a8e94b85976e5864ba3e9525c7e6c83b2a1eca42d4b797a0c7c24d778e40fd95"
+        }
+      ],
+      "arch": "whisper_large",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan21-scail2-int8",
+      "title": "SCAIL-2 14B (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SCAIL-2",
+        "revision": "fe3c728bc793ba21ca674688f822afb709ad44fb",
+        "patterns": [
+          "diffusion_models/wan2.1_14B_SCAIL_2_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/wan2.1_14B_SCAIL_2_int8_convrot.safetensors",
+          "size": 16654506256,
+          "sha256": "a2114c18a811243185f103765cd5004b61652141aa55a9016d3bdceebceb5ac0"
+        }
+      ],
+      "arch": "wan21.scail2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/Comfy-Org/SCAIL-2"
+      }
+    },
+    {
+      "id": "wan21-scail2-nvfp4",
+      "title": "SCAIL-2 14B (nvfp4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SCAIL-2",
+        "revision": "fe3c728bc793ba21ca674688f822afb709ad44fb",
+        "patterns": [
+          "diffusion_models/wan2.1_14B_SCAIL_2_nvfp4_mxpf8_mix.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/wan2.1_14B_SCAIL_2_nvfp4_mxpf8_mix.safetensors",
+          "size": 11023570536,
+          "sha256": "5053562142b46a12ef368360373304609ce6e6e010b3fddd35ef1cd27e180e7d"
+        }
+      ],
+      "arch": "wan21.scail2",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/Comfy-Org/SCAIL-2"
+      }
+    },
+    {
+      "id": "wan21-infinitetalk",
+      "title": "InfiniteTalk, one speaker",
+      "kind": "model_patch",
+      "source": {
+        "type": "hugging_face",
+        "repo": "MeiGen-AI/InfiniteTalk",
+        "revision": "d59847ebdacf19245bfca3fb23311c0cada8378a",
+        "patterns": [
+          "comfyui/infinitetalk_single.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "comfyui/infinitetalk_single.safetensors",
+          "size": 2712714688,
+          "sha256": "11d4871b75bee91f4fe4d5c9f44ff966221b27a3dcb7558e511ac25a2c0e9925"
+        }
+      ],
+      "arch": "wan21.infinitetalk",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-ti2v-5b-q8",
+      "title": "Wan 2.2 TI2V 5B (Q8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/Wan2.2-TI2V-5B-GGUF",
+        "revision": "57437632ddd08bdcbd1508c866aa22e126ed51d2",
+        "patterns": [
+          "Wan2.2-TI2V-5B-Q8_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "Wan2.2-TI2V-5B-Q8_0.gguf",
+          "size": 5400179040,
+          "sha256": "57bece983817ab2f957546683bb670f13be7d99022d45674840cd999a050ea8f"
+        }
+      ],
+      "arch": "wan22.ti2v5b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-fun-control-5b",
+      "title": "Wan 2.2 Fun Control 5B",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/diffusion_models/wan2.2_fun_control_5B_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.2_fun_control_5B_bf16.safetensors",
+          "size": 10003303280,
+          "sha256": "ace4718a7c87ee3e5606a68ab79142c4395e81aece76b8120bc886f0fbbe1d16"
+        }
+      ],
+      "arch": "wan22.fun_control5b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-i2v-high-fp8",
+      "title": "Wan 2.2 image to video 14B, high noise (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+          "size": 14294742832,
+          "sha256": "6122e79d55e0f235698d11d657f3b196c5273c830da00b2b013c5a048d5e6a42"
+        }
+      ],
+      "arch": "wan21.a14b_i2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-i2v-low-fp8",
+      "title": "Wan 2.2 image to video 14B, low noise (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+          "size": 14294742832,
+          "sha256": "5471a457b6ac404202a5fbe6c11595a3d5641fc766b00f38763f72303fffc21e"
+        }
+      ],
+      "arch": "wan21.a14b_i2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-t2v-high-fp8",
+      "title": "Wan 2.2 text to video 14B, high noise (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp8_scaled.safetensors",
+          "size": 14293923632,
+          "sha256": "cad711ae211c8b23455ec68cd6a190a33a3d874234a77eb57266d73f8f0e6c9f"
+        }
+      ],
+      "arch": "wan21.a14b_t2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-t2v-low-fp8",
+      "title": "Wan 2.2 text to video 14B, low noise (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.2_t2v_low_noise_14B_fp8_scaled.safetensors",
+          "size": 14293923632,
+          "sha256": "e71b96d7c82e638694c5e7fb98fac4bfb0e4ddc5fbbb4b1df40da8f0f1278a97"
+        }
+      ],
+      "arch": "wan21.a14b_t2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-s2v-14b-fp8",
+      "title": "Wan 2.2 speech to video 14B (fp8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/diffusion_models/wan2.2_s2v_14B_fp8_scaled.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.2_s2v_14B_fp8_scaled.safetensors",
+          "size": 16394832474,
+          "sha256": "140e75af5534ac3d91e710d9df756f7032addd64b341ba2c1c70e3e6da9aa216"
+        }
+      ],
+      "arch": "wan21.s2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-animate-14b-int8",
+      "title": "Wan 2.2 Animate 14B (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/diffusion_models/wan2.2_animate_14B_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/diffusion_models/wan2.2_animate_14B_int8_convrot.safetensors",
+          "size": 18413068672,
+          "sha256": "419aa0b3d9079a8a39126f2894c3cb2427c288189d2dc8342c61cf0663731cb3"
+        }
+      ],
+      "arch": "wan21.animate",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-animate-relight-lora",
+      "title": "Wan 2.2 Animate relight LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/loras/wan2.2_animate_14B_relight_lora_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/loras/wan2.2_animate_14B_relight_lora_bf16.safetensors",
+          "size": 1436673432,
+          "sha256": "5f4b6b9d3bc745a86e7bfd511f3880d90cf59c3bded9584d92c028f583fa74a3"
+        }
+      ],
+      "arch": "wan21",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-vae",
+      "title": "Wan 2.2 VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/vae/wan2.2_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/vae/wan2.2_vae.safetensors",
+          "size": 1409400960,
+          "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
+        }
+      ],
+      "arch": "wan22",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wav2vec2-large",
+      "title": "Wav2Vec2 large speech encoder",
+      "kind": "audio_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Wan-2.2",
+        "revision": "5df3a4a3ed0628002308022198249dbbbd045d09",
+        "patterns": [
+          "split_files/audio_encoders/wav2vec2_large_english_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "split_files/audio_encoders/wav2vec2_large_english_fp16.safetensors",
+          "size": 630997322,
+          "sha256": "f0017a43ea57ef6b3d4866be607844bbd8cada6d30966f7d70044ed0d63d3f9e"
+        }
+      ],
+      "arch": "wav2vec2_large",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-i2v-high-q4",
+      "title": "Wan 2.2 image to video 14B, high noise (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/Wan2.2-I2V-A14B-GGUF",
+        "revision": "6c6717459277b9cd1f72579d78a0fd62a79e57dc",
+        "patterns": [
+          "HighNoise/Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "HighNoise/Wan2.2-I2V-A14B-HighNoise-Q4_K_M.gguf",
+          "size": 9651728896,
+          "sha256": "836250abfaa3411694e2c9cf3a0cc18265329d5156d81aa116d5366b0f8f02e7"
+        }
+      ],
+      "arch": "wan21.a14b_i2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-i2v-low-q4",
+      "title": "Wan 2.2 image to video 14B, low noise (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/Wan2.2-I2V-A14B-GGUF",
+        "revision": "6c6717459277b9cd1f72579d78a0fd62a79e57dc",
+        "patterns": [
+          "LowNoise/Wan2.2-I2V-A14B-LowNoise-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "LowNoise/Wan2.2-I2V-A14B-LowNoise-Q4_K_M.gguf",
+          "size": 9651728896,
+          "sha256": "e2f98d834af009d035c6b0918268f2eba0aa8a63025ce942277e2384d40b0866"
+        }
+      ],
+      "arch": "wan21.a14b_i2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-t2v-high-q4",
+      "title": "Wan 2.2 text to video 14B, high noise (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/Wan2.2-T2V-A14B-GGUF",
+        "revision": "73eafba53a1a8f29254e4c77f92e74ea27d7cd6f",
+        "patterns": [
+          "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_K_M.gguf",
+          "size": 9650090496,
+          "sha256": "e0c490c6e316fd91ff52034e4ca66b825717e33ff11624585c0ccfcb5d410c59"
+        }
+      ],
+      "arch": "wan21.a14b_t2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-t2v-low-q4",
+      "title": "Wan 2.2 text to video 14B, low noise (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/Wan2.2-T2V-A14B-GGUF",
+        "revision": "73eafba53a1a8f29254e4c77f92e74ea27d7cd6f",
+        "patterns": [
+          "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_M.gguf",
+          "size": 9650090496,
+          "sha256": "091a5bae02e14aa016bc9b10a7892efda4c629346b81c5dcebbe30ea2ac8923a"
+        }
+      ],
+      "arch": "wan21.a14b_t2v",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-i2v-4step-high-lora",
+      "title": "Wan 2.2 image to video 4-step LoRA, high noise",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "lightx2v/Wan2.2-Distill-Loras",
+        "revision": "57adea585d1d21085e2dfc91ce3c7b646cdd9345",
+        "patterns": [
+          "wan2.2_i2v_A14b_high_noise_lora_rank64_lightx2v_4step_1022.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "wan2.2_i2v_A14b_high_noise_lora_rank64_lightx2v_4step_1022.safetensors",
+          "size": 634645944,
+          "sha256": "887c3bdeb74e83859c920438e16ca31f39ab18ce189abc5f0e36f8348c5bbb19"
+        }
+      ],
+      "arch": "wan21",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wan22-i2v-4step-low-lora",
+      "title": "Wan 2.2 image to video 4-step LoRA, low noise",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "lightx2v/Wan2.2-Distill-Loras",
+        "revision": "57adea585d1d21085e2dfc91ce3c7b646cdd9345",
+        "patterns": [
+          "wan2.2_i2v_A14b_low_noise_lora_rank64_lightx2v_4step_1022.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "wan2.2_i2v_A14b_low_noise_lora_rank64_lightx2v_4step_1022.safetensors",
+          "size": 739472104,
+          "sha256": "8833bd4fd7c8eabebf0bc8ee5cfaf47f4f310ce116928a02c1adf8941dd4b0f1"
+        }
+      ],
+      "arch": "wan21",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "yolov10m",
+      "title": "YOLOv10m person detector",
+      "kind": "annotator",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Wan-AI/Wan2.2-Animate-14B",
+        "revision": "cb93a225fbaf1ca100f54e79da8f994995b689b3",
+        "patterns": [
+          "process_checkpoint/det/yolov10m.onnx"
+        ]
+      },
+      "files": [
+        {
+          "path": "process_checkpoint/det/yolov10m.onnx",
+          "size": 61659339,
+          "sha256": "89b526498a6d55f869a6ab52e3a2eb20ad45b3711c1f7de3dd9ca0b399dfd6d7"
+        }
+      ],
+      "arch": "dwpose_det",
+      "license": {
+        "name": "agpl-3.0",
+        "url": "https://huggingface.co/jameslahm/yolov10m",
+        "note": "software you offer with it has to be open source under the same licence"
+      }
+    },
+    {
+      "id": "sam2-hiera-large",
+      "title": "Segment Anything 2 large",
+      "kind": "sam",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Wan-AI/Wan2.2-Animate-14B",
+        "revision": "cb93a225fbaf1ca100f54e79da8f994995b689b3",
+        "patterns": [
+          "process_checkpoint/sam2/sam2_hiera_large.pt"
+        ]
+      },
+      "files": [
+        {
+          "path": "process_checkpoint/sam2/sam2_hiera_large.pt",
+          "size": 897952466,
+          "sha256": "7442e4e9b732a508f80e141e7c2913437a3610ee0c77381a66658c3a445df87b"
+        }
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "wav2vec2-base-chinese",
+      "title": "Wav2Vec2 base speech encoder",
+      "kind": "audio_encoder",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "chinese-wav2vec2-base.safetensors",
+          "size": 380204696,
+          "sha256": "b86f5be7b752fc655c27387a75712f733315a30f976e5875491599615399e773",
+          "url": "https://huggingface.co/TencentGameMate/chinese-wav2vec2-base/resolve/5f7a6cfdfc5440ec78748f79a9dd66f077c2b463/model.safetensors"
+        }
+      ],
+      "arch": "wav2vec2_base",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/TencentGameMate/chinese-wav2vec2-base"
+      }
+    },
+    {
       "id": "qwen3vl-8b-int8",
       "title": "Qwen3-VL-8B text encoder (int8)",
       "kind": "text_encoder",
@@ -24590,5 +26941,5 @@
     }
   ],
   "manifest_hash": "0e61877ef7cff356c251d7153a1def464be724be46a35c609b54b39e99107bd1",
-  "code_hash": "106b5d96402386deff80a8617e51aafb5902e46097f3923a5817aa391c355d7b"
+  "code_hash": "fc6daf9de126404b074d80d48bf1015ae18aa6a08557aa0f6bda7bdab265c4af"
 }

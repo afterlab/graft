@@ -1,6 +1,7 @@
 """Imports every node module of the plugin so one `modules` entry collects them, and registers the loaders and
 the sampler extension."""
 
+from graft_control import downloads as _downloads  # noqa: F401  (the files Graft offers to download)
 from graft_control import apply, loaders, sampling  # noqa: F401  (ApplyControlNet, the ControlNet loader, the extension)
 from graft_control.loaders import rules  # noqa: F401  (header rules of the SD 1.x control files)
 from graft_control.ipadapter import extension, node  # noqa: F401  (ApplyIPAdapter and the ip_adapter extension)

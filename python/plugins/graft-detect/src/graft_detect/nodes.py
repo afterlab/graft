@@ -9,6 +9,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit.images import compute_device, rgb_of
+from graft_detect import downloads as _downloads  # noqa: F401  (the files Graft offers to download)
 from graft_detect import yolo
 from graft_detect.detections import KIND, ORDERS, Detections
 from graft_detect.safe_load import load_checkpoint

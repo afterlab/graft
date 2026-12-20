@@ -6,6 +6,7 @@ import graft as g
 import torch
 from graft import In, Out
 
+from graft_music import downloads as _downloads  # noqa: F401  (the files Graft offers to download)
 from graft_music.helpers import dsp
 
 AUDIO = "Audio"

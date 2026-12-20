@@ -289,6 +289,139 @@
       "description": "MMAudio flow transformer (44.1 kHz, 40-channel latent)"
     }
   ],
+  "models": [
+    {
+      "id": "mmaudio-large-44k-v2",
+      "title": "MMAudio large, 44 kHz",
+      "kind": "mmaudio",
+      "source": {
+        "type": "hugging_face",
+        "repo": "hkchengrex/MMAudio",
+        "revision": "eb13a1a98fdbec91753775c57b074ccdfc60587c",
+        "patterns": [
+          "weights/mmaudio_large_44k_v2.pth"
+        ]
+      },
+      "files": [
+        {
+          "path": "weights/mmaudio_large_44k_v2.pth",
+          "size": 4122474715,
+          "sha256": "a6bf693424fbd4ce0244fff8c412347714d5ac586e28dbeffadfa0f2b647af74"
+        }
+      ],
+      "arch": "mmaudio_44k",
+      "needs": [
+        "mmaudio-vae-44k",
+        "bigvgan-v2-44k",
+        "mmaudio-synchformer",
+        "dfn5b-clip"
+      ],
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "mmaudio-vae-44k",
+      "title": "MMAudio audio VAE, 44 kHz",
+      "kind": "mmaudio",
+      "source": {
+        "type": "hugging_face",
+        "repo": "hkchengrex/MMAudio",
+        "revision": "eb13a1a98fdbec91753775c57b074ccdfc60587c",
+        "patterns": [
+          "ext_weights/v1-44.pth"
+        ]
+      },
+      "files": [
+        {
+          "path": "ext_weights/v1-44.pth",
+          "size": 1221942998,
+          "sha256": "ab6cc15dc31947675f75c950c41f4dcfd0d6d1817555ac871f809ec388e4651a"
+        }
+      ],
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "mmaudio-synchformer",
+      "title": "Synchformer for MMAudio",
+      "kind": "mmaudio",
+      "source": {
+        "type": "hugging_face",
+        "repo": "hkchengrex/MMAudio",
+        "revision": "eb13a1a98fdbec91753775c57b074ccdfc60587c",
+        "patterns": [
+          "ext_weights/synchformer_state_dict.pth"
+        ]
+      },
+      "files": [
+        {
+          "path": "ext_weights/synchformer_state_dict.pth",
+          "size": 950058171,
+          "sha256": "8aff082f2df5c3bc52759db0c865c7ee772ae6400b860d1b7e90413f2defb67c"
+        }
+      ],
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "bigvgan-v2-44k",
+      "title": "BigVGAN v2 vocoder, 44 kHz",
+      "kind": "mmaudio",
+      "source": {
+        "type": "hugging_face",
+        "repo": "nvidia/bigvgan_v2_44khz_128band_512x",
+        "revision": "95a9d1dcb12906c03edd938d77b9333d6ded7dfb",
+        "patterns": [
+          "bigvgan_generator.pt"
+        ]
+      },
+      "files": [
+        {
+          "path": "bigvgan_generator.pt",
+          "size": 489041291,
+          "sha256": "d9fe7ec6bd0b44ed9d66973d5012d8181c1570b01e5c72df51973e241dccd357"
+        }
+      ],
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/nvidia/bigvgan_v2_44khz_128band_512x"
+      }
+    },
+    {
+      "id": "dfn5b-clip",
+      "title": "DFN5B CLIP for MMAudio",
+      "kind": "mmaudio",
+      "source": {
+        "type": "hugging_face",
+        "repo": "apple/DFN5B-CLIP-ViT-H-14-378",
+        "revision": "01b771ed0d1395ca5ffdd279897d665ebe00dfd2",
+        "patterns": [
+          "open_clip_pytorch_model.bin"
+        ]
+      },
+      "files": [
+        {
+          "path": "open_clip_pytorch_model.bin",
+          "size": 3947081637,
+          "sha256": "c07a17b547d461c60a3cce5062b26bf8545b13de602c4c59d8490361eb716033"
+        }
+      ],
+      "license": {
+        "name": "apple-amlr",
+        "url": "https://huggingface.co/apple/DFN5B-CLIP-ViT-H-14-378",
+        "note": "research use only"
+      }
+    }
+  ],
   "manifest_hash": "eb5c3a2eb00b0562c8d71e822c3b37a2f2bfee10a8d57bf27a49b839e033a72f",
-  "code_hash": "91500d2b6b8a2c278db55629e99334d7a79f782bd1102ffa7c81da966acdede9"
+  "code_hash": "3f585728e6c122fa767c19dc3a1fd99e7f1a39729b039a502039e0024f8fec64"
 }

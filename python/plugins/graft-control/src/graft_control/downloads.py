@@ -1,0 +1,38 @@
+"""Model files Graft offers to download for ControlNet and its preprocessors: the ones the shipped workflows ask for, where one size does not
+fit every card in several. Of those that fit an input Graft offers the largest one that fits the card
+(`graft models declared` lists them).
+"""
+
+import graft as g
+
+# Licence: name, page (empty: the page of the files) and what it leaves out.
+_CONTROLNET = ("openrail", "https://huggingface.co/lllyasviel/ControlNet-v1-1", "its use restrictions apply to the pictures too")
+_APACHE = ("apache-2.0", "https://www.apache.org/licenses/LICENSE-2.0", "")
+
+# A repository at a commit, with (id, title, kind, arch, file, size, sha256) of each file and what else its declaration says.
+_FILES = (
+    ("comfyanonymous/ControlNet-v1-1_fp16_safetensors", "ab830a51c5c573a5b85bfdbaa3ae0ab7e1baf5f7", _CONTROLNET, (
+        ("controlnet-sd15-canny", "ControlNet Canny for SD 1.5", "controlnet", "sd15",
+         "control_v11p_sd15_canny_fp16.safetensors", 722601100,
+         "8932b66e15aae835b3490dbf989f56c253104cee08a88bf21283762f557c9f10"),
+    )),
+)
+for _repo, _revision, (_name, _url, _note), _rows in _FILES:
+    _license = {"name": _name, "url": _url or f"https://huggingface.co/{_repo}", "note": _note}
+    for _id, _title, _kind, _arch, _path, _size, _sha, *_more in _rows:
+        g.declare_model(id=_id, title=_title, kind=_kind, arch=_arch, license=_license, **dict(*_more),
+                        huggingface={"repo": _repo, "revision": _revision, "patterns": [_path]},
+                        files=[{"path": _path, "size": _size, "sha256": _sha}])
+
+# Folders, and files that get a name of their own here: (id, title, kind, arch, folder, licence, where the files are), then the files.
+_LINKS = (
+    (("depth-anything-v2-small", "Depth Anything V2 small", "annotator", "depth_anything_v2", False, _APACHE,
+      "https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf/resolve/5426e4f0f36572d16453bbda7a8389317b1bef99/"), (
+        ("depth_anything_v2_small.safetensors", "model.safetensors", 99173660,
+         "3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70"),
+    )),
+)
+for (_id, _title, _kind, _arch, _folder, (_name, _url, _note), _base), _files in _LINKS:
+    g.declare_model(id=_id, title=_title, kind=_kind, arch=_arch, folder=_folder,
+                    license={"name": _name, "url": _url or _base.split("/resolve/")[0], "note": _note},
+                    files=[{"path": _path, "url": _base + _at, "size": _size, "sha256": _sha} for _path, _at, _size, _sha in _files])

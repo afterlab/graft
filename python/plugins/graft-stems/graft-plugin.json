@@ -549,6 +549,55 @@
       "description": "Mel-Band RoFormer stem separation checkpoint"
     }
   ],
+  "models": [
+    {
+      "id": "mel-band-roformer-vocals",
+      "title": "Mel-Band RoFormer vocals (fp16)",
+      "kind": "stems",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Kijai/MelBandRoFormer_comfy",
+        "revision": "7dc5fa7824f1f3089a5c4b130d767004ccc1ed12",
+        "patterns": [
+          "MelBandRoformer_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "MelBandRoformer_fp16.safetensors",
+          "size": 456479072,
+          "sha256": "6119aef379a6c7264e0b37db65ae1e6488b8ca4a00baf56d6d244737b8488226"
+        }
+      ],
+      "arch": "mel_band_roformer",
+      "license": {
+        "name": "not stated by the source",
+        "url": "https://huggingface.co/Kijai/MelBandRoFormer_comfy",
+        "note": "ask its author before commercial use"
+      }
+    },
+    {
+      "id": "htdemucs",
+      "title": "Demucs v4 (htdemucs)",
+      "kind": "stems",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "955717e8-8726e21a.th",
+          "size": 84141911,
+          "sha256": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+          "url": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th"
+        }
+      ],
+      "arch": "demucs",
+      "license": {
+        "name": "mit",
+        "url": "https://github.com/facebookresearch/demucs"
+      }
+    }
+  ],
   "manifest_hash": "5efebc4c951f6e8552e25f5d738f2f8cc108fee16c0a0aad30ca9f9a8f9daacd",
-  "code_hash": "c14a9446deaf1b3ff3203cab5f3d9ff3eaa9900275ac5ed4b6378c467a44fe03"
+  "code_hash": "1e7a8d6d69d4ecee95ed64246f3aad6e50ca9761ec27cc76aa48177aef6151a0"
 }

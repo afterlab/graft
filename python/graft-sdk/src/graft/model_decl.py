@@ -7,6 +7,8 @@ after consent (size, source and licence shown), resumably and hash-checked, into
     title = "Tiny sentence encoder"
     kind = "sentence_encoder"                # the ModelDir<kind> / ModelFile<kind> ports that take it
     arch = "bert"                            # optional
+    also = ["vae"]                           # optional: other kinds the same file is (a checkpoint with its VAE)
+    needs = ["tiny-vocoder"]                 # optional: models of this plugin it does not run without (fetched with it)
     folder = true                            # a Hugging Face / diffusers-style folder (ModelDir)
     required = true                          # needed by the nodes (false: recommended)
     gated = false                            # the source wants accepted terms and a token
@@ -32,7 +34,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-KEYS = {"id", "title", "description", "kind", "arch", "folder", "required", "gated", "license", "huggingface", "files"}
+KEYS = {"id", "title", "description", "kind", "arch", "also", "needs", "folder", "required", "gated", "license", "huggingface", "files"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,95}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _REPO = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
@@ -88,6 +90,11 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
             raise DeclError(f"{at}: kind must be lower-case parts joined by dots (acme_depth, acme_depth.text)")
         if m.get("arch") and (not isinstance(m["arch"], str) or not _NAME.match(m["arch"])):
             raise DeclError(f"{at}: arch must be a lower-case architecture id")
+        for key in ("also", "needs"):
+            if not isinstance(m.get(key, []), list) or not all(isinstance(v, str) and v for v in m.get(key, [])):
+                raise DeclError(f"{at}: {key} must be a list of names")
+        if not all(_NAME.match(kind) for kind in m.get("also", [])):
+            raise DeclError(f"{at}: also lists kinds, lower-case parts joined by dots")
         folder = bool(m.get("folder", False))
         files = m.get("files")
         if not isinstance(files, list) or not files:
@@ -132,7 +139,7 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
         if lic is not None and (not isinstance(lic, dict) or not isinstance(lic.get("name"), str)):
             raise DeclError(f"{at}: license = {{ name = ..., url = ..., note = ... }}")
         entry = {"id": mid, "title": m.get("title", mid), "kind": m["kind"], "source": source, "files": norm_files}
-        for key in ("description", "arch"):
+        for key in ("description", "arch", "also", "needs"):
             if m.get(key):
                 entry[key] = m[key]
         for key in ("folder", "required", "gated"):
@@ -141,6 +148,10 @@ def models(tool: dict[str, Any], where: str) -> list[dict[str, Any]]:
         if lic is not None:
             entry["license"] = {k: v for k, v in lic.items() if k in ("name", "url", "note") and v}
         out.append(entry)
+    for entry in out:
+        for other in entry.get("needs", []):
+            if other not in seen or other == entry["id"]:
+                raise DeclError(f"{where}: model {entry['id']} needs {other!r}, which is no other model of this plugin")
     return out
 
 

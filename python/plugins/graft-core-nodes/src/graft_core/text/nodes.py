@@ -15,6 +15,7 @@ import graft as g
 from graft import In, Out
 from torch import nn
 
+from graft_core import downloads as _more_downloads  # noqa: F401  (the files Graft offers to download)
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.registry import families
 from graft_core.loading.state_dict import WeightsFormatError

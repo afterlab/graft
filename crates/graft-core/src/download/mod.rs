@@ -80,6 +80,8 @@ fn entry_of(
         description: String::new(),
         kind: ModelKind::new(&f.folder),
         arch: None,
+        also: Vec::new(),
+        needs: Vec::new(),
         folder: false,
         required: false,
         source: ModelDownloadSource::Url {},

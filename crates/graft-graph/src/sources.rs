@@ -1,7 +1,7 @@
 //! What a session needs to know about the installed plugins and the model registry. The registry
 //! crates implement these; tests and demos use fixtures.
 
-use crate::GraphDoc;
+use crate::{GraphDoc, Node};
 use graft_types::*;
 use std::sync::Arc;
 
@@ -137,5 +137,15 @@ pub trait ModelTypes: Send + Sync {
     fn declared(&self, model: &ModelRef) -> Option<DeclaredModelRef> {
         let _ = model;
         None
+    }
+    /// [`Self::declared`] for a reference at an input of a node: an open slot takes what the node asks for.
+    fn declared_at(
+        &self,
+        node: &Node,
+        port: &PortName,
+        model: &ModelRef,
+    ) -> Option<DeclaredModelRef> {
+        let _ = (node, port);
+        self.declared(model)
     }
 }
