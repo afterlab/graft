@@ -286,6 +286,9 @@ impl graft_graph::SpecSource for NodeRegistry {
         }
         None
     }
+    fn sampling(&self, arch: &ArchId) -> Option<ArchSampling> {
+        self.archs.sampling(arch)
+    }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         NodeRegistry::versions(self, plugin, name)
     }

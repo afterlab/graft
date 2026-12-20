@@ -141,6 +141,40 @@
         "archs"
       ]
     },
+    "ArchSampling": {
+      "description": "The Sampler settings that fit an architecture's models (`ArchSpec::sampling`): the family's own, and those of the\nvariants one file of the family can be (Z-Image Turbo and Base). When a model is wired to a new Sampler the app\nwrites them into it; a value typed by hand is never touched.",
+      "type": "object",
+      "properties": {
+        "cfg": {
+          "type": "number",
+          "format": "double"
+        },
+        "sampler": {
+          "type": "string"
+        },
+        "scheduler": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "variants": {
+          "description": "Tried in order: the loader's `variant` setting names one, else the file name says which (`words`,\n`pattern`); none of them: the values above.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SamplingVariant"
+          }
+        }
+      },
+      "required": [
+        "steps",
+        "cfg",
+        "sampler",
+        "scheduler"
+      ]
+    },
     "ArchSpec": {
       "type": "object",
       "properties": {
@@ -164,6 +198,17 @@
             "null"
           ],
           "default": null
+        },
+        "sampling": {
+          "description": "What a Sampler fed by a model of this architecture is set to; an architecture without one has that of its\nnearest parent. PROVISIONAL in 0.1.1.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ArchSampling"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "text_encoder": {
           "description": "The detected sub-type of the encoder its text slot reads (`qwen3_4b`): Load text encoder offers the family then.",
@@ -1564,6 +1609,52 @@
       },
       "required": [
         "name"
+      ]
+    },
+    "SamplingVariant": {
+      "description": "One variant of `ArchSampling`.",
+      "type": "object",
+      "properties": {
+        "cfg": {
+          "type": "number",
+          "format": "double"
+        },
+        "name": {
+          "description": "The choice of the loader's `variant` input that means it (`turbo`).",
+          "type": "string"
+        },
+        "pattern": {
+          "description": "A regular expression searched in the file name read the same way, for names that words cannot say.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sampler": {
+          "type": "string"
+        },
+        "scheduler": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "words": {
+          "description": "Words that mark a file of this variant: an entry matches when each of its words (separated by spaces) is in\nthe file name, read in lower case with `-` as `_` and without its extension (`[\"turbo\", \"720p i2v\"]`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "steps",
+        "cfg",
+        "sampler",
+        "scheduler"
       ]
     },
     "SubgraphNodeSpec": {

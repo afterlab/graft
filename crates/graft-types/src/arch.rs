@@ -136,6 +136,12 @@ impl ArchRegistry {
             .iter()
             .find_map(|a| self.archs.get(a).and_then(|e| e.spec.latent.clone()))
     }
+    /// The Sampler settings that fit it, inherited from the nearest ancestor that declares them.
+    pub fn sampling(&self, id: &ArchId) -> Option<crate::ArchSampling> {
+        self.ancestors(id)
+            .iter()
+            .find_map(|a| self.archs.get(a).and_then(|e| e.spec.sampling.clone()))
+    }
     /// Display title, falling back to the id for unregistered archs.
     pub fn title(&self, id: &ArchId) -> String {
         self.archs

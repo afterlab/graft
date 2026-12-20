@@ -118,6 +118,19 @@ class Table(unittest.TestCase):
         self.assertIn("version '1' is not major.minor", found(subgraph_nodes=[{"id": "G", "version": "1", "file": "g.graft"}])[0])
         self.assertEqual(len(check.malformed_entries({"archs": ["a"], "opaque_types": {"kind": "x"}})), 2)
 
+    def test_sampling_settings(self):
+        def found(sampling) -> list[str]:
+            return list(check.entry_problems({"archs": [{"id": "a", "title": "A", "sampling": sampling}], "opaque_types": [], "subgraph_nodes": []}))
+
+        values = {"steps": 9, "cfg": 1.0, "sampler": "euler", "scheduler": "simple"}
+        self.assertEqual(found({**values, "variants": [{"name": "base", "words": ["base"], "pattern": "^z_image$", **values, "steps": 30}]}), [])
+        self.assertIn("has no steps", found({**values, "steps": 0})[0])
+        self.assertIn("did you mean 'scheduler'?", " ".join(found({**values, "schedular": "simple"})))
+        self.assertIn("a sampling variant has no name", found({**values, "variants": [values]})[0])
+        self.assertIn("words are a list of texts", found({**values, "variants": [{"name": "t", "words": "turbo", **values}]})[0])
+        self.assertIn("is no regular expression", found({**values, "variants": [{"name": "t", "pattern": "(", **values}]})[0])
+        self.assertIn("sampling is a table", found(28)[0])
+
 
 class Plugin(unittest.TestCase):
     """A plugin folder and the SDK as a command, as its author runs it."""

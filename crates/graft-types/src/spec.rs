@@ -117,6 +117,43 @@ pub struct ArchSpec {
     /// Its latents are decoded by a shared autoencoder: Load VAE offers the family then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vae: bool,
+    /// What a Sampler fed by a model of this architecture is set to; an architecture without one has that of its
+    /// nearest parent. PROVISIONAL in 0.1.1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampling: Option<ArchSampling>,
+}
+
+/// The Sampler settings that fit an architecture's models (`ArchSpec::sampling`): the family's own, and those of the
+/// variants one file of the family can be (Z-Image Turbo and Base). When a model is wired to a new Sampler the app
+/// writes them into it; a value typed by hand is never touched.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ArchSampling {
+    pub steps: u32,
+    pub cfg: f64,
+    pub sampler: String,
+    pub scheduler: String,
+    /// Tried in order: the loader's `variant` setting names one, else the file name says which (`words`,
+    /// `pattern`); none of them: the values above.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<SamplingVariant>,
+}
+
+/// One variant of `ArchSampling`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SamplingVariant {
+    /// The choice of the loader's `variant` input that means it (`turbo`).
+    pub name: String,
+    /// Words that mark a file of this variant: an entry matches when each of its words (separated by spaces) is in
+    /// the file name, read in lower case with `-` as `_` and without its extension (`["turbo", "720p i2v"]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<String>,
+    /// A regular expression searched in the file name read the same way, for names that words cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    pub steps: u32,
+    pub cfg: f64,
+    pub sampler: String,
+    pub scheduler: String,
 }
 
 /// A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in
