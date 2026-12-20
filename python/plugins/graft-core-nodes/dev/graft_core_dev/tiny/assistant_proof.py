@@ -365,8 +365,18 @@ def full(rig: Rig) -> None:
         handler = logging.Handler()
         handler.emit = lambda record, warned=warned: warned.append(record.getMessage())  # type: ignore[method-assign]
         logging.getLogger("graft.node").addHandler(handler)
-        out = rig.step([{"role": "system", "text": SYSTEM}, {"role": "user", "text": text_of(tokens)}], new_tokens=40, tools=[])
-        logging.getLogger("graft.node").removeHandler(handler)
+        talk = [{"role": "system", "text": SYSTEM}, {"role": "user", "text": text_of(tokens)}]
+        try:
+            out = rig.step(talk, new_tokens=40, tools=[])
+        except steps.ModelOutOfMemory as err:
+            gc.collect()
+            left = torch.cuda.memory_allocated() - rig.models._gpu_used()
+            check(left < 50e6 and not SESSION.size(), f"{tokens} tokens: {str(err).splitlines()[0]!r}; {max(0, left) / 1e6:.0f} MB left beside the model, no conversation kept")
+            again = rig.step([{"role": "user", "text": "Hello"}], new_tokens=5, tools=[])
+            check(again["tokens"]["written"] > 0, "the next step works")
+            continue
+        finally:
+            logging.getLogger("graft.node").removeHandler(handler)
         t, s = out["tokens"], out["seconds"]
         free, total = torch.cuda.mem_get_info()
         print(f"     other programs hold {(total - free - torch.cuda.memory_reserved()) / 1e9:.1f} of {total / 1e9:.1f} GB", flush=True)
@@ -385,7 +395,7 @@ def main() -> int:
     parser.add_argument("--mmproj", type=Path)
     parser.add_argument("--budget", type=float)
     args = parser.parse_args()
-    logging.basicConfig(level=logging.WARNING)
+    logging.basicConfig(level=logging.ERROR)
     print(f"== {args.section}: {args.file.name}" + (f", a card of {args.budget:g} GB" if args.budget else ""), flush=True)
     addresses: list[str] = []
     sys.addaudithook(lambda event, a: addresses.append(f"{event} {a[1:]}") if event in ("socket.connect", "socket.getaddrinfo", "socket.sendto") else None)

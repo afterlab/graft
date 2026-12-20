@@ -113,6 +113,24 @@ class Steps(unittest.TestCase):
         SESSION.release()
         return self.step(*args, **more)
 
+    def every_stop(self, whole: dict, so_far: dict[str, str], **params) -> int:
+        """Stops a step at every check in turn and goes on: the text and the message are those of the step that was not stopped."""
+        told, at = self.said(), 0
+        while True:
+            at += 1
+            SESSION.release()
+            self.stop_at = at
+            try:
+                self.step(so_far=so_far, **params)
+                return at - 1
+            except g.Cancelled:
+                before = self.said()
+            finally:
+                self.stop_at = -1
+            rest = self.step(so_far={port: so_far.get(port, "") + before[port] for port in PORTS}, **params)
+            self.assertEqual(rest["message"], whole["message"], f"stopped at check {at}")
+            self.assertEqual({port: before[port] + self.said()[port] for port in PORTS}, told, f"stopped at check {at}")
+
 
 class Reading(Steps):
     def opening(self) -> int:
@@ -201,24 +219,6 @@ class Reading(Steps):
 
 
 class Stopping(Steps):
-    def every_stop(self, whole: dict, so_far: dict[str, str], **params) -> int:
-        """Stops a step at every check in turn and goes on: the text and the message are those of the step that was not stopped."""
-        told, at = self.said(), 0
-        while True:
-            at += 1
-            SESSION.release()
-            self.stop_at = at
-            try:
-                self.step(so_far=so_far, **params)
-                return at - 1
-            except g.Cancelled:
-                before = self.said()
-            finally:
-                self.stop_at = -1
-            rest = self.step(so_far={port: so_far.get(port, "") + before[port] for port in PORTS}, **params)
-            self.assertEqual(rest["message"], whole["message"], f"stopped at check {at}")
-            self.assertEqual({port: before[port] + self.said()[port] for port in PORTS}, told, f"stopped at check {at}")
-
     def test_at_every_point_of_an_answer(self):
         params = {"new_tokens": 5, "sampling": {"temperature": 1.0, "top_k": 0, "seed": 4}}
         with mock.patch.object(steps, "PART", 100):
@@ -485,6 +485,13 @@ class Seeing(Steps):
                 second = self.step(changed, **params)
                 self.assertLess(second["tokens"]["kept"], first["tokens"]["prompt"] - 48)
                 self.assertEqual(self.fresh(changed, **params)["message"], second["message"])
+
+    def test_a_stop_at_every_point_of_a_picture(self):
+        talk = [{"role": "user", "text": "What is this?", "pictures": [self.pictures[0]]}]
+        for fam, file in self.files.items():
+            params = {"messages": talk, "model": file, "tools": [], "new_tokens": 2, "sampling": {"temperature": 0}}
+            with self.subTest(fam), mock.patch.object(steps, "LONG", 32):
+                self.assertGreater(self.every_stop(self.fresh(**params), {}, **params), 5)
 
     @torch.inference_mode()
     def reference(self, fam: str, keys: list[int], prompt: int, pictures: list[str]) -> torch.Tensor:
