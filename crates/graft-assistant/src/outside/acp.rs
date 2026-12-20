@@ -228,6 +228,7 @@ async fn link(
 /// The error the SDK gives to requests nobody can answer any more.
 fn cx_closed(e: &Error) -> bool {
     agent_client_protocol::is_connection_terminated(e)
+        || agent_client_protocol::is_incoming_transport_closed(e)
 }
 
 fn new_session(start: &Start) -> NewSessionRequest {

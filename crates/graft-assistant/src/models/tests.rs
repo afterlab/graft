@@ -140,3 +140,50 @@ fn a_model_is_picked_only_when_it_is_here_whole() {
     assert!(why(&wrong, &here).contains("no language model"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_program_of_the_users_own_is_kept_in_the_config_and_needs_no_card() {
+    use crate::outside::Agent;
+    for agent in Agent::ALL {
+        let choice = Choice::Outside(agent);
+        let section = choice.to_section(true);
+        let text = toml::to_string(&section).unwrap();
+        assert!(
+            text.contains(&format!("agent = \"{}\"", agent.id())),
+            "{text}"
+        );
+        assert_eq!(Choice::from(&toml::from_str(&text).unwrap()), choice);
+        let picked = pick(&choice, &pc(&[], 8), &[]).unwrap();
+        assert_eq!((picked.vram_bytes, picked.agent), (0, Some(agent)));
+        assert_eq!(picked.title, agent.title());
+    }
+    // One a newer Graft wrote: the model stays.
+    let newer = "agent = \"another\"\nmodel = \"qwen3.5-4b\"\n";
+    let choice = Choice::from(&toml::from_str(newer).unwrap());
+    assert_eq!(choice, Choice::Listed("qwen3.5-4b".into()));
+    assert!(
+        !toml::to_string(&Choice::Recommended.to_section(true))
+            .unwrap()
+            .contains("agent")
+    );
+}
+
+#[test]
+fn a_pc_without_a_card_is_offered_the_program_first() {
+    use crate::outside::{Agent, Row};
+    let row = |agent: Agent| Row {
+        agent,
+        title: agent.title(),
+        about: agent.about(),
+        notice: agent.notice(),
+        download: None,
+    };
+    let here = [row(Agent::Codex)];
+    assert!(matches!(
+        pc(&[], 32).offer(&here),
+        Offer::Outside(Agent::Codex)
+    ));
+    assert!(matches!(pc(&[], 32).offer(&[]), Offer::Nothing));
+    // Nothing is sent anywhere by default where a local model works.
+    assert!(matches!(pc(&[12_282], 32).offer(&here), Offer::Model(_)));
+}

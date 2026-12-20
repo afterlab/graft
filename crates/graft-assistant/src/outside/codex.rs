@@ -204,6 +204,8 @@ fn thread(start: &Start) -> Value {
                 "command": way.command,
                 "args": way.args,
                 "env": env,
+                // Also where the user's own settings know Graft by this name: here its tools are those of the chat.
+                "enabled": true,
                 "required": true,
                 // Graft asks its own questions where they are due.
                 "default_tools_approval_mode": "approve",
