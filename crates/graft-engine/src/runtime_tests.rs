@@ -104,3 +104,46 @@ async fn results_go_when_the_system_runs_low_on_memory() {
     drop(rt);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A node's warning is said again when its result comes from the cache. The memory of one session knows it; a hit of the
+/// disk cache in the next session has it from the entry.
+#[tokio::test]
+async fn a_warning_is_said_again_for_a_disk_cache_hit_of_the_next_session() {
+    let dir = std::env::temp_dir().join(format!("graft-warned-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (said, quiet) = (CacheKey([7; 32]), CacheKey([8; 32]));
+    let one = || {
+        vec![(
+            graft_types::PortName::new("n"),
+            crate::cache::Item::Const(graft_types::ConstValue::Int(1)),
+            [0; 32],
+        )]
+    };
+    let first = runtime(&dir, 0);
+    let words = vec!["the input mask is not read by this model".to_owned()];
+    first.inner.disk.store(&said, one(), words.clone()).unwrap();
+    first.inner.disk.store(&quiet, one(), Vec::new()).unwrap();
+    drop(first);
+
+    let second = runtime(&dir, 0);
+    assert!(
+        crate::lock(&second.inner.warned).is_empty(),
+        "a new session knows nothing yet"
+    );
+    second.inner.restore_warnings(&said);
+    second.inner.restore_warnings(&quiet);
+    second.inner.restore_warnings(&CacheKey([9; 32]));
+    assert_eq!(crate::lock(&second.inner.warned).get(&said), Some(&words));
+    assert_eq!(
+        crate::lock(&second.inner.warned).len(),
+        1,
+        "no entry, or none that warned, adds nothing"
+    );
+    // What this session saw when it made the result is the newer word.
+    let newer = vec!["newer".to_owned()];
+    crate::lock(&second.inner.warned).insert(said, newer.clone());
+    second.inner.restore_warnings(&said);
+    assert_eq!(crate::lock(&second.inner.warned).get(&said), Some(&newer));
+    drop(second);
+    let _ = std::fs::remove_dir_all(&dir);
+}
