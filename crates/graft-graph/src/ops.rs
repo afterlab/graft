@@ -30,6 +30,20 @@ pub struct Transaction {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct CoalesceKey(pub String);
 
+impl CoalesceKey {
+    const TURN: &'static str = "turn/";
+
+    /// The key of one turn of the assistant: every edit made with it is one undo step, whatever is clicked on the
+    /// canvas between them. Only an edit of the user's own in between starts a second step.
+    pub fn turn(id: &str) -> Self {
+        Self(format!("{}{id}", Self::TURN))
+    }
+
+    pub fn is_turn(&self) -> bool {
+        self.0.starts_with(Self::TURN)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum EditOp {

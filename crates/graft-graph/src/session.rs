@@ -237,16 +237,14 @@ impl Session {
         if !recorded.ops.is_empty() && !out.inverse.ops.is_empty() {
             self.dirty = true;
             recorded.label = Some(label.clone());
-            self.history.record(
-                HistoryEntry {
-                    tx: recorded,
-                    inverse: out.inverse,
-                    label,
-                    origin,
-                    selection_before,
-                },
-                tx.coalesce,
-            );
+            self.history.record(HistoryEntry {
+                tx: recorded,
+                inverse: out.inverse,
+                label,
+                origin,
+                selection_before,
+                key: tx.coalesce,
+            });
         }
         Ok(applied)
     }

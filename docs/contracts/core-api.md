@@ -87,7 +87,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 ## 3. Undo, redo, coalescing, selection
 
 - `History` = two bounded stacks (default 500 entries) of `(transaction, inverse, label, origin,
-  selection_before)`. Every op computes its inverse while applying. Undo applies the inverse as a new
+  selection_before, key)`. Every op computes its inverse while applying. Undo applies the inverse as a new
   revision with origin `Undo`; redo re-applies. Any new edit clears redo. Undo covers edits from every
   origin.
 - **Coalescing**: consecutive transactions with the same `CoalesceKey` (`"set:<node>:<port>:<gesture
@@ -96,6 +96,11 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
   repeated setter on the same target (`set_input` on one port; `set_node_color`, `set_node_locked`,
   `set_node_title` or `set_node_layout` on the same nodes; `update_frame` on one frame) replaces the
   earlier value (a colour-picker scrub is one entry), anything else is appended.
+- **Turns**: the edits of one turn of the assistant carry `CoalesceKey::turn(id)`. They are one entry also when
+  `end_coalescing()` came between them; an edit of the user's in between starts a second one, while what Graft
+  itself edits meanwhile (origin `system`: the models a download brought) joins the turn. An entry keeps its key:
+  `LocalEngine::turn_edits` says where a turn's edits are (`Newest`, `Undone`, `Older`, `None`), `undo_turn` and
+  `redo_turn` step only when the next step is that turn's.
 - **Selection** (`Item`: node, reroute, frame, link) lives in the session, outside the document and
   outside undo. Undo restores the selection that existed before the undone transaction (undoing a
   paste selects nothing new, undoing a delete reselects the restored nodes). Agents may set the
