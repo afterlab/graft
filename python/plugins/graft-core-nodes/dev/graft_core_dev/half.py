@@ -19,10 +19,11 @@ _REAL: dict[str, Callable[..., torch.Tensor]] = {}  # the calls as PyTorch has t
 
 def _in_full(call: Callable[..., torch.Tensor]) -> Callable[..., torch.Tensor]:
     @functools.wraps(call)
-    def run(first: torch.Tensor, *args: Any, **kwargs: Any) -> torch.Tensor:
-        if first.dtype not in HALF:
-            return call(first, *args, **kwargs)
-        full = [a.float() if isinstance(a, torch.Tensor) and a.dtype in HALF else a for a in (first, *args)]
+    def run(*args: Any, **kwargs: Any) -> torch.Tensor:
+        first = next((a for a in (*args, *kwargs.values()) if isinstance(a, torch.Tensor)), None)  # the input, however it is passed
+        if first is None or first.dtype not in HALF:
+            return call(*args, **kwargs)
+        full = [a.float() if isinstance(a, torch.Tensor) and a.dtype in HALF else a for a in args]
         named = {k: v.float() if isinstance(v, torch.Tensor) and v.dtype in HALF else v for k, v in kwargs.items()}
         return call(*full, **named).to(first.dtype)
 

@@ -18,10 +18,13 @@ import contextlib
 import gc
 import logging
 import sys
+import os
 import tempfile
+import time
 import traceback
 import wave
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -298,6 +301,53 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
             if seen is not None:
                 seen += card.streamed
     return out
+
+
+# The families that take longest, first: the last one to start decides when the run ends.
+LONGEST = ("ace_step", "h3", "ace_flash", "qwen_image", "minimax_music3", "wan_animate", "ltx2", "pixal3d", "h3_image")
+
+
+def _set_up_process(threads: int) -> None:
+    """What a process that runs harnesses needs: the core pack loaded as a worker loads it, and fp32 where only runs are compared."""
+    from graft_core_dev.half import compute_in_full
+
+    torch.set_num_threads(threads)
+    logging.getLogger("graft").setLevel(logging.ERROR)
+    compute_in_full()
+    chain.host_for(legacy.PLUGIN)
+
+
+def _one(kind: str, name: str) -> tuple[list[str], list[str], list[str], float]:
+    from graft_core_dev.checks import stream_devices
+
+    started, seen = time.monotonic(), []
+    found = problems(name, seen=seen) if kind == "family" else case_problems(name, cases()[name], seen=seen) if kind == "case" else stream_devices.check()
+    return found, seen, sorted(RAN), time.monotonic() - started
+
+
+class Apart:
+    """The runs of the families, of the other networks and of the encoders and VAEs, each in a process of its own, as many at a time as
+    there are processors: one of them computes on one thread (with four they wait for each other more than they help). `results(kind)`
+    gives (name, problems, streamed, seconds) as they finish and adds what the processes loaded to `RAN`. A process that dies raises."""
+
+    def __init__(self, families: Iterable[str], others: Iterable[str]) -> None:
+        import multiprocessing
+
+        families = sorted(families, key=lambda n: LONGEST.index(n) if n in LONGEST else len(LONGEST))
+        jobs = [("family", n) for n in families if n in LONGEST] + [("devices", "encoders")] + [("family", n) for n in families if n not in LONGEST]
+        jobs += [("case", n) for n in others]
+        count = max(1, min(os.cpu_count() or 1, 4))
+        self._pool = ProcessPoolExecutor(count, multiprocessing.get_context("spawn"), initializer=_set_up_process, initargs=(1,))
+        self._futures = {self._pool.submit(_one, *job): job for job in jobs}
+
+    def results(self, kind: str) -> Iterator[tuple[str, list[str], list[str], float]]:
+        for future in as_completed([f for f, (k, _) in self._futures.items() if k == kind]):
+            found, seen, ran, seconds = future.result()
+            RAN.update(ran)
+            yield self._futures[future][1], found, seen, seconds
+
+    def close(self) -> None:
+        self._pool.shutdown(wait=True, cancel_futures=True)
 
 
 def main(argv: list[str] | None = None) -> int:

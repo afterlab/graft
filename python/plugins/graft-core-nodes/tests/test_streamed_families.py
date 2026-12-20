@@ -9,14 +9,12 @@ from __future__ import annotations
 import logging
 import os
 import sys
-import time
 import unittest
 from pathlib import Path
 
 import torch
 
 from graft_core_dev import streamed
-from graft_core_dev.checks import stream_devices
 from graft_core_dev.half import compute_in_full, in_half
 from graft_core_dev.own_process import own_process
 from graft_core_dev.tiny import chain, legacy
@@ -24,11 +22,23 @@ from graft_core_dev.tiny import chain, legacy
 REPO = Path(__file__).resolve().parents[4]
 
 
+# What the class below skips is not run in processes beside it either.
+RUNS = not os.environ.get("GRAFT_STREAMED_APART") and sys.platform != "win32"
+APART: streamed.Apart | None = None
+
+
 def setUpModule() -> None:
-    torch.set_num_threads(min(4, os.cpu_count() or 1))  # the audio VAEs need them; more only wait for each other
+    global APART
     logging.getLogger("graft").setLevel(logging.ERROR)
     compute_in_full()  # only this process: the file has one of its own. Every result is compared with the whole model's, not with numbers
     chain.host_for(legacy.PLUGIN)  # the core pack first, as a worker loads it
+    if RUNS:
+        APART = streamed.Apart(streamed.harnesses(), streamed.cases())
+
+
+def tearDownModule() -> None:
+    if APART:
+        APART.close()
 
 
 @unittest.skipIf(os.environ.get("GRAFT_STREAMED_APART"), "this run leaves it to a job of its own (.github/workflows/checks.yml)")
@@ -37,13 +47,11 @@ class EveryBlockWaits(unittest.TestCase):
     maxDiff = None
 
     def test_every_family_gives_the_whole_models_result(self):
-        for name in streamed.harnesses():
-            seen: list[str] = []
-            started = time.monotonic()
+        for name, found, seen, seconds in APART.results("family"):
             with self.subTest(family=name):
-                self.assertEqual(streamed.problems(name, seen=seen), [])
+                self.assertEqual(found, [])
                 self.assertTrue(seen, "nothing was streamed")
-            print(f"  {name}: {time.monotonic() - started:.0f} s", file=sys.stderr, flush=True)  # what a slow runner spends it on
+            print(f"  {name}: {seconds:.0f} s", file=sys.stderr, flush=True)  # what a slow runner spends it on
         files = {p.relative_to(REPO / "python/plugins").as_posix() for p in REPO.glob("python/plugins/*/src/**/*.py")
                  if "ctx.models.get(" in p.read_text(encoding="utf-8")}
         for what in sorted((files | set(streamed.packs_loaders())) - streamed.RAN):
@@ -53,9 +61,10 @@ class EveryBlockWaits(unittest.TestCase):
 
     def test_every_other_network_gives_the_whole_models_result(self):
         cases = streamed.cases()
-        for name, run in cases.items():
+        for name, found, _seen, seconds in APART.results("case"):
             with self.subTest(network=name):
-                self.assertEqual(streamed.case_problems(name, run), [])
+                self.assertEqual(found, [])
+            print(f"  {name}: {seconds:.0f} s", file=sys.stderr, flush=True)
         for what, names in streamed.BESIDE.items():
             for name in names if isinstance(names, tuple) else ():
                 with self.subTest(loads=what):
@@ -69,7 +78,9 @@ class EveryBlockWaits(unittest.TestCase):
         self.assertTrue(seen, "nothing was streamed")
 
     def test_encoders_language_models_and_vaes_give_the_whole_models_result(self):
-        self.assertEqual(stream_devices.check(), [])
+        (name, found, _seen, seconds), = APART.results("devices")
+        self.assertEqual(found, [])
+        print(f"  {name}: {seconds:.0f} s", file=sys.stderr, flush=True)
 
 
 load_tests = own_process(__file__)
