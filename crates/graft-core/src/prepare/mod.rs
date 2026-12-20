@@ -28,7 +28,7 @@ pub(crate) const DETAILS: &str = "prepare";
 pub struct PreparePlan {
     /// The workflow's title.
     pub title: String,
-    /// What would be downloaded, one row per model, in the order of the workflow.
+    /// What would be downloaded, one row per model.
     pub downloads: Vec<PrepareDownload>,
     /// Inputs a file on this PC fits: filled in without a download.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -17,12 +17,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What an engine of these tests reads in place of this PC's network settings: `network.toml` in its own folder.
-pub(super) fn network(data: &Path) -> NetworkSettings {
-    let text = std::fs::read_to_string(data.join("network.toml"));
-    toml::from_str(&text.expect("the test wrote network.toml")).expect("network settings")
-}
-
 /// In place of the keychain.
 pub(super) fn token(data: &Path) -> Option<String> {
     std::fs::read_to_string(data.join("test-token")).ok()
@@ -195,6 +189,7 @@ impl Home {
     fn config(&self) -> Config {
         Config {
             data_dir: self.dir.join("data"),
+            network_file: Some(self.dir.join("data/network.toml")),
             outputs_dir: self.dir.join("outputs"),
             plugin_dirs: vec![self.dir.join("packs")],
             uv: Some(self.dir.join("no-uv")),
@@ -805,7 +800,7 @@ async fn what_no_pack_knows_is_named_and_not_searched_for() {
     said.sort_unstable();
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(
-        said[0].starts_with("Style: choose a net lora yourself."),
+        said[0].starts_with("Style: choose a net lora yourself:"),
         "{said:?}"
     );
     assert!(

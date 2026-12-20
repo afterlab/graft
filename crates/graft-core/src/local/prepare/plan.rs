@@ -370,7 +370,7 @@ impl LocalEngine {
                     input,
                     |t| {
                         format!(
-                            "{t}: choose {} yourself. The workflow leaves the choice to you, and no pack names a file for it.",
+                            "{t}: choose {} yourself: no pack names a file for it.",
                             a_model(&want)
                         )
                     },

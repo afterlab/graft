@@ -257,6 +257,19 @@ impl Talk {
         self.shared.engine.resolve_approval(question, decision);
     }
 
+    /// Download all: the answer to the question of `prepare_workflow` ([`graft_core::PreparePlan::asked`]), with the rows
+    /// the user left out and the files taken in place of others, as `(plugin, model)`. Not now is [`Self::answer`].
+    pub fn answer_list(
+        &self,
+        question: &str,
+        skip: Vec<(String, String)>,
+        instead: Vec<(String, String)>,
+    ) {
+        self.shared
+            .engine
+            .answer_preparation(question, skip, instead);
+    }
+
     /// Where the edits of a turn are: `Newest` (Undo), `Undone` (Redo), `Older` (grey: the user changed the workflow after
     /// it), `None`.
     pub fn edits(&self, turn: &str) -> TurnEdits {

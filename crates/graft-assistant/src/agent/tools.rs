@@ -1,10 +1,10 @@
-//! The ten tools of the assistant, as the model reads them. They run through Graft's MCP code; the definitions here are
+//! The tools of the assistant, as the model reads them. They run through Graft's MCP code; the definitions here are
 //! shorter than the MCP ones, because the model reads them before every answer.
 
 use serde_json::{Value, json};
 
 /// The names, in the order the model reads them. Nothing else can be called.
-pub const TOOLS: [&str; 10] = [
+pub const TOOLS: [&str; 11] = [
     "search_nodes",
     "describe_node",
     "get_graph",
@@ -13,6 +13,7 @@ pub const TOOLS: [&str; 10] = [
     "set_selection",
     "list_models",
     "download_models",
+    "prepare_workflow",
     "run",
     "open_template",
 ];
@@ -172,6 +173,17 @@ pub fn definitions() -> Vec<Value> {
             object(
                 json!({"plugin": text(), "model": text()}),
                 &["plugin", "model"],
+            ),
+        ),
+        tool(
+            "prepare_workflow",
+            "Install everything the open workflow is missing, at once: models that fit this PC, Python parts. Asks the user once with the whole list, downloads in the background and fills the inputs in. A ready workflow the user names: open_template first.",
+            object(
+                json!({
+                    "then_run": {"type": "boolean", "description": "Run it when it is ready; only if the user said so."},
+                    "instead": {"type": "array", "items": {"type": "string"}, "description": "Model ids to take in place of the chosen ones, when the user wants another size."},
+                }),
+                &[],
             ),
         ),
         tool(

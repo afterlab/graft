@@ -62,6 +62,10 @@ pub struct Config {
     /// `graft plugin new` just wrote. Never read from a config file.
     #[serde(skip)]
     pub manifest_in_place: Vec<PathBuf>,
+    /// Read in place of this PC's saved network settings, for an engine beside the app's (tests). Never read from a
+    /// config file.
+    #[serde(skip)]
+    pub network_file: Option<PathBuf>,
 }
 
 /// `[assistant]`. Neither `model` nor `file`: the model recommended for the card.
@@ -400,6 +404,7 @@ impl Config {
             agents: crate::AgentsSection::default(),
             assistant: AssistantSection::default(),
             manifest_in_place: Vec::new(),
+            network_file: None,
         }
     }
 

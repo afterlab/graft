@@ -312,6 +312,9 @@ hit equals a miss.
 | `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated) |
 | `download_models(ModelDownloadRequest { plugin, model?, origin, approvals, asked }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into the download folder (`download_folder()`: `[models] download_dir`, default `<data>/models`, always one of the registry's roots; `set_download_folder` changes it while the engine runs and sends `folders_changed`). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, Preferences > Agents and Approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied unless "Agent actions" allows it; origin `ui` with `asked: true` is the app's Download click and needs none), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
 | `cancel_model_download(plugin, model) -> bool` | stops a running download; what arrived is kept and the next download resumes it |
+| `prepare_plan(PrepareRequest { source, origin, skip, instead, then_run, turn, approvals, asked }) -> PreparePlan` | what a workflow needs before it can run (§8b); changes nothing |
+| `prepare(PrepareRequest) -> Preparation` | asks once for the whole list, then downloads in the background and fills the inputs in; returns when the work has begun, or with the one that runs for this workflow already |
+| `prepare_control(id, PrepareAction) -> Preparation`, `list_preparations() -> Vec<Preparation>` | pause, resume (also Retry) and cancel; every preparation since the start and those that were not over before it |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
 ### 7a. Git plugin sources (`crates/graft-core/src/gitsrc/`, `local/gitplug.rs`, `local/requires.rs`)
@@ -512,6 +515,24 @@ All types are serde + JSON schema. Examples of every state: `graft_assistant::fa
 failed, cancelled), `files` with bytes and state each, `python`, totals, `bytes_per_sec` and `seconds_left` once known,
 and at the end `ready` or `problems`. A `PrepareProblem` is a sentence with a `help`: `retry`, `download_folder`,
 `network`, `token` (with the page whose terms are accepted; the token goes into Preferences, never into a chat), `setup`.
+
+- **What is missing.** Every model input of every scope: a pattern (`*q4*`), an input nobody set that its node cannot run
+  without, the rows of a list value, and a named file that is not here. An installed file that fits comes first. A node that
+  is muted, bypassed or never reached makes its row `optional` and unticked.
+- **Which file.** The declared models nearest to what the input asks for (the rules that pick among installed files); among
+  equals the largest that takes at most three quarters of the card's memory and fits the RAM, else the smallest; a gated one
+  without a token last (`graft_registry::Room`). `instead` takes another of the row's `others`. A declared model's `needs`
+  come with it. The Models panel and `model.missing` offer the same file.
+- **The question** is one approval of kind `download` (with only Python parts: `sync_environment`). The window answers with
+  `LocalEngine::answer_preparation(id, skip, instead)`, or `resolve_approval` when nothing was changed; the assistant's talk
+  with `answer_list`. Where a rule of Preferences > Agents and Approvals settles `download` without a question, the Python
+  parts still ask by their own rule. Headless only the origin `cli` can carry consent.
+- **The work** runs in the engine, one file after the other, Python parts last. A file that fails does not stop the others;
+  `resume` retries it. Pause and Cancel also stop the Python setup; what uv has downloaded stays in its cache. Work that is
+  not over is kept in `<data>/prepare.json` and goes on at the next start of the app (paused stays paused).
+- **The end.** The files go into the inputs as one edit with the turn that asked (`turn`), the workflow is checked again, and
+  with `then_run` it runs when it is `ready`. A closed document takes the files for its patterns when it is opened again, as after any download. For a graph or a file
+  only the models are downloaded.
 
 ## 9. Outputs
 

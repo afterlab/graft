@@ -82,7 +82,7 @@ pub enum Part {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolUse {
-    /// One of the ten names of [`crate::agent::TOOLS`].
+    /// One of the names of [`crate::agent::TOOLS`].
     pub name: String,
     /// Which step of the turn asked for it: calls of one step belong to one message.
     pub step: u32,
@@ -94,6 +94,9 @@ pub struct ToolUse {
     pub pictures: Vec<PathBuf>,
     /// The runs it started.
     pub jobs: Vec<String>,
+    /// The preparation it began ([`graft_core::Preparation`]): its card stands here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preparation: Option<String>,
     pub seconds: f64,
 }
 

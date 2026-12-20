@@ -1,6 +1,6 @@
 //! Tool arguments. Unknown fields are refused so a misspelt option is reported instead of ignored.
 
-use graft_core::graph::GraphDoc;
+use graft_core::{PrepareAction, graph::GraphDoc};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::BTreeMap, path::PathBuf};
@@ -127,6 +127,30 @@ pub(crate) struct GetOutputs {
     pub job_id: String,
     pub thumbnails: Option<bool>,
     pub max_side: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Prepare {
+    pub doc: Option<String>,
+    pub path: Option<PathBuf>,
+    pub graph: Option<GraphDoc>,
+    /// Without it the answer is the plan alone, and nothing happens.
+    #[serde(default)]
+    pub start: bool,
+    /// Model ids of the plan's rows to leave out.
+    #[serde(default)]
+    pub skip: Vec<String>,
+    /// Model ids of the rows' `others` to take in place of the chosen ones.
+    #[serde(default)]
+    pub instead: Vec<String>,
+    #[serde(default)]
+    pub then_run: bool,
+    #[serde(default)]
+    pub wait: bool,
+    /// A preparation that began earlier: how far it is, or `action` for it.
+    pub id: Option<String>,
+    pub action: Option<PrepareAction>,
 }
 
 /// Tools that take no arguments.

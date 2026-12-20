@@ -220,4 +220,6 @@ impl Assistant {
 }
 
 #[cfg(test)]
+mod prepare_tests;
+#[cfg(test)]
 mod tests;

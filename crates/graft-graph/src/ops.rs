@@ -40,7 +40,12 @@ impl CoalesceKey {
     }
 
     pub fn is_turn(&self) -> bool {
-        self.0.starts_with(Self::TURN)
+        self.turn_id().is_some()
+    }
+
+    /// The turn this is the key of.
+    pub fn turn_id(&self) -> Option<&str> {
+        self.0.strip_prefix(Self::TURN)
     }
 }
 

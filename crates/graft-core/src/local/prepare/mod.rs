@@ -191,10 +191,10 @@ impl LocalEngine {
     }
 
     pub(super) fn network(&self) -> NetworkSettings {
-        #[cfg(test)]
-        return tests::network(&self.config.data_dir);
-        #[cfg(not(test))]
-        NetworkSettings::load()
+        match &self.config.network_file {
+            Some(path) => NetworkSettings::load_from(path),
+            None => NetworkSettings::load(),
+        }
     }
 
     /// The user's Hugging Face token, from the OS keychain and only there.

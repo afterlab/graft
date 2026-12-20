@@ -58,8 +58,11 @@ pub fn check_url(text: &str) -> Result<Option<String>, String> {
 impl NetworkSettings {
     /// The saved settings; the defaults when there is no file or it cannot be read.
     pub fn load() -> Self {
-        let path = settings_path();
-        match std::fs::read_to_string(&path) {
+        Self::load_from(&settings_path())
+    }
+
+    pub fn load_from(path: &std::path::Path) -> Self {
+        match std::fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
                 tracing::warn!(
                     "{}: {e}; using the default network settings",
