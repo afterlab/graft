@@ -152,6 +152,13 @@ pub fn run_with(launch: Launch) {
                 tracing::error!("could not register the vendored fonts: {e}");
             }
             gpui_kit::init(cx);
+            // The kit follows the system's setting; this is for a desktop that has none.
+            if std::env::var_os("GRAFT_REDUCED_MOTION").is_some() {
+                gpui_kit::base::set_reduce_motion_preference(
+                    gpui_kit::base::ReduceMotionPreference::Reduce,
+                    cx,
+                );
+            }
             theme::apply(cx);
             actions::install(cx);
             menus::install(cx);

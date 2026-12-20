@@ -718,3 +718,41 @@ fn tab_goes_from_the_box_to_its_buttons_and_to_the_messages(cx: &mut TestAppCont
     w.ended();
     assert_eq!(w.last().draft.text, "two");
 }
+
+#[gpui_kit::test]
+fn an_answer_without_a_word_says_so(cx: &mut TestAppContext) {
+    let thought = Step {
+        thinking: "Hm.".into(),
+        ..Step::default()
+    };
+    let mut w = Window::open("silent", vec![script("", vec![thought])], cx);
+    w.ask("go");
+    w.ended();
+    assert_eq!(w.last().end, Some(End::Answered));
+    assert_eq!(
+        w.kinds(),
+        [Kind::User, Kind::Thinking, Kind::End, Kind::Actions]
+    );
+}
+
+#[gpui_kit::test]
+fn reading_is_timed_from_its_start(cx: &mut TestAppContext) {
+    let step = Step {
+        read: 10,
+        ..slow(Step::say("Yes."))
+    };
+    let mut w = Window::open("reading", vec![script("", vec![step])], cx);
+    w.ask("go");
+    let part = |p: &AssistantPanel| match p.shown.as_ref().map(|s| s.state.clone()) {
+        Some(State::Reading { done, .. }) => done,
+        _ => 0,
+    };
+    w.until("the first part", |p| part(p) >= 1);
+    let since = w.read(|p| p.since);
+    w.until("more", |p| part(p) >= 4);
+    assert_eq!(
+        w.read(|p| p.since),
+        since,
+        "each part does not begin it again"
+    );
+}

@@ -10,7 +10,7 @@ use gpui_kit::component::marker::{
 use gpui_kit::component::message::MessageAlignment;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
-use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{Sizable as _, tooltip::Tooltip};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::State;
@@ -177,7 +177,7 @@ fn reading(
         .stream_fade(live)
         .code_block_actions(|block, _, _| {
             let code = block.code();
-            Clipboard::new("copy-code").value(code).tooltip("Copy")
+            Clipboard::new("copy-code").small().value(code).tooltip("Copy")
         })
         .on_link_click(move |url, _, _, cx| match url.strip_prefix(links::SCHEME) {
             Some(id) => {
@@ -240,7 +240,8 @@ impl AssistantPanel {
             Gap::Turn => (theme::px_space(tk::Space::L), none),
         };
         let turn = row.key.turn.clone();
-        let marked = self.marked(window).is_some_and(|t| *t == turn);
+        let marked = self.marked(window).is_some_and(|t| *t == turn)
+            && !matches!(row.key.kind, Kind::Earlier | Kind::Switched);
         let body = self.row_body(&row, marked, cx);
         div()
             .id(ElementId::Name(
@@ -450,9 +451,11 @@ impl AssistantPanel {
             .content(behind(
                 div()
                     .w_full()
-                    .type_role(tk::TypeRole::Ui)
-                    .text_color(theme::color(tk::ColorRole::Muted))
-                    .children(text.map(|t| reading(&t, row.live, cx.entity().downgrade()))),
+                    .children(text.map(|t| {
+                        reading(&t, row.live, cx.entity().downgrade())
+                            .type_role(tk::TypeRole::Ui)
+                            .text_color(theme::color(tk::ColorRole::Muted))
+                    })),
             ))
             .into_any_element()
     }
@@ -603,6 +606,7 @@ impl AssistantPanel {
             Some(End::Failed(failure)) => failure.message.clone(),
             Some(End::Limit) => "This is taking long. Go on?".into(),
             Some(End::Repeated { message }) => message.clone(),
+            Some(End::Answered) => "There was no answer".into(),
             _ => "Stopped".into(),
         };
         div()
@@ -615,7 +619,7 @@ impl AssistantPanel {
             .type_role(tk::TypeRole::Ui)
             .text_color(theme::color(tk::ColorRole::Muted))
             .child(div().min_w_0().child(text))
-            .when(last, |e| {
+            .when(last && turn.end != Some(End::Answered), |e| {
                 e.child(
                     words("assistant-continue", "Continue")
                         .on_click(cx.listener(|this, _, window, cx| this.go_on(window, cx))),

@@ -256,7 +256,8 @@ impl AssistantPanel {
         }
         let now = talk.snapshot();
         let was = self.shown.take();
-        if was.as_ref().map(|s| &s.state) != Some(&now.state) {
+        let kind = std::mem::discriminant::<State>;
+        if was.as_ref().map(|s| kind(&s.state)) != Some(kind(&now.state)) {
             self.since = Instant::now();
             if matches!(now.state, State::Reading { .. }) {
                 // "Thinking" becomes "Reading the workflow" also when no step tells of it.

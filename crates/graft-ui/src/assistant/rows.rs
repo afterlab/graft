@@ -137,7 +137,11 @@ impl Rows {
         let on = t.end.is_none() && *state != State::Idle;
         let last = t.parts.len().saturating_sub(1);
         let live = |ix: usize| match &t.parts[ix] {
-            Part::Tool(u) => matches!(u.state, ToolState::Writing | ToolState::Running),
+            // A tool that asks the user waits: the question is under it.
+            Part::Tool(u) => {
+                matches!(u.state, ToolState::Writing | ToolState::Running)
+                    && !matches!(state, State::Question(_))
+            }
             Part::Thinking { .. } => on && ix == last && *state == State::Thinking,
             Part::Text { .. } => on && ix == last && *state == State::Writing,
         };
@@ -170,7 +174,10 @@ impl Rows {
         if t.changes > 0 {
             self.add(Kind::Changes, 0);
         }
-        if *end != End::Answered {
+        // An answer without a word gets a line that says so.
+        let says = |p: &Part| matches!(p, Part::Text { text } if !text.trim().is_empty());
+        let silent = !t.parts.iter().any(says);
+        if *end != End::Answered || silent {
             self.add(Kind::End, 0);
         }
         self.add(Kind::Actions, 0);
