@@ -291,6 +291,18 @@ impl OutputsPanel {
         }
     }
 
+    /// The newest pictures, for a message to the Assistant: file and name.
+    pub fn recent_pictures(&self, most: usize) -> Vec<(PathBuf, String)> {
+        let pictures = self.items.iter().filter(|i| i.mime.starts_with("image/") && i.problem.is_none());
+        pictures.take(most).map(|i| (i.path.clone(), i.name.clone())).collect()
+    }
+
+    /// The pictures a run made.
+    pub fn pictures_of(&self, jobs: &[String]) -> Vec<PathBuf> {
+        let of_run = |i: &&OutputItem| i.mime.starts_with("image/") && i.job.as_ref().is_some_and(|j| jobs.contains(j));
+        self.items.iter().filter(of_run).map(|i| i.path.clone()).collect()
+    }
+
     // ---- the list ------------------------------------------------------------------------------
 
     /// The outputs that pass the search and the kind filter.

@@ -3961,6 +3961,7 @@ dependencies = [
  "flate2",
  "gltf",
  "gpui-kit",
+ "graft-assistant",
  "graft-compile",
  "graft-core",
  "graft-engine",

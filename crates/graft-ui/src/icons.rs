@@ -84,6 +84,9 @@ icons! {
     Frame => "browser",
     Shield => "shield",
     Waveform => "waveform",
+    Chat => "chat-circle",
+    Send => "arrow-up",
+    ToNewest => "arrow-down",
 }
 
 impl Icon {

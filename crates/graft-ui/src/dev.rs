@@ -19,6 +19,8 @@ pub struct Presets {
     pub window_size: Option<(f32, f32)>,
     /// Node canvas start-up options (fixture, zoom, control set, overlay, probes).
     pub canvas: canvas::CanvasOptions,
+    /// Recorded answers in place of a model for the Assistant (with an engine).
+    pub assistant: Option<graft_assistant::fake::Fake>,
     pub at_launch: AtLaunch,
 }
 

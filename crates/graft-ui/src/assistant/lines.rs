@@ -1,0 +1,614 @@
+//! What the assistant does, in the user's words: the line of a tool while it runs, when it is done and when it failed,
+//! the rows behind it, and what a turn changed. Pure.
+
+use graft_assistant::chats::{ToolState, ToolUse};
+use graft_graph::{GraphDoc, Input, Scope};
+use serde_json::Value;
+
+use crate::canvas::assist::Names;
+use crate::display;
+use crate::icons::Icon;
+
+/// The names the user sees for what a tool call names by id.
+pub trait Titles {
+    fn node(&self, id: &str) -> Option<String>;
+    fn kind(&self, ty: &str) -> String;
+    fn port(&self, node: &str, port: &str) -> String;
+}
+
+impl Titles for Names {
+    fn node(&self, id: &str) -> Option<String> {
+        Names::node(self, id)
+    }
+    fn kind(&self, ty: &str) -> String {
+        Names::kind(self, ty)
+    }
+    fn port(&self, node: &str, port: &str) -> String {
+        Names::port(self, node, port)
+    }
+}
+
+/// The longest value a line shows.
+const VALUE: usize = 32;
+
+pub fn icon(tool: &str) -> Icon {
+    match tool {
+        "search_nodes" | "describe_node" => Icon::Search,
+        "get_graph" => Icon::Eye,
+        "edit_graph" => Icon::Edit,
+        "validate_graph" => Icon::Check,
+        "set_selection" => Icon::Frame,
+        "list_models" | "download_models" => Icon::Cube,
+        "run" => Icon::Play,
+        "open_template" => Icon::Star,
+        _ => Icon::Bolt,
+    }
+}
+
+/// The one line of a tool. `again`: it failed and the assistant goes on.
+pub fn line(tool: &ToolUse, names: &dyn Titles, again: bool) -> String {
+    match tool.state {
+        ToolState::Writing | ToolState::Running => running(tool, names),
+        ToolState::Done => done(tool, names),
+        ToolState::Stopped => format!("{}, stopped", running(tool, names)),
+        ToolState::Failed if again => format!("{}, trying again", failed(tool, names)),
+        ToolState::Failed => failed(tool, names),
+    }
+}
+
+fn arg<'a>(tool: &'a ToolUse, name: &str) -> &'a str {
+    tool.arguments[name].as_str().unwrap_or_default().trim()
+}
+
+fn running(tool: &ToolUse, names: &dyn Titles) -> String {
+    match tool.name.as_str() {
+        "search_nodes" => "Looking for nodes".into(),
+        "describe_node" => match arg(tool, "type") {
+            "" => "Reading about a node".into(),
+            ty => format!("Reading about {}", names.kind(ty)),
+        },
+        "get_graph" => "Reading the workflow".into(),
+        "edit_graph" => "Changing the workflow".into(),
+        "validate_graph" => "Checking it".into(),
+        "set_selection" => "Selecting nodes".into(),
+        "list_models" => "Looking at your models".into(),
+        "download_models" => "Downloading a model".into(),
+        "run" => "Running the workflow".into(),
+        "open_template" => "Opening a template".into(),
+        other => display::words(other),
+    }
+}
+
+fn done(tool: &ToolUse, names: &dyn Titles) -> String {
+    match tool.name.as_str() {
+        "search_nodes" => match arg(tool, "query") {
+            "" => "Looked for nodes".into(),
+            words => format!("Looked for “{}”", short(words)),
+        },
+        "describe_node" => format!("Read about {}", names.kind(arg(tool, "type"))),
+        "get_graph" => "Read the workflow".into(),
+        "edit_graph" => edited(&ops(tool), names),
+        "validate_graph" => match problems(&tool.result) {
+            0 => "Checked it: no problems".into(),
+            1 => "Checked it: 1 problem".into(),
+            n => format!("Checked it: {n} problems"),
+        },
+        "set_selection" => {
+            let ids = tool.arguments["nodes"].as_array();
+            match ids.map_or(&[][..], Vec::as_slice) {
+                [one] => format!("Selected {}", title(one.as_str().unwrap_or_default(), names)),
+                all => format!("Selected {}", count(all.len(), "node")),
+            }
+        }
+        "list_models" => "Looked at your models".into(),
+        "download_models" => match arg(tool, "model") {
+            "" => "Downloaded a model".into(),
+            model => format!("Downloaded {model}"),
+        },
+        "run" => ran(tool),
+        "open_template" => match quoted(&tool.result) {
+            Some(title) => format!("Opened {title}"),
+            None => "Looked at the templates".into(),
+        },
+        other => display::words(other),
+    }
+}
+
+fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
+    match tool.name.as_str() {
+        "edit_graph" => {
+            let ops = ops(tool);
+            // All or nothing: the one step of an edit, or the one the answer is about, says it best.
+            let named = |o: &&Value| {
+                let to = o["to"].as_str().or(o["id"].as_str());
+                to.is_some_and(|to| tool.result.contains(to.split(':').next().unwrap_or(to)))
+            };
+            let one = match ops.as_slice() {
+                [one] => Some(one),
+                all => all.iter().find(|o| o["op"] == "connect" && named(o)),
+            };
+            match one {
+                Some(op) => format!("Could not {}", lower(&step(op, names, false))),
+                None => "Could not change the workflow".into(),
+            }
+        }
+        "search_nodes" => "Could not look for nodes".into(),
+        "describe_node" => match arg(tool, "type") {
+            "" => "Found no such node".into(),
+            ty => format!("Found no node named {ty}"),
+        },
+        "get_graph" => "Could not read the workflow".into(),
+        "validate_graph" => "Could not check it".into(),
+        "set_selection" => "Could not select the nodes".into(),
+        "list_models" => "Could not look at your models".into(),
+        "download_models" => "The model was not downloaded".into(),
+        "run" => "The run did not finish".into(),
+        "open_template" => "Found no such template".into(),
+        other => format!("{} did not work", display::words(other)),
+    }
+}
+
+fn ops(tool: &ToolUse) -> Vec<Value> {
+    tool.arguments["ops"].as_array().cloned().unwrap_or_default()
+}
+
+/// "Added 3 nodes", "Set Steps to 28", "Added 2 nodes, removed 1".
+fn edited(ops: &[Value], names: &dyn Titles) -> String {
+    let of = |name: &str| ops.iter().filter(|o| o["op"] == name).collect::<Vec<_>>();
+    let (added, set) = (of("add_node"), of("set_input"));
+    let removed: usize = of("remove_nodes")
+        .iter()
+        .map(|o| o["ids"].as_array().map_or(1, Vec::len))
+        .sum();
+    let mut said = Vec::new();
+    match added.as_slice() {
+        [] => {}
+        [one] => said.push(step(one, names, true)),
+        all => said.push(format!("Added {}", count(all.len(), "node"))),
+    }
+    match (removed, of("remove_nodes").as_slice()) {
+        (0, _) => {}
+        (1, [one, ..]) => said.push(step(one, names, true)),
+        (n, _) => said.push(format!("Removed {}", count(n, "node"))),
+    }
+    for op in of("replace_node") {
+        said.push(step(op, names, true));
+    }
+    match set.as_slice() {
+        [] => {}
+        [one] => said.push(step(one, names, true)),
+        all => said.push(format!("Changed {}", count(all.len(), "setting"))),
+    }
+    // Links come with new nodes; by themselves they are the news.
+    if added.is_empty() && said.len() < 2 {
+        match (of("connect").as_slice(), of("disconnect").as_slice()) {
+            ([], []) => {}
+            ([one], []) | ([], [one]) => said.push(step(one, names, true)),
+            (a, b) => said.push(format!("Changed {}", count(a.len() + b.len(), "link"))),
+        }
+    }
+    if said.is_empty() {
+        for op in ops.iter().take(1) {
+            said.push(step(op, names, true));
+        }
+    }
+    said.truncate(2);
+    let mut said = said.into_iter();
+    let Some(first) = said.next() else {
+        return "Changed the workflow".into();
+    };
+    said.fold(first, |all, next| format!("{all}, {}", lower(&next)))
+}
+
+/// One step of an edit, done ("Connected Sampler to VAE Decode") or to do ("Connect Sampler to VAE Decode").
+fn step(op: &Value, names: &dyn Titles, past: bool) -> String {
+    let say = |did: &str, does: &str| if past { did.to_owned() } else { does.to_owned() };
+    let text = |name: &str| op[name].as_str().unwrap_or_default();
+    let node = |of: &str| title(of.split(':').next().unwrap_or(of), names);
+    let ids = || {
+        let ids = op["ids"].as_array().map_or(&[][..], Vec::as_slice);
+        match ids {
+            [one] => title(one.as_str().unwrap_or_default(), names),
+            all => count(all.len(), "node"),
+        }
+    };
+    match text("op") {
+        "add_node" => {
+            let name = match text("title") {
+                "" => names.kind(text("type")),
+                title => title.to_owned(),
+            };
+            format!("{} {name}", say("Added", "Add"))
+        }
+        "remove_nodes" => format!("{} {}", say("Removed", "Remove"), ids()),
+        "replace_node" => format!(
+            "{} {} with {}",
+            say("Replaced", "Replace"),
+            title(text("id"), names),
+            names.kind(text("type"))
+        ),
+        "connect" => format!(
+            "{} {} to {}",
+            say("Connected", "Connect"),
+            node(text("from")),
+            node(text("to"))
+        ),
+        "disconnect" => format!("{} {}", say("Disconnected", "Disconnect"), node(text("to"))),
+        "set_input" => format!(
+            "{} {} to {}",
+            say("Set", "Set"),
+            input(text("to"), names),
+            value(&op["value"])
+        ),
+        "reset_input" => format!("{} {}", say("Reset", "Reset"), input(text("to"), names)),
+        "set_node_mode" => match text("mode") {
+            "active" => format!("{} {} on", say("Turned", "Turn"), ids()),
+            "bypass" => format!("{} {}", say("Bypassed", "Bypass"), ids()),
+            _ => format!("{} {} off", say("Turned", "Turn"), ids()),
+        },
+        "set_node_title" => format!(
+            "{} {} to {}",
+            say("Renamed", "Rename"),
+            title(text("id"), names),
+            text("title")
+        ),
+        other => display::words(other),
+    }
+}
+
+/// The title of a node; one that is gone goes by its id, in words.
+fn title(id: &str, names: &dyn Titles) -> String {
+    names
+        .node(id)
+        .unwrap_or_else(|| display::words(id.strip_prefix("n_").unwrap_or(id)))
+}
+
+/// "sampler:steps" as "Steps".
+fn input(to: &str, names: &dyn Titles) -> String {
+    match to.split_once(':') {
+        Some((node, port)) => names.port(node, port),
+        None => display::port(to, None),
+    }
+}
+
+/// A value as a person writes it.
+pub fn value(v: &Value) -> String {
+    match v {
+        Value::String(s) if s.contains(' ') || s.is_empty() => format!("“{}”", short(s)),
+        Value::String(s) => short(s),
+        Value::Number(n) => match n.as_f64() {
+            // Four places are more than any setting has.
+            Some(f) if n.is_f64() => {
+                let f = format!("{f:.4}");
+                f.trim_end_matches('0').trim_end_matches('.').to_owned()
+            }
+            _ => n.to_string(),
+        },
+        Value::Bool(true) => "on".into(),
+        Value::Bool(false) => "off".into(),
+        Value::Null => "nothing".into(),
+        // A model file: its name.
+        Value::Object(o) => match o.get("name").and_then(Value::as_str) {
+            Some(name) => short(name.rsplit(['/', '\\']).next().unwrap_or(name)),
+            None => "new values".into(),
+        },
+        Value::Array(_) => "new values".into(),
+    }
+}
+
+fn short(text: &str) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= VALUE {
+        return line;
+    }
+    let cut: String = line.chars().take(VALUE).collect();
+    let whole = cut.rsplit_once(' ').map_or(cut.as_str(), |(words, _)| words);
+    format!("{}…", whole.trim_end_matches([',', '.', ';']))
+}
+
+fn lower(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_lowercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// A setting in the middle of a sentence: "steps", but "CFG".
+fn in_text(label: &str) -> String {
+    match label.chars().nth(1).is_some_and(char::is_uppercase) {
+        true => label.to_owned(),
+        false => lower(label),
+    }
+}
+
+pub fn count(n: usize, what: &str) -> String {
+    match n {
+        1 => format!("1 {what}"),
+        n => format!("{n} {what}s"),
+    }
+}
+
+/// The lines "- …" of a check.
+fn problems(result: &str) -> usize {
+    result.lines().filter(|l| l.trim_start().starts_with("- ")).count()
+}
+
+/// What stands between the first two quote marks.
+fn quoted(text: &str) -> Option<&str> {
+    let (_, rest) = text.split_once('"')?;
+    rest.split_once('"').map(|(inside, _)| inside)
+}
+
+/// "Made 2 pictures in 8 s", from the files a run names.
+fn ran(tool: &ToolUse) -> String {
+    let made = |line: &str| line.contains(" made \"");
+    let picture = |line: &str| {
+        let name = quoted(line).unwrap_or_default().to_lowercase();
+        [".png", ".jpg", ".jpeg", ".webp"].iter().any(|e| name.ends_with(e))
+    };
+    let files: Vec<&str> = tool.result.lines().filter(|l| made(l)).collect();
+    let what = match files.len() {
+        0 => return format!("Ran the workflow in {}", seconds(tool.seconds)),
+        n if files.iter().all(|f| picture(f)) => count(n, "picture"),
+        n => count(n, "file"),
+    };
+    format!("Made {what} in {}", seconds(tool.seconds))
+}
+
+/// "4 s", "1 min 20 s".
+pub fn seconds(s: f64) -> String {
+    let s = s.round().max(1.0) as u64;
+    match (s / 60, s % 60) {
+        (0, s) => format!("{s} s"),
+        (m, 0) => format!("{m} min"),
+        (m, s) => format!("{m} min {s} s"),
+    }
+}
+
+/// The rows behind a line: what was sent, in words, then what came back.
+pub fn sent(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
+    if tool.name == "edit_graph" {
+        return ops(tool).iter().flat_map(|op| step_rows(op, names)).collect();
+    }
+    let Some(args) = tool.arguments.as_object() else {
+        return Vec::new();
+    };
+    let shown = args.iter().map(|(name, v)| {
+        let v = match (tool.name.as_str(), v) {
+            ("describe_node", Value::String(ty)) => names.kind(ty),
+            (_, Value::Array(ids)) => {
+                let ids = ids.iter().filter_map(Value::as_str);
+                ids.map(|id| title(id, names)).collect::<Vec<_>>().join(", ")
+            }
+            (_, Value::String(s)) => s.clone(),
+            (_, v) => value(v),
+        };
+        (display::words(name), v)
+    });
+    shown.collect()
+}
+
+fn step_rows(op: &Value, names: &dyn Titles) -> Vec<(String, String)> {
+    let whole = step(op, names, true);
+    let (verb, rest) = whole.split_once(' ').unwrap_or((&whole, ""));
+    let mut rows = vec![(verb.to_owned(), rest.to_owned())];
+    if op["op"] == "set_input" {
+        // The details have room for all of a text.
+        if let (Some(to), Some(text)) = (op["to"].as_str(), op["value"].as_str()) {
+            rows[0].1 = format!("{} to “{text}”", input(to, names));
+        }
+    }
+    for (name, v) in op["inputs"].as_object().into_iter().flatten() {
+        let label = display::port(name, None);
+        rows.push((String::new(), match v["from"].as_str() {
+            Some(from) => {
+                format!("{label} from {}", title(from.split(':').next().unwrap_or(from), names))
+            }
+            None => format!("{label} {}", value(&v["value"])),
+        }));
+    }
+    rows
+}
+
+/// What a turn changed, from the workflow before and after it: "3 nodes added, steps 20 to 28". Empty: nothing that
+/// can be seen.
+pub fn changed(before: &GraphDoc, after: &GraphDoc, names: &dyn Titles) -> String {
+    let empty = Default::default();
+    let old = before.scope_nodes(&Scope::Root).unwrap_or(&empty);
+    let new = after.scope_nodes(&Scope::Root).unwrap_or(&empty);
+    let added = new.keys().filter(|id| !old.contains_key(*id)).count();
+    let removed = old.keys().filter(|id| !new.contains_key(*id)).count();
+    let (mut values, mut links) = (Vec::new(), 0);
+    for (id, node) in new {
+        let Some(was) = old.get(id) else { continue };
+        let ports = node.inputs.keys().chain(was.inputs.keys().filter(|p| !node.inputs.contains_key(*p)));
+        for port in ports {
+            let (a, b) = (was.inputs.get(port), node.inputs.get(port));
+            if a == b {
+                continue;
+            }
+            let link = |i: Option<&Input>| matches!(i, Some(Input::Link { .. }));
+            if link(a) || link(b) {
+                links += 1;
+                continue;
+            }
+            let label = in_text(&names.port(id.as_str(), port.as_str()));
+            values.push(match (a, b) {
+                (Some(Input::Const { value: a }), Some(Input::Const { value: b })) if plain(a) && plain(b) => {
+                    format!("{label} {} to {}", value(a), value(b))
+                }
+                (_, Some(Input::Const { value: b })) if plain(b) => format!("{label} set to {}", value(b)),
+                _ => format!("{label} changed"),
+            });
+        }
+    }
+    let mut said = Vec::new();
+    if added > 0 {
+        said.push(format!("{} added", count(added, "node")));
+    }
+    if removed > 0 {
+        said.push(format!("{} removed", count(removed, "node")));
+    }
+    let more = values.len().saturating_sub(2);
+    said.extend(values.into_iter().take(2));
+    if more > 0 {
+        said.push(format!("{} more", count(more, "setting")));
+    }
+    if links > 0 && added == 0 && removed == 0 {
+        said.push(format!("{} changed", count(links, "link")));
+    }
+    said.join(", ")
+}
+
+/// Short enough for both sides of "20 to 28".
+fn plain(v: &Value) -> bool {
+    match v {
+        Value::Number(_) | Value::Bool(_) => true,
+        Value::String(s) => !s.contains(' ') && s.chars().count() <= VALUE,
+        _ => false,
+    }
+}
+
+/// The same from the edits themselves, for a chat of an earlier session.
+pub fn changed_by<'a>(tools: impl Iterator<Item = &'a ToolUse>, names: &dyn Titles) -> String {
+    let all: Vec<Value> = tools
+        .filter(|t| t.name == "edit_graph" && t.state == ToolState::Done)
+        .flat_map(ops)
+        .collect();
+    match all.is_empty() {
+        true => String::new(),
+        false => lower(&edited(&all, names)),
+    }
+}
+
+/// The nodes a turn added or changed, by id, for Show.
+pub fn nodes_of<'a>(tools: impl Iterator<Item = &'a ToolUse>) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for op in tools
+        .filter(|t| t.name == "edit_graph" && t.state == ToolState::Done)
+        .flat_map(ops)
+    {
+        let one = op["to"].as_str().or(op["id"].as_str());
+        let one = one.map(|of| of.split(':').next().unwrap_or(of));
+        let many = op["ids"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        for id in one.into_iter().chain(many) {
+            if !ids.iter().any(|i| i == id) {
+                ids.push(id.to_owned());
+            }
+        }
+    }
+    ids
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The titles of the SDXL template, as far as the tests name them.
+    struct Sdxl;
+
+    impl Titles for Sdxl {
+        fn node(&self, id: &str) -> Option<String> {
+            let title = match id {
+                "n_base" => "Sampler",
+                "n_decode" => "VAE Decode",
+                "n_pos" => "Prompt",
+                _ => return None,
+            };
+            Some(title.into())
+        }
+        fn kind(&self, ty: &str) -> String {
+            match ty {
+                "ImageScale" => "Scale Image".into(),
+                other => display::words(other),
+            }
+        }
+        fn port(&self, _: &str, port: &str) -> String {
+            display::port(port, None)
+        }
+    }
+
+    fn tool(name: &str, arguments: Value, state: ToolState, result: &str) -> ToolUse {
+        ToolUse {
+            name: name.into(),
+            arguments,
+            state,
+            result: result.into(),
+            seconds: 8.2,
+            ..ToolUse::default()
+        }
+    }
+
+    fn edit(ops: Value, state: ToolState) -> String {
+        line(&tool("edit_graph", json!({"ops": ops}), state, ""), &Sdxl, false)
+    }
+
+    #[test]
+    fn an_edit_says_what_it_did() {
+        let add = |id: &str| json!({"op": "add_node", "id": id, "type": "ImageScale"});
+        let set = json!({"op": "set_input", "to": "n_base:steps", "value": 28});
+        let connect = json!({"op": "connect", "from": "n_base:latent", "to": "n_decode:latent"});
+        let done = |ops| edit(ops, ToolState::Done);
+        assert_eq!(edit(json!([set]), ToolState::Running), "Changing the workflow");
+        assert_eq!(done(json!([set])), "Set Steps to 28");
+        assert_eq!(done(json!([add("a")])), "Added Scale Image");
+        assert_eq!(done(json!([add("a"), add("b"), add("c"), connect])), "Added 3 nodes");
+        assert_eq!(done(json!([connect])), "Connected Sampler to VAE Decode");
+        let remove = json!({"op": "remove_nodes", "ids": ["n_pos"]});
+        assert_eq!(done(json!([add("a"), add("b"), remove])), "Added 2 nodes, removed Prompt");
+        let words = json!({"op": "set_input", "to": "n_pos:text", "value": "a red fox in the snow, soft morning light"});
+        assert_eq!(done(json!([words])), "Set Text to “a red fox in the snow, soft…”");
+    }
+
+    #[test]
+    fn a_failure_names_the_step_and_says_when_it_goes_on() {
+        let op = json!([{"op": "connect", "from": "n_base:latent", "to": "n_decode:samples"}]);
+        let failed = tool("edit_graph", json!({"ops": op}), ToolState::Failed, "no input samples");
+        assert_eq!(line(&failed, &Sdxl, true), "Could not connect Sampler to VAE Decode, trying again");
+        assert_eq!(line(&failed, &Sdxl, false), "Could not connect Sampler to VAE Decode");
+    }
+
+    #[test]
+    fn the_other_tools() {
+        let say = |name: &str, args: Value, result: &str| {
+            line(&tool(name, args, ToolState::Done, result), &Sdxl, false)
+        };
+        assert_eq!(say("search_nodes", json!({"query": "upscale"}), ""), "Looked for “upscale”");
+        assert_eq!(say("describe_node", json!({"type": "ImageScale"}), ""), "Read about Scale Image");
+        assert_eq!(say("validate_graph", json!({}), "No problems."), "Checked it: no problems");
+        assert_eq!(say("validate_graph", json!({}), "Problems:\n- a\n- b"), "Checked it: 2 problems");
+        assert_eq!(say("set_selection", json!({"nodes": ["n_base"]}), ""), "Selected Sampler");
+        let made = "The run is done.\nSave Image made \"fox_00001.png\", 1024x1024";
+        assert_eq!(say("run", json!({}), made), "Made 1 picture in 8 s");
+        assert_eq!(say("open_template", json!({"name": "sdxl"}), "Opened in a new tab: \"SDXL Text to Image\""), "Opened SDXL Text to Image");
+        let stopped = tool("run", json!({}), ToolState::Stopped, "");
+        assert_eq!(line(&stopped, &Sdxl, false), "Running the workflow, stopped");
+    }
+
+    #[test]
+    fn values_and_times_read_as_people_write_them() {
+        assert_eq!(value(&json!(7.5)), "7.5");
+        assert_eq!(value(&json!(1.0)), "1");
+        assert_eq!(value(&json!(true)), "on");
+        assert_eq!(value(&json!({"name": "loras/ink.safetensors", "kind": "lora"})), "ink.safetensors");
+        assert_eq!(seconds(0.2), "1 s");
+        assert_eq!(seconds(80.0), "1 min 20 s");
+    }
+
+    #[test]
+    fn what_a_turn_changed() {
+        let doc = |steps: i64, more: bool| {
+            let mut nodes = json!({"n_base": {"type": "graft-core@1.0/Sampler", "inputs": {"steps": {"value": steps}}}});
+            if more {
+                nodes["big"] = json!({"type": "graft-core@1.0/ImageScale"});
+            }
+            let doc = json!({"format": "graft.graph", "version": 1, "id": "g", "nodes": nodes});
+            serde_json::from_value::<GraphDoc>(doc).unwrap()
+        };
+        assert_eq!(changed(&doc(20, false), &doc(28, true), &Sdxl), "1 node added, steps 20 to 28");
+        assert_eq!(changed(&doc(20, true), &doc(20, false), &Sdxl), "1 node removed");
+        assert_eq!(changed(&doc(20, true), &doc(20, true), &Sdxl), "");
+    }
+}

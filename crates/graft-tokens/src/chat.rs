@@ -1,0 +1,27 @@
+//! The chat of the Assistant panel: shares and times. Its lengths are [`crate::Size`]s.
+
+use std::time::Duration;
+
+/// The widest a message of the user gets, as a share of the column.
+pub const BUBBLE_SHARE: f32 = 0.85;
+
+/// Headings of an answer, by level from 1: the size (design px) of each.
+pub const HEADINGS: [f32; 3] = [16.0, 14.0, 13.0];
+
+/// Space between two paragraphs of an answer.
+pub const PARAGRAPH_GAP: f32 = 10.0;
+
+/// The panel takes what a turn said at most this often: once a frame.
+pub const EVERY: Duration = Duration::from_millis(16);
+
+/// Reading says how far it is after this long; before, it is "Thinking".
+pub const READING_SHOWN_AFTER: Duration = Duration::from_secs(3);
+
+/// Lines of a tool's answer that its details show.
+pub const RESULT_LINES: usize = 12;
+
+/// Results of earlier runs that "@" offers.
+pub const RECENT_RESULTS: usize = 6;
+
+/// Rows the message box grows to before it scrolls.
+pub const BOX_ROWS: usize = 8;

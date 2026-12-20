@@ -23,6 +23,7 @@ graft-registry.workspace = true
 graft-std.workspace = true
 graft-tokens.workspace = true
 graft-core.workspace = true
+graft-assistant.workspace = true
 graft-engine.workspace = true
 async-channel.workspace = true
 tokio.workspace = true

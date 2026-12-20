@@ -18,6 +18,7 @@ dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
 mod about;
 mod approvals;
 mod arrangement;
+mod assistant;
 #[allow(dead_code)]
 mod awake;
 mod batch;
@@ -130,6 +131,7 @@ pub fn run_with(launch: Launch) {
         data_dir,
         window_size,
         canvas,
+        assistant,
         mut at_launch,
     } = launch.dev;
     #[cfg(not(feature = "dev"))]
@@ -162,6 +164,14 @@ pub fn run_with(launch: Launch) {
             })
             .detach();
 
+            if let Some(engine) = &engine {
+                panels::set_assistant(engine.config.assistant.enabled);
+                #[cfg(feature = "dev")]
+                if let Some(answers) = assistant {
+                    let scripted = graft_assistant::Assistant::scripted(engine.clone(), answers);
+                    assistant::share(scripted, cx);
+                }
+            }
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
                 engine.set_network(&graft_core::sources::NetworkSettings::load());

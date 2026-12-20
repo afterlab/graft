@@ -1,0 +1,729 @@
+//! The panel: which talk it shows, what came of it, and the few things it keeps beside the chat itself (what is
+//! unfolded, how long a thought took, what a turn changed, messages that were not sent).
+
+use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent};
+use gpui_kit::component::live_region::LiveRegion;
+use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
+use gpui_kit::component::text::TextViewState;
+use gpui_kit::*;
+use graft_assistant::chats::{Draft, End, Entry, Part, ToolState, ToolUse, Turn};
+use graft_assistant::models::Picked;
+use graft_assistant::{Assistant, Event, Snapshot, State, Talk};
+use graft_core::DocId;
+use graft_graph::GraphDoc;
+use graft_tokens as tk;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::time::Instant;
+
+use super::composer::Composer;
+use super::rows::{self, Key, Kind, Row};
+use super::{lines, links, slots, transcript};
+use crate::bridge::{BridgeEvent, EngineBridge};
+use crate::canvas::assist::Names;
+use crate::canvas::{CanvasEvent, CanvasView};
+use crate::icons::{Icon, icon};
+use crate::panels::PanelKind;
+use crate::theme::{self, StyledExt as _};
+use crate::viewer::OutputsPanel;
+
+/// A text of the chat in its view, and what the view was given.
+struct Shown {
+    state: Entity<TextViewState>,
+    given: String,
+    /// Node titles in it are links: when the text is complete.
+    linked: bool,
+}
+
+pub struct AssistantPanel {
+    /// The messages: the arrow keys move between them.
+    focus: FocusHandle,
+    pub(super) bridge: Entity<EngineBridge>,
+    pub(super) graph: Entity<CanvasView>,
+    pub(super) outputs: Entity<OutputsPanel>,
+    pub(super) assistant: Option<Assistant>,
+    /// The talk about the workflow on screen.
+    pub(super) talk: Option<Talk>,
+    listen: Option<Task<()>>,
+    pub(super) shown: Option<Snapshot>,
+    pub(super) rows: Vec<Row>,
+    pub(super) scroll: Entity<MessageScrollerState>,
+    texts: HashMap<Key, Shown>,
+    /// What the user unfolded.
+    pub(super) open: HashSet<Key>,
+    pub(super) composer: Composer,
+    /// Messages not sent yet, by workflow.
+    drafts: HashMap<DocId, Draft>,
+    /// What the box gets at the next draw: it needs the window.
+    restore: Option<Draft>,
+    /// The model that would answer, or why there is none. None: not known yet.
+    pub(super) model: Option<Result<Arc<Picked>, String>>,
+    asked: bool,
+    /// Since when the state is what it is.
+    pub(super) since: Instant,
+    /// When a thought began, and how long it took once it was over.
+    thoughts: HashMap<Key, (Instant, Option<f64>)>,
+    /// The workflow before the turn that goes on.
+    before: Option<Arc<GraphDoc>>,
+    /// What each turn changed, in words.
+    pub(super) changed: HashMap<String, String>,
+    hovered: Option<String>,
+    /// The message the arrow keys are on.
+    at: Option<String>,
+    /// What a screen reader hears, and whether at once.
+    said: (String, bool),
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<PanelEvent> for AssistantPanel {}
+
+impl AssistantPanel {
+    pub fn new(
+        bridge: Entity<EngineBridge>,
+        graph: Entity<CanvasView>,
+        outputs: Entity<OutputsPanel>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let subscriptions = vec![
+            cx.subscribe(&graph, |this, _, event: &CanvasEvent, cx| {
+                if matches!(event, CanvasEvent::WorkflowsChanged) {
+                    this.follow(cx);
+                }
+            }),
+            cx.subscribe(&bridge, |this, _, _: &BridgeEvent, cx| {
+                // The card of a run follows it.
+                if this.shown.as_ref().is_some_and(|s| s.state == State::Tool) {
+                    cx.notify();
+                }
+            }),
+        ];
+        let engine = bridge.read(cx).engine().cloned();
+        let enabled = |e: &Arc<graft_core::LocalEngine>| e.config.assistant.enabled;
+        let assistant = engine.filter(enabled).map(|e| super::shared(&e, cx));
+        Self {
+            focus: cx.focus_handle(),
+            bridge,
+            graph,
+            outputs,
+            assistant,
+            talk: None,
+            listen: None,
+            shown: None,
+            rows: Vec::new(),
+            scroll: cx.new(|cx| MessageScrollerState::new(0, cx)),
+            texts: HashMap::new(),
+            open: HashSet::new(),
+            composer: Composer::default(),
+            drafts: HashMap::new(),
+            restore: None,
+            model: None,
+            asked: false,
+            since: Instant::now(),
+            thoughts: HashMap::new(),
+            before: None,
+            changed: HashMap::new(),
+            hovered: None,
+            at: None,
+            said: Default::default(),
+            _subscriptions: subscriptions,
+        }
+    }
+
+    /// New chat and the chats of this workflow, at the right end of the region's header.
+    pub fn header_actions(panel: &Entity<Self>) -> Vec<AnyElement> {
+        let (new, list) = (panel.clone(), panel.clone());
+        vec![
+            transcript::press("assistant-new-chat", Icon::Plus, "New chat")
+                .on_click(move |_, window, cx| new.update(cx, |this, cx| this.new_chat(window, cx)))
+                .into_any_element(),
+            transcript::press("assistant-chats", Icon::Clock, "Earlier chats")
+                .on_click(move |event, window, cx| {
+                    let at = event.position();
+                    list.update(cx, |this, cx| slots::chats(this, at, window, cx))
+                })
+                .into_any_element(),
+        ]
+    }
+
+    // ---- which talk ----------------------------------------------------------------------------
+
+    /// Shows the talk of the workflow on screen.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        cx.notify();
+        let Some(doc) = self.graph.read(cx).current_doc() else { return };
+        if self.talk.as_ref().is_some_and(|t| t.doc() == doc) || self.opens_a_template() {
+            return;
+        }
+        let Some(assistant) = self.assistant.clone() else { return };
+        let Some(talk) = assistant.talk(&doc) else { return };
+        if let Some(old) = &self.talk {
+            let draft = match self.composer.editing.is_some() {
+                true => Draft::default(),
+                false => self.draft(cx),
+            };
+            self.drafts.insert(old.doc(), draft);
+            self.composer.asking = None;
+            self.composer.editing = None;
+        }
+        self.show(talk, cx);
+        self.restore = Some(self.drafts.remove(&doc).unwrap_or_default());
+    }
+
+    /// The assistant is opening a template: its tab is there a moment before the talk belongs to it.
+    fn opens_a_template(&self) -> bool {
+        let now = self.talk.as_ref().map(|t| t.snapshot());
+        let last = now.as_ref().and_then(|s| s.chat.turns().next_back());
+        last.and_then(|t| t.parts.last()).is_some_and(|p| {
+            matches!(p, Part::Tool(t) if t.name == "open_template" && t.state == ToolState::Running)
+        })
+    }
+
+    fn show(&mut self, talk: Talk, cx: &mut Context<Self>) {
+        // First the events, then the snapshot: nothing is missed.
+        let events = talk.events();
+        self.talk = Some(talk);
+        self.shown = None;
+        self.rows.clear();
+        self.texts.clear();
+        self.thoughts.clear();
+        self.open.clear();
+        (self.at, self.hovered, self.before) = (None, None, None);
+        self.scroll.update(cx, |s, cx| s.reset(0, cx));
+        self.listen = Some(cx.spawn(async move |this, cx| {
+            while let Ok(event) = events.recv().await {
+                let mut moved = matches!(event, Event::Moved(_));
+                while let Ok(event) = events.try_recv() {
+                    moved |= matches!(event, Event::Moved(_));
+                }
+                let took = this.update(cx, |this, cx| {
+                    if moved {
+                        // The chat went on to another workflow: what it changes is counted from there.
+                        this.before_turn(cx);
+                    }
+                    this.refresh(cx);
+                    this.follow(cx);
+                });
+                if took.is_err() {
+                    break;
+                }
+                cx.background_executor().timer(tk::chat::EVERY).await;
+            }
+        }));
+        self.refresh(cx);
+    }
+
+    /// Asks which model would answer.
+    fn look_for_model(&mut self, cx: &mut Context<Self>) {
+        let Some(assistant) = self.assistant.clone() else { return };
+        self.asked = true;
+        crate::rt::call(cx, async move { assistant.model().await }, |this, model, cx| {
+            this.model = Some(model);
+            cx.notify();
+        });
+    }
+
+    // ---- what came of it -----------------------------------------------------------------------
+
+    /// Takes the talk as it is now.
+    pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
+        let Some(now) = self.talk.as_ref().map(Talk::snapshot) else {
+            return;
+        };
+        let was = self.shown.take();
+        if was.as_ref().map(|s| &s.state) != Some(&now.state) {
+            self.since = Instant::now();
+            if matches!(now.state, State::Reading { .. }) {
+                // "Thinking" becomes "Reading the workflow" also when no step tells of it.
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(tk::chat::READING_SHOWN_AFTER).await;
+                    this.update(cx, |_, cx| cx.notify()).ok();
+                })
+                .detach();
+            }
+        }
+        self.clock_thoughts(&now);
+        self.sum_up(was.as_ref(), &now, cx);
+        if let Some(was) = &was {
+            self.announce(was, &now, cx);
+        }
+        self.shown = Some(now);
+        self.lay_out(cx);
+        self.stream(cx);
+        cx.notify();
+    }
+
+    /// Gives the list the rows the chat has now.
+    pub(super) fn lay_out(&mut self, cx: &mut Context<Self>) {
+        let Some(now) = &self.shown else { return };
+        let new = rows::rows(now, &self.open);
+        let (gone, come) = rows::difference(&self.rows, &new);
+        let moved: Vec<usize> = (0..gone.start).filter(|ix| self.rows[*ix] != new[*ix]).collect();
+        self.rows = new;
+        self.scroll.update(cx, |scroll, cx| {
+            if !gone.is_empty() || come > 0 {
+                scroll.splice(gone, come, cx);
+            }
+            for ix in moved {
+                scroll.remeasure_items(ix..ix + 1, cx);
+            }
+        });
+    }
+
+    /// Hands each text that has a view what was written since.
+    fn stream(&mut self, cx: &mut Context<Self>) {
+        let Some(now) = &self.shown else { return };
+        let mut grown = Vec::new();
+        for (ix, row) in self.rows.iter().enumerate() {
+            let Some(Entry::Turn(turn)) = now.chat.entries.get(row.entry) else {
+                continue;
+            };
+            let Some(view) = self.texts.get_mut(&row.key) else { continue };
+            let text = match turn.parts.get(row.key.part) {
+                Some(Part::Text { text } | Part::Thinking { text }) => text,
+                _ => continue,
+            };
+            if view.linked || *text == view.given {
+                continue;
+            }
+            match text.strip_prefix(&view.given) {
+                Some(more) => view.state.update(cx, |s, cx| s.push_str(more, cx)),
+                None => view.state.update(cx, |s, cx| s.set_text(text, cx)),
+            }
+            view.given.clone_from(text);
+            grown.push(ix);
+        }
+        // A row out of sight is not measured again by itself.
+        self.scroll.update(cx, |scroll, cx| {
+            if scroll.is_scrolled_up() {
+                for ix in grown {
+                    scroll.remeasure_items(ix..ix + 1, cx);
+                }
+            }
+        });
+    }
+
+    /// The view of a text, made when its row is first drawn. Titles of nodes become links when the turn is over.
+    pub(super) fn text(
+        &mut self,
+        row: &Row,
+        text: &str,
+        complete: bool,
+        cx: &mut Context<Self>,
+    ) -> Entity<TextViewState> {
+        let links_now = complete && !self.texts.get(&row.key).is_some_and(|v| v.linked);
+        let with_links = links_now.then(|| links::with_nodes(text, &self.names(cx).all()));
+        let view = self.texts.entry(row.key.clone()).or_insert_with(|| {
+            let first = with_links.as_deref().unwrap_or(text);
+            Shown {
+                state: cx.new(|cx| TextViewState::markdown(first, cx)),
+                given: first.to_owned(),
+                linked: with_links.is_some(),
+            }
+        });
+        if let Some(linked) = with_links.filter(|_| !view.linked) {
+            if linked != view.given {
+                view.state.update(cx, |s, cx| s.set_text(&linked, cx));
+            }
+            view.linked = true;
+        }
+        view.state.clone()
+    }
+
+    fn clock_thoughts(&mut self, now: &Snapshot) {
+        let Some(turn) = now.chat.turns().next_back() else { return };
+        let last = turn.parts.len().saturating_sub(1);
+        for (part, p) in turn.parts.iter().enumerate() {
+            if !matches!(p, Part::Thinking { .. }) {
+                continue;
+            }
+            let on = part == last && now.state == State::Thinking;
+            let key = Key {
+                turn: turn.id.clone(),
+                kind: Kind::Thinking,
+                part,
+            };
+            match self.thoughts.get_mut(&key) {
+                None if on => {
+                    self.thoughts.insert(key, (Instant::now(), None));
+                }
+                Some((since, took @ None)) if !on => *took = Some(since.elapsed().as_secs_f64()),
+                _ => {}
+            }
+        }
+    }
+
+    pub(super) fn thought_for(&self, key: &Key) -> Option<f64> {
+        self.thoughts.get(key)?.1
+    }
+
+    /// Remembers the workflow as the turn found it.
+    pub(super) fn before_turn(&mut self, cx: &App) {
+        self.before = Some(self.names(cx).doc);
+    }
+
+    /// At the end of a turn: what it changed.
+    fn sum_up(&mut self, was: Option<&Snapshot>, now: &Snapshot, cx: &App) {
+        let ran = was.is_some_and(|s| s.state != State::Idle);
+        if !ran || now.state != State::Idle {
+            return;
+        }
+        let (Some(turn), Some(before)) = (now.chat.turns().next_back(), self.before.take()) else {
+            return;
+        };
+        let names = self.names(cx);
+        if turn.changes > 0 {
+            let what = lines::changed(&before, &names.doc, &names);
+            self.changed.insert(turn.id.clone(), what);
+        }
+    }
+
+    /// What a screen reader hears: that an answer began and ended, each tool once, questions and failures.
+    fn announce(&mut self, was: &Snapshot, now: &Snapshot, cx: &App) {
+        let mut said = Vec::new();
+        let mut loud = false;
+        if was.state == State::Idle && now.state != State::Idle {
+            said.push("The assistant is answering".to_owned());
+        }
+        let tools = |s: &Snapshot| -> Vec<ToolUse> {
+            let turn = s.chat.turns().next_back();
+            let parts = turn.into_iter().flat_map(|t| t.parts.iter());
+            let tools = parts.filter_map(|p| match p {
+                Part::Tool(t) if !matches!(t.state, ToolState::Writing | ToolState::Running) => {
+                    Some(t.clone())
+                }
+                _ => None,
+            });
+            tools.collect()
+        };
+        let same = was.chat.turns().next_back().map(|t| &t.id) == now.chat.turns().next_back().map(|t| &t.id);
+        let heard = if same { tools(was).len() } else { 0 };
+        let names = self.names(cx);
+        for tool in tools(now).iter().skip(heard) {
+            said.push(lines::line(tool, &names, false));
+        }
+        if matches!(now.state, State::Question(_)) && !matches!(was.state, State::Question(_)) {
+            said.push("The assistant asks you something".to_owned());
+            loud = true;
+        }
+        if was.state != State::Idle && now.state == State::Idle {
+            match now.chat.turns().next_back().and_then(|t| t.end.as_ref()) {
+                Some(End::Failed(failure)) => {
+                    said.push(failure.message.clone());
+                    loud = true;
+                }
+                Some(End::Repeated { message }) => said.push(message.clone()),
+                Some(End::Limit) => said.push("This is taking long. Go on?".to_owned()),
+                Some(End::Stopped) => said.push("Stopped".to_owned()),
+                _ => said.push("The answer is finished".to_owned()),
+            }
+        }
+        if !said.is_empty() {
+            self.said = (said.join(". "), loud);
+        }
+    }
+
+    pub(super) fn names(&self, cx: &App) -> Names {
+        self.graph.read(cx).names()
+    }
+
+    pub(super) fn turn(&self, id: &str) -> Option<&Turn> {
+        self.shown.as_ref()?.chat.turns().find(|t| t.id == id)
+    }
+
+    /// More came after this part of its turn, or will.
+    pub(super) fn goes_on(&self, row: &Row) -> bool {
+        self.turn(&row.key.turn).is_some_and(|t| {
+            let later = t.parts.iter().skip(row.key.part + 1);
+            t.end.is_none() || later.into_iter().any(|p| matches!(p, Part::Tool(_)))
+        })
+    }
+
+    // ---- what the user does --------------------------------------------------------------------
+
+    pub(super) fn go_on(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.before_turn(cx);
+        if let Some(talk) = &self.talk {
+            talk.go_on();
+        }
+        self.refresh(cx);
+        self.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
+        self.focus_box(window, cx);
+    }
+
+    fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.running() {
+            self.stop(cx);
+        }
+        if let Some(talk) = &self.talk {
+            talk.new_chat();
+        }
+        self.refresh(cx);
+        self.focus_box(window, cx);
+    }
+
+    pub(super) fn open_chat(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(talk) = &self.talk
+            && let Err(e) = talk.open_chat(id)
+        {
+            tracing::warn!("the chat was not opened: {e}");
+        }
+        self.refresh(cx);
+        self.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
+    }
+
+    pub(super) fn show_nodes(&mut self, ids: &[String], cx: &mut Context<Self>) {
+        self.graph.update(cx, |canvas, cx| canvas.show_nodes(ids, cx));
+    }
+
+    /// Opens or folds a line. What was clicked stays where it is, also while an answer grows below it.
+    pub(super) fn unfold(&mut self, key: &Key, cx: &mut Context<Self>) {
+        if !self.open.remove(key) {
+            self.open.insert(key.clone());
+        }
+        self.scroll.update(cx, |scroll, cx| {
+            let top = scroll.logical_scroll_top();
+            scroll.scroll_to_offset(top, cx);
+        });
+        self.lay_out(cx);
+        cx.notify();
+    }
+
+    pub(super) fn hover(&mut self, turn: &str, over: bool, cx: &mut Context<Self>) {
+        let is = self.hovers(turn);
+        if over && !is {
+            self.hovered = Some(turn.to_owned());
+        } else if !over && is {
+            self.hovered = None;
+        } else {
+            return;
+        }
+        cx.notify();
+    }
+
+    pub(super) fn hovers(&self, turn: &str) -> bool {
+        self.hovered.as_deref() == Some(turn)
+    }
+
+    /// The message the arrow keys are on, while the messages have the keyboard.
+    pub(super) fn marked(&self, window: &Window) -> Option<&String> {
+        let keys = self.focus.is_focused(window) && window.last_input_was_keyboard();
+        self.at.as_ref().filter(|_| keys)
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus.is_focused(window) {
+            return;
+        }
+        let turns: Vec<String> = {
+            let turns = self.shown.iter().flat_map(|s| s.chat.turns());
+            turns.map(|t| t.id.clone()).collect()
+        };
+        let last = turns.len().saturating_sub(1);
+        let at = self.at.as_ref().and_then(|id| turns.iter().position(|t| t == id));
+        let to = match event.keystroke.key.as_str() {
+            "up" => at.map_or(last, |at| at.saturating_sub(1)),
+            "down" if at == Some(last) => return self.focus_box(window, cx),
+            "down" => at.map_or(last, |at| at + 1),
+            "home" => 0,
+            "end" => last,
+            "escape" => return self.focus_box(window, cx),
+            _ => return,
+        };
+        cx.stop_propagation();
+        let Some(id) = turns.get(to) else { return };
+        self.at = Some(id.clone());
+        if let Some(ix) = self.rows.iter().position(|r| r.key.turn == *id) {
+            self.scroll.update(cx, |scroll, cx| match to == last {
+                true => scroll.scroll_to_end(cx),
+                false => {
+                    scroll.scroll_to_item(ix, cx);
+                }
+            });
+        }
+        cx.notify();
+    }
+
+    // ---- drawing -------------------------------------------------------------------------------
+
+    /// What fits the moment, for a chat with nothing in it.
+    fn starters(&self, cx: &App) -> Vec<(Icon, &'static str)> {
+        let newest = self.bridge.read(cx).board().jobs().next();
+        let failed = newest.is_some_and(|j| j.status == graft_engine::JobStatus::Failed);
+        let mut all = Vec::new();
+        if failed {
+            all.push((Icon::Warning, "Fix the last error"));
+        }
+        if self.graph.read(cx).is_empty() {
+            all.extend([
+                (Icon::Image, "Make a picture from a text"),
+                (Icon::Fit, "Upscale a photo"),
+                (Icon::Cube, "Turn a photo into a 3D model"),
+            ]);
+        } else {
+            all.extend([
+                (Icon::Tree, "Explain this workflow"),
+                (Icon::Bolt, "Make it faster"),
+            ]);
+        }
+        all.truncate(3);
+        all
+    }
+
+    fn empty(&self, cx: &mut Context<Self>) -> Div {
+        let starters = self.starters(cx).into_iter().enumerate().map(|(i, (glyph, text))| {
+            div()
+                .id(("assistant-starter", i))
+                .role(Role::Button)
+                .aria_label(text)
+                .tab_index(1)
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .py(theme::px_space(tk::Space::S))
+                .px(theme::px_space(tk::Space::M))
+                .rounded(theme::px_radius(tk::Radius::Medium))
+                .border_1()
+                .border_color(theme::color(tk::ColorRole::Border))
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::color(tk::ColorRole::SurfaceRaised)))
+                .focus_visible(|s| s.border_color(theme::color(tk::ColorRole::Accent)))
+                .type_role(tk::TypeRole::Ui)
+                .child(icon(glyph, tk::Size::ChatIcon, tk::ColorRole::Muted))
+                .child(div().flex_1().min_w_0().child(text))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.fill(text.into(), window, cx);
+                    this.focus_box(window, cx);
+                }))
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .px(theme::px_space(tk::Space::Xl))
+            .gap(theme::px_space(tk::Space::L))
+            .child(
+                div()
+                    .type_role(tk::TypeRole::NodeTitle)
+                    .text_center()
+                    .child("What would you like to make?"),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .max_w(theme::px_size(tk::Size::PanelMinWidth))
+                    .flex()
+                    .flex_col()
+                    .gap(theme::px_space(tk::Space::S))
+                    .children(starters),
+            )
+    }
+
+    fn messages(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let me = cx.entity();
+        let surface = theme::color(tk::ColorRole::Surface);
+        let flat = StyleRefinement::default().px(px(0.0)).pb(px(0.0));
+        let ends = StyleRefinement::default()
+            .pt(theme::px_space(tk::Space::M))
+            .pb(theme::px_space(tk::Space::S));
+        div()
+            .id("assistant-messages")
+            .role(Role::List)
+            .aria_label("Messages")
+            .track_focus(&self.focus)
+            .tab_index(2)
+            .size_full()
+            .on_key_down(cx.listener(Self::key))
+            .child(
+                MessageScroller::new("assistant-list", self.scroll.clone(), move |ix, window, cx| {
+                    me.update(cx, |this, cx| this.row(ix, window, cx))
+                })
+                .with_row_style(flat)
+                .with_list_style(ends)
+                .with_bottom_fade(surface)
+                .with_jump_button_label("Go to the newest message"),
+            )
+    }
+}
+
+impl Focusable for AssistantPanel {
+    /// The box, so that the cursor is there whenever the panel gets the keyboard.
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        let input = self.composer.input.as_ref();
+        input.map_or_else(|| self.focus.clone(), |i| i.focus_handle(cx))
+    }
+}
+
+impl BasePanel for AssistantPanel {
+    fn panel_name(&self) -> &'static str {
+        PanelKind::Assistant.name()
+    }
+}
+
+impl Panel for AssistantPanel {
+    fn tab_name(&self, _: &App) -> Option<SharedString> {
+        Some(PanelKind::Assistant.title().into())
+    }
+
+    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        PanelKind::Assistant.title()
+    }
+
+    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
+        None
+    }
+
+    fn inner_padding(&self, _: &App) -> bool {
+        false
+    }
+}
+
+impl Render for AssistantPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.talk.is_none() {
+            self.follow(cx);
+        }
+        if !self.asked {
+            self.look_for_model(cx);
+        }
+        if let Some(draft) = self.restore.take() {
+            self.fill(draft, window, cx);
+        }
+        let composer = self.composer(window, cx);
+        let body = match (&self.model, self.rows.is_empty()) {
+            (_, false) => self.messages(cx).into_any_element(),
+            (Some(Err(why)), true) => slots::first_screen(self, &why.clone(), cx),
+            (_, true) => self.empty(cx).into_any_element(),
+        };
+        let (said, loud) = self.said.clone();
+        let heard = LiveRegion::new("assistant-said", said).absolute().size_0().overflow_hidden();
+        div()
+            .id("assistant")
+            .key_context(crate::actions::ctx::ASSISTANT)
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme::color(tk::ColorRole::Surface))
+            .text_color(theme::color(tk::ColorRole::Foreground))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.add_pictures(paths.paths().to_vec(), cx);
+                this.focus_box(window, cx);
+                cx.stop_propagation();
+            }))
+            .child(div().flex_1().min_h_0().w_full().child(body))
+            .child(
+                div()
+                    .flex_none()
+                    .w_full()
+                    .flex()
+                    .justify_center()
+                    .px(theme::px_space(tk::Space::M))
+                    .pb(theme::px_space(tk::Space::M))
+                    .child(composer.max_w(theme::px_size(tk::Size::ChatColumn))),
+            )
+            .child(if loud { heard.assertive() } else { heard })
+    }
+}

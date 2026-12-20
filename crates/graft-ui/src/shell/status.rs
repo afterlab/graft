@@ -6,11 +6,12 @@ use gpui_kit::component::tooltip::Tooltip;
 
 /// The panel buttons at the left end of the bar (the left sidebar's) and at its right end.
 const LEFT_PANELS: [PanelKind; 2] = [PanelKind::Workflows, PanelKind::Templates];
-const RIGHT_PANELS: [PanelKind; 4] = [
+const RIGHT_PANELS: [PanelKind; 5] = [
     PanelKind::Queue,
     PanelKind::Log,
     PanelKind::Outputs,
     PanelKind::Models,
+    PanelKind::Assistant,
 ];
 
 fn panel_icon(kind: PanelKind) -> Icon {
@@ -21,6 +22,7 @@ fn panel_icon(kind: PanelKind) -> Icon {
         PanelKind::Log => Icon::Terminal,
         PanelKind::Outputs => Icon::Image,
         PanelKind::Models => Icon::Cube,
+        PanelKind::Assistant => Icon::Chat,
         PanelKind::Graph => Icon::Grid,
     }
 }
@@ -85,10 +87,12 @@ impl Shell {
                     .children(self.agent_badge(cx))
                     .child(self.approvals_badge(cx)),
             )
-            .child(group().children(RIGHT_PANELS.map(|k| match k {
-                PanelKind::Models => self.models_button(cx),
-                _ => self.panel_button(k, cx),
-            })))
+            .child(group().children(RIGHT_PANELS.into_iter().filter(|k| k.enabled()).map(
+                |k| match k {
+                    PanelKind::Models => self.models_button(cx),
+                    _ => self.panel_button(k, cx),
+                },
+            )))
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.

@@ -340,6 +340,7 @@ impl CanvasView {
                 if on_screen {
                     self.refresh(cx);
                     if agent::is_agent(origin) {
+                        self.follow_agent(changes);
                         let what = label.as_deref().unwrap_or("an edit");
                         self.notice(if what.starts_with("Agent") { what.to_owned() } else { format!("Agent: {what}") });
                     }
