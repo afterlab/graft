@@ -81,6 +81,8 @@ pub enum Part {
 pub struct ToolUse {
     /// One of the ten names of [`crate::agent::TOOLS`].
     pub name: String,
+    /// Which step of the turn asked for it: calls of one step belong to one message.
+    pub step: u32,
     pub arguments: Value,
     pub state: ToolState,
     /// What the model read of it, word for word.
