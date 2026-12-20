@@ -189,6 +189,11 @@ impl StepRunner for Fake {
 
 /// Waits; `true` when the step was stopped meanwhile.
 async fn rest(step: &Step, out: &StepWriter, ms: u64) -> bool {
+    if ms == 0 {
+        // Even the shortest sleep is a tick of the clock, 15 ms on Windows: seconds for a long text.
+        tokio::task::yield_now().await;
+        return out.is_stopped() && !step.deaf;
+    }
     let time = tokio::time::sleep(Duration::from_millis(ms));
     if step.deaf {
         time.await;
