@@ -2,6 +2,7 @@
 //! The engine talks to workers only through [`WorkerPool`] and [`WorkerHandle`]; values move with
 //! `export` / `import` (see [`transfer`]).
 
+mod cpu;
 pub mod env;
 pub mod fanout;
 pub mod host;
