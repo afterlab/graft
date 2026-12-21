@@ -287,9 +287,13 @@ fn enter_while_it_answers_holds_the_message(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn escape_stops_and_continue_goes_on(cx: &mut TestAppContext) {
+    // The step that goes on says the whole answer, as a model does; the worker leaves out what was written.
     let scripts = vec![script(
         "",
-        vec![slow(Step::say(LONG)), Step::say("The rest.")],
+        vec![
+            slow(Step::say(LONG)),
+            Step::say(&format!("{LONG} The rest.")),
+        ],
     )];
     let mut w = Window::open("stop", scripts, cx);
     w.ask("count");
@@ -302,17 +306,29 @@ fn escape_stops_and_continue_goes_on(cx: &mut TestAppContext) {
     assert!(w.kinds().contains(&Kind::End));
     assert!(w.in_box());
     w.act(|p, window, cx| p.go_on(window, cx));
+    // The answer goes on in the background: until it has, the panel still shows the stopped one, which has ended too.
+    w.until("it goes on", |p| {
+        last(p).is_some_and(|t| t.end == Some(End::Answered))
+    });
     w.ended();
     let on = w.last();
     assert_eq!(on.id, stopped.id, "in the same answer");
-    assert!(text(&on).len() > text(&stopped).len());
+    assert!(
+        text(&on).len() > text(&stopped).len(),
+        "stopped at {:?}, went on to {:?}",
+        text(&stopped),
+        text(&on)
+    );
 }
 
 #[gpui_kit::test]
 fn an_answer_that_goes_on_after_a_stop_shows_the_rest(cx: &mut TestAppContext) {
     let scripts = vec![script(
         "",
-        vec![slow(Step::say(LONG)), Step::say(" The rest.")],
+        vec![
+            slow(Step::say(LONG)),
+            Step::say(&format!("{LONG} The rest.")),
+        ],
     )];
     let mut w = Window::open("stop-view", scripts, cx);
     w.ask("count");
@@ -325,6 +341,9 @@ fn an_answer_that_goes_on_after_a_stop_shows_the_rest(cx: &mut TestAppContext) {
         "the stopped answer is drawn as complete, with its links"
     );
     w.act(|p, window, cx| p.go_on(window, cx));
+    w.until("it goes on", |p| {
+        last(p).is_some_and(|t| t.end == Some(End::Answered))
+    });
     w.ended();
     assert!(text(&w.last()).ends_with("The rest."));
     w.until("the rest on screen", |p| {
