@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000c01",
   "meta": {
-    "title": "Cohere subtitles",
+    "title": "Cohere Transcribe subtitles",
     "description": "Speech to an SRT subtitle file with Cohere Transcribe 2.0 (word timestamps, 14 languages). Kokoro speaks two lines as the sample speech; wire your own audio (Audio from file) into the Cohere node instead, set its language (or leave auto for audio over 4 s), and the cues output into Add soft subtitles for a video.",
     "tags": [
       "cohere",

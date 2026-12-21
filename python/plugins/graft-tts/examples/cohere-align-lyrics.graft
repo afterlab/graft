@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000c02",
   "meta": {
-    "title": "Cohere align lyrics, subtitle file out",
+    "title": "Cohere Transcribe align lyrics, subtitle file out",
     "description": "Times a text you already have (here two lyric lines) against its audio with Cohere Transcribe's alignment heads and saves the cues as an SRT file; words that could not be timed come out as unaligned. Kokoro speaks the lines as sample audio: wire a song (Audio from file) into the Cohere node instead.",
     "tags": [
       "cohere",
