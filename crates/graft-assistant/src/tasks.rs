@@ -298,17 +298,23 @@ async fn graph(engine: &Arc<LocalEngine>, doc: &DocId) -> Result<GraphDoc, Strin
     found.map(|(_, g)| g).map_err(|e| e.to_string())
 }
 
+/// Workflows the tasks opened in this process.
+static OPENED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 async fn start(engine: &Arc<LocalEngine>, task: &Task) -> Result<DocId, String> {
+    // Each workflow has a title of its own: the loop tells the model the last failed run of a workflow found by its title,
+    // and a run the model of one task started must not be one of the next task's.
+    let n = OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let source = match &task.template {
         None => DocSource::New {
-            title: "Untitled".into(),
+            title: format!("Untitled {n}"),
         },
         Some(name) => {
             let all = templates::templates();
             let found = all.iter().find(|t| t.name == *name);
-            DocSource::Json {
-                graph: found.ok_or(format!("no template {name}"))?.new_document(),
-            }
+            let mut graph = found.ok_or(format!("no template {name}"))?.new_document();
+            graph.meta.title = format!("{} {n}", graph.meta.title);
+            DocSource::Json { graph }
         }
     };
     let doc = engine

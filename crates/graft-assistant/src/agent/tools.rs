@@ -119,7 +119,7 @@ const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or no
 Example, a picture made larger before it is saved:
 {"ops":[{"op":"add_node","id":"big","type":"ImageScale","inputs":{"image":{"from":"decode:image"}}},{"op":"connect","from":"big:image","to":"save:images"},{"op":"set_input","to":"sampler:steps","value":30}]}
 A wide picture, a size no preset has:
-{"ops":[{"op":"set_input","to":"latent:preset","value":"custom"},{"op":"set_input","to":"latent:width","value":1400},{"op":"set_input","to":"latent:height","value":600}]}
+{"ops":[{"op":"set_input","to":"n_latent:preset","value":"custom"},{"op":"set_input","to":"n_latent:width","value":1400},{"op":"set_input","to":"n_latent:height","value":600}]}
 A model file input: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, with the file name list_models gives, without its quotes, and its kind."#;
 
 /// The definitions, as a step takes them: name, description, parameters.
