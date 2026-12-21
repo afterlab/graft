@@ -1,0 +1,227 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "019b4a5e-2c10-7a21-9d3e-5a1c0b7e2f10",
+  "meta": {
+    "title": "Kandinsky ImageSR upscale a picture",
+    "description": "Upscales a picture 4x in one step with Kandinsky ImageSR 2.0 Flash: the picture is enlarged, encoded by the FLUX.1 VAE, corrected by the transformer in one pass and decoded, and its colours are kept. Pick another picture on the Picture node, x2, or x1 to clean a picture at its size; creativity 0 stays closest to the input, 8 adds the most detail.",
+    "tags": [
+      "restore",
+      "upscale",
+      "kandinsky"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/speaker-low-res.jpg"
+          }
+        }
+      }
+    },
+    "n_sr": {
+      "type": "graft.restore@1.0/LoadKandinskyImageSR",
+      "title": "Kandinsky ImageSR model",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*flash*",
+            "kind": "diffusion_model",
+            "arch": "kandinsky_imagesr",
+            "folder": true
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "FLUX.1 VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/KandinskyImageSRUpscale",
+      "title": "Kandinsky ImageSR upscale",
+      "inputs": {
+        "model": {
+          "from": "n_sr:model"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "scale": {
+          "value": "x4"
+        },
+        "creativity": {
+          "value": 4
+        },
+        "tile": {
+          "value": 1024
+        },
+        "overlap": {
+          "value": 0.25
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "title": "Save picture",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "kandinsky-imagesr"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Picture",
+        "group": "Input",
+        "bind": [
+          "n_load:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "scale",
+        "type": "String",
+        "label": "Scale",
+        "group": "Upscale",
+        "bind": [
+          "n_up:scale"
+        ],
+        "default": "x4",
+        "widget": {
+          "select": {}
+        },
+        "constraints": {
+          "choices": [
+            "x1",
+            "x2",
+            "x4"
+          ]
+        }
+      },
+      {
+        "name": "creativity",
+        "type": "Int",
+        "label": "Creativity",
+        "group": "Upscale",
+        "bind": [
+          "n_up:creativity"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 8,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelDir<diffusion_model>",
+        "label": "Kandinsky ImageSR model (Flash or 2.0)",
+        "group": "Models",
+        "bind": [
+          "n_sr:folder"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "kandinsky_imagesr"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_up:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_sr": {
+          "pos": [
+            0,
+            300
+          ],
+          "width": 300
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
