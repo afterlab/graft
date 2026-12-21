@@ -1,8 +1,9 @@
 //! LoRA-family rules: the adapter flavour from the tensor suffixes, the architecture from the key
 //! naming and the width of the cross-attention key projection (768 inputs: SD 1.x, 2048: SDXL).
-//! Krea 2, Qwen-Image and Qwen-Image 2.1 files are told apart by their own module names (the families'
-//! `lora_keys.py`), with or without the `diffusion_model.` / `transformer.` / ai-toolkit prefixes
-//! and in kohya's underscored form.
+//! Krea 2, Qwen-Image, Qwen-Image 2.1 and Ideogram 4.6 files are told apart by their own module names (the
+//! families' `lora_keys.py`), with or without the `diffusion_model.` / `transformer.` / ai-toolkit prefixes
+//! and in kohya's underscored form. A LoRA of the Qwen3-VL-8B text model (`text_encoders.transformer.`, the
+//! Ideogram 4.6 magic prompt) is a `qwen3vl_8b` LoRA.
 
 use super::{Detected, Header};
 
@@ -21,6 +22,8 @@ struct Scan {
     krea2: bool,
     qwen_image21: bool,
     qwen_image: bool,
+    ideogram46: bool,
+    qwen3vl_8b: bool,
     cross_attn_in: Option<u64>,
 }
 
@@ -70,6 +73,32 @@ fn qwen_image21_key(seg: &[String], t: &super::TensorMeta, up: bool) -> bool {
         || (at(0, "img") && at(1, "in") && up && t.shape.first() == Some(&4096))
 }
 
+/// Ideogram 4.6: `layers.N.attention.o` (its output projection's own name), `layers.N.adaln_modulation` (lower
+/// case; Z-Image writes `adaLN_modulation`), or `layers.N.attention` q / k / v / out / qkv and `feed_forward` linears 4608 wide
+/// (Z-Image's are 3840).
+fn ideogram46_key(seg: &[String], t: &super::TensorMeta) -> bool {
+    let at = |i: usize, s: &str| seg.get(i).is_some_and(|x| x == s);
+    if !(at(0, "layers") && seg.get(1).is_some_and(|x| is_index(x))) {
+        return false;
+    }
+    let wide = t.shape.iter().any(|&d| d == 4608 || d == 3 * 4608);
+    (at(2, "attention") && at(3, "o"))
+        || (at(2, "adaln") && at(3, "modulation"))
+        || (wide && (at(2, "attention") || (at(2, "feed") && at(3, "forward"))))
+}
+
+/// Qwen3-VL 8B's text model or vision tower under ComfyUI's text-encoder prefix (`text_encoders.transformer.model.layers.N.self_attn`
+/// / `mlp`, `text_encoders.transformer.visual.blocks.N`), 4096 wide.
+fn qwen3vl_8b_key(key: &str, t: &super::TensorMeta) -> bool {
+    key.strip_prefix("text_encoders.transformer.")
+        .is_some_and(|rest| {
+            (rest.starts_with("model.layers.")
+                && (rest.contains(".self_attn.") || rest.contains(".mlp."))
+                && t.shape.contains(&4096))
+                || rest.starts_with("visual.")
+        })
+}
+
 /// Qwen-Image (20B): 60 `transformer_blocks` of width 3072 with an `img_mlp` / `txt_mlp` each. FLUX.1 in
 /// diffusers names shares `transformer_blocks.N.attn` at the same width, but has 19 of them and a `ff` MLP.
 fn qwen_image_key(seg: &[String], t: &super::TensorMeta) -> bool {
@@ -114,6 +143,8 @@ fn scan(h: &Header) -> Scan {
         s.krea2 |= krea2_key(&seg);
         s.qwen_image21 |= qwen_image21_key(&seg, t, up);
         s.qwen_image |= qwen_image_key(&seg, t);
+        s.ideogram46 |= ideogram46_key(&seg, t);
+        s.qwen3vl_8b |= qwen3vl_8b_key(k, t);
     }
     s
 }
@@ -144,6 +175,16 @@ pub(super) fn detect_adapter(h: &Header) -> Option<Detected> {
         (
             Some("qwen_image21"),
             "Qwen-Image 2.1 keys (modulation.N, img_mlp.gate_up / gate_layer or a 4096-wide img_in)",
+        )
+    } else if s.ideogram46 {
+        (
+            Some("ideogram46"),
+            "Ideogram 4.6 keys (layers.N.attention.o / adaln_modulation, or 4608-wide layers.N attention / feed_forward)",
+        )
+    } else if s.qwen3vl_8b {
+        (
+            Some("qwen3vl_8b"),
+            "Qwen3-VL 8B text-model keys (text_encoders.transformer.model.layers / visual)",
         )
     } else if s.qwen_image {
         (
@@ -314,6 +355,62 @@ mod tests {
             ),
         ];
         assert_eq!(arch(attention_only).as_deref(), Some("qwen_image"));
+    }
+
+    #[test]
+    fn ideogram46_loras() {
+        // diffusers / PEFT (the 2-step DMD2 LoRA: attention only).
+        let peft: &[(&str, &[u64])] = &[
+            (
+                "transformer.layers.0.attention.to_q.lora_A.weight",
+                &[32, 4608],
+            ),
+            (
+                "transformer.layers.0.attention.to_out.0.lora_B.weight",
+                &[4608, 32],
+            ),
+        ];
+        assert_eq!(arch(peft).as_deref(), Some("ideogram46"));
+        // ComfyUI names (fused qkv, o, adaln_modulation).
+        let comfy: &[(&str, &[u64])] = &[
+            (
+                "diffusion_model.layers.3.attention.qkv.lora_A.weight",
+                &[192, 4608],
+            ),
+            (
+                "diffusion_model.layers.3.attention.o.lora_B.weight",
+                &[4608, 64],
+            ),
+            (
+                "diffusion_model.layers.3.adaln_modulation.lora_down.weight",
+                &[16, 512],
+            ),
+        ];
+        assert_eq!(arch(comfy).as_deref(), Some("ideogram46"));
+        // Z-Image's 3840-wide layers with adaLN_modulation are not Ideogram.
+        let zimage: &[(&str, &[u64])] = &[
+            (
+                "diffusion_model.layers.0.attention.to_q.lora_A.weight",
+                &[32, 3840],
+            ),
+            (
+                "diffusion_model.layers.0.adaLN_modulation.0.lora_A.weight",
+                &[32, 256],
+            ),
+        ];
+        assert_ne!(arch(zimage).as_deref(), Some("ideogram46"));
+        // The magic prompt: a LoRA on Qwen3-VL 8B's text model and vision tower.
+        let magic: &[(&str, &[u64])] = &[
+            (
+                "text_encoders.transformer.model.layers.0.self_attn.q_proj.lora_A.weight",
+                &[128, 4096],
+            ),
+            (
+                "text_encoders.transformer.visual.blocks.0.attn.qkv.lora_A.weight",
+                &[128, 1152],
+            ),
+        ];
+        assert_eq!(arch(magic).as_deref(), Some("qwen3vl_8b"));
     }
 
     #[test]
