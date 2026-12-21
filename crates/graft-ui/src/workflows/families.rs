@@ -19,6 +19,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("ace_step", "ACE-Step 1.5"),
     ("anima", "Anima"),
     ("chatterbox", "Chatterbox"),
+    ("cohere", "Cohere Transcribe"),
     ("face_restore", "Face restoration"),
     ("flux", "FLUX.1"),
     ("flux2", "FLUX.2"),

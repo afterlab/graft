@@ -130,6 +130,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "perth" => "Perth",
         "qwen3_tts" => "Qwen3-TTS",
         "whisper_stt" => "Whisper",
+        "cohere_stt" => "Cohere Transcribe",
         "mmaudio_16k" => "MMAudio 16 kHz",
         "mmaudio_44k" => "MMAudio 44.1 kHz",
         "demucs" => "Demucs",
