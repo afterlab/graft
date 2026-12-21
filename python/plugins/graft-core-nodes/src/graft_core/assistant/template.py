@@ -87,6 +87,8 @@ class Chat:
     enough = "\n</think>\n\n"  # ends the thoughts
     pad = "<|image_pad|>"
     around = ("", "")  # marks before and after the tokens of a picture that the template leaves out
+    heads = (0, 1)  # how many blocks come before the messages (a system message)
+    joins = True  # the answers to several calls are one block
 
     def __init__(self, tokenizer: Any, template: str | None, family: str):
         self.tokenizer, self.family = tokenizer, family
@@ -151,12 +153,12 @@ class Chat:
 
     def _blocks(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]], thinking: bool, sees: bool, own: Iterator[Written]) -> Conversation:
         told = [m for m in messages if m["role"] != "system"]
-        blocks = [m for n, m in enumerate(told) if not (m["role"] == "tool" and n and told[n - 1]["role"] == "tool")]  # answers to several calls are one
+        blocks = [m for n, m in enumerate(told) if not (self.joins and m["role"] == "tool" and n and told[n - 1]["role"] == "tool")]
         users = [n for n, m in enumerate(blocks) if m["role"] == "user"]
         text = self._render([self._message(m, sees) for m in messages], tools, thinking=thinking)
         parts = [self.open + part for part in text.split(self.open)[1:]]
         head = len(parts) - 1 - len(blocks)
-        if head not in (0, 1):
+        if head not in self.heads:
             raise g.Unsupported("this model's chat template does not write one block for every message")
         if thinking and self.can_think and self.thinking not in parts[-1]:
             parts[-1] += self.thinking + "\n"  # Qwen3 writes the mark itself
@@ -189,6 +191,17 @@ class Chat:
                 ids.append(token)
         moved.append(len(ids))  # the end, where an answer begins that has no marks of its own
         out.ids, out.start, out.newest, out.answer = ids, moved[out.start], moved[out.newest], moved[out.answer]
+
+
+class Qwen4Chat(Chat):
+    """Qwen4. Its template always begins with a block of its own that tells the reasoning effort, "off" without thoughts and "high" with them
+    (the step's limit bounds them), and lists the tools; a system message is the next block. Every answer to a call is a block of its own (role
+    `tool`), and the thoughts end without new lines."""
+
+    enough = "</think>"
+    heads = (1, 2)
+    joins = False
+    effort = "Reasoning effort is set to "
 
 
 class GemmaChat(Chat):
@@ -285,7 +298,9 @@ def _described(schema: Any) -> dict[str, Any]:
 
 def chat_of(tokenizer: Any, template: str | None, family: str) -> Chat:
     """The chat form of a model, told by its template."""
-    return (GemmaChat if GemmaChat.open in (template or tokenizer.chat_template or "") else Chat)(tokenizer, template, family)
+    text = template or tokenizer.chat_template or ""
+    kind = GemmaChat if GemmaChat.open in text else Qwen4Chat if Qwen4Chat.effort in text else Chat
+    return kind(tokenizer, template, family)
 
 
 def same(a: dict[str, Any], b: dict[str, Any]) -> bool:
