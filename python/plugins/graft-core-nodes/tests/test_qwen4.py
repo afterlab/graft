@@ -90,6 +90,33 @@ class Qwen4(unittest.TestCase):
         self.assertEqual(mine.tolist(), want.tolist())
 
 
+@unittest.skipUnless(torch.cuda.is_available(), "the cache of experts is on a card")
+class Cache(unittest.TestCase):
+    def test_a_small_cache_writes_what_a_whole_one_writes(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: [p.unlink() for p in root.iterdir()] and root.rmdir())
+        llm = load_llm(tiny.write_qwen4(root / "c.gguf", tiny.tiny_qwen4(seed=4)), kernels=True)
+        llm.model.to("cuda")
+        ids = torch.randint(0, 248000, (1, 30), generator=torch.Generator().manual_seed(6)).cuda()
+        seen = {}
+        with torch.inference_mode():
+            for slots in (8, 3, 2):
+                for layer in llm.model.layers:
+                    layer.mlp.experts.set_slots(slots)
+                    layer.mlp.experts._drop()
+                    layer.mlp.experts.misses = 0
+                whole = llm.model(input_ids=ids).last_hidden_state
+                cache = __import__("transformers").DynamicCache(config=llm.model.config)
+                steps = torch.cat([llm.model(input_ids=ids[:, i:i + 1], cache=cache, use_cache=True).last_hidden_state for i in range(30)], 1)
+                seen[slots] = (whole, steps, sum(layer.mlp.experts.misses for layer in llm.model.layers))
+        self.assertEqual(seen[8][2], 0)
+        for slots in (3, 2):
+            self.assertGreater(seen[slots][2], 0)
+            self.assertTrue(torch.equal(seen[slots][0], seen[8][0]) and torch.equal(seen[slots][1], seen[8][1]), slots)
+        llm.model.to("cpu")
+        self.assertEqual({len(layer.mlp.experts.owner) for layer in llm.model.layers}, {0}, "off the card the cache is gone")
+
+
 class Experts(unittest.TestCase):
     def setUp(self):
         self.model = tiny.tiny_qwen4(seed=3)

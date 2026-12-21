@@ -107,17 +107,24 @@ def descriptor(req: Request) -> dict[str, Any]:
 
 
 def memory_bytes(config: Any, tokens: int) -> int:
-    """What the model remembers of `tokens` tokens."""
+    """What the model remembers of `tokens` tokens. Qwen4's sparse-attention layers also keep their indexer's key of every block of four tokens and
+    the block that is not whole yet, its n-gram layer the convolution's last places and the last tokens."""
     kinds = list(getattr(config, "layer_types", None) or ["full_attention"] * config.num_hidden_layers)
     linear, out = kinds.count("linear_attention"), 0
     for n, kind in enumerate(kinds):
         layer = config.per_layer_config[n]
         held = min(tokens, config.sliding_window - 1 + PART) if kind == "sliding_attention" else 0 if kind == "linear_attention" else tokens
         out += 2 * layer.num_key_value_heads * layer.head_dim * held * 2
+        if kind == "indexed_attention":
+            group, width = config.indexer_compress_ratio, config.indexer_head_dim
+            turned = int(config.head_dim * config.rope_parameters.get("partial_rotary_factor", 1.0))
+            out += (-(-tokens // group) * width + group * (width + 2 * turned)) * 2
     if linear:
         keys, values = config.linear_num_key_heads * config.linear_key_head_dim, config.linear_num_value_heads * config.linear_value_head_dim
         out += linear * 4 * (config.linear_num_value_heads * config.linear_key_head_dim * config.linear_value_head_dim
                              + (2 * keys + values) * config.linear_conv_kernel_dim)
+    for _ in getattr(config, "ple_layer_ids", None) or ():
+        out += 2 * config.hc_count * config.hidden_size * (config.ple_conv_kernel_size - 1) * config.ngram_size + 8 * (config.ngram_size - 1)
     return out
 
 
@@ -125,7 +132,39 @@ def reading_bytes(config: Any, part: int, tokens: int) -> int:
     """What reading `part` tokens at once takes beside the weights and the memory, with `tokens` in the end. Measured with
     `python -m graft_core_dev.tiny.assistant_proof memory`: one layer at a time has its keys and values once for every head."""
     layers = [config.per_layer_config[n] for n in range(config.num_hidden_layers)]
-    return (200 << 20) + part * config.hidden_size * 32 + tokens * 4 * (max(c.num_attention_heads * c.head_dim for c in layers) + part)
+    wide = config.hidden_size * getattr(config, "hc_count", 1)  # Qwen4 carries four streams from layer to layer
+    return (200 << 20) + part * wide * 32 + tokens * 4 * (max(c.num_attention_heads * c.head_dim for c in layers) + part)
+
+
+def routed(llm: Any) -> list[Any]:
+    """The experts of a model whose blocks stay in host memory (Qwen4), with a cache of them on the card."""
+    from graft_core.components.quant.experts import RoutedExperts
+
+    return [m for m in llm.modules() if isinstance(m, RoutedExperts) and m.blocks]
+
+
+def held_bytes(llm: Any, slots: int | None = None) -> int:
+    """What the model takes on the card: its weights, and the caches of its experts with `slots` experts a layer (as they are set)."""
+    experts = routed(llm)
+    caches = {id(t) for e in experts for t in e.buffers(recurse=False)}
+    weights = sum(t.numel() * t.element_size() for t in [*llm.parameters(), *llm.buffers()] if id(t) not in caches)
+    return weights + sum((e.slots if slots is None else slots) * e.slot_bytes() for e in experts)
+
+
+def pinned(experts: list[Any], device: Any) -> int:
+    """Copy the experts the caches on the card do not hold to pinned RAM, from where they come faster, when the RAM rule allows it: at least a
+    quarter of the RAM and no less than 8 GB stay free beside them. Else they are read from the file. The bytes copied."""
+    from graft import ram_info
+
+    if torch.device(device).type != "cuda":
+        return 0
+    for e in experts:
+        e.ready(device)
+    cold = [(e, [x for x in e.unpinned() if all(x not in e.host[m].pinned for m in e.host)]) for e in experts]
+    need, info = sum(len(rest) * e.expert_bytes() for e, rest in cold), ram_info()
+    if not need or info.free - need < max(info.total // 4, 8 << 30):
+        return 0
+    return sum(e.pin(rest) for e, rest in cold)
 
 
 def tower_bytes(llm: LLM) -> int:
@@ -176,8 +215,7 @@ class _Step:
             entry = models.materialize(g.ModelHandle(descriptor=desc, key=desc["key"], arch=""))
             if entry.module is None:  # its copy in RAM was dropped
                 models.offload(entry.key, "cpu")
-        module = entry.module  # its weights are not held in the form of the file
-        entry.bytes = sum(t.numel() * t.element_size() for t in [*module.parameters(), *module.buffers()])
+        entry.bytes = held_bytes(entry.module)  # its weights are not held in the form of the file
         self.seconds["load"] += time.monotonic() - started
         return entry
 
@@ -216,6 +254,28 @@ class _Step:
                 self.ctx.progress(1, 1, "place")
             self.seconds["load"] += time.monotonic() - started
             yield
+
+    def _fits(self, entry: Any, need: int, slots: int | None) -> bool:
+        """Whether the model is on the card whole with `need` bytes beside it; with `slots` experts a layer in the caches of its experts."""
+        size, entry.bytes = entry.bytes, held_bytes(entry.module, slots)
+        try:
+            return self.ctx.models.fits(self._beside(need), entry)
+        finally:
+            entry.bytes = size
+
+    def _slots(self, entry: Any, experts: list[Any], need: int) -> int:
+        """Experts a layer that the caches on the card hold: all of them when they fit beside `need`, else as many as fit."""
+        low, high = 1, experts[0].num_experts
+        if self._fits(entry, need, high):
+            return high
+        while high - low > 1:
+            middle = (low + high) // 2
+            low, high = (middle, high) if self._fits(entry, need, middle) else (low, middle)
+        return low
+
+    @staticmethod
+    def device_of(llm: LLM) -> Any:
+        return g.module_device(llm.model)
 
     def _beside(self, need: int) -> int:
         """What to ask the manager for so that `need` is free: it keeps a reserve (a tenth of the card) itself, which counts."""
@@ -277,13 +337,22 @@ class _Step:
             room = min(context, len(ids) + left)
             return room, memory_bytes(config, room) + reading_bytes(config, part, room) + (tower_bytes(llm) if looks else 0)
 
+        experts = routed(llm)
+        least = max(1, int(getattr(config, "num_experts_per_tok", 1)))  # a cache of experts holds at least what a token chooses
         contexts = [req.context] if req.context <= SMALL_CONTEXT else [SMALL_CONTEXT] if tight else [req.context, SMALL_CONTEXT]
-        context = next((c for c in contexts if not tight and models.fits(self._beside(needs(c)[1]), entry)), None)
+        context = next((c for c in contexts if not tight and self._fits(entry, needs(c)[1], least if experts else None)), None)
         whole, context = context is not None, context or contexts[-1]
         if len(ids) + min(LEAST_ANSWER, left) > context:
             return self._result("context", context, prompt, kept=0, read=0, streamed=False)
         room, need = needs(context)
+        if experts:
+            slots = self._slots(entry, experts, need) if whole else least
+            for e in experts:
+                e.set_slots(slots)
+            entry.bytes = held_bytes(llm)
         with self._placed(entry, need, whole):
+            if experts and whole:
+                pinned(experts, self.device_of(llm))
             at = SESSION.place(keys, saved)
             SESSION.cut(at, (talk.start, talk.newest, talk.answer))
             stop, streamed, started = "end", g.is_streamed(llm.model), time.monotonic()

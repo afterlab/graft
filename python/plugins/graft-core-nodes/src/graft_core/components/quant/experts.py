@@ -135,10 +135,19 @@ class RoutedExperts(nn.Module):
         return sum(self.host[m].slot_bytes() for m in MATRICES) if self.blocks else 0
 
     def set_slots(self, slots: int) -> None:
-        """How many experts the cache holds (at least as many as a token chooses; the next time it is made, or now if it has more)."""
+        """How many experts the cache holds (at least as many as a token chooses); a cache of another size is made again when it is used."""
         self.slots = max(1, min(self.num_experts, int(slots)))
-        if self.blocks and len(self.owner) > self.slots:
+        if self.blocks and self.owner and len(self.owner) != self.slots:
             self._drop()
+
+    def ready(self, device: torch.device) -> None:
+        """Make the cache on `device` now, with the experts used most so far (else with the first use)."""
+        if self.blocks and device.type == "cuda" and not self.owner:
+            self._make(device)
+
+    def expert_bytes(self) -> int:
+        """Host bytes of one expert's blocks."""
+        return sum(self.host[m].raw[0].numel() for m in MATRICES) if self.blocks else 0
 
     def _drop(self) -> None:
         for m in MATRICES:
@@ -196,7 +205,7 @@ class RoutedExperts(nn.Module):
         b = self.host[m]
         return Int4Weight(b.spec, (b.n, b.k), {"weight": getattr(self, f"{m}_weight")[slot], "qparams": getattr(self, f"{m}_qparams")[slot]})
 
-    def _fetch(self, experts: Any, keep: set[int], device: torch.device) -> dict[int, Any]:
+    def _fetch(self, experts: Any, device: torch.device) -> dict[int, Any]:
         """Start copying the blocks of `experts` to the card on a side stream: an event and the copies, by expert."""
         if self._stream is None:
             self._stream = torch.cuda.Stream(device)
@@ -259,7 +268,7 @@ class RoutedExperts(nn.Module):
         keep: set[int] = set()
         if cached:
             keep = {e for e, _, _ in groups}
-            fetched = self._fetch([e for e in keep if e not in self.where], keep, x.device)
+            fetched = self._fetch([e for e in keep if e not in self.where], x.device)
             order.sort(key=lambda n: groups[n][0] in fetched)  # those on the card first, while the others are copied
         done: dict[int, torch.Tensor] = {}
         for n in order:

@@ -117,6 +117,7 @@ def write_gguf(path: Path, model: torch.nn.Module, *, tied: bool = True, predict
     return _close(w, path)
 
 
+QWEN4_TEMPLATE = Path(__file__).parent / "qwen4_chat_template.jinja"  # the release's (Apache-2.0)
 QWEN4_TEXT = {"hidden_size": 64, "num_hidden_layers": 4, "num_attention_heads": 4, "num_key_value_heads": 2, "head_dim": 32, "num_experts": 8,
               "num_experts_per_tok": 2, "moe_intermediate_size": 32, "shared_expert_intermediate_size": 32, "hc_lowrank": 32, "ple_layer_ids": [2],
               "ple_embed_dim": 128, "heads_per_ngram": 2, "ngram_vocab_size_base": 101, "indexer_n_heads": 2, "indexer_head_dim": 32, "indexer_budget": 8,
@@ -180,7 +181,7 @@ def write_qwen4(path: Path, model: torch.nn.Module, *, exact: bool = False, temp
         w.add_uint32(f"qwen4exp.{key}", int(value))
     w.add_array("qwen4exp.attention.compress_ratios", [c.indexer_compress_ratio if t != "linear_attention" else 0 for t in c.layer_types])
     w.add_array("qwen4exp.ple.layers", [i - 1 for i in c.ple_layer_ids])
-    w.add_chat_template(template if template is not None else (Path(__file__).parent / "qwen4_chat_template.jinja").read_text(encoding="utf-8"))
+    w.add_chat_template(template if template is not None else QWEN4_TEMPLATE.read_text(encoding="utf-8"))
 
     def add(name: str, t: torch.Tensor, quantized: bool = True) -> None:
         arr = np.ascontiguousarray(t.detach().float().numpy())
