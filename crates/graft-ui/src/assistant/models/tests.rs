@@ -254,8 +254,12 @@ fn new_hub(
         });
     });
     cx.update(|cx| {
-        cx.subscribe(&hub, move |_, _: &HubEvent, _| *lock(&count) += 1)
-            .detach();
+        cx.subscribe(&hub, move |_, e: &HubEvent, _| {
+            if matches!(e, HubEvent::Chosen) {
+                *lock(&count) += 1
+            }
+        })
+        .detach();
     });
     hub.update(cx, |h, cx| h.look(cx));
     (hub, kept, chosen)
@@ -571,13 +575,24 @@ fn the_first_screen_offers_what_the_card_runs_and_nothing_without_a_card(cx: &mu
         .hub
         .read_with(cx, |h, _| h.target().map(|m| m.id.clone()));
     assert_eq!(target.as_deref(), Some("qwen3.8-27b"));
-    // A model the user named in the list is the one offered.
+    let badged = |rig: &Rig, cx: &mut TestAppContext| {
+        rig.hub.read_with(cx, |h, _| {
+            let (pc, model) = (h.pc.as_ref().expect("the PC"), h.target().expect("a model"));
+            super::first::recommended_here(pc, model)
+        })
+    };
+    assert!(badged(&big, cx), "the recommended model says so");
+    // A model the user named in the list is the one offered, and it is not called recommended.
     big.assistant.use_model(Choice::Listed(B.into()));
     assert_eq!(
         big.hub
             .read_with(cx, |h, _| h.target().map(|m| m.id.clone()))
             .as_deref(),
         Some(B)
+    );
+    assert!(
+        !badged(&big, cx),
+        "the chosen model is not the recommended one"
     );
 
     let none = rig("no-card", 0, cx);
@@ -587,5 +602,10 @@ fn the_first_screen_offers_what_the_card_runs_and_nothing_without_a_card(cx: &mu
     assert!(
         none.hub.read_with(cx, |h, _| h.target().is_none()),
         "no card, no model to offer"
+    );
+    none.assistant.use_model(Choice::Listed(B.into()));
+    assert!(
+        none.hub.read_with(cx, |h, _| h.target().is_none()),
+        "nor the one chosen on a PC with a card"
     );
 }

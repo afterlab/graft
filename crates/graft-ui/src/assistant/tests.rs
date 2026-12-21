@@ -287,9 +287,13 @@ fn enter_while_it_answers_holds_the_message(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn escape_stops_and_continue_goes_on(cx: &mut TestAppContext) {
+    // The step that goes on says the whole answer, as a model does; the worker leaves out what was written.
     let scripts = vec![script(
         "",
-        vec![slow(Step::say(LONG)), Step::say("The rest.")],
+        vec![
+            slow(Step::say(LONG)),
+            Step::say(&format!("{LONG} The rest.")),
+        ],
     )];
     let mut w = Window::open("stop", scripts, cx);
     w.ask("count");
@@ -302,10 +306,51 @@ fn escape_stops_and_continue_goes_on(cx: &mut TestAppContext) {
     assert!(w.kinds().contains(&Kind::End));
     assert!(w.in_box());
     w.act(|p, window, cx| p.go_on(window, cx));
+    // The answer goes on in the background: until it has, the panel still shows the stopped one, which has ended too.
+    w.until("it goes on", |p| {
+        last(p).is_some_and(|t| t.end == Some(End::Answered))
+    });
     w.ended();
     let on = w.last();
     assert_eq!(on.id, stopped.id, "in the same answer");
-    assert!(text(&on).len() > text(&stopped).len());
+    assert!(
+        text(&on).len() > text(&stopped).len(),
+        "stopped at {:?}, went on to {:?}",
+        text(&stopped),
+        text(&on)
+    );
+}
+
+#[gpui_kit::test]
+fn an_answer_that_goes_on_after_a_stop_shows_the_rest(cx: &mut TestAppContext) {
+    let scripts = vec![script(
+        "",
+        vec![
+            slow(Step::say(LONG)),
+            Step::say(&format!("{LONG} The rest.")),
+        ],
+    )];
+    let mut w = Window::open("stop-view", scripts, cx);
+    w.ask("count");
+    w.until("text", |p| last(p).is_some_and(|t| text(t).contains("two")));
+    w.keys("escape");
+    w.ended();
+    let shown = |w: &mut Window| w.read(|p| p.shown_texts());
+    assert!(
+        shown(&mut w).iter().any(|(_, linked)| *linked),
+        "the stopped answer is drawn as complete, with its links"
+    );
+    w.act(|p, window, cx| p.go_on(window, cx));
+    w.until("it goes on", |p| {
+        last(p).is_some_and(|t| t.end == Some(End::Answered))
+    });
+    w.ended();
+    assert!(text(&w.last()).ends_with("The rest."));
+    w.until("the rest on screen", |p| {
+        p.shown_texts()
+            .iter()
+            .any(|(given, _)| given.contains("The rest."))
+    });
 }
 
 #[gpui_kit::test]
@@ -470,6 +515,34 @@ fn a_failure_offers_to_try_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_answer_that_waited_for_python_goes_on_once_it_is_set_up(cx: &mut TestAppContext) {
+    let needs = Step {
+        fails: Some(Fails::Dependency),
+        ..Step::say("I look")
+    };
+    let mut w = Window::open(
+        "python",
+        vec![script("", vec![needs, Step::say("Here.")])],
+        cx,
+    );
+    w.ask("help");
+    w.ended();
+    let set_up = graft_assistant::chats::Help::SetUp;
+    assert!(
+        matches!(w.last().end, Some(End::Failed(ref f)) if f.help == set_up),
+        "{:?}",
+        w.last().end
+    );
+    // The card's Set up has done its work (the setup itself is the engine's): no Try again is needed.
+    let hub = w.read(|p| p.hub.clone());
+    hub.update(w.cx, |h, cx| h.python_done(Ok(Ok(Vec::new())), cx));
+    w.until("the answer", |p| {
+        last(p).is_some_and(|t| t.end == Some(End::Answered))
+    });
+    assert_eq!(text(&w.last()), "Here.");
+}
+
+#[gpui_kit::test]
 fn a_screen_reader_hears_each_step_once_and_no_words(cx: &mut TestAppContext) {
     let steps = vec![
         slow(add("n_a")),
@@ -477,23 +550,10 @@ fn a_screen_reader_hears_each_step_once_and_no_words(cx: &mut TestAppContext) {
         slow(Step::say(LONG)),
     ];
     let mut w = Window::open("heard", vec![script("", steps)], cx);
-    w.write("go");
-    let mut heard: Vec<String> = Vec::new();
-    w.keys("enter");
-    let began = Instant::now();
-    loop {
-        let said = w.read(|p| p.said.0.clone());
-        if !said.is_empty() && heard.last() != Some(&said) {
-            heard.push(said);
-        }
-        if !w.read(|p| p.running()) || began.elapsed().as_secs() > 20 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-        w.cx.executor().advance_clock(tk::chat::EVERY);
-        w.cx.run_until_parked();
-    }
-    let all = heard.join(" | ");
+    w.ask("go");
+    w.ended();
+    // Each announcement as it was made: looking at the live region now and then missed one that the next replaced.
+    let all = w.read(|p| p.heard.join(" | "));
     assert!(all.starts_with("The assistant is answering"), "{all}");
     assert_eq!(all.matches("Added").count(), 1, "{all}");
     assert!(all.ends_with("The answer is finished"), "{all}");

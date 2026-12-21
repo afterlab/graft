@@ -29,6 +29,10 @@ pub const SHORT_CONTEXT: u32 = 16_384;
 const LEAST_CARD: f64 = 5.5;
 /// RAM that stays beside a model which does not fit the card and is read from there, in GB.
 const RAM_BESIDE_GB: f64 = 8.0;
+/// A model is read into RAM whole before it goes to the card, and then takes about this much more than its file.
+const IN_RAM: f64 = 1.1;
+/// Of the PC's RAM, what models may take by default (`workers.ram_budget_mb`, graft-engine's `limits::models_ram`).
+const MODELS_RAM: f64 = 0.6;
 
 /// One model of the list.
 #[derive(Clone, Debug, Deserialize)]
@@ -117,7 +121,8 @@ impl Pc {
     /// card, or one too small for any model.
     pub fn recommended(&self) -> Option<&'static Model> {
         let card = self.card_gib();
-        let fits = |m: &&Model| m.card_gb.is_some_and(|least| card >= least);
+        let fits =
+            |m: &&Model| m.card_gb.is_some_and(|least| card >= least) && self.reads(m.file.size);
         let least = |m: &&Model| (m.card_gb.unwrap_or(0.0) * 10.0) as u32;
         MODELS.iter().filter(fits).max_by_key(least)
     }
@@ -137,9 +142,17 @@ impl Pc {
         self.card_gib() >= LEAST_CARD
     }
 
+    /// Whether a model with a file of `size` bytes can be read into RAM at all (a PC whose RAM is not known: yes).
+    fn reads(&self, size: u64) -> bool {
+        self.ram == 0 || size as f64 * IN_RAM <= self.ram as f64 * MODELS_RAM
+    }
+
     fn fit(&self, short: f64, long: f64, size: u64) -> Fit {
         let card = self.card_gb();
-        if self.can_run() && short + OTHERS_GB <= card {
+        if !self.reads(size) {
+            // 17 GB on a PC with 16 GB of RAM: it would end Graft's Python before it reached the card.
+            Fit::No
+        } else if self.can_run() && short + OTHERS_GB <= card {
             // 8 GB cards keep the rest for their workflows.
             let small = self.card_gib() < 10.5;
             let context = match !small && long + ROOM_GB <= card {
@@ -371,6 +384,8 @@ pub fn pick(choice: &Choice, pc: &Pc, roots: &[PathBuf]) -> Result<Arc<Picked>, 
         return Ok(Arc::new(Picked::outside(*agent)));
     }
     let model = match choice {
+        // Chosen on a PC with a card, and now there is none (or the PC is another): no built-in assistant here (plan E).
+        Choice::Listed(_) if !pc.can_run() => return Err(NO_CARD.to_owned()),
         Choice::Listed(id) => model(id).ok_or_else(|| format!("No model is called {id}"))?,
         _ => pc.recommended().ok_or(NO_CARD)?,
     };

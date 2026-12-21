@@ -87,6 +87,9 @@ pub struct AssistantPanel {
     pub(super) at: Option<String>,
     /// What a screen reader hears, and whether at once.
     pub(super) said: (String, bool),
+    /// Every announcement in order, also those a newer one replaced before anybody looked.
+    #[cfg(test)]
+    pub(super) heard: Vec<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -127,6 +130,7 @@ impl AssistantPanel {
                     this.asked = false;
                     cx.notify();
                 }
+                HubEvent::PythonReady => this.after_setup(cx),
             }),
         ]);
         Self {
@@ -160,6 +164,8 @@ impl AssistantPanel {
             copied: None,
             at: None,
             said: Default::default(),
+            #[cfg(test)]
+            heard: Vec::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -342,7 +348,18 @@ impl AssistantPanel {
                 Some(Part::Text { text } | Part::Thinking { text }) => text,
                 _ => continue,
             };
-            if view.linked || *text == view.given {
+            if view.linked {
+                if turn.end.is_some() {
+                    continue;
+                }
+                // Continue after a stop: the answer grows again, without its links until it is over.
+                view.state.update(cx, |s, cx| s.set_text(text, cx));
+                view.given.clone_from(text);
+                view.linked = false;
+                grown.push(ix);
+                continue;
+            }
+            if *text == view.given {
                 continue;
             }
             match text.strip_prefix(&view.given) {
@@ -360,6 +377,15 @@ impl AssistantPanel {
                 }
             }
         });
+    }
+
+    /// What each text view was handed, and whether its node titles are links.
+    #[cfg(test)]
+    pub(super) fn shown_texts(&self) -> Vec<(String, bool)> {
+        self.texts
+            .values()
+            .map(|v| (v.given.clone(), v.linked))
+            .collect()
     }
 
     /// The view of a text, made when its row is first drawn. Titles of nodes become links when the turn is over.
@@ -482,6 +508,8 @@ impl AssistantPanel {
         }
         if !said.is_empty() {
             self.said = (said.join(". "), loud);
+            #[cfg(test)]
+            self.heard.push(self.said.0.clone());
         }
     }
 
@@ -521,6 +549,22 @@ impl AssistantPanel {
         self.refresh(cx);
         self.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
         self.focus_box(window, cx);
+    }
+
+    /// Python was set up from the card of an answer that stopped for it: that answer goes on by itself.
+    fn after_setup(&mut self, cx: &mut Context<Self>) {
+        let Some(talk) = self.talk.clone() else {
+            return;
+        };
+        let s = talk.snapshot();
+        let stopped_for_it = s.chat.turns().next_back().is_some_and(|t| {
+            matches!(&t.end, Some(End::Failed(f)) if f.help == graft_assistant::chats::Help::SetUp)
+        });
+        if s.state == State::Idle && stopped_for_it {
+            self.before_turn(cx);
+            talk.go_on();
+            self.refresh(cx);
+        }
     }
 
     pub(super) fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {

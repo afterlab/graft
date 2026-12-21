@@ -34,6 +34,8 @@ use crate::models::downloads::get_view;
 /// The answer to "which model now" changed: the panel asks again.
 pub enum HubEvent {
     Chosen,
+    /// Graft's Python parts were set up just now.
+    PythonReady,
 }
 
 /// How far the Python parts are.
@@ -364,7 +366,7 @@ impl Hub {
         .detach();
     }
 
-    pub(super) fn python_done(
+    pub(in crate::assistant) fn python_done(
         &mut self,
         result: Result<Result<Vec<graft_core::EnvInfo>, SetupFailure>, tokio::task::JoinError>,
         cx: &mut Context<Self>,
@@ -380,6 +382,9 @@ impl Hub {
                 hint: format!("{e}. Try again."),
             },
         };
+        if self.python == Python::Ready {
+            cx.emit(HubEvent::PythonReady);
+        }
         self.proceed(cx);
         cx.notify();
     }
@@ -756,7 +761,11 @@ impl Hub {
             Some(Choice::Listed(id)) => models::model(&id),
             _ => None,
         };
-        chosen.or_else(|| self.pc.as_ref()?.recommended())
+        // Without a card that runs one, a model chosen on another day is no offer either (plan E).
+        let runs = self.pc.as_ref().is_none_or(Pc::can_run);
+        chosen
+            .filter(|_| runs)
+            .or_else(|| self.pc.as_ref()?.recommended())
     }
 }
 

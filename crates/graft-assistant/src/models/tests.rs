@@ -42,6 +42,41 @@ fn the_recommended_model_follows_the_card() {
 }
 
 #[test]
+fn a_model_that_cannot_be_read_into_ram_is_not_recommended() {
+    // A model is read into RAM whole before it goes to the card; models may take 60 % of it: 10.3 GB of 16 GiB.
+    let pc16 = |card: u64| pc(&[card], 16);
+    assert_eq!(
+        pc16(24564).recommended().map(|m| m.id.as_str()),
+        Some("gemma-4-12b")
+    );
+    assert_eq!(
+        pc16(12282).recommended().map(|m| m.id.as_str()),
+        Some("qwen3.5-9b")
+    );
+    assert_eq!(
+        pc16(8188).recommended().map(|m| m.id.as_str()),
+        Some("qwen3.5-9b")
+    );
+    let fits: Vec<Fit> = MODELS.iter().map(|m| m.fit(&pc16(24564))).collect();
+    assert_eq!(fits[..2], [Fit::No, Fit::No], "Too large for this PC");
+    assert!(matches!(fits[2], Fit::Card { .. }));
+    // 24 GiB of RAM take 14.4 GB of models, 32 GiB 20.6: the largest model from there.
+    assert_eq!(
+        pc(&[24564], 24).recommended().map(|m| m.id.as_str()),
+        Some("gemma-4-12b")
+    );
+    assert_eq!(
+        pc(&[24564], 32).recommended().map(|m| m.id.as_str()),
+        Some("qwen3.8-27b")
+    );
+    // A PC whose RAM is not known is not held back.
+    assert_eq!(
+        pc(&[24564], 0).recommended().map(|m| m.id.as_str()),
+        Some("qwen3.8-27b")
+    );
+}
+
+#[test]
 fn each_model_says_how_it_runs_here() {
     let fits = |cards: &[u64], ram: u64| -> Vec<Fit> {
         let pc = pc(cards, ram);
@@ -139,6 +174,10 @@ fn a_model_is_picked_only_when_it_is_here_whole() {
         &roots,
     );
     assert_eq!(large.unwrap().context, LONG_CONTEXT);
+    // Chosen once on a PC with a card: where there is none, there is no built-in assistant, also with the files here.
+    let gone = Choice::Listed("qwen3.5-9b".into());
+    assert_eq!(why(&gone, &pc(&[], 64)), NO_CARD);
+    assert_eq!(why(&gone, &pc(&[4096], 64)), NO_CARD);
     let wrong = Choice::File(dir.join("photo.png"));
     assert!(why(&wrong, &here).contains("no language model"));
     let _ = std::fs::remove_dir_all(&dir);

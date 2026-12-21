@@ -21,7 +21,7 @@ from graft_worker import context
 from graft_worker.context import TaskContext
 from graft_worker.executor import Executor
 from graft_worker.models import SimulatedBackend
-from graft_worker.models.manager import ModelManager
+from graft_worker.models.manager import ModelManager, ModelOutOfMemory
 from test_plugins import Plugins, load_of
 
 GB = 1_000_000_000
@@ -226,6 +226,41 @@ class MakeWay(unittest.TestCase):
         self.m.ram_budget = 8 * GB
         self.m.trim(0)
         self.assertEqual(self.tiers(), {"run": ("cpu", False), "helper": ("mmap", True), "run 2": ("cpu", False)})
+
+    def test_a_model_that_cannot_be_in_ram_is_not_read_at_all(self):
+        """16 GB of RAM and a 17 GB model: the step is told there is not enough memory; the system does not end the worker."""
+        loaded: list[str] = []
+
+        def get(key: str, size: int):
+            self.m.assistant = True
+            try:
+                return self.m.get(key, load=lambda: loaded.append(key) or torch.nn.Linear(4, 4), bytes_hint=size, label=key)
+            finally:
+                self.m.assistant = False
+
+        self.m.ram_budget = 9 * GB
+        with self.assertRaisesRegex(ModelOutOfMemory, "big .* does not fit the 9000 MB of RAM that models may take"):
+            get("big", 17 * GB)
+        self.m.ram_budget, self.ram = None, 12 * GB
+        with self.assertRaisesRegex(ModelOutOfMemory, "big .* does not fit the 12000 MB of RAM available"):
+            get("big", 17 * GB)
+        self.assertEqual((loaded, self.tiers()), ([], {}))
+        self.load("run", 4 * GB, assistant=False)
+        self.m.free_vram("offload", None)  # an idle model of a run in RAM goes to its file first
+        move = self.m._move
+
+        def gives_back(e, tier, reason):
+            move(e, tier, reason)
+            self.ram += e.bytes
+
+        self.m._move = gives_back
+        get("small", 14 * GB)
+        self.assertEqual((loaded, self.tiers()), (["small"], {"run": ("mmap", False), "small": ("cpu", True)}))
+        self.m.offload("small", "mmap")
+        self.ram = 10 * GB
+        with self.assertRaisesRegex(ModelOutOfMemory, "small .* does not fit the 10000 MB of RAM available"):
+            get("small", 14 * GB)  # nor read again from its file
+        self.assertEqual((loaded, self.tiers()), (["small"], {"run": ("mmap", False), "small": ("mmap", True)}))
 
     def test_a_model_belongs_to_who_used_it_last(self):
         self.load("shared", GB, assistant=True)
