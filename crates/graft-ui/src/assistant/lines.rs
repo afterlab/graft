@@ -623,6 +623,14 @@ mod tests {
     }
 
     #[test]
+    fn the_text_encoder_is_called_that_and_clip_vision_keeps_its_name() {
+        let done = |ops| edit(ops, ToolState::Done);
+        let reset = |to: &str| json!([{"op": "reset_input", "to": to}]);
+        assert_eq!(done(reset("n_pos:clip")), "Reset Text encoder");
+        assert_eq!(done(reset("n_pos:clip_vision")), "Reset CLIP Vision");
+    }
+
+    #[test]
     fn a_failure_names_the_step_and_says_when_it_goes_on() {
         let op = json!([{"op": "connect", "from": "n_base:latent", "to": "n_decode:samples"}]);
         let failed = tool(

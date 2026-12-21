@@ -27,7 +27,7 @@ pub(super) struct History {
     heads: Option<Vec<Head>>,
     /// The chat that is being renamed, and its field.
     renaming: Option<(String, Entity<InputState>)>,
-    /// The chat that waits for "Delete this chat?".
+    /// The chat that waits for "Remove this chat?".
     deleting: Option<String>,
     /// A chat of another workflow: opened as soon as that workflow's talk is shown.
     pub(super) pending: Option<String>,
@@ -301,9 +301,9 @@ impl AssistantPanel {
                 .border_1()
                 .border_color(theme::color(tk::ColorRole::Border))
                 .type_role(tk::TypeRole::Ui)
-                .child(div().flex_1().min_w_0().child("Delete this chat for good?"))
+                .child(div().flex_1().min_w_0().child("Remove this chat for good?"))
                 .child(
-                    transcript::words("history-delete-yes", "Delete")
+                    transcript::words("history-delete-yes", "Remove")
                         .on_click(cx.listener(move |this, _, _, cx| this.delete(&id, cx))),
                 )
                 .child(
@@ -376,7 +376,7 @@ impl AssistantPanel {
                             })),
                     )
                     .child(
-                        transcript::press(("chat-delete", hash(&delete)), Icon::Trash, "Delete")
+                        transcript::press(("chat-delete", hash(&delete)), Icon::Trash, "Remove")
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.history.deleting = Some(delete.clone());

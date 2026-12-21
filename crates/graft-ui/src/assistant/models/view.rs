@@ -382,7 +382,7 @@ fn row(
                     });
                 }
             };
-            actions = actions.child(button("pick-remove", Icon::Trash, "Remove").on_click(ask));
+            actions = actions.child(button("pick-remove", Icon::Trash, "Delete").on_click(ask));
         }
         _ => {}
     }
