@@ -602,8 +602,22 @@ fn the_built_in_manifests_have_no_unknown_fields() {
 /// Node titles and port labels are written in sentence case ("Strength text encoder", "CFG rescale"): after the first
 /// word only names, acronyms and the like start with a capital. A name that is not an acronym is on this list.
 const PROPER_NAMES: &[&str] = &[
-    "Anima", "Animate", "Anything", "Audio", "Demucs", "Depth", "Flash", "Fun", "Kontext", "Krea",
-    "Music", "Qwen", "Redux", "Stable", "Wan",
+    "Anima",
+    "Animate",
+    "Anything",
+    "Audio",
+    "Demucs",
+    "Depth",
+    "Flash",
+    "Fun",
+    "Kandinsky",
+    "Kontext",
+    "Krea",
+    "Music",
+    "Qwen",
+    "Redux",
+    "Stable",
+    "Wan",
 ];
 
 fn capitalised_words(text: &str) -> Vec<String> {

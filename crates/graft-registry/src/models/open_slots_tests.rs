@@ -908,7 +908,17 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         ("lr_encoder.layers.0.weight", &[64, 3, 3, 3]),
         ("residual_projection.weight", &[768, 1024]),
     ];
-    vec![
+    // The Kandinsky ImageSR bundles are folders, installed under the pack's name.
+    let bundles = [
+        "diffusion_model kandinsky_imagesr flash z/diffusion_models/graft.restore/kandinsky-imagesr-2.0-flash",
+        "diffusion_model kandinsky_imagesr base z/diffusion_models/graft.restore/kandinsky-imagesr-2.0",
+    ]
+    .map(|line| {
+        let mut e = given(line);
+        e.format = FileFormat::Folder;
+        e
+    });
+    let mut files = vec![
         model(
             "z/diffusion_models/relayvsr_x4_int8_convrot.safetensors",
             768,
@@ -927,7 +937,9 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "a/vae/relayvsr_flash_vae_x2_fp32.safetensors",
             decoder,
         ),
-    ]
+    ];
+    files.extend(bundles);
+    files
 }
 
 /// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1) and the face restoration pickles, as the registry names them
