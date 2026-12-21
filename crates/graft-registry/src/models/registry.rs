@@ -790,7 +790,10 @@ mod tests {
             put(&format!("tts/chatterbox/{f}"), "{}");
         }
         // Cohere Transcribe: its config says cohere_asr_v2, it has no preprocessor_config.json, and its word-timing tokenizer is in a subfolder.
-        put("stt/cohere-transcribe-2.0/config.json", "{\"model_type\": \"cohere_asr_v2\"}");
+        put(
+            "stt/cohere-transcribe-2.0/config.json",
+            "{\"model_type\": \"cohere_asr_v2\"}",
+        );
         for f in [
             "model.safetensors",
             "processor_config.json",

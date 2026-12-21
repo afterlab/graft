@@ -143,6 +143,36 @@ class Tiny(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not one of Cohere"):
             self.run_transcribe(noise(5), language="xx")
 
+    def test_text_written_without_spaces_is_joined_without_them(self):
+        cues = [{"text": "今日 は", "words": [{"text": "今日"}, {"text": "は"}]}, {"text": "晴れ", "words": [{"text": "晴れ"}]}]
+        self.assertEqual(cp.cue_text(cues, "ja"), "今日 は晴れ")
+        self.assertEqual(cp.cue_text(cues, None), "今日 は晴れ")
+        self.assertEqual(cp.cue_text([{"text": "one"}, {"text": "two"}], None), "one two")
+        self.assertTrue(cp.unspaced("zh", "x"))
+        self.assertFalse(cp.unspaced("en", "今日"))
+        cues = self.run_transcribe(noise(5), language="ja")
+        self.assertTrue(all(c["text"] == "".join(w["text"] for w in c["words"]) for c in cues))
+
+    def test_words_the_processor_cannot_time_stay_in_the_text_glued_to_a_neighbour(self):
+        def fake(words, pieces=None):
+            tokenizer = SimpleNamespace(tokenize=lambda text: pieces,
+                                        convert_tokens_to_string=lambda parts: b"".join(p.encode("latin-1") if max(map(ord, p)) < 256 else p.encode("utf-8")
+                                                                                       for p in parts).decode("utf-8", errors="replace"))
+            return SimpleNamespace(_map_to_ctc_labels=lambda text, no_space: words, tokenizer=tokenizer)
+
+        chunks = [{"text": "a", "timestamp": (0.0, 0.5)}, {"text": "b", "timestamp": (0.5, 1.0)}]
+        words = cp.words_of(fake([("a", [1]), (",", []), ("b", [2]), (".", [])]), "a , b .", "en", chunks, 10.0)
+        self.assertEqual([(w["text"], w["start"], w["end"]) for w in words], [("a ,", 10.0, 10.5), ("b .", 10.5, 11.0)])
+        # a word the audio did not reach is no part of it; one without labels at the start goes to the first word
+        words = cp.words_of(fake([("-", []), ("a", [1]), ("b", [2]), ("c", [3])]), "- a b c", "en", chunks, 0.0)
+        self.assertEqual([w["text"] for w in words], ["- a", "b"])
+        # a Japanese character of three byte tokens split between two timed tokens stays whole
+        char = "あ".encode("utf-8").decode("latin-1")
+        pieces = ["、", char[0], char[1:], "い"]
+        chunks = [{"text": "x", "timestamp": (1.0, 1.1)}, {"text": "y", "timestamp": (1.1, 1.2)}, {"text": "z", "timestamp": (1.2, 1.3)}]
+        words = cp.words_of(fake([("x", [1]), ("y", [2]), ("z", [3]), ("w", [])], pieces), "text", "ja", chunks, 0.0)
+        self.assertEqual([(w["text"], w["start"], w["end"]) for w in words], [("、", 1.0, 1.1), ("あい", 1.1, 1.3)])
+
     def test_the_prompt_carries_language_and_mode(self):
         processor = self.model.graft_processor
         for language, mode, tokens in (("en", "clean", ["<|clean|>", "<|en|>"]), (None, "verbatim", ["<|verbatim|>", "<|unklang|>"])):

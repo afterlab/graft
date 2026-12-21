@@ -79,7 +79,7 @@ def cohere_transcribe(ctx: g.Context, *, model, audio, language, mode, timestamp
         except ValueError as exc:
             raise g.UserError(str(exc)) from None
     ctx.log.info("%.1f s of audio, %d cues", wave.shape[0] / pipeline.RATE, len(cues))
-    return {"text": " ".join(c["text"] for c in cues), **_cue_outputs(cues)}
+    return {"text": pipeline.cue_text(cues, pipeline.language_code(language)), **_cue_outputs(cues)}
 
 
 @g.node(

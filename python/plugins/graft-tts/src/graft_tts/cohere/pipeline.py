@@ -13,7 +13,7 @@ import torch
 from graft_tts.cohere import ctc
 from graft_tts.whisper.pipeline import RATE, WINDOW_SECONDS, block_edges, group_words, to_mono_16k
 
-__all__ = ["LANGUAGES", "MODES", "RATE", "align_text", "load_model", "to_mono_16k", "transcribe"]
+__all__ = ["LANGUAGES", "MODES", "RATE", "align_text", "cue_text", "load_model", "to_mono_16k", "transcribe"]
 
 LANGUAGES = ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]
 MODES = ["verbatim", "clean"]
@@ -55,10 +55,53 @@ def alignment_logits(model: Any, inputs: Any) -> Any:
     return model.get_alignment_logits(encoded, inputs["input_features"], inputs["attention_mask"])
 
 
-def words_of(chunks: list[dict], offset: float) -> list[dict]:
-    """The processor's [{"text", "timestamp": (start, end)}] -> [{"start", "end", "text"}] shifted by offset seconds."""
-    return [{"start": float(c["timestamp"][0]) + offset, "end": float(c["timestamp"][1]) + offset, "text": str(c["text"]).strip()}
-            for c in chunks if str(c["text"]).strip()]
+def unspaced(language: str | None, text: str) -> bool:
+    """Whether this text is written without spaces between words (Chinese and Japanese, named or, with language auto, guessed from the script)."""
+    from transformers.models.cohere_asr_v2 import processing_cohere_asr_v2 as module
+
+    return language in module._NO_SPACE_LANGS or (language is None and module._is_chinese_or_japanese_script(text))
+
+
+def cue_text(cues: list[dict], language: str | None) -> str:
+    """All the cues' text in one string: joined by a space, or by nothing for text written without spaces."""
+    texts = [c["text"] for c in cues]
+    return ("" if unspaced(language, "".join(texts)) else " ").join(texts)
+
+
+def words_of(processor: Any, text: str, language: str | None, chunks: list[dict], offset: float) -> list[dict]:
+    """The words of `text` with their times, from what the processor timed (`chunks`, [{"text", "timestamp": (start, end)}]), shifted by offset s.
+
+    The processor times only the words that have labels in the timing head. A word without any (punctuation on its own, a character the head
+    has no class for: in Japanese some of the text) stays in the text, glued to the word before it (to the next at the start); a word with
+    labels the audio did not reach is not part of the result. Chinese and Japanese are timed token by token and a character can be several
+    byte tokens: tokens are joined until the characters are whole, so that no cue starts or ends inside one."""
+    no_space = unspaced(language, text)
+    words = processor._map_to_ctc_labels(text, no_space)
+    pieces = processor.tokenizer.tokenize(text) if no_space else [w for w, _ in words]
+    labelled = [i for i, (_, labels) in enumerate(words) if labels]
+    timed = dict(zip(labelled, chunks))  # the first len(chunks) labelled words are the timed ones
+    units: list[dict] = []
+    pending: list[str] = []
+    for i, piece in enumerate(pieces):
+        if i in timed:
+            start, end = timed[i]["timestamp"]
+            units.append({"start": float(start) + offset, "end": float(end) + offset, "pieces": [*pending, piece]})
+            pending = []
+        elif not words[i][1]:
+            (units[-1]["pieces"] if units else pending).append(piece)
+
+    def join(parts: list[str]) -> str:
+        return processor.tokenizer.convert_tokens_to_string(parts) if no_space else " ".join(parts)
+
+    broken = chr(0xFFFD)
+    out: list[dict] = []
+    for unit in units:
+        if out and no_space and broken in join(out[-1]["pieces"]):
+            out[-1]["pieces"] += unit["pieces"]
+            out[-1]["end"] = unit["end"]
+        else:
+            out.append(unit)
+    return [{"start": u["start"], "end": u["end"], "text": join(u["pieces"]).strip()} for u in out]
 
 
 def transcribe(model: Any, wave: np.ndarray, *, device: torch.device, dtype: torch.dtype, language: str, mode: str, timestamps: str,
@@ -89,12 +132,18 @@ def transcribe(model: Any, wave: np.ndarray, *, device: torch.device, dtype: tor
             continue
         logits = out.alignment_logits if fused else alignment_logits(model, inputs)
         timed = _time_words(processor, texts, logits, inputs["attention_mask"], [lang] * len(texts))
-        for (a, _), result in zip(group, timed):
-            words += words_of(result["chunks"], a / RATE)
+        for (a, _), text, result in zip(group, texts, timed):
+            words += words_of(processor, text, lang, result["chunks"], a / RATE)
             if result["unaligned_words"] or result["alignment_error"]:
                 warn(f"words without a time near {a / RATE:.1f} s: {result['alignment_error'] or len(result['unaligned_words'])}")
     progress(len(pieces), len(pieces))
-    return group_words(words, max_chars) if timestamps == "word" else cues
+    if timestamps != "word":
+        return cues
+    cues = group_words(words, max_chars)
+    for cue in cues:  # tokens of Chinese and Japanese are timed one by one: their cue text has no spaces
+        if unspaced(lang, cue["text"]):
+            cue["text"] = "".join(w["text"] for w in cue["words"])
+    return cues
 
 
 def align_text(model: Any, wave: np.ndarray, text: str, *, device: torch.device, dtype: torch.dtype, language: str, max_chars: int,
@@ -124,5 +173,8 @@ def align_text(model: Any, wave: np.ndarray, text: str, *, device: torch.device,
                                         word_boundary_logits=torch.cat([pad(b, spectro) for b in boundary]))
     result = _time_words(processor, text, merged, features["attention_mask"].to(merged.word_timestamp_logits.device), lang,
                          audio_chunk_index=features["audio_chunk_index"])
-    cues = group_words(words_of(result["chunks"], 0.0), max_chars)
+    cues = group_words(words_of(processor, text, lang, result["chunks"], 0.0), max_chars)
+    for cue in cues:
+        if unspaced(lang, cue["text"]):
+            cue["text"] = "".join(w["text"] for w in cue["words"])
     return cues, [w["text"] for w in result["unaligned_words"]], result["alignment_error"]
