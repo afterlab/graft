@@ -25,6 +25,12 @@ _H3IMAGE = ("minimax-h3-image-community-license", "https://huggingface.co/MiniMa
             "not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service")
 _MAGREF = ("apache-2.0", "https://github.com/MAGREF-Video/MAGREF", "")
 _MIT = ("mit", "", "")
+_IDEOGRAM46 = ("ideogram-4-6-non-commercial",
+               "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+               "non-commercial use only; gated: accept its terms on Hugging Face and save a token")
+_IDEOGRAM46_LORA = ("ideogram-4-6-non-commercial",
+                    "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+                    "non-commercial use only (made from Ideogram 4.6 dev)")
 _YOLO10 = ("agpl-3.0", "https://huggingface.co/jameslahm/yolov10m",
            "software you offer with it has to be open source under the same licence")
 
@@ -205,6 +211,39 @@ _FILES = (
         ("flux2-vae", "FLUX.2 VAE", "vae", "flux2",
          "split_files/vae/flux2-vae.safetensors", 336211292,
          "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"),
+    )),
+    ("ideogram-ai/Ideogram-4.6-dev-Comfy", "d93b2476272e07ca999f8931ed950b7d8691c2ac", _IDEOGRAM46, (
+        ("ideogram-4.6-dev-int8", "Ideogram 4.6 dev (int8)", "diffusion_model", "ideogram46",
+         "diffusion_models/ideogram_4.6_int8_convrot.safetensors", 9588217306,
+         "065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af", {"gated": True}),
+        ("ideogram-4.6-dev-bf16", "Ideogram 4.6 dev (bf16)", "diffusion_model", "ideogram46",
+         "diffusion_models/ideogram_4.6_bf16.safetensors", 18563372656,
+         "33efa1039530cd9e1545fd8d169e11c2d68dcac6988f447b2f4be53cf7b30d29", {"gated": True}),
+        ("ideogram-4.6-magic-prompt-lora", "Ideogram 4.6 magic prompt LoRA (Qwen3-VL 8B)", "lora", "qwen3vl_8b",
+         "loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors", 840052936,
+         "6619532aa6cd3ee869a5efeb7f808b35fbdf48c0e96e52bcba24fdcedf2670c0",
+         {"gated": True, "needs": ["ideogram-4.6-magic-prompt-system-prompts"]}),
+    )),
+    # The magic prompt's three system prompts (the release's own text, not shipped with Graft): installed beside the LoRA.
+    ("ideogram-ai/Ideogram-4.6-dev", "3293483fef40536b15b2edbb9696ecb870432493", _IDEOGRAM46, (
+        ("ideogram-4.6-magic-prompt-system-prompts", "Ideogram 4.6 magic prompt system prompts", "lora", "qwen3vl_8b",
+         "magic_prompt_lora/system_prompts.json", 3589,
+         "470b1f690dbc569fe71ac3362267ba0eafbe6030bbde608d097586c0eac8fe71", {"gated": True}),
+    )),
+    ("lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA", "c1c2179c5ab17d524a30b1e0caccc9001a986402", _IDEOGRAM46_LORA, (
+        ("ideogram-4.6-edmd-3step-lora", "Ideogram 4.6 dev 3-step LoRA (eDMD)", "lora", "ideogram46",
+         "ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors", 501413728,
+         "57dfebea4014626391d21c9b97158edd33b0f1da8e765bccf70c53f54944ee81"),
+    )),
+    ("ausboss/Ideogram-4.6-Dev-Outpaint-LoRA", "7eee6039e254ba9fb2556d18899e59a52d6c93b9", _IDEOGRAM46_LORA, (
+        ("ideogram-4.6-outpaint-lora", "Ideogram 4.6 dev outpaint LoRA", "lora", "ideogram46",
+         "ideogram-4.6-dev-outpaint.safetensors", 211734008,
+         "8d1905f4553efd680886e977dd8823cbfd59f0dc658da148ab9c17c57544a4a3"),
+    )),
+    ("Mayradai/ID4.6_Upscale_lora", "77b2282c12e0a1102a1b9784c17119142e34b9a1", _IDEOGRAM46_LORA, (
+        ("ideogram-4.6-upscale-lora", "Ideogram 4.6 dev upscale LoRA", "lora", "ideogram46",
+         "ID4.6_Up_lora.safetensors", 99639576,
+         "ef9eb42d86ed5645d36a48113b1fa91ad2be775d247617a22453541e9eb9e374"),
     )),
     ("Comfy-Org/MiniMax-H3", "4b53a35191437de05370da548e59aeabe2a5a09a", _H3, (
         ("h3-fl2va-int8", "MiniMax H3 (int8)", "diffusion_model", "h3",
@@ -400,6 +439,11 @@ _LINKS = (
       "https://huggingface.co/TencentGameMate/chinese-wav2vec2-base/resolve/5f7a6cfdfc5440ec78748f79a9dd66f077c2b463/"), (
         ("chinese-wav2vec2-base.safetensors", "model.safetensors", 380204696,
          "b86f5be7b752fc655c27387a75712f733315a30f976e5875491599615399e773"),
+    )),
+    (("ideogram-4.6-dmd2-2step-lora", "Ideogram 4.6 dev 2-step LoRA (DMD2)", "lora", "ideogram46", False, _IDEOGRAM46_LORA,
+      "https://huggingface.co/linoyts/Ideogram-4.6-dev-DMD2-2steps/resolve/71a948e610c03e1945822c07a99b6876291c0327/"), (
+        ("ideogram-4.6-dev-dmd2-2steps.safetensors", "pytorch_lora_weights.safetensors", 80249680,
+         "be7ea57b8dbdf21ef669451fb28c0fa5a6d41babc2696f4c8c7a9537441da6f4"),
     )),
 )
 for (_id, _title, _kind, _arch, _folder, (_name, _url, _note), _base), _files in _LINKS:

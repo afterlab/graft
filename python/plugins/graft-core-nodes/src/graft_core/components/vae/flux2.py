@@ -160,8 +160,10 @@ def _stats(vae, like: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
 
 
 @torch.inference_mode()
-def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check=None) -> torch.Tensor:
-    """Images `[B, 3, H, W]` in 0..1 (sides multiples of 16) -> model-space latents `[B, 128, H/16, W/16]`, float32 on CPU."""
+def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check=None, stats=None) -> torch.Tensor:
+    """Images `[B, 3, H, W]` in 0..1 (sides multiples of 16) -> model-space latents `[B, 128, H/16, W/16]`, float32 on CPU.
+    `stats(vae, like)`: the (mean, std) the patchified latent is normalised with (default: the file's batch-norm ones)."""
+    stats = stats or _stats
     if vae.encoder is None:
         raise g.UserError("vae.no_encoder: this VAE file has no usable encoder (a decoder-only VAE decodes only)")
     device, param = g.module_device(vae), next(vae.encoder.parameters())
@@ -170,20 +172,21 @@ def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int =
         for item in images.split(1):
             x = item.to(device=device, dtype=param.dtype) * 2.0 - 1.0
             z = patchify(vae.encode(x).latent_dist.mean.float())
-            mean, std = _stats(vae, z)
+            mean, std = stats(vae, z)
             out.append(((z - mean) / std).cpu())
     return torch.cat(out)
 
 
 @torch.inference_mode()
-def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check=None) -> torch.Tensor:
-    """Model-space latents `[B, 128, h, w]` -> images `[B, 3, 16h, 16w]` in 0..1, float32 on CPU."""
+def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check=None, stats=None) -> torch.Tensor:
+    """Model-space latents `[B, 128, h, w]` -> images `[B, 3, 16h, 16w]` in 0..1, float32 on CPU (`stats` as in `encode`)."""
+    stats = stats or _stats
     device, param = g.module_device(vae), next(vae.decoder.parameters())
     out = []
     with tiling(vae, tile, overlap), checked(vae.decoder, check):
         for item in samples.split(1):
             item = item.to(device, torch.float32)
-            mean, std = _stats(vae, item)
+            mean, std = stats(vae, item)
             z = unpatchify(item * std + mean).to(param.dtype)
             out.append(vae.decode(z).sample.float().cpu())
     return ((torch.cat(out) + 1.0) / 2.0).clamp(0.0, 1.0)

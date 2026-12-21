@@ -152,10 +152,12 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, family: st
         arch = family  # SD 1.x and SDXL autoencoders are the same network with a different latent scale
     elif family not in ("auto", arch) and (spec := find_family(family)) is not None and spec.vae:
         want = spec.layout(family).channels
-        if (spec.vae or vae_registry.DEFAULT) != entry.id or want != found.get("latent_channels"):
+        served = vae_registry.vae_for({"vae": spec.vae})
+        if entry.id not in (served.id, served.reads) or want != found.get("latent_channels"):
             raise g.UserError(f"{vae.name or path.name} is a {found.get('latent_channels')}-channel {label} VAE; {spec.title} takes "
-                              f"the {spec.vae} VAE with {want} latent channels")
+                              f"the {served.reads or spec.vae} VAE with {want} latent channels")
         arch = family  # a shared autoencoder serving another family (same weights and latent scale)
+        entry = served  # or the family's own latent space on the same weights (Ideogram 4.6 on the FLUX.2 VAE)
     if arch == "sd15":
         found["scaling_factor"] = sd15_scale.SCALING_FACTOR
     if entry.id != vae_registry.DEFAULT:
