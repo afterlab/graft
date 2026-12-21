@@ -60,6 +60,28 @@ class Block(nn.Module):
         self.feed_forward = FeedForward(cfg.dim, cfg.ff[i])
         self.register_buffer("visual_modulation_table", torch.zeros(rows, 6 * cfg.dim))
         self.register_buffer("xattn_bias_table", torch.zeros(rows, cfg.dim))
+        self.flash, self.compute = cfg.flash, torch.float32  # the compute dtype, set by KandinskySR
+
+    def forward(self, x: torch.Tensor, row: int, cos: torch.Tensor, sin: torch.Tensor, grid: tuple[int, int, int], how) -> torch.Tensor:
+        """One block on the float32 residual stream `x` [1, h*w, dim], in place; `grid` is (h, w, window). Every weight of the
+        block is used inside this call, so a streamed block is on the card for it alone."""
+        h, w, window = grid
+        n, dtype = h * w, self.compute
+        m = self.visual_modulation_table[row].view(1, 1, -1).chunk(6, -1)
+        a = self.self_attention
+        q, k, v = (p.reshape(1, n, a.heads, a.head_dim) for p in a.project(_modulate(x, m[0], m[1], dtype)))
+        q, k = _rotate(q, a.query_norm, cos, sin), _rotate(k, a.key_norm, cos, sin)
+        if self.flash:
+            y = na.neighborhood(*(t.reshape(1, h, w, a.heads, a.head_dim) for t in (q, k, v)), window, how)
+        else:
+            y = attention(q, k, v, layout="bshd")
+        del q, k, v
+        x.addcmul_(a.out_layer(y.reshape(1, n, -1)).float(), m[2].float())
+        x.add_(self.xattn_bias_table[row].float())
+        del y
+        for part in x.split(FF_CHUNK, dim=1):
+            part.addcmul_(self.feed_forward(_modulate(part, m[3], m[4], dtype)).float(), m[5].float())
+        return x
 
 
 class Embeddings(nn.Module):
@@ -112,6 +134,8 @@ class KandinskySR(nn.Module):
         self.cfg, self.dtype = cfg, dtype
         self.visual_embeddings = Embeddings(cfg.dim)
         self.visual_transformer_blocks = nn.ModuleList(Block(cfg, i) for i in range(cfg.blocks))
+        for block in self.visual_transformer_blocks:
+            block.compute = dtype
         if cfg.flash:
             self.bridge = nn.Linear(cfg.dim, cfg.dim, bias=False)
             self.register_buffer("bridge_bias", torch.zeros(cfg.dim))
@@ -142,20 +166,7 @@ class KandinskySR(nn.Module):
                 check()
             if cfg.flash and i == BRIDGE_AT:
                 x.add_(self.bridge(x.to(dtype)).float()).add_(self.bridge_bias.float())
-            m = block.visual_modulation_table[row].view(1, 1, -1).chunk(6, -1)
-            a = block.self_attention
-            q, k, v = (p.reshape(1, n, a.heads, a.head_dim) for p in a.project(_modulate(x, m[0], m[1], dtype)))
-            q, k = _rotate(q, a.query_norm, cos, sin), _rotate(k, a.key_norm, cos, sin)
-            if cfg.flash:
-                y = na.neighborhood(*(t.reshape(1, h, w, a.heads, a.head_dim) for t in (q, k, v)), window, how)
-            else:
-                y = attention(q, k, v, layout="bshd")
-            del q, k, v
-            x.addcmul_(a.out_layer(y.reshape(1, n, -1)).float(), m[2].float())
-            x.add_(block.xattn_bias_table[row].float())
-            del y
-            for part in x.split(FF_CHUNK, dim=1):
-                part.addcmul_(block.feed_forward(_modulate(part, m[3], m[4], dtype)).float(), m[5].float())
+            x = block(x, row, cos, sin, (h, w, window), how)
         shift, scale = self.out_layer.modulation.out_layer(F.silu(self.time_embed_table[row][None])).chunk(2, -1)
         out = self.out_layer.out_layer((F.layer_norm(x, (cfg.dim,)) * (1 + scale.float()) + shift.float()).to(dtype)).float()
         return out.reshape(1, h, w, c, PATCH, PATCH).permute(0, 3, 1, 4, 2, 5).reshape(1, c, hh, ww)
