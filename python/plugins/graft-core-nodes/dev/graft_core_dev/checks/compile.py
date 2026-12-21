@@ -21,6 +21,8 @@ from graft_core.sampling.ext.compile import regional as R
 from graft_core_dev.tiny import chain
 from torch import nn
 
+CPU = torch.device("cpu")  # every network here computes on the CPU, a card in the machine or not: using() is told so, as by the sampler
+
 
 def _rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
     a, b = x.chunk(2, -1)
@@ -91,7 +93,7 @@ def toy_problems() -> list[str]:
             for i, b in enumerate(net.blocks):
                 b.register_forward_pre_hook(lambda _m, _a, i=i: hooked.append(i))
             with C.override("blocks", backend=backend):
-                with C.using(net, None):
+                with C.using(net, None, CPU):
                     if not all("forward" in b.__dict__ for b in net.blocks):
                         problems.append("blocks were not swapped in")
                     first = net(x)
@@ -153,7 +155,7 @@ def quant_route_problems() -> list[str]:
         seen = {code: len(reasons) for code, reasons in guard_failures.items()}
         with C.override("blocks", backend=backend):
             for _ in range(2):  # two runs of one worker
-                with C.using(net, None):
+                with C.using(net, None, CPU):
                     if not all(torch.device("cpu") in b.lin._routes for b in net.blocks):
                         problems.append("using() did not settle the quantised linears' routes before the first call")
                     outs.append(net(x))
@@ -177,10 +179,10 @@ def off_and_fallback_problems() -> list[str]:
         net = _net()
         ref = net(x)
         with C.override("off"):
-            with C.using(net, None):
+            with C.using(net, None, CPU):
                 if any("forward" in b.__dict__ for b in net.blocks) or not torch.equal(net(x), ref):
                     problems.append("mode off changed the network")
-        with C.using(net, {"compile": "off"}):
+        with C.using(net, {"compile": "off"}, CPU):
             if any("forward" in b.__dict__ for b in net.blocks):
                 problems.append("a descriptor with mode off swapped blocks")
 
@@ -189,7 +191,7 @@ def off_and_fallback_problems() -> list[str]:
 
         R._failed.clear()
         with C.override("blocks", backend=broken):
-            with C.using(net, None):
+            with C.using(net, None, CPU):
                 out = net(x)
                 out2 = net(x)
         if not torch.equal(out, ref) or not torch.equal(out2, ref):

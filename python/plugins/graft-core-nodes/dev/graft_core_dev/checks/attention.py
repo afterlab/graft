@@ -172,7 +172,8 @@ def noisy(host, steps):
 
     def disturb(out, _call, args):
         size = torch.finfo(out.dtype).eps * float(args[2].abs().max())
-        return (out.double() + (torch.rand(out.shape, generator=gen, dtype=torch.float64) - 0.5) * size).to(out.dtype)
+        noise = torch.rand(out.shape, generator=gen, dtype=torch.float64).to(out.device)  # drawn on the CPU: the same noise on any device
+        return (out.double() + (noise - 0.5) * size).to(out.dtype)
 
     with _calls(disturb):
         return chain.run(host, steps)
