@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import difflib
+
 from .config import OmniVoiceError
 
 LANGUAGES = {
@@ -667,5 +669,7 @@ def resolve_language(language: str | None) -> str | None:
         return text.lower()
     if text.lower() in BY_NAME:
         return BY_NAME[text.lower()]
+    near = [n for n in BY_NAME if text.lower() in n] or difflib.get_close_matches(text.lower(), list(BY_NAME), n=4, cutoff=0.6)
+    hint = (" Names that are close: " + ", ".join(f"{LANGUAGES[BY_NAME[n]]} ({BY_NAME[n]})" for n in near[:4]) + ".") if near else ""
     raise OmniVoiceError(f"OmniVoice does not know the language {text!r}: use a language name such as German or an id such as de "
-                         "(or leave the language empty to let the model decide); docs/families/omnivoice.md lists them")
+                         f"(or leave the language empty to let the model decide).{hint} docs/families/omnivoice.md lists them")

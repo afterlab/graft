@@ -760,7 +760,7 @@ mod tests {
 
     /// The speech pack's own rules on the folders its models come in: spaCy, Chatterbox and Perth have no
     /// config.json; Florence-2 has Whisper's four files but its config says florence2, so it is no Whisper;
-    /// a Cohere Transcribe folder is an stt model of its own arch; a VoxCPM2 folder (its config says architecture, no model_type) is a tts one.
+    /// a Cohere Transcribe folder is an stt model of its own arch; a VoxCPM2 folder (its config says architecture, no model_type) is a tts one; so is an OmniVoice folder (model_type omnivoice, its audio tokenizer inside).
     #[test]
     fn the_speech_pack_rules_find_their_folders_and_no_florence_whisper() {
         let root =
@@ -813,6 +813,18 @@ mod tests {
             "tokenizer_config.json",
         ] {
             put(&format!("tts/voxcpm2/{f}"), "{}");
+        }
+        put(
+            "tts/omnivoice/config.json",
+            "{\"model_type\": \"omnivoice\", \"llm_config\": {}}",
+        );
+        for f in [
+            "model.safetensors",
+            "tokenizer.json",
+            "audio_tokenizer/config.json",
+            "audio_tokenizer/model.safetensors",
+        ] {
+            put(&format!("tts/omnivoice/{f}"), "{}");
         }
         put("tts/perth-implicit/perth_net_250000.pth.tar", "x");
         put("tts/perth-implicit/hparams.yaml", "x");
@@ -879,6 +891,7 @@ mod tests {
             ("stt/whisper-large-v3-turbo", "stt", "whisper_stt"),
             ("tts/chatterbox", "tts", "chatterbox"),
             ("tts/en_core_web_sm", "g2p_model", "spacy_en"),
+            ("tts/omnivoice", "tts", "omnivoice"),
             ("tts/perth-implicit", "watermark", "perth"),
             ("tts/voxcpm2", "tts", "voxcpm2"),
         ];

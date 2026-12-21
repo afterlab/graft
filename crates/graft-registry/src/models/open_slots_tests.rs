@@ -864,6 +864,7 @@ fn audio_files() -> Vec<ModelEntry> {
         "stt cohere_stt - z/stt/cohere-transcribe-2.0",
         "tts chatterbox - z/tts/chatterbox-english",
         "tts kokoro - z/tts/kokoro-82m",
+        "tts omnivoice - z/tts/omnivoice",
         "tts qwen3_tts - z/tts/qwen3-tts-0.6b-base",
         "tts voxcpm2 - z/tts/voxcpm2",
         "watermark perth - z/watermark/perth-implicit",
