@@ -39,6 +39,15 @@ fn the_recommended_model_follows_the_card() {
             assert!(matches!(m.fit(&pc), Fit::Card { .. }), "{cards:?}");
         }
     }
+    // Qwen4 35B-A3B solved as many of the 20 tasks as Qwen3.8 27B, more slowly: it is never the default, also on a PC whose
+    // RAM can read its file and on larger cards.
+    for cards in [&[24564][..], &[49140], &[81559]] {
+        let pc = pc(cards, 128);
+        let found = pc.recommended().map(|m| m.id.as_str());
+        assert_eq!(found, Some("qwen3.8-27b"), "{cards:?}");
+        let qwen4 = model("qwen4-35b-a3b").unwrap();
+        assert!(matches!(qwen4.fit(&pc), Fit::Card { .. }), "{cards:?}");
+    }
 }
 
 #[test]
