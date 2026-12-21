@@ -223,11 +223,30 @@ class ModelManager:
         """mmap -> cpu: rebuild the module from its loader (the weight file's pages are in the page cache), after
         making room for it under the RAM budget."""
         self._enforce_ram(extra=e.bytes, keep=e)
+        if e.assistant:
+            self._room_in_ram(e.bytes, e.label, keep=e)
         t0 = time.monotonic()
         e.module = e.loader()  # type: ignore[misc] - entries without a loader never reach the mmap tier
         e.tier = "cpu"
         self._dirty = True
         log.info("reloaded %s mmap -> cpu (%s) in %d ms", e.label, _size(e.bytes), (time.monotonic() - t0) * 1000)
+
+    def _room_in_ram(self, need: int, label: str, keep: Entry | None = None) -> None:
+        """The assistant's model is read into RAM whole before it goes to the card. When it cannot be there even with every idle model
+        of a run dropped to its file, it is not read at all: the step says that there is not enough memory instead of the system
+        ending the worker (a 17 GB model on a PC with 16 GB of RAM)."""
+        if self._over_budget:
+            raise ModelOutOfMemory(f"{label} ({need // _MB} MB) does not fit the {self.ram_budget // _MB} MB of RAM that models may take "
+                                   "on this PC; it is read into RAM before it goes to the card")
+        free = self._available_ram()
+        while free < need and (e := self._lru(lambda e: e.tier == "cpu" and e.loader is not None and e is not keep, kept=False)) is not None:
+            self._move(e, "mmap", f"{label} is read into RAM ({_size(need)})")
+            gc.collect()
+            ram.give_back()
+            free = self._available_ram()
+        if free < need:
+            raise ModelOutOfMemory(f"{label} ({need // _MB} MB) does not fit the {free // _MB} MB of RAM available; "
+                                   "it is read into RAM before it goes to the card")
 
     def _detach(self, e: Entry) -> None:
         """Take group-offload hooks off an entry; hooks that cannot be removed cost the module (rebuilt on use)."""
@@ -332,6 +351,8 @@ class ModelManager:
                     if entry is None:
                         self._phase_switch(int(bytes_hint or 0), key)
                         self._enforce_ram(extra=int(bytes_hint or 0))
+                        if self.assistant:
+                            self._room_in_ram(int(bytes_hint or 0), label or key)
                 if entry is None:
                     module = load()
                     with self._lock:
