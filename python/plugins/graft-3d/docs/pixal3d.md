@@ -64,7 +64,7 @@ All three save a textured mesh: **TRELLIS.2 textured mesh** cleans the decoder's
 
 ## Measured
 
-On an RTX 4090 (24 GB), from the picture to the saved GLB with 500,000 faces and 2048 px textures, all through the 1024 cascade. Memory is the
+On a 24 GB card, from the picture to the saved GLB with 500,000 faces and 2048 px textures, all through the 1024 cascade. Memory is the
 peak of Graft's worker on the card.
 
 | Run | Time | Memory | With a 12 GB budget |

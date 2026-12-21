@@ -38,7 +38,7 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 
 <p align="center">
   <img src="docs/images/hero.jpg" alt="The Graft window after a text-to-image run. The workflow reads from left to right: model, text encoder, prompt, sampler, decode and save. The result, a ramen bar on a rainy night with a red neon sign that says GRAFT, is large in its node and in Outputs, above thumbnails of other pictures, two clips and a 3D model" width="100%">
-  <br><sub><b>Write a prompt, press Run.</b> The <a href="docs/families/zimage.md">Z-Image Turbo</a> template made this picture in about 11 seconds on an RTX 4090.
+  <br><sub><b>Write a prompt, press Run.</b> The <a href="docs/families/zimage.md">Z-Image Turbo</a> template made this picture in about 11 seconds on a 24 GB card.
   The thumbnails on the right came out of Graft too.</sub>
 </p>
 
@@ -143,7 +143,7 @@ Graft plans every run on the memory your graphics card really has free. What doe
 to the card block by block, only for as long as it is needed. When a run still runs out of memory, Graft tries again by itself with less of
 the model on the card.
 
-We tested this on a 24 GB card (RTX 4090) limited to 8 GB and to 12 GB, with the templates as they ship:
+We tested this on a 24 GB card limited to 8 GB and to 12 GB, with the templates as they ship:
 
 | Limited to 8 GB | | Limited to 12 GB | |
 |---|---|---|---|
@@ -240,7 +240,7 @@ comes from your package manager. Graft keeps itself up to date.
    smallest (2.1 GB).
 3. **Open a template.** Open **Templates** on the left and pick one for your model, such as "SD 1.5 text to image".
 4. **Press Run**, or Ctrl+Enter. The picture appears in its node and in **Outputs**: about
-   2 seconds with SD 1.5 and 5 with SDXL on an RTX 4090, once the model has been read from the disk.
+   2 seconds with SD 1.5 and 5 with SDXL on a 24 GB card, once the model has been read from the disk.
 
 [Getting started](docs/getting-started.md) goes through the same steps with more detail.
 

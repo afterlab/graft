@@ -102,7 +102,7 @@ LoRAs come with licences of their own.
 ### 3D
 
 Each template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
-opens in [Outputs](window.md#outputs), where you can turn it. On an RTX 4090 the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
+opens in [Outputs](window.md#outputs), where you can turn it. On a 24 GB card the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
 and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([times and memory](#times-and-memory)).
 
 | Model | Workflows to start with | Licence |
@@ -143,7 +143,7 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 
 ## Times and memory
 
-Before 0.1.0 the shipped workflows ran on one computer with an RTX 4090 (24 GB), with the settings they ship with. One main workflow per
+Before 0.1.0 the shipped workflows ran on one computer with a 24 GB card, with the settings they ship with. One main workflow per
 model is listed here; the [family pages](families/) have the others and say which files ran.
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |

@@ -26,6 +26,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The 0.1.x freeze has the new nodes, model rules and downloads added; nothing that 0.1.1 promised changed.
+- The docs name the card size they were measured on, not the card's model.
+
+### Fixed
+
+- A compiled model that runs on the processor while a graphics card is present no longer compiles again on its second run (the int8
+  rotation tables were prepared for the card instead of the processor).
 
 ## [0.1.1] - 2026-12-21
 
@@ -354,7 +360,7 @@ works out of the box.
 
 - **3D from a picture.** TRELLIS.2 (512, and the cascade to 1024), Pixal3D (one picture, or several views of the object) and
   Hunyuan3D 2.1 (the shape, then its textures painted from six views). Each has a template that starts from an ordinary photo:
-  BiRefNet cuts the object out first. On an RTX 4090 the TRELLIS.2 template took 11 seconds from the picture to a GLB with 500,000 faces and
+  BiRefNet cuts the object out first. On a 24 GB card the TRELLIS.2 template took 11 seconds from the picture to a GLB with 500,000 faces and
   its textures, the Pixal3D template 23, and the Hunyuan3D template about 50 to 70. With a 12 GB memory budget TRELLIS.2 took 15 seconds and 9.7 GB, and
   Hunyuan3D 64 seconds and 9.1 GB.
 - **3D tools.** Save mesh writes GLB or OBJ with a poster picture. TRELLIS.2 textured mesh, which also finishes the Pixal3D models, cleans a
@@ -364,7 +370,7 @@ works out of the box.
   3D entry, the poster is the thumbnail, and deleting a mesh takes its poster, material and textures along. A mesh of 1.1 million
   triangles turns at about 30 pictures per second.
 - **Upscaling and restoration.** SeedVR2 (3B and 7B) restores and enlarges pictures and clips in one step: a picture from 512 to 1024 px
-  in 1.3 seconds on an RTX 4090. It picks smaller tiles by itself when the card is short of memory, and the 7B ran with a 6 GB budget.
+  in 1.3 seconds on a 24 GB card. It picks smaller tiles by itself when the card is short of memory, and the 7B ran with a 6 GB budget.
   RelayVSR enlarges clips 4x or 2x and keeps their sound, 46 frames to 1280x768 in 3.1 seconds; its Window blend keeps fine texture
   from jumping at its reference frames. Restore faces finds every face in a picture and repairs it with GFPGAN v1.4 or
   RestoreFormer++. Templates: SeedVR2 restore and upscale a picture, RelayVSR video upscale, Face restoration of a photo.

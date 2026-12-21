@@ -139,7 +139,7 @@ the same projection with the time embedder.
     LoRA; a turbo LoRA behind it made fur a little crisper in our test and moved the clip a little further from the original.
   - Workflows saved from the 0.1.0 template keep their own settings (latent enlarged, denoise 0.5 at shift 12: start at 0.923).
     Measured on 124 frames against the 768p clip, at 768p size: PSNR 19.7 dB with those, 29.8 dB now; finest detail 5.9 times the
-    clip's with those, 1.0 times now. RTX 4090: 1170 s (768p pass 482 s, encoding 163 s, refining 430 s), 23.1 GB on the card;
+    clip's with those, 1.0 times now. 24 GB card: 1170 s (768p pass 482 s, encoding 163 s, refining 430 s), 23.1 GB on the card;
     0.1.0 took 1188 s and 22.9 GB. The enlarged frames take about 5 GB more system memory.
 - Memory of long sequences: 5 s at 2560x1440 is 134,000 rows. Above 102,400 rows (768p: about 14 s) the network's wide layers run 16,384 rows
   at a time, which needs 95 KB a row beside the model instead of 160. The attention still sees every row. The numbers differ from a run in one piece by rounding only.
