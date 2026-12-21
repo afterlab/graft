@@ -45,8 +45,21 @@ pub fn icon(tool: &str) -> Icon {
     }
 }
 
+/// The user said no to what the tool asked (a download, say): that is an answer, not a failure.
+pub fn declined(tool: &ToolUse) -> bool {
+    tool.state == ToolState::Failed && tool.result.starts_with("denied: ")
+}
+
 /// The one line of a tool. `again`: it failed and the assistant goes on.
 pub fn line(tool: &ToolUse, names: &dyn Titles, again: bool) -> String {
+    if declined(tool) {
+        return match tool.name.as_str() {
+            "prepare_workflow" => "Looked at what the workflow needs".into(),
+            "download_models" => "Nothing was downloaded".into(),
+            "run" => "Did not run".into(),
+            _ => failed(tool, names),
+        };
+    }
     match tool.state {
         ToolState::Writing | ToolState::Running => running(tool, names),
         ToolState::Done => done(tool, names),
@@ -646,6 +659,24 @@ mod tests {
         assert_eq!(
             line(&failed, &Sdxl, false),
             "Could not connect Sampler to VAE Decode"
+        );
+    }
+
+    #[test]
+    fn a_question_answered_with_not_now_is_no_failure() {
+        let no = tool(
+            "prepare_workflow",
+            json!({}),
+            ToolState::Failed,
+            "denied: the user said not now",
+        );
+        assert!(declined(&no));
+        assert_eq!(line(&no, &Sdxl, true), "Looked at what the workflow needs");
+        let broke = tool("prepare_workflow", json!({}), ToolState::Failed, "no graph");
+        assert!(!declined(&broke));
+        assert_eq!(
+            line(&broke, &Sdxl, true),
+            "Could not look at what the workflow needs, trying again"
         );
     }
 

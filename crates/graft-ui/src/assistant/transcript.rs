@@ -477,7 +477,7 @@ impl AssistantPanel {
         let names = self.names(cx);
         let again = tool.state == ToolState::Failed && self.goes_on(row);
         let glyph = match tool.state {
-            ToolState::Failed => Icon::Warning,
+            ToolState::Failed if !lines::declined(tool) => Icon::Warning,
             _ => lines::icon(&tool.name),
         };
         let said = lines::line(tool, &names, again);
