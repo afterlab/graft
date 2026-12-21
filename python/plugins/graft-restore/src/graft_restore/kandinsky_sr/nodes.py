@@ -54,7 +54,10 @@ for _id, _title, _repo, _rev, _config, _weights in (
     version="1.0",
     title="Load Kandinsky ImageSR",
     category="loaders/restore",
-    keywords=["kandinsky", "imagesr", "image sr", "upscale", "super resolution", "flash", "one step", "enhance"],
+    keywords=[
+        "kandinsky", "imagesr", "image sr", "upscale", "super resolution", "flash", "one step", "enhance", "load diffusion model",
+        "UNETLoader",
+    ],
     description="Read a Kandinsky ImageSR bundle folder (model_index.json and transformer/): 2.0 (4B) or 2.0 Flash (2B), told "
                 "apart by the transformer's tensors. auto computes in bf16 on a GPU (the release's precision) and fp32 on a "
                 "CPU-only machine.",

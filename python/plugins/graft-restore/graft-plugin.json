@@ -656,8 +656,10 @@
         "image sr",
         "imagesr",
         "kandinsky",
+        "load diffusion model",
         "one step",
         "super resolution",
+        "UNETLoader",
         "upscale"
       ],
       "category_labels": {
@@ -2631,6 +2633,6 @@
       }
     }
   ],
-  "manifest_hash": "a9456c0bf7caed0996cb3393c19394e2d42e1720a35da58f57132e32a289dac6",
-  "code_hash": "5607e9efd92e322f5523d82a1aaba2f3bdcdafef31b3b858b71ce3506cba7513"
+  "manifest_hash": "de21e0d30bf39b9dc82e8407b797c23a9f4857a9b504d28f5377ec654918a69a",
+  "code_hash": "a4cbd067b48d2300b5e1b5524e067f6993b4344bacedc6543d6f2f65f81a3f16"
 }
