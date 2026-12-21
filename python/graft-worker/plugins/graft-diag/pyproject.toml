@@ -1,6 +1,6 @@
 [project]
 name = "graft-diag"
-version = "0.1.1"
+version = "0.1.0"
 description = "Graft diagnostic nodes: sleep, echo, print spam, crash, hang, progress and previews, fake model load. For development and for exercising the worker runtime on the CPU."
 requires-python = ">=3.13,<3.14"
 dependencies = [

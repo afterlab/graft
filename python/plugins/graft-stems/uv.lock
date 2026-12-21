@@ -436,7 +436,7 @@ dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
 
 [[package]]
 name = "graft-sdk"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "../../graft-sdk" }
 
 [[package]]
@@ -476,7 +476,7 @@ dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
 
 [[package]]
 name = "graft-worker"
-version = "0.1.1"
+version = "0.1.0"
 source = { editable = "../../graft-worker" }
 dependencies = [
     { name = "graft-sdk" },
