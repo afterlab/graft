@@ -142,10 +142,16 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "hunyuan3d_paint" | "hunyuan3d_paint_vae" => "Hunyuan3D 2.1 paint",
         "pixal3d" => "Pixal3D",
         "pixal3d_encoder" => "Pixal3D encoder",
+        "direct3d_v3" => "Direct3D-V3",
+        "direct3d_v3_encoder" => "Direct3D-V3 image encoder",
         // Restoration.
         "seedvr2" | "seedvr2_vae" => "SeedVR2",
         "relayvsr" => "RelayVSR",
         "relayvsr_decoder" => "RelayVSR decoder",
+        "kandinsky_imagesr" => "Kandinsky ImageSR",
+        "kandinsky_vsr" => "Kandinsky VSR",
+        "kandinsky_vsr_upscaler" => "Kandinsky VSR latent upscaler",
+        "kandinsky_vsr_vae" => "Kandinsky VSR VAE",
         "rife" => "RIFE",
         "film" => "FILM",
         // Annotators, by what they find.

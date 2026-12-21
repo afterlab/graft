@@ -24,6 +24,30 @@
   },
   "archs": [
     {
+      "id": "kandinsky_imagesr",
+      "title": "Kandinsky ImageSR",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
+      "id": "kandinsky_vsr",
+      "title": "Kandinsky VSR",
+      "latent": {
+        "channels": 64,
+        "downscale": 16
+      }
+    },
+    {
+      "id": "kandinsky_vsr_upscaler",
+      "title": "Kandinsky VSR latent upscaler"
+    },
+    {
+      "id": "kandinsky_vsr_vae",
+      "title": "Kandinsky VSR VAE (KVAE)"
+    },
+    {
       "id": "relayvsr",
       "title": "RelayVSR"
     },
@@ -341,6 +365,287 @@
       }
     },
     {
+      "id": "KandinskyImageSRUpscale",
+      "version": "1.0",
+      "title": "Kandinsky ImageSR upscale",
+      "category": "restore/kandinsky-imagesr",
+      "description": "Clean up (x1) or upscale (x2, x4) pictures in one step with Kandinsky ImageSR 2.0 or 2.0 Flash and the FLUX.1 VAE. creativity 0-8 picks how much new detail the model may invent (4 = the release's default). 2.0 works in overlapping 1024 px tiles; Flash corrects the whole picture at once and keeps the input's colours.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<kandinsky_imagesr>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<flux1>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "String",
+          "description": "x1 cleans the picture at its size.",
+          "constraints": {
+            "choices": [
+              "x1",
+              "x2",
+              "x4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "x4"
+        },
+        {
+          "name": "creativity",
+          "ty": "Int",
+          "description": "0 keeps closest to the input, 8 adds the most detail (the flow time t of the release's tables).",
+          "constraints": {
+            "min": 0,
+            "max": 8
+          },
+          "default": 4
+        },
+        {
+          "name": "tile",
+          "ty": "Int",
+          "description": "Flash: the VAE's patch side in output px. 2.0 always works in 1024 px tiles (its tables were made for them) and takes only 1024 here.",
+          "advanced": true,
+          "constraints": {
+            "min": 256,
+            "max": 4096,
+            "step": 64
+          },
+          "default": 1024
+        },
+        {
+          "name": "overlap",
+          "ty": "Float",
+          "description": "Share of a tile (2.0) or VAE patch (Flash) that overlaps the next one, blended with a Hann window.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 0.75,
+            "step": 0.05
+          },
+          "default": 0.25
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.kandinsky_sr.nodes:kandinsky_imagesr_upscale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2x",
+        "4x",
+        "detail",
+        "enhance",
+        "imagesr",
+        "kandinsky",
+        "one step",
+        "restore",
+        "super resolution",
+        "upscale"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/kandinsky-imagesr": "Kandinsky ImageSR"
+      }
+    },
+    {
+      "id": "KandinskyVSRUpscaleVideo",
+      "version": "1.0",
+      "title": "Kandinsky VSR upscale video",
+      "category": "restore/kandinsky-vsr",
+      "description": "Upscale a video clip x2, x2.25 or x4 with Kandinsky 6.0 VSR 2.0: the frame's latent is cut into overlapping tiles, each enlarged by the latent upscaler, refined by the transformer in two steps, decoded and blended back. Long clips run in windows of frames cross-faded into each other. Frame rate and sound are kept.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<kandinsky_vsr>",
+          "constraints": {}
+        },
+        {
+          "name": "upscaler",
+          "ty": "Model<kandinsky_vsr_upscaler>",
+          "label": "Latent upscaler",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Model<kandinsky_vsr_vae>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "String",
+          "description": "x2.25 enlarges the frames 1.125x (bilinear) before the x2 model, as the release does.",
+          "constraints": {
+            "choices": [
+              "x2",
+              "x2.25",
+              "x4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "x2"
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "tile",
+          "ty": "String",
+          "description": "Output size (width x height) of the tiles the transformer refines; auto: the trained one closest to the frame's shape.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "512x512",
+              "768x512",
+              "512x768"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "overlap",
+          "ty": "Float",
+          "description": "Least share of a tile that overlaps its neighbour, blended with a Hann window (the release's 0.2).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 0.75,
+            "step": 0.05
+          },
+          "default": 0.2
+        },
+        {
+          "name": "window",
+          "ty": "Int",
+          "description": "Frames per window (the release ran 121, 5 s at 24 fps); a longer clip runs window by window.",
+          "advanced": true,
+          "constraints": {
+            "min": 5,
+            "max": 509,
+            "step": 4
+          },
+          "default": 121
+        },
+        {
+          "name": "window_overlap",
+          "ty": "Int",
+          "label": "Window overlap",
+          "description": "Frames two windows share, cross-faded.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 64
+          },
+          "default": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.kandinsky_vsr.nodes:kandinsky_vsr_upscale_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "upscaler",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2.25x",
+        "2x",
+        "4x",
+        "detail",
+        "enhance video",
+        "kandinsky",
+        "video super resolution",
+        "video upscale",
+        "vsr"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/kandinsky-vsr": "Kandinsky VSR"
+      }
+    },
+    {
       "id": "Keystone",
       "version": "1.0",
       "title": "Keystone",
@@ -438,6 +743,220 @@
       "category_labels": {
         "restore": "Restoration",
         "restore/perspective": "Perspective"
+      }
+    },
+    {
+      "id": "LoadKandinskyImageSR",
+      "version": "1.0",
+      "title": "Load Kandinsky ImageSR",
+      "category": "loaders/restore",
+      "description": "Read a Kandinsky ImageSR bundle folder (model_index.json and transformer/): 2.0 (4B) or 2.0 Flash (2B), told apart by the transformer's tensors. auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine.",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "ModelDir<diffusion_model>",
+          "label": "Model folder",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "kandinsky_imagesr"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<kandinsky_imagesr>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.kandinsky_sr.nodes:load_kandinsky_imagesr",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "enhance",
+        "flash",
+        "image sr",
+        "imagesr",
+        "kandinsky",
+        "load diffusion model",
+        "one step",
+        "super resolution",
+        "UNETLoader",
+        "upscale"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
+      "id": "LoadKandinskyVSR",
+      "version": "1.0",
+      "title": "Load Kandinsky VSR",
+      "category": "loaders/restore",
+      "description": "Read the Kandinsky 6.0 VSR bundle folder (transformer/, latent_upscaler/, scheduler/) and its video VAE (the KVAE folder; empty: the bundle's own vae/). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine.",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "ModelDir<diffusion_model>",
+          "label": "Model folder",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "kandinsky_vsr"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "ModelDir<vae>",
+          "label": "VAE folder",
+          "description": "The KVAE folder (vae/diffusion_pytorch_model.safetensors); empty: the bundle's vae/.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "kandinsky_vsr_vae"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<kandinsky_vsr>"
+        },
+        {
+          "name": "upscaler",
+          "ty": "Model<kandinsky_vsr_upscaler>",
+          "label": "Latent upscaler"
+        },
+        {
+          "name": "vae",
+          "ty": "Model<kandinsky_vsr_vae>",
+          "label": "VAE"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.kandinsky_vsr.nodes:load_kandinsky_vsr",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "kandinsky",
+        "kvae",
+        "latent upscaler",
+        "load diffusion model",
+        "UNETLoader",
+        "video super resolution",
+        "video upscale",
+        "vsr"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
       }
     },
     {
@@ -1784,12 +2303,104 @@
     "loaders/restore": "Restoration models",
     "restore": "Restoration",
     "restore/faces": "Faces",
+    "restore/kandinsky-imagesr": "Kandinsky ImageSR",
+    "restore/kandinsky-vsr": "Kandinsky VSR",
     "restore/perspective": "Perspective",
     "restore/prepass": "Video pre-pass",
     "restore/relayvsr": "RelayVSR",
     "restore/seedvr2": "SeedVR2"
   },
   "model_rules": [
+    {
+      "kind": "diffusion_model",
+      "arch": "kandinsky_imagesr",
+      "subtype": "flash",
+      "tensors": [
+        {
+          "name": "transformer/bridge.weight"
+        },
+        {
+          "name": "transformer/time_embed_table"
+        },
+        {
+          "name": "transformer/visual_transformer_blocks.0.self_attention.qkv.weight"
+        }
+      ],
+      "description": "Kandinsky ImageSR 2.0 Flash bundle (2B one-step picture upscaler)",
+      "folder": true,
+      "files": [
+        "transformer/diffusion_pytorch_model.safetensors"
+      ]
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "kandinsky_imagesr",
+      "subtype": "base",
+      "tensors": [
+        {
+          "name": "transformer/time_embed_table"
+        },
+        {
+          "name": "transformer/visual_transformer_blocks.0.visual_modulation_table"
+        },
+        {
+          "name": "transformer/visual_transformer_blocks.0.self_attention.to_query.weight"
+        }
+      ],
+      "description": "Kandinsky ImageSR 2.0 bundle (4B one-step picture upscaler)",
+      "folder": true,
+      "files": [
+        "transformer/diffusion_pytorch_model.safetensors"
+      ]
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "kandinsky_vsr",
+      "tensors": [
+        {
+          "name": "transformer/pooled_bias"
+        },
+        {
+          "name": "transformer/visual_transformer_blocks.0.self_attention.to_query.weight"
+        },
+        {
+          "name": "latent_upscaler/_models.*"
+        }
+      ],
+      "description": "Kandinsky 6.0 VSR bundle (SR transformer and x2 / x4 latent upscalers)",
+      "folder": true,
+      "files": [
+        "transformer/diffusion_pytorch_model.safetensors",
+        "latent_upscaler/diffusion_pytorch_model.safetensors"
+      ]
+    },
+    {
+      "kind": "vae",
+      "arch": "kandinsky_vsr_vae",
+      "tensors": [
+        {
+          "name": "vae/decoder.conv_in.conv.weight",
+          "shape": [
+            null,
+            64,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "vae/encoder.down.1.downsample.temporal_conv.0.conv.weight"
+        },
+        {
+          "name": "vae/decoder.norm_out.conv_y.weight"
+        }
+      ],
+      "description": "Kandinsky 6.0 video VAE (KVAE, 16x / 4x, 64 channels)",
+      "folder": true,
+      "files": [
+        "vae/diffusion_pytorch_model.safetensors"
+      ]
+    },
     {
       "kind": "diffusion_model",
       "arch": "wan22.relayvsr",
@@ -2064,6 +2675,168 @@
       }
     },
     {
+      "id": "kandinsky-imagesr-2.0-flash",
+      "title": "Kandinsky ImageSR 2.0 Flash (2B, bf16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "kandinskylab/Kandinsky-ImageSR-2.0-Flash",
+        "revision": "18fa6a871d88c80bc02c92cfe36e8d8eaf98bff6",
+        "patterns": [
+          "model_index.json",
+          "transformer/*"
+        ]
+      },
+      "files": [
+        {
+          "path": "model_index.json",
+          "size": 477,
+          "sha256": "30b0f0c5820935680b243b3b1e388cc57db06f2cfa2d41f091ebcb99b29bbab7"
+        },
+        {
+          "path": "transformer/config.json",
+          "size": 2346,
+          "sha256": "4e42214c8fc8bf9e7f6a394a28148d3a375089e03c7c1810d1b72ee8713e1837"
+        },
+        {
+          "path": "transformer/diffusion_pytorch_model.safetensors",
+          "size": 4072936632,
+          "sha256": "c58b7ff67398e69290cf7a99c0eb0b2955d84a8af682067e45e2045579739b06"
+        }
+      ],
+      "arch": "kandinsky_imagesr",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash"
+      }
+    },
+    {
+      "id": "kandinsky-imagesr-2.0",
+      "title": "Kandinsky ImageSR 2.0 (4B, bf16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "kandinskylab/Kandinsky-ImageSR-2.0",
+        "revision": "8282a763d733ca85c05ec239f0b8056b8248c0bd",
+        "patterns": [
+          "model_index.json",
+          "transformer/*"
+        ]
+      },
+      "files": [
+        {
+          "path": "model_index.json",
+          "size": 477,
+          "sha256": "30b0f0c5820935680b243b3b1e388cc57db06f2cfa2d41f091ebcb99b29bbab7"
+        },
+        {
+          "path": "transformer/config.json",
+          "size": 737,
+          "sha256": "6ea93df1a9e2279ca858862bbe1b03b1c3fa4568c1c26961022005b0b550bf9f"
+        },
+        {
+          "path": "transformer/diffusion_pytorch_model.safetensors",
+          "size": 7929931224,
+          "sha256": "ec04f8d456b197bb0281d0ea7bb263f096d4ba3899233fa5c2ff8aceea8796af"
+        }
+      ],
+      "arch": "kandinsky_imagesr",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0"
+      }
+    },
+    {
+      "id": "kandinsky-vsr-2.0",
+      "title": "Kandinsky 6.0 VSR 2.0 (transformer and latent upscalers, bf16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers",
+        "revision": "8e0e442f31ddb946d5249da15f4d4ab1eff3bbb4",
+        "patterns": [
+          "model_index.json",
+          "scheduler/*",
+          "transformer/*",
+          "latent_upscaler/*"
+        ]
+      },
+      "files": [
+        {
+          "path": "model_index.json",
+          "size": 359,
+          "sha256": "74ab5c1f007a9cb73d11745d1b0562b71ba44d02cb3c5f6f6724fd7168248d74"
+        },
+        {
+          "path": "scheduler/scheduler_config.json",
+          "size": 231,
+          "sha256": "87ee87edb6683c2044bca8776d40fd8d3ee55f03e4b5a347f01b0f79d05fb99f"
+        },
+        {
+          "path": "transformer/config.json",
+          "size": 1214,
+          "sha256": "9771f94254e0772531d2dec4ce7eb5781a883733d0be79dc1f6e18ff2f8e9509"
+        },
+        {
+          "path": "transformer/diffusion_pytorch_model.safetensors",
+          "size": 3187645192,
+          "sha256": "e7213abb92ce6bfb9546dd6294465eece61eabaaa8df48883ceb3631662b739c"
+        },
+        {
+          "path": "latent_upscaler/config.json",
+          "size": 2258,
+          "sha256": "a459869598068c6f075c19b9fbb8ebaf62b24b8db848d49640949eaa3726f636"
+        },
+        {
+          "path": "latent_upscaler/diffusion_pytorch_model.safetensors",
+          "size": 7308101968,
+          "sha256": "ee43faf02cda418cf368a9c391e27f90045b440d16088ad0c3d1a04b763dcd91"
+        }
+      ],
+      "arch": "kandinsky_vsr",
+      "needs": [
+        "kandinsky-vsr-2.0-vae"
+      ],
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers"
+      }
+    },
+    {
+      "id": "kandinsky-vsr-2.0-vae",
+      "title": "Kandinsky 6.0 VSR video VAE (KVAE, bf16)",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF",
+        "revision": "5932d05392420b67c1dac144d74212c442f0079e",
+        "patterns": [
+          "vae/*"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/config.json",
+          "size": 569,
+          "sha256": "48e9f4a5f8e911d6abf37126d46de0527e9b32c97df150b0eed046bbeb5d6f9c"
+        },
+        {
+          "path": "vae/diffusion_pytorch_model.safetensors",
+          "size": 3477800286,
+          "sha256": "76460024619d6be1618bea3d676b0164f597106f0a518cae306f71b66433266e"
+        }
+      ],
+      "arch": "kandinsky_vsr_vae",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF"
+      }
+    },
+    {
       "id": "relayvsr-x4-int8",
       "title": "RelayVSR x4 reference model (int8)",
       "kind": "diffusion_model",
@@ -2289,6 +3062,6 @@
       }
     }
   ],
-  "manifest_hash": "3dc177975820cfc42fef13fb93d04f3b6befae800d41dfbbf030c9023376b36a",
-  "code_hash": "2bf54790439157be1453d6ef2f4bc86c8d7a59e02aabb91c9173740259ff03c7"
+  "manifest_hash": "f906d8dccc47a578222f0140bf66f330a32e64462587d80f8a3303b3f737d6c1",
+  "code_hash": "f016575be4f254a9a670269e5794cc93a2a6ef311c4a89e8d049f90ab1893495"
 }

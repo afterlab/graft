@@ -227,8 +227,9 @@ def _wrap(block: nn.Module, spec: Spec, run: _Run, first: bool) -> Callable[...,
 
 
 @contextlib.contextmanager
-def using(module: nn.Module, descriptor: dict[str, Any] | None = None) -> Iterator[None]:
-    """Compile the repeated blocks of `module` while the block runs (see the module docstring). Mode `off`: nothing happens."""
+def using(module: nn.Module, descriptor: dict[str, Any] | None = None, device: Any = None) -> Iterator[None]:
+    """Compile the repeated blocks of `module` while the block runs (see the module docstring). Mode `off`: nothing happens.
+    `device` is where the blocks compute (the sampler's device); without it, the current CUDA device if there is one, else the CPU."""
     spec = choice_for(descriptor)
     if spec.mode == "off":
         yield
@@ -244,7 +245,9 @@ def using(module: nn.Module, descriptor: dict[str, Any] | None = None) -> Iterat
         yield
         return
     _configure_dynamo()
-    device = torch.device("cuda", torch.cuda.current_device()) if torch.cuda.is_available() else torch.device("cpu")
+    device = torch.device(device if device is not None else "cuda" if torch.cuda.is_available() else "cpu")
+    if device.type == "cuda" and device.index is None:  # the key a block's input carries: cuda:0, not cuda
+        device = torch.device("cuda", torch.cuda.current_device())
     if device.type == "cuda":
         attention.prime(device)
     quant_linear.settle(module, device)  # before any trace: see "Same seed, same picture"

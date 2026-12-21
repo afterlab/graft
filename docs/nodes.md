@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 476 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (29), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (15), `graft.std` (43), `graft.stems` (3), `graft.tts` (5), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 482 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (19), `graft.std` (43), `graft.stems` (3), `graft.tts` (5), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -138,6 +138,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load Pixal3D encoder | `graft.mesh3d@1.1/LoadPixal3DEncoder` | Read the Pixal3D image encoder: DINOv3 ViT-L/16 with the NAF feature upsampler in one safetensors file (dino_v3_L_naf). A DINOv3 file without NAF only serves the sparse-structure stage. |
 | Load Pixal3D model | `graft.mesh3d@1.0/LoadPixal3DModel` | Read one Pixal3D stage: the sparse-structure flow, the shape flow (512 or 1024) or the texture flow (1024). A repackaged file holds all four stages; choose one. Multi-view checkpoints load the same way. `auto` computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load TRELLIS.2 model | `graft.mesh3d@1.0/LoadTrellis2Model` | Read one TRELLIS.2 checkpoint: the sparse-structure flow or its decoder, a shape or texture flow (512 or 1024), or the shape or texture decoder (SC-VAE). The stage and network size come from the file. `auto` keeps the release's compute precision (bf16 flows, fp16 decoders) on a GPU and uses fp32 on a CPU-only machine. |
+| Load Direct3D-V3 | `graft.mesh3d@1.0/LoadDirect3DV3` | Read the Direct3D-V3 stages (one file each for 512, 1024 and 1536 cells per side; 1.1 or 1.0, bf16, fp16 or the release's fp32, told apart by their shapes) and its image encoder, DINOv3 ViT-H+/16. The cascade runs the stages up to the resolution asked for, so only the 512 stage is required. auto computes in bf16 (1.0: fp16) on a GPU and fp32 on a CPU-only machine. Code and weights MIT; DINOv3 under Meta's DINOv3 licence. |
 
 ### Restoration models
 
@@ -147,6 +148,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load RelayVSR model | `graft.restore@1.0/LoadRelayVSRModel` | Read the RelayVSR reference model (Wan 2.2 TI2V-5B adapted for super-resolution, x4 or x2) from a single file that carries its prompt embedding. int8 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only machine. |
 | Load SeedVR2 model | `graft.restore@1.0/LoadSeedVR2Model` | Read a SeedVR2 transformer (3B, 7B or 7B sharp) from a single-file checkpoint that carries the release's text embeddings. fp8, int8 and fp4 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only machine. |
 | Load SeedVR2 VAE | `graft.restore@1.0/LoadSeedVR2VAE` | Read the SeedVR2 causal video VAE (8x spatial, 4x temporal, 16 channels). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+| Load Kandinsky ImageSR | `graft.restore@1.0/LoadKandinskyImageSR` | Read a Kandinsky ImageSR bundle folder (model_index.json and transformer/): 2.0 (4B) or 2.0 Flash (2B), told apart by the transformer's tensors. auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+| Load Kandinsky VSR | `graft.restore@1.0/LoadKandinskyVSR` | Read the Kandinsky 6.0 VSR bundle folder (transformer/, latent_upscaler/, scheduler/) and its video VAE (the KVAE folder; empty: the bundle's own vae/). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 
 ## Sampling
 
@@ -1007,6 +1010,12 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | TRELLIS.2 textured mesh | `graft.mesh3d@1.0/Trellis2TexturedMesh` | The release's GLB export of an O-Voxel: the dual-grid surface is cleaned (degenerate and duplicate faces, floating parts), taken apart where more than two faces share an edge, wound consistently and outwards, small holes are filled, and it is simplified to the target face count; then it is UV-unwrapped into one atlas (xatlas; surfaces of many loose sheets, such as fur, by box projection) and the O-Voxel's PBR attributes are baked into a base colour + alpha texture and a metallic-roughness texture. Save it with Save mesh (GLB). Without PBR attributes (the O-Voxel of decode shape) the cleaned, simplified surface comes out untextured. |
 | TRELLIS.2 upsample structure | `graft.mesh3d@1.0/Trellis2UpsampleStructure` | The first step of the release's 1024 / 1536 cascade: the shape decoder grows the cells of a 512 shape latent and they are pooled to the grid of the target resolution (64 for 1024, 96 for 1536). Sample the shape latent again on them with the 1024 shape flow and 1024 conditioning. For 1536, the resolution steps down by 128 while the cells exceed max_tokens (never below 1024). |
 
+### Direct3D-V3
+
+| Node | Type | What it does |
+|---|---|---|
+| Direct3D-V3 refine mesh | `graft.mesh3d@1.0/Direct3DV3Refine` | Resample a coarse mesh at high detail, guided by a picture of the same object from the same view: the mesh is voxelised into occupied 8^3 patches, the sparse DiT predicts their SDF from noise in a few steps (x0 prediction with guidance), sparse marching cubes and hole filling give the surface, and each stage of the cascade (512, 1024, 1536 cells per side) refines the last one's surface. The coarse mesh (TRELLIS.2's, or any mesh aligned with the picture: y up, its front towards the viewer) sets the shape; the picture sets the detail, and a white clay render or a normal map of it gives more relief than the photo. The mesh comes out y-up in the unit cube. |
+
 ## Restoration
 
 ### Video pre-pass
@@ -1044,3 +1053,15 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | SeedVR2 upscale image | `graft.restore@1.1/SeedVR2Upscale` | Restore and upscale images with SeedVR2 in one step: each image is resized to the target size (scale, or the short side in px), encoded, cleaned by the transformer and decoded, then its colours are fixed against the resized input. Each image of a batch is a separate one-frame clip. |
 | SeedVR2 upscale video | `graft.restore@1.1/SeedVR2UpscaleVideo` | Restore and upscale a video clip with SeedVR2 in one step per batch of frames: frames are processed in batches of batch_frames (the transformer's temporal windows span 4 latent frames, about 16 frames), consecutive batches overlap by overlap frames and are cross-faded there. Frame rate and audio are kept. |
+
+### Kandinsky ImageSR
+
+| Node | Type | What it does |
+|---|---|---|
+| Kandinsky ImageSR upscale | `graft.restore@1.0/KandinskyImageSRUpscale` | Clean up (x1) or upscale (x2, x4) pictures in one step with Kandinsky ImageSR 2.0 or 2.0 Flash and the FLUX.1 VAE. creativity 0-8 picks how much new detail the model may invent (4 = the release's default). 2.0 works in overlapping 1024 px tiles; Flash corrects the whole picture at once and keeps the input's colours. |
+
+### Kandinsky VSR
+
+| Node | Type | What it does |
+|---|---|---|
+| Kandinsky VSR upscale video | `graft.restore@1.0/KandinskyVSRUpscaleVideo` | Upscale a video clip x2, x2.25 or x4 with Kandinsky 6.0 VSR 2.0: the frame's latent is cut into overlapping tiles, each enlarged by the latent upscaler, refined by the transformer in two steps, decoded and blended back. Long clips run in windows of frames cross-faded into each other. Frame rate and sound are kept. |

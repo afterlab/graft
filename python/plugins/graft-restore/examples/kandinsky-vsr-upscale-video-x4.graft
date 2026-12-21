@@ -1,0 +1,175 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "019b4f2a-6c3e-7d41-8a5b-3e2f1c0d9a72",
+  "meta": {
+    "title": "Kandinsky VSR video upscale 4x",
+    "description": "Loads a 33-frame 384x384 clip and upscales it 4x (1536x1536) with Kandinsky 6.0 VSR 2.0: the x4 latent upscaler enlarges each 128 px tile of the latent to 512 px before the transformer refines it. Frame rate and sound are kept. Pick another clip on the Source clip node.",
+    "tags": [
+      "restore",
+      "upscale",
+      "video",
+      "kandinsky-vsr",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.restore@1.0/LoadKandinskyVSR",
+      "title": "Kandinsky VSR model",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*kandinsky-vsr*",
+            "kind": "diffusion_model",
+            "arch": "kandinsky_vsr",
+            "folder": true
+          }
+        },
+        "vae": {
+          "value": {
+            "name": "*kandinsky-vsr*",
+            "kind": "vae",
+            "arch": "kandinsky_vsr_vae",
+            "folder": true
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Source clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/KandinskyVSRUpscaleVideo",
+      "title": "Kandinsky VSR upscale video",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "upscaler": {
+          "from": "n_model:upscaler"
+        },
+        "vae": {
+          "from": "n_model:vae"
+        },
+        "video": {
+          "from": "n_video:video"
+        },
+        "scale": {
+          "value": "x4"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "tile": {
+          "value": "auto"
+        },
+        "overlap": {
+          "value": 0.2
+        },
+        "window": {
+          "value": 121
+        },
+        "window_overlap": {
+          "value": 8
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_up:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "kandinsky-vsr-x4"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_video": {
+          "pos": [
+            0,
+            260
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

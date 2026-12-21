@@ -42,8 +42,10 @@ FAMILIES = {  # arch of the family: (harness, chain)
 }
 OWN_SAMPLER = {  # families whose nodes run the network themselves: `settings.unread` answers for them
     "ace_flash", "ace_step", "minimax_music3", "stable_audio", "yue2", "trellis2", "hunyuan3d", "hunyuan3d_paint", "pixal3d", "seedvr2", "relayvsr",
+    "kandinsky_imagesr", "direct3d_v3", "kandinsky_vsr",
 }
-NOT_DIFFUSION = {"dinov2", "dinov3", "pixal3d_encoder", "hunyuan3d_vae", "hunyuan3d_paint_vae", "seedvr2_vae"}  # encoders and VAEs
+NOT_DIFFUSION = {"dinov2", "dinov3", "pixal3d_encoder", "direct3d_v3_encoder", "hunyuan3d_vae", "hunyuan3d_paint_vae", "seedvr2_vae",
+                 "kandinsky_vsr_vae", "kandinsky_vsr_upscaler"}  # encoders and VAEs
 
 LARGER = {"sd15", "sdxl"}  # a 256 px picture: at the harness' 64 px the middle of the tiny UNet is one token, which has nothing to attend to
 

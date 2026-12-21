@@ -443,17 +443,20 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`trellis2-structure-512`](../python/plugins/graft-3d/examples/trellis2-structure-512.graft) | the first stages only: which voxels the object fills, saved as a blocky GLB |
 | [`pixal3d-image-1024`](../python/plugins/graft-3d/examples/pixal3d-image-1024.graft) | Pixal3D from one picture to a textured GLB, through the 1024 cascade |
 | [`pixal3d-multiview-1024`](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | the same from four views of one object (the release's example views) |
+| [`direct3d-v3-clay-render`](../python/plugins/graft-3d/examples/direct3d-v3-clay-render.graft) | Direct3D-V3: Qwen-Image 2.1 Turbo redraws a picture as a clay render (non-commercial licence), and Direct3D-V3 refines TRELLIS.2's mesh of the object guided by it |
 | [`hunyuan3d-shape`](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Hunyuan3D 2.1: picture to an untextured GLB |
 | [`hunyuan3d-paint`](../python/plugins/graft-3d/examples/hunyuan3d-paint.graft) | Hunyuan3D 2.1: picture to shape, then painted from six views and baked to a textured GLB |
 | [`seedvr2-upscale-image`](../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | SeedVR2 3B: a picture 2x, beside a plain bicubic 2x |
 | [`seedvr2-upscale-video`](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | SeedVR2 3B: 16 frames of a clip 2x, with its sound |
 | [`relayvsr-upscale-video-x4`](../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | RelayVSR: 16 frames at 320x240 to 1280x960 |
+| [`kandinsky-imagesr-upscale-2.0`](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | Kandinsky ImageSR 2.0: a picture 2x in 1024 px tiles, beside a plain bicubic 2x |
+| [`kandinsky-vsr-upscale-video-x4`](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | Kandinsky 6.0 VSR 2.0: a 33-frame 384x384 clip 4x, to 1536x1536 |
 | [`sdxl-face-restore`](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | an SDXL portrait made small and large again, then restored by GFPGAN v1.4 and by RestoreFormer++ |
 | [`video-cleanup`](../python/plugins/graft-restore/examples/video-cleanup.graft) | a clip with black bars, interlacing, grain, flicker and shake, cleaned in the order that works best; no model needed |
 | [`perspective-correct`](../python/plugins/graft-restore/examples/perspective-correct.graft) | a page photographed at an angle made flat, and a leaning building straightened; no model needed |
 
-Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`
-and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
+Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`,
+`kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
 background is already transparent.
 
 <p align="center">

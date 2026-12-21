@@ -1,0 +1,301 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "019b4f2a-6c3e-7d41-8a5b-3e2f1c0d9a71",
+  "meta": {
+    "title": "Kandinsky VSR video upscale",
+    "description": "Upscales a video clip 2x with Kandinsky 6.0 VSR 2.0 (or x2.25, x4): the clip's latent is cut into overlapping tiles, a latent upscaler enlarges each, a sparse-attention transformer refines it in two steps and the tiles are decoded and blended back. Frame rate and sound are kept; clips longer than 5 s run in windows of 121 frames. The whole clip is held in memory, so keep long or large clips short.",
+    "tags": [
+      "restore",
+      "upscale",
+      "video",
+      "kandinsky-vsr"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.restore@1.0/LoadKandinskyVSR",
+      "title": "Kandinsky VSR model",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*kandinsky-vsr*",
+            "kind": "diffusion_model",
+            "arch": "kandinsky_vsr",
+            "folder": true
+          }
+        },
+        "vae": {
+          "value": {
+            "name": "*kandinsky-vsr*",
+            "kind": "vae",
+            "arch": "kandinsky_vsr_vae",
+            "folder": true
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Source clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/dog-bark.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/KandinskyVSRUpscaleVideo",
+      "title": "Kandinsky VSR upscale video",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "upscaler": {
+          "from": "n_model:upscaler"
+        },
+        "vae": {
+          "from": "n_model:vae"
+        },
+        "video": {
+          "from": "n_video:video"
+        },
+        "scale": {
+          "value": "x2"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "tile": {
+          "value": "auto"
+        },
+        "overlap": {
+          "value": 0.2
+        },
+        "window": {
+          "value": 121
+        },
+        "window_overlap": {
+          "value": 8
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_up:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "kandinsky-vsr"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "source",
+        "type": "File<video/*>",
+        "label": "Source clip",
+        "group": "Input",
+        "bind": [
+          "n_video:file"
+        ],
+        "widget": {
+          "video": {}
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames (0 = all)",
+        "group": "Input",
+        "bind": [
+          "n_video:frame_count"
+        ],
+        "default": 0,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2000,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelDir<diffusion_model>",
+        "label": "Kandinsky VSR model folder",
+        "group": "Models",
+        "bind": [
+          "n_model:folder"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "kandinsky_vsr"
+          }
+        }
+      },
+      {
+        "name": "vae",
+        "type": "ModelDir<vae>",
+        "label": "Kandinsky VSR VAE folder",
+        "group": "Models",
+        "bind": [
+          "n_model:vae"
+        ],
+        "widget": {
+          "model": {
+            "kind": "vae",
+            "arch": "kandinsky_vsr_vae"
+          }
+        }
+      },
+      {
+        "name": "scale",
+        "type": "String",
+        "label": "Scale",
+        "group": "Upscale",
+        "bind": [
+          "n_up:scale"
+        ],
+        "default": "x2",
+        "widget": {
+          "select": {}
+        },
+        "constraints": {
+          "choices": [
+            "x2",
+            "x2.25",
+            "x4"
+          ]
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Upscale",
+        "bind": [
+          "n_up:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "advanced": true
+      },
+      {
+        "name": "window",
+        "type": "Int",
+        "label": "Frames per window",
+        "group": "Upscale",
+        "bind": [
+          "n_up:window"
+        ],
+        "default": 121,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 5,
+          "max": 509,
+          "step": 4
+        },
+        "advanced": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_up:video",
+        "label": "Video"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_video": {
+          "pos": [
+            0,
+            260
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

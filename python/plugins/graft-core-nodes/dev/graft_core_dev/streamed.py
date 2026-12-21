@@ -303,7 +303,8 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
 
 # Seconds of what a run does on the slowest runner of the CI (AMD EPYC 7763, 4 processors), to share it among the jobs; the rest counts 15.
 COSTS = {"ace_step": 254, "h3": 238, "cases": 190, "ace_flash": 154, "qwen_image": 74, "minimax_music3": 66, "wan_animate": 66, "h3_image": 56,
-         "ltx2": 51, "pixal3d": 49, "encoders": 40, "bfloat16": 40, "krea2": 36, "qwen_image21": 36}
+         "ltx2": 51, "pixal3d": 49, "encoders": 40, "bfloat16": 40, "krea2": 36, "qwen_image21": 36,
+         "direct3d_v3": 40, "kandinsky_vsr": 40}
 
 
 def share(spec: str) -> set[str]:

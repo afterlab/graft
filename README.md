@@ -110,8 +110,8 @@ These work out of the box: each one was run with a workflow that ships with Graf
 | **Music** | ACE-Step 1.5 (turbo and base) · ACE Music V1 Flash<sup>R</sup> · Stable Audio 3 (small music, small sfx, medium)<sup>R</sup> · MiniMax Music 3<sup>R</sup> · YuE2<sup>NC</sup> |
 | **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
 | **Sound for video** | MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
-| **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Hunyuan3D 2.1, shape and textures<sup>R</sup> |
-| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Video, 2x and 4x: RelayVSR · Faces: GFPGAN v1.4 and RestoreFormer++ |
+| **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Direct3D-V3, fine detail on a coarse mesh · Hunyuan3D 2.1, shape and textures<sup>R</sup> |
+| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Video: RelayVSR (2x, 4x) and Kandinsky VSR (2x, 2.25x, 4x) · Faces: GFPGAN v1.4 and RestoreFormer++ |
 
 And around them:
 
