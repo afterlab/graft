@@ -34,7 +34,8 @@
   "graft mcp": {
     "args": {
       "--attach-only": {"value": false},
-      "--headless": {"value": false}
+      "--headless": {"value": false},
+      "--chat": {"value": false}
     }
   },
   "graft nodes": {"args": {}},
@@ -84,6 +85,7 @@
   },
   "graft models token": {"args": {}},
   "graft models token set": {"args": {}},
+  "graft models token remove": {"args": {}, "aliases": ["clear", "delete"]},
   "graft models token clear": {"args": {}, "aliases": ["remove"]},
   "graft models token status": {"args": {}},
   "graft env": {"args": {}},
@@ -101,6 +103,11 @@
     "args": {
       "<PLUGIN>": {"place": 1, "value": true},
       "--verbose": {"short": "-v", "value": false}
+    }
+  },
+  "graft env gc": {
+    "args": {
+      "--yes": {"short": "-y", "value": false}
     }
   },
   "graft graph": {"args": {}},
@@ -181,7 +188,8 @@
   "graft plugin remove": {
     "args": {
       "<NAME>": {"place": 1, "value": true, "required": true}
-    }
+    },
+    "aliases": ["clear", "delete"]
   },
   "graft plugin gc": {
     "args": {
@@ -213,7 +221,7 @@
     "args": {
       "<NAME>": {"place": 1, "value": true, "required": true}
     },
-    "aliases": ["delete"]
+    "aliases": ["delete", "clear"]
   },
   "graft vars delete": {
     "args": {

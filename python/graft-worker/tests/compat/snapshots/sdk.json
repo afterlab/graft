@@ -255,7 +255,8 @@
         "parent": "str | None = None",
         "latent": "dict[str, Any] | None = None",
         "text_encoder": "str | None = None",
-        "vae": "bool = False"
+        "vae": "bool = False",
+        "sampling": "dict[str, Any] | None = None"
       },
       "returns": "dict[str, Any]"
     },
@@ -806,7 +807,9 @@
         "device": "str | torch.device = 'auto'",
         "storage": "torch.dtype | str | None = None",
         "mmproj": "str | Path | None = None",
-        "prefer": "str | None = None"
+        "prefer": "str | None = None",
+        "kernels": "bool = False",
+        "check": "Callable[[], None] | None = None"
       },
       "returns": "LLM"
     },
@@ -915,7 +918,9 @@
         "ignore_unexpected": "Iterable[str] = ()",
         "storage": "torch.dtype | None = None",
         "compute": "str | None = None",
-        "stored": "tuple[str, ...] = ()"
+        "stored": "tuple[str, ...] = ()",
+        "kernels": "bool = False",
+        "check": "Callable[[], None] | None = None"
       },
       "returns": "QuantReport"
     },

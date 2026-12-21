@@ -7,11 +7,21 @@
         "input": {"type": "string", "required": true}
       }
     },
+    "ArchSampling": {
+      "fields": {
+        "cfg": {"type": "number", "required": true},
+        "sampler": {"type": "string", "required": true},
+        "scheduler": {"type": "string", "required": true},
+        "steps": {"type": "integer", "required": true, "min": 0},
+        "variants": {"type": "list<SamplingVariant>"}
+      }
+    },
     "ArchSpec": {
       "fields": {
         "id": {"type": "string", "required": true},
         "latent": {"type": "LatentSpec | null"},
         "parent": {"type": "string | null"},
+        "sampling": {"type": "ArchSampling | null"},
         "text_encoder": {"type": "string | null"},
         "title": {"type": "string", "required": true},
         "vae": {"type": "boolean"}
@@ -61,6 +71,7 @@
         "max": {"type": "number | null"},
         "min": {"type": "number | null"},
         "multiline": {"type": "boolean"},
+        "plugin_choices": {"type": "string | null"},
         "regex": {"type": "string | null"},
         "step": {"type": "number | null"}
       }
@@ -76,6 +87,7 @@
     },
     "DeclaredModel": {
       "fields": {
+        "also": {"type": "list<string>"},
         "arch": {"type": "string | null"},
         "description": {"type": "string"},
         "files": {"type": "list<DeclaredFile>", "required": true},
@@ -84,6 +96,7 @@
         "id": {"type": "string", "required": true},
         "kind": {"type": "string", "required": true},
         "license": {"type": "LicenseInfo | null"},
+        "needs": {"type": "list<string>"},
         "required": {"type": "boolean"},
         "source": {"type": "ModelDownloadSource", "required": true},
         "title": {"type": "string", "required": true}
@@ -575,7 +588,8 @@
         "description": {"type": "string | null"},
         "label": {"type": "string | null"},
         "name": {"type": "string", "required": true},
-        "ty": {"type": "string", "required": true}
+        "ty": {"type": "string", "required": true},
+        "when": {"type": "map<list<string>>"}
       }
     },
     "Platform": {"values": ["windows", "linux", "macos"]},
@@ -594,6 +608,7 @@
         "nodes": {"type": "list<NodeSpec>", "required": true},
         "opaque_types": {"type": "list<OpaqueTypeSpec>", "default": []},
         "requires": {"type": "map<string>"},
+        "samplers": {"type": "list<SamplerSpec>"},
         "sdk": {"type": "string", "required": true},
         "subgraph_nodes": {"type": "list<SubgraphNodeSpec>", "default": []},
         "title": {"type": "string", "required": true},
@@ -675,6 +690,22 @@
         "cell": {"type": "RowCell", "required": true},
         "label": {"type": "string | null"},
         "name": {"type": "string", "required": true}
+      }
+    },
+    "SamplerSpec": {
+      "fields": {
+        "name": {"type": "string", "required": true}
+      }
+    },
+    "SamplingVariant": {
+      "fields": {
+        "cfg": {"type": "number", "required": true},
+        "name": {"type": "string", "required": true},
+        "pattern": {"type": "string | null"},
+        "sampler": {"type": "string", "required": true},
+        "scheduler": {"type": "string", "required": true},
+        "steps": {"type": "integer", "required": true, "min": 0},
+        "words": {"type": "list<string>"}
       }
     },
     "ScopeLayout": {

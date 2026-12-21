@@ -5,6 +5,72 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
+### The big things
+
+- **The Assistant.** A chat beside the canvas (Ctrl+I, the third tab of the right sidebar). Ask in plain words: it builds, changes,
+  repairs, explains and runs workflows, shows each step, and every answer is one Undo. It runs on your own card in Graft's own worker and
+  sends nothing anywhere. The model that fits your card is suggested: Qwen3.8 27B on 24 GB, Gemma 4 12B with thinking on 16 GB,
+  Qwen3.5 9B high quality on 12 GB, Qwen3.5 9B on 8 GB, Qwen3.5 4B below. A PC with nothing yet sets up Python and the model in one step.
+- **Your own Claude Code or Codex in the chat.** Choose Claude Agent or Codex in the model picker: the same chat, tools and Undo, under your
+  own account there, also on a PC without an NVIDIA card. Graft has no login of its own, reads none of their files, and asks before the first
+  message where your words go ([Claude Agent and Codex](docs/outside-agents.md)).
+- **"Install what this workflow needs."** The Assistant lists every missing model with size, source and licence, picks the size that fits your
+  card, asks once, downloads in the background (pause, resume, also after a restart) and fills the inputs in. MCP clients have the same as
+  `prepare_workflow`. Graft now offers downloads for 180 models instead of 44.
+- **The Sampler starts with settings that fit the model.** Wiring a model in sets the steps, CFG, sampler and scheduler that fit it (also
+  Turbo, Base and other variants), only where a value is unset or still the one of the model before, in the same undo step. The Sampler's menu
+  has Use the Model's Settings. Saved workflows are not changed (#171).
+
+### Added
+
+- The Assistant asks its questions in the chat (downloads, Python setup, a node that sends something out), shows a run with its step and
+  results, keeps a history of chats you can rename and delete, and can be asked about a node or an error from the canvas, the Queue, the
+  status bar, the start screen and the Help menu.
+- The model picker shows what is on this PC, models to download with the one for your card marked, Claude Agent and Codex, and a file of your
+  own. Downloads pause, resume and cancel.
+- The Assistant can use Gemma 4 12B, also to look at pictures, and language models you already have.
+- Agents can list and open the workflows Graft ships with: the MCP tools `list_templates` and `open_template`.
+- Preferences > Python and Media shows Python environments that nothing uses any more and removes them after a question;
+  `graft env gc` does the same (#177).
+- For plugins (provisional): add a sampler to the Sampler's list (`register_sampler`), outputs that follow a setting (`Out(when=...)`),
+  read a video of any length piece by piece (`open_video`), show sound, pictures and text on a node while it runs (`ctx.stream`),
+  `graft.model_folders()`, families declare their sampling settings (`sampling`), and in `graft_core.toolkit`: `cover_crop`, `auto_dtype`,
+  `compute_dtype`, `FILE_DTYPES`, `valid_frames`, `latent_frames`, `pixel_frames`, `parse_rule`, `with_inputs`, `cfg_mix`, `SAMPLERS`,
+  `FLOW` (#175, #176, #178). `edit_graph` answers with the fitting settings in `fitting`.
+
+### Changed
+
+- Words: labels are in sentence case (CFG rescale, CLIP vision, T5 dtype), the text encoder is called Text encoder everywhere it was CLIP,
+  and `remove` takes away a variable, a plugin or the Hugging Face token (`clear` and `delete` still work). Search finds nodes by the old
+  and the new words (#179).
+- Wan, Fun, video to video, LTX, Trim and fit and Animate share one cover-and-crop, and the frame rules of Wan, Hunyuan, LTX and H3 are read
+  in one place. Results are unchanged bit for bit (#176).
+- The Sampler names a node whose input the model does not read (Wan image to video on a text to video model, FLUX guidance on schnell)
+  instead of dropping it in silence (#175).
+- The template "MiniMax H3 regenerate a clip at 1440p" keeps faces, lettering and fine detail of its 768p clip: it enlarges the frames, not
+  the latent, and refines in 2 steps from a lower start. Saved workflows keep their own settings (#174).
+- RelayVSR upscales a frame that does not fit the card in overlapping parts, so 640x384 to 2560x1536 also runs on 8 GB. Where the whole
+  frame fits, the result is unchanged (#172).
+- Language models in w4a8 form load in seconds instead of up to two minutes, and GGUF language models open faster.
+
+### Fixed
+
+- Sharp previews (small decoders in `vae_approx`) and `embedding:name` are found in every model folder, also one added in Preferences or
+  reached through a link (#173).
+- SDXL previews no longer show a violet tint in unfinished steps, and the small decoders for FLUX.1 and Z-Image (taef1) are read.
+- Starting Graft right after it was closed or killed opens the window instead of an error (#180).
+- On virtual machines that promise AMX without having it (seen on Windows on Azure), a model computed in bf16 on the CPU ended the worker;
+  Graft now keeps oneDNN off AMX there (#181).
+- A long video loaded with Load video was refused by every node it went to (#178).
+- A model that was streamed because memory was short runs whole again as soon as it fits, and after running out of memory on the card the
+  next run no longer fails with tensors on two devices.
+- A node's warning is also shown for a Sampler result that comes from the disk cache of an earlier session.
+- With two graphics cards, the worker numbers them as the driver does, so models are sized for the card they run on.
+- Workers no longer let a library look for the network by itself at start.
+- Scripts that wait for a job through the engine no longer hang when it has ended already.
+
 ## [0.1.0] - 2026-12-20
 
 The first release that promises to stay compatible. Workflows saved by any alpha open and mean the same, and what you make with 0.1.0 (workflows,
@@ -898,7 +964,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/afterlab/graft/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.7...v0.1.0
 [0.1.0-alpha.7]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.5.1...v0.1.0-alpha.6

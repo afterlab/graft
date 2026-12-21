@@ -20,11 +20,16 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
+**New in 0.1.1: the Assistant.** Describe what you want in a chat beside the canvas. It builds, changes, repairs, explains and runs the
+workflow on screen, and every answer is one Undo. It runs on your own graphics card and sends nothing anywhere, or it can use the Claude
+Code or Codex you already have. Ask it to install what a workflow needs, and it fetches the missing models after one question
+([The Assistant](docs/assistant.md)).
+
 | In the box | |
 |---|---|
 | **119 templates** | ready workflows, grouped by 33 model families; with the examples there are 283 |
 | **[476 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
-| **[30 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
+| **[31 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
 <p align="center">

@@ -45,6 +45,15 @@
           "side_effect": {
             "node": {"type": "string", "required": true},
             "effect": {"type": "string", "required": true}
+          },
+          "agent_tool": {
+            "agent": {"type": "string", "required": true},
+            "wants": {"type": "string", "required": true},
+            "detail": {"type": "string", "required": true}
+          },
+          "agent_account": {
+            "agent": {"type": "string", "required": true},
+            "notice": {"type": "string", "required": true}
           }
         }
       },
@@ -108,6 +117,7 @@
           "choices": {"type": "list<string>"},
           "choice_aliases": {"type": "map<string>"},
           "arch_choices": {"type": "string | null"},
+          "plugin_choices": {"type": "string | null"},
           "regex": {"type": "string | null"},
           "multiline": {"type": "boolean"},
           "extensions": {"type": "list<string>"}
@@ -129,6 +139,8 @@
           "description": {"type": "string"},
           "kind": {"type": "string", "required": true},
           "arch": {"type": "string | null"},
+          "also": {"type": "list<string>"},
+          "needs": {"type": "list<string>"},
           "folder": {"type": "boolean"},
           "required": {"type": "boolean"},
           "source": {"type": "ModelDownloadSource", "required": true},
@@ -439,6 +451,9 @@
           "memory": {
             "state": {"type": "MemoryState", "required": true}
           },
+          "preparation": {
+            "preparation": {"type": "Preparation", "required": true}
+          },
           "approval_requested": {
             "req": {"type": "ApprovalRequest", "required": true}
           },
@@ -477,7 +492,8 @@
       "EnvStatus": {
         "fields": {
           "environments": {"type": "list<EnvEntry>", "required": true},
-          "turned_off": {"type": "list<TurnedOff>", "required": true}
+          "turned_off": {"type": "list<TurnedOff>", "required": true},
+          "old": {"type": "list<OldEntry>", "required": true}
         }
       },
       "EnvStep": {
@@ -819,6 +835,14 @@
           "color": {"type": "string", "required": true}
         }
       },
+      "OldEntry": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "path": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "plugins": {"type": "list<string>", "required": true}
+        }
+      },
       "Origin": {
         "variants": {
           "ui": {},
@@ -838,7 +862,8 @@
           "label": {"type": "string | null", "required": true},
           "description": {"type": "string | null"},
           "caps_from": {"type": "string | null"},
-          "aliases": {"type": "list<string>"}
+          "aliases": {"type": "list<string>"},
+          "when": {"type": "map<list<string>>"}
         }
       },
       "OutputKind": {"values": ["saved", "preview"]},
@@ -945,6 +970,58 @@
           }
         }
       },
+      "Preparation": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "graph": {"type": "string", "required": true},
+          "doc": {"type": "string | null"},
+          "title": {"type": "string", "required": true},
+          "state": {"type": "PrepareState", "required": true},
+          "files": {"type": "list<PrepareFile>", "required": true},
+          "python": {"type": "PrepareFile | null"},
+          "done_bytes": {"type": "integer", "required": true, "min": 0},
+          "total_bytes": {"type": "integer", "required": true, "min": 0},
+          "bytes_per_sec": {"type": "integer", "required": true, "min": 0},
+          "seconds_left": {"type": "integer | null", "required": true, "min": 0},
+          "ready": {"type": "boolean", "required": true, "default": false},
+          "problems": {"type": "list<string>"},
+          "then_run": {"type": "boolean"},
+          "jobs": {"type": "list<string>"},
+          "origin": {"type": "Origin", "required": true},
+          "turn": {"type": "string | null"}
+        }
+      },
+      "PrepareFile": {
+        "fields": {
+          "plugin": {"type": "string"},
+          "model": {"type": "string"},
+          "title": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "done_bytes": {"type": "integer", "required": true, "min": 0},
+          "state": {"type": "PrepareFileState", "required": true},
+          "note": {"type": "string | null"},
+          "problem": {"type": "PrepareProblem | null"}
+        }
+      },
+      "PrepareFileState": {"values": ["waiting", "downloading", "done", "failed"]},
+      "PrepareHelp": {
+        "variants": {
+          "retry": {},
+          "download_folder": {},
+          "network": {},
+          "token": {
+            "page": {"type": "string", "required": true}
+          },
+          "setup": {}
+        }
+      },
+      "PrepareProblem": {
+        "fields": {
+          "help": {"type": "PrepareHelp", "required": true},
+          "message": {"type": "string", "required": true}
+        }
+      },
+      "PrepareState": {"values": ["downloading", "paused", "finishing", "done", "failed", "cancelled"]},
       "RecipeMeta": {
         "fields": {
           "slug": {"type": "string", "required": true},
@@ -1285,11 +1362,14 @@
       "list_documents": "list<DocInfo>",
       "list_models": "list<ModelRow>",
       "list_plugins": "list<PluginInfo>",
+      "list_templates": "list<TemplateRow>",
       "list_variables": "list<VariableName>",
       "open_graph": "Opened",
+      "open_template": "Opened",
       "plugin_capabilities": "Capabilities",
       "plugin_gc": "PluginGcReport",
       "plugin_versions": "PluginVersions",
+      "prepare_workflow": "Prepared",
       "reload_plugins": "ReloadReport",
       "run": "RunAnswer",
       "save_graph": "Saved",
@@ -1323,6 +1403,15 @@
           "side_effect": {
             "node": {"type": "string", "required": true},
             "effect": {"type": "string", "required": true}
+          },
+          "agent_tool": {
+            "agent": {"type": "string", "required": true},
+            "wants": {"type": "string", "required": true},
+            "detail": {"type": "string", "required": true}
+          },
+          "agent_account": {
+            "agent": {"type": "string", "required": true},
+            "notice": {"type": "string", "required": true}
           }
         }
       },
@@ -1426,6 +1515,7 @@
           "choices": {"type": "list<string>"},
           "choice_aliases": {"type": "map<string>"},
           "arch_choices": {"type": "string | null"},
+          "plugin_choices": {"type": "string | null"},
           "regex": {"type": "string | null"},
           "multiline": {"type": "boolean"},
           "extensions": {"type": "list<string>"}
@@ -1541,6 +1631,11 @@
           "unknown_port": {
             "node": {"type": "string", "required": true},
             "port": {"type": "string", "required": true}
+          },
+          "hidden_output": {
+            "node": {"type": "string", "required": true},
+            "port": {"type": "string", "required": true},
+            "setting": {"type": "string", "required": true}
           },
           "type_mismatch": {
             "from": {"type": "string", "required": true},
@@ -1797,7 +1892,8 @@
           "revision": {"type": "integer", "required": true, "min": 0},
           "id_map": {"type": "map<string>", "required": true},
           "changes": {"type": "ChangeSet", "required": true},
-          "diagnostics": {"type": "list<Diagnostic>", "required": true}
+          "diagnostics": {"type": "list<Diagnostic>", "required": true},
+          "fitting": {"type": "list<Fitting>"}
         }
       },
       "EffectSpec": {
@@ -1814,6 +1910,19 @@
           "message": {"type": "string", "required": true},
           "detail": {"type": "string | null", "required": true},
           "fix": {"type": "Transaction | null"}
+        }
+      },
+      "Fitting": {
+        "fields": {
+          "scope": {"type": "string", "required": true},
+          "node": {"type": "string", "required": true},
+          "arch": {"type": "string", "required": true},
+          "variant": {"type": "string | null"},
+          "steps": {"type": "integer", "required": true, "min": 0},
+          "cfg": {"type": "number", "required": true},
+          "sampler": {"type": "string", "required": true},
+          "scheduler": {"type": "string", "required": true},
+          "ops": {"type": "list<EditOp>"}
         }
       },
       "Fragment": {
@@ -2073,6 +2182,17 @@
           "outcomes": {"type": "list<DownloadOutcome>", "required": true}
         }
       },
+      "ModelRef": {
+        "fields": {
+          "sha256": {"type": "string | null"},
+          "name": {"type": "string", "required": true},
+          "kind": {"type": "string", "required": true},
+          "arch": {"type": "string | null"},
+          "size": {"type": "integer | null", "min": 0},
+          "folder": {"type": "boolean"},
+          "sources": {"type": "list<ModelSource>"}
+        }
+      },
       "ModelRow": {
         "fields": {
           "name": {"type": "string", "required": true},
@@ -2218,9 +2338,22 @@
           "doc": {"type": "string", "required": true}
         }
       },
+      "Origin": {
+        "variants": {
+          "ui": {},
+          "mcp": {
+            "client": {"type": "string", "required": true}
+          },
+          "cli": {},
+          "undo": {},
+          "redo": {},
+          "system": {}
+        }
+      },
       "OutPortSpec": {
         "fields": {
           "name": {"type": "string", "required": true},
+          "when": {"type": "map<list<string>>"},
           "aliases": {"type": "list<string>"},
           "label": {"type": "string | null", "required": true},
           "description": {"type": "string | null"},
@@ -2410,6 +2543,147 @@
           }
         }
       },
+      "Preparation": {
+        "fields": {
+          "id": {"type": "string", "required": true},
+          "graph": {"type": "string", "required": true},
+          "doc": {"type": "string | null"},
+          "title": {"type": "string", "required": true},
+          "state": {"type": "PrepareState", "required": true},
+          "files": {"type": "list<PrepareFile>", "required": true},
+          "python": {"type": "PrepareFile | null"},
+          "done_bytes": {"type": "integer", "required": true, "min": 0},
+          "total_bytes": {"type": "integer", "required": true, "min": 0},
+          "bytes_per_sec": {"type": "integer", "required": true, "min": 0},
+          "seconds_left": {"type": "integer | null", "required": true, "min": 0},
+          "ready": {"type": "boolean", "required": true, "default": false},
+          "problems": {"type": "list<string>"},
+          "then_run": {"type": "boolean"},
+          "jobs": {"type": "list<string>"},
+          "origin": {"type": "Origin", "required": true},
+          "turn": {"type": "string | null"}
+        }
+      },
+      "PrepareDownload": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "file": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "left_bytes": {"type": "integer", "required": true, "min": 0},
+          "source": {"type": "string", "required": true},
+          "page": {"type": "string | null"},
+          "license": {"type": "LicenseInfo | null"},
+          "gated": {"type": "boolean"},
+          "needs_token": {"type": "boolean"},
+          "why": {"type": "string", "required": true},
+          "inputs": {"type": "list<PrepareInput>", "required": true},
+          "optional": {"type": "boolean"},
+          "chosen": {"type": "boolean", "required": true},
+          "others": {"type": "list<PrepareOther>"}
+        }
+      },
+      "PrepareFile": {
+        "fields": {
+          "plugin": {"type": "string"},
+          "model": {"type": "string"},
+          "title": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "done_bytes": {"type": "integer", "required": true, "min": 0},
+          "state": {"type": "PrepareFileState", "required": true},
+          "note": {"type": "string | null"},
+          "problem": {"type": "PrepareProblem | null"}
+        }
+      },
+      "PrepareFileState": {"values": ["waiting", "downloading", "done", "failed"]},
+      "PrepareFound": {
+        "fields": {
+          "input": {"type": "PrepareInput", "required": true},
+          "name": {"type": "string", "required": true}
+        }
+      },
+      "PrepareHelp": {
+        "variants": {
+          "retry": {},
+          "download_folder": {},
+          "network": {},
+          "token": {
+            "page": {"type": "string", "required": true}
+          },
+          "setup": {}
+        }
+      },
+      "PrepareInput": {
+        "fields": {
+          "scope": {"type": "string"},
+          "node": {"type": "string", "required": true},
+          "port": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true}
+        }
+      },
+      "PrepareOther": {
+        "fields": {
+          "plugin": {"type": "string", "required": true},
+          "model": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "why": {"type": "string", "required": true}
+        }
+      },
+      "PreparePlan": {
+        "fields": {
+          "title": {"type": "string", "required": true},
+          "downloads": {"type": "list<PrepareDownload>", "required": true},
+          "found": {"type": "list<PrepareFound>"},
+          "unknown": {"type": "list<PrepareUnknown>"},
+          "python": {"type": "PreparePython | null"},
+          "plugins": {"type": "list<PreparePlugin>"},
+          "problems": {"type": "list<string>"},
+          "download_bytes": {"type": "integer", "required": true, "min": 0},
+          "folder": {"type": "string", "required": true},
+          "free_bytes": {"type": "integer | null", "required": true, "min": 0},
+          "blocked": {"type": "PrepareProblem | null"},
+          "ready": {"type": "boolean", "required": true},
+          "running": {"type": "Preparation | null"}
+        }
+      },
+      "PreparePlugin": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "message": {"type": "string", "required": true}
+        }
+      },
+      "PrepareProblem": {
+        "fields": {
+          "help": {"type": "PrepareHelp", "required": true},
+          "message": {"type": "string", "required": true}
+        }
+      },
+      "PreparePython": {
+        "fields": {
+          "envs": {"type": "list<string>", "required": true},
+          "bytes": {"type": "integer", "required": true, "min": 0},
+          "disk_bytes": {"type": "integer", "required": true, "min": 0},
+          "folder": {"type": "string", "required": true},
+          "free_bytes": {"type": "integer | null", "required": true, "min": 0}
+        }
+      },
+      "PrepareState": {"values": ["downloading", "paused", "finishing", "done", "failed", "cancelled"]},
+      "PrepareUnknown": {
+        "fields": {
+          "model": {"type": "ModelRef", "required": true},
+          "inputs": {"type": "list<PrepareInput>", "required": true},
+          "message": {"type": "string", "required": true},
+          "here": {"type": "list<string>"}
+        }
+      },
+      "Prepared": {
+        "fields": {
+          "plan": {"type": "PreparePlan | null"},
+          "preparation": {"type": "Preparation | null"}
+        }
+      },
       "RecipeMeta": {
         "fields": {
           "slug": {"type": "string", "required": true},
@@ -2571,6 +2845,15 @@
           "installed": {"type": "list<PluginInfo>", "required": true},
           "failed": {"type": "list<[string, string]>", "required": true},
           "remaining": {"type": "PluginCheck", "required": true}
+        }
+      },
+      "TemplateRow": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "title": {"type": "string", "required": true},
+          "description": {"type": "string", "required": true},
+          "tags": {"type": "list<string>", "required": true},
+          "models": {"type": "list<string>", "required": true}
         }
       },
       "Transaction": {

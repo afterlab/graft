@@ -1,0 +1,38 @@
+# The Assistant
+
+The Assistant is a chat beside the canvas: the third tab of the right sidebar, or Ctrl+I. Ask in plain words, such as "make a picture of a
+red fox in the snow", "why is it so slow?" or "it does not run any more, can you fix it?". It opens templates, adds and connects nodes,
+changes settings, runs the workflow and explains what it did. Each step it takes is a line in the chat, and every answer is one Undo.
+
+## Where it runs
+
+On your own graphics card, in Graft's own worker, with the same memory manager as your workflows. Nothing is sent anywhere.
+The first time, one card sets up Graft's Python parts and the model together. Graft suggests the model that fits your card:
+
+- 24 GB: Qwen3.8 27B
+- 16 GB: Gemma 4 12B, thinking on
+- 12 GB: Qwen3.5 9B, high quality
+- 8 GB: Qwen3.5 9B
+- less: Qwen3.5 4B
+
+The model button under the message box opens the picker: the models on this PC, models to download (pause, resume, cancel, remove), a
+file of your own, and Claude Agent or Codex. Gemma 4 can also look at pictures you add to a message.
+
+No NVIDIA card? The Assistant can answer with your own Claude Code or Codex instead ([Claude Agent and Codex](outside-agents.md)).
+
+## What it asks first
+
+Downloads, the Python setup and runs that send something out are questions in the chat, with the size, the source and the licence.
+Nothing is fetched or sent without your answer.
+
+## Install what a workflow needs
+
+Ask "install what this workflow needs". The Assistant lists every missing model with its size, source and licence, picks the size that
+fits your card, and asks once. The downloads go on in the background (also after a restart) and the model inputs are filled in. Then
+press Run.
+
+## Other ways in
+
+Ask the Assistant from a node's menu, about a failed node or run, from the start screen or from the Help menu: the question is written
+into the message box for you, and nothing is sent until you press Enter. Earlier chats are under the clock button, by workflow and day,
+and can be renamed and deleted.

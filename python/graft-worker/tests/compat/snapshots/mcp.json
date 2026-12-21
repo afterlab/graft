@@ -54,11 +54,18 @@
     "folder": {"type": "boolean"}
   },
   "list_plugins": {},
+  "list_templates": {
+    "query": {"type": "string"},
+    "limit": {"type": "integer", "min": 1}
+  },
   "list_variables": {},
   "open_graph": {
     "path": {"type": "string"},
     "new_title": {"type": "string"},
     "png": {"type": "string"}
+  },
+  "open_template": {
+    "name": {"type": "string", "required": true}
   },
   "plugin_capabilities": {
     "source": {"type": "string", "required": true},
@@ -69,6 +76,18 @@
   },
   "plugin_versions": {
     "source": {"type": "string", "required": true}
+  },
+  "prepare_workflow": {
+    "doc": {"type": "string"},
+    "path": {"type": "string"},
+    "graph": {"type": "object"},
+    "start": {"type": "boolean", "default": false},
+    "skip": {"type": "list<string>"},
+    "instead": {"type": "list<string>"},
+    "then_run": {"type": "boolean", "default": false},
+    "wait": {"type": "boolean", "default": false},
+    "id": {"type": "string"},
+    "action": {"type": "\"pause\" | \"resume\" | \"cancel\""}
   },
   "reload_plugins": {
     "plugins": {"type": "list<string>"},

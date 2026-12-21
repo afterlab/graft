@@ -1,12 +1,29 @@
 {
   "graft": {
     "Context.audio_chunk": {"def": {"port": "str", "pcm": "torch.Tensor", "rate": "int"}, "returns": "None"},
+    "Context.stream": {"def": {"port": "str", "part": "str | AudioValue | ImageValue"}, "returns": "None"},
+    "In.plugin_choices": {"type": "str | None = None"},
+    "Out.when": {"type": "dict[str, str | list[str]] | None = None"},
     "comfy": {
       "def": {"class_type": "str", "inputs": "dict[str, str] | None = None", "outputs": "list[str] | None = None", "widgets": "list[str] | None = None"},
       "returns": "dict[str, Any]"
     },
     "hold_cache": {"def": {"key": "str", "label": "str", "size": "Callable[[], int]", "release": "Callable[[], None]"}, "returns": "None"},
-    "lookup_loader": {"def": {"name": "str"}, "returns": "Callable[[dict[str, Any]], Any]"}
+    "lookup_loader": {"def": {"name": "str"}, "returns": "Callable[[dict[str, Any]], Any]"},
+    "model_folders": {"def": {}, "returns": "tuple[Path, ...]"}
+  },
+  "graft_core.toolkit.descriptors": {
+    "auto_dtype": {
+      "def": {
+        "choice": "str",
+        "allowed": "Iterable[str] = {'fp16': torch.float16, 'bf16': torch.bfloat16, 'fp32': torch.float32}",
+        "*": "",
+        "gpu": "str = 'bf16'",
+        "cuda": "bool | None = None"
+      },
+      "returns": "str"
+    },
+    "compute_dtype": {"def": {"choice": "str", "*": "", "cuda": "bool | None = None"}, "returns": "torch.dtype"}
   },
   "graft_core.toolkit.family": {
     "FamilySpec.activation": {"type": "Callable[[tuple[int, ...], int, dict], int] | None = None"},
@@ -17,7 +34,18 @@
     "FamilySpec.reference_nodes": {"type": "str = ''"},
     "FamilySpec.references": {"type": "bool | None = None"},
     "FamilySpec.tiny": {"type": "Callable[[Path, int], None] | None = None"},
-    "FamilySpec.token_extras": {"type": "dict[str, Any] = <factory>"}
+    "FamilySpec.token_extras": {"type": "dict[str, Any] = <factory>"},
+    "fitting": {"def": {"defaults": "SamplingDefaults", "variants": "Iterable[Mapping[str, Any]] = ()"}, "returns": "dict[str, Any]"},
+    "fitting_variant": {
+      "def": {"name": "str", "of": "SamplingDefaults | Mapping[str, Any]", "*": "", "words": "Iterable[str] = ()", "pattern": "str | None = None"},
+      "returns": "dict[str, Any]"
+    }
+  },
+  "graft_core.toolkit.images": {
+    "cover_crop": {
+      "def": {"x": "torch.Tensor", "width": "int", "height": "int", "mode": "str = 'bicubic'", "*": "", "resize_same": "bool = False"},
+      "returns": "torch.Tensor"
+    }
   },
   "graft_core.toolkit.lora": {
     "Adapter": {
@@ -137,6 +165,7 @@
         "sigmas": {"def": {"sigmas": "torch.Tensor", "ms": "ModelSampling"}, "returns": "torch.Tensor"}
       }
     },
+    "FLOW": {"type": "FlowSpace"},
     "GuideStep": {
       "class": [],
       "dataclass": true,
@@ -198,6 +227,22 @@
       "dataclass": true,
       "new": {"x": "int", "y": "int", "width": "int", "height": "int", "frame_width": "int", "frame_height": "int"}
     },
+    "SAMPLERS": {
+      "value": {
+        "euler": "<sample_euler>",
+        "euler_ancestral": "<sample_euler_ancestral>",
+        "dpmpp_2m": "<sample_dpmpp_2m>",
+        "dpmpp_2m_sde": "<sample_dpmpp_2m_sde>",
+        "dpmpp_sde": "<sample_dpmpp_sde>",
+        "dpmpp_3m_sde": "<sample_dpmpp_3m_sde>",
+        "ddim": "<sample_euler>",
+        "uni_pc": "<sample_uni_pc>",
+        "res_multistep": "<sample_res_multistep>",
+        "er_sde": "<sample_er_sde>",
+        "heun": "<sample_heun>",
+        "lcm": "<sample_lcm>"
+      }
+    },
     "SampleInfo": {
       "class": [],
       "dataclass": true,
@@ -215,6 +260,10 @@
         "region": "Region | None"
       }
     },
+    "cfg_mix": {
+      "def": {"cond": "torch.Tensor", "uncond": "torch.Tensor", "scale": "float", "*": "", "from_cond": "bool = False", "less": "torch.Tensor | None = None"},
+      "returns": "torch.Tensor"
+    },
     "main_of": {"def": {"value": "Any"}, "returns": "Any"},
     "point": {"def": {"name": "str", "hidden": "Any", "ctx": "PatchContext | None = None"}, "returns": "Any"},
     "register_extension": {
@@ -225,11 +274,13 @@
       "def": {"hook_id": "str", "factory": "Callable[[SampleInfo, dict[str, Any]], Extension | None]", "*": "", "title": "str | None = None"},
       "returns": "None"
     },
+    "register_sampler": {"def": {"name": "str", "fn": "Callable"}, "returns": "None"},
     "size_ids": {
       "def": {"height": "int", "width": "int", "crop_top": "int = 0", "crop_left": "int = 0", "target": "tuple[int, int] | None = None"},
       "returns": "torch.Tensor"
     },
-    "with_hook": {"def": {"descriptor": "dict[str, Any]", "hook_id": "str", "**params": "Any"}, "returns": "dict[str, Any]"}
+    "with_hook": {"def": {"descriptor": "dict[str, Any]", "hook_id": "str", "**params": "Any"}, "returns": "dict[str, Any]"},
+    "with_inputs": {"def": {"entry": "g.CondEntry", "title": "str", "extras": "dict[str, Any]", "*keys": "str"}, "returns": "g.CondEntry"}
   },
   "graft_core.toolkit.text": {
     "detect_image_encoder": {"def": {"header": "dict[str, Any]"}, "returns": "ImageEncoderInfo"},
@@ -270,7 +321,20 @@
       "dataclass": true,
       "new": {"pixels": "torch.Tensor", "frame": "int", "latent": "int", "latent_frames": "int", "strength": "float", "role": "str"}
     },
+    "VideoReader": {
+      "class": [],
+      "new": {"frame_count": "int", "fps": "float", "width": "int", "height": "int", "sound": "g.AudioValue | None = None"},
+      "members": {
+        "audio": {"def": {"start": "int = 0", "end": "int | None = None"}, "returns": "g.AudioValue | None"},
+        "close": {"def": {}, "returns": "None"},
+        "frames": {"def": {"start": "int = 0", "end": "int | None = None"}, "returns": "torch.Tensor"}
+      }
+    },
+    "latent_frames": {"def": {"layout": "Any", "frames": "int"}, "returns": "int"},
     "map_guides": {"def": {"arch": "str", "guides": "FrameGuides | None", "frames": "int", "**kw": "Any"}, "returns": "Any"},
+    "open_video": {"def": {"video": "str | Path | g.FileValue | g.VideoValue", "ctx": "g.Context | None = None"}, "returns": "VideoReader"},
+    "parse_rule": {"def": {"text": "str"}, "returns": "Rule"},
+    "pixel_frames": {"def": {"layout": "Any", "latents": "int"}, "returns": "int"},
     "register_guide_mapper": {"def": {"family": "str", "fn": "Callable[[list[MappedGuide], LatentLayout | None, int], Any]"}, "returns": "None"},
     "temporal_run": {
       "def": {
@@ -284,9 +348,13 @@
       },
       "returns": "torch.Tensor"
     },
-    "tile_weight": {"def": {"t": "Tile", "scale": "int = 1"}, "returns": "torch.Tensor"}
+    "tile_weight": {"def": {"t": "Tile", "scale": "int = 1"}, "returns": "torch.Tensor"},
+    "valid_frames": {"def": {"layout": "Any", "frames": "int", "mode": "str = 'down'"}, "returns": "int"}
   },
   "graft_core.toolkit.weights": {
+    "FILE_DTYPES": {
+      "value": {"F8_E4M3": "float8_e4m3fn", "F8_E5M2": "float8_e5m2", "BF16": "bfloat16", "F16": "float16", "F32": "float32"}
+    },
     "Prediction": {
       "class": [],
       "dataclass": true,
@@ -323,6 +391,11 @@
       "class": [],
       "dataclass": true,
       "new": {"pixels": "torch.Tensor", "frame_index": "int", "strength": "float = 1.0", "role": "str = 'keyframe'"}
+    },
+    "Rule": {
+      "class": [],
+      "dataclass": true,
+      "new": {"a": "int", "b": "int", "c": "int = 1", "d": "int = 1"}
     },
     "Space": {
       "class": [],
