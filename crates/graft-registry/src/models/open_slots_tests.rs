@@ -861,9 +861,11 @@ fn audio_files() -> Vec<ModelEntry> {
         "music_model yue2 - z/music/yue2",
         "g2p_model spacy_en - z/g2p_model/spacy-en-core-web-sm",
         "stt whisper_stt - z/stt/whisper-large-v3-turbo",
+        "stt cohere_stt - z/stt/cohere-transcribe-2.0",
         "tts chatterbox - z/tts/chatterbox-english",
         "tts kokoro - z/tts/kokoro-82m",
         "tts qwen3_tts - z/tts/qwen3-tts-0.6b-base",
+        "tts voxcpm2 - z/tts/voxcpm2",
         "watermark perth - z/watermark/perth-implicit",
     ];
     let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();

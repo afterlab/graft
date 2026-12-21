@@ -2,7 +2,9 @@
 (family, layout, sizes, storage) and the recipe registry family lanes register their recipes in.
 
 Families: `qwen3` (Qwen3 LLMs), `qwen3_vl` (Qwen3-VL language model), `qwen2_5_vl` (Qwen2.5-VL language model),
-`qwen3_5` (Qwen3.5, hybrid: Gated DeltaNet linear-attention layers with a full-attention layer every fourth). Sizes
+`qwen3_5` (Qwen3.5, hybrid: Gated DeltaNet linear-attention layers with a full-attention layer every fourth), `qwen4_moe` (Qwen4: Qwen3.5's
+layers with hyper-connections instead of the pre-norms, a mixture of experts in every layer, sparse attention with an indexer and an n-gram
+embedding; a language model of the assistant, never a text encoder of a picture model). Sizes
 come from the header (layer count, widths, heads from the q/k norms or the projections); everything else (RoPE
 base and sections, norm epsilon) from the vendored release config of the family (`configs/<family>/config.json`).
 
@@ -47,7 +49,9 @@ FAMILIES: dict[str, EncoderFamily] = {f.id: f for f in (
     EncoderFamily("qwen2_5_vl", "Qwen2.5-VL", "Qwen2_5_VLTextModel", "Qwen2_5_VLTextConfig", "qwen2.5-vl", None, "qwen2_5_vl", "qwen25vl"),
     EncoderFamily("qwen3_5", "Qwen3.5", "Qwen3_5TextModel", "Qwen3_5TextConfig", "qwen3.5", "text_config", "qwen3_5", "qwen35",
                   hybrid=True),
+    EncoderFamily("qwen4_moe", "Qwen4", "Qwen4MoeTextModel", "Qwen4MoeTextConfig", "qwen4", "text_config", "qwen3_5", "qwen4moe", hybrid=True),
 )}
+QWEN4 = "qwen4"  # EncoderInfo.meta key of Qwen4's sizes that Qwen3.5 does not have (experts, hyper-connections, PLE, indexer)
 
 # (family, layers, hidden) -> size label of the subtype; other sizes get "<layers>l<hidden>".
 SIZES = {
@@ -57,6 +61,7 @@ SIZES = {
     ("qwen2_5_vl", 36, 2048): "3b", ("qwen2_5_vl", 28, 3584): "7b", ("qwen2_5_vl", 64, 5120): "32b", ("qwen2_5_vl", 80, 8192): "72b",
     ("qwen3_5", 24, 1024): "0.8b", ("qwen3_5", 24, 2048): "2b", ("qwen3_5", 32, 2560): "4b", ("qwen3_5", 32, 4096): "9b",
     ("qwen3_5", 64, 5120): "27b",  # Qwen3.5 and Qwen3.8
+    ("qwen4_moe", 40, 2048): "35b-a3b",
 }
 H3_META = "minimax_h3_te"  # safetensors metadata of the MiniMax H3 encoder export (truncated, unnormalised output)
 
@@ -144,7 +149,9 @@ def detect(header: dict[str, Any], meta: dict[str, Any] | None = None, *, prefer
         raise NotAnEncoder("a Gemma model (text.encoders.gemma), whose layers have the names of Qwen3's and more")
     vocab, hidden = _shape(text["embed_tokens.weight"])[:2]
     linear_layers = {i for i in layer_ids if f"layers.{i}.linear_attn.in_proj_qkv.weight" in text}
-    if linear_layers:
+    if "layers.0.attn_hyper_connection.hc_norm.weight" in text:
+        family = "qwen4_moe"
+    elif linear_layers:
         family = "qwen3_5"
     elif "layers.0.self_attn.q_proj.bias" in text and "layers.0.self_attn.q_norm.weight" not in text:
         family = "qwen2_5_vl"
@@ -159,11 +166,13 @@ def detect(header: dict[str, Any], meta: dict[str, Any] | None = None, *, prefer
         head_dim = _shape(text[f"layers.{full}.self_attn.q_norm.weight"])[0]
     else:
         head_dim = 128  # Qwen2.5 language models: hidden / heads is 128 at every size
-    gate = 2 if family == "qwen3_5" else 1  # Qwen3.5 attention projects queries and an output gate together
+    gate = 2 if family in ("qwen3_5", "qwen4_moe") else 1  # Qwen3.5 attention projects queries and an output gate together
+    qwen4 = _qwen4_sizes(text, layers) if family == "qwen4_moe" else None
     info = EncoderInfo(
         family=family, layout=_layout(prefix, header), prefix=prefix, layers=layers, hidden=int(hidden), vocab=int(vocab),
-        intermediate=_shape(text["layers.0.mlp.gate_proj.weight"])[0], heads=q_out // (head_dim * gate), kv_heads=k_out // head_dim,
-        head_dim=int(head_dim), has_norm="norm.weight" in text, vision=vision, lm_head=lm_head, storage=_storage_of(text),
+        intermediate=qwen4["moe_intermediate_size"] if qwen4 else _shape(text["layers.0.mlp.gate_proj.weight"])[0], heads=q_out // (head_dim * gate),
+        kv_heads=k_out // head_dim, head_dim=int(head_dim), has_norm=("hyper_connection_mixer.hc_norm.weight" if qwen4 else "norm.weight") in text,
+        vision=vision, lm_head=lm_head, storage=_storage_of(text),
         quant=_quant_of(header), ignored=ignored,
         layer_types=tuple("linear_attention" if i in linear_layers else "full_attention" for i in range(layers)),
     )
@@ -175,10 +184,59 @@ def detect(header: dict[str, Any], meta: dict[str, Any] | None = None, *, prefer
         dk = 128  # Qwen3.5 key head width (every release); the key head count follows from the fused projection
         info.linear = {"linear_num_value_heads": nv, "linear_value_head_dim": dv, "linear_key_head_dim": dk,
                        "linear_num_key_heads": (conv[0] - nv * dv) // (2 * dk), "linear_conv_kernel_dim": conv[-1]}
+    if qwen4:
+        qwen4.update(_qwen4_meta(meta))
+        info.meta[QWEN4] = qwen4
     if H3_META in meta:
         raw = meta[H3_META]
         info.meta[H3_META] = json.loads(raw) if isinstance(raw, str) else raw
     return info
+
+
+def _qwen4_sizes(text: dict[str, Any], layers: int) -> dict[str, Any]:
+    """The config values of a Qwen4 header that Qwen3.5's config has not (the rest of its config is the release's)."""
+    if "layers.0.mlp.experts.gate_up_proj" in text:
+        experts, double, _ = _shape(text["layers.0.mlp.experts.gate_up_proj"])
+    else:  # a GGUF file keeps the two halves apart
+        experts, width, _ = _shape(text["layers.0.mlp.experts.gate_proj"])
+        double = 2 * width
+    hc_hidden = _shape(text["layers.0.attn_hyper_connection.hc_norm.weight"])[0]
+    lowrank = _shape(text["layers.0.attn_hyper_connection.input_mix_weight_down.weight"])[0]
+    ple = [i + 1 for i in range(layers) if f"layers.{i}.ple.key_proj.weight" in text]  # one-indexed, as transformers counts them
+    full = next((i for i in range(layers) if f"layers.{i}.self_attn.indexer.index_qk_proj.weight" in text), None)
+    out: dict[str, Any] = {"num_experts": int(experts), "moe_intermediate_size": int(double) // 2,
+                           "shared_expert_intermediate_size": int(_shape(text["layers.0.mlp.shared_expert.gate_proj.weight"])[0]),
+                           "hc_lowrank": int(lowrank), "ple_layer_ids": ple}
+    if ple:
+        out["ple_embed_dim"] = int(_shape(text[f"layers.{ple[0] - 1}.ple.key_proj.weight"])[1])
+    if full is not None:
+        width = _shape(text[f"layers.{full}.self_attn.indexer.q_layernorm.weight"])[0]
+        out.update(indexer_head_dim=int(width), indexer_n_heads=int(_shape(text[f"layers.{full}.self_attn.indexer.index_qk_proj.weight"])[0]) // int(width) - 1)
+    out["hc_count"] = int(hc_hidden) // int(_shape(text["embed_tokens.weight"])[1])
+    return out
+
+
+def _qwen4_meta(meta: dict[str, Any]) -> dict[str, Any]:
+    """What a Qwen4 GGUF file's metadata says that its tensors do not: experts per token, the n-gram heads, the end of a text."""
+    out: dict[str, Any] = {}
+    if (k := meta.get("qwen4exp.expert_used_count")) is not None:
+        out["num_experts_per_tok"] = int(k)
+    if (sizes := meta.get("qwen4exp.ple.head_vocab_sizes")) is not None:
+        out["ngram_vocab_size_base"] = int(sizes[0])  # its first prime: transformers takes the primes from there on
+    if (n := meta.get("qwen4exp.ple.ngram_size")) is not None:
+        out["ngram_size"] = int(n)
+    if (n := meta.get("qwen4exp.ple.heads_per_ngram")) is not None:
+        out["heads_per_ngram"] = int(n)
+    if (n := meta.get("qwen4exp.ple.conv_kernel")) is not None:
+        out["ple_conv_kernel_size"] = int(n)
+    if (eos := meta.get("qwen4exp.ple.eos_token_id")) is not None:
+        out["eos_token_id"] = int(eos)
+    if (top := meta.get("qwen4exp.attention.indexer.top_k")) is not None:
+        out["indexer_budget"] = int(top)
+    ratios = [int(r) for r in meta.get("qwen4exp.attention.compress_ratios") or () if r]
+    if ratios:
+        out["indexer_compress_ratio"] = ratios[0]
+    return out
 
 
 def _foreign(name: str) -> bool:

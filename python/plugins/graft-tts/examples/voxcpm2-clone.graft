@@ -1,0 +1,162 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000d02",
+  "meta": {
+    "title": "VoxCPM2 clone, with style and with the transcript",
+    "description": "Kokoro speaks a 7 second reference line; VoxCPM2 clones that voice twice: from the clip alone with a style description (slightly faster, cheerful), and from the clip with its transcript, which continues the clip (the closest clone). Both at 48 kHz.",
+    "tags": [
+      "voxcpm2",
+      "audio",
+      "speech",
+      "voice clone",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ref": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Reference voice (Kokoro)",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro",
+            "folder": true
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
+        },
+        "voice": {
+          "value": "am_michael"
+        }
+      }
+    },
+    "n_clone": {
+      "type": "graft.tts@1.0/VoxCPM2Speak",
+      "title": "VoxCPM2 clone with style",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "voxcpm2",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Graft can clone a voice from a short reference clip and speak any sentence in it."
+        },
+        "voice": {
+          "value": "slightly faster, cheerful tone"
+        },
+        "reference": {
+          "from": "n_ref:audio"
+        }
+      }
+    },
+    "n_ultimate": {
+      "type": "graft.tts@1.0/VoxCPM2Speak",
+      "title": "VoxCPM2 clone with the transcript",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "voxcpm2",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Graft can clone a voice from a short reference clip and speak any sentence in it."
+        },
+        "reference": {
+          "from": "n_ref:audio"
+        },
+        "reference_text": {
+          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
+        }
+      }
+    },
+    "n_save_clone": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_clone:audio"
+        },
+        "filename_prefix": {
+          "value": "voxcpm2-clone"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_save_ultimate": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_ultimate:audio"
+        },
+        "filename_prefix": {
+          "value": "voxcpm2-ultimate"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ref": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_clone": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_ultimate": {
+          "pos": [
+            400,
+            750
+          ]
+        },
+        "n_save_clone": {
+          "pos": [
+            900,
+            0
+          ]
+        },
+        "n_save_ultimate": {
+          "pos": [
+            900,
+            750
+          ]
+        }
+      }
+    }
+  }
+}

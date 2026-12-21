@@ -53,6 +53,10 @@ pub struct Model {
     /// Thoughts before an answer, in tokens; 0: none.
     #[serde(default)]
     pub thinking: u32,
+    /// GB of the file that need not be on the card: experts (a mixture of experts keeps the most used there, the others come from
+    /// RAM or from the file when chosen) and tables read on the processor; 0: the whole model is on the card.
+    #[serde(default)]
+    pub off_card_gb: f64,
     pub license: LicenseInfo,
     repo: String,
     revision: String,

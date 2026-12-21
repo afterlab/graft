@@ -103,7 +103,9 @@ A port's text is only ever added to. The arguments of a call come in the result.
 ## What is kept
 
 The worker keeps one conversation: its tokens, what the model remembers of them, and up to four saved places to go back to. Another chat or another
-model replaces it. Between steps it is in RAM, listed in `model_state` as "Assistant conversation" (`graft_core.assistant`), and Free VRAM, Unload and Unload All release
+model replaces it. At a saved place it keeps what cannot be cut back: the running states of linear-attention layers (Qwen3.5, Qwen4; Qwen4's
+n-gram layer also its last two tokens and the last nine places of its convolution) and the window of Gemma's layers; Qwen4's indexers keep one key
+for every whole block of four tokens with the rest, and the block that is not whole yet at the saved place. Between steps it is in RAM, listed in `model_state` as "Assistant conversation" (`graft_core.assistant`), and Free VRAM, Unload and Unload All release
 it; the next step reads the conversation again.
 
 ## Memory
@@ -114,6 +116,13 @@ once more by itself with 16,384, smaller parts and the model streamed; text alre
 
 Held on the card at most, with a conversation of 32,000 tokens (measured, for `vram_bytes`): Qwen3.8 27B 21.8 GB, Qwen3.5 9B 8.4 GB, Qwen3.5 4B 5.7 GB, Gemma 4 12B
 10.1 GB; with 15,000 tokens 20.1, 7.6, 4.7 and 9.8 GB. Gemma's layers with a window remember only their last 1,024 tokens, so its conversation grows by 16 kB a token.
+
+Qwen4 35B-A3B is a mixture of 256 experts a layer, 8 of them at work for a token. Its experts go to the card when they all fit beside the step's
+needs; else each layer has a cache of the experts used most, as large as the room allows (at least the 8 a token takes), counted as the model's
+memory, and the others come from pinned RAM (when a quarter of the RAM and no less than 8 GB stay free beside them) or from the file, copied
+while the experts already there compute. A cache that fits is kept as it is from step to step unless a tenth of the experts more would fit. Its
+n-gram table (11.5 GB in the file) never goes to the card: the rows a token needs are read from the file and made numbers on the processor. So it
+fills the card: 22.6 GB held with 15,000 tokens and 23.4 GB with 32,000 on a 24 GB card.
 
 ## Errors
 

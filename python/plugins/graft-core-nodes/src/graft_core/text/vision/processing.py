@@ -17,7 +17,7 @@ from graft_core.configs import config_dir
 
 # encoder family -> (vendored folder, transformers processor class)
 FOLDERS = {"qwen3_vl": ("qwen3-vl", "Qwen3VLProcessor"), "qwen2_5_vl": ("qwen2.5-vl", "Qwen2_5_VLProcessor"),
-           "qwen3_5": ("qwen3.5", "Qwen3VLProcessor")}
+           "qwen3_5": ("qwen3.5", "Qwen3VLProcessor"), "qwen4_moe": ("qwen3.5", "Qwen3VLProcessor")}  # Qwen4 takes Qwen3.5's
 IMAGE = "<|vision_start|><|image_pad|><|vision_end|>"
 VIDEO = "<|vision_start|><|video_pad|><|vision_end|>"
 IMAGE_PAD, VIDEO_PAD = "<|image_pad|>", "<|video_pad|>"

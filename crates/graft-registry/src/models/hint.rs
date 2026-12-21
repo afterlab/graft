@@ -21,6 +21,7 @@ pub struct FolderHint {
 /// models.toml, held equal by a test there). Their files are language models, whatever else their headers fit: a Qwen3.5 9B
 /// would otherwise fill the text encoder inputs of workflows. A file of any other folder is what it was before.
 pub const ASSISTANT_FOLDERS: &[&str] = &[
+    "qwen4-35b-a3b",
     "qwen3.8-27b",
     "qwen3.5-9b-q8",
     "gemma-4-12b",
