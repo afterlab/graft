@@ -12,4 +12,6 @@ mod view;
 mod viewer;
 
 pub use item::StillLayout;
+pub(super) use size::{caption_height, writing_height};
+pub(super) use view::{caption_line, sunken, writing};
 pub use viewer::StillViewer;

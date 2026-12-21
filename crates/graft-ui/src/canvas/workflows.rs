@@ -35,6 +35,8 @@ pub struct WorkflowInfo {
     /// The next single click in the Workflows panel takes its place.
     pub preview: bool,
     pub activity: TabActivity,
+    /// The document in the engine, for the chat that works on it.
+    pub doc: Option<graft_core::DocId>,
 }
 
 impl WorkflowInfo {
@@ -204,6 +206,7 @@ impl CanvasView {
                     active: uid == self.editor.uid(),
                     pinned: w.book.is_pinned(uid),
                     preview: w.book.is_preview(uid) && !editor.is_dirty(),
+                    doc: editor.doc_id().cloned(),
                     activity: match self.owners.live(uid) {
                         Some(activity) => activity,
                         None if w.book.has_failed(uid) => TabActivity::Failed,

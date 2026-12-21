@@ -3,16 +3,18 @@
 //! with progress as events, then a rescan so the picker shows the model.
 
 use super::LocalEngine;
+use crate::sources::network::DEFAULT_HF_ENDPOINT;
 use crate::{
     ApprovalDecision, ApprovalKind, ApprovalRequest, CoreError, DeclaredModelInfo, DownloadOutcome,
     EngineEvent, HF_TOKEN_ACCOUNT, ModelDownloadReport, ModelDownloadRequest, Result, RunConsent,
     util::{lock, short_id},
 };
 use graft_registry::DeclaredEntry;
-use graft_registry::download::{self, DownloadError, ErrorKind};
+use graft_registry::download::{self, DownloadError, DownloadProgress, ErrorKind};
 use graft_types::fs_util::size_label;
 use std::{
     collections::HashMap,
+    path::PathBuf,
     sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
@@ -121,6 +123,13 @@ impl LocalEngine {
         if let Some(e) = self.models.installed(d) {
             out.skipped = true;
             out.path = Some(e.path);
+            return out;
+        }
+        if self.network().offline {
+            out.error = Some(DownloadError::new(
+                ErrorKind::Other,
+                "Graft is set to work offline (Preferences > Network)",
+            ));
             return out;
         }
         let plan = download::plan(d, &dir);
@@ -249,54 +258,87 @@ impl LocalEngine {
         } else {
             None
         };
-        let key = (d.plugin.to_string(), d.model.id.clone());
-        let cancel = Arc::new(AtomicBool::new(false));
+        match self
+            .fetch_declared(d, token, Arc::default(), Box::new(|_| {}))
+            .await
         {
-            let mut active = lock(&self.model_downloads);
-            if active.contains_key(&key) {
-                out.error = Some(DownloadError::new(
-                    ErrorKind::Other,
-                    format!("{} is already downloading", d.model.title),
-                ));
-                return out;
-            }
-            active.insert(key.clone(), cancel.clone());
-        }
-        let (hub, entry, flag) = (self.hub.clone(), d.clone(), cancel.clone());
-        let result = tokio::task::spawn_blocking(move || {
-            let publish = |p| hub.publish(EngineEvent::ModelDownload { progress: p });
-            download::download(&entry, &dir, token.as_deref(), &flag, &publish)
-        })
-        .await;
-        lock(&self.model_downloads).remove(&key);
-        match result {
-            Ok(Ok(path)) => {
-                tracing::info!(
-                    "downloaded {} of plugin {} into the model folder",
-                    d.model.id,
-                    d.plugin
-                );
-                out.path = Some(path);
-            }
-            Ok(Err(e)) => out.error = Some(e),
-            Err(e) => {
-                out.error = Some(DownloadError::new(
-                    ErrorKind::Other,
-                    format!("the download task failed: {e}"),
-                ))
-            }
-        }
-        if let Some(path) = &out.path {
-            // Every file was verified against its declared sha256: the content hash is known.
-            let (models, path, digest) = (self.models.clone(), path.clone(), d.digest.clone());
-            let _ = tokio::task::spawn_blocking(move || {
-                if let Err(e) = models.scan() {
-                    tracing::warn!("model scan after the download: {e}");
-                }
-                models.record_verified(&path, digest);
-            })
-            .await;
+            Ok(path) => out.path = Some(path),
+            Err(e) => out.error = Some(e),
         }
         out
     }
+
+    pub(super) fn is_downloading(&self, d: &DeclaredEntry) -> bool {
+        lock(&self.model_downloads).contains_key(&(d.plugin.to_string(), d.model.id.clone()))
+    }
+
+    /// Downloads one model, whoever asked, and lists it once it is here. `cancel` stops it and keeps what arrived;
+    /// `on_progress` hears what the events tell.
+    pub(super) async fn fetch_declared(
+        &self,
+        d: &DeclaredEntry,
+        token: Option<String>,
+        cancel: Arc<AtomicBool>,
+        on_progress: Box<dyn Fn(&DownloadProgress) + Send + Sync>,
+    ) -> std::result::Result<PathBuf, DownloadError> {
+        let key = (d.plugin.to_string(), d.model.id.clone());
+        {
+            let mut active = lock(&self.model_downloads);
+            if active.contains_key(&key) {
+                return Err(DownloadError::new(
+                    ErrorKind::Other,
+                    format!("{} is already downloading", d.model.title),
+                ));
+            }
+            active.insert(key.clone(), cancel.clone());
+        }
+        let (hub, dir) = (self.hub.clone(), self.download_folder());
+        let entry = mirrored(d, &self.network().hf_endpoint());
+        let result = tokio::task::spawn_blocking(move || {
+            let publish = |progress: DownloadProgress| {
+                on_progress(&progress);
+                hub.publish(EngineEvent::ModelDownload { progress });
+            };
+            download::download(&entry, &dir, token.as_deref(), &cancel, &publish)
+        })
+        .await;
+        lock(&self.model_downloads).remove(&key);
+        let path = result.unwrap_or_else(|e| {
+            let message = format!("the download task failed: {e}");
+            Err(DownloadError::new(ErrorKind::Other, message))
+        })?;
+        tracing::info!(
+            "downloaded {} of plugin {} into the model folder",
+            d.model.id,
+            d.plugin
+        );
+        // Every file was verified against its declared sha256: the content hash is known.
+        let (models, here, digest) = (self.models.clone(), path.clone(), d.digest.clone());
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Err(e) = models.scan() {
+                tracing::warn!("model scan after the download: {e}");
+            }
+            models.record_verified(&here, digest);
+        })
+        .await;
+        Ok(path)
+    }
+}
+
+/// The same files from the Hugging Face mirror of Preferences > Network; hashes and names stay.
+fn mirrored(d: &DeclaredEntry, endpoint: &str) -> DeclaredEntry {
+    let mut d = d.clone();
+    if endpoint != DEFAULT_HF_ENDPOINT {
+        let urls: Vec<Option<String>> = (d.model.files.iter())
+            .map(|f| {
+                let url = d.model.url_of(f)?;
+                let rest = url.strip_prefix(DEFAULT_HF_ENDPOINT)?;
+                Some(format!("{endpoint}{rest}"))
+            })
+            .collect();
+        for (f, url) in d.model.files.iter_mut().zip(urls) {
+            f.url = url.or_else(|| f.url.take());
+        }
+    }
+    d
 }

@@ -73,6 +73,8 @@ pub enum TaskEvent {
     Progress(Progress),
     Preview(Preview),
     AudioChunk(AudioChunk),
+    TextChunk(TextChunk),
+    ImageChunk(ImageChunk),
     Log(LogLine),
 }
 
@@ -80,6 +82,11 @@ pub enum TaskEvent {
 pub enum TaskOutcome {
     Done {
         outputs: std::collections::BTreeMap<graft_types::PortName, ValueDesc>,
+        stats: TaskStats,
+    },
+    /// The end of a `call`.
+    Returned {
+        result: serde_json::Value,
         stats: TaskStats,
     },
     /// Includes `worker_crashed` (exit code or signal and the last stderr lines in `detail`).

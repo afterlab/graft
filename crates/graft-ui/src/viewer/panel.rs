@@ -291,6 +291,19 @@ impl OutputsPanel {
         }
     }
 
+    /// The newest pictures, for a message to the Assistant: file and name.
+    pub fn recent_pictures(&self, most: usize) -> Vec<(PathBuf, String)> {
+        let pictures = self.items.iter().filter(|i| i.mime.starts_with("image/") && i.problem.is_none());
+        pictures.take(most).map(|i| (i.path.clone(), i.name.clone())).collect()
+    }
+
+    /// Everything a run made, for its card in the chat: file, name and kind of file.
+    pub fn results_of(&self, jobs: &[String]) -> Vec<(PathBuf, String, String)> {
+        let of_run = |i: &&OutputItem| i.problem.is_none() && i.job.as_ref().is_some_and(|j| jobs.contains(j));
+        let items = self.items.iter().filter(of_run);
+        items.map(|i| (i.path.clone(), i.name.clone(), i.mime.clone())).collect()
+    }
+
     // ---- the list ------------------------------------------------------------------------------
 
     /// The outputs that pass the search and the kind filter.

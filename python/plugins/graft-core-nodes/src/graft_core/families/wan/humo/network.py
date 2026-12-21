@@ -147,6 +147,8 @@ def _per_entry(entries: list[Any], key: str, b: int) -> list[torch.Tensor | None
 class HuMoModel(WanModel):
     """The HuMo DiT: `forward` as WanModel's, the audio and (1.7B) the reference latents from the patch context's entries."""
 
+    reads = (AUDIO_KEY, REF_KEY)  # the 17B model gets the same pictures through the conditioning channels
+
     def __init__(self, cfg: HuMoConfig = HuMoConfig()):
         super().__init__(cfg.wan)
         self.humo = cfg

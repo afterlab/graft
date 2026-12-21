@@ -205,6 +205,14 @@ impl CanvasView {
         self.notice.as_ref().map(|n| n.to_string())
     }
 
+    /// Where the view is, and a way to put it elsewhere.
+    pub(crate) fn view_for_test(&mut self, to: Option<[f32; 2]>) -> [f32; 2] {
+        if let Some([x, y]) = to {
+            self.viewport.center = gpui_kit::point(x, y);
+        }
+        [self.viewport.center.x, self.viewport.center.y]
+    }
+
     pub(crate) fn show_for_test(&mut self, scope: graft_graph::Scope, cx: &mut Context<Self>) {
         self.show_scope(scope, cx);
     }

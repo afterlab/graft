@@ -445,6 +445,8 @@ impl EngineBridge {
                 }
                 self.downloads.apply(progress);
             }
+            // The card of the assistant's chat draws it.
+            EngineEvent::Preparation { .. } => {}
             EngineEvent::Memory { state } => self.memory = Some(state.clone()),
             EngineEvent::SelectionChanged { .. } => {}
         }
@@ -514,6 +516,8 @@ impl EngineBridge {
             | RunEvent::NodeProgress { .. }
             | RunEvent::NodePreview { .. }
             | RunEvent::NodeAudio { .. }
+            | RunEvent::NodeText { .. }
+            | RunEvent::NodeImage { .. }
             // The same text comes as a log line.
             | RunEvent::NodeWarning { .. } => {}
         }

@@ -122,7 +122,7 @@ class Worker:
                 self._cancel_all()
                 self._queue.put(_EOF)
             else:
-                if isinstance(msg, p.Execute):
+                if isinstance(msg, (p.Execute, p.Call)):
                     with self._events_lock:
                         self._events[msg.task] = threading.Event()
                 self._queue.put(msg)
@@ -135,7 +135,7 @@ class Worker:
         if not isinstance(raw, dict):
             return
         info = p.ErrorInfo(kind="protocol", message=str(exc)[:300], detail=None, hint="Host and worker disagree on the protocol.")
-        if raw.get("type") == "execute" and isinstance(raw.get("task"), int):
+        if raw.get("type") in ("execute", "call") and isinstance(raw.get("task"), int):
             self.send(p.WorkerFailed(task=raw["task"], error=info))
         elif isinstance(raw.get("req"), int):
             self.send(p.WorkerReqError(req=raw["req"], error=info))
@@ -170,7 +170,7 @@ class Worker:
     def _handle(self, msg: p.HostMsg) -> None:
         if isinstance(msg, p.Init):
             self._init(msg)
-        elif isinstance(msg, p.Execute):
+        elif isinstance(msg, (p.Execute, p.Call)):
             self._execute(msg)
         elif isinstance(msg, p.HostModelCmd):
             self._model_cmd(msg)
@@ -225,17 +225,17 @@ class Worker:
         failed = [p.PluginFailure(plugin=name, error=error) for name, error in plugins.failed.items()]
         self.send(p.Ready(nodes=plugins.node_types(), warnings=plugins.warnings, failed=failed))
 
-    def _execute(self, msg: p.Execute) -> None:
+    def _execute(self, msg: p.Execute | p.Call) -> None:
         with self._events_lock:
             event = self._events.get(msg.task) or threading.Event()
         try:
             if self._executor is None:
-                self.send(p.WorkerFailed(task=msg.task, error=p.ErrorInfo(kind="protocol", message="execute before init", detail=None, hint=None)))
+                self.send(p.WorkerFailed(task=msg.task, error=p.ErrorInfo(kind="protocol", message=f"{p.message_type(msg)} before init", detail=None, hint=None)))
             elif self._shutdown.is_set():
                 self.send(p.WorkerCancelled(task=msg.task))
             else:
                 self._current = msg.task
-                self._executor.run(msg, event)
+                (self._executor.call if isinstance(msg, p.Call) else self._executor.run)(msg, event)
         finally:
             self._current = None
             with self._events_lock:
@@ -261,6 +261,8 @@ class Worker:
             m.trim(cmd.target_free)
         elif isinstance(cmd, p.ModelCmdFreeVram):
             m.free_vram(cmd.mode, cmd.target_free)
+        elif isinstance(cmd, p.ModelCmdYieldCard):
+            m.yield_card(cmd.keep_ram)
         else:  # prefetch loads weights: do it beside the running task, not in the executor's queue
             threading.Thread(target=self._prefetch, args=(msg,), name="graft-prefetch", daemon=True).start()
             return

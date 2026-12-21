@@ -60,7 +60,7 @@ def _check_encoder(proj: dict, vision: dict) -> None:
            description="Receives the uncond image tokens. A negative that bypasses this node runs without image attention "
                        "(a stronger effect)."),
         In("ipadapter", "ModelFile<ipadapter>", label="IP-Adapter", widget=g.w.model("ipadapter")),
-        In("clip_vision", "ModelFile<clip_vision>", label="CLIP Vision", widget=g.w.model("clip_vision"),
+        In("clip_vision", "ModelFile<clip_vision>", label="CLIP vision", widget=g.w.model("clip_vision"),
            description="The adapter's image encoder: ViT-H for the SD 1.x and SDXL adapters, ViT-L/14 for the FLUX adapter."),
         In("images", "Image", description="One or more reference images (a batch)."),
         In("image_weights", "String", default="", advanced=True,

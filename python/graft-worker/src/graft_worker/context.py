@@ -17,6 +17,8 @@ from graft_worker import noise, preview
 from graft_worker.models import ModelManager
 
 PROGRESS_MIN_INTERVAL = 0.030  # seconds (worker-protocol.md section 5)
+TEXT_MIN_INTERVAL = 1 / 30
+STREAM_SIDE = 512  # the longer side of a streamed picture, as the host is told it
 
 
 def plugin_cache(cache: Path, plugin: str) -> Path:
@@ -61,12 +63,19 @@ class TaskContext:
         self._dirs = dirs
         self._preview_on = preview_enabled and task.preview.enabled
         self._last_progress = float("-inf")
+        self._share_done = 1.0  # how far the sampler is (0..1), for previews of unfinished steps; unknown counts as finished
         self._last_preview = float("-inf")
+        self._last_text = float("-inf")
+        self._text: list[tuple[str, str]] = []  # (port, text) that has not been sent yet
+        self._picture: dict[str, p.ImageChunk] = {}  # the newest picture of a port that has not been sent yet
+        self._pictures: dict[str, int] = {}  # how many each port has streamed
         self._temp_seq = 0
 
     # -- progress, previews, cancel --
 
     def progress(self, step: int, total: int, activity: str = "sample", message: str | None = None) -> None:
+        if activity == "sample" and total > 0:
+            self._share_done = min(1.0, max(0.0, step / total))
         now = time.monotonic()
         if step < total and now - self._last_progress < PROGRESS_MIN_INTERVAL:
             return
@@ -83,13 +92,13 @@ class TaskContext:
         self._last_preview = now
         side = self._task.preview.max_side
         if isinstance(value, g.LatentValue):
-            w, h, rgb = preview.latent_rgb(value.samples, arch or value.arch, side)
+            w, h, rgb = preview.latent_rgb(value.samples, arch or value.arch, side, self._share_done)
         elif isinstance(value, g.ImageValue):
             w, h, rgb = preview.image_rgb(value.tensor, side)
         elif getattr(value, "ndim", 0) == 4 and value.shape[-1] in (1, 3, 4) and value.shape[1] > 4:
             w, h, rgb = preview.image_rgb(value, side)  # [B, H, W, C]
         else:
-            w, h, rgb = preview.latent_rgb(value, arch, side)  # [B, C, h, w]
+            w, h, rgb = preview.latent_rgb(value, arch, side, self._share_done)  # [B, C, h, w]
         self._send(p.Preview(task=self.task_id, step=0, width=w, height=h, rgb=rgb))
 
     def audio_chunk(self, port: str, pcm: Any, rate: int) -> None:
@@ -103,12 +112,49 @@ class TaskContext:
         data = x.t().contiguous().numpy().astype("<f4", copy=False).tobytes()
         self._send(p.AudioChunk(task=self.task_id, port=port, sample_rate=int(rate), channels=int(x.shape[0]), pcm=data))
 
+    def stream(self, port: str, part: str | g.AudioValue | g.ImageValue) -> None:
+        """Text and pictures wait for at most `TEXT_MIN_INTERVAL`, so that text is sent with what came meanwhile and only the newest picture is
+        sent; the end of the task sends the rest. Sound is sent at once."""
+        if isinstance(part, g.AudioValue):
+            self.audio_chunk(port, part.waveform, part.sample_rate)
+            return
+        if isinstance(part, g.ImageValue):
+            before = self._pictures.get(port, 0)
+            self._pictures[port] = count = before + int(part.tensor.shape[0])
+            if count > before:
+                width, height, rgb = preview.image_rgb(part.tensor[-1:], STREAM_SIDE)
+                self._picture[port] = p.ImageChunk(task=self.task_id, port=port, index=count - 1, width=width, height=height, rgb=rgb)
+        elif isinstance(part, str):
+            if self._text and self._text[-1][0] == port:
+                part = self._text.pop()[1] + part
+            if part:
+                self._text.append((port, part))
+        else:
+            raise g.Unsupported(f"stream takes text, an AudioValue or an ImageValue, got {type(part).__name__}")
+        self._flush_due()
+
+    def _flush_due(self) -> None:
+        if (self._text or self._picture) and time.monotonic() - self._last_text >= TEXT_MIN_INTERVAL:
+            self.flush()
+
+    def flush(self) -> None:
+        """Send the text and the pictures that wait."""
+        self._last_text = time.monotonic()
+        waiting, self._text = self._text, []
+        for port, text in waiting:
+            self._send(p.TextChunk(task=self.task_id, port=port, text=text))
+        pictures, self._picture = self._picture, {}
+        for chunk in pictures.values():
+            self._send(chunk)
+
     def check_cancelled(self) -> None:
+        self._flush_due()
         if self._cancel.is_set():
             raise g.Cancelled()
 
     @property
     def cancelled(self) -> bool:
+        self._flush_due()
         return self._cancel.is_set()
 
     def step_callback(self, total: int, *, arch: str | None = None) -> Callable[..., None]:

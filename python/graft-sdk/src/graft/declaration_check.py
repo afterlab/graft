@@ -34,9 +34,12 @@ ENTRIES = {
     "archs": ("id", "title"), "opaque_types": ("kind", "title"), "subgraph_nodes": ("id", "version", "file"),
 }
 OTHER_FIELDS = {
-    "archs": {"parent", "latent"}, "opaque_types": {"description", "handle"}, "subgraph_nodes": {"aliases", "was", "migrations"},
+    "archs": {"parent", "latent", "text_encoder", "vae", "sampling"}, "opaque_types": {"description", "handle"}, "subgraph_nodes": {"aliases", "was", "migrations"},
 }
 LATENT_FIELDS = frozenset({"channels", "downscale", "size_step", "max_pixels", "kind", "temporal", "frames_rule", "audio_rate", "sample_rate", "parts"})
+SAMPLING_VALUES = ("steps", "cfg", "sampler", "scheduler")
+SAMPLING_FIELDS = frozenset({*SAMPLING_VALUES, "variants"})
+VARIANT_FIELDS = frozenset({*SAMPLING_VALUES, "name", "words", "pattern"})
 
 
 # --- types -------------------------------------------------------------------------------------------------------------------
@@ -202,6 +205,46 @@ def entry_problems(manifest: dict[str, Any]) -> Iterator[str]:
                 yield f"{where}: version {entry.get('version')!r} is not major.minor (\"1.0\")"
             if table == "archs" and entry.get("latent") is not None:
                 yield from _latent_problems(where, entry["latent"])
+            if table == "archs" and entry.get("sampling") is not None:
+                yield from _sampling_problems(where, entry["sampling"])
+
+
+def _sampling_problems(where: str, sampling: Any) -> Iterator[str]:
+    """The Sampler settings of an architecture (`ArchSpec.sampling`): four values, and variants with a name and how a file shows it."""
+    if not isinstance(sampling, dict):
+        yield f"{where}: sampling is a table, as in sampling = {{ steps = 28, cfg = 6.0, sampler = \"euler\", scheduler = \"normal\" }}"
+        return
+    yield from _unknown_keys(f"{where}: its sampling", sampling, SAMPLING_FIELDS)
+    yield from _sampling_values(f"{where}: its sampling", sampling)
+    variants = sampling.get("variants", [])
+    if not isinstance(variants, list):
+        yield f"{where}: its sampling variants are a list"
+        return
+    for v in variants:
+        if not isinstance(v, dict) or not isinstance(v.get("name"), str) or not v["name"]:
+            yield f"{where}: a sampling variant has no name"
+            continue
+        at = f"{where}: sampling variant {v['name']!r}"
+        yield from _unknown_keys(at, v, VARIANT_FIELDS)
+        yield from _sampling_values(at, v)
+        words = v.get("words", [])
+        if not isinstance(words, list) or not all(isinstance(w, str) and w.strip() for w in words):
+            yield f"{at}: words are a list of texts"
+        if "pattern" in v:
+            try:
+                re.compile(str(v["pattern"]))
+            except re.error as e:
+                yield f"{at}: pattern {v['pattern']!r} is no regular expression ({e})"
+
+
+def _sampling_values(where: str, block: dict[str, Any]) -> Iterator[str]:
+    if not isinstance(block.get("steps"), int) or isinstance(block.get("steps"), bool) or block["steps"] < 1:
+        yield f"{where} has no steps (a whole number from 1)"
+    if not isinstance(block.get("cfg"), (int, float)) or isinstance(block.get("cfg"), bool):
+        yield f"{where} has no cfg (a number)"
+    for field in ("sampler", "scheduler"):
+        if not isinstance(block.get(field), str) or not block[field]:
+            yield f"{where} has no {field}"
 
 
 def _latent_problems(where: str, latent: Any) -> Iterator[str]:

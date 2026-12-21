@@ -198,13 +198,7 @@ fn sink(
         graph_json: job.graph_json.clone(),
         output_dir: dir.to_string_lossy().into_owned(),
         filename_prefix: format!("{safe}-{short}"),
-        model_roots: job
-            .rt
-            .models
-            .roots()
-            .iter()
-            .map(|r| r.path.to_string_lossy().into_owned())
-            .collect(),
+        model_roots: job.rt.model_roots(),
     }))
 }
 
@@ -254,6 +248,21 @@ fn forward(
                     sample_rate: c.sample_rate,
                     channels: c.channels,
                     pcm: c.pcm,
+                }),
+                TaskEvent::TextChunk(c) => job.emit(RunEvent::NodeText {
+                    job: job.id().clone(),
+                    node: path.clone(),
+                    port: c.port.to_string(),
+                    text: c.text,
+                }),
+                TaskEvent::ImageChunk(c) => job.emit(RunEvent::NodeImage {
+                    job: job.id().clone(),
+                    node: path.clone(),
+                    port: c.port.to_string(),
+                    index: c.index,
+                    width: c.width,
+                    height: c.height,
+                    rgb: c.rgb,
                 }),
                 TaskEvent::Log(l) => {
                     if for_the_user(&l) && !warned.contains(&l.message) {
@@ -314,6 +323,11 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
     let info = task_info(inst, n, &call);
     let auto = memory_mode(inst, n, &call.inputs) == "auto";
     let mut retried = false;
+    job.take_turn().await;
+    tokio::select! {
+        () = rt.make_way(&sched, &info) => {}
+        () = job.state.cancel.wait() => return Err(Fail::Cancelled),
+    }
     loop {
         let lease = tokio::select! {
             l = sched.acquire(info.clone()) => l,
@@ -365,6 +379,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 ..Default::default()
             },
             outputs_dir: Some(job.outputs_dir.to_string_lossy().into_owned()),
+            model_roots: rt.model_roots(),
             sink: sink(inst, n, path, &call.inputs)?,
             effect: call.idem.clone().map(|k| EffectCtx {
                 idempotency_key: k,
@@ -402,6 +417,10 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                     .collect());
             }
             Ok(TaskOutcome::Cancelled) => return Err(Fail::Cancelled),
+            Ok(TaskOutcome::Returned { .. }) => {
+                let message = "the worker answered a node as if it were a call";
+                return Err(Fail::error(path, "protocol", message));
+            }
             Ok(TaskOutcome::Failed(e))
                 if e.kind == ErrorKind::OutOfMemory
                     && auto

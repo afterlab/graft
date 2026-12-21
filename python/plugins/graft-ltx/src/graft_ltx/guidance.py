@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from graft_core.toolkit.sampling import register_hook
+from graft_core.toolkit.sampling import cfg_mix, register_hook
 
 HOOK = "ltx2.guidance"
 DEFAULTS = {"stg": 1.0, "modality": 3.0, "audio_cfg": 7.0, "audio_stg": 1.0, "audio_modality": 3.0, "stg_blocks": [28]}
@@ -44,10 +44,8 @@ class LtxGuidance:
         out = {}
         for k in cond.keys():
             c = cond[k]
-            p = c
             cfg = step.cfg if k != "audio" or self.audio_cfg <= 0 else self.audio_cfg
-            if uncond is not None and cfg != 1.0:
-                p = p + (cfg - 1.0) * (c - uncond[k])
+            p = c if uncond is None or cfg == 1.0 else cfg_mix(c, uncond[k], cfg, from_cond=True)
             s = self.stg.get(k, 0.0)
             if stg is not None and s:
                 p = p + s * (c - stg[k])

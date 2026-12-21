@@ -13,6 +13,19 @@ pub fn is_agent(origin: &Origin) -> bool {
     matches!(origin, Origin::Mcp { .. } | Origin::Cli)
 }
 
+/// Graft's own assistant, in its panel.
+pub fn is_the_assistant(origin: &Origin) -> bool {
+    matches!(origin, Origin::Mcp { client } if client == graft_core::ASSISTANT)
+}
+
+/// The nodes an edit added, changed an input of, or (re)linked.
+pub fn touched(changes: &ChangeSet) -> impl Iterator<Item = (Scope, NodeId)> + '_ {
+    let added = changes.nodes_added.iter().cloned();
+    let inputs = changes.inputs_changed.iter().map(|(s, p)| (s.clone(), p.node.clone()));
+    let links = changes.links_added.iter().chain(&changes.links_removed).map(|(s, to, _)| (s.clone(), to.node.clone()));
+    added.chain(inputs).chain(links)
+}
+
 #[derive(Default)]
 pub struct AgentMarks {
     marks: HashMap<(Scope, NodeId), Instant>,
@@ -22,10 +35,7 @@ impl AgentMarks {
     /// Marks the nodes an edit added, changed an input of, or (re)linked.
     pub fn mark(&mut self, changes: &ChangeSet) {
         let now = Instant::now();
-        let added = changes.nodes_added.iter().cloned();
-        let inputs = changes.inputs_changed.iter().map(|(s, p)| (s.clone(), p.node.clone()));
-        let links = changes.links_added.iter().chain(&changes.links_removed).map(|(s, to, _)| (s.clone(), to.node.clone()));
-        for key in added.chain(inputs).chain(links) {
+        for key in touched(changes) {
             self.marks.insert(key, now);
         }
         self.marks.retain(|_, at| at.elapsed() < act::AGENT_HOLD + act::AGENT_FADE);

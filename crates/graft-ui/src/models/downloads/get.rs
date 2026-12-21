@@ -43,7 +43,7 @@ pub(super) fn install(cx: &mut App) {
     BRIDGE.with(|b| *b.borrow_mut() = None);
 }
 
-pub(in crate::models) fn view() -> Option<Entity<GetModels>> {
+pub(crate) fn view() -> Option<Entity<GetModels>> {
     VIEW.with(|v| v.borrow().clone())
 }
 
@@ -116,7 +116,10 @@ enum Msg {
 struct Install {
     model: ResolvedModel,
     item: DownloadItem,
+    /// Pause: the download stops and keeps what came.
     cancel: Arc<AtomicBool>,
+    /// Cancel: after it stopped, what came is thrown away and the row goes.
+    discard: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -210,7 +213,7 @@ fn target_row(
 
 impl GetModels {
     /// Change…: the chosen folder is the download folder from now on.
-    fn change_target(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn change_target(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = engine(cx) else { return };
         let picked = crate::folders::pick(cx);
         cx.spawn(async move |this, cx| {
@@ -342,7 +345,7 @@ impl GetModels {
         );
     }
 
-    pub(super) fn start(&mut self, model: ResolvedModel, cx: &mut Context<Self>) {
+    pub(crate) fn start(&mut self, model: ResolvedModel, cx: &mut Context<Self>) {
         if self
             .installs
             .iter()
@@ -356,6 +359,7 @@ impl GetModels {
             return;
         };
         let cancel = Arc::new(AtomicBool::new(false));
+        let discard = Arc::new(AtomicBool::new(false));
         let item = DownloadItem {
             plugin: model.host.label().to_owned(),
             model: model.key.clone(),
@@ -370,6 +374,7 @@ impl GetModels {
             model: model.clone(),
             item,
             cancel: cancel.clone(),
+            discard: discard.clone(),
         };
         match self.installs.iter().position(|i| i.model.key == model.key) {
             Some(ix) => self.installs[ix] = install,
@@ -394,12 +399,21 @@ impl GetModels {
             let net = NetworkSettings::load();
             let dir = engine.download_folder();
             let progress = tx.clone();
+            let (files, kept_in) = (model.files.clone(), dir.clone());
             let done = tokio::task::spawn_blocking(move || {
                 installer::install(&model, &dir, &auth, &net, &cancel, &move |p| {
                     let _ = progress.try_send(Msg::Progress(p));
                 })
             })
             .await;
+            // Cancel (not Pause): what came goes too, once the download has let go of it.
+            if discard.load(Ordering::Relaxed) {
+                for f in &files {
+                    if let Err(e) = installer::discard(f, &kept_in) {
+                        tracing::warn!("the part of {} was not removed: {e}", f.name);
+                    }
+                }
+            }
             let result = match done {
                 Ok(Ok(files)) => {
                     if let Err(e) = engine.scan_models().await {
@@ -429,10 +443,64 @@ impl GetModels {
         .detach();
     }
 
+    /// A download in a state for a picture: nothing runs behind it (development builds).
+    #[cfg(feature = "dev")]
+    pub(crate) fn demo(
+        &mut self,
+        model: ResolvedModel,
+        item: DownloadItem,
+        cx: &mut Context<Self>,
+    ) {
+        let install = Install {
+            model,
+            item,
+            cancel: Arc::new(AtomicBool::new(false)),
+            discard: Arc::new(AtomicBool::new(false)),
+        };
+        self.installs.push(install);
+        cx.notify();
+    }
+
+    /// The state of one download started here, by its key (`assistant:<id>` for the Assistant's models).
+    pub(crate) fn item_of(&self, key: &str) -> Option<DownloadItem> {
+        let found = self.installs.iter().find(|i| i.model.key == key);
+        found.map(|i| i.item.clone())
+    }
+
+    /// The keys of the downloads started here that are on their way.
+    pub(crate) fn running_keys(&self) -> Vec<String> {
+        let on = |i: &&Install| !(i.item.failed || i.item.finished);
+        self.installs
+            .iter()
+            .filter(on)
+            .map(|i| i.model.key.clone())
+            .collect()
+    }
+
+    /// Pause (what came is kept, Resume goes on from there) or, with `discard`, Cancel (what came is thrown away).
+    pub(crate) fn stop(&mut self, key: &str, discard: bool, cx: &mut Context<Self>) {
+        let Some(i) = self.installs.iter().find(|i| i.model.key == key) else {
+            return;
+        };
+        i.discard.store(discard, Ordering::Relaxed);
+        i.cancel.store(true, Ordering::Relaxed);
+        let done = i.item.failed || i.item.finished;
+        if discard && done {
+            // Nothing runs that could throw it away: the row goes, the files are the caller's to remove.
+            self.installs.retain(|i| i.model.key != key);
+        }
+        cx.notify();
+    }
+
     fn receive(&mut self, key: &str, msg: Msg, cx: &mut Context<Self>) {
         let Some(inst) = self.installs.iter_mut().find(|i| i.model.key == key) else {
             return;
         };
+        if matches!(msg, Msg::Done(Err(_))) && inst.discard.load(Ordering::Relaxed) {
+            self.installs.retain(|i| i.model.key != key);
+            cx.notify();
+            return;
+        }
         let item = &mut inst.item;
         match msg {
             Msg::Progress(p) => {

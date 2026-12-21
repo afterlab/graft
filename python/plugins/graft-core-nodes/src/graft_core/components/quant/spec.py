@@ -16,7 +16,7 @@ import graft as g
 import torch
 from torch import nn
 
-FORMATS = ("bf16", "fp16", "fp32", "fp8_e4m3fn", "fp8_e5m2", "fp8_scaled", "fp8_scaled_hq", "int8_rowwise", "int8_convrot", "w3a8",
+FORMATS = ("bf16", "fp16", "fp32", "fp8_e4m3fn", "fp8_e5m2", "fp8_scaled", "fp8_scaled_hq", "int4", "int4x2", "int8_rowwise", "int8_convrot", "w3a8",
            "w4a8", "w5a8", "w6a8", "convrot_w4a4", "nvfp4", "mxfp8", "gguf:<ggml type>", "nf4", "svdq_int4")
 
 

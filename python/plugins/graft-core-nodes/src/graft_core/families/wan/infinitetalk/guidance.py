@@ -17,6 +17,7 @@ import graft as g
 
 from graft_core.families.wan.infinitetalk.adapter import KEY
 from graft_core.sampling import extensions
+from graft_core.sampling.cfg import cfg_mix
 from graft_core.text.schedule import KEY as SCHEDULE
 
 CFG_KEY = "wan_talk_cfg"
@@ -52,7 +53,7 @@ class TalkGuidance:
                 return None
             silent = self._entry(("silent", id(spec)), pos.cross_attn, {**extras, KEY: {"audio": None, "masks": None}})
             p = step.predict([silent])
-            return p + (step.cond - p) * a
+            return cfg_mix(step.cond, p, a)
         if a == s:
             self.plain = True
             return None

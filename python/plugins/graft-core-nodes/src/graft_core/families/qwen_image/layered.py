@@ -75,6 +75,7 @@ def rgba_picture(image: torch.Tensor, alpha: torch.Tensor | None) -> torch.Tenso
     return torch.cat([rgb, a.clamp(0, 1)[..., None]], dim=-1)
 
 
+# Stays: a stretch through Pillow in 8 bits (diffusers' image processor); `cover_crop` keeps the aspect and works on floats.
 def resized(picture: torch.Tensor, width: int, height: int) -> torch.Tensor:
     """An `[H, W, 4]` picture resized to `width x height` with Lanczos (PIL, as diffusers' image processor), 0..1."""
     import numpy as np

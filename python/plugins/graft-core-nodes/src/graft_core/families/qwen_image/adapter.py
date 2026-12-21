@@ -29,7 +29,7 @@ import torch.nn.functional as F
 from graft_core import patches
 from graft_core.conditioning import references
 from graft_core.families.qwen_image.network import pack, unpack
-from graft_core.sampling.models import compute_dtype, context_of
+from graft_core.sampling.models import compute_dtype, context_of, taken
 
 
 def _even(x: torch.Tensor) -> torch.Tensor:
@@ -62,6 +62,7 @@ def _reference_rows(per_entry: list[list[torch.Tensor]], b: int) -> list[torch.T
 class QwenImageAdapter:
     batch_tokens = "pad"
     token_patch = (1, 2, 2)
+    reads = ("controlnet_block_samples", "attention_kwargs")
 
     def __init__(self, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         self.module, self.device = module, device
@@ -84,7 +85,7 @@ class QwenImageAdapter:
         refs = [_even(r.to(dev, dt)) for r in _reference_rows(entry_references(entries), b)]
         t = torch.as_tensor(t, device=dev).float()
         timestep = t.reshape(-1)[:1].expand(nb) if t.numel() == 1 else t.reshape(nb)
-        extra = {k: v for k, v in (extra or {}).items() if k in ("controlnet_block_samples", "attention_kwargs")}
+        extra = taken(extra, self.reads)
         frames, rows = 1, nb
         if self.layered:  # the b rows of an entry are the frames of one picture: one sequence per entry
             if len(refs) != 1:

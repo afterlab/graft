@@ -25,7 +25,9 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
   status line shows and MCP returns verbatim.
 - **Chaining.** An op may reference ids created by an earlier op of the same transaction (caller-chosen
   ids, or a `Paste` fragment's ids), so an agent can add and wire a chain in one call.
-  `Applied.id_map` maps requested ids to actual ids; an op that asked for none is listed as `#<op index>`
+  `Applied.id_map` maps requested ids to actual ids; an op that asked for none is listed as `#<op index>`. `Applied.fitting` (provisional): for each Sampler
+  the edit wired a model into, the settings that fit that model (`ArchSpec.sampling`) and the `set_input` edits that would give them to the
+  inputs that are unset or hold what fitted the model wired before; `Session::with_fitting` adds those edits to a transaction (the app's gestures)
   (a `collapse_to_subgraph` lists its subgraph as `#<op index>:subgraph`). The transaction stored in
   history carries every generated id, so redo recreates exactly the same ids.
 - **No-ops.** A transaction that leaves the document unchanged does not bump the revision and is not
@@ -87,7 +89,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 ## 3. Undo, redo, coalescing, selection
 
 - `History` = two bounded stacks (default 500 entries) of `(transaction, inverse, label, origin,
-  selection_before)`. Every op computes its inverse while applying. Undo applies the inverse as a new
+  selection_before, key)`. Every op computes its inverse while applying. Undo applies the inverse as a new
   revision with origin `Undo`; redo re-applies. Any new edit clears redo. Undo covers edits from every
   origin.
 - **Coalescing**: consecutive transactions with the same `CoalesceKey` (`"set:<node>:<port>:<gesture
@@ -96,6 +98,11 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
   repeated setter on the same target (`set_input` on one port; `set_node_color`, `set_node_locked`,
   `set_node_title` or `set_node_layout` on the same nodes; `update_frame` on one frame) replaces the
   earlier value (a colour-picker scrub is one entry), anything else is appended.
+- **Turns**: the edits of one turn of the assistant carry `CoalesceKey::turn(id)`. They are one entry also when
+  `end_coalescing()` came between them; an edit of the user's in between starts a second one, while what Graft
+  itself edits meanwhile (origin `system`: the models a download brought) joins the turn. An entry keeps its key:
+  `LocalEngine::turn_edits` says where a turn's edits are (`Newest`, `Undone`, `Older`, `None`), `undo_turn` and
+  `redo_turn` step only when the next step is that turn's.
 - **Selection** (`Item`: node, reroute, frame, link) lives in the session, outside the document and
   outside undo. Undo restores the selection that existed before the undone transaction (undoing a
   paste selects nothing new, undoing a delete reselects the restored nodes). Agents may set the
@@ -117,7 +124,8 @@ declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called s
 differently per call; the values are in `plan.seeds`),
 `effect.in_accept` (a `Retry` body's `accept` depends on a side-effect node), `interface.type` (an
 interface input whose type has no constant form, e.g. `Image`), `port.unknown` (a document input or link
-names a port its node type does not have).
+names a port its node type does not have), `output.hidden` (a link reads an output that its node does not have with the settings it has now: the
+link stays, the message names the setting and `fix` sets it; `validate` and compile).
 
 The editor types nodes as the compiler does: a flow node (`ports_from`) has the ports
 `graft_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
@@ -127,7 +135,7 @@ without a default whose bound inner ports may all stay unset is optional, as the
 `graft_graph::resolve_spec` gives that spec, and `describe_node` returns it).
 `Session::validate` raises the codes that can be judged from the document, the node specs and the model
 registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
-clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
+clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `output.hidden`, `graph.cycle`
 (inside a scope and through subgraph calls), `flow.interface`, `interface.bind`, `interface.type`,
 `effect.in_accept` and `migration.applied` (at load). `list.length` (a runtime length check),
 `vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split`,
@@ -307,6 +315,9 @@ hit equals a miss.
 | `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated) |
 | `download_models(ModelDownloadRequest { plugin, model?, origin, approvals, asked }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into the download folder (`download_folder()`: `[models] download_dir`, default `<data>/models`, always one of the registry's roots; `set_download_folder` changes it while the engine runs and sends `folders_changed`). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, Preferences > Agents and Approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied unless "Agent actions" allows it; origin `ui` with `asked: true` is the app's Download click and needs none), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
 | `cancel_model_download(plugin, model) -> bool` | stops a running download; what arrived is kept and the next download resumes it |
+| `prepare_plan(PrepareRequest { source, origin, skip, instead, then_run, turn, approvals, asked }) -> PreparePlan` | what a workflow needs before it can run (§8b); changes nothing |
+| `prepare(PrepareRequest) -> Preparation` | asks once for the whole list, then downloads in the background and fills the inputs in; returns when the work has begun, or with the one that runs for this workflow already |
+| `prepare_control(id, PrepareAction) -> Preparation`, `list_preparations() -> Vec<Preparation>` | pause, resume (also Retry) and cancel; every preparation since the start and those that were not over before it |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
 ### 7a. Git plugin sources (`crates/graft-core/src/gitsrc/`, `local/gitplug.rs`, `local/requires.rs`)
@@ -332,12 +343,14 @@ this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `model
 worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it). `RunEvent`: `job_queued {job, batch?: {first, index, total}}` (`batch` when one request queued several runs: the first job's id names the batch, `index` counts from 1; the app's Queue groups by it), `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Cancelled|Skipped}` (constant nodes the compiler folded, `Plan.folded`, are `Done` when the job starts; a node a cancel stopped is `Cancelled`; when a job ends no node is left `Queued` or `Running`: waiting nodes of a succeeded job are `Cached` (what they feed came from the cache), of a failed or cancelled one `Skipped`), `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_audio {node, port, sample_rate, channels, pcm}` (a chunk of the sound a node streams while it
-runs, `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
-file arrives; never dropped), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
-runs again, `graft run` prints it; sent again when the result comes from the cache; also in `log`), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
+runs, `ctx.stream` or `ctx.audio_chunk`: interleaved little-endian f32; the app plays it in the node's media slot or in the output node it feeds until the
+file arrives; never dropped), `node_text {node, port, text}` (a piece of the text a node writes while it runs, `ctx.stream`: it adds to what came
+before on that port; never dropped; `graft run --json` leaves it out, like `node_audio`), `node_image {node, port, index, RGB8 ≤ 512 px}` (a picture a node finished while it
+still runs, `ctx.stream`; `index` counts the pictures of the port, and each takes the place of the one before), `node_warning {node, message}` (a node's `ctx.log.warning`, for the person who runs it: the app marks the node until it
+runs again, `graft run` prints it; sent again when the result comes from the cache, from the disk cache of an earlier session too (the entry keeps it); also in `log`), `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
 {status, outputs, error}`, `worker_state`, `log`. Delivery: every subscriber has its own unbounded queue, so no
 job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
-progress (`node_progress`, `node_preview`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
+progress (`node_progress`, `node_preview`, `node_image`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
 freed and remaining VRAM and the models that moved; Unload model: what it unloaded), for the node hover card.
 Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) need no approval: nothing is asked for them before the job is
 queued and nothing about them travels in `ExecHints`. The nodes read them weights-only.
@@ -413,7 +426,8 @@ Runtime details (`crates/graft-engine`):
 - **Jobs.** A job needs the worker slot when it has a worker node, unless every target is a readable
   memory hit. Jobs waiting for the slot keep their queue order, which `Runtime::run_first`
   can still change, and never hold up the jobs behind them: a
-  job that needs no slot starts as soon as it is compiled, also while a worker job waits. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
+  job that needs no slot starts as soon as it is compiled, also while a worker job waits; when a result it counted on has gone since, it
+  takes the slot before its first worker task. The steps of the assistant wait for the same slot, behind every job (§8a). A compile error fails the job with kind `invalid_graph` (errors in `detail`).
 - **Caches.** Memory: LRU over node entries, bounded by `RuntimeConfig.results` (`ResultLimits {entries, ram, vram,
   keep_free}`; defaults 2048 entries, an eighth of the RAM (1 to 16 GiB), a tenth of the card (at most 2 GiB)). The
   worker reports the storages behind every resident value (`TaskStats.sizes`), so a tensor that several results share
@@ -448,6 +462,81 @@ Runtime details (`crates/graft-engine`):
   or its producer) one mode down (`auto`/`gpu` → `model_offload` → `sequential_offload`; no fix once
   it is `sequential_offload`), with a `fix:` line naming it in `detail` (a general hint when there is no
   such fix); `Runtime::failure_fix` returns the same transaction.
+
+## 8a. Steps of the assistant (`graft-engine/src/step.rs`, `turns.rs`)
+
+A step is one call of a function in the core pack's worker, outside any graph (worker-protocol.md §2, `call`): the assistant's model reads and
+writes in it. `graft_core::StepRunner` is the way in:
+
+```rust
+trait StepRunner { fn run_step(&self, req: StepRequest) -> StepRun; }
+StepRequest { entry: "module:function", params: {name: JSON}, so_far: {port: text}, vram_bytes }
+StepRun     { next().await -> Option<StepEvent>, stop(), stopper() -> StepStop }   // dropping it stops the step
+StepEvent   = Waiting | Working | Progress {step, total, activity, message} | Text {port, text}
+            | Done {result, stats} | Stopped | Failed {error}                       // one of these three is the last
+```
+
+`LocalEngine` implements it. It is not part of `EngineApi`: no agent, no command line and no plugin can start one. `StepRun::scripted()` gives a
+run and the `StepWriter` that feeds it, so that the chat can be tested without a model. The loop around the steps is `crates/graft-assistant`; its documentation (`src/lib.rs`) is the contract
+for the window.
+
+- **Inputs.** The function gets the context of a node and `params` as keyword arguments. `so_far` is the text the step has written already, by
+  port; the function gets it as the argument `so_far`, only when there is any, and writes only what comes after it. `vram_bytes` is what the step needs on
+  the card (0: not known).
+- **Turns.** A step takes the slot of the jobs with worker nodes, behind every one that waits; several steps go in the order they came. A run asked
+  for while a step works has it stopped at its next check (`ctx.check_cancelled()`), and gets the slot. The step sends `Waiting`, waits, and is
+  called again with the same `params` and all its text in `so_far`; a load that was given up starts again. The reader sees one text without a gap and
+  nothing twice.
+- **Between queued jobs.** After each job a waiting step has the slot for up to `RuntimeConfig.step_share` (20 s) before the next job.
+- **Stop** (`stop()`, or dropping the run) is the same cancel: it ends in `Stopped` after all text. Continue and Try Again are a new step with the same
+  `params` and the text as `so_far`. A worker that does not answer the cancel within 20 s is killed, as after the 5 s of a node: the first step imports its libraries,
+  which nothing can interrupt, and the worker holds the results of earlier runs.
+- **The card.** Before every GPU task of a run, in any environment, the assistant's model leaves the card if a step was there since
+  (`yield_card`). It stays in RAM while a quarter of the machine's RAM, at least 8 GB, stays available beside it, else its file is read again
+  for the next step. A run in another worker also counts the models it is about to load, and is looked at before each of its tasks. Before the first
+  step after a run, models in other workers leave until `vram_bytes` are free; those in its own worker make room as for any model.
+- **Failures.** A crash of the worker ends the step with `Failed {kind: worker_crashed}`; the next step or run starts a new one. Without the Python
+  environment a step fails at once with `dependency`; it never builds one.
+
+## 8b. Preparing a workflow (`graft-core/src/prepare/`)
+
+"Install what this workflow needs" is one plan, one question and one card, the same for the window, the assistant and MCP.
+All types are serde + JSON schema. Examples of every state: `graft_assistant::fake::prepare`.
+
+`PreparePlan` is the question, in `ApprovalRequest.details["prepare"]` (`PreparePlan::asked(&request)`):
+
+| Part | What it is |
+| --- | --- |
+| `downloads` | One row per file: `title`, `file`, `left_bytes` (of `bytes`), `source`, `license` (its `note` says what it leaves out), `why` this file, the `inputs` it is for, `others` that would fit. `optional`: the row has a tick (`chosen`). `needs_token`: gated and no token stored |
+| `found` | Inputs a file on this PC fits; filled in without a download |
+| `unknown` | Models without a declared source, each with a sentence and the files `here` that could stand in |
+| `python` | Graft's Python parts, when they are not set up |
+| `plugins`, `problems` | Missing or turned-off packs, and what else keeps it from running: named, never changed |
+| `download_bytes`, `folder`, `free_bytes` | The total, where it goes and what is free there |
+| `blocked` | Why nothing can be downloaded now (disk, offline): a sentence and what helps |
+
+`Preparation` is the card, whole in every `EngineEvent::Preparation`: `state` (downloading, paused, finishing, done,
+failed, cancelled), `files` with bytes and state each, `python`, totals, `bytes_per_sec` and `seconds_left` once known,
+and at the end `ready` or `problems`. A `PrepareProblem` is a sentence with a `help`: `retry`, `download_folder`,
+`network`, `token` (with the page whose terms are accepted; the token goes into Preferences, never into a chat), `setup`.
+
+- **What is missing.** Every model input of every scope: a pattern (`*q4*`), an input nobody set that its node cannot run
+  without, the rows of a list value, and a named file that is not here. An installed file that fits comes first. A node that
+  is muted, bypassed or never reached makes its row `optional` and unticked.
+- **Which file.** The declared models nearest to what the input asks for (the rules that pick among installed files); among
+  equals the largest that takes at most three quarters of the card's memory and fits the RAM, else the smallest; a gated one
+  without a token last (`graft_registry::Room`). `instead` takes another of the row's `others`. A declared model's `needs`
+  come with it. The Models panel and `model.missing` offer the same file.
+- **The question** is one approval of kind `download` (with only Python parts: `sync_environment`). The window answers with
+  `LocalEngine::answer_preparation(id, skip, instead)`, or `resolve_approval` when nothing was changed; the assistant's talk
+  with `answer_list`. Where a rule of Preferences > Agents and Approvals settles `download` without a question, the Python
+  parts still ask by their own rule. Headless only the origin `cli` can carry consent.
+- **The work** runs in the engine, one file after the other, Python parts last. A file that fails does not stop the others;
+  `resume` retries it. Pause and Cancel also stop the Python setup; what uv has downloaded stays in its cache. Work that is
+  not over is kept in `<data>/prepare.json` and goes on at the next start of the app (paused stays paused).
+- **The end.** The files go into the inputs as one edit with the turn that asked (`turn`), the workflow is checked again, and
+  with `then_run` it runs when it is `ready`. A closed document takes the files for its patterns when it is opened again, as after any download. For a graph or a file
+  only the models are downloaded.
 
 ## 9. Outputs
 
@@ -504,7 +593,10 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
   them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]
   install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of
-  Preferences > Agents and Approvals) and `[agents] allow_attach` (default `true`; the switch in Preferences > Agents and Approvals).
+  Preferences > Agents and Approvals) and `[agents] allow_attach` (default `true`; the switch in Preferences > Agents and Approvals),
+  `[assistant] model` (an id of `crates/graft-assistant/src/models/models.toml`) or `file` (a model file of the user's own, wins over `model`; neither:
+  the one recommended for the card), `agent` (`"claude"` or `"codex"`: the user's own program answers instead, wins over both;
+  [outside-agents.md](../outside-agents.md); another value is as if it were not there) and `enabled` (default `true`; `false`: no button, no panel, no entry points).
 - **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open
@@ -522,7 +614,10 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   Agents and Approvals) and `sync_environment` per
   environment that is not ready (an approval lets that environment's next build download;
   a disabled environment is refused with the way out). Model files, pickle formats included, need no approval. A denial is `CoreError::Denied` with the explanation.
-- **Approvals.** Order: remembered (`<data>/approvals.json`, read on every check, written only by
+- **Approvals.** Two kinds are for the user alone: `agent_tool {agent, wants, detail}` (a program of another vendor in the assistant's
+  chat wants to use a tool of its own) is asked every time, `agent_account {agent, notice}` (where the messages go) once, and every yes to it is
+  remembered. No `[approvals]` row, no grant and, for the first, no remembered answer decides them; a headless engine denies them. All others in this
+  order: remembered (`<data>/approvals.json`, read on every check, written only by
   `resolve_approval` with "remember") → the `[approvals]` row that decides the request set to `allow` (an
   MCP-origin request follows `agent_actions` alone, whatever its kind) → headless: the grants of the requesting run, valid only when run and
   request have origin `cli` → denied with an explanation naming the way to approve; the app engine queues the

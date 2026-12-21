@@ -53,6 +53,16 @@ impl WorkerLaunch {
         ] {
             cmd.env_remove(var);
         }
+        if let Some((var, value)) = crate::cpu::worker_env()
+            && std::env::var_os(var).is_none()
+        {
+            cmd.env(var, value);
+        }
+        // Cards in the order nvidia-smi gives them (by PCI bus), as Graft reads them to choose sizes; CUDA's own order
+        // puts the fastest first, so with two cards "the first" could be another card. A value of the user stays.
+        if std::env::var_os("CUDA_DEVICE_ORDER").is_none() {
+            cmd.env("CUDA_DEVICE_ORDER", "PCI_BUS_ID");
+        }
         cmd.envs(
             config
                 .extra_env
@@ -70,6 +80,9 @@ impl WorkerLaunch {
             ("PYTHONUTF8", "1"),
             ("HF_HUB_OFFLINE", "1"),
             ("TRANSFORMERS_OFFLINE", "1"),
+            // ultralytics asks the name server for one.one.one.one when it is imported (its online check), also
+            // when a worker starts only for the Assistant: nothing of Graft's goes out unasked.
+            ("YOLO_OFFLINE", "true"),
             ("GRAFT_WORKER", "1"),
         ]);
         if cfg!(target_os = "linux") {
@@ -203,4 +216,90 @@ fn check_hello(hello: &Hello) -> Result<(), WorkerError> {
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On any machine: the worker gets the variable exactly where the processor needs it.
+    #[test]
+    fn a_worker_is_started_with_what_its_processor_needs() {
+        let launch = WorkerLaunch::Python {
+            python: std::env::current_exe().unwrap(),
+            env_dir: std::env::temp_dir(),
+        };
+        let config = WorkersConfig::new(WorkerDirs {
+            temp: String::new(),
+            cache: String::new(),
+            outputs: String::new(),
+        });
+        let cmd = launch.command(&config).unwrap();
+        let wanted = crate::cpu::worker_env()
+            .filter(|(var, _)| std::env::var_os(var).is_none())
+            .map(|(_, value)| std::ffi::OsStr::new(value));
+        let got = cmd
+            .get_envs()
+            .find(|(var, _)| *var == "ONEDNN_MAX_CPU_ISA")
+            .and_then(|(_, value)| value);
+        println!("ONEDNN_MAX_CPU_ISA for a worker here: {got:?}");
+        assert_eq!(got, wanted);
+    }
+}
+
+#[cfg(test)]
+mod card_order_tests {
+    use super::*;
+
+    /// The worker numbers the cards as nvidia-smi does, which is how Graft chooses what fits; a value of the user stays.
+    #[test]
+    fn a_worker_numbers_the_cards_as_nvidia_smi_does() {
+        let launch = WorkerLaunch::Python {
+            python: std::env::current_exe().unwrap(),
+            env_dir: std::env::temp_dir(),
+        };
+        let config = WorkersConfig::new(WorkerDirs {
+            temp: String::new(),
+            cache: String::new(),
+            outputs: String::new(),
+        });
+        let cmd = launch.command(&config).unwrap();
+        let got = cmd
+            .get_envs()
+            .find(|(var, _)| *var == "CUDA_DEVICE_ORDER")
+            .and_then(|(_, value)| value);
+        match std::env::var_os("CUDA_DEVICE_ORDER") {
+            None => assert_eq!(got, Some(std::ffi::OsStr::new("PCI_BUS_ID"))),
+            Some(_) => assert_eq!(got, None, "the user's own value is inherited, not replaced"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::*;
+
+    /// Libraries that look for the network by themselves are told not to: a worker sends nothing unasked.
+    #[test]
+    fn no_library_of_a_worker_looks_for_the_network_by_itself() {
+        let launch = WorkerLaunch::Python {
+            python: std::env::current_exe().unwrap(),
+            env_dir: std::env::temp_dir(),
+        };
+        let config = WorkersConfig::new(WorkerDirs {
+            temp: String::new(),
+            cache: String::new(),
+            outputs: String::new(),
+        });
+        let cmd = launch.command(&config).unwrap();
+        let env = |name: &str| {
+            cmd.get_envs()
+                .find(|(var, _)| *var == name)
+                .and_then(|(_, value)| value)
+                .map(|v| v.to_string_lossy().into_owned())
+        };
+        assert_eq!(env("HF_HUB_OFFLINE").as_deref(), Some("1"));
+        assert_eq!(env("TRANSFORMERS_OFFLINE").as_deref(), Some("1"));
+        assert_eq!(env("YOLO_OFFLINE").as_deref(), Some("true"));
+    }
 }

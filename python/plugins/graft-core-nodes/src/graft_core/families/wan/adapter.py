@@ -50,6 +50,7 @@ class WanAdapter:
         self.per_token_time = cfg.model_type == "ti2v"
         self.concat = cfg.concat_channels
         self.clip = cfg.img_dim is not None
+        self.reads = {*((CONCAT_KEY,) if self.concat else ()), *((CLIP_KEY,) if self.clip else ()), *getattr(module, "reads", ())}
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         nb, c, frames, h, w = x_in.shape

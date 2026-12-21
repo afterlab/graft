@@ -534,6 +534,14 @@ impl Render for Needs {
                 )
             })
             .children(offers.then(|| get::target(cx)).flatten())
+            .children((offers && crate::panels::PanelKind::Assistant.enabled()).then(|| {
+                // Everything this workflow needs, in one question: the words go into the Assistant's box.
+                div().flex().child(
+                    text_button("needs-ask", "Install what this needs with the Assistant", false, true).on_click(
+                        |_, window, cx| crate::assistant::ask(crate::assistant::Ask::install(), window, cx),
+                    ),
+                )
+            }))
             .children(rows)
             .when(open, |d| {
                 d.child(

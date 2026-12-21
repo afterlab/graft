@@ -9,7 +9,7 @@ use crate::{
 use graft_core::{DocSource, EngineApi};
 use graft_graph::GraphDoc;
 use graft_ipc::{IpcEngine, IpcServer, ServeOptions, Takeover, handover};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// How long a headless engine may take to finish or cancel its jobs before the app starts anyway.
@@ -23,13 +23,22 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
         .thread_name("graft-ipc")
         .enable_all()
         .build()?;
-    let takeover = rt
-        .block_on(handover::request(
-            &config.data_dir,
-            "graft app",
-            HANDOVER_WAIT,
-        ))
-        .map_err(|e| CliError::failed(format!("cannot take over from the running engine: {e}")))?;
+    let find_engine = || {
+        let request = handover::request(&config.data_dir, "graft app", HANDOVER_WAIT);
+        rt.block_on(request)
+            .map_err(|e| CliError::failed(format!("cannot take over from the running engine: {e}")))
+    };
+    let mut takeover = find_engine()?;
+    let mut app = None;
+    if matches!(takeover, Takeover::AppRunning) && !files.is_empty() {
+        app = rt
+            .block_on(IpcEngine::connect(&config.data_dir, "graft open"))
+            .unwrap_or_default();
+        if app.is_none() {
+            // It quit right after it answered.
+            takeover = find_engine()?;
+        }
+    }
     let moved = match takeover {
         Takeover::AppRunning if files.is_empty() => {
             return Err(CliError::failed(
@@ -37,7 +46,10 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
             ));
         }
         // A file manager's double-click while the app is open: the running app opens the files in tabs.
-        Takeover::AppRunning => return rt.block_on(open_in_app(&config.data_dir, files)),
+        Takeover::AppRunning => {
+            let app = app.ok_or_else(|| CliError::failed("the running app did not answer"))?;
+            return rt.block_on(open_in_app(&app, files));
+        }
         Takeover::NoEngine => None,
         Takeover::HandedOver(report) => Some(report),
     };
@@ -58,6 +70,7 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
             config.data_dir.clone(),
             ServeOptions {
                 agents: Some(local.agents()),
+                start_wait: handover::START_WAIT,
                 ..ServeOptions::default()
             },
         ))
@@ -71,6 +84,7 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
         engine: Some(local.clone()),
         open: files,
         start_screen: true,
+        on_quit: Some(server.on_quit()),
         ..Default::default()
     });
     rt.block_on(async {
@@ -83,11 +97,7 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
 }
 
 /// Asks the running app to open each file (a workflow, a bundle or a Graft PNG) as a tab of its own.
-async fn open_in_app(data_dir: &Path, files: Vec<PathBuf>) -> CliResult {
-    let app = IpcEngine::connect(data_dir, "graft open")
-        .await
-        .map_err(|e| CliError::failed(format!("cannot reach the running app: {e}")))?
-        .ok_or_else(|| CliError::failed("the running app did not answer"))?;
+async fn open_in_app(app: &IpcEngine, files: Vec<PathBuf>) -> CliResult {
     let mut failed = Vec::new();
     for file in files {
         // The app compares paths to find a file it has open already (`start` made them canonical).

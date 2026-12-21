@@ -286,6 +286,69 @@ fn vram_from(candidates: &[PathBuf], index: Option<&str>, timeout: Duration) -> 
     parse_vram(&run_from(candidates, &args, timeout).ok()?)
 }
 
+/// One NVIDIA card of this machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Card {
+    /// `NVIDIA GeForce RTX 4090`.
+    pub name: String,
+    /// Bytes of memory it has, used or not.
+    pub total: u64,
+}
+
+/// The cards in `nvidia-smi --query-gpu=index,name,memory.total --format=csv,noheader,nounits` output. `visible` is
+/// `CUDA_VISIBLE_DEVICES`: empty hides them all, a list of numbers names those that count, **in the order the list
+/// gives them**: the first one is the device a worker's `cuda` means. Without a list the order of `nvidia-smi`.
+pub fn parse_cards(text: &str, visible: Option<&str>) -> Vec<Card> {
+    let only: Option<Vec<&str>> = visible.map(|v| v.split(',').map(str::trim).collect());
+    let numbers = |v: &&Vec<&str>| v.iter().all(|s| s.bytes().all(|b| b.is_ascii_digit()));
+    let only = only.as_ref().filter(numbers);
+    let all: Vec<(&str, Card)> = text
+        .lines()
+        .filter_map(|line| {
+            let (index, rest) = line.split_once(',')?;
+            // The name may hold a comma, the memory does not.
+            let (name, total) = rest.rsplit_once(',')?;
+            let card = Card {
+                name: name.trim().to_owned(),
+                total: total.trim().parse::<u64>().ok()? << 20,
+            };
+            Some((index.trim(), card))
+        })
+        .collect();
+    match only {
+        None => all.into_iter().map(|(_, card)| card).collect(),
+        Some(list) => list
+            .iter()
+            .filter_map(|want| all.iter().find(|(index, _)| index == want))
+            .map(|(_, card)| card.clone())
+            .collect(),
+    }
+}
+
+/// The card a worker computes on: the first of [`cards`] (its `cuda:0`). Everything that sizes a model for "this card"
+/// uses this one, never the largest.
+pub fn worker_card(cards: Vec<Card>) -> Option<Card> {
+    cards.into_iter().next()
+}
+
+/// The NVIDIA cards Graft may use, the worker's own first; none without a driver. Starts `nvidia-smi`: not for the window's own thread.
+pub fn cards() -> Vec<Card> {
+    let args = [
+        "--query-gpu=index,name,memory.total",
+        "--format=csv,noheader,nounits",
+    ];
+    let visible = std::env::var("CUDA_VISIBLE_DEVICES").ok();
+    match run_from(&smi_candidates(), &args, SMI_TIMEOUT) {
+        Ok(text) => parse_cards(&text, visible.as_deref()),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// [`worker_card`] of [`cards`]. Starts `nvidia-smi`.
+pub fn card_of_worker() -> Option<Card> {
+    worker_card(cards())
+}
+
 /// Used and total bytes of the host's RAM.
 pub fn ram() -> Option<(u64, u64)> {
     #[cfg(target_os = "linux")]

@@ -1,0 +1,18 @@
+{
+  "group": "change",
+  "template": "sdxl-text-to-image",
+  "request": "I want the same picture every time. Fix the seed to 1234.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "values": [
+      {
+        "seed": 1234
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"set_input","to":"n_seed:seed","value":{"mode":"fixed","value":1234}}]}}]},
+    {"text":"The seed is fixed at 1234."}
+  ]
+}

@@ -245,13 +245,19 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
     for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
         let Diagnostic { severity, code, message, node, port, fix, download, .. } = d;
         let Some(node) = node else { continue };
-        let ports = ports_of(&node);
+        let mut ports = ports_of(&node);
+        // An output that is not there: the message names the setting of the other node too.
+        if let Some(graft_graph::EditOp::SetInput { to, .. }) = fix.iter().filter(|_| code == "output.hidden").flat_map(|f| &f.ops).next() {
+            let node = doc.scope_nodes(scope).and_then(|nodes| nodes.get(&to.node));
+            ports.extend(node.and_then(|n| editor.catalog().resolve(&n.ty)).map(|s| port_ids(&s)).unwrap_or_default());
+        }
         let kind = match code.as_str() {
-            MISSING_CODE => IssueKind::Missing,
+            // A link from an output its node does not have now leaves the input without a source, as one never linked.
+            MISSING_CODE | "output.hidden" => IssueKind::Missing,
             "model.missing" | "node.unknown" => IssueKind::Unavailable,
             _ => IssueKind::Validation,
         };
-        let plain = (kind == IssueKind::Missing).then(|| port.as_ref().and_then(|p| missing_message(editor, &doc, scope, &node, p.as_str()))).flatten();
+        let plain = (code == MISSING_CODE).then(|| port.as_ref().and_then(|p| missing_message(editor, &doc, scope, &node, p.as_str()))).flatten();
         // A flow node whose body is not chosen yet: its body select says what to do.
         let (plain, port) = match unset_body(&message) {
             Some(prop) => (Some(format!("Choose a subgraph for {}", crate::display::port(prop, None))), Some(PortName::new(prop))),
@@ -403,7 +409,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             super::wires::named_view(&mut view, n, doc_nodes, editor, &scope);
             view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
             for row in &mut view.inputs {
-                row.missing = !row.linked && view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
+                row.missing = view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
                 let absent = view.issues.iter().find(|i| i.kind == IssueKind::Unavailable && i.port.as_ref() == Some(&row.port.name));
                 row.unavailable = absent.is_some();
                 row.needs = absent.and_then(|i| needs(&i.message));

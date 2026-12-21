@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.restore",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "Graft restoration",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -2290,5 +2290,5 @@
     }
   ],
   "manifest_hash": "3dc177975820cfc42fef13fb93d04f3b6befae800d41dfbbf030c9023376b36a",
-  "code_hash": "e124adaeea6ec4e3407080515a04090184e77517acaf3549f97d9b54ba13a993"
+  "code_hash": "2bf54790439157be1453d6ef2f4bc86c8d7a59e02aabb91c9173740259ff03c7"
 }

@@ -33,7 +33,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, s
   The entry is `<module>:<function>`.
 - Helpers: `g.arch(bound=None, from_input=…, from_model_file=…, from_input_or_model_file=(input, file))`, `g.tvar()`, `g.seed(mode, value)`,
   `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`, `g.w.folder()`),
-  `g.comfy(class_type, inputs, outputs, widgets)` (provisional), `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`,
+  `g.comfy(class_type, inputs, outputs, widgets)` (provisional), `In(..., requires=["encoder"])`, `In(..., regex="...")`, `Out(..., caps_from="vae", description="...")`, `Out(..., when={"keep": ["both", "shadows"]})` (provisional: the output is there only with these choices of the input),
   `In(..., variadic=(min, max))`, `node(..., require_any=[["image", "video"]])` (at least one input of each list is wired or set), `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
 - Renaming (plugins.md, "Changing a node"): `node(..., was=[old ids])`, `In(..., was=[old names], choices_were={old choice: current choice})`, `Out(..., was=[old names])`, with a minor version
@@ -81,7 +81,7 @@ after the pyproject entries for the plugin whose modules made them (an arch decl
 
 | Call | Same as |
 |---|---|
-| `g.arch_spec(id, title, parent=None, latent={channels, downscale, size_step, max_pixels, kind, temporal, frames_rule, audio_rate, sample_rate, parts}, text_encoder=None, vae=False)` | `archs`; Empty latent offers the family when its latent is an image or a video, Load text encoder when `text_encoder` names the encoder its text slot reads (`qwen3_4b`), Load VAE when `vae` is set |
+| `g.arch_spec(id, title, parent=None, latent={channels, downscale, size_step, max_pixels, kind, temporal, frames_rule, audio_rate, sample_rate, parts}, text_encoder=None, vae=False, sampling=None)` | `archs`; Empty latent offers the family when its latent is an image or a video, Load text encoder when `text_encoder` names the encoder its text slot reads (`qwen3_4b`), Load VAE when `vae` is set. `sampling` (provisional): the Sampler settings that fit its models, `{steps, cfg, sampler, scheduler, variants}` (plugin-manifest.md, `archs`); `graft_core.toolkit.family.fitting(defaults, variants)` makes it from a family's `SamplingDefaults` |
 | `g.model_rule(kind, tensors=[{name, shape}], arch=, subtype=, capabilities=, prefixes=, description=, folder=, config=, files=)` | `[[tool.graft.model_rules]]` (None or -1 in a shape = any size) |
 | `g.declare_model(id=, title=, kind=, files=[...], huggingface={...}, ...)` | `[[tool.graft.models]]` (`graft.model_decl` keys) |
 | `g.category_label(path, label)` | `[tool.graft.category_labels]` |
@@ -104,8 +104,8 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 | `family` | registering a model family and its VAE, so the shared nodes serve it |
 | `text` | text encoders, image encoders and language models |
 | `lora` | which module each name of a LoRA file means, and running a patched model |
-| `sampling` | what a network adapter and a sampler extension are written with |
-| `video` | frame guides, a latent made from another (`with_samples`: sound, frame rate and masks stay), tiled and chunked VAE runs, the ffmpeg program |
+| `sampling` | what a network adapter and a sampler extension are written with; a sampler of the plugin's own in the Sampler's list (`register_sampler`, provisional, since 0.1.1) |
+| `video` | reading a video of any length piece by piece (`open_video`, provisional, since 0.1.1), frame guides, a latent made from another (`with_samples`: sound, frame rate and masks stay), tiled and chunked VAE runs, the ffmpeg program |
 | `references` | reference images and videos a conditioning carries |
 | `onnx` | ONNX graphs as models of the model manager |
 
@@ -120,8 +120,9 @@ What a plugin may use of the core pack. It names `graft.core` under `requires` a
 
 Besides the declarations, values and the context, `graft` has: `module_device`, `is_streamed` (placed models), `ram_info()` (`RamInfo(total, free)`),
 `latent_rgb(latent)` (a small picture of a latent, as the previews show it) and `is_out_of_memory(error)` (whether an error means
-that memory ran out, whatever raised it). Provisional, beside `g.comfy` and `ctx.audio_chunk`: `hold_cache(key, label, size, release)` (a cache of the plugin that the
-worker may empty when memory is short; the key starts with the plugin's name) and `lookup_loader(name)` (the function behind a loader's name).
+that memory ran out, whatever raised it). Provisional, beside `g.comfy`, `ctx.audio_chunk` and `ctx.stream`: `hold_cache(key, label, size, release)` (a cache of the plugin that the
+worker may empty when memory is short; the key starts with the plugin's name), `lookup_loader(name)` (the function behind a loader's name) and `model_folders()` (every folder the
+app searches for models, for a small file a node finds by its name; ask in every run).
 
 **Functions a plugin hands over** (a model loader, `FamilySpec.adapter`, a VAE's `encode`, a guide mapper) are called with the arguments of 0.1.0. One that a
 later 0.1.x adds goes by keyword, and only to a function that names it or takes `**kwargs` (`graft_core.callbacks.named` in the core pack). So name the
@@ -159,7 +160,8 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 | `check_cancelled()` / `cancelled` | raises `g.Cancelled`; call per step, per tile, between load shards |
 | `step_callback(total, arch=...)` | returns `cb(step, x0=None)`, called after finishing step `step` (0-based): reports progress `step + 1` of `total`, a throttled preview of `x0` when given, then checks for cancel |
 | `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
-| `audio_chunk(port, pcm, rate)` | a piece of audio while the node still runs, for an output port that streams (provisional) |
+| `stream(port, part)` | a piece of output `port` shows on the node while it still runs; the full value still comes with the result, and only that is cached. `str`: adds to what came before, in whole characters. `AudioValue`: follows what came before. `ImageValue`: finished pictures, the newest shows (provisional, since 0.1.1) |
+| `audio_chunk(port, pcm, rate)` | the older form of `stream` for sound, from a tensor (provisional) |
 | `temp_path(suffix)`, `emit_file(path, mime, meta=None)` | a file for the length of the task; hand a file to Graft |
 | `sink()` | a `g.Sink` for an output node, else None: `output_dir`, `filename_prefix`, `manifest_json`, `graph_json`, `model_roots` |
 | `outputs_dir`, `cache_dir` | Graft's outputs folder; a folder of the plugin's own for what it can make again (`<data>/worker/cache/plugins/<plugin>`). Until alpha.7 all plugins shared one folder: a plugin finds a copy of what was there |

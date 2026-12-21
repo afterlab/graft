@@ -161,7 +161,7 @@ pub enum RunEvent {
         height: u32,
         rgb: Vec<u8>,
     },
-    /// A piece of the sound a node streams while it runs (`ctx.audio_chunk`): `channels` interleaved
+    /// A piece of the sound a node streams while it runs (`ctx.stream`, `ctx.audio_chunk`): `channels` interleaved
     /// little-endian f32 samples at `sample_rate` for output `port`, in order. Not progress: a
     /// subscriber gets every chunk.
     NodeAudio {
@@ -171,6 +171,25 @@ pub enum RunEvent {
         sample_rate: u32,
         channels: u32,
         pcm: Vec<u8>,
+    },
+    /// A piece of the text a node writes while it runs (`ctx.stream`), for output `port`, in order: it adds to what came
+    /// before. Not progress: a subscriber gets every piece.
+    NodeText {
+        job: JobId,
+        node: String,
+        port: String,
+        text: String,
+    },
+    /// A picture a node finished while it still runs (`ctx.stream`), for output `port`: RGB8, ≤ 512 px side. `index` counts
+    /// the pictures of the port from 0. A later one replaces it, so a subscriber that is far behind may miss some.
+    NodeImage {
+        job: JobId,
+        node: String,
+        port: String,
+        index: u32,
+        width: u32,
+        height: u32,
+        rgb: Vec<u8>,
     },
     /// A node warned in plain words while it ran, for example that a setting had no effect in this run.
     /// Sent again when the node's result comes from the cache. The same text is in the log.

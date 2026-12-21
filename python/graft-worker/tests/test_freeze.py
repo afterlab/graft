@@ -191,6 +191,24 @@ class Nodes(Case):
         self.fine(self.on("Sampler", lambda s: s["outputs"].update(sigmas={"type": "String"})))
         self.breaks(self.on("SaveImage", lambda s: s.pop("output_node")), "a run skips it")
 
+    def test_an_output_that_follows_a_setting(self):
+        def when(**values):
+            return self.on("Sampler", lambda s: s["outputs"]["latent"].update(when=values))
+
+        every = FROZEN["nodes"]["graft.core"]["Sampler@1"]["inputs"]["scheduler"]["choices"]
+        self.fine(when(scheduler=every))
+        self.breaks(when(scheduler=every[1:]), f"output latent: it is no longer there with scheduler = {every[0]}", "new choice")
+
+        def new_input(values):
+            def change(spec):
+                spec["inputs"]["give"] = {"type": "String", "default": "all", "choices": ["all", "nothing"]}
+                spec["outputs"]["latent"]["when"] = {"give": values}
+            return self.on("Sampler", change)
+
+        self.fine(new_input(["all"]))
+        self.breaks(new_input(["nothing"]), "output latent: it is no longer there with give = all")
+        self.fine(self.on("Sampler", lambda s: s["outputs"].update(more={"type": "String", "when": {"scheduler": every[:1]}})))
+
     def test_what_a_type_may_be(self):
         self.breaks(self.on("Compare", lambda s: s["type_params"].update(T={"one_of": ["Int"]}), pack="graft.std"), "type T: what it may be changed")
         self.breaks(self.on("Map", lambda s: s.pop("ports_from"), pack="graft.flow"), "the subgraphs its ports come from changed")

@@ -37,6 +37,7 @@
 mod activity;
 mod agent;
 mod align;
+pub(crate) mod assist;
 mod blocked;
 mod activity_edge;
 mod activity_paint;
@@ -131,6 +132,12 @@ mod snap;
 mod socket_control;
 mod sockets;
 pub mod settings;
+#[cfg(test)]
+mod fitting_tests;
+#[cfg(test)]
+mod settings_tests;
+#[cfg(test)]
+mod stream_tests;
 pub mod values;
 #[cfg(test)]
 mod untouched_tests;

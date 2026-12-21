@@ -1,0 +1,36 @@
+[project]
+name = "graft-example-video"
+version = "0.1.0"
+description = "Example plugin from docs/plugins.md: a node that reads a video of any length piece by piece."
+license = "Apache-2.0"
+requires-python = ">=3.13,<3.14"
+# The environment brings graft-sdk and graft-worker; list what the nodes import besides them.
+dependencies = ["torch>=2.9"]
+
+[tool.graft]
+name = "example.video"
+title = "Example video nodes"
+license = "Apache-2.0"
+modules = ["example_video.nodes"]
+# open_video is part of graft_core.toolkit, which comes with the core pack.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft.category_labels]
+"examples" = "Examples"
+"examples/video" = "Video"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/example_video"]

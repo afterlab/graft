@@ -39,6 +39,7 @@ def rows(entries: list[Any], key: str, b: int, names: tuple[str, ...], device: t
 
 class S2VAdapter:
     batch_tokens = "pad"
+    reads = (KEY,)
     token_patch = C.PATCH
 
     def __init__(self, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):

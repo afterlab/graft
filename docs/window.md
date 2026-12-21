@@ -13,7 +13,7 @@ The canvas is in the middle. Around it are three areas that stay closed until yo
 | Where | Tabs | Open or close |
 |---|---|---|
 | Left | Workflows, Templates | Ctrl+B |
-| Right | Outputs, Models | Ctrl+Alt+B |
+| Right | Outputs, Models, Assistant | Ctrl+Alt+B |
 | Bottom | Queue, Log | Ctrl+J |
 
 The buttons at both ends of the status bar open the same tabs. Drag the line between two areas to resize them. Graft remembers
@@ -23,6 +23,8 @@ the sizes and what was open; Window > Reset Layout brings the first layout back.
 
 - **Space**, Shift+A or a double click opens Add Node. Ctrl+F finds a node or a frame that is already in the graph.
 - A wire dropped on an empty spot offers the nodes that fit it.
+- A model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit that model (Z-Image Turbo 9 steps at CFG 1, SDXL 28 at CFG 6),
+  in the same undo step; a value you typed stays. Right-click the Sampler and choose Use the Model's Settings to have them over your own values too.
 - F fits the view to the graph. The minimap and the zoom controls can sit in any corner (View menu).
 - Right-click a node to bypass or mute it, put it in a frame or convert it to a subgraph.
 - Sound has its own views inside nodes: a waveform that plays while a run is still making it, the stems of a separation node with

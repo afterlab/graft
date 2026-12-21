@@ -19,12 +19,14 @@ mod junction;
 mod plugins;
 mod portable;
 mod prefs;
+mod prepare;
 mod recipes;
 mod recovery;
 mod requires;
 mod resolver;
 mod run;
 mod setup;
+mod step;
 
 pub use folders::FolderProblems;
 pub(crate) use install::{link_dir, remove_link};
@@ -77,6 +79,8 @@ pub struct LocalEngine {
     pub(crate) file_hashes: graft_compile::InputDir,
     /// Model downloads running now, by (plugin, model id): their cancel flags.
     pub(crate) model_downloads: downloads::Active,
+    /// Workflows being prepared (`prepare`).
+    pub(crate) preparing: prepare::Preparing,
     /// Folder watchers (recipes); dropping the engine stops them.
     watchers: Mutex<Vec<Box<dyn Any + Send>>>,
     /// The model folders' watcher, replaced when the folders change.
@@ -186,6 +190,7 @@ impl LocalEngine {
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
             model_downloads: Default::default(),
+            preparing: Default::default(),
             file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
             watchers: Mutex::default(),
             model_watch: Mutex::default(),
@@ -215,6 +220,14 @@ impl LocalEngine {
             engine.scan_now();
         } else {
             engine.spawn_model_scan();
+            engine.load_preparations();
+            // The Models panel offers the sizes this card has room for.
+            let me = engine.me.clone();
+            handle.spawn(async move {
+                if let Some(engine) = me.upgrade() {
+                    engine.know_room().await;
+                }
+            });
         }
         Ok(engine)
     }
@@ -239,6 +252,11 @@ impl LocalEngine {
     /// The runtime underneath (queue, caches, manifests); clients go through `EngineApi`.
     pub fn runtime(&self) -> &Runtime {
         &self.runtime
+    }
+
+    /// The engine's own tokio runtime, for work of the app that has none.
+    pub fn handle(&self) -> &tokio::runtime::Handle {
+        &self.handle
     }
 
     /// The OS keychain facade.
@@ -275,8 +293,14 @@ impl LocalEngine {
 
     /// Rescans the model roots now (the watcher does it after changes) and starts hashing new files.
     pub async fn scan_models(&self) -> crate::Result<graft_registry::ScanReport> {
+        let report = self.rescan().await?;
+        self.hub.publish(EngineEvent::ModelsChanged);
+        Ok(report)
+    }
+
+    async fn rescan(&self) -> crate::Result<graft_registry::ScanReport> {
         let models = self.models.clone();
-        let report = tokio::task::spawn_blocking(move || {
+        tokio::task::spawn_blocking(move || {
             let report = models.scan();
             if report.is_ok() {
                 drop(models.start_hashing(2, |_| {}));
@@ -285,15 +309,14 @@ impl LocalEngine {
         })
         .await
         .map_err(|e| crate::util::other(e.to_string()))?
-        .map_err(|e| crate::util::io_err("model scan", e))?;
-        self.hub.publish(EngineEvent::ModelsChanged);
-        Ok(report)
+        .map_err(|e| crate::util::io_err("model scan", e))
     }
 
     /// Writes a last recovery pass, stops the workers and the watchers. Documents with unsaved
     /// changes keep their recovery files, so the next start can offer them.
     pub async fn shutdown(&self) {
         self.write_recovery();
+        self.stop_preparations().await;
         lock(&self.watchers).clear();
         lock(&self.model_watch).take();
         self.runtime.shutdown().await;

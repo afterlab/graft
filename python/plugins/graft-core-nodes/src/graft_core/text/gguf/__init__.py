@@ -3,7 +3,7 @@ the text runtimes already build from.
 
 llama.cpp-named files (`blk.N.attn_q`, `token_embd`, ...) are translated per architecture with the inverse of the
 converter's value transforms (`maps`: qwen2, qwen2vl, qwen3, qwen3vl, qwen35 with its Gated DeltaNet tensors, gemma2,
-gemma3, gemma4, llama / mistral3, t5 / t5encoder; mmproj `clip` files of the Qwen VL towers). Files already in
+gemma3, gemma4, llama / mistral3, t5 / t5encoder; mmproj `clip` files of the Qwen VL towers and of Gemma 4). Files already in
 Hugging Face names (`model.layers.*`, `visual.*`, no metadata at all, as some single-file exports are) are read as they
 are. The architecture comes from `general.architecture`, else from the tensor names.
 
@@ -29,9 +29,11 @@ from typing import Any
 
 import torch
 
+from graft_core.components.quant.formats.int4 import GROUP
 from graft_core.text.gguf.maps import (
     ARCHS,
     DEEPSTACK,
+    GEMMA_VISION,
     GLOBAL,
     IGNORED,
     NORMS,
@@ -43,7 +45,7 @@ from graft_core.text.gguf.maps import (
     Rule,
 )
 
-VISION_PREFIX = "model.visual."
+VISION_PREFIX, GEMMA_VISION_PREFIX = "model.visual.", "model.embed_vision."
 _HF_ROOTS = ("model.", "visual.", "encoder.", "decoder.", "shared.", "language_model.", "lm_head.", "embed_tokens.", "layers.")
 _BLOCK = re.compile(r"(?:(enc|dec|v)\.)?blk\.(\d+)\.(.+)")
 
@@ -100,6 +102,7 @@ def make_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, A
                            f"(known: {', '.join(sorted(ARCHS))}, and clip vision projectors)")
     plan = Plan(arch)
     blocks = meta.get(f"{arch}.block_count")
+    predict = {int(m.group(1)) for n in tensors for m in [re.match(r"blk\.(\d+)\.nextn\.", n)] if m}
     linear = _linear_params(arch, tensors, meta) if spec.linear_attention else {}
     plan.params.update(linear)
     for name, (kind, shape) in tensors.items():
@@ -123,8 +126,8 @@ def make_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, A
         if spec.t5 != (side in ("enc", "dec")) or side == "v":
             plan.without_target.append(name)
             continue
-        if blocks is not None and i >= int(blocks):
-            plan.ignored.append(name)  # multi-token-prediction blocks after the decoder
+        if i in predict or (blocks is not None and i >= int(blocks)):
+            plan.ignored.append(name)  # multi-token-prediction blocks after the decoder (some converters count them in)
             continue
         base, _, suffix = rest.partition(".")
         root = f"encoder.block.{i}." if spec.t5 else f"model.layers.{i}."
@@ -233,6 +236,8 @@ def _linear_rules(root: str, base: str, suffix: str, name: str, kind: str, shape
 
 def _vision_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, Any]) -> Plan:
     names = set(tensors)
+    if meta.get("clip.vision.projector_type") == "gemma4uv":
+        return _gemma_vision_plan(tensors)
     kind = PROJECTORS.get(str(meta.get("clip.projector_type") or ""))
     if kind is None:
         if any(n.endswith(".attn_qkv.weight") for n in names):
@@ -294,6 +299,22 @@ def _vision_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str
     return plan
 
 
+def _gemma_vision_plan(tensors: dict[str, tuple[str, tuple[int, ...]]]) -> Plan:
+    """Gemma 4's picture part (`text.encoders.gemma.attach_vision`)."""
+    plan = Plan("clip", params={"projector": "gemma4"})
+    for name, (kind, shape) in tensors.items():
+        base, _, suffix = name.rpartition(".")
+        shape = tuple(int(d) for d in shape)
+        if base == "v.position_embd":
+            plan.rules[GEMMA_VISION_PREFIX + "pos_embedding"] = Rule((name,), (("swap", {}),), (shape[1], shape[0], *shape[2:]), kind)
+        elif base in GEMMA_VISION:
+            pixels = base == "v.patch_norm.1" or (base, suffix) == ("v.patch_embd", "weight")
+            plan.rules[f"{GEMMA_VISION_PREFIX}{GEMMA_VISION[base]}.{suffix}"] = Rule((name,), (("pixels", {}),) if pixels else (), shape, kind)
+        else:
+            (plan.ignored if name.startswith("mm.a.") else plan.without_target).append(name)
+    return plan
+
+
 _lock = threading.Lock()
 _plans: dict[tuple, Plan] = {}
 
@@ -346,8 +367,9 @@ def read_header(path: str | Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return {k: TensorInfo(r.dtype, tuple(r.shape)) for k, r in plan.rules.items()}, meta
 
 
-def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None) -> dict[str, Any]:
-    """`components.quant.read_quant_state`, with GGUF files translated (block tensors stay quantised)."""
+def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None, kernels: bool = False) -> dict[str, Any]:
+    """`components.quant.read_quant_state`, with GGUF files translated (block tensors stay quantised). `kernels`: for a reader that
+    puts the weights in kernel form (`components.quant.kernels`), so a column order blocks cannot hold is noted, not applied."""
     from graft_core.components.quant import read_quant_state as plain
     from graft_core.loading.gguf import open_gguf
 
@@ -360,7 +382,7 @@ def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None)
     raw = open_gguf(path, prefixes=sources) if sources else {}
     out = {}
     for name, rule in rules.items():
-        out[name] = apply(rule, [raw[s] for s in rule.sources])
+        out[name] = apply(rule, [raw[s] for s in rule.sources], kernels=kernels)
     return out
 
 
@@ -411,14 +433,20 @@ def _rows(t: Any, idx: torch.Tensor) -> Any:
     return t.index_select(0, idx)
 
 
-def apply(rule: Rule, tensors: list[Any]) -> Any:
-    """The Hugging Face tensor of `rule` from its GGUF sources."""
+def apply(rule: Rule, tensors: list[Any], *, kernels: bool = False) -> Any:
+    """The Hugging Face tensor of `rule` from its GGUF sources. `kernels`: see `read_quant_state`."""
     t = tensors[0]
     for op, kw in rule.steps:
         if op == "shift":
             t = _dense(t).float() + kw["by"]
         elif op == "a_log":
             t = torch.log(-_dense(t).float())
+        elif op == "swap":
+            t = _dense(t).transpose(0, 1)
+        elif op == "pixels":  # of a patch: [color, row, column] in the file, [row, column, color] in the model
+            t = _dense(t)
+            side = round((t.shape[-1] / 3) ** 0.5)
+            t = t.unflatten(-1, (3, side, side)).movedim(-3, -1).flatten(-3)
         elif op == "unsqueeze":
             t = _dense(t).unsqueeze(kw["dim"])
         elif op == "rows":
@@ -436,6 +464,9 @@ def apply(rule: Rule, tensors: list[Any]) -> Any:
                 raw = _blocks(t)
                 order = idx.view(-1, block)[:, 0] // block
                 t = _wrap(raw.view(raw.shape[0], cols // block, size)[:, order].reshape(raw.shape[0], -1).contiguous(), t)
+            elif kernels and _quantized(t) and kw["width"] % GROUP == 0:
+                t = _wrap(_blocks(t), t)
+                t.columns = idx.view(-1, GROUP)[:, 0] // GROUP
             else:
                 t = _dense(t).index_select(1, idx)
         elif op == "unpermute":

@@ -4,12 +4,10 @@ preset camera move as a trajectory). Text, VAE, Sampler and video decode are the
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 import graft as g
 import torch
-import torch.nn.functional as F
 from graft import In, Out
 
 from graft_core.components.vae.registry import vae_for
@@ -21,9 +19,11 @@ from graft_core.families.wan.fun.network import KEY, MASK
 from graft_core.families.wan.inspect import NotWan
 from graft_core.families.wan.nodes import fit, frame_mask
 from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.family.latent import shape_for
+from graft_core.family.latent import latents_to_frames, shape_for
 from graft_core.family.registry import find_family
+from graft_core.image.scale import cover_crop
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
 
 ARCHS = ("wan21", "wan22")
 FPS = wan_config.FPS
@@ -120,14 +120,7 @@ def fit_frames(images: g.ImageValue, width: int, height: int, frames: int) -> to
     held on its last picture."""
     x = images.tensor[..., :3].float()
     x = torch.cat([x, x[-1:].expand(frames - x.shape[0], *x.shape[1:])]) if x.shape[0] < frames else x[:frames]
-    x = x.permute(0, 3, 1, 2)
-    h, w = x.shape[-2:]
-    scale = max(width / w, height / h)
-    nh, nw = max(height, round(h * scale)), max(width, round(w * scale))
-    if (nh, nw) != (h, w):
-        x = torch.cat([F.interpolate(c, size=(nh, nw), mode="bicubic", align_corners=False, antialias=True) for c in x.split(16)])
-    top, left = (nh - height) // 2, (nw - width) // 2
-    return x[:, :, top:top + height, left:left + width].clamp(0, 1).permute(0, 2, 3, 1).contiguous()
+    return cover_crop(x.permute(0, 3, 1, 2), width, height).clamp(0, 1).permute(0, 2, 3, 1).contiguous()
 
 
 @g.node(
@@ -175,7 +168,7 @@ def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: 
         raise g.UserError("an end picture needs a start picture as well")
     shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    asked, frames = frames, (latents - 1) * 4 + 1
+    asked, frames = frames, latents_to_frames(layout, latents)
     if frames != asked:
         ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     if end_image is not None and frames < 5:
@@ -227,7 +220,7 @@ def wan_fun_control(ctx: g.Context, *, positive: g.ConditioningValue, negative: 
                  height, latents)
 
     def add(cond: g.ConditioningValue) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), KEY: fun}) for e in cond.entries])
+        return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Wan Fun control", {KEY: fun}) for e in cond.entries])
 
     latent = g.LatentValue(samples=samples, arch=arch, noise_mask=mask, fps=FPS[arch]) if mask is not None else \
         g.LatentValue(samples=samples, arch=arch, fps=FPS[arch])

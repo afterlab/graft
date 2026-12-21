@@ -1,7 +1,7 @@
 //! `EngineApi`: the one interface behind the UI, `graft run` and `graft mcp`.
 
 use crate::{ApprovalDecision, ApprovalRequest, EngineEvent};
-use graft_engine::{CacheMode, JobId, JobSnapshot, OutputRecord};
+use graft_engine::{CacheMode, JobId, JobSnapshot, OutputRecord, StepRequest, StepRun};
 use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
 use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
 use graft_types::{NodeSpec, NodeTypeRef, PortName};
@@ -197,6 +197,22 @@ pub trait EngineApi: Send + Sync {
     /// Stops a running download; what arrived is kept and the next download resumes it.
     async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool>;
 
+    // Preparing a workflow (contract: core-api.md §8b).
+
+    /// What a workflow still needs before it can run. Changes and downloads nothing.
+    async fn prepare_plan(&self, req: crate::PrepareRequest) -> Result<crate::PreparePlan>;
+    /// Asks the user once for everything, then downloads it in the background and fills the inputs in. Returns when the
+    /// work has begun; [`EngineEvent::Preparation`] tells how it goes.
+    async fn prepare(&self, req: crate::PrepareRequest) -> Result<crate::Preparation>;
+    /// Pause, Resume (also Retry) or Cancel.
+    async fn prepare_control(
+        &self,
+        id: String,
+        action: crate::PrepareAction,
+    ) -> Result<crate::Preparation>;
+    /// Every preparation this engine knows, oldest first.
+    async fn list_preparations(&self) -> Result<Vec<crate::Preparation>>;
+
     // Plugin management (contract: core-api.md §7).
 
     /// Every plugin found: built-in, from the plugin folders and installed by the user.
@@ -243,6 +259,14 @@ pub trait EngineApi: Send + Sync {
         target: PathBuf,
         opts: crate::ExportOptions,
     ) -> Result<crate::BundleReport>;
+}
+
+/// Runs the steps of the assistant (contract: core-api.md §8a). [`LocalEngine`](crate::LocalEngine) runs them with the
+/// model; a test of the chat stands in for it with the events of a script ([`StepRun::scripted`]). Only for callers in
+/// the engine's own process: it is no part of [`EngineApi`], so no agent and no command line can reach it.
+pub trait StepRunner: Send + Sync {
+    /// Starts at once and reports through the [`StepRun`]; a step that cannot start ends in `Failed`.
+    fn run_step(&self, req: StepRequest) -> StepRun;
 }
 
 /// A node type written in full (`graft.core@1.0/Sampler`) or by a unique short id (`Sampler`, or one the node had

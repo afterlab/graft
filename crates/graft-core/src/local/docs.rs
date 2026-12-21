@@ -6,8 +6,8 @@ use crate::{
     util::{io_err, lock, other, short_id, write_atomic},
 };
 use graft_graph::{
-    Applied, EditOp, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection, Session,
-    SpecSource, Transaction,
+    Applied, CoalesceKey, EditOp, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection,
+    Session, SpecSource, Transaction, TurnEdits,
 };
 use std::{
     collections::BTreeMap,
@@ -93,13 +93,18 @@ impl LocalEngine {
     }
 
     /// Open documents take the models that arrived since they were opened (a download the node or the Models
-    /// panel offered): each slot still open that an installed file fits now is filled, as one edit per document.
+    /// panel offered): each slot still open that an installed file fits now is filled, as one edit per document. One
+    /// that is being prepared gets its files at the end, in the step of the turn that asked.
     pub fn fill_open_docs(&self) {
         let models = self.models.list(&graft_registry::ModelQuery::default());
         let edits: Vec<(DocId, Vec<EditOp>)> = {
             let t = lock(&self.docs);
             let of = |(id, e): (&DocId, &DocEntry)| {
-                let ops = graft_registry::open_slot_edits(&e.session.snapshot(), &models);
+                let graph = e.session.snapshot();
+                if self.is_prepared(&graph.id) {
+                    return None;
+                }
+                let ops = graft_registry::open_slot_edits(&graph, &models);
                 (!ops.is_empty()).then(|| (id.clone(), ops))
             };
             t.docs.iter().filter_map(of).collect()
@@ -326,20 +331,45 @@ impl LocalEngine {
         Ok(applied)
     }
 
-    /// Undo (`redo = false`) or redo; the new revision carries origin `Undo` / `Redo`.
-    pub(crate) fn step_history(&self, doc: &DocId, redo: bool) -> Result<Option<Revision>> {
+    /// Where the edits of one assistant's turn are in the document's history.
+    pub fn turn_edits(&self, doc: &DocId, turn: &CoalesceKey) -> TurnEdits {
+        self.with_session(doc, |s| s.history().turn(turn))
+            .unwrap_or(TurnEdits::None)
+    }
+
+    /// Takes a turn's edits back while they are the newest ([`TurnEdits::Newest`]); `None` when they are not.
+    pub fn undo_turn(&self, doc: &DocId, turn: &CoalesceKey) -> Result<Option<Revision>> {
+        self.step_history(doc, false, Some(turn))
+    }
+
+    /// Brings back what [`Self::undo_turn`] took; `None` when the graph was edited since.
+    pub fn redo_turn(&self, doc: &DocId, turn: &CoalesceKey) -> Result<Option<Revision>> {
+        self.step_history(doc, true, Some(turn))
+    }
+
+    /// Undo (`redo = false`) or redo; the new revision carries origin `Undo` / `Redo`. With `turn` only when
+    /// the step is that turn's.
+    pub(crate) fn step_history(
+        &self,
+        doc: &DocId,
+        redo: bool,
+        turn: Option<&CoalesceKey>,
+    ) -> Result<Option<Revision>> {
         let mut t = lock(&self.docs);
         let entry = t
             .docs
             .get_mut(doc)
             .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
         let history = entry.session.history();
-        let label = if redo {
+        let next = if redo {
             history.redo.last()
         } else {
             history.undo.last()
+        };
+        if turn.is_some() && next.and_then(|e| e.key.as_ref()) != turn {
+            return Ok(None);
         }
-        .map(|e| e.label.clone());
+        let label = next.map(|e| e.label.clone());
         let applied = if redo {
             entry.session.redo(Origin::Redo)
         } else {

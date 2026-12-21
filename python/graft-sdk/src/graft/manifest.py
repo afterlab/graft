@@ -13,6 +13,8 @@ Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     makes a rule for model folders, which may also match config = {field = value} and files = [patterns]),
     models [...] (models Graft downloads for the user: see `graft.model_decl`).
 
+The samplers a plugin registers (`graft_core.toolkit.sampling.register_sampler`) are written as samplers [{name}].
+
 Modules may declare archs, model rules, models and category labels in code too (`g.arch_spec`, `g.model_rule`,
 `g.declare_model`, `g.category_label`); they are merged after the pyproject entries, and an arch declared twice is an
 error.
@@ -171,6 +173,7 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         **({"category_labels": labels} if labels else {}),
         **({"model_rules": rules} if (rules := _model_rules(tool, plugin_dir)) else {}),
         **({"models": models} if (models := _models(tool, plugin_dir)) else {}),
+        **({"samplers": samplers} if (samplers := _samplers(tool["name"], packages, plugin_dir)) else {}),
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
     }
@@ -289,6 +292,16 @@ def _category_labels(tool: dict[str, Any], plugin_dir: Path) -> dict[str, str]:
     if bad:
         raise ManifestError(f"{plugin_dir / 'pyproject.toml'}: category_labels keys are lowercase category ids, got {', '.join(sorted(bad))}")
     return dict(sorted(table.items()))
+
+
+def _samplers(plugin: str, packages: tuple[str, ...], plugin_dir: Path) -> list[dict[str, Any]]:
+    """What the plugin's modules registered with the toolkit's `register_sampler`. The name says whose it is: a workflow that uses it names the
+    plugin it needs."""
+    owners = sys.modules.get("graft_core.owners")  # there once a plugin uses the toolkit
+    names = sorted(name for (what, name), package in (owners.taken() if owners else {}).items() if what == "sampler" and package in packages)
+    if bad := [name for name in names if name.partition("/")[0] != plugin]:
+        raise ManifestError(f"{plugin_dir}: the sampler {bad[0]!r} must be called by the plugin's name, a slash and a word: {plugin + '/' + bad[0].rpartition('/')[2]!r}")
+    return [{"name": name} for name in names]
 
 
 def _models(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:

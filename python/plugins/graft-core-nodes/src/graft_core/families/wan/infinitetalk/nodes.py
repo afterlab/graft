@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import hashlib
 import math
-from dataclasses import replace
 from typing import Any
 
 import graft as g
@@ -23,6 +22,7 @@ import torch.nn.functional as F
 from graft import In, Out
 
 from graft_core.families.wan import nodes as wan_nodes
+from graft_core.families.wan import config as wan_config
 from graft_core.families.wan.adapter import CLIP_KEY, CONCAT_KEY
 from graft_core.families.wan.infinitetalk import audio as A
 from graft_core.families.wan.infinitetalk import family as FAM
@@ -34,7 +34,10 @@ from graft_core.families.wan.s2v.nodes import _frames, decode, encode, pick, res
 from graft_core.families.wan.s2v.nodes import audio_encoder as wav2vec2_handle
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
+from graft_core.video.frames import latent_frames, parse_rule, valid_frames
 
+RULE = parse_rule(wan_config.FRAMES_RULE)
 MODES = ["infinitetalk", "multitalk"]
 ORDERS = ["together", "one after the other"]
 FACE_SCALE = 0.05  # the release's default regions of two people: the left and right halves, 5 % in from each edge
@@ -214,14 +217,14 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
         raise g.UserError(f"InfiniteTalk needs sides that are multiples of 16 (the release uses multiples of 64), got {width}x{height}")
     if reference_image is None and ref_video is None:
         raise g.UserError("set a reference image (or a reference video for dubbing)")
-    if (frames - 1) % 4:
-        frames -= (frames - 1) % 4
+    if valid_frames(RULE, frames) != frames:
+        frames = valid_frames(RULE, frames)
         ctx.log.info("frames rounded down to %d (4n+1)", frames)
     motion = motion_frames or (FAM.MOTION_FRAMES if mode == "infinitetalk" else FAM.MULTITALK_MOTION_FRAMES)
     if (motion - 1) % 4 or motion >= frames:
         raise g.UserError(f"motion_frames must be 4n+1 and below frames ({frames}), got {motion}")
     fps = FAM.FPS
-    latents, lh, lw = (frames - 1) // 4 + 1, height // 8, width // 8
+    latents, lh, lw = latent_frames(RULE, frames), height // 8, width // 8
 
     waves = speech(audio, audio_2, audio_order)
     entry = ctx.models.materialize(wav2vec2_handle(ctx, audio_encoder))
@@ -285,7 +288,7 @@ def wan_infinitetalk_to_video(ctx: g.Context, *, positive: g.ConditioningValue, 
                  len(waves), audio_cfg)
 
     def add(cond_value: g.ConditioningValue, extra: dict) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond_value.arch, entries=[replace(e, extras={**(e.extras or {}), **extra}) for e in cond_value.entries])
+        return g.ConditioningValue(arch=cond_value.arch, entries=[with_inputs(e, "Wan InfiniteTalk to video", extra, KEY) for e in cond_value.entries])
 
     mix = torch.stack(waves).sum(dim=0)
     return {"positive": add(positive, {**common, KEY: talk, guidance.CFG_KEY: spec}),

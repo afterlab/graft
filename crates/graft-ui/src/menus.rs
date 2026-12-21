@@ -6,6 +6,7 @@ use gpui_kit::*;
 
 use crate::actions::*;
 use crate::mounts::Section;
+use crate::panels::PanelKind;
 use crate::prefs::Page;
 use crate::start::Recent;
 
@@ -242,9 +243,8 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Clear Results", ClearResults),
             ],
         ),
-        menu(
-            "Window",
-            vec![
+        menu("Window", {
+            let mut window = vec![
                 MenuItem::submenu(menu(
                     "Workflow Tabs",
                     vec![
@@ -271,6 +271,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Workflows", ShowWorkflows),
                 item("Templates", ShowTemplates),
                 item("Models", ShowModels),
+                item("Assistant", ShowAssistant),
                 sep(),
                 item("Plugins…", ShowPlugins),
                 item("Reload Plugins", ReloadPlugins),
@@ -283,13 +284,25 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Python Setup…", ShowSetup),
                 sep(),
                 item("Reset Layout", ResetLayout),
-            ],
-        ),
+            ];
+            if !PanelKind::Assistant.enabled() {
+                let there = |i: &MenuItem| matches!(i, MenuItem::Action { name, .. } if name == "Assistant");
+                window.retain(|i| !there(i));
+            }
+            window
+        }),
         menu(
             "Help",
             vec![
                 item("Keyboard Shortcuts…", ShowPreferences { page: Page::Keys }),
                 item("Documentation", OpenDocumentation),
+                item(
+                    "Ask the Assistant",
+                    AskAssistant {
+                        text: String::new(),
+                        nodes: Vec::new(),
+                    },
+                ),
                 item(
                     "Connect an AI Agent (MCP)…",
                     ShowPreferences { page: Page::Agents },
@@ -301,6 +314,10 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
             ],
         ),
     ];
+    if !PanelKind::Assistant.enabled() {
+        let ask = |i: &MenuItem| matches!(i, MenuItem::Action { name, .. } if name == "Ask the Assistant");
+        menus.iter_mut().for_each(|m| m.items.retain(|i| !ask(i)));
+    }
     for menu in &mut menus {
         let section = match menu.name.as_ref() {
             "File" => Section::File,

@@ -88,6 +88,16 @@ def _check_node(node: dict[str, Any]) -> list[str]:
         src = p.get("caps_from")
         if src and src not in names:
             out.append(f"{nid}: output {p['name']!r} takes capabilities from {src!r}, which is not an input")
+        for port, values in p.get("when", {}).items():
+            choices = next((i.get("constraints", {}).get("choices") for i in ins if i["name"] == port), None)
+            if port not in names:
+                out.append(f"{nid}: output {p['name']!r} depends on {port!r}, which is not an input")
+            elif not choices:
+                out.append(f"{nid}: output {p['name']!r} depends on {port!r}, which has no choices")
+            elif unknown := [v for v in values if v not in choices]:
+                out.append(f"{nid}: output {p['name']!r} depends on {port} being {unknown[0]!r}, which is not one of its choices")
+            elif not values:
+                out.append(f"{nid}: output {p['name']!r} depends on {port!r} and names no value, so the node never gives it")
     for group in node.get("require_any", []):
         for port in (p for p in group if p not in names):
             out.append(f"{nid}: require_any names {port!r}, which is not an input")
@@ -261,7 +271,7 @@ def _check_prefixes(manifest: dict[str, Any], plugin_dir: Path, installed: list[
     prefixes = sorted({name, *packages})
 
     def own(value: str) -> bool:
-        return any(value == p or value.startswith(p + ".") for p in (*prefixes, *unprefixed))
+        return any(value == p or value.startswith((p + ".", p + "/")) for p in (*prefixes, *unprefixed))
 
     def line(what: str, value: str) -> str:
         return f"{what} {value!r} has no prefix of this plugin, so it may mean something else in another one: start it with {' or '.join(repr(p + '.') for p in prefixes)}, or list it in [tool.graft].unprefixed when saved workflows hold it"

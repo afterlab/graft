@@ -56,6 +56,7 @@ SIZES = {
     ("qwen3_vl", 28, 2048): "2b", ("qwen3_vl", 36, 2560): "4b", ("qwen3_vl", 36, 4096): "8b", ("qwen3_vl", 64, 5120): "32b",
     ("qwen2_5_vl", 36, 2048): "3b", ("qwen2_5_vl", 28, 3584): "7b", ("qwen2_5_vl", 64, 5120): "32b", ("qwen2_5_vl", 80, 8192): "72b",
     ("qwen3_5", 24, 1024): "0.8b", ("qwen3_5", 24, 2048): "2b", ("qwen3_5", 32, 2560): "4b", ("qwen3_5", 32, 4096): "9b",
+    ("qwen3_5", 64, 5120): "27b",  # Qwen3.5 and Qwen3.8
 }
 H3_META = "minimax_h3_te"  # safetensors metadata of the MiniMax H3 encoder export (truncated, unnormalised output)
 
@@ -139,6 +140,8 @@ def detect(header: dict[str, Any], meta: dict[str, Any] | None = None, *, prefer
     layers = layer_ids[-1] + 1
     if layer_ids != list(range(layers)):
         raise NotAnEncoder(f"decoder layers under {prefix!r} are not numbered 0..{layers - 1}")
+    if "layers.0.pre_feedforward_layernorm.weight" in text:
+        raise NotAnEncoder("a Gemma model (text.encoders.gemma), whose layers have the names of Qwen3's and more")
     vocab, hidden = _shape(text["embed_tokens.weight"])[:2]
     linear_layers = {i for i in layer_ids if f"layers.{i}.linear_attn.in_proj_qkv.weight" in text}
     if linear_layers:

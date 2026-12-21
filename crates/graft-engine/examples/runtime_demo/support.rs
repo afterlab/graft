@@ -583,6 +583,12 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
                     "event   audio {node}: {} frames at {sample_rate} Hz",
                     pcm.len() / 4 / (channels.max(1) as usize)
                 )),
+                RunEvent::NodeText {
+                    node, port, text, ..
+                } => say(format!("event   text {node}.{port}: {text:?}")),
+                RunEvent::NodeImage {
+                    node, port, index, ..
+                } => say(format!("event   image {node}.{port}: picture {index}")),
                 RunEvent::NodeWarning { node, message, .. } => {
                     say(format!("event   warning {node}: {message}"))
                 }

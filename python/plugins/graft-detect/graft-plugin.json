@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.detect",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "Graft detection",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -954,6 +954,31 @@
   ],
   "models": [
     {
+      "id": "face-yolov8m",
+      "title": "Face detector (YOLOv8m)",
+      "kind": "detector",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Bingsu/adetailer",
+        "revision": "53cc19de382014514d9d4038601d261a7faa9b7b",
+        "patterns": [
+          "face_yolov8m.pt"
+        ]
+      },
+      "files": [
+        {
+          "path": "face_yolov8m.pt",
+          "size": 52026019,
+          "sha256": "717923c19b3f4bbf5250b728f1fa6b2cb72a33aed1d236ea9caf0e21ad943e5f"
+        }
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Bingsu/adetailer",
+        "note": "made with ultralytics, which is AGPL-3.0 or a paid licence for commercial software"
+      }
+    },
+    {
       "id": "birefnet",
       "title": "BiRefNet (background removal, general)",
       "kind": "matting",
@@ -978,5 +1003,5 @@
     }
   ],
   "manifest_hash": "66244970d81cefce91627be3dcdb83c79fbb3e77a772c54a876ddd250497b196",
-  "code_hash": "59d5c5aca7ccf491deae91cc35b78e6a5bf0bc4df1c28f87f44c2473afe3d1eb"
+  "code_hash": "f4918c74b0e74802435cadd52111b6edacea80069538ec7a99f574e1f9f4714b"
 }

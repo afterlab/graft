@@ -410,7 +410,7 @@ wheels = [
 
 [[package]]
 name = "graft-core-nodes"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "../graft-core-nodes" }
 dependencies = [
     { name = "accelerate" },
@@ -467,7 +467,7 @@ source = { editable = "../../graft-sdk" }
 
 [[package]]
 name = "graft-utils-nodes"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "graft-core-nodes" },

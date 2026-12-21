@@ -1,0 +1,32 @@
+{
+  "group": "repair",
+  "template": "sdxl-text-to-image",
+  "break": [
+    {
+      "op": "set_input",
+      "to": "n_ckpt:ckpt",
+      "value": {
+        "name": "someone-elses-model.safetensors",
+        "kind": "checkpoint",
+        "arch": "sdxl"
+      }
+    }
+  ],
+  "request": "I got this workflow from a friend and a model is missing. Use one I have.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "values": [
+      {
+        "type": "LoadCheckpoint",
+        "input": "ckpt",
+        "contains": "sdxl-base"
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"list_models","arguments":{"kind":"checkpoint","arch":"sdxl"}}]},
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"set_input","to":"n_ckpt:ckpt","value":{"name":"checkpoints/sdxl-base.safetensors","kind":"checkpoint"}}]}}]},
+    {"text":"It uses sdxl-base now."}
+  ]
+}

@@ -7,6 +7,7 @@
 
 mod failure;
 pub mod ffmpeg;
+mod old;
 mod plan;
 mod progress;
 mod project;
@@ -19,6 +20,7 @@ mod uv;
 pub mod uv_pin;
 
 pub use ffmpeg::FfmpegOffer;
+pub use old::{Keep, OldEnv};
 pub use roots::{find_python_root, python_root_candidates};
 pub use setup::{
     FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState,
@@ -399,7 +401,15 @@ impl EnvManager {
         // Whether it was ever built, before the build takes the record away.
         let never_built = read_state(&info.dir).is_none();
         self.update(&info, |i| i.state = EnvState::Syncing);
-        match self.build(&info, &text, torch_index.as_deref()).await {
+        let mut unfinished = Unfinished {
+            envs: self,
+            info: &info,
+            dropped: true,
+        };
+        let result = self.build(&info, &text, torch_index.as_deref()).await;
+        unfinished.dropped = false;
+        drop(unfinished);
+        match result {
             Ok(lock_hash) => {
                 let built = BuiltState {
                     inputs_hash,
@@ -646,6 +656,22 @@ impl EnvManager {
         f(info);
         self.keep_disabled(info);
         info.clone()
+    }
+}
+
+/// A build whose caller stopped waiting (uv goes with it): the environment is what it was before.
+struct Unfinished<'a> {
+    envs: &'a EnvManager,
+    info: &'a EnvInfo,
+    dropped: bool,
+}
+
+impl Drop for Unfinished<'_> {
+    fn drop(&mut self) {
+        if self.dropped {
+            let before = self.info.state.clone();
+            self.envs.update(self.info, |i| i.state = before);
+        }
     }
 }
 

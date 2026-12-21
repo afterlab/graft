@@ -1,8 +1,8 @@
 # Release: on a v* tag, builds Graft on Windows and Linux, packs each with Velopack (full and delta
 # packages, the Windows Setup.exe, the Linux AppImage and the update feed) and publishes one GitHub Release
 # whose notes are the version's CHANGELOG.md section. Tags with -beta or -rc are pre-releases.
-# On pull requests and on pushes to branches other than main it builds and packs only (no release), and
-# keeps the packages as workflow artifacts for a week.
+# On pull requests, on pushes to t/* branches and when started by hand it builds and packs only (no release),
+# and keeps the packages as workflow artifacts for a week. Pushes to other branches run the tests job only.
 #
 # Every run also checks a real first start on Windows and Linux (first-run): the staged program, a fresh
 # data folder, `graft env plan`, `graft env sync` (uv, Python and the CPU build of PyTorch downloaded) and a
@@ -37,6 +37,7 @@ env:
 jobs:
   build:
     name: Build (${{ matrix.name }})
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/') || startsWith(github.ref, 'refs/heads/t/')
     strategy:
       fail-fast: false
       matrix:
@@ -375,12 +376,13 @@ jobs:
       #   recorded plan (crates/graft-std/tests/fixtures/alphas).
       # - compiler: the size that is sampled and the crop, for every template and way to ask.
       # - MCP: every tool called over the protocol, and a graph built from the tool descriptions.
+      # - the assistant: its loop, its chats and twenty tasks over the real tools, with recorded answers in place of a model.
       # - publishing nodes: HTTP request, object storage and metadata stripping against local servers only.
 # - the real keychain, on Windows only: a throwaway Credential Manager entry, made and deleted by the test.
       # - the app's windows: GPUI's test platform lays them out and drives them in memory, so no display, GPU,
       #   audio device or font of the runner is used.
       - name: Engine, graph and windows
-        run: cargo test --locked -p graft -p graft-core -p graft-engine -p graft-graph -p graft-compile -p graft-mcp -p graft-std -p graft-publish -p graft-ui --tests
+        run: cargo test --locked -p graft -p graft-core -p graft-engine -p graft-graph -p graft-compile -p graft-ipc -p graft-mcp -p graft-assistant -p graft-std -p graft-publish -p graft-ui --tests
 
       # Upload to Object Storage against a real server: SeaweedFS in a throwaway Docker container of its own
       # (tools/s3-test.sh starts it, runs crates/graft-publish/tests/docker_s3.rs and removes it). Pictures, a

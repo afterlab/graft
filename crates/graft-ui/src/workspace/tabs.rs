@@ -219,6 +219,8 @@ impl Workspace {
             TabActivity::Queued | TabActivity::Running => Some(Icon::Busy),
             TabActivity::Failed => Some(Icon::ErrorCircle),
         };
+        // The assistant works on this workflow, whichever tab is on screen.
+        let works = crate::assistant::working(cx).is_some_and(|d| t.doc.as_ref() == Some(&d));
         let title = match self.tabs.rename.as_ref().filter(|r| r.uid == uid) {
             Some(rename) => self.rename_field(rename, cx).into_any_element(),
             None => div()
@@ -250,6 +252,7 @@ impl Workspace {
         let label = std::iter::once(t.title.as_str())
             .chain(t.folder.as_deref())
             .chain(marks(t))
+            .chain(works.then_some("the assistant is working"))
             .collect::<Vec<_>>()
             .join(", ");
         // The ring of the arrow keys: the pointer never brings the keyboard here.
@@ -283,7 +286,16 @@ impl Workspace {
             .when(!t.active, |d| {
                 d.hover(|s| s.text_color(theme::color(tk::ColorRole::Foreground)))
             })
-            .child(slot().children(mark.map(|glyph| icon(glyph, tk::Size::IconSmall, ink))))
+            .child(
+                slot()
+                    .children(mark.map(|glyph| icon(glyph, tk::Size::IconSmall, ink)))
+                    .children((works && mark.is_none()).then(|| {
+                        crate::assistant::pulse(
+                            icon(Icon::Chat, tk::Size::IconSmall, tk::ColorRole::Accent),
+                            ("wf-assistant", uid),
+                        )
+                    })),
+            )
             .child(title)
             .child(self.end_slot(t, &group, cx))
             .child(line().top_0().bottom_0().right_0().w(edge))

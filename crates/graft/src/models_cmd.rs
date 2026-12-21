@@ -348,7 +348,7 @@ pub fn token(cmd: TokenCmd) -> CliResult {
                 .map_err(|e| CliError::failed(e.to_string()))?;
             println!("stored the Hugging Face token in the OS keychain");
         }
-        TokenCmd::Clear => {
+        TokenCmd::Remove => {
             let removed = store
                 .delete(HF_TOKEN_ACCOUNT)
                 .map_err(|e| CliError::failed(e.to_string()))?;

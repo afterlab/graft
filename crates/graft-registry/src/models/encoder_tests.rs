@@ -151,6 +151,85 @@ fn every_text_encoder_node_names_the_encoder_its_family_needs() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The assistant's downloads beside the files of a FLUX.1 user: no workflow takes one, though a Qwen3.5 9B and its picture
+/// part are what the FLUX 3 prompt upsampler reads; a workflow that names one finds it all the same.
+#[test]
+fn the_assistants_models_fill_no_workflow() {
+    use crate::models::language::tests::gguf;
+    let dir = std::env::temp_dir().join(format!("graft-assistant-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let nodes = NodeRegistry::load(Vec::new(), &[repo().join("python/plugins")]).expect("packs");
+    let part = [
+        ("v.patch_embd.weight", &[1152, 3, 16, 16][..]),
+        ("v.blk.26.ln1.weight", &[1152]),
+        ("mm.0.weight", &[4608, 4608]),
+        ("mm.2.weight", &[4096, 4608]),
+    ];
+    let words = |hidden: u64| vec![248_320, hidden];
+    for (i, id) in ASSISTANT_FOLDERS.iter().enumerate() {
+        let hidden = [5120, 4096, 3840, 4096, 2560][i];
+        let model = [
+            ("token_embd.weight", &words(hidden)[..]),
+            ("output.weight", &words(hidden)),
+            ("blk.31.attn_norm.weight", &[hidden]),
+            ("blk.0.ssm_a", &[32]),
+        ];
+        let arch = if hidden == 3840 { "gemma4" } else { "qwen35" };
+        gguf(&dir.join(format!("llm/{id}/model.gguf")), arch, "", &model);
+        gguf(
+            &dir.join(format!("llm/{id}/mmproj.gguf")),
+            "clip",
+            "",
+            &part,
+        );
+        if i == 1 {
+            // A file of the user's own, as before.
+            gguf(&dir.join("llm/mine/model.gguf"), arch, "", &model);
+        }
+    }
+    let root = ModelRoot {
+        path: dir.clone(),
+        layout: RootLayout::Comfy,
+        read_only: false,
+    };
+    let reg = ModelRegistry::open(vec![root], dir.join("index.json")).expect("a registry");
+    reg.set_plugin_rules(nodes.model_rules());
+    reg.scan().expect("a scan");
+    let all = reg.list(&ModelQuery::default());
+    let (own, assistants): (Vec<_>, Vec<_>) = all
+        .into_iter()
+        .partition(|e| e.name.starts_with("llm/mine/"));
+    assert_eq!(
+        (own.len(), assistants.len()),
+        (1, 2 * ASSISTANT_FOLDERS.len())
+    );
+    assert_eq!(own[0].detected.kind.as_str(), "text_encoder");
+    for e in &assistants {
+        assert_eq!(e.detected.kind.as_str(), "llm", "{}", e.name);
+        assert!(e.detected.unsupported.is_none(), "{}", e.name);
+    }
+    let encoders = ModelQuery {
+        kind: Some("text_encoder".into()),
+        ..ModelQuery::default()
+    };
+    let offered: Vec<String> = reg.list(&encoders).into_iter().map(|e| e.name).collect();
+    assert_eq!(offered, ["llm/mine/model.gguf"]);
+
+    let mut with = clip_l_and_t5();
+    with.extend(assistants);
+    for (name, graph) in graphs() {
+        let (mut before, mut after) = (graph.clone(), graph);
+        fill_open_slots(&mut before, &clip_l_and_t5());
+        fill_open_slots(&mut after, &with);
+        assert_eq!(before, after, "{name}");
+    }
+    let named = serde_json::json!({"name": "llm/qwen3.5-9b/model.gguf", "kind": "text_encoder"});
+    let named: ModelRef = serde_json::from_value(named).expect("a reference");
+    let found = reg.resolve(&named).expect("the file it names");
+    assert_eq!(found.detected.subtype.as_deref(), Some("qwen35_9b"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn template(name: &str) -> GraphDoc {
     let file = repo().join(format!("assets/templates/{name}.graft"));
     serde_json::from_str(&std::fs::read_to_string(file).expect("a template")).expect("a graph")
@@ -184,6 +263,10 @@ fn the_qwen_image_21_template_offers_its_encoder() {
             };
             node.inputs.insert(PortName::new("family"), family);
         }
+    });
+    models.set_room(crate::Room {
+        card: Some(("a card".into(), 24 << 30)),
+        ..Default::default()
     });
     let said = missing(graph, &nodes, &models);
     let offers: Vec<&str> = said

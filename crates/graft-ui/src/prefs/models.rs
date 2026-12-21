@@ -146,7 +146,7 @@ impl PrefsWindow {
         self.row(secret.row, secret.name, about, cx)
             .note(text, ink)
             .button("Save", !self.busy, move |this, _, cx| this.save_secret(secret.field, cx))
-            .button("Clear", matches!(state, Some(Ok(true))) && !self.busy, move |this, _, cx| this.store_secret(secret, None, cx))
+            .button("Remove", matches!(state, Some(Ok(true))) && !self.busy, move |this, _, cx| this.store_secret(secret, None, cx))
             .field(&self.fields[&secret.field])
     }
 

@@ -1,0 +1,307 @@
+//! What a question of the chat says: its title, the facts under it, the two buttons, and what is left behind once
+//! it is answered. Pure, so the words are tested without a window.
+
+use graft_core::{ApprovalKind, ApprovalRequest};
+use graft_graph::{GraphDoc, Input};
+use graft_types::NodeTypeRef;
+use graft_types::fs_util::size_label;
+
+use crate::icons::Icon;
+
+/// One question in the words of the chat.
+#[derive(Debug, PartialEq)]
+pub struct Asked {
+    pub glyph: Icon,
+    pub title: String,
+    /// What is asked for, one fact per row.
+    pub facts: Vec<(&'static str, String)>,
+    /// One sentence of what could go wrong, or what to know first.
+    pub note: Option<String>,
+    /// A page with the terms, opened before deciding.
+    pub page: Option<String>,
+    pub yes: &'static str,
+    pub no: &'static str,
+    /// Left in the chat after the answer.
+    pub allowed: String,
+    pub refused: String,
+    /// The user may ask Graft not to ask again (downloads only: the others are asked every time).
+    pub remember: bool,
+}
+
+/// The question as the chat asks it. `doc` is the workflow on screen: a node that sends something out is looked up
+/// in it, so the user is told where to.
+pub fn asked(req: &ApprovalRequest, doc: Option<&GraphDoc>) -> Asked {
+    match &req.kind {
+        ApprovalKind::Download {
+            url_or_repo,
+            bytes,
+            license,
+            link,
+            gated,
+        } => {
+            let what = download_name(&req.summary);
+            let mut facts = Vec::new();
+            if let Some(bytes) = bytes {
+                facts.push(("Size", size_label(*bytes)));
+            }
+            facts.push(("From", host_of(url_or_repo)));
+            if let Some(license) = license {
+                facts.push(("Licence", license.clone()));
+            }
+            Asked {
+                glyph: Icon::Cube,
+                title: match &what {
+                    Some(what) => format!("Download {what}?"),
+                    None => "Download files?".to_owned(),
+                },
+                facts,
+                note: gated.then(|| {
+                    "Its owner wants the terms accepted first. Graft uses your Hugging Face token from Preferences."
+                        .to_owned()
+                }),
+                page: link.clone(),
+                yes: "Download",
+                no: "Not now",
+                allowed: "You allowed the download".into(),
+                refused: "You did not allow the download".into(),
+                remember: true,
+            }
+        }
+        ApprovalKind::SyncEnvironment { env } => Asked {
+            glyph: Icon::Terminal,
+            title: "Set up Graft's Python parts?".into(),
+            facts: vec![("For", env.clone())],
+            note: Some("The packages are downloaded into a private folder of Graft.".into()),
+            page: None,
+            yes: "Set up",
+            no: "Not now",
+            allowed: "You allowed the setup".into(),
+            refused: "You did not allow the setup".into(),
+            remember: false,
+        },
+        ApprovalKind::SideEffect { node, effect } => {
+            let to = sends_to(doc, node);
+            let title = match to.as_slice() {
+                [] => "This run sends something out. Allow?".to_owned(),
+                [one] => format!("This run sends something to {one}. Allow?"),
+                many => format!("This run sends something to {}. Allow?", many.join(", ")),
+            };
+            let mut facts = vec![("Node", short_type(node))];
+            if !effect.is_empty() {
+                facts.push(("What", effect.clone()));
+            }
+            Asked {
+                glyph: Icon::Warning,
+                title,
+                facts,
+                note: Some("A node that sends something out cannot be taken back.".into()),
+                page: None,
+                yes: "Allow once",
+                no: "Not now",
+                allowed: "You allowed the run to send".into(),
+                refused: "You did not allow the run to send".into(),
+                remember: false,
+            }
+        }
+        ApprovalKind::InstallPlugin { name } => Asked {
+            glyph: Icon::Plug,
+            title: format!("Install {name}?"),
+            facts: Vec::new(),
+            note: Some("A plugin runs its own code with your permissions.".into()),
+            page: None,
+            yes: "Install",
+            no: "Not now",
+            allowed: "You allowed the install".into(),
+            refused: "You did not allow the install".into(),
+            remember: false,
+        },
+        ApprovalKind::AgentTool {
+            agent,
+            wants,
+            detail,
+        } => Asked {
+            glyph: Icon::Terminal,
+            title: format!("{agent} wants to {wants}"),
+            facts: vec![("Exactly", detail.clone())],
+            note: Some("It does this with your permissions on this PC.".into()),
+            page: None,
+            yes: "Allow once",
+            no: "Not now",
+            allowed: format!("You allowed {agent} this once"),
+            refused: format!("You did not allow {agent} this"),
+            remember: false,
+        },
+        ApprovalKind::AgentAccount { agent, notice } => Asked {
+            glyph: Icon::Chat,
+            title: format!("Answer with {agent}?"),
+            facts: Vec::new(),
+            note: Some(notice.clone()),
+            page: None,
+            yes: "Agree",
+            no: "Not now",
+            allowed: format!("You agreed to send your messages to {agent}"),
+            refused: "Nothing was sent".into(),
+            remember: false,
+        },
+    }
+}
+
+/// "Download Z-Image Turbo (6.2 GB) from …" names what is downloaded.
+fn download_name(summary: &str) -> Option<String> {
+    let rest = summary.strip_prefix("Download ")?;
+    let end = rest.find(" (").or_else(|| rest.find(" from "))?;
+    let name = rest[..end].trim();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// The host of an address, or the repository as it stands.
+pub fn host_of(address: &str) -> String {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let rest = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
+    let end = rest.find(['/', ':', '?', '#']).unwrap_or(rest.len());
+    match address.contains("://") {
+        true => rest[..end].to_owned(),
+        false => address.to_owned(),
+    }
+}
+
+/// "graft.core@0.1/HttpPost" as "HttpPost".
+fn short_type(ty: &str) -> String {
+    crate::display::words(ty.rsplit('/').next().unwrap_or(ty))
+}
+
+fn is_type(node: &NodeTypeRef, ty: &str) -> bool {
+    let name = ty.rsplit('/').next().unwrap_or(ty);
+    match node {
+        NodeTypeRef::Plugin { name: n, .. } => node.to_string() == ty || n == name,
+        NodeTypeRef::Subgraph(_) => false,
+    }
+}
+
+/// The hosts that the nodes of this type in the workflow are set to send to: the addresses written in their inputs.
+pub fn sends_to(doc: Option<&GraphDoc>, ty: &str) -> Vec<String> {
+    let Some(doc) = doc else { return Vec::new() };
+    let mut hosts: Vec<String> = Vec::new();
+    for scope in doc.scopes() {
+        let nodes = doc.scope_nodes(&scope).into_iter().flat_map(|n| n.values());
+        for node in nodes.filter(|n| is_type(&n.ty, ty)) {
+            for input in node.inputs.values() {
+                let Input::Const { value } = input else {
+                    continue;
+                };
+                let Some(text) = value.as_str() else { continue };
+                if text.contains("://") {
+                    let host = host_of(text.trim());
+                    if !host.is_empty() && !hosts.contains(&host) {
+                        hosts.push(host);
+                    }
+                }
+            }
+        }
+    }
+    hosts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use graft_graph::Origin;
+    use serde_json::json;
+
+    fn request(kind: ApprovalKind, summary: &str) -> ApprovalRequest {
+        ApprovalRequest {
+            id: "a1".into(),
+            kind,
+            summary: summary.into(),
+            details: serde_json::Value::Null,
+            origin: Origin::Mcp {
+                client: graft_core::ASSISTANT.into(),
+            },
+        }
+    }
+
+    #[test]
+    fn a_download_names_what_it_is_how_large_and_from_where() {
+        let kind = ApprovalKind::Download {
+            url_or_repo: "huggingface.co/Tongyi-MAI/Z-Image-Turbo".into(),
+            bytes: Some(6_200_000_000),
+            license: Some("Apache-2.0".into()),
+            link: Some("https://huggingface.co/Tongyi-MAI/Z-Image-Turbo".into()),
+            gated: false,
+        };
+        let summary = "Download Z-Image Turbo (6.2 GB) from huggingface.co/x into /models";
+        let asked = asked(&request(kind, summary), None);
+        assert_eq!(asked.title, "Download Z-Image Turbo?");
+        assert_eq!(
+            asked.facts,
+            [
+                ("Size", "6.2 GB".to_owned()),
+                ("From", "huggingface.co/Tongyi-MAI/Z-Image-Turbo".to_owned()),
+                ("Licence", "Apache-2.0".to_owned())
+            ]
+        );
+        assert_eq!((asked.yes, asked.no), ("Download", "Not now"));
+        assert!(asked.page.is_some() && asked.remember);
+    }
+
+    #[test]
+    fn a_program_of_another_vendor_is_asked_every_time() {
+        let tool = ApprovalKind::AgentTool {
+            agent: "Codex".into(),
+            wants: "run a command on this PC".into(),
+            detail: "ls -la".into(),
+        };
+        let asked = asked(&request(tool, ""), None);
+        assert_eq!(asked.title, "Codex wants to run a command on this PC");
+        assert_eq!(asked.facts, [("Exactly", "ls -la".to_owned())]);
+        assert!(!asked.remember, "no tick for these, a yes is not kept");
+        let account = ApprovalKind::AgentAccount {
+            agent: "Claude Agent".into(),
+            notice: "Your messages go to Anthropic under your Claude account".into(),
+        };
+        let asked = self::asked(&request(account, ""), None);
+        assert_eq!(asked.yes, "Agree");
+        assert!(asked.note.is_some_and(|n| n.contains("Anthropic")));
+        assert!(!asked.remember);
+    }
+
+    #[test]
+    fn the_address_of_a_node_that_sends_is_read_from_the_workflow() {
+        let graph = json!({
+            "format": "graft.graph", "version": 1, "id": "g", "nodes": {
+                "post": {"type": "graft.core@0.1/HttpPost", "inputs": {
+                    "url": {"value": "https://user:pw@hooks.example.com:8443/in?x=1"},
+                    "text": {"value": "no address"}}},
+                "other": {"type": "graft.core@0.1/Sampler", "inputs": {
+                    "note": {"value": "https://not-sent.example.org"}}},
+            }
+        });
+        let doc: GraphDoc = serde_json::from_value(graph).expect("a workflow");
+        assert_eq!(
+            sends_to(Some(&doc), "graft.core@0.1/HttpPost"),
+            ["hooks.example.com"]
+        );
+        let kind = ApprovalKind::SideEffect {
+            node: "graft.core@0.1/HttpPost".into(),
+            effect: "network".into(),
+        };
+        let asked = asked(&request(kind.clone(), ""), Some(&doc));
+        assert_eq!(
+            asked.title,
+            "This run sends something to hooks.example.com. Allow?"
+        );
+        assert_eq!(asked.yes, "Allow once");
+        // Without the workflow it still says that something is sent.
+        assert_eq!(
+            self::asked(&request(kind, ""), None).title,
+            "This run sends something out. Allow?"
+        );
+    }
+
+    #[test]
+    fn hosts() {
+        assert_eq!(host_of("https://huggingface.co/a/b"), "huggingface.co");
+        assert_eq!(host_of("http://localhost:8080/x"), "localhost");
+        assert_eq!(host_of("huggingface.co/a/b"), "huggingface.co/a/b");
+    }
+}

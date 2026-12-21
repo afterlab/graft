@@ -27,7 +27,7 @@ import torch
 from torch import nn
 
 from graft_core.toolkit.attention import attention
-from graft_core.toolkit.weights import QuantReport, load_quantized, open_state_dict, read_header, strip_prefixes
+from graft_core.toolkit.weights import FILE_DTYPES, QuantReport, load_quantized, open_state_dict, read_header, strip_prefixes
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.")
 MARKER = "audio_patchify_proj.weight"  # only the LTX-2.x audio-video DiT has it
@@ -171,9 +171,6 @@ def _version(config: dict[str, Any], connector: dict[str, Any], meta: dict[str, 
     return "2.0" if config["use_prompt_embeddings"] else "?"
 
 
-_FORMATS = {"F8_E4M3": "float8_e4m3fn", "F8_E5M2": "float8_e5m2", "BF16": "bfloat16", "F16": "float16", "F32": "float32"}
-
-
 def inspect_transformer(path: str | Path) -> LtxFileInfo:
     """Header-only facts (config, storage, version); refuses anything that is not an LTX-2.x audio-video DiT."""
     tensors, meta = read_header(path)
@@ -182,8 +179,8 @@ def inspect_transformer(path: str | Path) -> LtxFileInfo:
     config, connector = config_from(shapes, meta)
     if not connector and not config["use_prompt_embeddings"]:
         raise UnsupportedTransformer("this LTX-2.x file has neither text connectors nor caption projections")
-    formats = Counter(_FORMATS.get(info.dtype, info.dtype) for info in table.values())
-    weights = Counter(_FORMATS.get(info.dtype, info.dtype) for k, info in table.items() if len(info.shape) == 2 and k.endswith(".weight"))
+    formats = Counter(FILE_DTYPES.get(info.dtype, info.dtype) for info in table.values())
+    weights = Counter(FILE_DTYPES.get(info.dtype, info.dtype) for k, info in table.items() if len(info.shape) == 2 and k.endswith(".weight"))
     return LtxFileInfo(config, connector, weights.most_common(1)[0][0], dict(formats), _version(config, connector, meta), meta)
 
 

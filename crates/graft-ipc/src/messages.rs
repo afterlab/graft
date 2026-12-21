@@ -170,6 +170,17 @@ pub(crate) enum ApiCall {
         plugin: String,
         model: String,
     },
+    PreparePlan {
+        req: graft_core::PrepareRequest,
+    },
+    Prepare {
+        req: graft_core::PrepareRequest,
+    },
+    PrepareControl {
+        id: String,
+        action: graft_core::PrepareAction,
+    },
+    ListPreparations,
     PluginVersions {
         source: String,
     },
@@ -232,6 +243,10 @@ impl ApiCall {
             Self::ListDeclaredModels => "list_declared_models",
             Self::DownloadModels { .. } => "download_models",
             Self::CancelModelDownload { .. } => "cancel_model_download",
+            Self::PreparePlan { .. } => "prepare_plan",
+            Self::Prepare { .. } => "prepare",
+            Self::PrepareControl { .. } => "prepare_control",
+            Self::ListPreparations => "list_preparations",
             Self::PluginVersions { .. } => "plugin_versions",
             Self::ResolvePlugin { .. } => "resolve_plugin",
             Self::PluginCapabilities { .. } => "plugin_capabilities",
@@ -305,6 +320,10 @@ pub(crate) async fn call_engine(
         ApiCall::CancelModelDownload { plugin, model } => {
             value(engine.cancel_model_download(plugin, model).await?)
         }
+        ApiCall::PreparePlan { req } => value(engine.prepare_plan(req).await?),
+        ApiCall::Prepare { req } => value(engine.prepare(req).await?),
+        ApiCall::PrepareControl { id, action } => value(engine.prepare_control(id, action).await?),
+        ApiCall::ListPreparations => value(engine.list_preparations().await?),
         ApiCall::PluginVersions { source } => value(engine.plugin_versions(source).await?),
         ApiCall::ResolvePlugin { req } => value(engine.resolve_plugin(req).await?),
         ApiCall::PluginCapabilities { req } => value(engine.plugin_capabilities(req).await?),

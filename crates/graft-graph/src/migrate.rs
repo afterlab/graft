@@ -369,7 +369,7 @@ fn next_step(
     inputs: Option<&BTreeSet<PortName>>,
     outputs: Option<&BTreeSet<PortName>>,
 ) -> Option<Step> {
-    let Some(spec) = typer.instance_spec(node) else {
+    let Some(spec) = typer.declared_spec(node) else {
         let now = current_type(specs, &node.ty);
         if now != node.ty {
             return Some(Step::Retype(now));

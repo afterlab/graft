@@ -1,6 +1,6 @@
 [project]
 name = "graft-core-nodes"
-version = "0.1.0"
+version = "0.1.1"
 description = "Graft built-in node pack: SDXL family and FLUX.1 loaders, conditioning, sampling, latent, image, masks, detailing, tiled upscale."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
@@ -44,19 +44,7 @@ sdk = ">=0.1, <0.2"
 # A glob: every `nodes` module under graft_core is imported, so a new folder needs no edit here.
 modules = ["graft_core.**.nodes"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
-archs = [
-    # size_step: what a side must be a multiple of (more than downscale where the model packs its latent);
-    # max_pixels: size presets above it are not offered for the family.
-    { id = "sdxl", title = "SDXL", latent = { channels = 4, downscale = 8, max_pixels = 1048576 } },
-    { id = "flux1", title = "FLUX.1", latent = { channels = 16, downscale = 8, size_step = 16, max_pixels = 2097152 } },
-    { id = "flux1.dev", parent = "flux1", title = "FLUX.1 dev" },
-    { id = "flux1.schnell", parent = "flux1", title = "FLUX.1 schnell" },
-    { id = "flux1.krea", parent = "flux1", title = "FLUX.1 Krea dev" },
-    { id = "flux1.fill", parent = "flux1", title = "FLUX.1 Fill" },
-    { id = "flux1.depth", parent = "flux1", title = "FLUX.1 Depth" },
-    { id = "flux1.canny", parent = "flux1", title = "FLUX.1 Canny" },
-    { id = "flux1.kontext", parent = "flux1", title = "FLUX.1 Kontext" },
-]
+# The architectures are declared in code (g.arch_spec in each family's module), with the Sampler settings that fit them.
 subgraph_nodes = [{ id = "DetailPass", version = "1.0", file = "subgraphs/detail_pass.graft.json" }]
 opaque_types = [
     { kind = "graft.core.upscale_model", title = "Upscale model" },

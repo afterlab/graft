@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -26,6 +26,7 @@ graft-engine = { path = "crates/graft-engine" }
 graft-core = { path = "crates/graft-core" }
 graft-ipc = { path = "crates/graft-ipc" }
 graft-mcp = { path = "crates/graft-mcp" }
+graft-assistant = { path = "crates/graft-assistant" }
 graft-tokens = { path = "crates/graft-tokens" }
 graft-ui = { path = "crates/graft-ui" }
 graft-publish = { path = "crates/graft-publish" }
@@ -35,6 +36,8 @@ graft-publish = { path = "crates/graft-publish" }
 gpui-kit = "=0.13.0"
 
 # Third-party
+# The Agent Client Protocol (Apache-2.0): how the assistant talks to Claude's official adapter.
+agent-client-protocol = "5.9"
 anyhow = "1"
 async-channel = "2"
 async-trait = "0.1"

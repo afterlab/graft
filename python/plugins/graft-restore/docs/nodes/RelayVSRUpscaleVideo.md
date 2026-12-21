@@ -2,6 +2,8 @@
 
 Upscale a video clip 4x or 2x (as the model files are) with RelayVSR in one streaming pass: the reference model makes one reference frame every window - 1 frames and at the last frame, the decoder reconstructs every frame between two references from the frame and its predecessor. scale resizes the result below the native factor. Frame rate and audio are kept.
 
+A frame that needs more memory than the card has free runs in overlapping parts, one after the other. Nothing has to be set for it: Graft does it when the whole frame did not fit, and the log says so.
+
 ## Inputs
 
 - **model** (`Model<relayvsr>`)

@@ -1,6 +1,6 @@
 [project]
 name = "graft-flux2-nodes"
-version = "0.1.0"
+version = "0.1.1"
 description = "Graft FLUX.2 pack: the FLUX.2 family (klein 4B and 9B, base, dev) and FLUX 3 Image Klein on the core pack's shared nodes."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
@@ -32,9 +32,6 @@ modules = ["graft_flux2.nodes"]
 # Shares the core pack's environment group: the family reuses its shared nodes, VAE registry and loaders.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
-archs = [
-    { id = "flux2", title = "FLUX.2", latent = { channels = 128, downscale = 16 } },
-]
 
 [tool.graft.category_labels]
 "loaders" = "Loaders"

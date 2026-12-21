@@ -12,6 +12,8 @@ from collections.abc import Callable
 
 import torch
 
+from graft_core.toolkit.sampling import cfg_mix
+
 from graft_music.yue2.network import KVCache, YuE2
 from graft_music.yue2.protocol import ABC_END, CODEC_OFFSET, CODEC_SIZE, CONTEXT, EOD, MUSIC_END, Sampling
 
@@ -79,7 +81,7 @@ def generate(model: YuE2, prefix: list[int], s: Sampling, seed: int, phase: str,
     for step in range(s.max_tokens):
         if check is not None:
             check()
-        logits = cond if uncond is None else uncond + cfg * (cond - uncond)
+        logits = cond if uncond is None else cfg_mix(cond, uncond, cfg)
         scores = distribution(logits, s, history, step, phase, legacy_off)
         if s.temperature == 0:
             next_id = scores.argmax(-1, keepdim=True)

@@ -62,6 +62,21 @@ From 0.1.0 on a name changes only together with such an alias ([the promise](con
 | Split detections, `order` | `left_to_right` | `left_right` |
 | Split detections, `order` | `confidence` | `score` |
 
+## Words on screen and in commands (0.1.1)
+
+Only the words a person reads changed; no id did, so nothing in a workflow, script or plugin needs a change, and search finds a node by the old words too.
+
+| Before | Now | Where |
+|---|---|---|
+| Style Model, CLIP Vision, CLIP Vision Output | Style model, CLIP vision, CLIP vision output | Apply style model, CLIP vision encode, Apply IP-Adapter |
+| CFG Rescale | CFG rescale | Sampler, Sampler (advanced) |
+| T5 Dtype, CLIP Text, T5 Text | T5 dtype, CLIP-L text, T5 text | Load FLUX.1 text encoders, Text encode (FLUX.1) |
+| CLIP (the text encoder's port and type) | Text encoder | every node with a text encoder, Unload model, LoRA stack |
+| Strength CLIP | Strength text encoder | Load LoRA |
+| text encoder | Text encoder | Load MiniMax Music 3, MiniMax Music 3 generate |
+| `graft models token clear`, `graft vars delete` | `graft models token remove`, `graft vars remove` | the old words stay as aliases, also `graft plugin remove` takes `clear` and `delete` |
+| Delete (a variable), Clear (the Hugging Face token) | Remove | Preferences > Variables, Preferences > Models |
+
 ## Node types
 
 | Before | Now |

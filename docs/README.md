@@ -8,6 +8,7 @@ New here? [Getting started](getting-started.md) takes you from the download to a
 |---|---|
 | [Getting started](getting-started.md) | How do I install it, get a model and make a picture? |
 | [The window](window.md) | What is where, and which keys help? |
+| [The Assistant](assistant.md) | How do I ask for a workflow in plain words, and which model answers? |
 | [Models](models.md) | Which models work, under which licence, and where do their files go? |
 | [Coming from ComfyUI](comfyui-to-graft.md) | What is named differently, and can I open my workflows? |
 | [Workflows](workflows.md) | How do I build, batch, share and script a workflow? |
@@ -32,6 +33,7 @@ New here? [Getting started](getting-started.md) takes you from the download to a
 | Page | What is in it |
 |---|---|
 | [AI agents (MCP)](mcp.md) | Let an agent such as Claude Code or Codex build and run workflows |
+| [Claude Agent and Codex in the chat](outside-agents.md) | Let your own Claude Code or Codex answer in Graft's assistant |
 | [Plugins](plugins.md) | Install nodes from git, or write your own |
 | [Porting a model](porting-a-model.md) | Bring a new model family to Graft, step by step |
 | [Building](building.md) | Build Graft from source, checks, packages and releases |

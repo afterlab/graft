@@ -379,6 +379,10 @@ fn issue_block(ix: u32, n: usize, issue: &super::model::Issue, cx: &mut Context<
             actions = actions.child(button(key(3), "Install plugin…".into(), true).on_click(cx.listener(|_, _, _, cx| cx.emit(super::events::CanvasEvent::InstallPlugins))));
         }
     }
+    if issue.kind == IssueKind::Runtime && crate::panels::PanelKind::Assistant.enabled() {
+        any = true;
+        actions = actions.child(button(key(4), "Ask the Assistant".into(), false).on_click(cx.listener(move |this, _, window, cx| this.ask_assistant_about(ix, window, cx))));
+    }
     div().flex().flex_col().child(issue_line(issue)).children(any.then_some(actions))
 }
 

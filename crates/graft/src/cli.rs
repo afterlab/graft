@@ -38,6 +38,9 @@ pub enum Command {
         /// Never attach to the app: run the core in this process.
         #[arg(long)]
         headless: bool,
+        /// The tools of the assistant's chat, for the program that answers in it. The app starts this.
+        #[arg(long, hide = true, conflicts_with_all = ["attach_only", "headless"])]
+        chat: bool,
     },
     /// Node catalog.
     Nodes {
@@ -92,7 +95,7 @@ pub enum VarsCmd {
         send_to: Vec<String>,
     },
     /// Remove a variable (and a secret's keychain entry).
-    #[command(visible_alias = "delete")]
+    #[command(visible_aliases = ["clear", "delete"])]
     Remove { name: String },
 }
 
@@ -247,8 +250,8 @@ pub enum TokenCmd {
     /// Read the token from stdin (one line) and store it in the OS keychain.
     Set,
     /// Remove the stored token.
-    #[command(visible_alias = "remove")]
-    Clear,
+    #[command(visible_aliases = ["clear", "delete"])]
+    Remove,
     /// Whether a token is stored (it is never printed).
     Status,
 }
@@ -275,6 +278,13 @@ pub enum EnvCmd {
         /// Also print every line uv prints.
         #[arg(long, short)]
         verbose: bool,
+    },
+    /// Delete environments nothing uses any more, from an earlier version of Graft or another set of plugins: lists
+    /// them with their size, then asks. Going back to the older version builds its environment again.
+    Gc {
+        /// Do not ask (the command line is the consent).
+        #[arg(long, short)]
+        yes: bool,
     },
 }
 
@@ -396,6 +406,7 @@ pub enum PluginCmd {
         yes: bool,
     },
     /// Remove a plugin installed with `plugin add`.
+    #[command(visible_aliases = ["clear", "delete"])]
     Remove {
         /// The installed plugin's name.
         name: String,
@@ -426,5 +437,65 @@ fn parse_grant(s: &str) -> Result<Grant, String> {
         "download" => Err("a run never downloads models: `graft models download <plugin>` does, after its question".into()),
         "install_plugin" => Err("a run never installs plugins: `graft plugin add <source>` or `graft plugin sync <workflow>` does".into()),
         _ => s.parse().map(Grant),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `remove` is the word for taking an entry away in all three commands; `clear` and `delete` still work.
+    #[test]
+    fn remove_is_the_name_and_clear_and_delete_are_aliases() {
+        for verb in ["remove", "clear", "delete"] {
+            let vars = Cli::try_parse_from(["graft", "vars", verb, "NAME"]).expect(verb);
+            assert!(
+                matches!(
+                    vars.command,
+                    Some(Command::Vars {
+                        cmd: VarsCmd::Remove { .. }
+                    })
+                ),
+                "vars {verb}"
+            );
+            let token = Cli::try_parse_from(["graft", "models", "token", verb]).expect(verb);
+            assert!(
+                matches!(
+                    token.command,
+                    Some(Command::Models {
+                        cmd: ModelsCmd::Token {
+                            cmd: TokenCmd::Remove
+                        }
+                    })
+                ),
+                "token {verb}"
+            );
+            let plugin = Cli::try_parse_from(["graft", "plugin", verb, "acme.demo"]).expect(verb);
+            assert!(
+                matches!(
+                    plugin.command,
+                    Some(Command::Plugin {
+                        cmd: PluginCmd::Remove { .. }
+                    })
+                ),
+                "plugin {verb}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_help_shows_remove() {
+        use clap::CommandFactory;
+        let cli = Cli::command();
+        let sub = |path: &[&str]| {
+            path.iter()
+                .fold(&cli, |c, n| c.find_subcommand(n).expect(n))
+                .get_name()
+                .to_owned()
+        };
+        assert_eq!(sub(&["vars", "remove"]), "remove");
+        assert_eq!(sub(&["vars", "clear"]), "remove");
+        assert_eq!(sub(&["models", "token", "delete"]), "remove");
+        assert_eq!(sub(&["plugin", "clear"]), "remove");
     }
 }

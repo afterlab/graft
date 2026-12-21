@@ -6,7 +6,7 @@ Unloads exactly the models wired in (VRAM and RAM) once every other node that us
 
 - **trigger** (`T`): Passed on once the models are unloaded; orders what comes next.
 - **Model** (`M`, optional): A model handle to unload.
-- **CLIP** (`C`, optional): A model handle to unload.
+- **Text encoder** (`C`, optional): A model handle to unload.
 - **VAE** (`V`, optional): A model handle to unload.
 - **Other** (`O`, optional): A model handle to unload.
 

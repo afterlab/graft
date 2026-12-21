@@ -1,7 +1,7 @@
 //! What a session needs to know about the installed plugins and the model registry. The registry
 //! crates implement these; tests and demos use fixtures.
 
-use crate::GraphDoc;
+use crate::{GraphDoc, Node};
 use graft_types::*;
 use std::sync::Arc;
 
@@ -13,6 +13,11 @@ pub trait SpecSource: Send + Sync {
     fn arch_parent(&self, arch: &ArchId) -> Option<ArchId>;
     /// The latent an architecture samples: its own, or its nearest parent's.
     fn latent(&self, arch: &ArchId) -> Option<LatentSpec> {
+        let _ = arch;
+        None
+    }
+    /// The Sampler settings that fit an architecture's models: its own, or its nearest parent's.
+    fn sampling(&self, arch: &ArchId) -> Option<ArchSampling> {
         let _ = arch;
         None
     }
@@ -137,5 +142,15 @@ pub trait ModelTypes: Send + Sync {
     fn declared(&self, model: &ModelRef) -> Option<DeclaredModelRef> {
         let _ = model;
         None
+    }
+    /// [`Self::declared`] for a reference at an input of a node: an open slot takes what the node asks for.
+    fn declared_at(
+        &self,
+        node: &Node,
+        port: &PortName,
+        model: &ModelRef,
+    ) -> Option<DeclaredModelRef> {
+        let _ = (node, port);
+        self.declared(model)
     }
 }

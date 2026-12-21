@@ -7,13 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from graft_core.families.qwen_image21 import config as C
 from graft_core.families.qwen_image21.network import NetConfig, config_from
+from graft_core.family.descriptor import FILE_LABELS
 
 PREFIXES = ("model.diffusion_model.", "diffusion_model.", "transformer.")
 MARKER = "txt_in.text_norm.weight"  # Qwen-Image 2.1 only (Qwen-Image 1.x / 2512 have txt_norm and img_mod per block)
 # Keys of the file that are not weights of the network: ComfyUI's per-block attention hint ("comfy_kitchen_int8").
 SKIPPED = (".comfy_attention.config",)
-_DTYPES = {"BF16": "bf16", "F16": "fp16", "F32": "fp32", "F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "I8": "int8"}
+_DTYPES = {**FILE_LABELS, "I8": "int8"}
 
 
 class NotQwenImage21(ValueError):
@@ -76,4 +78,4 @@ def variant_of(name: str, chosen: str = "auto") -> str:
     """`turbo` when chosen, or when `auto` and the file name says turbo; else `base`."""
     if chosen in ("base", "turbo"):
         return chosen
-    return "turbo" if "turbo" in name.lower() else "base"
+    return "turbo" if C.TURBO_WORD in name.lower() else "base"

@@ -5,6 +5,7 @@ network's own names, the patch points for model patches and the header rules of 
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,15 +13,12 @@ import graft as g
 
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
+from graft_core.families.wan.humo.config import VARIANTS as HUMO
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 PATCH_POINTS = ("wan.pre_blocks", "wan.blocks", "wan.post_blocks")
 TEXT_SLOT = TextSlot(name="t5", runtime="umt5", subtype="umt5_xxl", options={"recipe": "wan_umt5"})
-
-g.arch_spec("wan21", "Wan 2.1", latent=dict(C.WAN21_LATENT))
-g.arch_spec("wan22", "Wan 2.2 TI2V", latent=dict(C.WAN22_LATENT))
-for _v in C.VARIANTS.values():
-    g.arch_spec(_v.arch, _v.title, parent=_v.arch.split(".")[0])
 
 # LoRA files by the network's width (1.3B 1536, 14B / A14B 5120: wan21; TI2V 5B 3072: wan22): the release names with
 # lora_down / lora_A (ComfyUI, musubi-tuner, lightx2v), kohya's underscored names and diffusers' names.
@@ -36,8 +34,19 @@ LORA_RULES = [g.model_rule("lora", arch=arch, subtype=size, prefixes=prefixes or
 
 def _sampling(arch: str) -> SamplingDefaults:
     v = C.sampling_of(arch)
-    return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": v.shift}, steps=v.steps, cfg=v.cfg,
-                            sampler="uni_pc", scheduler="simple", experts=None if v.experts is None else [dict(e) for e in v.experts])
+    d = SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": v.shift}, steps=v.steps, cfg=v.cfg,
+                         sampler="uni_pc", scheduler="simple", experts=None if v.experts is None else [dict(e) for e in v.experts])
+    # HuMo files are Wan 2.1 networks that sample with their own release's steps and text guidance (its loader writes the shift).
+    if humo := HUMO.get(arch):
+        return replace(d, steps=humo.steps, cfg=humo.scale_t)
+    return d
+
+
+# What a Sampler fed by Wan is set to: each variant's release values (a family root: those of its first variant).
+g.arch_spec("wan21", "Wan 2.1", latent=dict(C.WAN21_LATENT), sampling=fitting(_sampling("wan21")))
+g.arch_spec("wan22", "Wan 2.2 TI2V", latent=dict(C.WAN22_LATENT), sampling=fitting(_sampling("wan22")))
+for _v in C.VARIANTS.values():
+    g.arch_spec(_v.arch, _v.title, parent=_v.arch.split(".")[0], sampling=fitting(_sampling(_v.arch)))
 
 
 def _load(descriptor: dict) -> Any:

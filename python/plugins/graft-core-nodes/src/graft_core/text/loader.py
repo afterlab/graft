@@ -30,7 +30,7 @@ RELEASES = {
     "qwen3vl_32b": ("qwen3_vl", 64, 5120, 151936), "qwen3vl_32b_h3": ("qwen3_vl", 50, 5120, 151936),
     "qwen3vl_8b": ("qwen3_vl", 36, 4096, 151936), "qwen3vl_4b": ("qwen3_vl", 36, 2560, 151936), "qwen3vl_2b": ("qwen3_vl", 28, 2048, 151936),
     "qwen25vl_7b": ("qwen2_5_vl", 28, 3584, 152064), "qwen25vl_3b": ("qwen2_5_vl", 36, 2048, 151936),
-    "qwen35_9b": ("qwen3_5", 32, 4096, 248320), "qwen35_4b": ("qwen3_5", 32, 2560, 248320), "qwen35_2b": ("qwen3_5", 24, 2048, 248320),
+    "qwen35_27b": ("qwen3_5", 64, 5120, 248320), "qwen35_9b": ("qwen3_5", 32, 4096, 248320), "qwen35_4b": ("qwen3_5", 32, 2560, 248320), "qwen35_2b": ("qwen3_5", 24, 2048, 248320),
     "qwen3_32b": ("qwen3", 64, 5120, 151936), "qwen3_14b": ("qwen3", 40, 5120, 151936), "qwen3_8b": ("qwen3", 36, 4096, 151936),
     "qwen3_4b": ("qwen3", 36, 2560, 151936), "qwen3_06b": ("qwen3", 28, 1024, 151936),
 }
@@ -61,8 +61,8 @@ def encoder_bytes(path: Path, info: EncoderInfo, layers: int, weight_dtype: str 
     return int(info.vocab * info.hidden * 2 + per_layer * layers)
 
 
-def vision_projector(path: Path, name: str = "") -> Path:
-    """`path`, checked to be the GGUF vision file (mmproj) of a Qwen VL encoder."""
+def vision_projector(path: Path, name: str = "", *, gemma: bool = False) -> Path:
+    """`path`, checked to be the GGUF vision file (mmproj) of a Qwen VL encoder, or of Gemma 4."""
     from graft_core.text.gguf import GGUFMapError, is_gguf, plan_for
 
     name = name or path.name
@@ -72,6 +72,8 @@ def vision_projector(path: Path, name: str = "") -> Path:
         raise g.Unsupported(f"{name}: {err}") from err
     if plan is None or plan.arch != "clip":
         raise g.UserError(f"{name} is not a GGUF vision projector (mmproj); wire the encoder's mmproj file here")
+    if (plan.params.get("projector") == "gemma4") != gemma:
+        raise g.Unsupported(f"{name} is the vision projector of {'another model, not of Gemma 4' if gemma else 'Gemma 4, not of a Qwen VL encoder'}")
     return path
 
 

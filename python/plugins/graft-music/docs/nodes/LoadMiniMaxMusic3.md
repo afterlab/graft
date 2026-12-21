@@ -4,7 +4,7 @@ Load the MiniMax Music 3 text encoder (global + local language models and the to
 
 ## Inputs
 
-- **text encoder** (`ModelFile<text_encoder>`): The MiniMax Music 3 text encoder file (full or pruned; bf16 or int8).
+- **Text encoder** (`ModelFile<text_encoder>`): The MiniMax Music 3 text encoder file (full or pruned; bf16 or int8).
 - **DiT** (`ModelFile<diffusion_model>`): The MiniMax Music 3 DiT file (fp32, fp16 or int8).
 - **VAE** (`ModelFile<vae>`): The MiniMax Music 3 Flow-VAE decoder file (dav).
 - **dtype** (`String`, default auto, advanced): Compute precision of the language models and the DiT; auto: bf16 on a GPU, fp32 on the CPU. The VAE runs in fp32.
@@ -12,7 +12,7 @@ Load the MiniMax Music 3 text encoder (global + local language models and the to
 
 ## Outputs
 
-- **text encoder** (`Clip<minimax_music3>`)
+- **Text encoder** (`Clip<minimax_music3>`)
 - **DiT** (`Model<minimax_music3>`)
 - **VAE** (`Vae<minimax_music3>`)
 

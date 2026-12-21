@@ -12,6 +12,8 @@ from collections.abc import Callable
 
 import torch
 
+from graft_core.toolkit.sampling import cfg_mix
+
 Model = Callable[[torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor]  # (x, t [B] in 0..1, cond) -> v
 
 
@@ -34,7 +36,7 @@ def sample(model: Model, noise: torch.Tensor, cond: torch.Tensor, *, steps: int,
         else:
             both = model(torch.cat([x, x]), torch.full((2 * b,), t, device=x.device), torch.cat([cond, neg])).float()
             pos, unc = both.chunk(2)
-            v = unc + guidance * (pos - unc)
+            v = cfg_mix(pos, unc, guidance)
         x = x + (nxt - t) * v
         if on_step is not None:
             on_step(i, x)

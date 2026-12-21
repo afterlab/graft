@@ -52,6 +52,8 @@ COMPUTE = (".to_qkv.", ".to_out.", ".ff.w1.", ".ff.w2.", "decoder.x_embedder.", 
 QUANT_SUFFIXES = (".weight_scale", ".comfy_quant", ".input_scale", ".scale_weight")
 
 
+# Stay: a frame count that is not 17n+5 is padded to a whole clip here (`video_frames` rounds it to the rule), and latents that are not
+# 5n+2 decode to a partial last clip.
 def latent_frames(frames: int) -> int:
     """Latent frames of a clip of `frames` pixel frames (`17n+5` -> `5n+2`; one frame is one latent)."""
     return 1 if frames <= 1 else math.ceil(frames / CLIP_LENGTH) * CHUNK - TOKEN_DROP

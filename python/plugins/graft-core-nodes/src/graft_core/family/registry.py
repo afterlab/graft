@@ -88,7 +88,11 @@ class NetworkAdapter(Protocol):
     - `token_patch`: `(t, h, w)` latent cells of one token, `(1, 2, 2)` if not given;
     - `per_token_time`: True when `t` can be one time per token (kept parts of a clip are then given as clean);
     - `regional_attention`: "cross", "text_first" or "image_first", where picture and text tokens are in an attention call, so that
-      prompts with an area share one picture (None: their predictions are blended)."""
+      prompts with an area share one picture (None: their predictions are blended);
+    - `reads`: the inputs of other nodes that the network reads, by name: keyword arguments of extensions and guiders (`extra`) and extras that
+      nodes put on the prompts (`sampling.settings.with_inputs`). `()` reads none. An input it does not name gives a warning on the Sampler with
+      the title of the node it came from (None: nothing is said). `output_head` and `skip_layers` from the family's own sampling defaults and
+      what the text encoder wrote do not belong in it."""
 
     def __call__(self, x_in: Any, t: Any, entries: list[Any], extra: dict | None = None) -> Any: ...
 

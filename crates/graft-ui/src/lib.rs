@@ -18,6 +18,7 @@ dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
 mod about;
 mod approvals;
 mod arrangement;
+mod assistant;
 #[allow(dead_code)]
 mod awake;
 mod batch;
@@ -96,9 +97,23 @@ pub struct Launch {
     pub open: Vec<PathBuf>,
     /// Open the start screen (templates, recent graphs) when there is nothing else to show.
     pub start_screen: bool,
+    /// Called as soon as it is certain that the app quits, before anything is saved and the window goes.
+    pub on_quit: Option<Box<dyn FnOnce()>>,
     /// Start-up presets of the development examples (window size, fixture, dialogs open at launch).
     #[cfg(feature = "dev")]
     pub dev: dev::Presets,
+}
+
+struct OnQuit(Option<Box<dyn FnOnce()>>);
+impl Global for OnQuit {}
+
+/// The app is going to quit, nothing stops it any more: calls `Launch::on_quit`, once.
+pub(crate) fn quitting(cx: &mut App) {
+    if cx.has_global::<OnQuit>()
+        && let Some(call) = cx.global_mut::<OnQuit>().0.take()
+    {
+        call();
+    }
 }
 
 /// Open the main window and run the event loop. Blocks until the app quits.
@@ -107,6 +122,7 @@ pub fn run_with(launch: Launch) {
         engine,
         open,
         start_screen,
+        on_quit,
         ..
     } = launch;
     #[cfg(feature = "dev")]
@@ -115,6 +131,9 @@ pub fn run_with(launch: Launch) {
         data_dir,
         window_size,
         canvas,
+        assistant,
+        assistant_card,
+        assistant_demo,
         mut at_launch,
     } = launch.dev;
     #[cfg(not(feature = "dev"))]
@@ -135,12 +154,63 @@ pub fn run_with(launch: Launch) {
                 tracing::error!("could not register the vendored fonts: {e}");
             }
             gpui_kit::init(cx);
+            // The kit follows the system's setting; this is for a desktop that has none.
+            if std::env::var_os("GRAFT_REDUCED_MOTION").is_some() {
+                gpui_kit::base::set_reduce_motion_preference(
+                    gpui_kit::base::ReduceMotionPreference::Reduce,
+                    cx,
+                );
+            }
             theme::apply(cx);
             actions::install(cx);
             menus::install(cx);
             viewer::install_keys(cx);
             mounts::install(cx);
+            cx.set_global(OnQuit(on_quit));
+            cx.on_app_quit(|cx| {
+                quitting(cx);
+                std::future::ready(())
+            })
+            .detach();
 
+            if let Some(engine) = &engine {
+                panels::set_assistant(engine.config.assistant.enabled);
+                #[cfg(feature = "dev")]
+                if let Some(scene) = assistant_demo {
+                    assistant::demo_scene(scene);
+                }
+                // A PC with the card the picture asks for, or none.
+                #[cfg(feature = "dev")]
+                let pc = assistant_card.map(|card| {
+                    let card = card.map(|(name, mib)| graft_core::host::Card {
+                        name,
+                        total: mib << 20,
+                    });
+                    graft_assistant::models::Pc::with(card.into_iter().collect(), 64 << 30)
+                });
+                #[cfg(feature = "dev")]
+                match (assistant, pc) {
+                    (Some(answers), pc) => {
+                        let scripted =
+                            graft_assistant::Assistant::scripted(engine.clone(), answers);
+                        let scripted = match pc {
+                            Some(pc) => scripted.on(pc),
+                            None => scripted,
+                        };
+                        // It goes by the name of the model the config chooses.
+                        let choice = &engine.config.assistant;
+                        scripted.use_model(graft_assistant::models::Choice::from(choice));
+                        assistant::share(scripted, cx);
+                    }
+                    (None, Some(pc)) => {
+                        let choice =
+                            graft_assistant::models::Choice::from(&engine.config.assistant);
+                        let real = graft_assistant::Assistant::new(engine.clone(), choice).on(pc);
+                        assistant::share(real, cx);
+                    }
+                    (None, None) => {}
+                }
+            }
             // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
             if let Some(engine) = &engine {
                 engine.set_network(&graft_core::sources::NetworkSettings::load());

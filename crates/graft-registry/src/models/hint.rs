@@ -13,6 +13,28 @@ pub struct FolderHint {
     /// The lower-cased file name, for the few variants a header cannot tell apart (FLUX.1 Krea dev and Kontext dev
     /// have the shapes of FLUX.1 dev).
     pub name: Option<String>,
+    /// The file belongs to the built-in assistant ([`ASSISTANT_FOLDERS`]).
+    pub assistant: bool,
+}
+
+/// The folders below `llm/` the assistant's downloads go to, one per model of its list (the ids in graft-assistant's
+/// models.toml, held equal by a test there). Their files are language models, whatever else their headers fit: a Qwen3.5 9B
+/// would otherwise fill the text encoder inputs of workflows. A file of any other folder is what it was before.
+pub const ASSISTANT_FOLDERS: &[&str] = &[
+    "qwen3.8-27b",
+    "qwen3.5-9b-q8",
+    "gemma-4-12b",
+    "qwen3.5-9b",
+    "qwen3.5-4b",
+];
+
+/// Whether the file lies in `llm/<id>/`, at the root or below other folders.
+fn is_assistants(relative: &Path) -> bool {
+    let folders: Vec<&str> = (relative.parent().into_iter())
+        .flat_map(Path::components)
+        .filter_map(|c| c.as_os_str().to_str())
+        .collect();
+    matches!(folders.as_slice(), [.., "llm", id] if ASSISTANT_FOLDERS.contains(id))
 }
 
 /// The hint for a root-relative path.
@@ -22,6 +44,7 @@ pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
             .file_name()
             .and_then(|n| n.to_str())
             .map(str::to_ascii_lowercase),
+        assistant: is_assistants(relative),
         ..folder_hint_of(layout, relative)
     }
 }
@@ -48,7 +71,7 @@ fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
         return FolderHint {
             kind: Some("controlnet".into()),
             subtype: Some("t2i_adapter".into()),
-            name: None,
+            ..FolderHint::default()
         };
     }
     // The kind folder, at the root or one level down: a root may hold one models folder per family or tool
@@ -59,8 +82,7 @@ fn folder_hint_of(layout: RootLayout, relative: &Path) -> FolderHint {
         .find_map(|i| kind_folder(folders[i], folders.get(i + 1).copied(), relative))
         .unwrap_or_else(|| FolderHint {
             kind: Some(first.to_owned()),
-            subtype: None,
-            name: None,
+            ..FolderHint::default()
         })
 }
 
@@ -105,7 +127,7 @@ fn kind_folder(folder: &str, next: Option<&str>, relative: &Path) -> Option<Fold
             return Some(FolderHint {
                 kind: Some("annotator".into()),
                 subtype: annotator_subtype(relative),
-                name: None,
+                ..FolderHint::default()
             });
         }
         "ultralytics" => (
@@ -117,7 +139,7 @@ fn kind_folder(folder: &str, next: Option<&str>, relative: &Path) -> Option<Fold
     Some(FolderHint {
         kind: Some(kind.to_owned()),
         subtype: subtype.map(str::to_owned),
-        name: None,
+        ..FolderHint::default()
     })
 }
 

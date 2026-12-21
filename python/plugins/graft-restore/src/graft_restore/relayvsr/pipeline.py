@@ -13,14 +13,19 @@ therefore also decoded with the references and the history of the window before 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import math
+from collections.abc import Callable, Iterator
 
 import torch
 import torch.nn.functional as F
 
+from graft_core.toolkit.video import tile_weight, tiles
 from graft_restore.relayvsr import local
 from graft_restore.relayvsr.flash import RelayFlash
 from graft_restore.relayvsr.wan import RelayWan
+
+OVERLAP = 8  # tokens two parts share: 64 input px at x4, 128 at x2
+MIN_PART = 24  # tokens: a part whose longer side is no longer than this is not cut again
 
 
 def padded(frame: torch.Tensor, stride: int) -> torch.Tensor:
@@ -43,38 +48,89 @@ def keyframes(total: int, window: int) -> list[tuple[int, int]]:
         start = end
 
 
+def part_sizes(h: int, w: int, stride: int) -> Iterator[tuple[int, int]]:
+    """Ever smaller parts (rows, columns, in tokens) for an `h` x `w` frame: each time the longer side of a part is cut into one more."""
+    grid = [math.ceil(h / stride), math.ceil(w / stride)]
+    counts = [1, 1]
+    size = list(grid)
+    while max(size) > MIN_PART:
+        k = 0 if size[0] > size[1] else 1
+        counts[k] += 1
+        size[k] = math.ceil((grid[k] + (counts[k] - 1) * OVERLAP) / counts[k])
+        yield size[0], size[1]
+
+
+def parts(h: int, w: int, stride: int, part: tuple[int, int]) -> list:
+    """The overlapping tiles of `part` tokens over an `h` x `w` frame, in tokens of `stride` px."""
+    return tiles(math.ceil(h / stride), math.ceil(w / stride), *part, OVERLAP)
+
+
 def upscale(wan: RelayWan, flash: RelayFlash, frames: torch.Tensor, *, window: int, noise: Callable[[int, tuple[int, ...]], torch.Tensor],
-            prompt: torch.Tensor, device: torch.device, on_frame: Callable[[int], None] | None = None, blend: int = 0) -> torch.Tensor:
-    """`frames` `[F, H, W, 3]` 0..1 -> `[F, sH, sW, 3]` 0..1 (float32, on the CPU); `noise(k, shape)` gives reference k's noise;
-    `blend` frames after a window end fade from the window before into the new one."""
+            prompt: torch.Tensor, device: torch.device, on_frame: Callable[[int], None] | None = None, blend: int = 0,
+            part: tuple[int, int] | None = None) -> torch.Tensor:
+    """`frames` `[F, H, W, 3]` 0..1 -> `[F, sH, sW, 3]` 0..1 (float32, on the CPU); `noise(k, shape)` gives reference k's noise for the whole
+    frame; `blend` frames after a window end fade from the window before into the new one. `part` (rows, columns in tokens, from `part_sizes`)
+    runs the frame in parts of that size, one after the other; `on_frame` then counts the frames of all parts."""
+    if wan.cfg.scale != flash.cfg.scale:
+        raise ValueError(f"the reference model is x{wan.cfg.scale} and the decoder x{flash.cfg.scale}")
+    scale, stride = wan.cfg.scale, wan.cfg.stride
+    total, h, w = frames.shape[:3]
+    out = torch.empty(total, h * scale, w * scale, 3)
+    run = lambda box: _stream(wan, flash, frames, window, noise, prompt, device, blend, box)  # noqa: E731
     try:
-        return _upscale(wan, flash, frames, window, noise, prompt, device, on_frame, blend)
+        if part is None:
+            for i, y in run(None):
+                out[i] = _picture(y[..., :h * scale, :w * scale]).cpu()
+                if on_frame is not None:
+                    on_frame(i)
+            return out
+        out.zero_()
+        weights = torch.zeros(h * scale, w * scale, 1)
+        for n, t in enumerate(parts(h, w, stride, part)):
+            s = stride * scale
+            y0, x0, y1, x1 = t.y0 * s, t.x0 * s, min(t.y1 * s, h * scale), min(t.x1 * s, w * scale)  # without the padding
+            weight = tile_weight(t, s)[:y1 - y0, :x1 - x0, None]
+            weights[y0:y1, x0:x1] += weight
+            weight = weight.to(device)
+            for i, y in run((t.y0, t.y1, t.x0, t.x1)):
+                out[i, y0:y1, x0:x1] += (_picture(y[..., :y1 - y0, :x1 - x0]) * weight).cpu()
+                if on_frame is not None:
+                    on_frame(n * total + i)
+        return out.div_(weights)
     finally:
         local.clear_plans()
 
 
-def _upscale(wan, flash, frames, window, noise, prompt, device, on_frame, blend) -> torch.Tensor:
-    if wan.cfg.scale != flash.cfg.scale:
-        raise ValueError(f"the reference model is x{wan.cfg.scale} and the decoder x{flash.cfg.scale}")
+def _picture(y: torch.Tensor) -> torch.Tensor:
+    """`[1, 3, H, W]` in -1..1 -> `[H, W, 3]` 0..1 in float32."""
+    return ((y[0].float() + 1) / 2).clamp(0, 1).permute(1, 2, 0)
+
+
+def _stream(wan, flash, frames, window, noise, prompt, device, blend, box) -> Iterator[tuple[int, torch.Tensor]]:
+    """One pass over the clip: frame index and the decoded, still padded frame, in order. `box` (y0, y1, x0, x1 in tokens) is the part of
+    the frame to run, None the whole."""
     scale, stride = wan.cfg.scale, wan.cfg.stride
-    total, h, w = frames.shape[0], frames.shape[1], frames.shape[2]
-    out = torch.empty(total, h * scale, w * scale, 3)
     stream = wan.begin(prompt)
     count = 0
 
     def lr(i: int) -> torch.Tensor:
-        return padded(frames[i], stride).to(device)
+        x = padded(frames[i], stride)
+        if box is not None:
+            x = x[..., box[0] * stride:box[1] * stride, box[2] * stride:box[3] * stride]
+        return x.to(device)
 
     def reference(i: int) -> list:
         nonlocal count
-        x = lr(i)
-        lat_h, lat_w = x.shape[-2] * scale // 16, x.shape[-1] * scale // 16
-        z = noise(count, (1, wan.cfg.in_channels, 1, lat_h, lat_w)).to(device=device, dtype=torch.float32)
+        lat = stride * scale // 16  # latent px per token
+        h, w = (math.ceil(n / stride) * lat for n in frames.shape[1:3])
+        z = noise(count, (1, wan.cfg.in_channels, 1, h, w)).to(device=device, dtype=torch.float32)
+        if box is not None:
+            z = z[..., box[0] * lat:box[1] * lat, box[2] * lat:box[3] * lat]
         count += 1
-        latent = z - wan.step(stream, z, x).float()  # one Euler step from sigma 1 to 0
+        latent = z - wan.step(stream, z, lr(i)).float()  # one Euler step from sigma 1 to 0
         return flash.prime(latent[:, :, 0])
 
-    spans = keyframes(total, max(2, int(window)))
+    spans = keyframes(frames.shape[0], max(2, int(window)))
     start_ref = reference(0)
     before = None  # the window before: its start and end references and the decoder's history
     for n, (a, b) in enumerate(spans):
@@ -91,10 +147,6 @@ def _upscale(wan, flash, frames, window, noise, prompt, device, on_frame, blend)
                 y = torch.lerp(old.float(), y.float(), (i - a) / (blend + 1))
             else:
                 before = None
-            rgb = ((y[0, :, :h * scale, :w * scale].float() + 1) / 2).clamp(0, 1)
-            out[i] = rgb.permute(1, 2, 0).cpu()
-            if on_frame is not None:
-                on_frame(i)
+            yield i, y
         before = (start_ref, end_ref, history) if blend > 0 else None
         start_ref = end_ref
-    return out

@@ -144,7 +144,7 @@ def configure(method: str) -> None:
     _METHOD = method
 
 
-def _taesd_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes] | None:
+def _taesd_rgb(samples: Any, arch: str | None, max_side: int, progress: float = 1.0) -> tuple[int, int, bytes] | None:
     name = taesd.weight_name(arch)
     if name is None or not hasattr(samples, "detach") or samples.ndim != 4:
         return None
@@ -154,10 +154,14 @@ def _taesd_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
         net = taesd.decoder_for(torch, name, samples.device)
         if net is None or net[1].in_channels != samples.shape[1]:
             return None
-        rgb = taesd.decode(torch, net, samples, arch).numpy()
+        share = taesd.colour_share(arch, progress)
+        colour = None
+        if share > 0.0 and (mapped := _map_full(samples, arch)) is not None:
+            colour = torch.from_numpy(mapped)
+        rgb = taesd.decode(torch, net, samples, arch, colour, share).numpy()
     except Exception as e:  # a bad or mismatched file never breaks a run
-        if name not in taesd._missing:
-            taesd._missing.add(name)
+        if name not in taesd.failed:
+            taesd.failed.add(name)
             logging.getLogger("graft.preview").warning("%s preview decoder failed (%s): using the linear map", name, e)
         return None
     rgb = _pool(rgb, max_side)
@@ -176,17 +180,18 @@ def _taehv_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
             return None
         rgb = taehv.first_frame(torch, dec, samples).numpy()
     except Exception as e:  # a bad or mismatched file never breaks a run
-        if name not in taehv._missing:
-            taehv._missing.add(name)
+        if name not in taehv.failed:
+            taehv.failed.add(name)
             logging.getLogger("graft.preview").warning("%s preview decoder failed (%s): using the linear map", name, e)
         return None
     rgb = _pool(rgb, max_side)
     return rgb.shape[1], rgb.shape[0], _to_u8(rgb)
 
 
-def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes]:
+def latent_rgb(samples: Any, arch: str | None, max_side: int, progress: float = 1.0) -> tuple[int, int, bytes]:
     """A video latent [B, C, T, h, w] previews batch item 0, latent frame 0 (a tiny video decoder with the
-    `taesd` method where its weights exist, else the same per-architecture map as an image latent)."""
+    `taesd` method where its weights exist, else the same per-architecture map as an image latent). `progress`
+    (0..1, how far the sampler is) lets a tiny image decoder that tints unfinished steps take its colour from the map."""
     if samples.ndim == 5:
         if _METHOD == "taesd":
             out = _taehv_rgb(samples, arch, max_side)
@@ -194,10 +199,23 @@ def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int,
                 return out
         samples = samples[0:1, :, 0]
     if _METHOD == "taesd":
-        out = _taesd_rgb(samples, arch, max_side)
+        out = _taesd_rgb(samples, arch, max_side, progress)
         if out is not None:
             return out
     return _mapped(samples, arch, max_side)
+
+
+def _map_full(samples: Any, arch: str | None) -> np.ndarray | None:
+    """Batch item 0 of a [B, C, h, w] latent through the architecture's map, one pixel per latent cell, as float32
+    [h, w, 3] in 0..1; None when the architecture has no map for this many channels."""
+    layers = _lookup(_LAYERS, arch)
+    if layers is not None and layers[0][0].shape[2] == samples.shape[1]:
+        rgb = _run_layers(_item_hwc_channels_first(samples, max(samples.shape[-2:])), layers)
+    elif (m := matrix_for(arch)) is not None and m[0].shape[0] == samples.shape[1]:
+        rgb = _item_hwc_channels_first(samples, max(samples.shape[-2:])) @ m[0] + m[1]
+    else:
+        return None
+    return np.clip(rgb, 0.0, 1.0).astype(np.float32)
 
 
 def _mapped(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes]:

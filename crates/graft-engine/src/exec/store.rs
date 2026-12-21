@@ -37,6 +37,7 @@ pub(crate) fn lookup(job: &JobCtx, key: &CacheKey, disk: bool, path: &str) -> Op
             format!("disk cache hit {}", crate::short(key)),
         );
         let outs = Arc::new(outs);
+        rt.restore_warnings(key);
         rt.remember(key, outs.clone());
         return Some(outs);
     }
@@ -62,7 +63,11 @@ pub(crate) fn save(job: &Arc<JobCtx>, key: CacheKey, n: &PlanNode, outs: Arc<Out
             }
         }
         let disk = job.rt.clone();
-        let stored = tokio::task::spawn_blocking(move || disk.disk.store(&key, ports)).await;
+        let said = crate::lock(&disk.warned)
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        let stored = tokio::task::spawn_blocking(move || disk.disk.store(&key, ports, said)).await;
         match stored {
             Ok(Ok(bytes)) => job.log(
                 "info",

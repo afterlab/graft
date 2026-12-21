@@ -11,6 +11,7 @@ pub mod constant;
 pub mod diag;
 pub mod doc;
 pub mod files;
+pub mod fitting;
 pub mod flow;
 pub mod fragment;
 pub mod frames;
@@ -36,6 +37,7 @@ pub use constant::*;
 pub use diag::*;
 pub use doc::*;
 pub use files::{FileSite, file_sites, name_inputs_in_full, rewrite_in_place, rewrite_ops};
+pub use fitting::{Fitting, SamplingValues, model_settings};
 pub use flow::{FlowKind, flow_body, flow_ports};
 pub use fragment::*;
 pub use history::*;
@@ -46,8 +48,14 @@ pub use parts::Parts;
 pub use selection::*;
 pub use session::*;
 pub use sources::*;
-pub use typer::resolve_spec;
+pub use typer::{resolve_spec, with_settings};
 pub use validate::model_archs;
 
 #[cfg(test)]
 mod doc_tests;
+#[cfg(test)]
+mod fitting_tests;
+#[cfg(test)]
+mod history_tests;
+#[cfg(test)]
+mod settings_tests;

@@ -15,10 +15,14 @@ spaces.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 
 import torch
 
+import graft as g
+
+from graft_core import owners
 from graft_core.sampling.space import FLOW, VE, Space
 
 Denoise = Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
@@ -98,10 +102,13 @@ def sample_euler(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback 
 
 @torch.no_grad()
 def sample_euler_ancestral(denoise: Denoise, x, sigmas, *, noise: NoiseSource, callback: Callback = None,
-                           space: Space = VE, eta: float = 1.0, s_noise: float = 1.0):
+                           space: Space = VE, eta: float = 1.0, s_noise: float = 1.0, mixed: bool = False,
+                           settle: Callable[[torch.Tensor], torch.Tensor] | None = None):
     """Euler down to sigma_down, then fresh noise up to sigma_next. Flow models use the rectified-flow
     variant: Euler to sigma_down = sigma_next * (1 + (sigma_next / sigma - 1) * eta), rescale by
-    alpha_next / alpha_down and add noise so the total noise level is sigma_next again."""
+    alpha_next / alpha_down and add noise so the total noise level is sigma_next again.
+    `mixed` writes that flow step as the LTX-2 release does (diffusers' `LTXEulerAncestralRFScheduler`), a mix of x and x0 instead of x plus
+    a step along d: the same but for the rounding. `settle(x)` is applied after every step (what a network wants held there)."""
     fl = sigmas.tolist()
     for i in range(len(sigmas) - 1):
         s, s1 = sigmas[i], sigmas[i + 1]
@@ -114,12 +121,19 @@ def sample_euler_ancestral(denoise: Denoise, x, sigmas, *, noise: NoiseSource, c
         elif space is FLOW:
             down = s1 * (1.0 + (s1 / s - 1.0) * eta)
             a1, a_down = 1.0 - s1, 1.0 - down
-            renoise = (s1**2 - down**2 * a1**2 / a_down**2).clamp_min(0.0).sqrt()
-            x = (a1 / a_down) * (x + d * (down - s)) + noise.ancestral() * renoise * s_noise
+            if mixed:
+                r = down / s
+                renoise = (s1**2 - down**2 * a1**2 / (a_down**2 + 1e-12)).clamp_min(0.0).sqrt()
+                x = (a1 / (a_down + 1e-12)) * (r * x + (1.0 - r) * (x - s * d)) + noise.ancestral() * renoise * s_noise
+            else:
+                renoise = (s1**2 - down**2 * a1**2 / a_down**2).clamp_min(0.0).sqrt()
+                x = (a1 / a_down) * (x + d * (down - s)) + noise.ancestral() * renoise * s_noise
         else:
             up = torch.minimum(s1, eta * (s1**2 * (s**2 - s1**2) / s**2).sqrt())
             down = (s1**2 - up**2).sqrt()
             x = x + d * (down - s) + noise.ancestral() * up * s_noise
+        if settle is not None:
+            x = settle(x)
         del denoised, d
     return x
 
@@ -448,3 +462,33 @@ from graft_core.sampling.ext.guiders.solvers import EXTRA_CALLS, EXTRA_DETERMINI
 SAMPLERS.update(EXTRA_SAMPLERS)
 DETERMINISTIC = DETERMINISTIC | EXTRA_DETERMINISTIC
 CALLS_PER_STEP.update(EXTRA_CALLS)
+
+# The samplers of plugins, "<plugin>/<name>": not in SAMPLERS, whose names are Graft's own and the choices its nodes declare.
+_OF_PLUGINS: dict[str, Callable] = {}
+
+
+def register_sampler(name: str, fn: Callable) -> None:
+    """Offer `fn` in the sampler list of every node that has one (the Sampler, the tiled upscale). `name` is your plugin's name, a slash and a
+    word: `"my.plugin/midpoint"`. Call it when the module is imported; `build-manifest` then writes the name into the manifest, where the app
+    reads what it offers.
+
+    `fn(denoise, x, sigmas, *, noise, callback, space)` returns the latent at the last sigma. `denoise(x, sigma)` runs the model and gives
+    its estimate of the clean latent; `callback(i, x, x0)` once in every step `i` shows the preview and stops a cancelled run;
+    `noise.ancestral()` draws fresh noise; `space` is `FLOW` for a flow model, and `space.alpha(sigma)` is the share of the picture in `x`.
+    For a model that makes pictures and sound (MiniMax H3, LTX) `x` and the sigmas hold one tensor for each: plain arithmetic, torch functions
+    and `sigmas.tolist()` work on them, and a single number of one part does not."""
+    if not re.fullmatch(r"[a-z0-9_.-]+/[a-z0-9_]+", name):
+        raise ValueError(f"a sampler is called by the plugin's name, a slash and a word in lower case (my.plugin/midpoint), not {name!r}")
+    owners.claim("sampler", name, same=_OF_PLUGINS.get(name) is fn)
+    _OF_PLUGINS[name] = fn
+
+
+def find_sampler(name: str) -> Callable:
+    """The sampler of this name, Graft's own or a plugin's."""
+    if (fn := SAMPLERS.get(name) or _OF_PLUGINS.get(name)) is not None:
+        return fn
+    plugin, slash, _ = name.partition("/")
+    if slash:
+        raise g.UserError(f"the sampler {name} comes from the plugin {plugin}, which did not load beside this node: it is not installed or turned off, it failed "
+                          "to load, or it runs in an environment of its own (graft env status says which)")
+    raise g.UserError(f"sampler must be one of {[*SAMPLERS, *_OF_PLUGINS]}, got {name!r}")

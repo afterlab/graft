@@ -2,6 +2,8 @@
 //! kill fallback, crash → fail tasks cleanly + lazy restart with backoff, idle shutdown.
 
 pub(crate) mod conn;
+#[cfg(feature = "fake")]
+pub mod fake;
 mod process;
 mod startup;
 mod types;
@@ -21,6 +23,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 use tokio::sync::mpsc;
 
@@ -46,6 +49,9 @@ pub struct WorkerPool {
     slots: Mutex<BTreeMap<EnvId, Arc<Slot>>>,
     shm_prefix: String,
     seq: AtomicU64,
+    /// Stands in for every worker process (tests).
+    #[cfg(feature = "fake")]
+    pub fake: std::sync::OnceLock<fake::Script>,
 }
 
 impl WorkerPool {
@@ -72,6 +78,8 @@ impl WorkerPool {
             slots: Mutex::default(),
             shm_prefix: format!("{}{}", crate::shm::HOST_PREFIX, std::process::id()),
             seq: AtomicU64::new(0),
+            #[cfg(feature = "fake")]
+            fake: std::sync::OnceLock::new(),
         }
     }
 
@@ -116,12 +124,28 @@ impl WorkerPool {
             ));
             tokio::time::sleep(backoff).await;
         }
-        let info = self.env_ready(env).await?;
         let worker_id = format!(
             "{}-{}",
             crate::shm::sanitize(&env.0),
             self.seq.fetch_add(1, Ordering::Relaxed) + 1
         );
+        #[cfg(feature = "fake")]
+        if let Some(script) = self.fake.get() {
+            let conn = fake::launch(
+                script.clone(),
+                env,
+                worker_id,
+                &self.shm_prefix,
+                &self.shared,
+                &slot.stats,
+            );
+            *lock(&slot.current) = Some(conn.clone());
+            return Ok(WorkerHandle {
+                env: env.clone(),
+                conn,
+            });
+        }
+        let info = self.env_ready(env).await?;
         let (conn, failed) = startup::launch(startup::LaunchArgs {
             shared: &self.shared,
             stats: &slot.stats,
@@ -317,12 +341,34 @@ impl WorkerHandle {
         req: Execute,
         events: mpsc::UnboundedSender<TaskEvent>,
     ) -> Result<TaskOutcome, WorkerError> {
-        self.conn.execute(req, events).await
+        self.conn
+            .run(req.task, &HostMsg::Execute(req), events)
+            .await
+    }
+
+    /// Runs a function of a plugin that no node is behind, to its end (`TaskOutcome::Returned`).
+    pub async fn call(
+        &self,
+        req: Call,
+        events: mpsc::UnboundedSender<TaskEvent>,
+    ) -> Result<TaskOutcome, WorkerError> {
+        self.conn.run(req.task, &HostMsg::Call(req), events).await
     }
 
     /// Sends `Cancel`; kills the worker if no reply within `cancel_grace` (task reports Cancelled).
     pub async fn cancel(&self, task: TaskId, reason: CancelReason) {
-        self.conn.cancel(task, reason);
+        let grace = self.conn.config().cancel_grace;
+        self.conn.cancel(task, reason, grace);
+    }
+
+    /// `cancel` with another grace.
+    pub fn cancel_within(&self, task: TaskId, reason: CancelReason, grace: Duration) {
+        self.conn.cancel(task, reason, grace);
+    }
+
+    /// Whether its process has ended.
+    pub fn is_dead(&self) -> bool {
+        self.conn.is_dead()
     }
 
     pub async fn release(&self, values: Vec<ValueId>) {

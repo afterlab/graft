@@ -20,6 +20,8 @@ pub(super) enum Body {
     Audio(Entity<AudioPlayer>),
     Compare(Entity<CompareView>),
     Mesh(Entity<MeshViewer>),
+    /// What the node streams while it runs.
+    Live(super::live::Live),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -146,6 +148,7 @@ impl MediaHost {
             Body::Audio(p) => p.read(cx).preferred_height(),
             Body::Compare(v) => v.read(cx).preferred_height(width),
             Body::Mesh(v) => v.read(cx).preferred_height(width),
+            Body::Live(l) => l.height(self.size, width, cx),
             Body::Empty => match self.body_fill() {
                 Some(fill) => fill.max(tk::size(tk::Size::NodeControl)),
                 None if self.loader.is_some() => tk::size(tk::Size::MediaSlotLoaderEmpty),

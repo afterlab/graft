@@ -84,6 +84,13 @@
         "type": "string"
       }
     },
+    "samplers": {
+      "description": "Samplers this plugin adds to the list of the nodes that have one ([`Constraints::plugin_choices`]).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SamplerSpec"
+      }
+    },
     "sdk": {
       "description": "Required SDK version range.",
       "type": "string"
@@ -134,6 +141,40 @@
         "archs"
       ]
     },
+    "ArchSampling": {
+      "description": "The Sampler settings that fit an architecture's models (`ArchSpec::sampling`): the family's own, and those of the\nvariants one file of the family can be (Z-Image Turbo and Base). When a model is wired to a new Sampler the app\nwrites them into it; a value typed by hand is never touched.",
+      "type": "object",
+      "properties": {
+        "cfg": {
+          "type": "number",
+          "format": "double"
+        },
+        "sampler": {
+          "type": "string"
+        },
+        "scheduler": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "variants": {
+          "description": "Tried in order: the loader's `variant` setting names one, else the file name says which (`words`,\n`pattern`); none of them: the values above.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SamplingVariant"
+          }
+        }
+      },
+      "required": [
+        "steps",
+        "cfg",
+        "sampler",
+        "scheduler"
+      ]
+    },
     "ArchSpec": {
       "type": "object",
       "properties": {
@@ -157,6 +198,17 @@
             "null"
           ],
           "default": null
+        },
+        "sampling": {
+          "description": "What a Sampler fed by a model of this architecture is set to; an architecture without one has that of its\nnearest parent. PROVISIONAL in 0.1.1.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ArchSampling"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "text_encoder": {
           "description": "The detected sub-type of the encoder its text slot reads (`qwen3_4b`): Load text encoder offers the family then.",
@@ -350,6 +402,13 @@
         "multiline": {
           "type": "boolean"
         },
+        "plugin_choices": {
+          "description": "The registry adds what installed plugins bring to the choices: their samplers (`samplers`), named\n`<plugin>/<name>`. The node then runs code of that plugin, which its cache key counts.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "regex": {
           "type": [
             "string",
@@ -405,6 +464,13 @@
       "description": "One downloadable model: a folder (a Hugging Face or diffusers-style repo) or a single file.",
       "type": "object",
       "properties": {
+        "also": {
+          "description": "Other kinds the same file is (a checkpoint that holds its VAE: `vae`): one download fills their inputs too.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "arch": {
           "type": [
             "string",
@@ -446,6 +512,13 @@
               "type": "null"
             }
           ]
+        },
+        "needs": {
+          "description": "Models of the same plugin, by id, without which this one does not run: files of its kind are installed beside it.\nWhoever prepares a workflow for this one fetches them with it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "required": {
           "description": "Needed by the plugin's nodes (`true`) or only recommended.",
@@ -1251,6 +1324,16 @@
         },
         "ty": {
           "type": "string"
+        },
+        "when": {
+          "description": "The settings with which the node gives this output: a choice input and those of its values. Every input\nlisted has to hold one of its values; a linked input counts as any. Empty: always.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
@@ -1528,6 +1611,64 @@
       "required": [
         "name",
         "cell"
+      ]
+    },
+    "SamplerSpec": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "`<plugin>/<name>`: the choice as workflows hold it, so two plugins and later samplers of Graft never clash.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "SamplingVariant": {
+      "description": "One variant of `ArchSampling`.",
+      "type": "object",
+      "properties": {
+        "cfg": {
+          "type": "number",
+          "format": "double"
+        },
+        "name": {
+          "description": "The choice of the loader's `variant` input that means it (`turbo`).",
+          "type": "string"
+        },
+        "pattern": {
+          "description": "A regular expression searched in the file name read the same way, for names that words cannot say.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sampler": {
+          "type": "string"
+        },
+        "scheduler": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "words": {
+          "description": "Words that mark a file of this variant: an entry matches when each of its words (separated by spaces) is in\nthe file name, read in lower case with `-` as `_` and without its extension (`[\"turbo\", \"720p i2v\"]`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "steps",
+        "cfg",
+        "sampler",
+        "scheduler"
       ]
     },
     "SubgraphNodeSpec": {

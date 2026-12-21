@@ -25,6 +25,12 @@ VARIANTS = {
     "turbo": {"title": "Z-Image Turbo", "shift": 3.0, "steps": 9, "cfg": 1.0},
     "base": {"title": "Z-Image Base", "shift": 6.0, "steps": 30, "cfg": 5.0},
 }
+# How a file name says its variant (read in lower case, "-" as "_"): turbo when it says turbo (or distill); base when it says
+# base as a word, or is an official Base file name, which carries no variant word (z_image_bf16, z_image_int8_convrot,
+# z-image-Q4_K_M); any other name (community fine-tunes, mostly of Turbo) is Turbo.
+TURBO_WORDS = ("turbo", "distill")
+BASE_WORD = r"(^|[^a-z])base([^a-z]|$)"
+OFFICIAL_BASE = r"^z_?image(_(bf16|fp16|fp32|fp8\w*|int8\w*|nvfp4|mxfp8|q\d\w*|f16|f32))*$"
 
 
 @dataclass(frozen=True)

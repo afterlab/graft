@@ -22,6 +22,7 @@ class InfiniteTalkAdapter(WanAdapter):
     def __init__(self, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         super().__init__(module, device, descriptor)
         self.per_token_time = True
+        self.reads.add(KEY)
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         t = torch.as_tensor(t)

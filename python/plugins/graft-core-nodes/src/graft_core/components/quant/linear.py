@@ -17,6 +17,7 @@ from graft import is_out_of_memory
 from torch import nn
 
 from graft_core.components.quant import native, policy
+from graft_core.components.quant.formats.int4 import Int4Weight
 from graft_core.components.quant.formats.int8 import hadamard, rotate
 from graft_core.components.quant.spec import QuantBuffers
 
@@ -158,6 +159,8 @@ class QuantLinear(nn.Module):
     def _native(self, x: torch.Tensor, w: QuantBuffers, dt: torch.dtype) -> torch.Tensor | None:
         if hasattr(w, "decode_int8"):  # packed w*a8: the int8 grid for this call only
             w = w.decode_int8(x.device)
+        if isinstance(w, Int4Weight):
+            return native.int4_linear(x, w, self.bias, dt)
         if not hasattr(w, "weight_scale"):
             return None
         scale, bias = w.weight_scale, self.bias

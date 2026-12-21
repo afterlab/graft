@@ -27,6 +27,8 @@ pub enum MediaSpec {
     AudioRange { source: SharedString, start: usize, end: usize },
     /// `NodeView::Stems`: the sounds of these output ports as lanes with solo, mute and gain.
     Stems { sources: Vec<SharedString> },
+    /// A node without any of these that streams while it runs (`ctx.stream`): what it streamed, until the next run.
+    Live,
 }
 
 /// One socket: its name, the palette role and shape of its type, and whether it is optional.

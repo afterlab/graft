@@ -14,14 +14,13 @@ import graft as g
 
 from graft_core.families.moss import text  # noqa: F401  (registers the recipe LoadTextEncoder sizes the encoder by)
 from graft_core.families.moss.network import POINTS
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "moss"
 SHIFT = 5.0
 UNCOND_SKIP = (22,)
 STEPS, CFG = 50, 3.0
-
-g.arch_spec(ARCH, "MOSS-Image", latent={"channels": 128, "downscale": 16, "max_pixels": 2048 * 2048})
 
 _PREFIXES = ["model.diffusion_model.", "diffusion_model.", ""]
 RULES = [
@@ -48,6 +47,9 @@ def sampling_block(uncond_skip: tuple[int, ...] = UNCOND_SKIP) -> dict[str, Any]
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": SHIFT}, steps=STEPS, cfg=CFG, sampler="euler",
                             scheduler="simple", cfg_mode="standard", uncond_skip_layers=UNCOND_SKIP)
+
+
+g.arch_spec(ARCH, "MOSS-Image", latent={"channels": 128, "downscale": 16, "max_pixels": 2048 * 2048}, sampling=fitting(_sampling(ARCH)))
 
 
 def _inspect(path: Path) -> Any:

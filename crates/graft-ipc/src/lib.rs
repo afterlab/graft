@@ -14,6 +14,9 @@ pub mod handover;
 pub mod lock;
 pub mod messages;
 pub mod server;
+pub mod side;
+#[cfg(test)]
+mod start_tests;
 pub mod token;
 
 pub use client::IpcEngine;

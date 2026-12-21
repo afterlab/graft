@@ -194,6 +194,8 @@ pub fn port(id: &str, explicit: Option<&str>) -> String {
     match explicit.map(str::trim).filter(|l| !l.is_empty()) {
         Some(l) if l.chars().any(char::is_uppercase) => l.to_owned(),
         Some(l) => words(l),
+        // The `clip` port is the text encoder; "CLIP" stays in names of models (CLIP vision, CLIP-L).
+        None if id == "clip" => "Text encoder".to_owned(),
         None => words(id),
     }
 }
@@ -264,7 +266,7 @@ fn concrete_type(t: &graft_types::Type, choices: bool) -> String {
         Type::Int => "Integer".to_owned(),
         Type::Float => "Number".to_owned(),
         Type::Bool => "On/Off".to_owned(),
-        Type::Clip(_) => "CLIP".to_owned(),
+        Type::Clip(_) => "Text encoder".to_owned(),
         Type::Vae(_) => "VAE".to_owned(),
         Type::List(t) => format!("List of {}", concrete_type(t, false)),
         Type::Opaque(k) => words(k.as_str().rsplit('.').next().unwrap_or(k.as_str())),
@@ -413,7 +415,7 @@ fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{missing_model, prose, tag, title, words};
+    use super::{concrete_type, missing_model, port, prose, tag, title, words};
 
     #[test]
     fn a_missing_model_is_named_in_words_and_its_file_as_it_is() {
@@ -470,5 +472,18 @@ mod tests {
         assert_eq!(title("Preview video clip"), "Preview Video Clip");
         assert_eq!(title("Set CLIP last layer"), "Set CLIP Last Layer");
         assert_eq!(title("Load CLIP vision"), "Load CLIP Vision");
+    }
+
+    #[test]
+    fn the_clip_port_and_type_are_the_text_encoder_and_clip_vision_keeps_its_name() {
+        use graft_types::Type;
+        assert_eq!(port("clip", None), "Text encoder");
+        assert_eq!(port("clip", Some("Text encoder")), "Text encoder");
+        assert_eq!(port("clip_vision", None), "CLIP Vision");
+        assert_eq!(port("clip_vision", Some("CLIP vision")), "CLIP vision");
+        assert_eq!(
+            concrete_type(&Type::Clip(graft_types::ArchId::new("sdxl")), false),
+            "Text encoder"
+        );
     }
 }

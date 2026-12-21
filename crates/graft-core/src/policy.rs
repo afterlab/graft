@@ -34,7 +34,8 @@ pub(crate) fn headless_decision(
         ),
     };
     if let Some(c) = consent.filter(|c| c.grants.iter().any(|g| g.covers(&req.kind))) {
-        if c.origin == Origin::Cli && req.origin == Origin::Cli {
+        let own = c.origin == Origin::Cli && req.origin == Origin::Cli;
+        if own && !req.kind.tag().only_the_user() {
             return ApprovalDecision::Approved { remember: false };
         }
         why.push_str(&format!(
@@ -52,6 +53,7 @@ pub(crate) fn headless_decision(
 
 fn origin_name(o: &Origin) -> String {
     match o {
+        Origin::Mcp { client } if client == crate::ASSISTANT => client.clone(),
         Origin::Mcp { client } => format!("MCP client {client:?}"),
         Origin::Cli => "the CLI".into(),
         Origin::Ui => "the app".into(),

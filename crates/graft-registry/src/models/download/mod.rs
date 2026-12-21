@@ -236,6 +236,14 @@ pub fn plan(d: &DeclaredEntry, models_dir: &Path) -> DownloadPlan {
     }
 }
 
+/// Throws away what an unfinished download of `d` left under `models_dir`.
+pub fn discard(d: &DeclaredEntry, models_dir: &Path) -> std::io::Result<()> {
+    match fs_util::remove_dir_all(&staging_of(&destination(d, models_dir), d.model.folder)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// (installed path, verified path in staging, partial path in staging) of one file.
 fn paths(dest: &Path, staging: &Path, folder: bool, rel: &str) -> (PathBuf, PathBuf, PathBuf) {
     if folder {
