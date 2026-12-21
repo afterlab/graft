@@ -4,9 +4,11 @@ so the progress bar moves and a cancel stops between groups of pieces."""
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 from typing import Any, Callable
 
+import graft as g
 import numpy as np
 import torch
 
@@ -20,11 +22,25 @@ MODES = ["verbatim", "clean"]
 MIN_DETECT_SECONDS = 4.0  # the card: under 4 s the language is detected weakly, so the user names it
 
 
+@functools.cache
+def model_class() -> type:
+    """transformers' model whose `device` is where it computes. `generate` makes its start and stop token tensors there; asked of a
+    parameter, a model whose blocks are streamed to a small card says CPU, and the tokens would land away from the inputs."""
+    from transformers import CohereAsrV2ForConditionalGeneration
+
+    class GraftCohereAsrV2(CohereAsrV2ForConditionalGeneration):
+        @property
+        def device(self) -> torch.device:
+            return g.module_device(self)
+
+    return GraftCohereAsrV2
+
+
 def load_model(folder: Path, dtype: torch.dtype):
     """The model with its processor (feature extractor, tokenizer and the alignment tokenizer) as `model.graft_processor`."""
-    from transformers import AutoProcessor, CohereAsrV2ForConditionalGeneration
+    from transformers import AutoProcessor
 
-    model = CohereAsrV2ForConditionalGeneration.from_pretrained(str(folder), dtype=dtype, local_files_only=True).eval()
+    model = model_class().from_pretrained(str(folder), dtype=dtype, local_files_only=True).eval()
     model.graft_processor = AutoProcessor.from_pretrained(str(folder), local_files_only=True)
     return model
 
@@ -124,14 +140,14 @@ def transcribe(model: Any, wave: np.ndarray, *, device: torch.device, dtype: tor
         progress(first, len(pieces))
         group = pieces[first:first + step]
         inputs = processor.apply_transcription_request([wave[a:b] for a, b in group], language=lang, transcript_mode=mode).to(device, dtype=dtype)
-        fused = timestamps == "word" and beams == 1  # greedy decoding hands the heads' logits back from the one encoder pass
-        out = model.generate(**inputs, num_beams=beams, return_alignment_logits=True) if fused else model.generate(**inputs, num_beams=beams)
-        texts = [t.strip() for t in processor.decode(out.sequences if fused else out, skip_special_tokens=True)]
+        # The model's own fused way (generate with return_alignment_logits, one encoder pass) is not used: it builds its special-token
+        # tensors on the model's device, which is the CPU while blocks are streamed to a small card, and it needs greedy decoding.
+        out = model.generate(**inputs, num_beams=beams)
+        texts = [t.strip() for t in processor.decode(out, skip_special_tokens=True)]
         if timestamps != "word":
             cues += [{"start": round(a / RATE, 3), "end": round(b / RATE, 3), "text": t} for (a, b), t in zip(group, texts) if t]
             continue
-        logits = out.alignment_logits if fused else alignment_logits(model, inputs)
-        timed = _time_words(processor, texts, logits, inputs["attention_mask"], [lang] * len(texts))
+        timed = _time_words(processor, texts, alignment_logits(model, inputs), inputs["attention_mask"], [lang] * len(texts))
         for (a, _), text, result in zip(group, texts, timed):
             words += words_of(processor, text, lang, result["chunks"], a / RATE)
             if result["unaligned_words"] or result["alignment_error"]:

@@ -94,9 +94,22 @@ class Tiny(unittest.TestCase):
         return cp.transcribe(self.model, wave, **(args | kw))
 
     def test_the_folder_loads_with_its_processor_and_alignment_tokenizer(self):
-        self.assertEqual(type(self.model).__name__, "CohereAsrV2ForConditionalGeneration")
+        from transformers import CohereAsrV2ForConditionalGeneration
+
+        self.assertIsInstance(self.model, CohereAsrV2ForConditionalGeneration)
         self.assertEqual(type(self.model.graft_processor).__name__, "CohereAsrV2Processor")
         self.assertGreater(len(self.model.graft_processor.alignment_tokenizer), 20)
+
+    def test_a_streamed_model_says_it_computes_on_the_card(self):
+        from graft.memory import mark_streamed
+
+        model = cp.model_class()(self.model.config).eval()
+        self.assertEqual(model.device, torch.device("cpu"))
+        mark_streamed(model, torch.device("cuda", 0))
+        try:
+            self.assertEqual(model.device, torch.device("cuda", 0))  # generate puts its start and stop tokens there
+        finally:
+            mark_streamed(model, None)
 
     def test_without_timestamps_each_piece_of_audio_is_one_cue_covering_the_audio(self):
         cues = self.run_transcribe(noise(40), timestamps="none")

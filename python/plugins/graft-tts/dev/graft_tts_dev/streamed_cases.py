@@ -10,12 +10,13 @@ import torch
 from graft_core_dev.streamed import network
 
 from graft_tts.chatterbox import pipeline as chatterbox
+from graft_tts.cohere import pipeline as cohere_pipeline
 from graft_tts.chatterbox.models.s3gen import S3Gen
 from graft_tts.chatterbox.models.t3 import T3, llama_configs
 from graft_tts.chatterbox.models.voice_encoder import VoiceEncoder
 from graft_tts.kokoro.model import KModel
 from graft_tts.qwen3tts import pipeline as qwen3
-from graft_tts_dev import chatterbox_check, kokoro_check, qwen3tts_check
+from graft_tts_dev import chatterbox_check, cohere_tiny, kokoro_check, qwen3tts_check
 
 
 def _tokens(text: str, **_kw: Any) -> Any:
@@ -63,9 +64,23 @@ def _hear(model: Any) -> torch.Tensor:
     return model.generate(sound.to("cuda"), max_new_tokens=4, do_sample=False)
 
 
+def _cohere() -> torch.nn.Module:
+    return cohere_tiny.tiny_model(len(cohere_tiny.SPECIALS) + 27, 28, len(cohere_tiny.SPECIALS))
+
+
+def _transcribe(model: Any) -> tuple[torch.Tensor, ...]:
+    """What the node runs: decoding, then the alignment heads' logits."""
+    inputs = {"input_features": torch.randn(1, 400, cohere_tiny.MELS, generator=torch.Generator().manual_seed(1)).to("cuda"),
+              "attention_mask": torch.ones(1, 400, dtype=torch.long, device="cuda")}
+    sequences = model.generate(**inputs, decoder_input_ids=torch.tensor([[len(cohere_tiny.SPECIALS)]], device="cuda"), max_new_tokens=4, do_sample=False)
+    logits = cohere_pipeline.alignment_logits(model, inputs)
+    return sequences, logits.word_timestamp_logits, logits.word_boundary_logits
+
+
 CASES = {
     "kokoro": network(lambda: KModel(kokoro_check.TINY).eval(), lambda m: kokoro_check.run(m, "abc de.", torch.randn(1, 256, generator=torch.Generator().manual_seed(1)), 1)),
     "qwen3_tts.base": _qwen3("base"), "qwen3_tts.custom_voice": _qwen3("custom_voice"),
     "chatterbox.english": _chatterbox("english"), "chatterbox.turbo": _chatterbox("turbo"),
     "whisper": network(_whisper, _hear),
+    "cohere": network(_cohere, _transcribe),
 }

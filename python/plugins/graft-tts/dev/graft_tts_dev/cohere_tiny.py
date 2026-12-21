@@ -46,10 +46,12 @@ def _tokenizers():
     return fast, PreTrainedTokenizerFast(tokenizer_object=align, unk_token="<unk>"), len(vocab), len(classes)
 
 
-def build(folder: Path, seed: int = 0) -> Path:
-    from transformers import CohereAsrFeatureExtractor, CohereAsrV2Config, CohereAsrV2ForConditionalGeneration, CohereAsrV2Processor
+def tiny_model(vocab: int, classes: int, start: int, seed: int = 0):
+    """The random network: a 4-layer encoder of width 32, a 2-layer decoder, alignment heads on layers 1 and 2."""
+    from transformers import CohereAsrV2Config
 
-    text, align, vocab, classes = _tokenizers()
+    from graft_tts.cohere import pipeline
+
     config = CohereAsrV2Config(
         encoder_config=dict(hidden_size=32, num_hidden_layers=4, num_attention_heads=2, intermediate_size=64, num_mel_bins=MELS,
                             subsampling_conv_channels=8, conv_kernel_size=5),
@@ -58,12 +60,20 @@ def build(folder: Path, seed: int = 0) -> Path:
                             encoder_hidden_size=32),
         alignment_head_config=dict(word_timestamp_layer=1, word_boundary_layer=2, vocab_size=classes, hidden_size=16, kernel_size=3,
                                    word_boundary_dilations=[1, 2]),
-        vocab_size=vocab, pad_token_id=2, bos_token_id=4, eos_token_id=3, decoder_start_token_id=text.convert_tokens_to_ids("▁"))
+        vocab_size=vocab, pad_token_id=2, bos_token_id=4, eos_token_id=3, decoder_start_token_id=start)
     torch.manual_seed(seed)
-    model = CohereAsrV2ForConditionalGeneration(config).eval()
+    model = pipeline.model_class()(config).eval()
     # random weights speak nonsense: no special token, a fixed length, so that the text is letters
     model.generation_config.max_length = 26
     model.generation_config.suppress_tokens = list(range(len(SPECIALS)))
+    return model
+
+
+def build(folder: Path, seed: int = 0) -> Path:
+    from transformers import CohereAsrFeatureExtractor, CohereAsrV2Processor
+
+    text, align, vocab, classes = _tokenizers()
+    model = tiny_model(vocab, classes, text.convert_tokens_to_ids("▁"), seed)
     extractor = CohereAsrFeatureExtractor(feature_size=MELS, sampling_rate=16000, n_fft=512, win_length=400, hop_length=160, preemphasis=0.97,
                                           dither=0.0, max_audio_clip_s=35, overlap_chunk_second=5)
     processor = CohereAsrV2Processor(extractor, text, align, chat_template=CHAT_TEMPLATE)
