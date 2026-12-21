@@ -192,6 +192,26 @@ class Nabla(unittest.TestCase):
         self.assertLess(float((nabla.attention(q, k, v, sta, 0.5) - theirs).abs().max()), 1e-5)
 
 
+class StandInCard(unittest.TestCase):
+    """NABLA uses flex attention only on a card Triton compiles for; the tests' stand-in card (capability (0, 0)) takes the dense route."""
+
+    def test_flex_only_on_a_card_triton_compiles_for(self):
+        from unittest import mock
+
+        from graft_restore.kandinsky_vsr import nabla
+
+        cuda = torch.device("cuda")
+        with mock.patch.object(torch.cuda, "is_available", lambda: False):
+            self.assertFalse(nabla.triton_card(cuda))
+        with mock.patch.object(torch.cuda, "is_available", lambda: True), \
+                mock.patch.object(torch.cuda, "get_device_capability", lambda *_a: (0, 0)):
+            self.assertFalse(nabla.triton_card(cuda))
+        with mock.patch.object(torch.cuda, "is_available", lambda: True), \
+                mock.patch.object(torch.cuda, "get_device_capability", lambda *_a: (8, 9)):
+            self.assertTrue(nabla.triton_card(cuda))
+        self.assertFalse(nabla.triton_card(torch.device("cpu")))
+
+
 class Pipeline(unittest.TestCase):
     def test_tiles_and_windows(self):
         from diffusers.pipelines.kandinsky6.pipeline_kandinsky6_sr import _hann_window_2d, _tile_positions

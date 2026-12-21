@@ -203,6 +203,24 @@ class Neighborhood(unittest.TestCase):
         self.assertEqual(set(seen), {2})
 
 
+class StandInCard(unittest.TestCase):
+    """The tests' stand-in card (capability (0, 0)) and a machine without a card take the blocked fallback: compiling flex attention
+    for the processor took the CI machine's memory."""
+
+    def test_no_flex_plan_without_a_card_triton_compiles_for(self):
+        from unittest import mock
+
+        cuda = torch.device("cuda")
+        with mock.patch.object(torch, "compile") as compile_:
+            with mock.patch.object(torch.cuda, "is_available", lambda: False):
+                self.assertIsNone(na.plan(4, 4, 3, cuda))
+            with mock.patch.object(torch.cuda, "is_available", lambda: True), \
+                    mock.patch.object(torch.cuda, "get_device_capability", lambda *_a: (0, 0)):
+                self.assertIsNone(na.plan(4, 4, 3, cuda))
+            compile_.assert_not_called()
+        self.assertFalse(na.triton_card(torch.device("cpu")))
+
+
 class Tables(unittest.TestCase):
     def test_creativity_picks_the_release_timestep(self):
         cfg = tiny_config(False)

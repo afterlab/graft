@@ -25,6 +25,12 @@ _lock = threading.Lock()
 _flex = {"fn": None, "failed": False}
 
 
+def triton_card(device: torch.device) -> bool:
+    """A real card that Triton can compile for (flex attention): not a CPU, nor the tests' stand-in card, which reports capability (0, 0)
+    and would compile the kernel for the processor, slowly and with a lot of memory."""
+    return device.type == "cuda" and torch.cuda.is_available() and torch.cuda.get_device_capability(device) >= (7, 0)
+
+
 def starts(n: int, window: int, device=None) -> torch.Tensor:
     """For each of `n` positions the first one of its window (clamped so the window stays inside)."""
     return (torch.arange(n, device=device) - window // 2).clamp(0, n - window)
@@ -115,7 +121,7 @@ def _compiled():
 def plan(h: int, w: int, window: int, device: torch.device, group: int = 1) -> Plan | None:
     """A flex-attention plan for a CUDA grid that takes `group` heads per call (a divisor of every block's heads), or None where
     the blocked fallback runs."""
-    if device.type != "cuda" or _flex["failed"]:
+    if not triton_card(device) or _flex["failed"]:
         return None
     try:
         _compiled()

@@ -27,6 +27,12 @@ _lock = threading.Lock()
 _flex = {"fn": None, "failed": False}
 
 
+def triton_card(device: torch.device) -> bool:
+    """A real card that Triton can compile for (flex attention): not a CPU, nor the tests' stand-in card, which reports capability (0, 0)
+    and would compile the kernel for the processor, slowly and with a lot of memory."""
+    return device.type == "cuda" and torch.cuda.is_available() and torch.cuda.get_device_capability(device) >= (7, 0)
+
+
 def sliding_tile_mask(frames: int, height: int, width: int, window: tuple[int, int, int], device=None) -> torch.Tensor:
     """[N, N] bool over the (t, h, w) grid of token blocks in their flattened order: True within window (odd t, h, w extents)."""
     wt, wh, ww = window
@@ -86,7 +92,7 @@ def _flex_call(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, mask: torch.Te
 def attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor, sta: torch.Tensor, threshold: float) -> torch.Tensor:
     """[B, H, S, D] -> [B, H, S, D] NABLA attention (S a multiple of 64, in the block order of sliding_tile_mask)."""
     mask = block_mask(q, k, sta, threshold)
-    if q.device.type == "cuda" and not _flex["failed"]:
+    if triton_card(q.device) and not _flex["failed"]:
         try:
             if _compiled() is not None:
                 return _flex_call(q, k, v, mask)
