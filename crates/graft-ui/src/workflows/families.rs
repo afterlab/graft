@@ -25,6 +25,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("flux3", "FLUX 3"),
     ("hunyuan3d", "Hunyuan3D 2.1"),
     ("hunyuan", "HunyuanVideo 1.5"),
+    ("kandinsky", "Kandinsky ImageSR"),
     ("kokoro", "Kokoro"),
     ("krea-2", "Krea 2"),
     ("ltx", "LTX-2.5"),

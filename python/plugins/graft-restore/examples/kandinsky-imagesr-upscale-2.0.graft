@@ -4,7 +4,7 @@
   "id": "019b4a5e-2c10-7a21-9d3e-5a1c0b7e2f11",
   "meta": {
     "title": "Kandinsky ImageSR 2.0 upscale a picture 2x",
-    "description": "Upscales a picture 2x with Kandinsky ImageSR 2.0 (4B) in overlapping 1024 px tiles at creativity 4, saved next to a plain bicubic 2x for comparison. The input path is a placeholder: pick a file on the Load image node.",
+    "description": "Upscales a picture 2x with Kandinsky ImageSR 2.0 (4B) in overlapping 1024 px tiles at creativity 4, saved next to a plain bicubic 2x for comparison. The picture is input/source.png beside the example (768x768); pick your own on the Load image node.",
     "tags": [
       "restore",
       "upscale",
@@ -57,7 +57,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/fox.jpg"
+            "path": "input/source.png"
           }
         }
       }
