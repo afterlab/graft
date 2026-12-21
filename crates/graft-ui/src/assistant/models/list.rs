@@ -277,8 +277,8 @@ mod tests {
             .collect();
         assert_eq!(
             away[0].pick,
-            Pick::Listed("qwen3.5-9b".into()),
-            "12 GB: the 9B"
+            Pick::Listed("qwen3.5-9b-q8".into()),
+            "12 GB: the 9B, high quality"
         );
         assert!(away[0].recommended && away.iter().filter(|i| i.recommended).count() == 1);
         let ranks: Vec<u8> = away.iter().map(|i| fit_rank(i.fit.unwrap())).collect();
