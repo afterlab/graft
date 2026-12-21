@@ -309,6 +309,32 @@ fn escape_stops_and_continue_goes_on(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_answer_that_goes_on_after_a_stop_shows_the_rest(cx: &mut TestAppContext) {
+    let scripts = vec![script(
+        "",
+        vec![slow(Step::say(LONG)), Step::say(" The rest.")],
+    )];
+    let mut w = Window::open("stop-view", scripts, cx);
+    w.ask("count");
+    w.until("text", |p| last(p).is_some_and(|t| text(t).contains("two")));
+    w.keys("escape");
+    w.ended();
+    let shown = |w: &mut Window| w.read(|p| p.shown_texts());
+    assert!(
+        shown(&mut w).iter().any(|(_, linked)| *linked),
+        "the stopped answer is drawn as complete, with its links"
+    );
+    w.act(|p, window, cx| p.go_on(window, cx));
+    w.ended();
+    assert!(text(&w.last()).ends_with("The rest."));
+    w.until("the rest on screen", |p| {
+        p.shown_texts()
+            .iter()
+            .any(|(given, _)| given.contains("The rest."))
+    });
+}
+
+#[gpui_kit::test]
 fn undo_takes_the_whole_turn_back(cx: &mut TestAppContext) {
     let scripts = vec![script(
         "",

@@ -348,7 +348,18 @@ impl AssistantPanel {
                 Some(Part::Text { text } | Part::Thinking { text }) => text,
                 _ => continue,
             };
-            if view.linked || *text == view.given {
+            if view.linked {
+                if turn.end.is_some() {
+                    continue;
+                }
+                // Continue after a stop: the answer grows again, without its links until it is over.
+                view.state.update(cx, |s, cx| s.set_text(text, cx));
+                view.given.clone_from(text);
+                view.linked = false;
+                grown.push(ix);
+                continue;
+            }
+            if *text == view.given {
                 continue;
             }
             match text.strip_prefix(&view.given) {
@@ -366,6 +377,15 @@ impl AssistantPanel {
                 }
             }
         });
+    }
+
+    /// What each text view was handed, and whether its node titles are links.
+    #[cfg(test)]
+    pub(super) fn shown_texts(&self) -> Vec<(String, bool)> {
+        self.texts
+            .values()
+            .map(|v| (v.given.clone(), v.linked))
+            .collect()
     }
 
     /// The view of a text, made when its row is first drawn. Titles of nodes become links when the turn is over.
