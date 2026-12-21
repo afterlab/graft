@@ -41,6 +41,39 @@
       "height": {"type": "Int"}
     }
   },
+  "KandinskyImageSRUpscale@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<kandinsky_imagesr>"},
+      "vae": {"type": "Vae<flux1>", "requires": ["encoder"]},
+      "image": {"type": "Image"},
+      "scale": {"type": "String", "default": "x4", "choices": ["x1", "x2", "x4"]},
+      "creativity": {"type": "Int", "default": 4, "min": 0.0, "max": 8.0},
+      "tile": {"type": "Int", "default": 1024, "min": 256.0, "max": 4096.0},
+      "overlap": {"type": "Float", "default": 0.25, "min": 0.0, "max": 0.75}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
+  },
+  "KandinskyVSRUpscaleVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<kandinsky_vsr>"},
+      "upscaler": {"type": "Model<kandinsky_vsr_upscaler>"},
+      "vae": {"type": "Model<kandinsky_vsr_vae>"},
+      "video": {"type": "Video"},
+      "scale": {"type": "String", "default": "x2", "choices": ["x2", "x2.25", "x4"]},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "tile": {"type": "String", "default": "auto", "choices": ["auto", "512x512", "768x512", "512x768"]},
+      "overlap": {"type": "Float", "default": 0.2, "min": 0.0, "max": 0.75},
+      "window": {"type": "Int", "default": 121, "min": 5.0, "max": 509.0},
+      "window_overlap": {"type": "Int", "default": 8, "min": 0.0, "max": 64.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
   "Keystone@1": {
     "version": "1.0",
     "inputs": {
@@ -52,6 +85,31 @@
     "outputs": {
       "image": {"type": "Image"},
       "mask": {"type": "Mask"}
+    }
+  },
+  "LoadKandinskyImageSR@1": {
+    "version": "1.0",
+    "inputs": {
+      "folder": {"type": "ModelDir<diffusion_model>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<kandinsky_imagesr>"}
+    }
+  },
+  "LoadKandinskyVSR@1": {
+    "version": "1.0",
+    "inputs": {
+      "folder": {"type": "ModelDir<diffusion_model>"},
+      "vae": {"type": "ModelDir<vae>", "optional": true},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<kandinsky_vsr>"},
+      "upscaler": {"type": "Model<kandinsky_vsr_upscaler>"},
+      "vae": {"type": "Model<kandinsky_vsr_vae>"}
     }
   },
   "LoadRelayVSRDecoder@1": {
