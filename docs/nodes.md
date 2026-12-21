@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 476 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (29), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (15), `graft.std` (43), `graft.stems` (3), `graft.tts` (5), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 478 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (29), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (17), `graft.std` (43), `graft.stems` (3), `graft.tts` (5), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -147,6 +147,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load RelayVSR model | `graft.restore@1.0/LoadRelayVSRModel` | Read the RelayVSR reference model (Wan 2.2 TI2V-5B adapted for super-resolution, x4 or x2) from a single file that carries its prompt embedding. int8 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only machine. |
 | Load SeedVR2 model | `graft.restore@1.0/LoadSeedVR2Model` | Read a SeedVR2 transformer (3B, 7B or 7B sharp) from a single-file checkpoint that carries the release's text embeddings. fp8, int8 and fp4 files keep their storage; auto computes in bf16 on a GPU and fp32 on a CPU-only machine. |
 | Load SeedVR2 VAE | `graft.restore@1.0/LoadSeedVR2VAE` | Read the SeedVR2 causal video VAE (8x spatial, 4x temporal, 16 channels). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+| Load Kandinsky ImageSR | `graft.restore@1.0/LoadKandinskyImageSR` | Read a Kandinsky ImageSR bundle folder (model_index.json and transformer/): 2.0 (4B) or 2.0 Flash (2B), told apart by the transformer's tensors. auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 
 ## Sampling
 
@@ -1044,3 +1045,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | SeedVR2 upscale image | `graft.restore@1.1/SeedVR2Upscale` | Restore and upscale images with SeedVR2 in one step: each image is resized to the target size (scale, or the short side in px), encoded, cleaned by the transformer and decoded, then its colours are fixed against the resized input. Each image of a batch is a separate one-frame clip. |
 | SeedVR2 upscale video | `graft.restore@1.1/SeedVR2UpscaleVideo` | Restore and upscale a video clip with SeedVR2 in one step per batch of frames: frames are processed in batches of batch_frames (the transformer's temporal windows span 4 latent frames, about 16 frames), consecutive batches overlap by overlap frames and are cross-faded there. Frame rate and audio are kept. |
+
+### Kandinsky ImageSR
+
+| Node | Type | What it does |
+|---|---|---|
+| Kandinsky ImageSR upscale | `graft.restore@1.0/KandinskyImageSRUpscale` | Clean up (x1) or upscale (x2, x4) pictures in one step with Kandinsky ImageSR 2.0 or 2.0 Flash and the FLUX.1 VAE. creativity 0-8 picks how much new detail the model may invent (4 = the release's default). 2.0 works in overlapping 1024 px tiles; Flash corrects the whole picture at once and keeps the input's colours. |
