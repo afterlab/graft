@@ -3,6 +3,7 @@
 //! one bar for both. A PC without an NVIDIA card is told so, and offered Claude Agent or Codex.
 
 use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_assistant::models::{Choice, Model, NO_CARD, Pc};
 use graft_assistant::outside::Agent;
@@ -204,7 +205,13 @@ fn parts(hub: &Hub, model: &Model, dl: &Dl) -> Vec<Part> {
     parts
 }
 
-/// The recommended model: to start, being set up, paused, or failed.
+/// Whether the model the first screen offers is the one this PC is recommended: a model the user chose from the list is
+/// offered too, without the word.
+pub(super) fn recommended_here(pc: &Pc, model: &Model) -> bool {
+    pc.recommended().is_some_and(|r| r.id == model.id)
+}
+
+/// The model to start (the recommended one, or the one chosen from the list): to start, being set up, paused, or failed.
 fn model_card(
     hub: &Entity<Hub>,
     state: &Hub,
@@ -247,7 +254,9 @@ fn model_card(
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
                 .child(div().min_w_0().truncate().child(model.title.clone()))
-                .child(chip("Recommended", tk::ColorRole::Accent)),
+                .when(recommended_here(pc, model), |head| {
+                    head.child(chip("Recommended", tk::ColorRole::Accent))
+                }),
         )
         .child(muted(format!(
             "{} · {} · {fit}",
