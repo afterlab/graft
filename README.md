@@ -20,6 +20,10 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
+**New in 0.1.2:** picture and video upscaling with Kandinsky ImageSR and Kandinsky VSR, Direct3D-V3 for detailed 3D models from a photo,
+speech to text with word timestamps (Cohere Transcribe 2.0), text to speech in 30 languages at 48 kHz (VoxCPM2), and Qwen4 35B-A3B in the
+Assistant's model list ([changelog](CHANGELOG.md)).
+
 **New in 0.1.1: the Assistant.** Describe what you want in a chat beside the canvas. It builds, changes, repairs, explains and runs the
 workflow on screen, and every answer is one Undo. It runs on your own graphics card and sends nothing anywhere, or it can use the Claude
 Code or Codex you already have. Ask it to install what a workflow needs, and it fetches the missing models after one question
@@ -27,8 +31,8 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 
 | In the box | |
 |---|---|
-| **119 templates** | ready workflows, grouped by 33 model families; with the examples there are 283 |
-| **[476 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
+| **124 templates** | ready workflows, grouped by 38 model families; with the examples there are 293 |
+| **[485 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
 | **[31 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
@@ -105,13 +109,13 @@ These work out of the box: each one was run with a workflow that ships with Graf
 | **Video with sound** | LTX-2.5<sup>R</sup> · MiniMax H3<sup>R</sup> |
 | **Guided video** | Wan 2.1 VACE 1.3B · Wan 2.2 VACE Fun A14B · Wan 2.2 Fun Control 5B · Wan 2.2 Animate 14B · SCAIL-2 · MAGREF 14B |
 | **Talking people** | Wan 2.2 S2V 14B · HuMo 1.7B and 17B · InfiniteTalk |
-| **Speech** | Kokoro v1.0 · Chatterbox, Chatterbox Turbo and Chatterbox Multilingual (23 languages) · Qwen3-TTS 12Hz 0.6B Base, 1.7B CustomVoice and 1.7B VoiceDesign |
-| **Speech to text** | Whisper large-v3 turbo, with subtitles |
+| **Speech** | Kokoro v1.0 · Chatterbox, Chatterbox Turbo and Chatterbox Multilingual (23 languages) · Qwen3-TTS 12Hz 0.6B Base, 1.7B CustomVoice and 1.7B VoiceDesign · VoxCPM2 (30 languages, 48 kHz, voice design and cloning) |
+| **Speech to text** | Whisper large-v3 turbo, with subtitles · Cohere Transcribe 2.0 and Nano (14 languages, word timestamps, timing of a known text) |
 | **Music** | ACE-Step 1.5 (turbo and base) · ACE Music V1 Flash<sup>R</sup> · Stable Audio 3 (small music, small sfx, medium)<sup>R</sup> · MiniMax Music 3<sup>R</sup> · YuE2<sup>NC</sup> |
 | **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
 | **Sound for video** | MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
 | **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Direct3D-V3, fine detail on a coarse mesh · Hunyuan3D 2.1, shape and textures<sup>R</sup> |
-| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Video: RelayVSR (2x, 4x) and Kandinsky VSR (2x, 2.25x, 4x) · Faces: GFPGAN v1.4 and RestoreFormer++ |
+| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Pictures: Kandinsky ImageSR 2.0 and 2.0 Flash (x1, x2, x4) · Video: RelayVSR (2x, 4x) and Kandinsky VSR (2x, 2.25x, 4x) · Faces: GFPGAN v1.4 and RestoreFormer++ |
 
 And around them:
 

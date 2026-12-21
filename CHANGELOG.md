@@ -5,6 +5,28 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-22
+
+### Added
+
+- **Kandinsky ImageSR 2.0 and 2.0 Flash:** one-step picture clean-up and 2x/4x upscaling with a creativity control (restoration pack,
+  template "Kandinsky ImageSR upscale a picture").
+- **Kandinsky VSR:** upscale video x2, x2.25 or x4 with Kandinsky 6.0 VSR 2.0 (restoration pack, template "Kandinsky VSR video upscale").
+- **Direct3D-V3:** refine a coarse 3D model into a detailed one with a picture of the same view (3D pack, template "Direct3D-V3 photo to
+  detailed 3D model", with TRELLIS.2 as the coarse mesh). The example that makes the picture first as a clay render uses Qwen-Image 2.1
+  Turbo, whose licence is non-commercial.
+- **Cohere Transcribe 2.0 and Nano:** speech to text in 14 languages, word timestamps, verbatim or clean text, and a node that times a
+  known text (lyrics) against audio (speech pack, template "Cohere Transcribe subtitles").
+- **VoxCPM2:** text to speech in 30 languages at 48 kHz, a voice designed from a description, cloning from a clip with style control, and
+  the closest clone from a clip with its transcript; the sound streams while it is made (speech pack, template "VoxCPM2 voice design").
+- **Qwen4 35B-A3B** is in the Assistant's model list. It was scored with the Assistant's 20 tasks: as many solved as Qwen3.8 27B but
+  slower, so it is not suggested for a card ([The Assistant](docs/assistant.md)).
+- Graft now offers downloads for 191 models instead of 180.
+
+### Changed
+
+- The 0.1.x freeze has the new nodes, model rules and downloads added; nothing that 0.1.1 promised changed.
+
 ## [0.1.1] - 2026-12-21
 
 ### The big things
@@ -964,7 +986,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/afterlab/graft/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/afterlab/graft/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.7...v0.1.0
 [0.1.0-alpha.7]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.6...v0.1.0-alpha.7
