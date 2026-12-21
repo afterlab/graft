@@ -384,6 +384,8 @@ pub fn pick(choice: &Choice, pc: &Pc, roots: &[PathBuf]) -> Result<Arc<Picked>, 
         return Ok(Arc::new(Picked::outside(*agent)));
     }
     let model = match choice {
+        // Chosen on a PC with a card, and now there is none (or the PC is another): no built-in assistant here (plan E).
+        Choice::Listed(_) if !pc.can_run() => return Err(NO_CARD.to_owned()),
         Choice::Listed(id) => model(id).ok_or_else(|| format!("No model is called {id}"))?,
         _ => pc.recommended().ok_or(NO_CARD)?,
     };

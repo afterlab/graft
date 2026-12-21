@@ -174,6 +174,10 @@ fn a_model_is_picked_only_when_it_is_here_whole() {
         &roots,
     );
     assert_eq!(large.unwrap().context, LONG_CONTEXT);
+    // Chosen once on a PC with a card: where there is none, there is no built-in assistant, also with the files here.
+    let gone = Choice::Listed("qwen3.5-9b".into());
+    assert_eq!(why(&gone, &pc(&[], 64)), NO_CARD);
+    assert_eq!(why(&gone, &pc(&[4096], 64)), NO_CARD);
     let wrong = Choice::File(dir.join("photo.png"));
     assert!(why(&wrong, &here).contains("no language model"));
     let _ = std::fs::remove_dir_all(&dir);

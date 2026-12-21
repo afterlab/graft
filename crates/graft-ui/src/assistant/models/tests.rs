@@ -603,4 +603,9 @@ fn the_first_screen_offers_what_the_card_runs_and_nothing_without_a_card(cx: &mu
         none.hub.read_with(cx, |h, _| h.target().is_none()),
         "no card, no model to offer"
     );
+    none.assistant.use_model(Choice::Listed(B.into()));
+    assert!(
+        none.hub.read_with(cx, |h, _| h.target().is_none()),
+        "nor the one chosen on a PC with a card"
+    );
 }

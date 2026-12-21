@@ -761,7 +761,11 @@ impl Hub {
             Some(Choice::Listed(id)) => models::model(&id),
             _ => None,
         };
-        chosen.or_else(|| self.pc.as_ref()?.recommended())
+        // Without a card that runs one, a model chosen on another day is no offer either (plan E).
+        let runs = self.pc.as_ref().is_none_or(Pc::can_run);
+        chosen
+            .filter(|_| runs)
+            .or_else(|| self.pc.as_ref()?.recommended())
     }
 }
 
