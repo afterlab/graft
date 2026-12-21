@@ -157,12 +157,14 @@ jobs:
           python -c "import os, torch; print(os.cpu_count(), 'processors, PyTorch uses', torch.backends.cpu.get_cpu_capability())"
 
       # The file is alone in this run, so it need not start a process of its own, and its log (the time of every family) is not captured.
+      # A run that hangs is stopped before the job's limit with every thread's stack in the log (faulthandler on SIGABRT).
       - name: Streamed models
         env:
+          PYTHONFAULTHANDLER: "1"
           GRAFT_TEST_OWN_PROCESS: "1"
           GRAFT_STREAMED_SHARD: ${{ matrix.shard }}
           GRAFT_STREAMED_RAN: streamed-ran-${{ strategy.job-index }}.json
-        run: PYTHONPATH="$(python tools/ci_python.py pythonpath)" python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v
+        run: PYTHONPATH="$(python tools/ci_python.py pythonpath)" timeout -s ABRT 25m python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v
 
       - uses: actions/upload-artifact@v7
         with:
