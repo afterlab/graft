@@ -29,7 +29,8 @@ from graft_core.configs import config_dir, load_config
 # encoder family -> (multimodal model class, its config class, vendored config folder)
 VL_CLASSES = {"qwen3_vl": ("Qwen3VLModel", "Qwen3VLConfig", "qwen3-vl"),
               "qwen2_5_vl": ("Qwen2_5_VLModel", "Qwen2_5_VLConfig", "qwen2.5-vl"),
-              "qwen3_5": ("Qwen3_5Model", "Qwen3_5Config", "qwen3.5")}
+              "qwen3_5": ("Qwen3_5Model", "Qwen3_5Config", "qwen3.5"),
+              "qwen4_moe": ("Qwen4MoeModel", "Qwen4MoeConfig", "qwen4")}
 # (depth, deepstack mergers) -> indexes of the vision blocks feeding them (Qwen3-VL releases: 2B/4B 24 blocks, 8B/32B 27).
 DEEPSTACK = {(24, 3): [5, 11, 17], (27, 3): [8, 16, 24]}
 TOKEN_KEYS = ("image_token_id", "video_token_id", "vision_start_token_id", "vision_end_token_id")
@@ -88,12 +89,17 @@ def build_vl(encoder: Any, header: dict[str, Any], prefix: str) -> nn.Module:
     model_cls, config_cls, folder = VL_CLASSES[family]
     raw = load_config(folder)
     text = encoder.model.config
-    config = getattr(transformers, config_cls)(text_config=text.to_dict(), vision_config=vision_config(family, header, prefix),
+    # Qwen4: the wrapper is made with a text model of one layer and no n-gram table (80 GB before it would go to the meta device); the built
+    # one takes its place, and its config that of the wrapper.
+    small = {"num_hidden_layers": 1, "layer_types": text.layer_types[:1], "ple_layer_ids": []} if family == "qwen4_moe" else {}
+    config = getattr(transformers, config_cls)(text_config={**text.to_dict(), **small}, vision_config=vision_config(family, header, prefix),
                                                **{k: raw[k] for k in TOKEN_KEYS if k in raw})
     for c in (config, config.text_config, config.vision_config):
         c._attn_implementation = hf_impl()
     vl = empty_module(lambda: getattr(transformers, model_cls)(config))
     vl.language_model = encoder.model
+    if small:
+        vl.config.text_config = text
     return vl
 
 
