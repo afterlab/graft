@@ -5,9 +5,29 @@
 #   is the default where comes from the 20 tasks of graft-assistant (examples/score.rs), three times each, on cards of 24, 16, 12 and 8 GB.
 # thinking: the tokens it thinks before an answer, for a model that solves two tasks more with them; none: it answers at once.
 # vram_16k, vram_32k: the most of the card it held while it wrote, with 16,000 and 32,000 tokens of conversation, in GB (10^9 bytes);
-#   measured on an RTX 4090 unless `estimate` says otherwise.
+#   measured on an RTX 4090 unless `estimate` says otherwise. A mixture of experts fills the card with the experts it uses most.
+# off_card_gb: what of its file needs not be on the card (experts and tables read on the processor).
 # An id is also the folder of its files, llm/<id>/. A new one goes into ASSISTANT_FOLDERS of graft-registry (models/hint.rs) too: that
 # keeps its files out of the model inputs of workflows (a test says so when it is forgotten).
+
+[[model]]
+id = "qwen4-35b-a3b"
+title = "Qwen4 35B-A3B"
+good_at = "Broad knowledge, few experts at work at once"
+off_card_gb = 30.2
+vram_16k = 22.6
+vram_32k = 23.4
+license = { name = "Apache 2.0", url = "https://www.apache.org/licenses/LICENSE-2.0" }
+repo = "bartowski/Qwen4-35B-A3B-GGUF"
+revision = "beca70cfdea28322e3ed11e224848936fb0ccfc6"
+[model.file]
+path = "Qwen4-35B-A3B-Q4_0.gguf"
+size = 32171284768
+sha256 = "5e11353aa0d491b399c67f6a27faec40574f33d85c8c6359a3fe1951c541f196"
+[model.pictures]
+path = "mmproj-Qwen4-35B-A3B-bf16.gguf"
+size = 902822112
+sha256 = "fa3362663e3f003bf4b5af85b263beab3f9ca2deb1375b4237445cba3e159b2e"
 
 [[model]]
 id = "qwen3.8-27b"

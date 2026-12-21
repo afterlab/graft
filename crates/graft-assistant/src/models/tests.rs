@@ -58,8 +58,8 @@ fn a_model_that_cannot_be_read_into_ram_is_not_recommended() {
         Some("qwen3.5-9b")
     );
     let fits: Vec<Fit> = MODELS.iter().map(|m| m.fit(&pc16(24564))).collect();
-    assert_eq!(fits[..2], [Fit::No, Fit::No], "Too large for this PC");
-    assert!(matches!(fits[2], Fit::Card { .. }));
+    assert_eq!(fits[..3], [Fit::No; 3], "Too large for this PC");
+    assert!(matches!(fits[3], Fit::Card { .. }));
     // 24 GiB of RAM take 14.4 GB of models, 32 GiB 20.6: the largest model from there.
     assert_eq!(
         pc(&[24564], 24).recommended().map(|m| m.id.as_str()),
@@ -90,19 +90,18 @@ fn each_model_says_how_it_runs_here() {
             context: SHORT_CONTEXT,
         },
     );
-    assert_eq!(fits(&[24564], 64), [long; 5]);
-    assert_eq!(fits(&[16376], 32), [Fit::Slow, long, long, long, long]);
-    assert_eq!(fits(&[12282], 32), [Fit::Slow, long, long, long, long]);
-    // In RAM a model needs its own size and 8 GB for the rest: 17.5 GB for the second one, of 17.2 and 34.4.
-    assert_eq!(
-        fits(&[8188], 16),
-        [Fit::No, Fit::No, Fit::Slow, short, short]
-    );
+    assert_eq!(fits(&[24564], 64), [long; 6]);
+    // Qwen4's file (32 GB) is more than what models may take of 32 GiB of RAM.
+    let no = Fit::No;
+    assert_eq!(fits(&[16376], 32), [no, Fit::Slow, long, long, long, long]);
+    assert_eq!(fits(&[12282], 32), [no, Fit::Slow, long, long, long, long]);
+    // In RAM a model needs its own size and 8 GB for the rest: 17.5 GB for the third one, of 17.2 and 34.4.
+    assert_eq!(fits(&[8188], 16), [no, no, no, Fit::Slow, short, short]);
     assert_eq!(
         fits(&[8188], 32),
-        [Fit::Slow, Fit::Slow, Fit::Slow, short, short]
+        [no, Fit::Slow, Fit::Slow, Fit::Slow, short, short]
     );
-    assert_eq!(fits(&[], 64), [Fit::No; 5]);
+    assert_eq!(fits(&[], 64), [Fit::No; 6]);
 }
 
 #[test]
@@ -123,7 +122,8 @@ fn the_list_is_whole_and_its_folders_are_kept_from_workflows() {
                 m.id
             );
         }
-        assert!(m.vram_16k < m.vram_32k && m.vram_16k > m.file.size as f64 / 1e9);
+        let on_card = m.file.size as f64 / 1e9 - m.off_card_gb;
+        assert!(m.vram_16k < m.vram_32k && m.vram_16k > on_card, "{}", m.id);
         assert!(!m.good_at.is_empty() && !m.license.name.is_empty());
         let files = m.resolved(&NetworkSettings::default()).files;
         let first = &files[0];
