@@ -126,7 +126,7 @@ class Experts(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def layer(self, kernels: bool) -> RoutedExperts:
-        path = tiny.write_qwen4(self.root / "e.gguf", self.model)
+        path = tiny.write_qwen4(self.root / f"e-{kernels}.gguf", self.model)  # Windows cannot write over a mapped file
         self.model = reference(self.model, path)[0]
         return load_llm(path, kernels=kernels).model.layers[0].mlp.experts
 
