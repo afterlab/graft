@@ -6,17 +6,30 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import graft as g
+
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 VARIANTS = {"flux1.dev": "FLUX.1 dev", "flux1.schnell": "FLUX.1 schnell", "flux1.krea": "FLUX.1 Krea dev", "flux1.fill": "FLUX.1 Fill", "flux1.depth": "FLUX.1 Depth",
             "flux1.canny": "FLUX.1 Canny", "flux1.kontext": "FLUX.1 Kontext"}
 
 
+# Steps a Sampler fed by a model of each is set to: schnell's 4, Krea dev and Kontext as their templates (28), else 20.
+STEPS = {"flux1.schnell": 4, "flux1.krea": 28, "flux1.kontext": 28}
+
+
 def _sampling(arch: str) -> SamplingDefaults:
     if arch == "flux1.schnell":
-        return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "none"}, guidance_embed=False, steps=4)
+        return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "none"}, guidance_embed=False, steps=STEPS[arch])
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "dynamic", "base_shift": 0.5, "max_shift": 1.15},
-                            guidance_embed=True, steps=20)
+                            guidance_embed=True, steps=STEPS.get(arch, 20))
+
+
+# size_step: the sides are a multiple of 16 (the latent is packed 2x2); max_pixels: size presets above it are not offered.
+g.arch_spec("flux1", "FLUX.1", latent={"channels": 16, "downscale": 8, "size_step": 16, "max_pixels": 2097152}, sampling=fitting(_sampling("flux1")))
+for _arch, _title in VARIANTS.items():
+    g.arch_spec(_arch, _title, parent="flux1", sampling=fitting(_sampling(_arch)))
 
 
 def _load(descriptor: dict) -> Any:

@@ -53,6 +53,11 @@ impl WorkerLaunch {
         ] {
             cmd.env_remove(var);
         }
+        if let Some((var, value)) = crate::cpu::worker_env()
+            && std::env::var_os(var).is_none()
+        {
+            cmd.env(var, value);
+        }
         cmd.envs(
             config
                 .extra_env
@@ -203,4 +208,33 @@ fn check_hello(hello: &Hello) -> Result<(), WorkerError> {
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On any machine: the worker gets the variable exactly where the processor needs it.
+    #[test]
+    fn a_worker_is_started_with_what_its_processor_needs() {
+        let launch = WorkerLaunch::Python {
+            python: std::env::current_exe().unwrap(),
+            env_dir: std::env::temp_dir(),
+        };
+        let config = WorkersConfig::new(WorkerDirs {
+            temp: String::new(),
+            cache: String::new(),
+            outputs: String::new(),
+        });
+        let cmd = launch.command(&config).unwrap();
+        let wanted = crate::cpu::worker_env()
+            .filter(|(var, _)| std::env::var_os(var).is_none())
+            .map(|(_, value)| std::ffi::OsStr::new(value));
+        let got = cmd
+            .get_envs()
+            .find(|(var, _)| *var == "ONEDNN_MAX_CPU_ISA")
+            .and_then(|(_, value)| value);
+        println!("ONEDNN_MAX_CPU_ISA for a worker here: {got:?}");
+        assert_eq!(got, wanted);
+    }
 }

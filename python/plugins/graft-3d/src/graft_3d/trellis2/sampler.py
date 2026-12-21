@@ -44,7 +44,7 @@ def sample(model: Model, noise: torch.Tensor, cond: torch.Tensor, neg_cond: torc
             return model(x_t, tt, neg_cond)
         pos = model(x_t, tt, cond)
         neg = model(x_t, tt, neg_cond)
-        pred = g * pos + (1 - g) * neg
+        pred = g * pos + (1 - g) * neg  # the release's form of CFG: it rounds differently from both forms of `cfg_mix`
         if guidance_rescale > 0:
             scale = sigma_min + (1 - sigma_min) * t
             x0_pos = (1 - sigma_min) * x_t - scale * pos

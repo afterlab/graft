@@ -4,7 +4,7 @@ Generate a song's frames (25 per second) from a music description and lyrics: th
 
 ## Inputs
 
-- **text encoder** (`Clip<minimax_music3>`)
+- **Text encoder** (`Clip<minimax_music3>`)
 - **caption** (`String`, default ""): The music description: genre, BPM, key, mood, vocals, instruments, arrangement (a structured caption: global metadata, vocal details, arrangement).
 - **lyrics** (`String`, default ""): Lyrics with section tags such as [Verse] and [Chorus], each tag on its own line (text after a tag on its line is dropped). [Instrumental] sections are sung by nobody.
 - **max_seconds** (`Float`, default 60.0): Longest song, in seconds (up to 6 minutes); the model may end it earlier.

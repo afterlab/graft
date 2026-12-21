@@ -275,7 +275,7 @@ class PartAdapter:
 
     def __init__(self, network: Any):
         self.network = network
-        self.batch_tokens = getattr(network, "batch_tokens", None)
+        self.batch_tokens, self.reads = getattr(network, "batch_tokens", None), getattr(network, "reads", None)
 
     def __call__(self, x_in: PartState, t: PartState, entries: list[Any], extra: dict | None = None) -> PartState:
         out = self.network(x_in, t, entries) if extra is None else self.network(x_in, t, entries, extra)

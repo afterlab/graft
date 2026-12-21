@@ -1,0 +1,87 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a11-7c00-8e1a-3b2c1d0e0f04",
+  "meta": {
+    "title": "Scene cuts example",
+    "description": "Load a video, find its scenes, save the first picture of each. Pick the video with --set n_load:file='{\"path\": \"clip.mp4\"}'.",
+    "tags": [
+      "example",
+      "plugin"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "example.video": "^0.1",
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.media@1.1/LoadVideoClip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "../../input/clip.mp4"
+          }
+        }
+      }
+    },
+    "n_scenes": {
+      "type": "example.video@1.0/SceneCuts",
+      "inputs": {
+        "video": {
+          "from": "n_load:video"
+        },
+        "give": {
+          "value": "pictures"
+        },
+        "threshold": {
+          "value": 0.15
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_scenes:pictures"
+        },
+        "filename_prefix": {
+          "value": "scene"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            -425,
+            0
+          ],
+          "width": 275
+        },
+        "n_scenes": {
+          "pos": [
+            -100,
+            0
+          ],
+          "width": 275
+        },
+        "n_save": {
+          "pos": [
+            225,
+            0
+          ],
+          "width": 275
+        }
+      }
+    }
+  }
+}

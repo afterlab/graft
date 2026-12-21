@@ -574,6 +574,7 @@ fn main() {
             .map(PathBuf::from)
             .collect(),
         start_screen: has_flag("--start"),
+        on_quit: None,
         dev: graft_ui::dev::Presets {
             events,
             data_dir: arg_value("--data-dir").map(PathBuf::from),

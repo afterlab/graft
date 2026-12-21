@@ -35,7 +35,8 @@ from graft_core.text.api import NotReady
 log = logging.getLogger("graft.text")
 LOADER = "graft_core.llm"
 # Subtypes whose release has a separate (untied) lm_head: a file of theirs without one is an encoder export.
-UNTIED = frozenset({"qwen3_8b", "qwen3_14b", "qwen3_32b", "qwen3vl_8b", "qwen3vl_32b", "qwen3vl_32b_h3", "qwen25vl_7b", "qwen35_9b"})
+UNTIED = frozenset({"qwen3_8b", "qwen3_14b", "qwen3_32b", "qwen3vl_8b", "qwen3vl_32b", "qwen3vl_32b_h3", "qwen25vl_7b", "qwen35_9b",
+                    "qwen35_27b"})
 # generation_config.json keys kept as sampling defaults (transformers names -> ours).
 GENERATION_KEYS = {"max_new_tokens": "max_new_tokens", "temperature": "temperature", "top_p": "top_p", "top_k": "top_k",
                    "min_p": "min_p", "repetition_penalty": "repetition_penalty", "do_sample": "do_sample"}
@@ -93,6 +94,7 @@ class LLM(nn.Module):
         self.generation = dict(generation or {})
         self.info = info
         self.source = None if source is None else str(source)
+        self.chat_template: str | None = None  # the file's own chat template (None: the tokenizer's)
         object.__setattr__(self, "_encoder", None)  # the text encoder this LM was built from (VL towers attach to it)
         object.__setattr__(self, "_look", None)  # pictures of the running generation (see `looking`)
         self.fast = False  # CUDA-graph decode step (see `set_fast`)
@@ -137,10 +139,12 @@ class LLM(nn.Module):
         return self.lm_head(out.last_hidden_state[:, -1:])[:, -1].float()
 
     def _decode_call(self, ids: torch.Tensor, cache: Any, device: Any) -> Callable[..., Any]:
-        """The decoder call; a one-token step on the accelerator with a static cache goes through a compiled model (not a
-        streamed one: a recorded graph reads the weights where they were, and streamed blocks move)."""
-        if not (self.fast and not is_streamed(self.model) and cache is not None and ids.shape[1] == 1 and torch.device(device).type == "cuda"
-                and type(cache).__name__ == "StaticCache"):
+        """The decoder call; a one-token step on the accelerator with a static cache goes through a compiled model. Not a
+        streamed one: a recorded graph reads the weights where they were, and streamed blocks move. Nor one whose embedding table
+        stays in host memory: nothing that begins on the processor is recorded, so compiling would only cost time."""
+        table = getattr(self.model, "embed_tokens", None)
+        if not (self.fast and not getattr(table, "host", False) and not is_streamed(self.model) and cache is not None and ids.shape[1] == 1
+                and torch.device(device).type == "cuda" and type(cache).__name__ == "StaticCache"):
             return self.model
         if self._compiled is None:
             object.__setattr__(self, "_compiled", _Compiled(self.model))
@@ -188,16 +192,20 @@ def _storage(storage: torch.dtype | str | None) -> torch.dtype | None:
     return storage_dtype(storage)
 
 
-def _lm_head(info: Any, path: Path, model: nn.Module, device: Any, storage: torch.dtype | None) -> nn.Module:
+def _lm_head(info: Any, path: Path, model: nn.Module, device: Any, storage: torch.dtype | None, *, kernels: bool = False,
+             check: Callable[[], None] | None = None) -> nn.Module:
     from graft_core.loading.meta import empty_module
     from graft_core.loading.quant import load_quantized
     from graft_core.text.gguf import read_header, read_quant_state
 
     header, _meta = read_header(path)
     keys = [k for k in header if k.endswith("lm_head.weight") and not k.startswith("mtp.")]
+    tied = not keys and info.subtype not in UNTIED
+    if tied and kernels and getattr(model.embed_tokens, "host", False):  # the table stays in host memory: the head gets its own copy
+        keys = [info.prefix + "embed_tokens.weight"]
     if keys:
         prefix = keys[0][: -len("weight")]
-        state = {"lm_head." + k[len(prefix):]: v for k, v in read_quant_state(path, prefixes=[prefix]).items()}
+        state = {"lm_head." + k[len(prefix):]: v for k, v in read_quant_state(path, prefixes=[prefix], kernels=kernels).items()}
 
         class Head(nn.Module):
             def __init__(self):
@@ -205,9 +213,9 @@ def _lm_head(info: Any, path: Path, model: nn.Module, device: Any, storage: torc
                 self.lm_head = nn.Linear(info.hidden, info.vocab, bias=False)
 
         holder = empty_module(Head)
-        load_quantized(holder, state, device=device, compute_dtype=torch.bfloat16, storage=storage)
+        load_quantized(holder, state, device=device, compute_dtype=torch.bfloat16, storage=storage, kernels=kernels, check=check)
         return holder.lm_head.eval().requires_grad_(False)
-    if info.subtype in UNTIED:
+    if not tied:
         raise NotReady(f"{path.name} has no lm_head (a text-encoder export of {info.subtype}, whose release does not tie it to the "
                        "embeddings): generation needs the full model file")
     return TiedHead(model.embed_tokens)
@@ -242,11 +250,16 @@ def default_eos(tok: Any) -> list[int]:
 
 
 def load_llm(path: str | Path, *, device: str | torch.device = "auto", storage: torch.dtype | str | None = None, mmproj: str | Path | None = None,
-             prefer: str | None = None) -> LLM:
+             prefer: str | None = None, kernels: bool = False, check: Callable[[], None] | None = None) -> LLM:
     """Build the causal LM of a decoder-LLM file (Qwen3, Qwen3-VL and Qwen2.5-VL language models, Qwen3.5). `device`: where the
     weights are put (auto = the CPU; the model manager moves them). `storage`: the dtype, or its `weight_dtype` label, the plain
     linear weights are re-stored in (None / auto: as the file). `mmproj`: the GGUF vision file of the model, read when pictures
-    are shown to it (a file that ships its vision tower needs none). `prefer`: the decoder family to read the file as."""
+    are shown to it (a file that ships its vision tower needs none). `prefer`: the decoder family to read the file as.
+
+    `kernels`: the forms for writing long answers: GGUF linears as codes for torch's 4-bit kernel, the embedding table
+    in host memory and the file's own chat template. The text is not the same to the last word as without it. `check` is called
+    before every layer is loaded; raise in it to give the load up."""
+    from graft_core.text.gguf import read_header
     from graft_core.text.load import build
     from graft_core.text.loader import vision_projector
     from graft_core.text.registry import inspect
@@ -257,13 +270,15 @@ def load_llm(path: str | Path, *, device: str | torch.device = "auto", storage: 
     info = inspect(path, prefer=prefer)
     where = "cpu" if device in (None, "auto") else device
     st = _storage(storage)
-    encoder = build(info, path, device=where, storage=st)
+    encoder = build(info, path, device=where, storage=st, kernels=kernels, check=check)
     encoder.vision_file = tower
-    head = _lm_head(info, path, encoder.model, where, st)
+    head = _lm_head(info, path, encoder.model, where, st, kernels=kernels, check=check)
     tok = tokenizer(info.tokenizer)
     generation, eos = _generation_config(path)
     llm = LLM(encoder.model, head, tokenizer=tok, eos=eos or default_eos(tok), generation=generation, info=info, source=path)
     object.__setattr__(llm, "_encoder", encoder)
+    if kernels:
+        llm.chat_template = read_header(path)[1].get("tokenizer.chat_template")
     return llm
 
 
@@ -439,9 +454,11 @@ def generate(llm: Any, ids: Any, sampling: dict, stop: list[str] | None = None, 
 
 
 def chat_ids(llm: LLM, prompt: str, *, system: str | None = None, **template: Any) -> list[int]:
-    """One user turn (after an optional system turn) rendered with the release's chat template, generation prompt
+    """One user turn (after an optional system turn) rendered with the LLM's chat template, else the release's, generation prompt
     added (`template`: chat-template switches such as `enable_thinking`)."""
     turns = ([{"role": "system", "content": system}] if system is not None else []) + [{"role": "user", "content": prompt}]
+    if llm.chat_template is not None:
+        template = {"chat_template": llm.chat_template, **template}
     text = llm.tokenizer.apply_chat_template(turns, tokenize=False, add_generation_prompt=True, **template)
     return list(llm.tokenizer(text, add_special_tokens=False)["input_ids"])
 

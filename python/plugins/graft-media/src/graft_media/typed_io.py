@@ -8,31 +8,8 @@ import graft as g
 import numpy as np
 import torch
 
-from graft_media import audio_io
+from graft_core.packs import MAX_CHANNELS, read_sound as read_audio  # noqa: F401 - the nodes call it as `typed_io.read_audio`
 from graft_media import ffmpeg as ff
-
-MAX_PCM_BYTES = 1 << 30  # 1 GiB of float32 samples (about 1.5 hours of stereo at 48 kHz) per decoded track
-MAX_CHANNELS = 8
-
-
-def read_audio(ctx: g.Context, src: Path, *, start: float = 0.0, duration: float = 0.0, rate: int = 0) -> g.AudioValue:
-    """Decode the first audio stream of `src` (a video's sound too) in the range to float32 [1, C, S]; `rate` > 0 resamples."""
-    info = ff.probe(src, ctx)
-    if not info.has_audio:
-        raise g.UserError(f"{src.name!r} has no audio stream")
-    channels = min(max(info.channels, 1), MAX_CHANNELS)
-    out_rate = int(rate) if rate and rate > 0 else int(info.sample_rate)
-    argv = [ff.find("ffmpeg"), *ff.BASE, *audio_io._range(start, duration), *ff.INPUT_OPTS, "-i", ff.url(src), "-map", "0:a:0", "-vn", "-sn",
-            "-ac", str(channels), "-ar", str(out_rate), "-f", "f32le", "-acodec", "pcm_f32le", "pipe:1"]
-    with ff.Proc(argv, capture=True, ctx=ctx) as proc:
-        data = proc.read_all(MAX_PCM_BYTES)
-        proc.finish("decoding the audio", ctx)
-    usable = len(data) // (4 * channels) * (4 * channels)
-    if not usable:
-        raise g.UserError(f"no audio was decoded from {src.name!r} (start past the end?)")
-    pcm = torch.from_numpy(np.frombuffer(data[:usable], dtype="<f4").copy()).reshape(-1, channels).t().contiguous()
-    return g.AudioValue(waveform=pcm.unsqueeze(0), sample_rate=out_rate)
-
 
 def check_audio(audio: g.AudioValue) -> torch.Tensor:
     """The waveform as [C, S] float32 for encoding; a batch of several clips is refused."""

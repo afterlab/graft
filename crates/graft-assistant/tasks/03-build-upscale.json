@@ -1,0 +1,25 @@
+{
+  "group": "build",
+  "request": "I have a small photo. I want a workflow that makes it bigger with an upscale model and saves it.",
+  "check": {
+    "valid": true,
+    "links": [
+      [
+        "LoadImage",
+        "UpscaleWithModel"
+      ],
+      [
+        "LoadUpscaleModel",
+        "UpscaleWithModel"
+      ],
+      [
+        "UpscaleWithModel",
+        "SaveImage"
+      ]
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"open_template","arguments":{"name":"recipe-upscale"}}]},
+    {"text":"Choose your photo in the node Image, then press Run."}
+  ]
+}

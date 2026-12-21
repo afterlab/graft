@@ -38,7 +38,7 @@ fn schema_of<T: JsonSchema>(defs: &mut Map<String, Value>) -> Value {
 const EDIT_GRAPH: &str = r#"Edit a document: the ops run in order as one undoable step, all or nothing (a refusal names the op and changes nothing). The user sees the edit live.
 scope is the graph an op works in: "root" (the top graph) or a subgraph id. Every op takes it, except expose_*, unexpose_*, set_meta and the subgraph ops that take an id.
 A port is "node:port". A node input is {"value": v} or {"from": "node:port"}. Choose the node ids yourself; later ops can use them, in the same call too. describe_node gives a type's ports and a ready add_node op; list_models gives the name of a model input. Positions may be left out. A graph makes something when it ends in an output node (SaveImage).
-Returns revision, id_map (the ids given), changes and diagnostics (what is still missing).
+Returns revision, id_map (the ids given), changes and diagnostics (what is still missing); when a model was wired into a Sampler, also fitting: the steps, CFG, sampler and scheduler that fit that model and, in ops, the set_input edits that give them (send them as the next edit; this one sets none).
 Examples:
 {"op":"add_node","scope":"root","id":"ckpt","type":"graft.core@1.0/LoadCheckpoint","inputs":{"ckpt":{"value":{"name":"NAME","kind":"checkpoint"}}}}
 {"op":"add_node","scope":"root","id":"pos","type":"graft.core@1.0/TextEncodeSDXL","inputs":{"clip":{"from":"ckpt:clip"},"text":{"value":"a red fox"}}}
@@ -208,6 +208,27 @@ pub fn static_tools() -> Vec<Tool> {
             object(
                 json!({"path": {"type": "string"}, "new_title": {"type": "string"}, "png": {"type": "string"}}),
                 &[],
+            ),
+            false,
+        ),
+        tool(
+            "list_templates",
+            "The workflows Graft ships with: name (for open_template), title, description, tags and the models each loads. Starting from one is the surest way to a working graph.",
+            object(
+                json!({
+                    "query": {"type": "string", "description": "Words for what it should make or the model, e.g. 'upscale photo'; empty lists all."},
+                    "limit": {"type": "integer", "minimum": 1, "description": "The best hits first."},
+                }),
+                &[],
+            ),
+            true,
+        ),
+        tool(
+            "open_template",
+            "Open a shipped workflow as a new document, with the installed models filled in. Returns the document id; the next document edits go to it. A name that does not exist is answered with the closest ones.",
+            object(
+                json!({"name": {"type": "string", "description": "A name from list_templates, e.g. 'sdxl-text-to-image'."}}),
+                &["name"],
             ),
             false,
         ),

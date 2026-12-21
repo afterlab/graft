@@ -51,6 +51,7 @@ FP8 = "fp8_e4m3fn"
 CHOICES = ("auto", *DTYPES, FP8)
 
 
+# Stays: fp8 storage (not a `dtype` label) computes in fp16, where `torch_dtype` raises.
 def compute_dtype(dtype: str) -> torch.dtype:
     """The dtype a ControlNet of descriptor dtype `dtype` computes in (fp8 storage computes in fp16)."""
     return DTYPES.get(dtype, torch.float16)

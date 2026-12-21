@@ -1,0 +1,37 @@
+{
+  "group": "build",
+  "request": "Make a workflow that paints a red fox in the snow with SDXL.",
+  "check": {
+    "valid": true,
+    "nodes": [
+      "Sampler",
+      "SaveImage"
+    ],
+    "links": [
+      [
+        "LoadCheckpoint",
+        "Sampler"
+      ],
+      [
+        "Sampler",
+        "VAEDecode"
+      ],
+      [
+        "VAEDecode",
+        "SaveImage"
+      ]
+    ],
+    "values": [
+      {
+        "type": "TextEncodeSDXL",
+        "input": "text",
+        "contains": "fox"
+      }
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"open_template","arguments":{"name":"sdxl-text-to-image"}}]},
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"set_input","to":"n_pos:text","value":"a red fox in the snow, soft morning light"}]}}]},
+    {"text":"It paints a red fox in the snow. Press Run to see it."}
+  ]
+}

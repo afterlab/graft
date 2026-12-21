@@ -175,7 +175,7 @@ impl PrefsWindow {
         })
         .control(move |_, _| {
             let (view, name) = (v2.clone(), delete_name.clone());
-            let (label, said) = if confirming { ("Confirm", format!("Confirm: delete {name}")) } else { ("Delete", format!("Delete {name}")) };
+            let (label, said) = if confirming { ("Confirm", format!("Confirm: remove {name}")) } else { ("Remove", format!("Remove {name}")) };
             Button::new(("var-delete", i)).label(label).accessibility_label(said).outline().small().on_click(move |_, _, cx| view.update(cx, |this, cx| this.delete_variable(&name, cx))).into_any_element()
         })
     }

@@ -1,0 +1,280 @@
+"""Running ffmpeg and ffprobe: what a media file holds, and one child process with pipes.
+
+Processes start from argument vectors, never a shell string; user paths are made absolute and passed as `file:` URLs after `-i`, so a name
+starting with `-` is never an option and `pipe:`, `http:` or `concat:` names are never protocols. Inputs run with a protocol whitelist of
+`file,pipe`. stderr goes to a temp file (never a pipe that can fill up) and its tail is reported on failure. A cancelled task kills its child
+through a watchdog thread, so a blocked read or write returns at once.
+"""
+
+from __future__ import annotations
+
+import functools
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, BinaryIO
+
+import graft as g
+
+from graft_core.video.ffmpeg import NO_WINDOW, configured, find_ffmpeg, hint, log, version
+
+BASE = ["-nostdin", "-hide_banner", "-loglevel", "error"]
+INPUT_OPTS = ["-protocol_whitelist", "file,pipe"]
+MAX_PROBE_BYTES = 4 << 20
+MAX_SIDE = 16384
+MAX_STDERR = 4000
+
+
+@functools.lru_cache(maxsize=None)
+def find(tool: str) -> str:
+    """The executable of `ffmpeg` (`find_ffmpeg`) or `ffprobe`; a missing one is a user error naming the config key."""
+    if tool == "ffmpeg":
+        return find_ffmpeg()
+    found, where = configured(tool), "environment"
+    if found is None and (w := shutil.which(tool)):
+        found, where = Path(w), "PATH"
+    if found is None:
+        try:
+            ffmpeg = find_ffmpeg()
+        except g.UserError:
+            ffmpeg = None
+        if ffmpeg and (beside := Path(ffmpeg).with_name("ffprobe" + (".exe" if ffmpeg.lower().endswith(".exe") else ""))).is_file():
+            found, where = beside, "next to ffmpeg"
+    if found is None:
+        raise g.UserError(f"{tool} was not found: {hint(tool)}")
+    log.info("%s: %s (%s), %s", tool, found, where, version(str(found)))
+    return str(found)
+
+
+def long_path(path: Path) -> str:
+    """Absolute path string; on Windows the `\\\\?\\` long-path form for paths beyond the classic limit."""
+    p = Path(os.path.abspath(path))
+    s = str(p)
+    if sys.platform == "win32" and len(s) >= 240 and not s.startswith("\\\\?\\"):
+        s = "\\\\?\\UNC\\" + s[2:] if s.startswith("\\\\") else "\\\\?\\" + s
+    return s
+
+
+def url(path: Path) -> str:
+    """`file:` URL (not percent-encoded) for an absolute path: never an option, never another protocol."""
+    return "file:" + long_path(path)
+
+
+def check_input(path: Path, what: str = "file") -> Path:
+    path = Path(path)
+    if not path.is_file():
+        raise g.UserError(f"the {what} {path.name!r} does not exist or is not a regular file")
+    return path
+
+
+def seconds(value: float) -> str:
+    return f"{max(float(value), 0.0):.6f}"
+
+
+class Proc:
+    """One child process with optional stdin/stdout pipes, stderr in a temp file and a cancel watchdog."""
+
+    def __init__(self, argv: list[str], *, stdin: bool = False, capture: bool = False, ctx: g.Context | None = None):
+        self.argv = argv
+        self._err: BinaryIO = tempfile.TemporaryFile()
+        self.p = subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE if stdin else subprocess.DEVNULL,
+            stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+            stderr=self._err,
+            creationflags=NO_WINDOW,
+        )
+        self._done = threading.Event()
+        if ctx is not None:
+            threading.Thread(target=self._watch, args=(ctx,), daemon=True, name="ffmpeg-cancel").start()
+
+    def _watch(self, ctx: g.Context) -> None:
+        while not self._done.wait(0.1):
+            if ctx.cancelled:
+                self.kill()
+                return
+
+    # -- io --
+
+    def write(self, data: bytes | memoryview) -> bool:
+        """False when the process closed its input (it failed; read `error()`)."""
+        try:
+            self.p.stdin.write(data)  # type: ignore[union-attr]
+            return True
+        except (BrokenPipeError, OSError, ValueError):
+            return False
+
+    def close_stdin(self) -> None:
+        try:
+            if self.p.stdin:
+                self.p.stdin.close()
+        except (BrokenPipeError, OSError):
+            pass
+
+    def read(self, n: int) -> bytes:
+        """Exactly `n` bytes, or fewer at the end of the stream."""
+        out = self.p.stdout.read(n)  # type: ignore[union-attr]
+        return out or b""
+
+    def read_all(self, limit: int) -> bytes:
+        data = self.p.stdout.read(limit + 1)  # type: ignore[union-attr]
+        if len(data) > limit:
+            self.kill()
+            raise g.UserError(f"{Path(self.argv[0]).name} produced more than {limit} bytes of output")
+        self.wait()
+        return data
+
+    # -- lifecycle --
+
+    def kill(self) -> None:
+        if self.p.poll() is None:
+            try:
+                self.p.kill()
+            except OSError:
+                pass
+
+    def wait(self) -> int:
+        code = self.p.wait()
+        self._done.set()
+        for stream in (self.p.stdout, self.p.stdin):
+            try:
+                if stream:
+                    stream.close()
+            except (BrokenPipeError, OSError):
+                pass
+        return code
+
+    def error(self) -> str:
+        self._err.seek(0)
+        text = self._err.read().decode("utf-8", "replace").strip()
+        return text[-MAX_STDERR:] if text else "no error output"
+
+    def finish(self, what: str, ctx: g.Context | None = None) -> None:
+        """Wait for the exit; a cancel raises `Cancelled`, a failure a user error with ffmpeg's own words."""
+        code = self.wait()
+        if ctx is not None:
+            ctx.check_cancelled()
+        if code != 0:
+            raise g.UserError(f"{what} failed (exit {code}): {self.error()}")
+
+    def __enter__(self) -> "Proc":
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        self.kill()
+        self.wait()
+        self._err.close()
+
+
+@dataclass
+class MediaInfo:
+    path: Path
+    format_name: str = ""
+    duration: float = 0.0
+    width: int = 0
+    height: int = 0
+    fps: float = 0.0
+    frames: int = 0  # 0 = unknown
+    frames_exact: bool = False
+    cfr: bool = False  # constant frame rate: r_frame_rate equals avg_frame_rate (a time seek lands on an exact frame)
+    video_codec: str = ""
+    audio_codec: str = ""
+    sample_rate: int = 0
+    channels: int = 0
+    has_video: bool = False
+    has_audio: bool = False
+    audio_duration: float = 0.0
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+def ratio(text: str | None) -> float:
+    try:
+        num, _, den = (text or "").partition("/")
+        value = float(num) / float(den or 1)
+        return value if value > 0 else 0.0
+    except (ValueError, ZeroDivisionError):
+        return 0.0
+
+
+def _num(value: Any, default: float = 0.0) -> float:
+    try:
+        v = float(value)
+        return v if v == v and v != float("inf") else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _rotation(stream: dict[str, Any]) -> int:
+    for side in stream.get("side_data_list", []) or []:
+        if "rotation" in side:
+            return int(_num(side["rotation"])) % 360
+    return int(_num((stream.get("tags") or {}).get("rotate"))) % 360
+
+
+def probe(path: Path, ctx: g.Context | None = None) -> MediaInfo:
+    """ffprobe JSON, bounded; dimensions are checked against `MAX_SIDE`. A cancel of `ctx` ends ffprobe."""
+    check_input(path)
+    argv = [find("ffprobe"), "-v", "error", *INPUT_OPTS, "-print_format", "json", "-show_format", "-show_streams", "-i", url(path)]
+    with Proc(argv, capture=True, ctx=ctx) as proc:
+        raw = proc.read_all(MAX_PROBE_BYTES)
+        if ctx is not None:
+            ctx.check_cancelled()
+        if proc.p.returncode != 0:
+            raise g.UserError(f"cannot read {path.name!r} as media: {proc.error()}")
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise g.UserError(f"ffprobe gave no usable answer for {path.name!r}") from exc
+    streams = data.get("streams") or []
+    fmt = data.get("format") or {}
+    info = MediaInfo(path=path, format_name=str(fmt.get("format_name", "")), duration=_num(fmt.get("duration")))
+    video = next((s for s in streams if s.get("codec_type") == "video" and not (s.get("disposition") or {}).get("attached_pic")), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if video:
+        w, h = int(_num(video.get("width"))), int(_num(video.get("height")))
+        if _rotation(video) in (90, 270):
+            w, h = h, w
+        if not (0 < w <= MAX_SIDE and 0 < h <= MAX_SIDE):
+            raise g.UserError(f"{path.name!r} is {w}x{h}; sides must be between 1 and {MAX_SIDE}")
+        info.has_video, info.width, info.height = True, w, h
+        info.fps = ratio(video.get("avg_frame_rate")) or ratio(video.get("r_frame_rate"))
+        r_fps = ratio(video.get("r_frame_rate"))
+        info.cfr = bool(info.fps and r_fps and abs(info.fps - r_fps) <= 1e-3 * r_fps)
+        info.video_codec = str(video.get("codec_name", ""))
+        vdur = _num(video.get("duration"), info.duration) or info.duration
+        nb = int(_num(video.get("nb_frames")))
+        if nb > 0:
+            info.frames, info.frames_exact = nb, True
+        elif info.fps and vdur:
+            info.frames = max(round(vdur * info.fps), 1)
+        if not info.duration:
+            info.duration = vdur
+    if audio:
+        info.has_audio = True
+        info.audio_codec = str(audio.get("codec_name", ""))
+        info.sample_rate = int(_num(audio.get("sample_rate")))
+        info.channels = int(_num(audio.get("channels")))
+        info.audio_duration = _num(audio.get("duration"), info.duration) or info.duration
+        if not info.duration:
+            info.duration = info.audio_duration
+    return info
+
+
+def count_frames(path: Path, ctx: g.Context | None = None) -> int:
+    """The exact number of video frames, by counting packets (demux only, no decode); 0 when ffprobe cannot tell."""
+    argv = [find("ffprobe"), "-v", "error", *INPUT_OPTS, "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets",
+            "-of", "csv=p=0", "-i", url(check_input(path))]
+    with Proc(argv, capture=True, ctx=ctx) as proc:
+        raw = proc.read_all(1 << 16)
+    if ctx is not None:
+        ctx.check_cancelled()
+    try:
+        return max(int(raw.decode("ascii", "replace").strip().split(",")[0].split()[0]), 0)
+    except (ValueError, IndexError):
+        return 0

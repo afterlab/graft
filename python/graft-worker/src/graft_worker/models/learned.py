@@ -68,6 +68,8 @@ def call_size(node: str, ports: list[dict[str, Any]], values: dict[str, Any]) ->
         elif hasattr(v, "shape") and hasattr(v, "dtype"):
             if latent or len(v.shape) > 3:
                 found.append(tuple(int(n) for n in v.shape))
+        elif getattr(v, "lazy", False) and not getattr(v, "loaded", True):  # a video still in its file: reading its frames or sound decodes them
+            found.append((int(v.frame_count), int(v.height), int(v.width), 3))
         elif isinstance(v, dict):
             for k in sorted(v, key=str):
                 walk(v[k], latent)

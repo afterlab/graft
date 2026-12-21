@@ -12,7 +12,7 @@ import torch
 from graft_core import patches
 from graft_core.families.krea2.config import PATCH
 from graft_core.families.krea2.edit import call_references
-from graft_core.sampling.models import compute_dtype, context_of
+from graft_core.sampling.models import compute_dtype, context_of, keywords, taken
 
 
 def pack(x: torch.Tensor) -> torch.Tensor:
@@ -34,6 +34,7 @@ class Krea2Adapter:
     def __init__(self, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         self.module, self.device = module, device
         self.dtype = compute_dtype("flow", module, descriptor)
+        self.reads = keywords(module, "hidden", "context", "timestep", "grid", "context_mask", "references", "patch_ctx")
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         nb, c, h, w = x_in.shape
@@ -51,5 +52,5 @@ class Krea2Adapter:
         if refs is not None:
             pctx.extras["reference_tokens"] = refs["tokens"].shape[1]
         out = self.module(tokens, context, timestep.to(dt), (h // PATCH, w // PATCH), context_mask=None if mask is None else mask.to(dev) > 0,
-                          references=refs, patch_ctx=pctx, **(extra or {}))
+                          references=refs, patch_ctx=pctx, **taken(extra, self.reads))
         return unpack(out.float(), h, w)

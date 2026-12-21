@@ -32,6 +32,114 @@
         "kind": "video",
         "temporal": 4,
         "frames_rule": "4n+1"
+      },
+      "sampling": {
+        "steps": 50,
+        "cfg": 6.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "variants": [
+          {
+            "name": "1080p_sr_distilled",
+            "words": [
+              "1080p _sr"
+            ],
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "720p_sr_distilled",
+            "words": [
+              "_sr"
+            ],
+            "steps": 6,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "480p_i2v_step_distilled",
+            "words": [
+              "step_distill"
+            ],
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "720p_i2v_distilled",
+            "words": [
+              "720p i2v distill"
+            ],
+            "steps": 50,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "720p_i2v",
+            "words": [
+              "720p i2v"
+            ],
+            "steps": 50,
+            "cfg": 6.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "720p_t2v_distilled",
+            "words": [
+              "720p distill"
+            ],
+            "steps": 50,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "720p_t2v",
+            "words": [
+              "720p"
+            ],
+            "steps": 50,
+            "cfg": 6.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "480p_i2v_distilled",
+            "words": [
+              "i2v distill"
+            ],
+            "steps": 50,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "480p_i2v",
+            "words": [
+              "i2v"
+            ],
+            "steps": 50,
+            "cfg": 6.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          },
+          {
+            "name": "480p_t2v_distilled",
+            "words": [
+              "distill"
+            ],
+            "steps": 50,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          }
+        ]
       }
     }
   ],
@@ -1177,5 +1285,5 @@
     }
   ],
   "manifest_hash": "3e61e5e440539cc591c34d57da19a8aa6eed74083f9227f7f8c086585446b09c",
-  "code_hash": "9bb36c8720c39a6b23f7984f9db2d1c14230f3a989ebfbb310c480041bb76c5d"
+  "code_hash": "c014e0902d0f5d536a858a52724c418e69f2c3347e978cfb6bd81fc84c89329e"
 }

@@ -9,8 +9,10 @@ use crate::{
 use graft_core::{
     DocSource, ModelQuery, NodeQuery,
     graph::{EditOp, SelectOp, Transaction},
+    templates::{self, Template},
     types::{NodeSpec, NodeTypeRef, Type, TypeExpr},
 };
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 type Args = Option<Map<String, Value>>;
@@ -130,6 +132,63 @@ pub async fn open_graph(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(Reply::json(&Opened { doc }))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TemplateQuery {
+    #[serde(default)]
+    query: String,
+    limit: Option<usize>,
+}
+
+/// The shipped workflows that fit the words, the best first.
+pub async fn list_templates(_: &Call<'_>, a: Args) -> ToolResult {
+    let q: TemplateQuery = parse("list_templates", a)?;
+    let all = templates::templates();
+    let mut found = templates::search(&all, &q.query);
+    found.truncate(q.limit.unwrap_or(usize::MAX));
+    Ok(Reply::json(
+        &found
+            .iter()
+            .map(|t| TemplateRow::from(*t))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+/// Opens a shipped workflow as a new document. A name that fits none is answered with the closest.
+pub async fn open_template(c: &Call<'_>, a: Args) -> ToolResult {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Name {
+        name: String,
+    }
+    let name = parse::<Name>("open_template", a)?.name;
+    let all = templates::templates();
+    let same = |t: &&Template| {
+        [&t.name, &t.title]
+            .iter()
+            .any(|n| n.eq_ignore_ascii_case(&name))
+    };
+    let Some(template) = all.iter().find(same) else {
+        let close: Vec<String> = templates::search(&all, &name)
+            .iter()
+            .take(8)
+            .map(|t| format!("{} ({})", t.name, t.title))
+            .collect();
+        return Err(Reply::error(if close.is_empty() {
+            format!("no template is called {name:?}, and none fits these words")
+        } else {
+            format!(
+                "no template is called {name:?}; the closest: {}",
+                close.join(", ")
+            )
+        }));
+    };
+    // The engine fills its model inputs with the installed files, as for every document it opens.
+    let graph = template.new_document();
+    let doc = c.engine.open_document(DocSource::Json { graph }).await?;
+    Ok(Reply::json(&Opened { doc }))
+}
+
 pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::GetGraph = parse("get_graph", a)?;
     let doc = c.doc(a.doc).await?;
@@ -224,7 +283,7 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let tx = Transaction {
         ops,
         label: a.label,
-        coalesce: None,
+        coalesce: c.turn.clone(),
     };
     let applied = c
         .engine
@@ -236,6 +295,7 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
         id_map: applied.id_map,
         changes: applied.changes,
         diagnostics: applied.diagnostics,
+        fitting: applied.fitting,
     }))
 }
 

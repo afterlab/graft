@@ -18,7 +18,7 @@ ROWS = g.w.rows(
     g.w.row_toggle("on", label="On"),
     g.w.row_model("lora", "lora", label="LoRA"),
     g.w.row_number("model_strength", default=1.0, label="Model", **STRENGTH),
-    g.w.row_number("clip_strength", default=1.0, label="CLIP", **STRENGTH),
+    g.w.row_number("clip_strength", default=1.0, label="Text encoder", **STRENGTH),
     files="loras",
 )
 APPLY = In("apply", "String", default="auto", choices=["auto", "side_path"], advanced=True,
@@ -111,7 +111,7 @@ def _words(ctx: g.Context, files: list[g.ModelFileRef]) -> list[str]:
     category="loaders/lora",
     keywords=["Power Lora Loader", "lora stack", "multiple loras", "LoraLoaderStack"],
     description="Several LoRAs on one node: add, remove and reorder rows, each with an on switch and its own model and "
-                "CLIP strengths. Applied in row order exactly like a chain of Load LoRA nodes (every family and LoRA "
+                "text encoder strengths. Applied in row order exactly like a chain of Load LoRA nodes (every family and LoRA "
                 "format Load LoRA takes); a row that is off, or has both strengths at 0, changes nothing. Trigger words "
                 "lists the trigger words of the LoRAs applied (from their sidecar files and file metadata). In a "
                 "hand-written graph, list the files in loras (in row order) and give rows as a JSON list of "

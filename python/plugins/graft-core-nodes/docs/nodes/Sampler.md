@@ -14,7 +14,7 @@ Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and
 - **sampler** (`String`, default euler)
 - **scheduler** (`String`, default normal)
 - **denoise** (`Float`, default 1.0)
-- **CFG Rescale** (`Float`, default 0.0, advanced): CFG rescale (phi): pull the guided prediction back to the conditional one's spread.
+- **CFG rescale** (`Float`, default 0.0, advanced): CFG rescale (phi): pull the guided prediction back to the conditional one's spread.
 - **region** (`Opaque<graft.core.crop>`, optional, advanced): Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter masks given for the whole picture are cut to it.
 - **sigmas** (`List<Float>`, optional, advanced): A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, usually ending in 0; for flow models sigma is the time t in [0, 1].
 - **Second expert** (`Model<A>`, optional, advanced): The low-noise expert of a two-expert model (Wan 2.2 A14B): it takes over from the model at the family's boundary, in the same run.

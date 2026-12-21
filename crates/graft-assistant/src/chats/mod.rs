@@ -1,0 +1,172 @@
+//! Chats: what was said and done in each workflow, kept over restarts.
+//!
+//! Nothing here is in the form of one model: a chat goes on with another one ([`crate::context`] makes the messages).
+
+mod store;
+
+pub use store::{Chats, Head};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::PathBuf;
+
+/// One conversation about one workflow.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Chat {
+    #[serde(flatten)]
+    pub head: Head,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "entry", rename_all = "snake_case")]
+pub enum Entry {
+    /// What the user wrote, and everything the assistant did about it.
+    Turn(Turn),
+    /// The line "Now using …".
+    Switched { model: String },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Turn {
+    /// Unique over all chats; the edits of the turn are found by it ([`Turn::key`]).
+    pub id: String,
+    pub draft: Draft,
+    /// The title of the model that answers.
+    pub model: String,
+    pub parts: Vec<Part>,
+    /// `None` while it goes on. One the app was closed in is `Stopped` when it is read again.
+    pub end: Option<End>,
+    /// How many edits it made, for "Changed the workflow".
+    pub changes: u32,
+    /// What the model wrote for it, and in how many seconds.
+    pub tokens: u64,
+    pub writing_seconds: f64,
+}
+
+/// What the user sends.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Draft {
+    pub text: String,
+    pub pictures: Vec<PathBuf>,
+    /// Nodes named with @, by id.
+    pub nodes: Vec<String>,
+}
+
+impl From<&str> for Draft {
+    fn from(text: &str) -> Self {
+        Self {
+            text: text.to_owned(),
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "part", rename_all = "snake_case")]
+pub enum Part {
+    /// Shown folded.
+    Thinking {
+        text: String,
+    },
+    /// Markdown.
+    Text {
+        text: String,
+    },
+    Tool(ToolUse),
+}
+
+/// One tool call, as the chat shows it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ToolUse {
+    /// One of the ten names of [`crate::agent::TOOLS`].
+    pub name: String,
+    /// Which step of the turn asked for it: calls of one step belong to one message.
+    pub step: u32,
+    pub arguments: Value,
+    pub state: ToolState,
+    /// What the model read of it, word for word.
+    pub result: String,
+    /// Pictures it was shown with the result.
+    pub pictures: Vec<PathBuf>,
+    /// The runs it started.
+    pub jobs: Vec<String>,
+    pub seconds: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolState {
+    /// Its name is known, its arguments are still being written.
+    #[default]
+    Writing,
+    Running,
+    Done,
+    /// It refused, or what it did failed: the result says why.
+    Failed,
+    Stopped,
+}
+
+/// How a turn ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "end", rename_all = "snake_case")]
+pub enum End {
+    Answered,
+    Stopped,
+    /// It used up its tool calls or its time: "Continue?".
+    Limit,
+    /// The same call failed three times; the sentence says which.
+    Repeated {
+        message: String,
+    },
+    Failed(Failure),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failure {
+    pub help: Help,
+    /// One sentence for the user.
+    pub message: String,
+    /// What helps someone who looks into it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// What to offer after a failure.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Help {
+    TryAgain,
+    /// It does not fit the memory.
+    SmallerModel,
+    /// Its file is gone or cannot be used.
+    ChooseModel,
+    /// Graft's Python packages are not set up.
+    SetUp,
+}
+
+impl Turn {
+    /// The key its edits carry in the history of a document.
+    pub fn key(&self) -> graft_core::graph::CoalesceKey {
+        graft_core::graph::CoalesceKey::turn(&self.id)
+    }
+}
+
+impl Chat {
+    pub fn turns(&self) -> impl DoubleEndedIterator<Item = &Turn> {
+        self.entries.iter().filter_map(|e| match e {
+            Entry::Turn(t) => Some(t),
+            Entry::Switched { .. } => None,
+        })
+    }
+
+    pub fn turn_mut(&mut self, id: &str) -> Option<&mut Turn> {
+        self.entries.iter_mut().find_map(|e| match e {
+            Entry::Turn(t) if t.id == id => Some(t),
+            _ => None,
+        })
+    }
+}

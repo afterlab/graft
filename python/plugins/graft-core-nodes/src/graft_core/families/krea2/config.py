@@ -28,6 +28,7 @@ RAW_PRESET_STEPS, RAW_PRESET_CFG = 28, 5.5  # diffusers' Krea2Pipeline docs (the
 TURBO_STEPS, TURBO_CFG = 8, 1.0
 
 VARIANTS = ("turbo", "raw")
+TURBO_WORD = "turbo"  # a file whose name says it is Turbo (inspect.variant_of); any other is Raw
 
 
 def sampling_block(variant: str) -> dict:

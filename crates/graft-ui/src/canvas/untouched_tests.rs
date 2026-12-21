@@ -28,17 +28,17 @@ const COLOUR: &str = concat!("#", "ff3b30aa");
 const WINDOW: (f32, f32) = (2600.0, 2400.0);
 
 /// A folder of its own for one test, removed at the end.
-struct Dir(PathBuf);
+pub(super) struct Dir(PathBuf);
 
 impl Dir {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("graft-untouched-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("a temporary folder");
         Dir(dir)
     }
 
-    fn write(&self, name: &str, json: &Json) -> PathBuf {
+    pub(super) fn write(&self, name: &str, json: &Json) -> PathBuf {
         let path = self.0.join(name);
         std::fs::write(&path, json.to_string()).expect("written");
         path
@@ -130,7 +130,7 @@ fn files(dir: &Dir, cases: &[Case]) -> (PathBuf, PathBuf) {
 }
 
 /// The canvas over a graph file in a test window that shows all of it at 100 %.
-fn open<'a>(graph: PathBuf, manifest: PathBuf, widgets: WidgetSet, cx: &'a mut TestAppContext) -> (Entity<CanvasView>, &'a mut VisualTestContext) {
+pub(super) fn open<'a>(graph: PathBuf, manifest: PathBuf, widgets: WidgetSet, cx: &'a mut TestAppContext) -> (Entity<CanvasView>, &'a mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::apply(cx);
@@ -161,7 +161,7 @@ fn look(canvas: &Entity<CanvasView>, zoom: f32, cx: &mut VisualTestContext) {
     frames(canvas, cx);
 }
 
-fn frames(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
+pub(super) fn frames(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) {
     for _ in 0..4 {
         canvas.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
@@ -270,7 +270,7 @@ fn undo_entries(canvas: &Entity<CanvasView>, cx: &mut VisualTestContext) -> usiz
 }
 
 /// An edit from outside the canvas (an agent).
-fn agent_sets(canvas: &Entity<CanvasView>, node: &str, port: &str, value: Json, cx: &mut VisualTestContext) {
+pub(super) fn agent_sets(canvas: &Entity<CanvasView>, node: &str, port: &str, value: Json, cx: &mut VisualTestContext) {
     canvas.update(cx, |v, cx| {
         let to = InPortRef { node: NodeId::new(node), port: PortName::new(port) };
         let op = EditOp::SetInput { scope: v.editor.scope().clone(), to, value };

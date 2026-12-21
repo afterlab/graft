@@ -4,20 +4,20 @@ network's own (single-file) names, and the header rules of the transformer files
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import graft as g
 
 from graft_core.families.qwen_image21 import config as C
+from graft_core.family.fitting import fitting, variant as fitting_variant
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "qwen_image21"
 TITLE = "Qwen-Image 2.1"
 WIDTH, LAYERS = 4096, 32
 KV_TOKEN = 2 * LAYERS * WIDTH * 2  # bytes one prefix token holds in the KV cache: key and value in every block, bf16
-
-g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.PIXEL_MULTIPLE, "max_pixels": 2752 * 1536})
 
 # Transformer files: the text-norm marker only 2.1 has, the shared modulation and the input projection; the
 # single-file release (bare names or a model.diffusion_model. prefix, safetensors or GGUF) and diffusers' layout.
@@ -32,6 +32,14 @@ g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "transformer."],
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(C.BASE_SHIFT), steps=C.BASE_STEPS, cfg=1.0, sampler="euler",
                             scheduler="simple")
+
+
+# What a Sampler fed by Qwen-Image 2.1 is set to: Base's, Turbo's when the loader or the file name says Turbo, or one step LoRA's
+# schedule length when the loader is set to it.
+g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.PIXEL_MULTIPLE, "max_pixels": 2752 * 1536},
+            sampling=fitting(_sampling(ARCH), [
+                fitting_variant("turbo", replace(_sampling(ARCH), steps=C.TURBO_STEPS), words=[C.TURBO_WORD]),
+                *(fitting_variant(name, replace(_sampling(ARCH), steps=len(sigmas))) for name, sigmas in C.STEP_SIGMAS.items())]))
 
 
 def _inspect(path: Path) -> Any:

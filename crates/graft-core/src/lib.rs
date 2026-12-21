@@ -26,9 +26,11 @@ pub mod publish_trust;
 pub mod remembered;
 pub mod save_folders;
 pub mod sources;
+pub mod templates;
 mod util;
 pub mod variables;
 
+pub use agents::ASSISTANT;
 pub use agents::AgentPresence;
 pub(crate) use agents::AgentsSection;
 pub use api::*;
@@ -52,13 +54,16 @@ pub use variables::{VariableError, VariableInfo, VariableName, Variables};
 
 pub use graft_engine::{
     CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState,
-    OutputKind, OutputRecord, ResidentModel,
+    OutputKind, OutputRecord, ResidentModel, StepEvent, StepRequest, StepRun, StepStop, StepWriter,
 };
 pub use graft_graph as graph;
-pub use graft_protocol::{FreeMode, Residency, Tier};
-pub use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
+pub use graft_protocol::{ErrorInfo, ErrorKind, FreeMode, Residency, Tier};
+pub use graft_registry::{
+    ASSISTANT_FOLDERS, LanguageModel, ModelEntry, ModelQuery, NodeQuery, NodeSummary,
+    language_model,
+};
 pub use graft_types as types;
 pub use graft_workers::{
-    EnvEvent, EnvId, EnvInfo, EnvState, FailureKind, PlanStep, SetupFailure, SetupPlan,
-    SetupProgress, StepKey, StepState, torch_set_label, uv_pin,
+    EnvEvent, EnvId, EnvInfo, EnvState, FailureKind, OldEnv, PlanStep, SetupFailure, SetupPlan,
+    SetupProgress, StepKey, StepState, host, torch_set_label, uv_pin,
 };

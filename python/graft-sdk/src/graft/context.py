@@ -14,7 +14,7 @@ from graft.deprecation import deprecated
 if TYPE_CHECKING:
     import torch
 
-    from graft.values import FileValue, ImageValue, LatentValue, ModelFileRef, ModelHandle
+    from graft.values import AudioValue, FileValue, ImageValue, LatentValue, ModelFileRef, ModelHandle
 
 
 @dataclass(frozen=True)
@@ -114,6 +114,12 @@ class Context(Protocol):
     def preview(self, value: "LatentValue | ImageValue | torch.Tensor", *, arch: str | None = None) -> None: ...
     def audio_chunk(self, port: str, pcm: "torch.Tensor", rate: int) -> None:
         """Stream a piece of audio ([S], [C, S] or [B, C, S] floats in -1..1, first batch item) of output 'port' to the host while the task runs."""
+        ...
+
+    def stream(self, port: str, part: "str | AudioValue | ImageValue") -> None:
+        """Show a piece of output 'port' on the node while the task runs; the full value still comes with the result, and only that is cached.
+        Text adds to what came before (give whole characters). Sound follows what came before, at the same rate (the first batch item).
+        Pictures are finished ones, one after another: the node shows the newest."""
         ...
 
     def check_cancelled(self) -> None:

@@ -29,22 +29,70 @@
       "latent": {
         "channels": 128,
         "downscale": 16
+      },
+      "sampling": {
+        "steps": 4,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple"
       }
     },
     {
       "id": "flux2.klein4b",
       "title": "FLUX.2 klein 4B",
-      "parent": "flux2"
+      "parent": "flux2",
+      "sampling": {
+        "steps": 4,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "variants": [
+          {
+            "name": "base",
+            "words": [
+              "base"
+            ],
+            "steps": 50,
+            "cfg": 4.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          }
+        ]
+      }
     },
     {
       "id": "flux2.klein9b",
       "title": "FLUX.2 klein 9B",
-      "parent": "flux2"
+      "parent": "flux2",
+      "sampling": {
+        "steps": 4,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple",
+        "variants": [
+          {
+            "name": "base",
+            "words": [
+              "base"
+            ],
+            "steps": 50,
+            "cfg": 4.0,
+            "sampler": "euler",
+            "scheduler": "simple"
+          }
+        ]
+      }
     },
     {
       "id": "flux2.dev",
       "title": "FLUX.2 dev",
-      "parent": "flux2"
+      "parent": "flux2",
+      "sampling": {
+        "steps": 50,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple"
+      }
     },
     {
       "id": "flux3",
@@ -52,17 +100,35 @@
       "latent": {
         "channels": 128,
         "downscale": 16
+      },
+      "sampling": {
+        "steps": 16,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple"
       }
     },
     {
       "id": "flux3.klein",
       "title": "FLUX 3 Image Klein",
-      "parent": "flux3"
+      "parent": "flux3",
+      "sampling": {
+        "steps": 16,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "simple"
+      }
     },
     {
       "id": "flux3.base",
       "title": "FLUX 3 Image Klein base",
-      "parent": "flux3"
+      "parent": "flux3",
+      "sampling": {
+        "steps": 50,
+        "cfg": 3.5,
+        "sampler": "euler",
+        "scheduler": "simple"
+      }
     }
   ],
   "opaque_types": [],
@@ -1893,5 +1959,5 @@
     }
   ],
   "manifest_hash": "e12f5213fbee0620176995a2c81fd2a1b731a197927b228bf367ac2c1cc1c053",
-  "code_hash": "696aa9ae3cf9be169ee18db1be7111f72dcd5780281455fde4917d1a942d6999"
+  "code_hash": "692cccf65f05ad6e9c157a4feef2f25f2cb6f04ef2fcb1897656eeb30122cf14"
 }

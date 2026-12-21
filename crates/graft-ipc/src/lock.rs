@@ -1,8 +1,8 @@
 //! `<data>/engine.lock`: exactly one engine serves the endpoint at a time.
 
-use crate::{endpoint, token::write_private};
+use crate::{client::handshake_at, endpoint, token::write_private};
 use serde::{Deserialize, Serialize};
-use std::{fs::File, io, path::Path};
+use std::{fs::File, io, path::Path, time::Duration};
 
 /// What the holder wrote next to the lock, for messages ("stop the agent session, pid 123").
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -42,6 +42,27 @@ pub fn try_acquire(data_dir: &Path, info: &LockInfo) -> io::Result<Acquired> {
         }
         Err(std::fs::TryLockError::WouldBlock) => Ok(Acquired::Busy(holder(data_dir))),
         Err(std::fs::TryLockError::Error(e)) => Err(e),
+    }
+}
+
+/// Takes the lock like [`try_acquire`], but waits up to `wait` for a holder that is ending. One that still answers on
+/// `endpoint` is not.
+pub(crate) async fn acquire(
+    data_dir: &Path,
+    info: &LockInfo,
+    endpoint: &str,
+    wait: Duration,
+) -> io::Result<Acquired> {
+    let deadline = tokio::time::Instant::now() + wait;
+    loop {
+        let got = try_acquire(data_dir, info)?;
+        if matches!(got, Acquired::Held(_)) || tokio::time::Instant::now() >= deadline {
+            return Ok(got);
+        }
+        if let Ok(Some(_)) = handshake_at(endpoint, data_dir, &info.client, None).await {
+            return Ok(got);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
 

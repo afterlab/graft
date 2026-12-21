@@ -76,6 +76,7 @@ def encode(ctx: Any, clip: Any, text: str, pictures: list[Any]) -> torch.Tensor:
     return flat(out.embeds[0]).cpu()
 
 
+# Stays: the trainer's own sizes (floored to the pixel grid, a crop at the fit scale), not a cover and crop.
 def fit_pixels(image: torch.Tensor, height: int, width: int, mode: str) -> torch.Tensor:
     """`[B, 3, H, W]` -> the reference pixels for a `height x width` output, as the trainer prepares them (`_fit_prep` for
     "fit", the legacy crop for "crop"; bilinear with antialias, the trainer's kernel)."""

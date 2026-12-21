@@ -16,10 +16,11 @@ from pathlib import Path
 from typing import Any
 
 from graft_core.families.anima.network import AdapterConfig, AnimaConfig
+from graft_core.family.descriptor import FILE_LABELS
 
 PREFIXES = ("model.diffusion_model.net.", "model.diffusion_model.", "diffusion_model.", "net.")
 _IGNORED = re.compile(r"(^|\.)(pos_embedder\.|accum_|logvar\.)|_extra_state$")
-_FORMATS = {"F8_E4M3": "fp8_e4m3fn", "F8_E5M2": "fp8_e5m2", "BF16": "bf16", "F16": "fp16", "F32": "fp32"}
+_FORMATS = FILE_LABELS
 
 
 class NotAnima(ValueError):

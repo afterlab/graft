@@ -21,7 +21,7 @@ use crate::theme::{self, StyledExt};
 /// Text lines a compact poster paints.
 const POSTER_LINES: usize = 4;
 
-fn sunken(height: f32) -> Div {
+pub fn sunken(height: f32) -> Div {
     div()
         .relative()
         .w_full()
@@ -52,7 +52,7 @@ fn unreadable(height: f32) -> Div {
         .child("Can't preview this file")
 }
 
-fn caption_line(text: String) -> Div {
+pub fn caption_line(text: String) -> Div {
     div()
         .w_full()
         .h(theme::rem_of(size::caption_height()))
@@ -311,7 +311,7 @@ fn row_text(row: &Row) -> String {
     }
 }
 
-fn text_body(t: &super::text::TextData, height: f32) -> Div {
+fn text_lines(lines: &[String]) -> Stateful<Div> {
     let mut col = div()
         .id("text")
         .w_full()
@@ -319,7 +319,7 @@ fn text_body(t: &super::text::TextData, height: f32) -> Div {
         .p(theme::rem_space(tk::Space::Xs))
         .flex()
         .flex_col();
-    for line in &t.lines {
+    for line in lines {
         col = col.child(
             div()
                 .flex_none()
@@ -327,10 +327,19 @@ fn text_body(t: &super::text::TextData, height: f32) -> Div {
                 .child(label(line.clone(), tk::ColorRole::Foreground)),
         );
     }
+    col.flex_1().min_h_0()
+}
+
+/// The text a node is writing, with a scroll position the caller keeps.
+pub fn writing(lines: &[String], height: f32, scroll: &ScrollHandle) -> Div {
+    sunken(height).flex().flex_col().child(text_lines(lines).track_scroll(scroll))
+}
+
+fn text_body(t: &super::text::TextData, height: f32) -> Div {
     let mut body = sunken(height)
         .flex()
         .flex_col()
-        .child(col.flex_1().min_h_0());
+        .child(text_lines(&t.lines));
     if let Some(more) = t.more_label() {
         body = body.child(footer(more));
     }

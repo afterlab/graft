@@ -52,6 +52,7 @@ class HunyuanVideo15Adapter:
         self.cond_channels = cfg.out_channels
         self.sr = cfg.super_resolution
         self.meanflow = cfg.meanflow
+        self.reads = (COND_KEY, VISION_KEY, *((sr.SR_KEY,) if self.sr else ()), *(("timestep_r",) if self.meanflow else ()))
 
     def _cond(self, entry: Any, b: int, shape: tuple[int, ...]) -> torch.Tensor:
         """The condition latent + mask `[b, C + 1, T, h, w]` of one entry (zeros for text to video)."""

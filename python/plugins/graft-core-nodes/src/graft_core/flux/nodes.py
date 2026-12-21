@@ -23,12 +23,16 @@ from graft_core.flux.descriptors import (
 from graft_core.flux.encode import encode, resolve_length
 from graft_core.flux.transformer import UnsupportedTransformer, inspect_transformer
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf, read_header
+from graft_core.family.registry import families
+from graft_core.sampling.settings import with_inputs
 from graft_core.text.kinds import encoder_kind, refuse
 from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 _T5_PROBES = ("encoder.block.0.layer.0.SelfAttention.q.weight", "enc.blk.0.attn_q.weight")
 _CLIP_PROBE = "text_model.encoder.layers.0.self_attn.q_proj.weight"
+# The built-in families load in their order (SDXL, FLUX.1, then the others); FLUX.1 declares its architectures there.
+families()
 
 
 @g.node(
@@ -103,7 +107,7 @@ def _has_key(path, *names: str, suffix: bool = False) -> bool:
     inputs=[
         In("clip_l", "ModelFile<text_encoder>", label="CLIP-L", widget=g.w.model("text_encoder", "clip_l")),
         In("t5", "ModelFile<text_encoder>", label="T5", widget=g.w.model("text_encoder", "t5xxl")),
-        In("t5_dtype", "String", label="T5 Dtype", default="auto", choices=["auto", "fp16", "fp8_e4m3fn"], advanced=True,
+        In("t5_dtype", "String", label="T5 dtype", default="auto", choices=["auto", "fp16", "fp8_e4m3fn"], advanced=True,
            description="Storage of the T5 linear weights (auto: as the file; GGUF stays quantised). Compute is bf16."),
         In("device", "String", default="auto", choices=["auto", "gpu", "cpu"], advanced=True,
            description="cpu keeps both encoders off the card; auto picks cpu when their weights exceed half of it or the memory free now."),
@@ -152,8 +156,8 @@ def load_flux_text_encoders(ctx: g.Context, *, clip_l: g.ModelFileRef, t5: g.Mod
                 "guidance value for dev and is ignored by schnell.",
     inputs=[
         In("clip", "Clip<flux1>", label="Text encoder"),
-        In("clip_text", "String", label="CLIP Text", default="", multiline=True, widget=g.w.prompt(), description="Prompt for CLIP-L (pooled)."),
-        In("t5_text", "String", label="T5 Text", default="", multiline=True, widget=g.w.prompt(), description="Prompt for T5; empty uses the CLIP-L text."),
+        In("clip_text", "String", label="CLIP-L text", default="", multiline=True, widget=g.w.prompt(), description="Prompt for CLIP-L (pooled)."),
+        In("t5_text", "String", label="T5 text", default="", multiline=True, widget=g.w.prompt(), description="Prompt for T5; empty uses the CLIP-L text."),
         In("guidance", "Float", default=3.5, min=0.0, max=100.0, step=0.1,
            description="Distilled guidance (FLUX dev 3.5, Krea dev 4.5, Kontext dev 2.5)."),
         In("max_length", "String", default="auto", choices=["auto", "256", "512"], advanced=True,
@@ -197,5 +201,5 @@ def text_encode_flux(ctx: g.Context, *, clip: g.ModelHandle, clip_text: str, t5_
     comfy=g.comfy("FluxGuidance", inputs={}, outputs=["conditioning"], widgets=["guidance"]),
 )
 def flux_guidance(ctx: g.Context, *, conditioning: g.ConditioningValue, guidance: float) -> dict:
-    entries = [g.CondEntry(cross_attn=e.cross_attn, pooled=e.pooled, extras={**e.extras, "guidance": float(guidance)}) for e in conditioning.entries]
+    entries = [with_inputs(e, "FLUX.1 guidance", {"guidance": float(guidance)}) for e in conditioning.entries]
     return {"conditioning": g.ConditioningValue(arch=conditioning.arch, entries=entries)}

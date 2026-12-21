@@ -2,12 +2,13 @@
 //! headless `LocalEngine`). Static tools plus one `recipe_<slug>` tool per published recipe.
 //! Tool list and schemas: `docs/contracts/mcp-cli.md`.
 //!
+//! - [`call_tool`]: one tool by name, for a [`call::Caller`]: an MCP client's request, or the assistant in the app.
 //! - [`tools`]: the static tool definitions. [`statics`], [`jobs`], [`outputs`]: their bodies.
 //! - [`wait`]: waiting for jobs with progress notifications and client cancellation.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
 mod args;
-mod call;
+pub mod call;
 mod handler;
 pub mod jobs;
 pub mod models;
@@ -20,7 +21,9 @@ pub mod statics;
 pub mod tools;
 pub mod wait;
 
+use call::Call;
 use graft_core::EngineApi;
+use reply::ToolResult;
 use rmcp::{ServiceExt, transport::stdio};
 use std::sync::{Arc, Mutex};
 
@@ -30,6 +33,8 @@ pub(crate) const STATIC_TOOLS: &[&str] = &[
     "describe_node",
     "list_documents",
     "open_graph",
+    "list_templates",
+    "open_template",
     "get_graph",
     "edit_graph",
     "set_selection",
@@ -81,6 +86,51 @@ impl Drop for Shared {
 
 /// Told the MCP client's name and version once it initialized (`graft mcp` passes them to the app).
 pub(crate) type ClientHook = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
+/// Runs one tool; `None` for a name no tool has. A caller in the process picks which names it lets through: this
+/// runs them all.
+pub async fn call_tool(
+    c: &Call<'_>,
+    name: &str,
+    args: Option<serde_json::Map<String, serde_json::Value>>,
+) -> Option<ToolResult> {
+    Some(match name {
+        "search_nodes" => statics::search_nodes(c, args).await,
+        "describe_node" => statics::describe_node(c, args).await,
+        "list_documents" => statics::list_documents(c, args).await,
+        "open_graph" => statics::open_graph(c, args).await,
+        "list_templates" => statics::list_templates(c, args).await,
+        "open_template" => statics::open_template(c, args).await,
+        "get_graph" => statics::get_graph(c, args).await,
+        "edit_graph" => statics::edit_graph(c, args).await,
+        "set_selection" => statics::set_selection(c, args).await,
+        "validate_graph" => statics::validate_graph(c, args).await,
+        "save_graph" => statics::save_graph(c, args).await,
+        "run" => jobs::run(c, args).await,
+        "job_status" => jobs::job_status(c, args).await,
+        "cancel_job" => jobs::cancel_job(c, args).await,
+        "get_outputs" => outputs::get_outputs(c, args).await,
+        "list_models" => statics::list_models(c, args).await,
+        "list_variables" => statics::list_variables(c, args).await,
+        "close_document" => statics::close_document(c, args).await,
+        "set_active_document" => statics::set_active_document(c, args).await,
+        "export_workflow" => statics::export_workflow(c, args).await,
+        "list_plugins" => statics::list_plugins(c, args).await,
+        "reload_plugins" => statics::reload_plugins(c, args).await,
+        "list_declared_models" => models::list_declared_models(c, args).await,
+        "download_models" => models::download_models(c, args).await,
+        "plugin_versions" => plugins::plugin_versions(c, args).await,
+        "plugin_capabilities" => plugins::plugin_capabilities(c, args).await,
+        "plugin_gc" => plugins::plugin_gc(c, args).await,
+        "check_plugins" => plugins::check_plugins(c, args).await,
+        "install_plugin" => plugins::install_plugin(c, args).await,
+        "sync_plugins" => plugins::sync_plugins(c, args).await,
+        _ => {
+            let slug = name.strip_prefix(recipes::PREFIX)?;
+            recipes::call(c, slug, args).await
+        }
+    })
+}
 
 /// Hand-written `rmcp::ServerHandler` (`list_tools`/`call_tool`) because recipe tools are dynamic.
 pub struct GraftMcp {

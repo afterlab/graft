@@ -52,6 +52,7 @@ pub(crate) fn headless_decision(
 
 fn origin_name(o: &Origin) -> String {
     match o {
+        Origin::Mcp { client } if client == crate::ASSISTANT => client.clone(),
         Origin::Mcp { client } => format!("MCP client {client:?}"),
         Origin::Cli => "the CLI".into(),
         Origin::Ui => "the app".into(),

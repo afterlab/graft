@@ -125,10 +125,22 @@ the same projection with the time embedder.
   `lora_A`/`lora_B`, ComfyUI `lora_down`/`lora_up` with `alpha`, norm offsets (`.diff`), bias offsets
   (`.diff_b`) and diffusers names (split q / k / v onto the fused rows, `[value; gate]` onto `fc1`); the registry
   detects the diffusers-named ones by their 5376-wide input (`lora/h3`).
-- Regenerate-2K (template `h3-regenerate-2k`): the open 768p-to-1440p route: the 768p clip's video latent upscaled to
-  2560 x 1440 (`LatentUpscale` to size between `SplitAVLatent` and `JoinAVLatent`), then 3 steps with the open
-  Regenerate-2K refiner LoRA at denoise 0.5 while the sound is kept (`AVPartSampling` audio denoise 0). The refine
-  strength is a starting point (not taken from a card); the official Regenerate-2K pipeline is unreleased.
+- Regenerate-2K (template `h3-regenerate-2k`): the open 768p-to-1440p route: the 768p clip is decoded, its frames are enlarged
+  to 2560x1440 (Lanczos) and encoded again, then refined for 2 steps with the open Regenerate-2K refiner LoRA while the sound
+  is kept (`AVPartSampling` audio denoise 0).
+  - Enlarge the frames, not the latent: an H3 latent enlarged with `LatentUpscale` decodes with double edges and a woven
+    pattern, and the refiner draws that as brush strokes. The release enlarges the latent with an upscaler model of its own,
+    which Graft does not load.
+  - Start: the release's step grids lie on a sigma shift of 6 (a second `AVPartSampling`, part video; the family's 12 starts
+    much noisier at the same denoise). The template's denoise 0.28 with 2 steps gives 0.706 / 0.5 / 0 (the release's 2-step grid:
+    0.7 / 0.494 / 0). Denoise 0.4 with 3 steps (from 0.78) draws a little more texture and changes more. The release's 3-step
+    grid from 0.909 (as a list: `CustomSigmas`) repaints: in our test the fox turned towards a wolf, from enlarged frames too.
+  - The LoRA file is the refiner alone, its strength is in the file (use 1). The full release adds a turbo LoRA and a sharpening
+    LoRA; a turbo LoRA behind it made fur a little crisper in our test and moved the clip a little further from the original.
+  - Workflows saved from the 0.1.0 template keep their own settings (latent enlarged, denoise 0.5 at shift 12: start at 0.923).
+    Measured on 124 frames against the 768p clip, at 768p size: PSNR 19.7 dB with those, 29.8 dB now; finest detail 5.9 times the
+    clip's with those, 1.0 times now. RTX 4090: 1170 s (768p pass 482 s, encoding 163 s, refining 430 s), 23.1 GB on the card;
+    0.1.0 took 1188 s and 22.9 GB. The enlarged frames take about 5 GB more system memory.
 - Memory of long sequences: 5 s at 2560x1440 is 134,000 rows. Above 102,400 rows (768p: about 14 s) the network's wide layers run 16,384 rows
   at a time, which needs 95 KB a row beside the model instead of 160. The attention still sees every row. The numbers differ from a run in one piece by rounding only.
 - Templates `h3-text-to-video`, `h3-first-last-frame`, `h3-reference-to-video`, `h3-identity-by-editing` (an H3-Image

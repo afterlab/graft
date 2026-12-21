@@ -16,6 +16,8 @@ mod queue;
 pub mod runtime;
 mod sched;
 mod session;
+pub mod step;
+mod turns;
 mod value;
 
 pub use jobs::*;
@@ -26,6 +28,7 @@ pub use memory::{
 };
 pub use runtime::*;
 pub use sched::RunOrder;
+pub use step::{StepEvent, StepRequest, StepRun, StepStop, StepWriter};
 
 /// Lock a std mutex, recovering the data if a panicking task poisoned it (every critical section
 /// leaves the state consistent).

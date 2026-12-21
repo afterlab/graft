@@ -45,6 +45,10 @@ Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary).
   process can switch to `IpcEngine`; `IpcEngine` re-reads the token and reconnects for up to 30 s (calls in
   flight at that moment fail with `io`, later calls wait). Fallback if handover proves
   fragile: the GUI refuses to start while a headless engine runs and says how to stop the agent session.
+- **Starting while another ends.** A Graft that closes or was killed resets or closes connections, may have no token
+  and holds the lock a moment longer. The GUI asks again for up to 10 s (`handover::START_WAIT`), and waits as long for
+  the lock and, on Windows, the pipe (`ServeOptions::start_wait`). An engine that answers is an answer at once; a
+  closing app lets no new client in from the moment it quits. The command line and `graft mcp` do not wait.
 
 ## 2. MCP server (`graft mcp`, rmcp 3.13 over stdio)
 
@@ -58,8 +62,10 @@ not protocol errors.
 | `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs (port types as `type`), its full id as `type`, `add_node`: a ready `edit_graph` op with the default inputs, and `needs`: the inputs to add to it, each in the form the op takes (absent when there are none); `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
 | `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
 | `open_graph` | `{path?, new_title?, png?}` | `{doc}`; a `path` to a Graft PNG restores its graph like `png`, a `.zip` opens a bundle |
+| `list_templates` | `{query?, limit?}` | the shipped workflows, the best hits for the words first: `[{name, title, description, tags, models}]` (`models`: the kinds it loads, with the architecture when it names one) |
+| `open_template` | `{name}` | `{doc}`: a shipped workflow as a new document, installed models filled in. `name` is a template's name or title; another one is refused with the closest names |
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked, and then `graph.frame_modes` lists each bypassed or muted frame: `{scope, frame, title, mode, nodes}`) |
-| `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust; an op without `scope` acts on `"root"`) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
+| `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust; an op without `scope` acts on `"root"`) | `{revision, id_map, changes, diagnostics, fitting?}` or a structured `EditError`; `fitting` (provisional) when a model was wired into a Sampler: `[{scope, node, arch, variant?, steps, cfg, sampler, scheduler, ops}]`, the settings that fit that model and in `ops` the `set_input` edits that give them (the edit itself sets none) |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
 | `validate_graph` | `{doc?, path?, graph?}` (`path`: a workflow file or a Graft PNG, checked without opening it) | `{ok, diagnostics}` |
 | `save_graph` | `{doc?, path?}` | `{path}` |
@@ -132,6 +138,10 @@ not protocol errors.
 
   So a graph with a pickle detector runs headless with no `--approve` at all.
 - Agents get no live remote-API calls through Graft (no such nodes exist).
+- **In the app.** The built-in assistant calls the same tools in the process: `graft_mcp::call_tool` with a `Call` whose
+  `Caller` gives the name (`graft_core::ASSISTANT`, "Graft Assistant"), takes the progress and says when to stop. With
+  `Call.doc` set every tool works on that document, and a `path` or inline `graph` is refused; `Call.turn` makes its edits
+  one undo step (core-api.md §3). An MCP client that calls itself "Graft Assistant" is shown as "Graft Assistant (MCP)".
 - **Implementation notes.**
   - Arguments: unknown fields are refused (`invalid arguments for <tool>: unknown field …`), so a tool can never be handed approval grants; `edit_graph` names the failing op (`ops[2]: …`). Every error meant for the agent is a tool result with `is_error` (the display sentence first, then the structured `CoreError` as JSON); only an unknown tool name is a protocol error.
   - `set_selection`: `op` is the op name with `items` beside it, or the whole `SelectOp` object. `run.targets` is a list of node ids, `"interface"` or `"all_outputs"`; `count` is 1 to 9999 (outside that the run is refused); a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays. Requests always carry origin `mcp{client}` (the client's name from `initialize`) and no grants.
@@ -157,6 +167,7 @@ graft models download <plugin> [<model>] [--yes] [--json]   prompt (size, source
 graft models cancel <plugin> <model>                 stop a download in the running app (it resumes next time)
 graft models token set | clear | status              the Hugging Face token for gated models (OS keychain only; set reads stdin)
 graft env status [--json] | plan [--json] | sync [<plugin>] [-v]      status: id, state, Python version, interpreter, plugins; sync <plugin>: plans and builds that one only
+graft env gc [-y]                                delete environments no plugin uses (lists them with their size, asks; the one of a plugin that is turned off stays)
 graft graph migrate <in> [-o|--output <out>] | graph from-png <png> -o|--output <out>   from-png refuses an existing <out>
 graft graph export <graph|png> <out.zip|folder> [--vendor-plugins]   portable bundle: the graph, every input file it names (and the git plugins' sources)
 graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path
@@ -187,7 +198,7 @@ errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 u
 - Portable mode: a file named `graft.portable` next to the executable keeps the user configuration (`config.toml`) and the data folder (`data`) next to it; `GRAFT_*` variables still win. In a copy that updates itself on Windows the marker goes next to `Update.exe`, one folder above the program: an update replaces the program's folder (`current`) as a whole. A marker, data, workflows and configuration found in `current` are moved up at the start and by an update; when that fails the copy gets no updates. Anything else in `current` that Graft did not ship moves to `My files` beside it before an update (`graft_core::program_folder`).
 - `validate` (and MCP `validate_graph`) is the run's pre-flight (core-api.md §4): what it reports as an error is what `run` refuses. `run` prints the pre-flight's warnings on stderr before it starts (ports it `--set`s left out) and, when refused, the errors with exit 2.
 - Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews left out; logs and worker states only with `--logs`, which prints them on stderr without `--json`) including approval events. Logs go to stderr (`GRAFT_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
-- Default mode attaches when an engine serves the data directory (app or another headless process), else starts a headless `LocalEngine`. `run`, `mcp` and `env sync` also serve the socket and hold the engine lock (so a second command attaches and an app can take over); `validate`, `nodes`, `models` and `graph migrate` do not. `models scan` / `env` work on an in-process engine; with an app running, `models scan` says the app keeps the index current and `env sync` refuses (the lock is taken).
+- Default mode attaches when an engine serves the data directory (app or another headless process), else starts a headless `LocalEngine`. `run`, `mcp`, `env sync` and `env gc` also serve the socket and hold the engine lock (so a second command attaches and an app can take over); `validate`, `nodes`, `models` and `graph migrate` do not. `models scan` / `env` work on an in-process engine; with an app running, `models scan` says the app keeps the index current and `env sync` and `env gc` refuse (the lock is taken).
 - Ctrl-C: the first cancels the jobs and waits for them (exit 3); the second exits at once (exit 3) and the workers die with the host (parent-death signal / job object).
 - `graft` (GUI): asks a headless engine to hand over, builds the app `LocalEngine`, opens the handed-over documents (unsaved ones through the core recovery file the headless engine wrote in `ServeOptions::before_handover`, clean ones from their file), serves the socket, then runs the UI. With files named and an app already running for the data directory, the running app opens each file in a tab (`open_document` over the socket) and the command exits 0; without files it is refused with a message.
 - `graft mcp` headless wraps its engine in a `SwitchEngine`: after `handed_over()` it connects to the app, maps the document ids the agent holds to the app's (same title and path), keeps one event stream, sends `tools/list_changed` through the recipe watcher and flips the attached state of the instructions and progress wording.

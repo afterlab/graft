@@ -157,6 +157,25 @@ impl Scheduler {
         *crate::lock(&self.handle) = h;
     }
 
+    pub(crate) fn env(&self) -> &EnvId {
+        &self.env
+    }
+
+    /// How much of the task's models its worker still has to load.
+    pub(crate) fn missing(&self, info: &TaskInfo) -> u64 {
+        let Some(ms) = self.model_state() else {
+            return info.model_bytes;
+        };
+        let keys: Vec<String> = info
+            .descriptors
+            .iter()
+            .filter_map(key_of)
+            .map(str::to_owned)
+            .collect();
+        let same = !info.models.is_empty() && info.models == crate::lock(&self.state).current;
+        missing_bytes(&ms, &keys, same, info.model_bytes)
+    }
+
     fn model_state(&self) -> Option<ModelState> {
         crate::lock(&self.handle)
             .as_ref()

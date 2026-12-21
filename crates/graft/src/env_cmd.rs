@@ -1,14 +1,16 @@
-//! `graft env status | plan | sync`. `sync` shows the same steps as the app's setup screen, as text:
+//! `graft env status | plan | sync | gc`. `sync` shows the same steps as the app's setup screen, as text:
 //! the plan with sizes and the disk check, then live progress per step.
 
 use crate::{
     cli::EnvCmd,
     engine::{self, Mode},
     exit::{self, CliError, CliResult},
-    json_out::{self, EnvEntry, EnvPlan, EnvStatus, EnvStep, NamedVersion, TurnedOff},
+    json_out::{self, EnvEntry, EnvPlan, EnvStatus, EnvStep, NamedVersion, OldEntry, TurnedOff},
+    plugin_git_cmd::confirm,
 };
 use graft_core::{
-    EnvInfo, EnvState, LocalEngine, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState,
+    EnvInfo, EnvState, LocalEngine, OldEnv, SetupFailure, SetupPlan, SetupProgress, StepKey,
+    StepState,
 };
 use std::{
     collections::BTreeMap,
@@ -20,7 +22,7 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
     match cmd {
         EnvCmd::Status { json: true } => {
             let local = engine::local_only(config)?;
-            json_out::env_status(&status(&local));
+            json_out::env_status(&status(&local).await?);
             local.shutdown().await;
             Ok(exit::OK)
         }
@@ -51,6 +53,10 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
             for d in local.registry().disabled() {
                 eprintln!("turned off: {} {}: {}", d.name, d.version, d.reason);
             }
+            let old = local.old_environments().await?;
+            if !old.is_empty() {
+                eprintln!("old: {}; `graft env gc` removes them", sum(&old));
+            }
             local.shutdown().await;
             Ok(exit::OK)
         }
@@ -66,11 +72,67 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
             Ok(exit::OK)
         }
         EnvCmd::Sync { plugin, verbose } => sync(config, plugin, verbose).await,
+        EnvCmd::Gc { yes } => gc(config, yes).await,
     }
 }
 
-fn status(local: &LocalEngine) -> EnvStatus {
-    EnvStatus {
+/// How many environments, and their size: "up to", since the files they share with uv's cache stay there.
+fn sum(old: &[OldEnv]) -> String {
+    let s = if old.len() == 1 { "" } else { "s" };
+    let bytes = old.iter().map(|e| e.bytes).sum();
+    format!(
+        "{} unused environment{s}, up to {}",
+        old.len(),
+        size_label(bytes)
+    )
+}
+
+/// `graft env gc`: lists the environments that no plugin uses, with their size, and deletes them after asking. The
+/// engine lock is taken, so no other Graft builds or runs one meanwhile.
+async fn gc(config: graft_core::Config, yes: bool) -> CliResult {
+    let session = engine::open(Mode::Headless, true, "graft env gc", config).await?;
+    let local = session
+        .local
+        .clone()
+        .expect("headless start has a local engine");
+    let result = async {
+        let old = local.old_environments().await?;
+        if old.is_empty() {
+            println!("nothing to remove: every environment is in use");
+            return Ok(None);
+        }
+        for e in &old {
+            println!("{}  up to {}  {}", e.id, size_label(e.bytes), e.plugins.join(", "));
+        }
+        println!("{}", sum(&old));
+        let question = "Remove them? Going back to the older version of Graft or its plugins builds them again.";
+        if !confirm(question, yes) {
+            return Ok(None);
+        }
+        // A Graft that was started while the question stood there has taken over, and may be an older one.
+        if let Some(server) = &session.server
+            && tokio::time::timeout(Duration::ZERO, server.handed_over())
+                .await
+                .is_ok()
+        {
+            return Err(CliError::failed(
+                "Graft was opened meanwhile, nothing was removed: use Preferences > Python and Media there",
+            ));
+        }
+        let ids = old.into_iter().map(|e| e.id).collect();
+        Ok(Some(local.remove_old_environments(ids).await?))
+    }
+    .await;
+    drop(local);
+    session.close().await;
+    if let Some(removed) = result? {
+        println!("removed {}", sum(&removed));
+    }
+    Ok(exit::OK)
+}
+
+async fn status(local: &LocalEngine) -> CliResult<EnvStatus> {
+    Ok(EnvStatus {
         environments: local.environments().into_iter().map(entry).collect(),
         turned_off: (local.registry().disabled().iter())
             .map(|d| TurnedOff {
@@ -79,7 +141,15 @@ fn status(local: &LocalEngine) -> EnvStatus {
                 reason: d.reason.clone(),
             })
             .collect(),
-    }
+        old: (local.old_environments().await?.into_iter())
+            .map(|e| OldEntry {
+                id: e.id,
+                path: e.dir,
+                bytes: e.bytes,
+                plugins: e.plugins,
+            })
+            .collect(),
+    })
 }
 
 fn entry(env: EnvInfo) -> EnvEntry {

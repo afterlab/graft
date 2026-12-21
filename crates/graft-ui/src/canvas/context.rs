@@ -42,6 +42,8 @@ pub enum Command {
     ResetDefaults,
     /// Reset one input to its default.
     ResetInput(Key),
+    /// A Sampler (card index) takes the settings that fit the model wired into it.
+    ModelSettings(u32),
     ColourMenu,
     /// A label colour 1..=8, or none.
     Colour(Option<u8>),
@@ -131,6 +133,7 @@ impl Command {
             Command::Rename => "Rename…",
             Command::ResetDefaults => "Reset to Defaults",
             Command::ResetInput(_) => "Reset",
+            Command::ModelSettings(_) => "Use the Model's Settings",
             Command::ColourMenu => "Colour",
             Command::Colour(None) => "No Colour",
             Command::Colour(Some(n)) => return tk::canvas::LABEL_NAMES[(n.clamp(1, 8) - 1) as usize].to_owned(),
@@ -392,6 +395,11 @@ impl CanvasView {
         key.filter(|k| self.input_changed(*k))
     }
 
+    #[cfg(test)]
+    pub(super) fn node_menu_for_test(&self, ix: u32) -> Vec<Command> {
+        self.node_menu(ix, None)
+    }
+
     fn node_menu(&self, ix: u32, reset: Option<Key>) -> Vec<Command> {
         use Command as C;
         let ids = self.selected_nodes();
@@ -407,6 +415,9 @@ impl CanvasView {
         }
         if let Some(key) = reset {
             items.extend([C::ResetInput(key), C::Separator]);
+        }
+        if self.model_settings_of(ix).is_some() {
+            items.extend([C::ModelSettings(ix), C::Separator]);
         }
         let output = self.is_output_node(ix);
         items.push(C::RunTo(output));
@@ -639,6 +650,7 @@ impl CanvasView {
             Command::Rename => self.open_rename(window, cx),
             Command::ResetDefaults => self.reset_to_defaults(cx),
             Command::ResetInput(key) => self.reset_input(key, cx),
+            Command::ModelSettings(ix) => self.use_model_settings(ix, cx),
             Command::Colour(label) => self.set_colour(label, cx),
             Command::Collapse(_) => self.toggle_collapse(cx),
             Command::Lock(_) => self.toggle_lock(cx),
@@ -723,6 +735,7 @@ impl CanvasView {
             Command::Paste => self.context.as_ref().is_none_or(|m| m.paste),
             Command::SelectAll | Command::FitView => !self.is_empty(),
             Command::ResetDefaults => self.can_reset(),
+            Command::ModelSettings(ix) => self.model_settings_of(ix).is_some_and(|f| !f.ops.is_empty()),
             Command::SocketMove(s, up) => self.can_move_socket(s, up),
             _ => true,
         }

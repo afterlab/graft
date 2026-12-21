@@ -3,15 +3,12 @@ sampling run (cached on the adapter), then the DiT runs on the batched contexts 
 
 from __future__ import annotations
 
-import logging
 from typing import Any
 
 import torch
 import torch.nn.functional as F
 
 from graft_core.patches import PatchContext
-
-log = logging.getLogger(__name__)
 
 
 def _expand(t: torch.Tensor, b: int) -> torch.Tensor:
@@ -36,11 +33,12 @@ def entry_context(net, entry: Any, device, dtype) -> torch.Tensor:
 
 
 class AnimaAdapter:
+    reads = ()
+
     def __init__(self, net: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         self.net, self.device = net, device
         self.dtype = net.t_embedding_norm.weight.dtype  # the compute dtype the loader chose (norms are held in it)
         self._contexts: dict[int, tuple[Any, torch.Tensor]] = {}
-        self._warned = False
 
     def context(self, entry: Any) -> torch.Tensor:
         hit = self._contexts.get(id(entry))
@@ -52,9 +50,6 @@ class AnimaAdapter:
         return ctx
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
-        if extra and not self._warned:
-            log.info("Anima ignores these sampler extension inputs: %s", ", ".join(sorted(extra)))
-            self._warned = True
         n = x_in.shape[0]
         b = n // len(entries)
         contexts = [_expand(self.context(e), b) for e in entries]

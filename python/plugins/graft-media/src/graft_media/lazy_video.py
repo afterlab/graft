@@ -4,8 +4,8 @@
 `frames` read on demand: a node that reads `video.frames` gets the decoded range as usual (the memory budget of
 video_io applies, so a whole long clip is refused with a pointer to Split video into chunks), and the tensor is
 held only while some value still references it (a weak reference), so a chunk's frames are freed with the chunk.
-`stream(ctx)` gives the frames block by block for the save and preview nodes, so a long clip is transcoded with
-bounded memory. Frame k of the value is stream frame `source.start + k * nth`, the stream being the file's frames
+`reader(ctx)` gives the toolkit's `VideoReader` (`graft_core.video.reader`), which decodes every frame here, and `stream(ctx)`
+the same as a batch the save and preview nodes slice block by block, so a long clip is transcoded with bounded memory. Frame k of the value is stream frame `source.start + k * nth`, the stream being the file's frames
 after the forced frame rate.
 """
 
@@ -17,8 +17,9 @@ from pathlib import Path
 from typing import Any
 
 import graft as g
-import numpy as np
 import torch
+
+from graft_core.packs import FileReader, cut_sound, stream_length
 
 from graft_media import ffmpeg as ff
 from graft_media import typed_io
@@ -81,12 +82,7 @@ class LazyVideo(g.VideoValue):
         out = LazyVideo(src, stream_fps=self.stream_fps, nth=self.nth, width=self.width, height=self.height, force_fps=self.force_fps,
                         seekable=self.seekable, has_audio=self.has_audio, src_width=self.src_width, src_height=self.src_height, chunk=chunk)
         if self._audio_set:  # sound given by a node: cut the same range from it
-            a = self._audio
-            if a is not None:
-                rate = int(a.sample_rate)
-                lo, hi = round(first * rate / self.fps), round(end * rate / self.fps)
-                a = g.AudioValue(waveform=a.waveform[..., lo:hi], sample_rate=rate, labels=a.labels)
-            out.audio = a
+            out.audio = self._audio and cut_sound(self._audio, first, end, self.fps)
         return out
 
     # -- frames --
@@ -108,11 +104,8 @@ class LazyVideo(g.VideoValue):
                 f"this video is {self.frame_count} frames of {self.width}x{self.height} ({vio._mb(self.nbytes)} as frames) and stays in its "
                 f"file; the memory budget is {vio._mb(limit)}. Cut it with Split video into chunks and process the chunks, or load fewer "
                 f"frames (frame_count, every_nth, resize), or raise GRAFT_MEDIA_MEMORY_MB.")
-        reader = Reader(self)
-        try:
-            t = reader.read(0, self.frame_count)
-        finally:
-            reader.close()
+        with self.reader() as reader:
+            t = reader.frames()
         self._weak = weakref.ref(t)
         return t
 
@@ -120,9 +113,16 @@ class LazyVideo(g.VideoValue):
     def frames(self, value: Any) -> None:
         self._frames = value
 
+    def reader(self, ctx: g.Context | None = None) -> FileReader:
+        """The frames and the sound piece by piece; `open_video` of the toolkit calls this."""
+        src = self.source
+        return FileReader(Path(src.path), start=int(src.start), end=int(src.end), stream_fps=self.stream_fps, size=(self.width, self.height),
+                          source_size=(self.src_width, self.src_height), nth=self.nth, force_fps=self.force_fps, seekable=self.seekable,
+                          has_audio=self.has_audio and not self._audio_set, sound=self._audio, ctx=ctx)
+
     def stream(self, ctx: g.Context | None = None) -> "Frames":
         """The frames as a sliceable `[F, H, W, 3]` reader (sequential slices decode once); close it when done."""
-        return Frames(self, ctx)
+        return Frames(self.reader(ctx))
 
     # -- audio --
 
@@ -171,83 +171,14 @@ class LazyVideo(g.VideoValue):
                 "end": int(self.source.end), "nth": self.nth, "width": self.width, "height": self.height, "force_fps": self.force_fps}
 
 
-class Reader:
-    """Sequential ffmpeg decode of a lazy value's frames; a read that does not continue the last one restarts the decoder there."""
-
-    def __init__(self, video: LazyVideo, ctx: g.Context | None = None) -> None:
-        self.v = video
-        self.ctx = ctx
-        self.proc: ff.Proc | None = None
-        self.pos = 0
-        self.frame_bytes = video.width * video.height * 3
-
-    def _argv(self, first: int) -> list[str]:
-        v = self.v
-        s0 = int(v.source.start) + first * v.nth  # stream frame of value frame `first`
-        left = int(v.source.end) - s0
-        count = math.ceil(left / v.nth)
-        pre: list[str] = []
-        filters: list[str] = []
-        if v.force_fps:
-            filters.append(f"fps={v.force_fps:.6f}")
-        rel = s0
-        if v.seekable and s0 > 0:  # constant frame rate: seek by time to half a frame before the wanted one, then count from there
-            pre = ["-ss", f"{(s0 - 0.5) / v.stream_fps:.6f}"]
-            rel = 0
-        if rel > 0 or v.nth > 1:
-            filters.append(f"select='gte(n,{rel})*not(mod(n-{rel},{v.nth}))'")
-        if (v.width, v.height) != (v.src_width, v.src_height):
-            filters.append(f"scale={v.width}:{v.height}:flags=lanczos")
-        argv = [ff.find("ffmpeg"), *ff.BASE, *pre, *ff.INPUT_OPTS, "-i", ff.url(Path(v.source.path)), "-map", "0:v:0", "-an", "-sn", "-dn"]
-        if filters:
-            argv += ["-vf", ",".join(filters)]
-        return argv + ["-fps_mode", "passthrough", "-frames:v", str(count), "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
-
-    def read_u8(self, first: int, end: int) -> np.ndarray:
-        """Frames `first .. end` as uint8 `[n, H, W, 3]`; fewer at the end of the file."""
-        end = min(end, self.v.frame_count)
-        if self.proc is None or first != self.pos:
-            self.close()
-            self.proc = ff.Proc(self._argv(first), capture=True, ctx=self.ctx)
-            self.pos = first
-        want = (end - first) * self.frame_bytes
-        buf = bytearray()
-        while len(buf) < want:
-            data = self.proc.read(min(want - len(buf), vio.CHUNK_BYTES))
-            if not data:
-                break
-            buf += data
-            if self.ctx is not None:
-                self.ctx.check_cancelled()
-        n = len(buf) // self.frame_bytes
-        if n == 0 and want:
-            code = self.proc.wait()
-            if self.ctx is not None:
-                self.ctx.check_cancelled()
-            err = self.proc.error() if code else "no frames left"
-            self.close()
-            raise g.UserError(f"no frames were decoded from {Path(self.v.source.path).name!r} at frame {first}: {err}")
-        self.pos = first + n
-        return np.frombuffer(bytes(buf[: n * self.frame_bytes]), dtype=np.uint8).reshape(n, self.v.height, self.v.width, 3)
-
-    def read(self, first: int, end: int) -> torch.Tensor:
-        return torch.from_numpy(self.read_u8(first, end).copy()).float().div_(255.0)
-
-    def close(self) -> None:
-        if self.proc is not None:
-            self.proc.__exit__(None, None, None)
-            self.proc = None
-
-
 class Frames:
     """A lazy value's frames as something the encoders can slice like `[F, H, W, 3]`: `frames[a:b]` decodes that block
     (in order, without restarting), `frames[i]` one frame."""
 
-    def __init__(self, video: LazyVideo, ctx: g.Context | None = None) -> None:
-        self.video = video
-        self.shape = (video.frame_count, video.height, video.width, 3)
+    def __init__(self, reader: FileReader) -> None:
+        self.shape = (reader.frame_count, reader.height, reader.width, 3)
         self.ndim = 4
-        self._reader = Reader(video, ctx)
+        self._reader = reader
 
     def __len__(self) -> int:
         return self.shape[0]
@@ -255,10 +186,9 @@ class Frames:
     def __getitem__(self, key: Any) -> torch.Tensor:
         if isinstance(key, int):
             i = key + self.shape[0] if key < 0 else key
-            return self._reader.read(i, i + 1)[0]
+            return self._reader.frames(i, i + 1)[0]
         if isinstance(key, slice) and key.step in (None, 1):
-            first, end, _ = key.indices(self.shape[0])
-            return self._reader.read(first, end)
+            return self._reader.frames(key.start or 0, key.stop)
         raise TypeError("a streamed video takes frames[i] or frames[a:b]")
 
     def close(self) -> None:
@@ -279,10 +209,7 @@ def open_clip(path: Path, info: ff.MediaInfo, req: vio.DecodeRequest, ctx: g.Con
         raise g.UserError("start_frame and frame_count must be >= 0 and every_nth >= 1")
     width, height = vio.target_size(info, req)
     stream_fps = req.force_fps or info.fps or 24.0
-    if req.force_fps:
-        total = max(round(info.duration * req.force_fps), 1) if info.duration else 0
-    else:
-        total = info.frames if info.frames_exact else (ff.count_frames(path, ctx) or info.frames)
+    total = stream_length(info, req.force_fps, ctx)
     if total <= 0:
         return None  # the length is unknown: the caller decodes into memory instead
     if req.start >= total:

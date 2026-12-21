@@ -10,26 +10,22 @@ LTX-2 guidance (`guidance.py`).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import graft as g
 
-from graft_core.toolkit.family import FamilySpec, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit.family import FamilySpec, SamplingDefaults, TextSlot, fitting, fitting_variant, register_family
 
 from graft_ltx.vae.layout import ARCH, AUDIO, AUDIO_RATE, AV, FRAMES_RULE, SAMPLE_RATE, VIDEO
 from graft_ltx.vae.model import VAE_ID
-
-g.arch_spec(ARCH, "LTX-2.5", latent={"channels": 128, "downscale": 32, "kind": "av", "temporal": 8, "frames_rule": FRAMES_RULE,
-                                     "audio_rate": AUDIO_RATE, "sample_rate": SAMPLE_RATE,
-                                     "parts": {"video": {"channels": 128, "downscale": 32, "kind": "video", "temporal": 8,
-                                                         "frames_rule": FRAMES_RULE},
-                                               "audio": {"channels": 128, "downscale": 1, "kind": "audio", "audio_rate": AUDIO_RATE,
-                                                         "sample_rate": SAMPLE_RATE}}})
 
 DISTILLED_SIGMAS = (1.0, 0.99375, 0.9875, 0.98125, 0.975, 0.909375, 0.725, 0.421875)
 STAGE2_SIGMAS = (0.909375, 0.725, 0.421875)
 DEV_SHIFT = {"mode": "dynamic", "base_shift": 0.95, "max_shift": 2.05, "base_seq": 1024, "max_seq": 4096, "terminal": 0.1}
 VARIANTS = ("distilled", "dev")
+DISTILLED_WORD = "distill"  # a file whose name says it is distilled (nodes._variant); any other is dev
+DEV_STEPS, DEV_CFG = 30, 3.0
 
 
 def sampling_block(variant: str) -> dict[str, Any]:
@@ -41,6 +37,19 @@ def sampling_block(variant: str) -> dict[str, Any]:
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "sigmas", "list": list(DISTILLED_SIGMAS)}, steps=8, cfg=1.0,
                             sampler="euler", scheduler="simple")
+
+
+# What a Sampler fed by LTX-2.5 is set to: the distilled file's 8 saved sigmas at CFG 1 when the loader or the file name says
+# distilled, else dev's 30 steps at CFG 3 (the loader reads any other name as dev).
+g.arch_spec(ARCH, "LTX-2.5", latent={"channels": 128, "downscale": 32, "kind": "av", "temporal": 8, "frames_rule": FRAMES_RULE,
+                                     "audio_rate": AUDIO_RATE, "sample_rate": SAMPLE_RATE,
+                                     "parts": {"video": {"channels": 128, "downscale": 32, "kind": "video", "temporal": 8,
+                                                         "frames_rule": FRAMES_RULE},
+                                               "audio": {"channels": 128, "downscale": 1, "kind": "audio", "audio_rate": AUDIO_RATE,
+                                                         "sample_rate": SAMPLE_RATE}}},
+            sampling=fitting(replace(_sampling(ARCH), steps=DEV_STEPS, cfg=DEV_CFG),
+                             [fitting_variant("distilled", _sampling(ARCH), words=[DISTILLED_WORD]),
+                              fitting_variant("dev", replace(_sampling(ARCH), steps=DEV_STEPS, cfg=DEV_CFG))]))
 
 
 def _inspect(path: Any) -> Any:

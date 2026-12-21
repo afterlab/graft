@@ -15,7 +15,7 @@ import graft as g
 import torch
 import torch.nn as nn
 
-from graft_core.toolkit.descriptors import file_identity
+from graft_core.toolkit.descriptors import auto_dtype, file_identity
 from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 from graft_restore.seedvr2.config import COND_KEYS, DiTConfig, VAEConfig, dit_config, ignored_keys, is_dit, is_vae, vae_config
 
@@ -25,14 +25,6 @@ ARCH = "seedvr2"
 VAE_ARCH = "seedvr2_vae"
 DTYPES = {"bf16": torch.bfloat16, "fp16": torch.float16, "fp32": torch.float32}
 _BYTES = {"F8_E4M3": 1, "F8_E5M2": 1, "I8": 1, "U8": 1, "BF16": 2, "F16": 2, "F32": 4, "I32": 4, "I64": 8}
-
-
-def _dtype(choice: str) -> str:
-    if choice == "auto":
-        return "bf16" if torch.cuda.is_available() else "fp32"  # the release computes in bf16
-    if choice not in DTYPES:
-        raise g.UserError(f"dtype must be auto or one of {list(DTYPES)}, got {choice!r}")
-    return choice
 
 
 def _nbytes(header: dict[str, Any]) -> int:
@@ -55,7 +47,7 @@ def describe_dit(path: Path, *, ref: g.ModelFileRef | None = None, dtype: str = 
         cfg = dit_config(header)
     except (KeyError, ValueError) as err:
         raise g.ModelLoadError(f"{path.name}: {err}") from err
-    dt = _dtype(dtype)
+    dt = auto_dtype(dtype, DTYPES)
     identity = file_identity(ref, path) if ref is not None else str(path)
     return {"loader": DIT_LOADER, "key": f"{DIT_LOADER}:{identity}:{dt}", "arch": ARCH, "name": (ref.name if ref else None) or path.name,
             "bytes": _nbytes(header), "path": str(path), "sha256": identity, "dtype": dt, "variant": variant(cfg), "config": cfg.to_json()}
@@ -69,7 +61,7 @@ def describe_vae(path: Path, *, ref: g.ModelFileRef | None = None, dtype: str = 
     cfg = vae_config(header)
     if not cfg.has_encoder:
         raise g.Unsupported(f"{path.name} holds only the decoder; SeedVR2 encodes its input, so the full VAE is needed")
-    dt = _dtype(dtype)
+    dt = auto_dtype(dtype, DTYPES)
     identity = file_identity(ref, path) if ref is not None else str(path)
     nbytes = sum(torch.Size(t.shape).numel() for t in header.values()) * DTYPES[dt].itemsize
     return {"loader": VAE_LOADER, "key": f"{VAE_LOADER}:{identity}:{dt}", "arch": VAE_ARCH, "name": (ref.name if ref else None) or path.name,

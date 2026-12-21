@@ -23,6 +23,7 @@ from typing import Any, Callable
 import graft as g
 import torch
 
+from graft_core.toolkit.sampling import FLOW, SAMPLERS, PartState, main_of
 from graft_ltx.dit.adapter import TIME_SCALE, keyframe_coords, pack_video, unpack_video
 
 KIND = "graft.ltx.dfr_keyframes"
@@ -162,80 +163,76 @@ def prepare(net: Any, base: torch.Tensor, *, fps: float, noise_scale: float, gen
     return Canvas(x, mask, clean, coords, marks, slot_slice, (f, h, w))
 
 
-def _ancestral(vel: torch.Tensor, x: torch.Tensor, sigma: torch.Tensor, sigma_next: torch.Tensor, eta: float,
-               generator: torch.Generator) -> torch.Tensor:
-    """diffusers `LTXEulerAncestralRFScheduler.step` (the ComfyUI RF variant), s_noise 1."""
-    xf = x.to(torch.float32)
-    denoised = xf - sigma * vel.to(torch.float32)
-    if sigma_next.abs().item() < 1e-8:
-        return denoised
-    ratio = 1.0 + (sigma_next / sigma - 1.0) * eta
-    sigma_down = sigma_next * ratio
-    alpha_next, alpha_down = 1.0 - sigma_next, 1.0 - sigma_down
-    sr = sigma_down / sigma
-    out = sr * xf + (1.0 - sr) * denoised
-    renoise = (sigma_next**2 - sigma_down**2 * alpha_next**2 / (alpha_down**2 + 1e-12)).clamp(min=0.0).sqrt()
-    noise = torch.randn(xf.shape, generator=generator, dtype=torch.float32).to(xf.device)
-    return (alpha_next / (alpha_down + 1e-12)) * out + noise * renoise * 1.0
+class _Passes:
+    """The network over a canvas as the samplers call it, `(state, sigma) -> x0`: the packed video and audio (`PartState`), or the video alone
+    when the audio stands still. Every token has its own noise level, `sigma (1 - strength)`, and the conditioning is mixed into x0. `plan`
+    (token plans) runs one network call per tile and blends."""
+
+    def __init__(self, net: Any, cv: Canvas, context: tuple[torch.Tensor, torch.Tensor], fps: float, still: torch.Tensor | None, n_audio: int,
+                 dtype: torch.dtype, plan: list | None):
+        dev, b = cv.x.device, cv.x.shape[0]
+        self.net, self.cv, self.still, self.dtype, self.plan = net, cv, still, dtype, plan
+        self.fixed = {"encoder_hidden_states": context[0].to(dev, dtype).expand(b, -1, -1), "audio_encoder_hidden_states": context[1].to(dev, dtype).expand(b, -1, -1),
+                      "fps": fps, "audio_num_frames": n_audio, "audio_coords": net.audio_rope.prepare_audio_coords(b, n_audio, dev),
+                      "use_cross_timestep": True, "return_dict": False}
+
+    def hold(self, x: torch.Tensor) -> torch.Tensor:
+        """The conditioning mixed into a video sequence, each token by its strength."""
+        return x * (1 - self.cv.mask) + self.cv.clean.float() * self.cv.mask
+
+    def __call__(self, state: Any, sigma: Any) -> Any:
+        cv = self.cv
+        x, audio = (state, self.still) if self.still is not None else (state["video"], state["audio"])
+        sigma = main_of(sigma)
+        t = (sigma * TIME_SCALE).expand(x.shape[0])
+        video_t = t.unsqueeze(-1) * (1 - cv.mask.squeeze(-1))
+        audio_t = torch.zeros_like(t) if self.still is not None else t
+        kw = {**self.fixed, "audio_timestep": audio_t, "sigma": t, "audio_sigma": audio_t}
+        heard = audio.to(self.dtype)
+        if self.plan is None:
+            pred, pred_audio = self.net(hidden_states=x.to(self.dtype), audio_hidden_states=heard, timestep=video_t, video_keyframes_mask=cv.marks,
+                                        video_coords=cv.coords, **kw)
+        else:
+            # blending the velocity equals blending x0 (affine in v, same latents and per-token sigma, weights sum to one)
+            pred, pred_audio = torch.zeros_like(x), None
+            for tile in self.plan:
+                keep = tile.keep
+                tp, ta = self.net(hidden_states=x[:, keep].to(self.dtype), audio_hidden_states=heard, timestep=video_t[:, keep],
+                                  video_keyframes_mask=cv.marks[:, keep], video_coords=tile.coords, **kw)
+                pred.index_add_(1, keep, tp.float() * tile.weights.to(torch.float32).view(1, -1, 1))
+                if ta is not None:
+                    part = ta.float() / len(self.plan)
+                    pred_audio = part if pred_audio is None else pred_audio + part
+        x0 = self.hold(x - pred.float() * (video_t / TIME_SCALE).unsqueeze(-1))
+        return x0 if self.still is not None else PartState({"video": x0, "audio": audio - pred_audio.float() * sigma})
+
+
+class _Draws:
+    """The noise of the ancestral steps, from the round's own generator."""
+
+    def __init__(self, generator: torch.Generator, like: torch.Tensor):
+        self.generator, self.like = generator, like
+
+    def ancestral(self) -> torch.Tensor:
+        return torch.randn(self.like.shape, generator=self.generator, dtype=torch.float32).to(self.like.device)
 
 
 def denoise(net: Any, cv: Canvas, *, context: tuple[torch.Tensor, torch.Tensor], sigmas: list[float], fps: float, audio: torch.Tensor,
             dtype: torch.dtype, freeze_audio: bool = False, plan: list | None = None, eta: float = 0.0,
             generator: torch.Generator | None = None, step: Callable[[int, Any], None] | None = None,
             step_offset: int = 0) -> tuple[torch.Tensor, torch.Tensor]:
-    """diffusers `LTX2DFRPipeline.denoise`: returns the packed video sequence and the packed audio. eta > 0 takes the ancestral step
-    (temporal rounds) and blends the conditioning again after it; `plan` (token plans) runs one network call per tile and blends."""
-    x, mask, clean = cv.x, cv.mask, cv.clean
-    dev = x.device
-    b = x.shape[0]
-    ctx_v, ctx_a = context
-    ctx_v, ctx_a = ctx_v.to(dev, dtype).expand(b, -1, -1), ctx_a.to(dev, dtype).expand(b, -1, -1)
-    sig = torch.tensor([*sigmas, 0.0], dtype=torch.float32, device=dev)
-    ts = sig * TIME_SCALE
-    n_audio = audio.shape[1]
-    audio_coords = net.audio_rope.prepare_audio_coords(b, n_audio, dev)
-    ancestral = eta > 0.0
-    for i in range(len(sigmas)):
-        t = ts[i]
-        scalar = t.expand(b)
-        video_t = scalar.unsqueeze(-1) * (1 - mask.squeeze(-1))
-        audio_t = torch.zeros(b, device=dev, dtype=t.dtype) if freeze_audio else ts[i].expand(b)
-        kw = {"encoder_hidden_states": ctx_v, "audio_encoder_hidden_states": ctx_a, "audio_timestep": audio_t, "sigma": scalar,
-              "audio_sigma": audio_t, "fps": fps, "audio_num_frames": n_audio, "audio_coords": audio_coords, "use_cross_timestep": True,
-              "return_dict": False}
-        if plan is None:
-            pred, pred_audio = net(hidden_states=x.to(dtype), audio_hidden_states=audio.to(dtype), timestep=video_t,
-                                   video_keyframes_mask=cv.marks, video_coords=cv.coords, **kw)
-        else:
-            # blending the velocity equals blending x0 (affine in v, same latents and per-token sigma, weights sum to one)
-            pred = torch.zeros_like(x, dtype=torch.float32)
-            pred_audio = None
-            for tile in plan:
-                keep = tile.keep
-                tp, ta = net(hidden_states=x[:, keep].to(dtype), audio_hidden_states=audio.to(dtype), timestep=video_t[:, keep],
-                             video_keyframes_mask=cv.marks[:, keep], video_coords=tile.coords, **kw)
-                pred.index_add_(1, keep, tp.float() * tile.weights.to(torch.float32).view(1, -1, 1))
-                if ta is not None:
-                    part = ta.float() / len(plan)
-                    pred_audio = part if pred_audio is None else pred_audio + part
-            pred = pred.to(x.dtype)
-        sigma = sig[i]
-        per_token = (video_t / TIME_SCALE).unsqueeze(-1)
-        x0 = x.float() - pred.float() * per_token
-        x0 = x0 * (1 - mask) + clean.float() * mask
-        vel = (x.float() - x0) / sigma
-        if ancestral:
-            x = _ancestral(vel, x, sigma, sig[i + 1], eta, generator).to(x.dtype)
-            x = (x.float() * (1 - mask) + clean.float() * mask).to(x.dtype)
-        else:
-            x = (x.to(torch.float32) + (sig[i + 1] - sigma) * vel).to(vel.dtype)
-        if not freeze_audio:
-            a0 = audio.float() - pred_audio.float() * sigma
-            av = (audio.float() - a0) / sigma
-            audio = (audio.to(torch.float32) + (sig[i + 1] - sigma) * av).to(av.dtype)
-        if step is not None:
-            step(step_offset + i, None)
-    return x, audio
+    """diffusers `LTX2DFRPipeline.denoise` on the shared samplers: returns the packed video sequence and the packed audio. eta > 0 (the temporal
+    rounds, whose audio stands still) takes the ancestral step and blends the conditioning again after it."""
+    if eta > 0.0 and not freeze_audio:
+        raise ValueError("the ancestral rounds keep the audio as it is")
+    passes = _Passes(net, cv, context, fps, audio if freeze_audio else None, audio.shape[1], dtype, plan)
+    schedule = torch.tensor([*sigmas, 0.0], dtype=torch.float32, device=cv.x.device)
+    tell = None if step is None else lambda i, _x, _x0: step(step_offset + i, None)
+    if eta > 0.0:
+        return SAMPLERS["euler_ancestral"](passes, cv.x, schedule, noise=_Draws(generator, cv.x), callback=tell, space=FLOW, eta=eta, mixed=True,
+                                           settle=passes.hold), audio
+    out = SAMPLERS["euler"](passes, cv.x if freeze_audio else PartState({"video": cv.x, "audio": audio}), schedule, callback=tell, space=FLOW)
+    return (out, audio) if freeze_audio else (out["video"], out["audio"])
 
 
 def split(cv: Canvas, x: torch.Tensor, n_slots: int) -> tuple[torch.Tensor, torch.Tensor | None]:

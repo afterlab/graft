@@ -8,6 +8,10 @@ arguments of the sampler extensions for this call (`extensions.merge`); None or 
 transformer's own forward is used as it is (its double blocks keep the third attention output that the FLUX IP-Adapter
 returns through its processors).
 
+An adapter names in `reads` what its network reads beside the prompt, the time and the latent: keyword arguments of extensions and guiders, and
+extras that nodes put on the prompts. What a node gives and `reads` does not name is in a warning (`settings.Ledger`). A network that takes
+keyword arguments and no others names them with `keywords`; `taken` leaves the rest out of the call.
+
 Optional adapter attributes the denoiser reads (`guidance.py`): `batch_tokens` ("repeat" or "pad": entries of different
 sequence lengths share a call; `context_of` builds the batched sequence and its mask) and `per_token_time` (the adapter takes
 the model time per token, `t [n * B, N]`, for the inpaint path).
@@ -15,6 +19,7 @@ the model time per token, `t [n * B, N]`, for the inpaint path).
 
 from __future__ import annotations
 
+import inspect
 import math
 from typing import Any
 
@@ -33,6 +38,18 @@ _DTYPES = {"bf16": torch.bfloat16, "bfloat16": torch.bfloat16, "fp16": torch.flo
 def expand_batch(t: torch.Tensor, b: int) -> torch.Tensor:
     """`t` as a batch of `b`: a batch of one is repeated (a view), any other is left as it is."""
     return t.expand(b, *t.shape[1:]) if t.shape[0] == 1 else t
+
+
+def keywords(module: torch.nn.Module, *own: str) -> frozenset[str] | None:
+    """The keyword arguments of `module`'s forward that an extension can give: all but `own`, which the adapter fills itself. None when the
+    forward does not say (an extension put a wrapper around it)."""
+    params = inspect.signature(module.forward).parameters.values()
+    return None if any(p.kind is p.VAR_KEYWORD for p in params) else frozenset(p.name for p in params) - {*own}
+
+
+def taken(extra: dict[str, Any] | None, names: frozenset[str] | None) -> dict[str, Any]:
+    """The arguments of `extra` that the network takes."""
+    return {k: v for k, v in (extra or {}).items() if names is None or k in names}
 
 
 def context_of(entries: list[Any], b: int, mode: str | None = None, attr: str = "cross_attn") -> tuple[torch.Tensor, torch.Tensor | None]:
@@ -84,6 +101,7 @@ class UnetAdapter:
     def __init__(self, unet: torch.nn.Module, device: torch.device):
         self.unet, self.device = unet, device
         self.dtype = compute_dtype("discrete", unet, {})
+        self.reads = keywords(unet, "sample", "timestep", "encoder_hidden_states", "added_cond_kwargs", "return_dict")
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
         b = x_in.shape[0] // len(entries)
@@ -95,7 +113,7 @@ class UnetAdapter:
                          for e in entries])
         timestep = t.to(dev).float().expand(x_in.shape[0])
         out = self.unet(x_in.to(dt), timestep, encoder_hidden_states=context,
-                        added_cond_kwargs={"text_embeds": pooled, "time_ids": ids}, **(extra or {}))
+                        added_cond_kwargs={"text_embeds": pooled, "time_ids": ids}, **taken(extra, self.reads))
         return out.sample.float()
 
 
@@ -109,9 +127,12 @@ class FluxAdapter:
         self.transformer, self.device, self.guidance, self.dtype = transformer, device, guidance, dtype
         if hasattr(transformer, "single_transformer_blocks"):
             route_through_call_sites(transformer)  # attention() and run_blocks call sites (SM17)
+        self.keywords = keywords(transformer, "hidden_states", "encoder_hidden_states", "pooled_projections", "timestep", "img_ids", "txt_ids",
+                                 "guidance", "return_dict")
+        self.reads = None if self.keywords is None else self.keywords | {REFERENCE_KEY, *(("guidance",) if guidance else ())}
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
-        kw = dict(extra or {})
+        kw = taken(extra, self.keywords)
         if any(k in kw for k in FLUX_LISTS):
             kw["controlnet_blocks_repeat"] = False  # each extension already expanded its residuals to every block
         nb, _, h, w = x_in.shape

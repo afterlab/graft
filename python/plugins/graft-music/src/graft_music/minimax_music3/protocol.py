@@ -12,6 +12,8 @@ import re
 import torch
 import torch.nn.functional as F
 
+from graft_core.toolkit.sampling import cfg_mix
+
 IM_START, IM_END = "<|im_start|>", "<|im_end|>"
 CAPTION_START, CAPTION_END = "<|caption_start|>", "<|caption_end|>"
 LYRICS_START, LYRICS_END = "<|lyrics_start|>", "<|lyrics_end|>"
@@ -143,7 +145,7 @@ def guided_semantic(pruned: torch.Tensor, cfg: float, top_k: int) -> torch.Tenso
     full[:, CODE_OFFSET:CODE_OFFSET + codes] = pruned[:, 1:].float()
     blocked = _blocked(pruned.device, codes)
     cond, uncond = full[0:1], full[1:2]
-    guided = uncond + (cond - uncond) * cfg
+    guided = cfg_mix(cond, uncond, cfg)
     threshold = torch.topk(cond, int(top_k), dim=-1).values[..., -1, None]
     guided = guided.masked_fill(cond < threshold, -float("inf"))
     return guided.masked_fill(blocked.unsqueeze(0), -float("inf"))

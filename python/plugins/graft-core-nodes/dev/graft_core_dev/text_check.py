@@ -170,7 +170,13 @@ def tiny_model(fam: str, seed: int = 0):
     from graft_core.text.registry import FAMILIES
 
     torch.manual_seed(seed)
-    model = getattr(transformers, FAMILIES[fam].model_class)(tiny_config(fam))
+    return fill_tiny(getattr(transformers, FAMILIES[fam].model_class)(tiny_config(fam)), None)
+
+
+def fill_tiny(model, seed: int | None):
+    """Random weights a tiny model runs sensibly with, in bf16 (`seed` None: from the generator as it stands)."""
+    if seed is not None:
+        torch.manual_seed(seed)
     with torch.no_grad():
         for name, p in model.named_parameters():
             if name.endswith("norm.weight") and "linear_attn" not in name:

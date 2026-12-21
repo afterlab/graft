@@ -20,7 +20,7 @@ from graft_core.sdxl.descriptors import file_identity
     keywords=["LoraLoader", "LoraLoaderModelOnly", "lora loader"],
     description="Patch a model (and its text encoders) with a LoRA: kohya (also dynamic rank), LyCORIS LoCon (with Tucker), LoHa, "
                 "LoKr, OFT, BOFT, GLoRA, full diff, bias-only distillation files and DoRA, on every family with LoRA support "
-                "(kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and clip "
+                "(kohya, musubi-tuner, XLabs, diffusers / ai-toolkit, PEFT and DiffSynth layouts). Separate model and text encoder "
                 "strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged (the "
                 "originals kept by reference), streamed models are patched block by block as they arrive, fp8 / GGUF / NF4 / "
                 "int8 weights get a side path or, with bake, are requantised with the LoRA in. Every key must map: anything "
@@ -30,8 +30,8 @@ from graft_core.sdxl.descriptors import file_identity
         In("model", "Model<A>"),
         In("clip", "Clip<A>", label="Text encoder", optional=True, description="Leave empty to patch the model only."),
         In("lora", "ModelFile<lora>", label="LoRA", widget=g.w.model("lora")),
-        In("strength_model", "Float", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
-        In("strength_clip", "Float", label="Strength CLIP", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
+        In("strength_model", "Float", label="Strength model", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
+        In("strength_clip", "Float", label="Strength text encoder", default=1.0, min=-4.0, max=4.0, step=0.05, widget=g.w.slider()),
         In("apply", "String", default="auto", choices=["auto", "side_path", "bake"], advanced=True,
            description="auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never "
                        "touches the base weights; bake also requantises fp8 and int8 weights with the LoRA in (seeded "

@@ -54,6 +54,9 @@ pub struct PluginManifest {
     /// size, source and licence shown first), resumably and hash-checked, into its own model folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub models: Vec<crate::DeclaredModel>,
+    /// Samplers this plugin adds to the list of the nodes that have one ([`Constraints::plugin_choices`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samplers: Vec<SamplerSpec>,
     /// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by
     /// `id`, computed by the SDK at build time and checked by the registry; a mismatch means a stale
     /// manifest. The worker only warns about a difference: what it refuses is another interface
@@ -68,6 +71,12 @@ pub struct PluginManifest {
     /// manifest was not read from a file.
     #[serde(skip)]
     pub interface_hash: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SamplerSpec {
+    /// `<plugin>/<name>`: the choice as workflows hold it, so two plugins and later samplers of Graft never clash.
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -108,6 +117,43 @@ pub struct ArchSpec {
     /// Its latents are decoded by a shared autoencoder: Load VAE offers the family then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vae: bool,
+    /// What a Sampler fed by a model of this architecture is set to; an architecture without one has that of its
+    /// nearest parent. PROVISIONAL in 0.1.1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sampling: Option<ArchSampling>,
+}
+
+/// The Sampler settings that fit an architecture's models (`ArchSpec::sampling`): the family's own, and those of the
+/// variants one file of the family can be (Z-Image Turbo and Base). When a model is wired to a new Sampler the app
+/// writes them into it; a value typed by hand is never touched.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ArchSampling {
+    pub steps: u32,
+    pub cfg: f64,
+    pub sampler: String,
+    pub scheduler: String,
+    /// Tried in order: the loader's `variant` setting names one, else the file name says which (`words`,
+    /// `pattern`); none of them: the values above.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<SamplingVariant>,
+}
+
+/// One variant of `ArchSampling`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SamplingVariant {
+    /// The choice of the loader's `variant` input that means it (`turbo`).
+    pub name: String,
+    /// Words that mark a file of this variant: an entry matches when each of its words (separated by spaces) is in
+    /// the file name, read in lower case with `-` as `_` and without its extension (`["turbo", "720p i2v"]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub words: Vec<String>,
+    /// A regular expression searched in the file name read the same way, for names that words cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    pub steps: u32,
+    pub cfg: f64,
+    pub sampler: String,
+    pub scheduler: String,
 }
 
 /// A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in
@@ -376,6 +422,82 @@ impl NodeSpec {
         Some(now.name.clone())
     }
 
+    /// The choice input that keeps `output` away with these settings, and the values that bring it; `None` when the
+    /// node gives it ([`OutPortSpec::when`]). A value the input does not offer is that input's problem: it hides nothing.
+    pub fn missing_setting<'s, 'v>(
+        &'s self,
+        output: &'s OutPortSpec,
+        set: &dyn Fn(&PortName) -> Setting<'v>,
+    ) -> Option<(&'s PortName, &'s [String])> {
+        output.when.iter().find_map(|(input, values)| {
+            let port = self.input_port(input)?;
+            let value = match set(input) {
+                Setting::Linked => return None,
+                Setting::Value(v) if !v.is_null() => v,
+                _ => port.default.as_ref()?,
+            };
+            let now = port.constraints.current_choice(value);
+            let value = now.as_ref().unwrap_or(value).as_str()?;
+            let offered = port.constraints.choices.iter().any(|c| c == value);
+            (offered && !values.iter().any(|v| v == value)).then_some((input, values.as_slice()))
+        })
+    }
+
+    /// This spec with the outputs a node with these settings has; `None` when that is all of them.
+    pub fn with_settings<'v>(&self, set: &dyn Fn(&PortName) -> Setting<'v>) -> Option<Self> {
+        let hidden = |o: &OutPortSpec| self.missing_setting(o, set).is_some();
+        self.outputs.iter().any(hidden).then(|| Self {
+            outputs: self
+                .outputs
+                .iter()
+                .filter(|o| !hidden(o))
+                .cloned()
+                .collect(),
+            ..self.clone()
+        })
+    }
+
+    /// The outputs a new node has, with every input at its default.
+    pub fn fresh_outputs(&self) -> impl Iterator<Item = &OutPortSpec> + Clone {
+        self.outputs
+            .iter()
+            .filter(|o| self.missing_setting(o, &|_| Setting::Unset).is_none())
+    }
+
+    /// What `with_settings` leaves out, in words: "mode is split or both".
+    pub fn setting_words((input, values): (&PortName, &[String])) -> String {
+        format!("{input} is {}", values.join(" or "))
+    }
+
+    /// Why an output's `when` cannot be followed: it has to name choice inputs of the node and values they offer.
+    pub fn when_problem(&self) -> Option<String> {
+        self.outputs.iter().find_map(|o| {
+            o.when.iter().find_map(|(input, values)| {
+                let Some(port) = self.input_port(input) else {
+                    return Some(format!(
+                        "output {} depends on {input}, which is not an input",
+                        o.name
+                    ));
+                };
+                if port.constraints.choices.is_empty() {
+                    return Some(format!(
+                        "output {} depends on {input}, which has no choices",
+                        o.name
+                    ));
+                }
+                let unknown = values
+                    .iter()
+                    .find(|v| !port.constraints.choices.contains(v));
+                unknown.map(|v| {
+                    format!(
+                        "output {} depends on {input} being {v:?}, which is not one of its choices",
+                        o.name
+                    )
+                })
+            })
+        })
+    }
+
     /// The display label of a category path prefix or segment, when the spec gives one: the whole path
     /// (`"loaders/flux"`) first, then the last segment (`"flux"`).
     pub fn category_label(&self, path: &str) -> Option<&str> {
@@ -447,6 +569,20 @@ pub struct OutPortSpec {
     /// Names this output had before: links from one read this output.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<PortName>,
+    /// The settings with which the node gives this output: a choice input and those of its values. Every input
+    /// listed has to hold one of its values; a linked input counts as any. Empty: always.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub when: BTreeMap<PortName, Vec<String>>,
+}
+
+/// What one input of a node holds, as [`NodeSpec::missing_setting`] asks for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Setting<'a> {
+    /// Nothing: the default counts.
+    Unset,
+    Value(&'a serde_json::Value),
+    /// A link, or a value only the run knows.
+    Linked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -473,6 +609,10 @@ pub struct Constraints {
     /// latent (`latent`), a text encoder (`text_encoder`) or a shared autoencoder (`vae`); see [`ArchSpec`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arch_choices: Option<String>,
+    /// The registry adds what installed plugins bring to the choices: their samplers (`samplers`), named
+    /// `<plugin>/<name>`. The node then runs code of that plugin, which its cache key counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_choices: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub regex: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -482,6 +622,12 @@ pub struct Constraints {
 }
 
 impl Constraints {
+    /// The plugin that brings this choice, when it is no choice of Graft's own ([`Self::plugin_choices`]).
+    pub fn plugin_of<'c>(&self, choice: &'c str) -> Option<&'c str> {
+        self.plugin_choices.as_ref()?;
+        choice.split_once('/').map(|(plugin, _)| plugin)
+    }
+
     /// `value` with every old choice in it (the text, or texts of a list) under its current name; `None` when
     /// nothing changes.
     pub fn current_choice(&self, value: &serde_json::Value) -> Option<serde_json::Value> {

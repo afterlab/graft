@@ -12,6 +12,7 @@ at the unnormalised last layer) gets an identity norm.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -121,9 +122,11 @@ def text_state(state: dict[str, Any], info: EncoderInfo, layers: int) -> dict[st
 
 
 def build(info: EncoderInfo, path: str | Path, *, layers: int | None = None, device: str | torch.device = "cpu",
-          storage: torch.dtype | None = None, compute_dtype: torch.dtype = torch.bfloat16, vision: bool = False) -> TextEncoder:
+          storage: torch.dtype | None = None, compute_dtype: torch.dtype = torch.bfloat16, vision: bool = False, kernels: bool = False,
+          check: Callable[[], None] | None = None) -> TextEncoder:
     """Build the encoder of `path` (detected as `info`) with `layers` decoder layers (default: all); `vision` also loads
-    the file's VL vision tower (otherwise it is attached on the first picture, `TextEncoder.ensure_vision`)."""
+    the file's VL vision tower (otherwise it is attached on the first picture, `TextEncoder.ensure_vision`). `kernels` and
+    `check`: see `loading.quant.load_quantized`."""
     import transformers
 
     from graft_core.components.quant import detect_scheme
@@ -141,13 +144,13 @@ def build(info: EncoderInfo, path: str | Path, *, layers: int | None = None, dev
     if not info.has_norm:
         model.norm = nn.Identity()
     parts = [info.prefix + "embed_tokens.", info.prefix + "norm.", *(f"{info.prefix}layers.{i}." for i in range(n))]
-    state = text_state(read_quant_state(path, prefixes=parts), info, n)
+    state = text_state(read_quant_state(path, prefixes=parts, kernels=kernels), info, n)
     expected = set(model.state_dict().keys())
     missing, unexpected = sorted(expected - set(state)), sorted(set(state) - expected)
     if missing or unexpected:
         raise LoadError(f"{Path(path).name}: {info.family} encoder state does not match ({len(missing)} missing {missing[:6]}, "
                         f"{len(unexpected)} unexpected {unexpected[:6]})")
-    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage)
+    load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage, kernels=kernels, check=check)
     model = model.eval().requires_grad_(False)
     encoder = TextEncoder(model, replace(info), n, compute_dtype, source=path)
     if vision:

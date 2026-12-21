@@ -6,7 +6,8 @@ use graft_core::{
     ModelDownloadReport, ModelEntry, NodeSummary, OutputKind, OutputRecord, PluginCapabilities,
     PluginCheck, PluginGcReport, PluginInfo, PluginVersions, ReloadReport, ResolvedPlugin,
     SyncReport, VariableName,
-    graph::{ChangeSet, Diagnostic, Diagnostics, GraphDoc, Revision, Selection},
+    graph::{ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection},
+    templates::Template,
     types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
 };
 use serde::Serialize;
@@ -52,6 +53,33 @@ pub struct Opened {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+pub struct TemplateRow {
+    /// What `open_template` takes.
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    /// The models it loads: kind, and the architecture when it names one.
+    pub models: Vec<String>,
+}
+
+impl From<&Template> for TemplateRow {
+    fn from(t: &Template) -> Self {
+        let models = t.models.iter().map(|m| match &m.arch {
+            Some(arch) => format!("{} ({arch})", m.kind),
+            None => m.kind.clone(),
+        });
+        Self {
+            name: t.name.clone(),
+            title: t.title.clone(),
+            description: t.description.clone(),
+            tags: t.tags.clone(),
+            models: models.collect(),
+        }
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct GraphAnswer {
     pub doc: DocId,
     pub revision: Revision,
@@ -94,6 +122,11 @@ pub struct Edited {
     pub id_map: BTreeMap<String, String>,
     pub changes: ChangeSet,
     pub diagnostics: Vec<Diagnostic>,
+    /// For each Sampler this edit wired a model into: the steps, CFG, sampler and scheduler that fit that model, and
+    /// in `ops` the `set_input` edits that would give them (for inputs that are unset or hold what fitted the model
+    /// before). The edit itself sets none of them: send `ops` (or your own values) as the next edit.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fitting: Vec<Fitting>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -349,6 +382,8 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("describe_node", schema::<NodeDescription>()),
         ("list_documents", schema::<Vec<DocInfo>>()),
         ("open_graph", schema::<Opened>()),
+        ("list_templates", schema::<Vec<TemplateRow>>()),
+        ("open_template", schema::<Opened>()),
         ("get_graph", schema::<GraphAnswer>()),
         ("edit_graph", schema::<Edited>()),
         ("set_selection", schema::<Selected>()),

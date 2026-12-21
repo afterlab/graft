@@ -318,7 +318,7 @@
         {
           "name": "clip_vision",
           "ty": "ModelFile<clip_vision>",
-          "label": "CLIP Vision",
+          "label": "CLIP vision",
           "description": "The adapter's image encoder: ViT-H for the SD 1.x and SDXL adapters, ViT-L/14 for the FLUX adapter.",
           "widget": {
             "model": {
@@ -1057,13 +1057,13 @@
         {
           "name": "style_model",
           "ty": "Opaque<graft.control.style_model>",
-          "label": "Style Model",
+          "label": "Style model",
           "constraints": {}
         },
         {
           "name": "clip_vision_output",
           "ty": "Opaque<graft.control.clip_vision_output>",
-          "label": "CLIP Vision Output",
+          "label": "CLIP vision output",
           "constraints": {}
         },
         {
@@ -1255,7 +1255,7 @@
         {
           "name": "clip_vision",
           "ty": "Opaque<graft.control.clip_vision>",
-          "label": "CLIP Vision",
+          "label": "CLIP vision",
           "constraints": {}
         },
         {
@@ -1283,7 +1283,7 @@
         {
           "name": "clip_vision_output",
           "ty": "Opaque<graft.control.clip_vision_output>",
-          "label": "CLIP Vision Output"
+          "label": "CLIP vision output"
         }
       ],
       "type_params": [],
@@ -3701,6 +3701,6 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "95bc688b3506f3a2832772f51d44bf704e96e504a6e565701fb0f7fd9915cc05",
-  "code_hash": "34b07d16542764ac9db5914699bb045e01ec8551c740e95ca6ab3f5cc03dd441"
+  "manifest_hash": "3eab8f46ddeebd159445daa8e15ae92cb906e47e57bb94b07bc84a2957bba8aa",
+  "code_hash": "d185a19ca37a575f63617a2a969ecf76f693bfe28fca0e98dac9f31ee92ce96f"
 }

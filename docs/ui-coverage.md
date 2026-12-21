@@ -24,6 +24,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft env status` | Preferences > Python and Media lists every environment with its state; the status bar shows "Set up Python" or progress. |
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
 | `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python and Media > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
+| `graft env gc` | Preferences > Python and Media > Old environments > Remove…. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |
 | `graft graph export` | File > Export Workflow… (Ctrl+Shift+E) and File > Export Workflow with Plugin Sources…. |
 | `graft graph import` | File > Open… accepts workflow bundles (`.zip`), as does dropping one on the window. |
@@ -49,7 +50,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `list_documents` | The workflow tabs (and the list of all tabs at the end of the row when they do not fit), Ctrl+Tab. |
 | `open_graph` | File > Open… (Ctrl+O), File > Open Recent, the start screen. |
 | `get_graph` | The canvas itself. |
-| `edit_graph` | Editing on the canvas: add, connect, set values, add and remove list parts (the "Add" row, Alt+A), change a subgraph's sockets (its Inputs and Outputs cards) and make a String input a dropdown ("Text or Dropdown…" in the socket's menu), move, group, delete (an agent's edits appear live and share the undo history). |
+| `edit_graph` | Editing on the canvas: add, connect (a model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit the model, where they are unset or still hold the previous model's; a Sampler's menu has "Use the Model's Settings"), set values, add and remove list parts (the "Add" row, Alt+A), change a subgraph's sockets (its Inputs and Outputs cards) and make a String input a dropdown ("Text or Dropdown…" in the socket's menu), move, group, delete (an agent's edits appear live and share the undo history). |
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
 | `validate_graph` | Graph > Validate. |
 | `save_graph` | File > Save (Ctrl+S) and Save As… (Ctrl+Shift+S). |

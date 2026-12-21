@@ -13,13 +13,12 @@ from graft_core.components.vae.registry import register_vae
 from graft_core.families.h3.family import TEXT_SLOT
 from graft_core.families.h3_image import config as C
 from graft_core.families.h3_image import vae
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH = "h3_image"
 TITLE = "MiniMax H3-Image"
 LAYOUT = LatentLayout(kind="image", channels=C.LATENT_CHANNELS, spatial=C.SPATIAL, pixel_multiple=C.CANVAS_MULTIPLE)
-
-g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.CANVAS_MULTIPLE, "max_pixels": C.MAX_AREA})
 
 RULES = [
     g.model_rule("vae", arch="h3_image", capabilities=["encoder"], description="MiniMax H3-Image VAE (3-D encoder, 2-D ViT decoder)",
@@ -36,6 +35,10 @@ RULES = [
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "sigmas", "list": list(C.SIGMAS)}, steps=C.STEPS, cfg=1.0,
                             sampler="euler", scheduler="simple", cfg_mode="none", output_heads=list(C.SIGMAS))
+
+
+g.arch_spec(ARCH, TITLE, latent={"channels": C.LATENT_CHANNELS, "downscale": C.SPATIAL, "size_step": C.CANVAS_MULTIPLE, "max_pixels": C.MAX_AREA},
+            sampling=fitting(_sampling(ARCH)))
 
 
 def _inspect(path: Path) -> Any:

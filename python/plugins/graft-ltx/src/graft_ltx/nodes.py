@@ -17,10 +17,13 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit.descriptors import component, file_identity, handle
+from graft_core.toolkit.images import cover_crop
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
 from graft_core.toolkit.sampling import unread_settings, with_hook
 from graft_core.toolkit.text import encode_with, load_text_encoder, schedulable
-from graft_core.toolkit.video import find_ffmpeg, FRAME_GUIDES, FrameGuides, map_guides, register_guide_mapper, with_samples
+from graft_core.toolkit.video import (
+    find_ffmpeg, FRAME_GUIDES, FrameGuides, latent_frames, map_guides, pixel_frames, register_guide_mapper, valid_frames, with_samples,
+)
 
 from graft_ltx import dfr as _dfr
 from graft_ltx import duration as _duration
@@ -34,7 +37,7 @@ from graft_ltx.dit.network import UnsupportedTransformer, inspect_transformer
 from graft_ltx.loaders import LOADER
 from graft_ltx.upscale import model as _up
 from graft_ltx.vae import model as _video_vae
-from graft_ltx.vae.layout import ARCH
+from graft_ltx.vae.layout import ARCH, VIDEO
 
 _Z = [-1, 128, 3, 3, 3]
 g.model_rule("vae", arch=ARCH, capabilities=["encoder"], description="LTX-2.5 video VAE",
@@ -73,7 +76,7 @@ def _variant(name: str, asked: str) -> str:
     if asked != "auto":
         return asked
     low = name.lower()
-    return "distilled" if "distill" in low else "dev"
+    return "distilled" if _family.DISTILLED_WORD in low else "dev"
 
 
 @g.node(
@@ -237,8 +240,8 @@ def text_encode_ltx(ctx: g.Context, *, clip: g.ModelHandle, text: str, fps: floa
 def empty_ltx_latent(ctx: g.Context, *, width: int, height: int, frames: int, fps: float, batch: int = 1) -> dict:
     if width % 32 or height % 32:
         raise g.UserError(f"LTX-2.5 video sides must be multiples of 32, got {width}x{height}")
-    frames = _valid_frames(int(frames))
-    lf = (frames - 1) // 8 + 1
+    frames = valid_frames(VIDEO, int(frames))
+    lf = latent_frames(VIDEO, frames)
     audio = max(1, round(frames / float(fps) * _family.AUDIO.audio_rate))
     parts = {"video": torch.zeros(batch, 128, lf, height // 32, width // 32), "audio": torch.zeros(batch, 128, audio)}
     ctx.log.info("LTX latent: %d frames (%d latent) at %dx%d, %.3f s of audio (%d latents)", frames, lf, width, height, frames / fps, audio)
@@ -251,12 +254,7 @@ def empty_ltx_latent(ctx: g.Context, *, width: int, height: int, frames: int, fp
 def _fit(pixels: torch.Tensor, width: int, height: int) -> torch.Tensor:
     """`[n, H, W, 3]` -> `[n, 3, height, width]`, scaled to cover and centre-cropped."""
     x = pixels[..., :3].permute(0, 3, 1, 2).float()
-    h, w = x.shape[-2:]
-    s = max(height / h, width / w)
-    nh, nw = max(height, round(h * s)), max(width, round(w * s))
-    x = torch.nn.functional.interpolate(x, size=(nh, nw), mode="bilinear", antialias=True, align_corners=False)
-    top, left = (nh - height) // 2, (nw - width) // 2
-    return x[:, :, top : top + height, left : left + width].clamp(0, 1)
+    return cover_crop(x, width, height, "bilinear", resize_same=True).clamp(0, 1)
 
 
 _BASE = ["-nostdin", "-hide_banner", "-loglevel", "error"]
@@ -325,10 +323,6 @@ def _crf(frame: torch.Tensor, crf: int, ctx: g.Context) -> torch.Tensor:
     return picture.permute(2, 0, 1).float() / 255.0
 
 
-def _valid_frames(n: int) -> int:
-    return 1 if n < 9 else (n - 1) // 8 * 8 + 1
-
-
 def _mapper(resolved, layout, frames, *, ctx, vae, width, height, crf, downscale):
     from graft_core.toolkit.family import vae_for
 
@@ -340,7 +334,7 @@ def _mapper(resolved, layout, frames, *, ctx, vae, width, height, crf, downscale
             scale = 1 if kind == "frame" else max(1, int(downscale))
             if width % (32 * scale) or height % (32 * scale):
                 raise g.UserError(f"control videos at 1/{scale} need a clip size that is a multiple of {32 * scale}, got {width}x{height}")
-            pix = m.pixels[: _valid_frames(m.pixels.shape[0])]
+            pix = m.pixels[: valid_frames(VIDEO, m.pixels.shape[0])]
             x = _fit(pix, width // scale, height // scale)
             if x.shape[0] == 1 and crf > 0 and kind == "frame":
                 x = _crf(x[0], int(crf), ctx).unsqueeze(0)
@@ -390,7 +384,7 @@ def ltx_apply_guides(ctx: g.Context, *, positive: g.ConditioningValue, vae: g.Mo
     if video.ndim != 5:
         raise g.UserError(f"LTX frame guides need a video latent [B, 128, F, h, w], got {tuple(video.shape)}")
     f, h, w = video.shape[2:]
-    frames = (f - 1) * 8 + 1
+    frames = pixel_frames(VIDEO, f)
     scale = (reference_scale(model.descriptor) if model is not None else None) or int(downscale)
     mapped = map_guides(ARCH, guides, frames, ctx=ctx, vae=vae, width=w * 32, height=h * 32, crf=int(crf), downscale=scale)
     ctx.log.info("LTX guides: %s", ", ".join(f"{m['kind']} at frame {m['frame']} ({m['pixels']} frames, strength {m['strength']:g}"

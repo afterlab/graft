@@ -52,6 +52,8 @@ pub struct RuntimeConfig {
     /// The effects ledger (JSON lines).
     pub ledger_path: PathBuf,
     pub run_order: RunOrder,
+    /// How long a step of the assistant that waited for a job has the worker before the next job.
+    pub step_share: Duration,
 }
 
 impl RuntimeConfig {
@@ -68,6 +70,7 @@ impl RuntimeConfig {
             results: ResultLimits::for_ram(crate::limits::machine_ram()),
             ledger_path: data_dir.join("effects-ledger.jsonl"),
             run_order: RunOrder::Scored,
+            step_share: Duration::from_secs(20),
         }
     }
 }
@@ -137,7 +140,9 @@ pub(crate) struct Inner {
     pub saved: crate::exec::saved::SavedOutputs,
     pub gpu: Arc<Semaphore>,
     /// One job with worker nodes runs at a time: whose turn it is.
-    pub turns: Arc<crate::queue::Turns>,
+    pub turns: Arc<crate::turns::Turns>,
+    /// Where the assistant's model may be.
+    pub assistant: tokio::sync::Mutex<crate::step::Assistant>,
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
     /// Jobs that ended, oldest first (see `retire`).
     ended: Mutex<VecDeque<JobId>>,
@@ -239,6 +244,16 @@ impl Inner {
         }
     }
 
+    /// Every folder searched for models now (Preferences, downloads, Graft's own, `GRAFT_MODEL_DIRS`). Sent with each
+    /// task, so a folder added while Graft runs counts from the next one.
+    pub(crate) fn model_roots(&self) -> Vec<String> {
+        self.models
+            .roots()
+            .iter()
+            .map(|r| r.path.to_string_lossy().into_owned())
+            .collect()
+    }
+
     pub(crate) fn next_task(&self) -> TaskId {
         self.task_seq.fetch_add(1, Ordering::Relaxed) + 1
     }
@@ -260,6 +275,15 @@ impl Inner {
         res.iter().all(|(env, worker, _, rebuildable)| {
             *rebuildable || live.get(env).is_some_and(|h| h.worker_id() == worker)
         })
+    }
+
+    /// Takes back what a node warned about when it made the disk cache entry of `key` in an earlier session, so that
+    /// the hit says it again, as a hit of this session does.
+    pub fn restore_warnings(&self, key: &CacheKey) {
+        let said = self.disk.warnings(key);
+        if !said.is_empty() {
+            crate::lock(&self.warned).entry(*key).or_insert(said);
+        }
     }
 
     /// Stores outputs in the memory cache; what that pushes out is released in its worker.
@@ -376,6 +400,7 @@ impl Runtime {
             mem_tx: memory,
             gpu: Arc::new(Semaphore::new(1)),
             turns: Arc::default(),
+            assistant: Default::default(),
             jobs: Mutex::default(),
             ended: Mutex::default(),
             warned: Mutex::default(),
@@ -526,6 +551,13 @@ impl Runtime {
         });
         self.inner.queue_wake.notify_one();
         id
+    }
+
+    /// Runs one step of the assistant in the core's worker, behind every job (`step`).
+    pub fn run_step(&self, req: crate::StepRequest) -> crate::StepRun {
+        let (out, run) = crate::StepRun::scripted();
+        tokio::spawn(crate::step::drive(self.inner.clone(), req, out));
+        run
     }
 
     /// Queued tasks dropped; running worker tasks get `Cancel` (kill after grace); Rust tasks stop

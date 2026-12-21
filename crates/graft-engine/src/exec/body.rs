@@ -308,11 +308,27 @@ impl Instance {
                         match producer.exec {
                             // A region output fed by a skipped side effect.
                             graft_compile::ExecTarget::Region(_) => Fail::Skipped,
-                            _ => Fail::error(
-                                &from,
-                                "internal",
-                                format!("{from} produced no output {}", port.as_str()),
-                            ),
+                            _ => match producer.spec.outputs.iter().find(|o| o.name == *port) {
+                                // Its setting came over a link, so only the run could know.
+                                Some(o) if !o.when.is_empty() => {
+                                    let settings: Vec<String> = o
+                                        .when
+                                        .iter()
+                                        .map(|w| graft_types::NodeSpec::setting_words((w.0, w.1)))
+                                        .collect();
+                                    let needs = settings.join(" and ");
+                                    Fail::error(
+                                        &from,
+                                        "invalid_input",
+                                        format!("{from} gives its output {port} only when {needs}, and a link brought another value"),
+                                    )
+                                }
+                                _ => Fail::error(
+                                    &from,
+                                    "internal",
+                                    format!("{from} produced no output {}", port.as_str()),
+                                ),
+                            },
                         }
                     })
                 }

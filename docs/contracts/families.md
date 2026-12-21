@@ -35,7 +35,11 @@ and `temporal_run` (§6a). The other fields, the adapter, VAEs and text recipes 
 | `preview`, `patch_points`, `tiny`, `rules` | preview matrices file, hook points the network calls (§5), tiny writer, the family's header rules |
 
 Arch ids, header rules, downloads and category labels are declared with the SDK (`g.arch_spec`, `g.model_rule`,
-`g.declare_model`, `g.category_label`, python-sdk.md §1a); the FamilySpec is the Python side only.
+`g.declare_model`, `g.category_label`, python-sdk.md §1a); the FamilySpec is the Python side only. The `steps`, `cfg`, `sampler` and
+`scheduler` of `SamplingDefaults` are what a Sampler fed by the family is set to: each family's `g.arch_spec` carries them as its
+`sampling` block (`toolkit.family.fitting(defaults, variants)`, provisional), with the variants one family has (`fitting_variant(name,
+values, words=..., pattern=...)`, the words its loader reads in a file name). The app writes them into a Sampler when a model is wired
+in (#171); the Sampler's own defaults stay 28 / 6 / euler / normal, so a workflow keeps the values it had.
 
 **Behaviour today:** sdxl (4 channels, /8, multiple 8, eps, UNet adapter, KL VAE) and flux1 (16 channels, /8,
 multiple 16, dynamic shift 0.5 / 1.15 with guidance, schnell unshifted without guidance) point at the functions
@@ -69,7 +73,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   `register_format`; `CN/loading/quant.py` `load_quantized(module, state, …, ignore_unexpected=())` fills a module built without memory with them. `read_quant_state` returns each quantised layer as one `QuantWeight` under `P.weight` (int8 and
   ConvRot int8, scaled fp8 new-style and legacy, w3a8–w6a8, nvfp4 with AWQ, mxfp8, ConvRot W4A4; GGUF stays GGUF);
   `load_quantized` turns linears into `QuantLinear` and embeddings into `QuantEmbedding`. An unknown format or a
-  stray quant tensor raises `UnsupportedFormat` naming the tensors; svdq_int4 (nunchaku) is detected but needs its
+  stray quant tensor raises `UnsupportedFormat` naming the tensors. Grouped w*a8 weights are decoded to int8 at load, on the
+  card while it has 1 GB free (seconds instead of a minute for a 9B model, the same bytes). svdq_int4 (nunchaku) is detected but needs its
   adapter. Writers: `quantize_fp8_scaled`, `stochastic_downcast` (seeded). LoRA never merges a `QuantWeight`.
 - `CN/text/spec.py`: `EncoderSpec`, `TapSpec`, `Recipe`, `RenderedPrompt`, `TextOutput`; `CN/text/generate.py` (`load_llm`,
   `generate`): LLM generation (section "LLM generation" below).
@@ -111,7 +116,7 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 - **GGUF files** (`CN/text/gguf`): GGUF text encoders, LLMs and vision projectors are read in Hugging Face names, so
   every runtime above builds from them unchanged. llama.cpp names are translated per architecture with the converter's
   value transforms undone: `qwen2`, `qwen2vl`, `qwen3`, `qwen3vl` (names only), `qwen35` (norms stored as w + 1,
-  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`), `gemma2` / `gemma3`
+  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`, the multi-token-prediction block left out), `gemma2` / `gemma3`
   (norms w + 1), `gemma4`, `llama` / `mistral3` (rotary row permutation of q / k), `t5` / `t5encoder`, and mmproj `clip`
   files of the Qwen VL towers; GGUF files already in Hugging Face names are read as they are. Quantised blocks stay
   quantised (`components.quant.ggml`); a tensor no rule claims fails the read with its name. LoadTextEncoder's `mmproj`
@@ -142,6 +147,12 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   input embeddings (refused for the untied releases, `UNTIED`: their files without `lm_head` are encoder exports);
   the vendored tokenizer; eos ids and sampling defaults from `<stem>.generation_config.json` or
   `generation_config.json` beside the file, else `<|im_end|>` / `<|endoftext|>`. Text only (no picture input yet).
+- `load_llm(..., kernels=True)` is for a model that writes long answers (the built-in assistant; no node asks for it). The linears
+  of a GGUF file are put in the form of torch's 4-bit CUDA kernel (`components.quant.kernels`, `formats/int4.py`): Q4_0, Q4_1 and
+  Q4_K keep their codes (`int4`), every other type becomes 8-bit numbers in two 4-bit halves (`int4x2`), and the activations stay
+  in bf16. A call with many tokens unpacks the weight on the card and runs one dense matmul. The embedding table stays in host
+  memory as the file's blocks, also for a model whose output layer is tied to it, and `LLM.chat_template` is the file's own.
+  `check` is called before every layer is loaded; raise in it to give the load up.
 - `generate(llm, ids, sampling, stop=None, on_token=None, *, cancel=None, progress=None) -> str`: one sequence; `ids`
   token ids or a string (`chat_ids(llm, prompt, system=, **template)` renders a user turn with the release's chat
   template). `sampling` keys (`Sampling`; unknown keys refused, the LLM's defaults under them): `max_new_tokens`
@@ -174,8 +185,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 
 - **Latents of any rank.** The layout's kind fixes the rank the Sampler takes (`[B,C,h,w]` image, `[B,C,T,h,w]` video,
   `[B,C,L]` audio); masks of any rank are resized by `CN/latent/masks.mask_for`. A latent with `parts` (joint
-  audio-video) goes through the same `sampling.run.sample` (`sampling.joint.Joint` in place of `Single`), so every setting below works for it
-  too: one ModelSampling and sigma schedule per part (the
+  audio-video) goes through the same `sampling.run.sample`: a run holds one `Part` per tensor and an ordinary latent is a run with one, so every
+  setting below works for both: one ModelSampling and sigma schedule per part (the
   descriptor's `sampling.per_part.<name>`, the family's `SamplingDefaults.per_part`), a shared step index, one network call
   per step with `x_in` / `t` as `PartState`s (returns a dict per part), per-part denoise (node `AVPartSampling`) and noise
   masks (`LatentValue.part_masks`; a part at denoise 0 or mask 0 is given clean at model time 0 and kept); part k > 0
@@ -191,12 +202,17 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   bytes: the CFG batch (4) is halved until 1.5x the estimate fits free VRAM. In the sampler `descriptor["call"]` holds what
   the shape does not say (`sampling.run.with_call`): per prompt its text tokens and the latent sizes of its references, and
   whether the latent is masked.
+- **What the network reads.** An adapter names in `reads` the inputs of other nodes it uses: keyword arguments of extensions (`extra`) and
+  extras a node put on the prompts with `settings.with_inputs(entry, title, extras)` (a start picture, a control video, a guidance value).
+  What it does not name gives one warning on the Sampler with that node's title. `models.keywords(module, *own)` takes the names from a
+  network's signature, `models.taken(extra, names)` drops the rest. Every family of Graft's packs has `reads`
+  (`tests/test_unread_inputs.py`); a plugin family without it gets no such warning.
 - **Hooks.** `extensions.register_hook(id, factory)` + `extensions.with_hook(descriptor, id, **params)` put a hook on a
   model (`sampler_hooks`); hooks and conditioning extensions may define `sigmas(sigmas, ms)` (post-process the schedule)
   and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). All methods: control-media.md §8. The Sampler's optional
   `sigmas: List<Float>` input replaces the scheduler's schedule.
 - **CFG modes and experts** (`guidance.GuidanceSpec`, from the descriptor's `sampling` block over `SamplingDefaults`):
-  `cfg_mode` standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
+  `cfg_mode` (the formula is `sampling.cfg.cfg_mix`, also for the packs with a sampler of their own) standard (u + s(c − u)), true_cfg (the same, each token rescaled to the conditional prediction's norm:
   channels × the adapter's `token_patch`, Qwen-Image), from_cond (the same as standard, computed as c + (s − 1)(c − u): the last bit
   is that of releases which write it so, Krea 2 / Z-Image), none (one pass, whatever CFG says); s = 1 runs one pass in each. A model that is
   `distilled` for one pass runs two when CFG and a negative prompt ask for it, with a warning; `cfg_normalization` k caps the guided prediction's norm per item at k × the conditional one's;
@@ -210,8 +226,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   family's own `mix` (`own_formula = True`: LTX guidance, HuMo, InfiniteTalk), else the last `mix` wired (APG, CFG-Zero*, TCFG, FreSca,
   Perp-Neg), else the `cfg_mode`. `step.predict(entries, extra)` runs one more pass; `step.formula(cond, uncond, less)` is the `cfg_mode`.
 - **No setting is ignored in silence** (`CN/sampling/settings.py`). `Ledger` notes which hooks and extensions of a run changed something, and
-  the others are named in a warning on the node with the reason: one pass only, another formula before them, or what their `idle()` says. The run
-  goes on; it is refused only where its result would be broken. A node that writes a descriptor key the samplers read themselves
+  the others are named in a warning on the node with the reason: one pass only, another formula before them, inputs the network does
+  not read (`reads`, above), or what their `idle()` says. The run goes on; it is refused only where its result would be broken. A node that writes a descriptor key the samplers read themselves
   (`attention`, `compile`, `sampling`) also writes it down with `settings.note`. A node that samples by itself calls `settings.unread` (toolkit:
   `unread_settings`). `tests/test_settings_matrix.py` runs every setting on every family on tiny networks; a new family or a new node
   that takes and returns a model or a conditioning fails it until it has an answer there.

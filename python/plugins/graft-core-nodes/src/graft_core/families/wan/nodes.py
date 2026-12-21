@@ -5,7 +5,6 @@ Empty latent (frames) for text to video, Sampler (model_2 = the low-noise expert
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 import graft as g
@@ -20,9 +19,11 @@ from graft_core.families.wan.adapter import CLIP_KEY, CONCAT_KEY
 from graft_core.families.wan.inspect import NotWan, inspect
 from graft_core.families.wan.text import encode
 from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.family.latent import shape_for
+from graft_core.family.latent import latents_to_frames, shape_for
 from graft_core.family.registry import find_family
+from graft_core.image.scale import cover_crop
 from graft_core.loading.state_dict import WeightsFormatError, read_header
+from graft_core.sampling.settings import with_inputs
 from graft_core.text.schedule import schedulable
 from graft_core.video.guides import FRAME_GUIDES
 
@@ -192,13 +193,7 @@ def text_encode_wan(ctx: g.Context, *, clip: g.ModelHandle, text: str) -> dict:
 def fit(image: g.ImageValue, width: int, height: int) -> torch.Tensor:
     """The first picture of `image`, scaled to cover width x height and centre-cropped: `[H, W, 3]` in 0..1."""
     x = image.tensor[:1, ..., :3].float().permute(0, 3, 1, 2)
-    h, w = x.shape[-2:]
-    scale = max(width / w, height / h)
-    nh, nw = max(height, round(h * scale)), max(width, round(w * scale))
-    if (nh, nw) != (h, w):
-        x = F.interpolate(x, size=(nh, nw), mode="bicubic", align_corners=False, antialias=True)
-    top, left = (nh - height) // 2, (nw - width) // 2
-    return x[0, :, top:top + height, left:left + width].clamp(0, 1).permute(1, 2, 0).contiguous()
+    return cover_crop(x, width, height)[0].clamp(0, 1).permute(1, 2, 0).contiguous()
 
 
 def frame_mask(frames: int, latents: int, h: int, w: int, keep: list[int]) -> torch.Tensor:
@@ -298,7 +293,7 @@ def wan_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
         raise g.UserError(f"Wan ({arch}) needs sides that are multiples of {mult}, got {width}x{height}")
     shape = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in shape[2:])
-    asked, frames = frames, (latents - 1) * 4 + 1
+    asked, frames = frames, latents_to_frames(layout, latents)
     if frames != asked:
         ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     fps = FPS[arch]
@@ -347,7 +342,7 @@ def wan_image_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
                  f", CLIP features {tuple(extras[CLIP_KEY].shape)}" if CLIP_KEY in extras else ", no CLIP features")
 
     def add(cond: g.ConditioningValue) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), **extras}) for e in cond.entries])
+        return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Wan image to video", extras, CONCAT_KEY) for e in cond.entries])
 
     return {"positive": add(positive), "negative": add(negative), "latent": g.LatentValue(samples=torch.zeros(shape), arch=arch, fps=fps)}
 

@@ -599,6 +599,81 @@ fn the_built_in_manifests_have_no_unknown_fields() {
     assert!(unknown.is_empty(), "{unknown:?}");
 }
 
+/// Node titles and port labels are written in sentence case ("Strength text encoder", "CFG rescale"): after the first
+/// word only names, acronyms and the like start with a capital. A name that is not an acronym is on this list.
+const PROPER_NAMES: &[&str] = &[
+    "Anima", "Animate", "Anything", "Audio", "Demucs", "Depth", "Flash", "Fun", "Kontext", "Krea",
+    "Music", "Qwen", "Redux", "Stable", "Wan",
+];
+
+fn capitalised_words(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .skip(1)
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| {
+            let mut chars = w.chars();
+            chars.next().is_some_and(|c| c.is_uppercase())
+                && chars.clone().count() > 0
+                && chars.all(|c| c.is_lowercase())
+                && !PROPER_NAMES.contains(w)
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn titles_and_labels_of_the_built_in_packs_are_in_sentence_case() {
+    let reg = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
+    let mut wrong: Vec<String> = Vec::new();
+    for (_, spec) in reg.latest_nodes() {
+        let ports = spec
+            .inputs
+            .iter()
+            .filter_map(|p| p.label.as_deref())
+            .chain(spec.outputs.iter().filter_map(|p| p.label.as_deref()));
+        for text in std::iter::once(spec.title.as_str()).chain(ports) {
+            let caps = capitalised_words(text);
+            if !caps.is_empty() {
+                wrong.push(format!("{}: \"{text}\" ({})", spec.id, caps.join(", ")));
+            }
+        }
+    }
+    wrong.sort();
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The words of 0.1.0 still find a node: a label that was reworded is found by its old words and its new ones.
+#[test]
+fn a_node_is_still_found_by_the_words_a_label_had_before() {
+    let reg = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
+    for (query, id) in [
+        ("strength clip", "LoadLoRA"),
+        ("strength text encoder", "LoadLoRA"),
+        ("cfg rescale", "Sampler"),
+        ("t5 dtype", "LoadFluxTextEncoders"),
+        ("clip text", "TextEncodeFlux"),
+        ("clip-l text", "TextEncodeFlux"),
+        ("t5 text", "TextEncodeFlux"),
+        ("style model", "ApplyStyleModel"),
+        ("clip vision output", "ApplyStyleModel"),
+        ("clip vision output", "ClipVisionEncode"),
+        ("clip vision", "ApplyIPAdapter"),
+        ("text encoder", "LoadMiniMaxMusic3"),
+    ] {
+        let q = NodeQuery {
+            query: query.into(),
+            ..NodeQuery::default()
+        };
+        let found = reg.try_search(&q, &NoModels).expect("search");
+        let ids: Vec<&str> = found
+            .iter()
+            .map(|n| n.ty.rsplit('/').next().unwrap_or(&n.ty))
+            .collect();
+        assert!(ids.contains(&id), "\"{query}\" does not find {id}");
+    }
+}
+
 /// A document with a text encoder loader of alpha.3 (`family` was `krea2` when nothing was stored), wired to
 /// `consumers` (node id, type, input).
 fn text_encoder(stored: Option<&str>, consumers: &[(&str, &str, &str)]) -> graft_graph::GraphDoc {
@@ -679,4 +754,45 @@ fn a_text_encoder_without_a_stored_family_gets_the_one_its_wires_take() {
     let mut new = current(text_encoder(None, &[krea]));
     assert_eq!(graft_graph::migrate_document(&mut new, &*reg), []);
     assert_eq!(new, current(text_encoder(None, &[krea])));
+}
+
+/// A sampler is offered to the nodes of its own environment, under its plugin's name; an output's setting has to exist.
+#[test]
+fn samplers_of_plugins_join_the_lists_that_take_them() {
+    let python = |group: &str| json!({"kind": "python", "group": group});
+    let list = json!({"name": "sampler", "ty": "String", "default": "euler",
+                      "constraints": {"choices": ["euler"], "plugin_choices": "samplers"}});
+    let dir = Folder::new("samplers");
+    dir.plugin("acme.base", |m| {
+        m["environment"] = python("torch");
+        m["nodes"][0]["inputs"] =
+            json!([list, {"name": "mode", "ty": "String", "constraints": {"choices": ["a"]}}]);
+        m["nodes"][0]["outputs"][0]["when"] = json!({"sampler": ["euler"]});
+    })
+    .plugin("acme.fast", |m| {
+        m["environment"] = python("torch");
+        m["samplers"] = json!([{"name": "acme.fast/one"}, {"name": "acme.base/not_its_own"}]);
+        m["nodes"][0]["outputs"][0]["when"] = json!({"nothing": ["a"]});
+    })
+    .plugin("acme.apart", |m| {
+        m["environment"] = python("its-own");
+        m["samplers"] = json!([{"name": "acme.apart/one"}]);
+    });
+    let reg = dir.load();
+    let spec = |plugin: &str| {
+        let ty = format!("{plugin}@1.0/Blur").parse().expect("a type");
+        reg.spec(&ty).expect("the node is there")
+    };
+    let base = spec("acme.base");
+    assert_eq!(
+        base.inputs[0].constraints.choices,
+        ["euler", "acme.fast/one"]
+    );
+    assert_eq!(base.inputs[1].constraints.choices, ["a"]);
+    assert_eq!(base.outputs[0].when.len(), 1);
+    assert!(spec("acme.fast").outputs[0].when.is_empty());
+    let warned = said(&reg, Severity::Warning);
+    let why =
+        "every output is always shown: output value depends on nothing, which is not an input";
+    assert!(warned.iter().any(|w| w.ends_with(why)), "{warned:?}");
 }

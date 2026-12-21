@@ -14,6 +14,21 @@ pub struct HistoryEntry {
     pub label: String,
     pub origin: Origin,
     pub selection_before: Selection,
+    /// The key it was recorded with: the entry of an assistant's turn is found by it.
+    pub key: Option<CoalesceKey>,
+}
+
+/// Where the edits of one turn ([`CoalesceKey::turn`]) are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TurnEdits {
+    /// The turn changed nothing that is still in the history.
+    None,
+    /// They are the newest edit: undo takes them back.
+    Newest,
+    /// They were undone last: redo brings them back.
+    Undone,
+    /// The graph was edited after them.
+    Older,
 }
 
 /// Two bounded stacks (default 500). Any new edit clears redo.
@@ -26,15 +41,19 @@ pub struct History {
 
 impl History {
     /// Records a fresh edit. An entry whose key equals the open one merges into the top entry
-    /// instead (one slider drag = one undo step).
-    pub fn record(&mut self, entry: HistoryEntry, key: Option<CoalesceKey>) {
+    /// instead (one slider drag = one undo step). So does one with the key of the turn the top entry is of,
+    /// and what Graft itself edits after a turn (models that arrived, input files collected on a save).
+    pub fn record(&mut self, entry: HistoryEntry) {
         self.redo.clear();
-        if key.is_some()
-            && key == self.open_coalesce
-            && let Some(top) = self.undo.last_mut()
-        {
-            top.merge(entry);
-            return;
+        let key = entry.key.clone();
+        if let Some(top) = self.undo.last_mut() {
+            let open = key.is_some() && key == self.open_coalesce;
+            let turn = top.key.as_ref().is_some_and(CoalesceKey::is_turn);
+            let own = key.is_none() && entry.origin == Origin::System;
+            if open || (turn && (key == top.key || own)) {
+                top.merge(entry);
+                return;
+            }
         }
         self.open_coalesce = key;
         self.undo.push(entry);
@@ -54,6 +73,20 @@ impl History {
         self.undo.push(entry);
         if self.undo.len() > HISTORY_LIMIT {
             self.undo.remove(0);
+        }
+    }
+
+    /// Where the edits of a turn are now. A turn the user edited in between has several entries; the newest counts.
+    pub fn turn(&self, key: &CoalesceKey) -> TurnEdits {
+        let of = |e: &HistoryEntry| e.key.as_ref() == Some(key);
+        if self.undo.last().is_some_and(of) {
+            TurnEdits::Newest
+        } else if self.redo.last().is_some_and(of) {
+            TurnEdits::Undone
+        } else if self.undo.iter().any(of) {
+            TurnEdits::Older
+        } else {
+            TurnEdits::None
         }
     }
 

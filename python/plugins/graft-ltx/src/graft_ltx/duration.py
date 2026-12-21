@@ -20,6 +20,7 @@ import torch
 from torch import nn
 
 from graft_core.toolkit.attention import attention
+from graft_core.toolkit.video import parse_rule, valid_frames
 
 PREFIXES = ("model.diffusion_model.duration_head.", "diffusion_model.duration_head.", "duration_head.")
 MARKER = "video_modality_emb"
@@ -126,7 +127,7 @@ def frames_for(seconds: float, fps: float, low: float, high: float, step: int = 
     lo = max(1, round(low * fps))
     hi = round(high * fps)
     want = max(lo, min(round(seconds * fps), hi))
-    n = (want - 1) // step * step + 1
+    n = valid_frames(parse_rule(f"{step}n+1"), want)
     if n < lo:
         up = n + step
         if up <= hi or abs(up - want) < abs(n - want):

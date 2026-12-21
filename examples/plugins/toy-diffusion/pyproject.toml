@@ -11,7 +11,7 @@ dependencies = ["torch>=2.9", "safetensors>=0.6", "gguf>=0.17", "numpy>=2.2"]
 name = "example.toy"
 title = "Example toy denoiser"
 license = "Apache-2.0"
-modules = ["example_toy.nodes"]
+modules = ["example_toy.nodes", "example_toy.sampler"]
 # files.inspect and the loader use graft_core.toolkit, which is part of the core pack.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }

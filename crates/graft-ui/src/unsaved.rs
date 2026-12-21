@@ -58,6 +58,7 @@ impl Shell {
     ) -> bool {
         self.graph_do(cx, |c, cx| c.keep_typed(cx));
         if self.panels.graph().read(cx).dirty_workflows().is_empty() {
+            crate::quitting(cx);
             self.write_layout(cx);
             self.write_tabs(cx);
             return true;

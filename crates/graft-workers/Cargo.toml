@@ -10,6 +10,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Workers made by a test, in its own process (`pool::fake`).
+fake = []
+
 [dependencies]
 graft-types.workspace = true
 graft-protocol.workspace = true

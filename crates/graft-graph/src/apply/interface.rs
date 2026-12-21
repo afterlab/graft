@@ -108,10 +108,7 @@ pub(super) fn expose_output(w: &mut Work, output: &InterfaceOutput) -> Result<In
         let typer = w.typer();
         let (_, spec) = typer.node_spec(&Scope::Root, &output.from.node)?;
         if !spec.outputs.iter().any(|o| o.name == output.from.port) {
-            return Err(EditError::UnknownPort {
-                node: output.from.node.clone(),
-                port: output.from.port.clone(),
-            });
+            return Err(typer.no_output(&Scope::Root, &output.from));
         }
     }
     w.doc.interface.outputs.push(output.clone());

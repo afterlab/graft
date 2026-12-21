@@ -10,12 +10,11 @@ from typing import Any
 
 import graft as g
 
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
 
 ARCH = "anima"
 SHIFT = 3.0
-
-g.arch_spec(ARCH, "Anima", latent={"channels": 16, "downscale": 8, "size_step": 16, "max_pixels": 1536 * 1536})
 
 _MODEL_PREFIXES = ["net.", "model.diffusion_model.", "diffusion_model.", "model.diffusion_model.net."]
 _PROJECTIONS = ("q_proj", "k_proj", "v_proj", "output_proj")
@@ -37,6 +36,9 @@ RULES = [
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": SHIFT}, steps=30, cfg=4.0,
                             sampler="er_sde", scheduler="simple")
+
+
+g.arch_spec(ARCH, "Anima", latent={"channels": 16, "downscale": 8, "size_step": 16, "max_pixels": 1536 * 1536}, sampling=fitting(_sampling(ARCH)))
 
 
 def _inspect(path: Path) -> Any:

@@ -9,7 +9,6 @@ A long speech is several clips: clip 0 starts from the reference picture; clip k
 
 from __future__ import annotations
 
-from dataclasses import replace
 
 import graft as g
 import torch
@@ -24,6 +23,7 @@ from graft_core.families.wan.s2v.adapter import KEY
 from graft_core.families.wan.s2v.network import LAT_MOTION_FRAMES, MOTION_FRAMES
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError, read_header
+from graft_core.sampling.settings import with_inputs
 
 CLIP_FRAMES = 80  # infer_frames of the release (4n)
 FIRST_DROP = 3  # the first clip drops 3 frames after decoding behind the reference latent
@@ -226,7 +226,7 @@ def wan_sound_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negativ
                  "continuing from the previous video" if motion is not None else "first clip (no motion frames)")
 
     def add(cond_value: g.ConditioningValue, extra: dict) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond_value.arch, entries=[replace(e, extras={**(e.extras or {}), KEY: extra}) for e in cond_value.entries])
+        return g.ConditioningValue(arch=cond_value.arch, entries=[with_inputs(e, "Wan sound to video", {KEY: extra}) for e in cond_value.entries])
 
     latent = g.LatentValue(samples=torch.zeros(1, 16, latents, height // 8, width // 8), arch=vae.arch, fps=fps)
     return {"positive": add(positive, pos), "negative": add(negative, neg), "latent": latent, "segments": clips}

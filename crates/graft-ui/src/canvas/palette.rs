@@ -164,7 +164,7 @@ fn accepts(spec: &NodeSpec, src: &Type) -> Option<(u8, PortName)> {
 }
 
 fn producing(spec: &NodeSpec, dst: &Type) -> Option<PortName> {
-    spec.outputs.iter().find(|o| produces(&o.ty, dst)).map(|o| o.name.clone())
+    spec.fresh_outputs().find(|o| produces(&o.ty, dst)).map(|o| o.name.clone())
 }
 
 /// Whether two declared port types carry the same kind of value (`Latent<A>` and `Latent<sdxl>` do, `Latent<A>`
@@ -218,7 +218,7 @@ fn wired(spec: &NodeSpec) -> impl Iterator<Item = (&PortName, &TypeExpr)> + Clon
 }
 
 fn outs(spec: &NodeSpec) -> impl Iterator<Item = (&PortName, &TypeExpr)> + Clone {
-    spec.outputs.iter().map(|o| (&o.name, &o.ty))
+    spec.fresh_outputs().map(|o| (&o.name, &o.ty))
 }
 
 impl PendingLink {
@@ -242,9 +242,9 @@ impl PendingLink {
             (PendingLink::FromOutput(_, Some(t)) | PendingLink::OnLink(_, Some(t)), _) => {
                 first_in().is_some_and(|ty| real(ty) && connectable(t, ty, &Bindings::for_spec(spec)).rank() == 0)
             }
-            (PendingLink::FromInput(_, Some(t)), _) => spec.outputs.first().is_some_and(|o| real(&o.ty) && produces(&o.ty, t)),
+            (PendingLink::FromInput(_, Some(t)), _) => spec.fresh_outputs().next().is_some_and(|o| real(&o.ty) && produces(&o.ty, t)),
             (PendingLink::FromOutput(_, None), Some(s)) => first_in().is_some_and(|ty| real(ty) && same_kind(s, ty)),
-            (PendingLink::FromInput(_, None), Some(s)) => spec.outputs.first().is_some_and(|o| real(&o.ty) && same_kind(s, &o.ty)),
+            (PendingLink::FromInput(_, None), Some(s)) => spec.fresh_outputs().next().is_some_and(|o| real(&o.ty) && same_kind(s, &o.ty)),
             _ => false,
         }
     }
@@ -503,8 +503,8 @@ impl CanvasView {
             Some(PendingLink::FromInput(to, ty)) => {
                 let out = match (&ty, self.declared_port(&to.node, to.port.base(), false)) {
                     (Some(t), _) => producing(&entry.spec, t),
-                    (None, Some(dst)) => kind_match(entry.spec.outputs.iter().map(|o| (&o.name, &o.ty)), &dst),
-                    (None, None) => entry.spec.outputs.first().map(|o| o.name.clone()),
+                    (None, Some(dst)) => kind_match(outs(&entry.spec), &dst),
+                    (None, None) => entry.spec.fresh_outputs().next().map(|o| o.name.clone()),
                 };
                 let Some(port) = out else { return };
                 let label = format!("Add {title} and connect to {}", labels::input(&graph, &to));

@@ -50,6 +50,42 @@
         "pcm"
       ]
     },
+    "Call": {
+      "description": "Runs a function of a plugin that no node is behind (a step of the assistant). It gets the context a node gets and\n`params` as keyword arguments. Answered like `execute`, but with `done` instead of `result`.",
+      "type": "object",
+      "properties": {
+        "entry": {
+          "description": "`module:function` in the plugin's own `src`.",
+          "type": "string"
+        },
+        "model_roots": {
+          "description": "As in `execute`.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
+        "plugin": {
+          "type": "string"
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "task",
+        "plugin",
+        "entry"
+      ]
+    },
     "CancelReason": {
       "type": "string",
       "enum": [
@@ -262,6 +298,14 @@
         "job": {
           "type": "string"
         },
+        "model_roots": {
+          "description": "The folders searched for models when the task was sent, for files a node or a preview finds by name. Empty (an\napp before 0.1.1): the worker's `GRAFT_MODEL_DIRS`.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
         "node_path": {
           "type": "string"
         },
@@ -419,6 +463,19 @@
             }
           },
           "$ref": "#/$defs/Execute",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "call"
+            }
+          },
+          "$ref": "#/$defs/Call",
           "required": [
             "type"
           ]
@@ -635,6 +692,47 @@
             "grace_ms"
           ]
         }
+      ]
+    },
+    "ImageChunk": {
+      "description": "A picture of output `port` that is finished while the task still runs, small: RGB8, at most 512 px a side. `index`\ncounts the pictures of the port from 0; of several that come at once only the last is sent.",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "port": {
+          "type": "string"
+        },
+        "rgb": {
+          "type": "string",
+          "format": "binary"
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "task",
+        "port",
+        "index",
+        "width",
+        "height",
+        "rgb"
       ]
     },
     "Init": {
@@ -894,6 +992,25 @@
             "cmd",
             "mode"
           ]
+        },
+        {
+          "description": "A run takes the card: the models a `call` used leave the accelerator. They stay in RAM while `keep_ram` bytes\nremain available beside them, else they are dropped to their file.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "yield_card"
+            },
+            "keep_ram": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "cmd",
+            "keep_ram"
+          ]
         }
       ]
     },
@@ -906,6 +1023,11 @@
             "null"
           ],
           "default": null
+        },
+        "assistant": {
+          "description": "Last used by a `call`, not by a node: the assistant's model.",
+          "type": "boolean",
+          "default": false
         },
         "bytes": {
           "type": "integer",
@@ -1345,6 +1467,28 @@
         "dtype",
         "shape",
         "offset"
+      ]
+    },
+    "TextChunk": {
+      "description": "A piece of text a task writes while it runs, in order per task. `port`: the output it belongs to, or for a `call`\nwhat it is (the assistant: `answer`, `thinking`, `tool`).",
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "string"
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task",
+        "port",
+        "text"
       ]
     },
     "Tier": {
@@ -2091,6 +2235,34 @@
           ]
         },
         {
+          "description": "A piece of text a task writes while it runs (`ctx.stream`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "text_chunk"
+            }
+          },
+          "$ref": "#/$defs/TextChunk",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A picture a node finished while it still runs (`ctx.stream`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "image_chunk"
+            }
+          },
+          "$ref": "#/$defs/ImageChunk",
+          "required": [
+            "type"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "type": {
@@ -2129,6 +2301,31 @@
             "type",
             "task",
             "outputs",
+            "stats"
+          ]
+        },
+        {
+          "description": "The end of a `call`: what the function returned.",
+          "type": "object",
+          "properties": {
+            "result": true,
+            "stats": {
+              "$ref": "#/$defs/TaskStats"
+            },
+            "task": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "done"
+            }
+          },
+          "required": [
+            "type",
+            "task",
+            "result",
             "stats"
           ]
         },

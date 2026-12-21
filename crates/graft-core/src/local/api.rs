@@ -64,11 +64,11 @@ impl EngineApi for LocalEngine {
     }
 
     async fn undo(&self, doc: DocId, _origin: Origin) -> Result<Option<Revision>> {
-        self.step_history(&doc, false)
+        self.step_history(&doc, false, None)
     }
 
     async fn redo(&self, doc: DocId, _origin: Origin) -> Result<Option<Revision>> {
-        self.step_history(&doc, true)
+        self.step_history(&doc, true, None)
     }
 
     /// The document checks plus the pre-flight a run makes (the same compile, so a graph that

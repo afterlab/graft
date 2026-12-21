@@ -459,6 +459,7 @@ impl Inliner<'_, '_> {
             props: node.props.clone(),
             origin,
             flow,
+            hidden: BTreeMap::new(),
             alive: true,
         });
         Some(Entry::Node(self.flat.nodes.len() - 1))
@@ -730,6 +731,7 @@ impl Inliner<'_, '_> {
             props: Default::default(),
             origin,
             flow,
+            hidden: BTreeMap::new(),
             alive: true,
         });
         Some(Entry::Node(self.flat.nodes.len() - 1))

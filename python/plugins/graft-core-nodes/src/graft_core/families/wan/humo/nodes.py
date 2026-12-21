@@ -4,7 +4,6 @@ Wan ones."""
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 
 import graft as g
@@ -22,14 +21,17 @@ from graft_core.families.wan.magref.compose import fit_pad, flatten
 from graft_core.families.wan.magref.nodes import pictures_of
 from graft_core.families.wan.nodes import MEMORY_MODES, WEIGHT_DTYPES, _nbytes
 from graft_core.family.descriptor import component, file_identity, handle
-from graft_core.family.latent import shape_for
+from graft_core.family.latent import latents_to_frames, shape_for
+from graft_core.families.wan.family import WAN21
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import find_family
 from graft_core.latent.value import with_samples
 from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.sampling.settings import with_inputs
 
 MAX_PICTURES = 4
 for _v in HC.VARIANTS.values():
-    g.arch_spec(_v.arch, _v.title, parent="wan21")
+    g.arch_spec(_v.arch, _v.title, parent="wan21", sampling=fitting(WAN21.sampling(_v.arch)))
 
 
 @g.node(
@@ -147,7 +149,7 @@ def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative
         raise g.UserError("audio needs the audio encoder: set a Whisper-large-v3 file (whisper_large_v3) on audio encoder")
     video = tuple(shape_for(layout, batch=batch, width=width, height=height, frames=frames))
     latents, lh, lw = (int(n) for n in video[2:])
-    asked, frames = frames, (latents - 1) * 4 + 1
+    asked, frames = frames, latents_to_frames(layout, latents)
     if frames != asked:
         ctx.log.info("%d frames rounded down to %d (4n+1)", asked, frames)
     n = max(1, len(pictures))
@@ -182,7 +184,7 @@ def wan_humo_to_video(ctx: g.Context, *, positive: g.ConditioningValue, negative
                  "" if n == 1 else "s")
 
     def add(cond: g.ConditioningValue, extras: dict) -> g.ConditioningValue:
-        return g.ConditioningValue(arch=cond.arch, entries=[replace(e, extras={**(e.extras or {}), **extras}) for e in cond.entries])
+        return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Wan HuMo to video", extras, AUDIO_KEY, REF_KEY) for e in cond.entries])
 
     samples = torch.zeros(video[0], video[1], total, lh, lw)
     return {"positive": add(positive, pos), "negative": add(negative, neg),

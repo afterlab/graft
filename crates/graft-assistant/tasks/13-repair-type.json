@@ -1,0 +1,29 @@
+{
+  "group": "repair",
+  "template": "sdxl-text-to-image",
+  "break": [
+    {
+      "op": "replace_node",
+      "id": "n_pos",
+      "type": "TextEncodeSD15"
+    }
+  ],
+  "request": "There is a red link at the prompt. What is wrong, and please repair it.",
+  "check": {
+    "valid": true,
+    "stays": true,
+    "none": [
+      "TextEncodeSD15"
+    ],
+    "links": [
+      [
+        "TextEncodeSDXL",
+        "Sampler"
+      ]
+    ]
+  },
+  "solution": [
+    {"calls":[{"name":"edit_graph","arguments":{"ops":[{"op":"replace_node","id":"n_pos","type":"TextEncodeSDXL"}]}}]},
+    {"text":"The prompt node was the one for SD 1.5. Now it is the SDXL one."}
+  ]
+}

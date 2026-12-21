@@ -4,7 +4,7 @@
   "id": "0193f7c2-5a1e-7b40-8d3c-2e9f4a6b1c87",
   "meta": {
     "title": "MiniMax H3 regenerate a clip at 1440p",
-    "description": "MiniMax H3 at 2K the way the open Regenerate-2K release works: a 768p clip with sound (20 steps), its video latent upscaled to 2560x1440 and refined for 3 steps with the open Regenerate-2K refiner LoRA while the sound is kept as it is (audio denoise 0). The refine strength (denoise 0.5) is a starting point: the LoRA card does not give one here. 1440p x 5 s is about 100k rows in one sequence: minutes per step on one card.",
+    "description": "MiniMax H3 at 2K with the open Regenerate-2K refiner LoRA: a 768p clip with sound (20 steps) is enlarged to 2560x1440 as pictures, encoded again and refined for 2 steps, while the sound is kept as it is (audio denoise 0). Refine strength 0.28 starts at a sigma of about 0.7 and stays close to the clip; 0.4 with 3 steps draws a little more texture and changes more of it. 1440p x 5 s is about 134,000 rows in one sequence: minutes per step on one card.",
     "tags": [
       "h3",
       "video",
@@ -170,27 +170,68 @@
         }
       }
     },
-    "n_up": {
-      "type": "graft.core@1.0/LatentUpscale",
-      "title": "Video latent to 1440p",
+    "n_clip1": {
+      "type": "graft.core@1.0/VAEDecode",
+      "title": "Decode the 768p clip",
       "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
         "latent": {
           "from": "n_split1:video"
         },
-        "method": {
-          "value": "bicubic"
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Enlarge to 1440p",
+      "inputs": {
+        "image": {
+          "from": "n_clip1:image"
         },
         "mode": {
           "value": "to_size"
-        },
-        "factor": {
-          "value": 1.875
         },
         "width": {
           "value": 2560
         },
         "height": {
           "value": 1440
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "none"
+        }
+      }
+    },
+    "n_upclip": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "fps": {
+          "value": 24
+        }
+      }
+    },
+    "n_encode": {
+      "type": "graft.core@1.0/VAEEncodeVideo",
+      "title": "Encode the enlarged clip",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "video": {
+          "from": "n_upclip:video"
+        },
+        "tiled": {
+          "value": true
         }
       }
     },
@@ -198,7 +239,7 @@
       "type": "graft.core@1.0/JoinAVLatent",
       "inputs": {
         "video": {
-          "from": "n_up:latent"
+          "from": "n_encode:latent"
         },
         "audio": {
           "from": "n_split1:audio"
@@ -245,12 +286,30 @@
         }
       }
     },
-    "n_refine": {
-      "type": "graft.core@1.0/Sampler",
-      "title": "Refine at 1440p (3 steps)",
+    "n_shift": {
+      "type": "graft.core@1.0/AVPartSampling",
+      "title": "Refine schedule (video shift 6)",
       "inputs": {
         "model": {
           "from": "n_keep:model"
+        },
+        "part": {
+          "value": "video"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "shift": {
+          "value": 6
+        }
+      }
+    },
+    "n_refine": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Refine at 1440p (2 steps)",
+      "inputs": {
+        "model": {
+          "from": "n_shift:model"
         },
         "positive": {
           "from": "n_pos:conditioning"
@@ -262,7 +321,7 @@
           "from": "n_seed:seed"
         },
         "steps": {
-          "value": 3
+          "value": 2
         },
         "cfg": {
           "value": 1
@@ -274,7 +333,7 @@
           "value": "simple"
         },
         "denoise": {
-          "value": 0.5
+          "value": 0.28
         }
       }
     },
@@ -452,7 +511,7 @@
         "bind": [
           "n_refine:denoise"
         ],
-        "default": 0.5,
+        "default": 0.28,
         "widget": {
           "slider": {
             "log": false
@@ -461,7 +520,7 @@
         "constraints": {
           "min": 0.1,
           "max": 1,
-          "step": 0.05
+          "step": 0.01
         }
       },
       {
@@ -575,62 +634,86 @@
         },
         "n_up": {
           "pos": [
-            1500.0,
+            1875,
             425
           ]
         },
         "n_join": {
           "pos": [
-            1875.0,
+            3000,
             525
           ]
         },
         "n_refine": {
           "pos": [
-            2250.0,
+            3375,
             350
           ]
         },
         "n_vae": {
           "pos": [
-            2625.0,
+            1125,
             275
           ]
         },
         "n_split": {
           "pos": [
-            2625.0,
+            3750,
             525
           ]
         },
         "n_avae": {
           "pos": [
-            2625.0,
+            3750,
             725
           ]
         },
         "n_decode": {
           "pos": [
-            3000.0,
+            4125,
             400
           ]
         },
         "n_adecode": {
           "pos": [
-            3000.0,
+            4125,
             650
           ]
         },
         "n_save": {
           "pos": [
-            3750.0,
+            4875,
             350
           ]
         },
         "n_clip": {
           "pos": [
-            3375.0,
+            4500,
             500
+          ]
+        },
+        "n_clip1": {
+          "pos": [
+            1500,
+            400
+          ]
+        },
+        "n_upclip": {
+          "pos": [
+            2250,
+            500
+          ]
+        },
+        "n_encode": {
+          "pos": [
+            2625,
+            400
+          ]
+        },
+        "n_shift": {
+          "pos": [
+            1125,
+            725
           ]
         }
       }

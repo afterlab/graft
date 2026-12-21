@@ -13,7 +13,7 @@ save keep opening when the plugin changes, if you follow [Changing a node](#chan
 The whole promise is in [contracts/README.md](contracts/README.md#compatibility-in-01x).
 
 This guide covers the layout, what a plugin may import, the SDK (decorators, types, widgets, errors), changing nodes,
-environments, the manifest, `python -m graft check`, testing and publishing, then three worked examples you can run from
+environments, the manifest, `python -m graft check`, testing and publishing, then four worked examples you can run from
 `examples/plugins/`. To bring a whole model to Graft, follow the checklist in [porting-a-model.md](porting-a-model.md).
 The exact contracts are in [contracts/python-sdk.md](contracts/python-sdk.md) and
 [contracts/plugin-manifest.md](contracts/plugin-manifest.md).
@@ -110,7 +110,7 @@ beyond the toolkit, `graft_core.packs`; it is theirs alone.)
 0.1.x. Those in `PROVISIONAL` work as well and are there to be used, but they follow the models that come out, so a later 0.1.x may change them or
 take them away, and the changelog then says so. If your plugin uses one, try it with each new Graft; `python -m graft check` names those it uses. A name in neither list is private.
 
-`graft` itself has four provisional names: `hold_cache`, `lookup_loader`, `comfy` and `ctx.audio_chunk`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
+`graft` itself has eight provisional names: `hold_cache`, `lookup_loader`, `model_folders`, `comfy`, `ctx.audio_chunk`, `ctx.stream`, `Out(when=...)` and `In(plugin_choices=...)`. The values of Graft's own opaque types (`Opaque<graft.core.crop>`) are provisional too: pass
 them on, and do not count on what is in them.
 
 One module of the toolkit per subject. Importing one does not import the others.
@@ -126,8 +126,8 @@ One module of the toolkit per subject. Importing one does not import the others.
 | `family` | registering a model family and its VAE, so the shared latent, sampling and LoRA nodes serve it (`register_family`, `FamilySpec`, `NetworkAdapter`, `register_vae`) | the fields `lora`, `lora_component`, `references`, `reference_nodes`, `token_extras`, `preview`, `patch_points`, `tiny` and `activation` of `FamilySpec` |
 | `text` | text encoders, image encoders and language models (`load_text_encoder`, `register_recipe`, `encode_with`, `generate_text`) | `detect_image_encoder`, `encoder_refused`, `schedulable` |
 | `lora` | running a model with its LoRAs (`use_model`) | which module each name of a LoRA file means: `classify`, `direct_index`, `cached_index`, `weight_shapes`, `group_keys`, `dora_weight`, `side_inputs`, `register_lora_inputs`, `Adapter`, `ComponentIndex`, `Source`, `Target` |
-| `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | acting inside a run: `register_hook`, `with_hook`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids` |
-| `video` | a latent made from another (`with_samples`), tiles (`tiles`, `spans`), the ffmpeg program (`find_ffmpeg`) | frame guides (`FrameGuides`, `map_guides`, `register_guide_mapper`, `GuideMap`, `MappedGuide`, `FRAME_GUIDES`) and blending tiles and chunks (`Canvas`, `tile_weight`, `temporal_run`) |
+| `sampling` | what a network adapter is written with (`run_blocks`, `PatchContext`, `expand_batch`, `compute_dtype`), and naming settings your sampler does not read (`unread_settings`, [below](#settings-on-a-model-or-a-prompt)) | a sampler of your own in the Sampler's list: `register_sampler` ([below](#a-sampler-of-your-own)); acting inside a run: `register_hook`, `with_hook`, `with_inputs`, `register_extension`, `Extension`, `SampleInfo`, `GuideStep`, `ModelSampling`, `PartState`, `Region`, `main_of`, `point`, `size_ids`; the Sampler's update rules and CFG formula for a node that samples by itself: `SAMPLERS`, `FLOW`, `cfg_mix` |
+| `video` | a latent made from another (`with_samples`), tiles (`tiles`, `spans`), the ffmpeg program (`find_ffmpeg`) | reading a video of any length piece by piece (`open_video`, `VideoReader`, [example](#worked-example-4-a-video-of-any-length)), frame guides (`FrameGuides`, `map_guides`, `register_guide_mapper`, `GuideMap`, `MappedGuide`, `FRAME_GUIDES`) and blending tiles and chunks (`Canvas`, `tile_weight`, `temporal_run`) |
 | `references` | reference images and videos a conditioning carries | all of it: `sequence`, `latents`, `box` |
 | `onnx` | ONNX graphs as models of the model manager | all of it: `OnnxModel`, `nbytes`, `provider_for` |
 
@@ -221,11 +221,30 @@ context and every input as a keyword argument and returns a dict keyed by output
 ... arrive as a list), `requires` (registry capabilities such as `["encoder"]`), `arch_defaults` (values for `"auto"`
 per architecture), `regex` (what a String must match), `was` (names the input had before), `choices_were` (choices it had
 before), `arch_choices` (the choices are model families, and those of installed plugins join them: `"latent"`, `"text_encoder"` or `"vae"`,
-by what `g.arch_spec` says of a family). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
+by what `g.arch_spec` says of a family), `plugin_choices` (`"samplers"`: the samplers of installed plugins join the choices; provisional). Everything after `default` is passed by keyword. Any input is a constant or a link; there is no widget-versus-input split.
 
-`Out(name, type, *, label=None, description=None, caps_from=None, was=None)`: everything after `type` is passed by keyword.
+`Out(name, type, *, label=None, description=None, caps_from=None, when=None, was=None)`: everything after `type` is passed by keyword.
 `caps_from` carries the capabilities of a model-file input to a model output (a VAE that cannot encode refuses an encode node
 at compile time).
+
+### Outputs by a setting
+
+An output that only makes sense with some choices of an input says so with `when` (provisional):
+
+<!-- from examples/plugins/hello-image/src/example_image/tones.py -->
+```python
+        Out("shadows", "Image", when={"keep": ["both", "shadows"]}),
+        Out("highlights", "Image", when={"keep": ["both", "highlights"]}),
+```
+
+- `when` names inputs that have `choices`, each with one value or a list. With several inputs, all of them must fit.
+- With another choice the output is not on the node, is not offered, and cannot be connected. The function leaves it out of the dict it returns.
+- A link that was there before the choice changed stays in the workflow. Graft says which setting it needs, offers to set it, and the link works again
+  once it is set.
+- When the input is linked, its value is known only in a run, so every output shows. A node that reads one the value does not give fails with a message
+  that names the output.
+- Adding `when` to an output of a released node breaks the workflows that use it with the other choices. Give it to new outputs, or name every choice
+  the node had.
 
 ## Types
 
@@ -278,6 +297,7 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.log` | a logger; lines reach the run log and `graft run --logs`. `ctx.log.warning` also marks the node in the window and is printed by `graft run`: use it, in plain words, for what the user should change |
 | `ctx.progress(step, total, activity="sample", message=None)` | progress for any loop (throttled) |
 | `ctx.preview(value, arch=None)` | a live preview of a latent, an image or a `[B, C, h, w]` tensor (throttled) |
+| `ctx.stream(port, part)` | show a finished piece of an output on the node while it still runs ([below](#showing-results-while-a-node-runs); provisional) |
 | `ctx.step_callback(total, arch=...)` | for samplers: `cb(step, x0)` after each step = progress + preview of `x0` + cancel check |
 | `ctx.check_cancelled()`, `ctx.cancelled` | raises `g.Cancelled`; call per step, tile, item or weight shard |
 | `ctx.noise(seed, shape)`, `ctx.generator(seed)` | CPU-generated noise, so a seed gives the same result on any GPU |
@@ -287,6 +307,30 @@ Every node gets `ctx` (`g.Context`):
 | `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
 | `ctx.cache_dir` | a folder of your plugin's own that stays between runs, for small files it can make again |
 | `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
+
+### Showing results while a node runs
+
+`ctx.stream(port, part)` (provisional) shows a piece of output `port` on the node's card at once. The whole value still goes into the dict the node
+returns: that is what the next nodes get and what the cache keeps, so a run from the cache shows no pieces.
+
+<!-- from examples/plugins/hello-video/src/example_video/nodes.py -->
+```python
+                ctx.stream("pictures", g.ImageValue(pictures[-1]))
+                ctx.stream("times", times[-1])
+                if give != "pictures":
+                    sounds.append(clip.audio(at, at + round(clip.fps)))
+                    ctx.stream("sound", sounds[-1])
+```
+
+| `part` | Shows |
+|---|---|
+| `str` | text that adds to what came before; give whole characters |
+| `g.AudioValue` | sound that follows what came before, at the same rate, in a player that can play while more arrives; also in the save or preview node it goes to |
+| `g.ImageValue` | finished pictures, one after another: the card shows the newest one (small) and how many there were |
+
+Call it as often as you like: text and pictures are sent at most 30 times a second, and of pictures that come faster only the newest. For a picture that is not finished
+(a step of a sampler) use `ctx.preview` or `ctx.step_callback`. `ctx.audio_chunk(port, tensor, rate)` is the older form for sound and works as before. The pieces stay
+on the card until the next run. A node that runs out of memory starts over, and so does what it streams.
 
 ## Errors
 
@@ -399,8 +443,65 @@ wire such a node in front of yours, so a setting is never ignored in silence:
   register what it does: `register_hook("my_plugin.my_setting", factory, title="My setting")`. `factory(info, params)` returns an object with the
   methods of `Extension` it needs, for example `guide(step)`. When a run had no use for it, the Sampler says so on the node with your title;
   add `idle()` to give a better reason. For a setting on a prompt, add an extra to its entries (`"my_plugin.my_extra"`) and use `register_extension` with that key.
-- **Your family runs on the Sampler:** nothing to do. A joint audio-video latent gives your methods a `PartState` (one tensor per part) instead of a
+- **Your node gives the network an input of its own** (provisional): put it on the prompts with `with_inputs(entry, "Title of my node", {"my_plugin.ref": tensor})`.
+  With a model whose adapter does not read it, the Sampler says so on the node.
+- **Your family runs on the Sampler:** name the inputs of other nodes your network reads in the adapter, `reads = ("my_plugin.ref",)` or `reads = ()`
+  for none, and the Sampler names the nodes whose inputs it does not read. Without `reads` nothing is said about them. A joint audio-video latent gives your methods a `PartState` (one tensor per part) instead of a
   tensor; `step.each(fn)` runs a function part by part.
+
+### A sampler of your own
+
+A plugin adds an update rule to the sampler list of Graft's own nodes (Sampler and the tiled samplers) with `register_sampler` (provisional). It is a
+function, called like those in `SAMPLERS`:
+
+<!-- from examples/plugins/toy-diffusion/src/example_toy/sampler.py -->
+```python
+def midpoint(denoise, x, sigmas, *, noise=None, callback=None, space=None):
+    ...
+    for i in range(len(sigmas) - 1):
+        here, there = sigmas[i], sigmas[i + 1]
+        x0 = denoise(x, here)
+        if callback:
+            callback(i, x, x0)  # preview, progress and cancel
+    ...
+    return x
+
+
+register_sampler("example.toy/midpoint", midpoint)
+```
+
+- The name is the plugin's name, a slash and a word of small letters, digits and `_`. It is the choice a workflow saves, so keep it. Register it while one
+  of the plugin's `modules` is imported; `build-manifest` writes it to the manifest, and the app lists it without starting Python.
+- `denoise(x, sigma)` gives the model's estimate of the finished latent, guidance and extensions included. `sigmas` goes from the noisy end to 0 as a rule; a part of
+  a schedule can end higher. `space` says whether the model is a flow model (`FLOW`) or not, and `noise` draws the seed's noise for a rule that adds some
+  (`noise.ancestral()`). Call `callback(i, x, x0)` once a step: it shows the progress and the preview, and cancels.
+- For a latent of several parts (the picture and the sound of MiniMax H3 and LTX-2) `x` is a `PartState` and each entry of `sigmas` holds a number per part.
+  Plain arithmetic works on both, so write `x + (x - x0) / sigma * step` with the tensors and do not turn a sigma into a float; `sigmas.tolist()` gives one number
+  a step, 0 only where every part has arrived.
+- The sampler runs in the core pack's environment, so the plugin requires `graft.core`.
+- A result depends on your code: after a change of the plugin, the Sampler computes again. A workflow that names a sampler of a plugin that is not installed
+  opens, and Graft says which plugin it needs.
+
+### The Sampler settings that fit your family
+
+When a model is wired into a new Sampler, the app writes the steps, CFG, sampler and scheduler that fit the model's architecture into the Sampler's
+inputs that are unset (or still hold what fitted the model wired before); a value typed by hand is never touched, and the Sampler's menu has "Use the
+Model's Settings" for the rest. A family says them in its architecture (provisional):
+
+```python
+from graft_core.toolkit.family import fitting, fitting_variant
+
+g.arch_spec("my_family", "My family", latent={"channels": 16, "downscale": 8},
+            sampling=fitting(_sampling("my_family"), [fitting_variant("turbo", turbo_defaults, words=["turbo"])]))
+```
+
+- `fitting(defaults, variants)` takes the four values of the family's `SamplingDefaults`; without the toolkit, `sampling={"steps": 28, "cfg": 5.0,
+  "sampler": "euler", "scheduler": "simple"}` (also in `[tool.graft] archs`).
+- A variant is chosen by the loader's `variant` input when it names one (a choice other than `auto`), else by the file name: the first variant one of whose
+  `words` entries has all its words in the name (read in lower case, `-` as `_`, without the extension), or whose `pattern` (a regular expression) is found
+  in it. Use the words your loader reads, so that the Sampler and the loader agree. A dotted child architecture (`my_family.fast`) may have a block of its own;
+  without one it has its parent's.
+- `sampler` may name a plugin's sampler; it is written only while that plugin is installed.
 
 ## Environments
 
@@ -716,6 +817,38 @@ The same plugin shows both, with the real families' code as the reference:
 ```sh
 graft run examples/plugins/toy-diffusion/toy-lora.graft
 graft run examples/plugins/toy-diffusion/toy-quant.graft
+```
+
+## Worked example 4: a video of any length
+
+`examples/plugins/hello-video` (`example.video`) has one node, `SceneCuts`: the first picture of every scene of a video. `video.frames` of a
+`Video` is the whole clip as one batch, which a long clip does not fit into memory as, so the node reads it with `open_video` of
+`graft_core.toolkit.video` (provisional):
+
+<!-- from examples/plugins/hello-video/src/example_video/nodes.py -->
+```python
+    with open_video(video, ctx) as clip:
+        ...
+        for start in range(0, clip.frame_count, PIECE):
+            frames = clip.frames(start, start + PIECE)
+            ...
+                    sounds.append(clip.audio(at, at + round(clip.fps)))
+```
+
+- `open_video` takes a `Video` value, a `File<video/*>` value or a path, and `ctx`, so that a cancel ends a read at once. A `Video` from Load video stays in
+  its file, with the frame range, the size and the rate chosen there; one that another node made is read from memory the same way.
+- The reader has `frame_count`, `fps`, `width`, `height` and `has_audio`.
+- `frames(start, end)` gives `[frames, height, width, 3]` (float32, 0 to 1, on the CPU), and fewer past the end. Read forward for speed: a piece that does not
+  follow the last one starts the decoder again.
+- `audio(start, end)` gives the sound that belongs to those frames, so the sounds of pieces in a row join without a gap. It is `None` for a video without sound.
+- Only what you keep stays in memory. Copy a part you keep (`frames[i : i + 1].clone()`), or the whole piece stays with it.
+- The node streams what it finds ([above](#showing-results-while-a-node-runs)), so the first scenes show long before a long video is read.
+- It needs ffmpeg and ffprobe, like the media nodes ([what Graft looks for](troubleshooting.md)).
+
+```sh
+graft plugin add --link --yes examples/plugins/hello-video
+graft env sync example.video
+graft run examples/plugins/hello-video/scenes.graft --set 'n_load:file={"path": "clip.mp4"}'
 ```
 
 ## Testing a plugin without Graft's window

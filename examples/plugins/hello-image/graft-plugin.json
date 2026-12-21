@@ -24,6 +24,96 @@
   "opaque_types": [],
   "nodes": [
     {
+      "id": "SplitTones",
+      "version": "1.0",
+      "title": "Split tones",
+      "category": "examples/image",
+      "description": "The dark and the bright part of an image, each on its own black picture. Both together are the image again.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "keep",
+          "ty": "String",
+          "description": "The parts to give.",
+          "constraints": {
+            "choices": [
+              "both",
+              "shadows",
+              "highlights"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "both"
+        },
+        {
+          "name": "split",
+          "ty": "Float",
+          "description": "The brightness where the two meet.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "shadows",
+          "ty": "Image",
+          "when": {
+            "keep": [
+              "both",
+              "shadows"
+            ]
+          }
+        },
+        {
+          "name": "highlights",
+          "ty": "Image",
+          "when": {
+            "keep": [
+              "both",
+              "highlights"
+            ]
+          }
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "example_image.tones:split_tones",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "examples": "Examples",
+        "examples/image": "Image"
+      }
+    },
+    {
       "id": "Vignette",
       "version": "1.0",
       "title": "Vignette",
@@ -109,6 +199,6 @@
     "examples": "Examples",
     "examples/image": "Image"
   },
-  "manifest_hash": "d83d941e0aae6fb1a6b0c06f72d31828b1f9d66900286f6558114e7a38630a3a",
-  "code_hash": "466811bd95fb57307da8cef1df5d0f4f109d9278c5809342715e075c19919c51"
+  "manifest_hash": "5db4a24f76bb863955a33acebbb670025e839e922254bc2ff250d76e4449e83a",
+  "code_hash": "70aa94b5c36c940caabd1b141d6d5edc16d3d42d45266c4732d163dd5e448efa"
 }

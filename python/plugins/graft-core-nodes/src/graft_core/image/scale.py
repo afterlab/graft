@@ -43,6 +43,21 @@ def resize_planes(x: torch.Tensor, width: int, height: int, method: str) -> torc
     return F.interpolate(x.float(), size=(height, width), mode=_TORCH_MODE[method], **kwargs).clamp_(0.0, 1.0)
 
 
+def cover_crop(x: torch.Tensor, width: int, height: int, mode: str = "bicubic", *, resize_same: bool = False) -> torch.Tensor:
+    """`[B, C, H, W]` floats scaled to cover `width` x `height` (antialiased `bicubic` or `bilinear`) and centre-cropped to it.
+    The result is not clamped: each node clamps or converts as it always did. A picture already at the covering size is not
+    resized, unless `resize_same`: antialiasing at scale 1 returns the same numbers only for finite values, and LTX, video to
+    video and Trim and fit have always run it. At most 16 pictures go through the resize at a time (memory; the numbers do not change)."""
+    h, w = x.shape[-2:]
+    s = max(width / w, height / h)
+    nh, nw = max(height, round(h * s)), max(width, round(w * s))
+    if resize_same or (nh, nw) != (h, w):
+        size = {"size": (nh, nw), "mode": mode, "align_corners": False, "antialias": True}
+        x = F.interpolate(x, **size) if x.shape[0] <= 16 else torch.cat([F.interpolate(c, **size) for c in x.split(16)])
+    top, left = (nh - height) // 2, (nw - width) // 2
+    return x[..., top : top + height, left : left + width]
+
+
 def resize_image(image: torch.Tensor, width: int, height: int, method: str) -> torch.Tensor:
     """`[B, H, W, C]` -> `[B, height, width, C]`."""
     return resize_planes(image.permute(0, 3, 1, 2), width, height, method).permute(0, 2, 3, 1).contiguous()

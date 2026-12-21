@@ -314,6 +314,7 @@ fn host_messages() -> Vec<HostMsg> {
             oom_retry: true,
         },
         outputs_dir: Some("<outputs>".into()),
+        model_roots: vec!["<models>".into()],
         sink: Some(SinkCtx {
             manifest_json: "{}".into(),
             graph_json: "{\"nodes\":{}}".into(),
@@ -329,6 +330,7 @@ fn host_messages() -> Vec<HostMsg> {
     let mut bare = execute.clone();
     bare.inputs.clear();
     bare.cache_key = None;
+    bare.model_roots.clear();
     bare.hints = ExecHints::default();
     bare.sink = None;
     bare.effect = None;
@@ -336,6 +338,19 @@ fn host_messages() -> Vec<HostMsg> {
         HostMsg::Init(init),
         HostMsg::Execute(execute),
         HostMsg::Execute(bare),
+        HostMsg::Call(Call {
+            task: 9,
+            plugin: "graft.core".into(),
+            entry: "graft_core.demo:answer".into(),
+            params: BTreeMap::from([("prompt".to_owned(), serde_json::json!([{"role": "user"}]))]),
+            model_roots: vec!["/models".into()],
+        }),
+        HostMsg::ModelCmd {
+            req: 29,
+            cmd: ModelCmd::YieldCard {
+                keep_ram: 8_000_000_000,
+            },
+        },
         HostMsg::Cancel {
             task: 42,
             reason: CancelReason::JobFailed,
@@ -483,6 +498,24 @@ fn worker_messages() -> Vec<WorkerMsg> {
             channels: 2,
             pcm: (0..32u8).collect(),
         }),
+        WorkerMsg::TextChunk(TextChunk {
+            task: 42,
+            port: "answer".into(),
+            text: "Žluť 猫".into(),
+        }),
+        WorkerMsg::ImageChunk(ImageChunk {
+            task: 42,
+            port: "pictures".into(),
+            index: 3,
+            width: 2,
+            height: 1,
+            rgb: vec![0, 1, 2, 253, 254, 255],
+        }),
+        WorkerMsg::Done {
+            task: 42,
+            result: serde_json::json!({"stop": "end", "tokens": [1, 2], "nothing": null}),
+            stats: TaskStats::default(),
+        },
         WorkerMsg::Log(LogLine {
             level: "warning".into(),
             message: "hello".into(),
@@ -536,6 +569,7 @@ fn worker_messages() -> Vec<WorkerMsg> {
                 pinned: true,
                 last_used_ms: 1000,
                 residency: Residency::KeepLoaded,
+                assistant: true,
             }],
             vram: Some(MemInfo {
                 total: 24 << 30,

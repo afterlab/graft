@@ -85,7 +85,7 @@ def read_tags(path: Path, ctx: g.Context | None = None) -> ClipTags:
     scopes = [s.get("tags") or {} for s in data.get("streams") or []] + [(data.get("format") or {}).get("tags") or {}]
     for s in data.get("streams") or []:
         if s.get("codec_type") == "video" and not tags.fps:
-            tags.fps = ff._ratio(s.get("avg_frame_rate")) or ff._ratio(s.get("r_frame_rate"))
+            tags.fps = ff.ratio(s.get("avg_frame_rate")) or ff.ratio(s.get("r_frame_rate"))
     for t in scopes:
         low = {str(k).lower(): str(v) for k, v in t.items()}
         tags.timecode = tags.timecode or low.get("timecode", "")

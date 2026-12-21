@@ -13,6 +13,7 @@ import graft as g
 from graft_core.families.wan import config as C
 from graft_core.families.wan import rules as R
 from graft_core.families.wan.family import PATCH_POINTS, TEXT_SLOT, _activation
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH = "wan21.s2v"
@@ -21,7 +22,6 @@ SHIFT, STEPS, CFG, FPS = 3.0, 40, 4.5, 16.0
 NEGATIVE_PROMPT = ("画面模糊，最差质量，画面模糊，细节模糊不清，情绪激动剧烈，手快速抖动，字幕，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，"
                    "畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走")
 
-g.arch_spec(ARCH, TITLE, parent="wan21")
 RULES = [R.S2V]
 # The large encoder (S2V's) and the base one (InfiniteTalk's) share a layout: the width tells them apart.
 AUDIO_RULES = [g.model_rule("audio_encoder", subtype=subtype, prefixes=["", "wav2vec2."], description=f"{what} speech encoder",
@@ -35,6 +35,9 @@ AUDIO_RULES = [g.model_rule("audio_encoder", subtype=subtype, prefixes=["", "wav
 def _sampling(arch: str) -> SamplingDefaults:
     return SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": SHIFT}, steps=STEPS, cfg=CFG, sampler="uni_pc",
                             scheduler="simple")
+
+
+g.arch_spec(ARCH, TITLE, parent="wan21", sampling=fitting(_sampling(ARCH)))
 
 
 def sampling_block() -> dict:

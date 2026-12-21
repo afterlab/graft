@@ -50,6 +50,8 @@ class In:
     choices_were: dict[str, str] | None = None  # {what a choice was called before: the choice it is now}
     # The app adds the families of installed plugins to the choices: "latent" (an image or a video latent), "text_encoder", "vae" (arch_spec)
     arch_choices: str | None = None
+    # The app adds what installed plugins bring to the choices: "samplers" (graft_core.toolkit.sampling.register_sampler)
+    plugin_choices: str | None = None
 
     def spec(self) -> dict[str, Any]:
         constraints = _drop_empty(
@@ -60,6 +62,7 @@ class In:
                 "choices": self.choices or [],
                 "choice_aliases": self.choices_were or {},
                 "arch_choices": self.arch_choices,
+                "plugin_choices": self.plugin_choices,
                 "regex": self.regex,
                 "multiline": self.multiline,
                 "extensions": self.extensions or [],
@@ -105,10 +108,13 @@ class Out:
     description: str | None = None
     caps_from: str | None = None  # the model file input whose capabilities this output has
     was: list[str] | None = None  # names this output had before
+    # The settings with which the node gives this output: {a choice input: one of its values, or a list of them}; all must hold. None: always.
+    when: dict[str, str | list[str]] | None = None
 
     def spec(self) -> dict[str, Any]:
+        when = {name: [values] if isinstance(values, str) else list(values) for name, values in (self.when or {}).items()}
         return _drop_empty({"name": self.name, "ty": self.ty, "label": self.label, "description": self.description,
-                            "caps_from": self.caps_from, "aliases": self.was or []})
+                            "caps_from": self.caps_from, "aliases": self.was or [], "when": when})
 
 
 class w:
@@ -420,11 +426,17 @@ def _record(table: str, value: Any) -> Any:
 
 
 def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[str, Any] | None = None,
-              text_encoder: str | None = None, vae: bool = False) -> dict[str, Any]:
+              text_encoder: str | None = None, vae: bool = False, sampling: dict[str, Any] | None = None) -> dict[str, Any]:
     """Declare an architecture id (as `[tool.graft] archs`). `latent` is the LatentSpec: `channels`, `downscale`,
     `size_step` (the sides are a multiple of it, when that is more than `downscale`), `max_pixels` (the largest size it is made for) and,
     for video and audio latents, `kind` (image | video | audio | av), `temporal`, `frames_rule`, `audio_rate`,
-    `sample_rate`, `parts` ({name: LatentSpec})."""
+    `sample_rate`, `parts` ({name: LatentSpec}).
+
+    `sampling` (PROVISIONAL in 0.1.1): what a Sampler fed by a model of it is set to when the model is wired in, `steps`,
+    `cfg`, `sampler` and `scheduler`, and `variants` of one file of the family, tried in order: each has a `name` (the
+    choice of the loader's `variant` input that means it), `words` (an entry matches when each of its space-separated words
+    is in the file name, read in lower case with `-` as `_` and without its extension), an optional `pattern` (a regular
+    expression searched in that name) and its own four values. An architecture without one has its parent's."""
     spec: dict[str, Any] = {"id": id, "title": title}
     if parent:
         spec["parent"] = parent
@@ -434,6 +446,8 @@ def arch_spec(id: str, title: str, *, parent: str | None = None, latent: dict[st
         spec["text_encoder"] = text_encoder
     if vae:
         spec["vae"] = True
+    if sampling:
+        spec["sampling"] = dict(sampling)
     return _record("archs", spec)
 
 

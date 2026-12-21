@@ -26,6 +26,7 @@ graft-engine = { path = "crates/graft-engine" }
 graft-core = { path = "crates/graft-core" }
 graft-ipc = { path = "crates/graft-ipc" }
 graft-mcp = { path = "crates/graft-mcp" }
+graft-assistant = { path = "crates/graft-assistant" }
 graft-tokens = { path = "crates/graft-tokens" }
 graft-ui = { path = "crates/graft-ui" }
 graft-publish = { path = "crates/graft-publish" }

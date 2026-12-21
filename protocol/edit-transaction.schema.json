@@ -152,6 +152,13 @@
         "multiline": {
           "type": "boolean"
         },
+        "plugin_choices": {
+          "description": "The registry adds what installed plugins bring to the choices: their samplers (`samplers`), named\n`<plugin>/<name>`. The node then runs code of that plugin, which its cache key counts.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "regex": {
           "type": [
             "string",

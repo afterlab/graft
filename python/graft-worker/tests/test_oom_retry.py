@@ -301,6 +301,25 @@ class Reading(unittest.TestCase):
         self.assertNotEqual(size(), size(latent=g.LatentValue(samples=torch.zeros(1, 4, 8, 8), arch="a", parts={"audio": torch.zeros(1, 8, 60)})))
         self.assertNotEqual(size(image=g.ImageValue(tensor=torch.zeros(1, 8, 8, 3))), size(image=g.ImageValue(tensor=torch.zeros(1, 16, 8, 3))))
 
+    def test_the_size_of_a_video_still_in_its_file_is_told_without_decoding_it(self):
+        class Lazy(g.VideoValue):  # as Load video gives it
+            lazy, loaded, fps, width, height = True, False, 24.0, 64, 32
+
+            def __init__(self, frames):
+                self.frame_count = frames
+
+            @property
+            def frames(self):
+                raise AssertionError("the frames were decoded")
+
+            audio = frames
+
+        def size(frames):
+            return call_size("n", [], {"video": Lazy(frames)})
+
+        self.assertEqual(size(100_000), size(100_000))
+        self.assertNotEqual(size(100_000), size(50))
+
 
 if __name__ == "__main__":
     unittest.main()

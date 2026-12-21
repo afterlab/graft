@@ -18,7 +18,7 @@ from typing import Any
 import graft as g
 import torch
 
-from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, register_family
+from graft_core.toolkit.family import FamilySpec, LatentLayout, SamplingDefaults, TextSlot, fitting, register_family
 from graft_core.toolkit import sampling as extensions
 
 from graft_flux2.flux3 import text  # noqa: F401  (registers the recipe)
@@ -27,9 +27,6 @@ from graft_flux2.flux3.network import POINTS
 
 ARCH = "flux3"
 VARIANTS = {"flux3.klein": "FLUX 3 Image Klein", "flux3.base": "FLUX 3 Image Klein base"}
-g.arch_spec(ARCH, "FLUX 3", latent={"channels": 128, "downscale": 16})
-for _arch, _title in VARIANTS.items():
-    g.arch_spec(_arch, _title, parent=ARCH)
 
 SHIFT_VALUE = 6.93
 SHIFT = {"mode": "shift", "shift": SHIFT_VALUE}
@@ -49,6 +46,11 @@ def _sampling(arch: str) -> SamplingDefaults:
     d = BASE if arch == "flux3.base" else DISTILLED
     return SamplingDefaults(kind="flow", prediction="flow", shift=dict(SHIFT), steps=d["steps"], cfg=d["cfg"], sampler="euler",
                             scheduler="simple", cfg_mode="standard")
+
+
+g.arch_spec(ARCH, "FLUX 3", latent={"channels": 128, "downscale": 16}, sampling=fitting(_sampling(ARCH)))
+for _arch, _title in VARIANTS.items():
+    g.arch_spec(_arch, _title, parent=ARCH, sampling=fitting(_sampling(_arch)))
 
 
 def release_sigmas(steps: int) -> torch.Tensor:

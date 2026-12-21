@@ -15,8 +15,9 @@ from graft import In, Out
 from graft_core.toolkit.descriptors import component, file_identity, handle
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError
 from graft_core.toolkit import sampling as extensions
+from graft_core.toolkit.sampling import with_inputs
 from graft_core.toolkit.text import schedulable
-from graft_core.toolkit.video import with_samples
+from graft_core.toolkit.video import latent_frames, with_samples
 
 from graft_hunyuan_video import family, rules, sr, vae  # noqa: F401  (arch id, family spec, header rules, VAE registration)
 from graft_hunyuan_video.adapter import COND_KEY, VISION_KEY
@@ -179,7 +180,7 @@ def _check_size(width: int, height: int, length: int) -> int:
         raise g.UserError(f"HunyuanVideo 1.5 latents need sides that are multiples of {SPATIAL}, got {width}x{height}")
     if (length - 1) % TEMPORAL:
         raise g.UserError(f"HunyuanVideo 1.5 takes {FRAMES_RULE} frames (1, 5, ..., 49, ..., 121), got {length}")
-    return (length - 1) // TEMPORAL + 1
+    return latent_frames(family.LATENT, length)
 
 
 @g.node(
@@ -205,6 +206,7 @@ def empty_hunyuan_video15_latent(ctx: g.Context, *, width: int, height: int, fra
     return {"latent": g.LatentValue(samples=torch.zeros(shape), arch=ARCH, fps=FPS)}
 
 
+# Stays: a Pillow picture, whole-number sizes and 8-bit rounding, as diffusers' video processor (`cover_crop` works on floats).
 def resize_crop(frame: torch.Tensor, width: int, height: int) -> Any:
     """diffusers' `VideoProcessor.resize(resize_mode="crop")`: scale to cover `width` x `height` (Lanczos), centre crop. A PIL picture."""
     from PIL import Image
@@ -231,8 +233,7 @@ def _image_encoder(ctx: g.Context, file: g.ModelFileRef, residency: str) -> Any:
 
 
 def _with(cond: g.ConditioningValue, extras: dict[str, Any]) -> g.ConditioningValue:
-    return g.ConditioningValue(arch=cond.arch, entries=[g.CondEntry(cross_attn=e.cross_attn, pooled=e.pooled, extras={**e.extras, **extras})
-                                                        for e in cond.entries])
+    return g.ConditioningValue(arch=cond.arch, entries=[with_inputs(e, "Image to video (HunyuanVideo 1.5)", extras) for e in cond.entries])
 
 
 @g.node(
@@ -398,7 +399,8 @@ def hunyuan_video15_super_resolution(ctx: g.Context, *, positive: g.Conditioning
     def fit(cond: g.ConditioningValue) -> g.ConditioningValue:
         entries = []
         for e in cond.entries:
-            ex = {**e.extras, **extras}
+            e = with_inputs(e, "Super-resolution (HunyuanVideo 1.5)", extras, sr.SR_KEY)
+            ex = dict(e.extras)
             old = ex.get(COND_KEY)
             if old is not None and tuple(torch.as_tensor(old).shape[-2:]) != (h, w):
                 ex.pop(COND_KEY)
