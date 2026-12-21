@@ -113,6 +113,7 @@ class Writing:
         self._call, self._name = b"", None
         self._machine: Machine = Machine(())
         self._next: tuple[int, Machine | None] = (-1, None)  # the token looked at last, and the machine after it
+        self._left = -1  # the token forced() left to the model: it is taken when none of the likely ones fits
 
     # -- what may come --
 
@@ -129,6 +130,7 @@ class Writing:
         if self.stage == "call":
             text, after = self._machine.forced()
             tokens = self.chat.tokens(self.chat.format.spelled(text))
+            self._left = -1 if whole or after.complete or not tokens else tokens[-1]
             return tokens if whole or after.complete else tokens[:-1]
         return [self._open] if len(self.calls) < len(self.names) else []
 
@@ -150,6 +152,8 @@ class Writing:
         for token in ranked(logits, sampling, len(self.ids)):
             if self.allows(token):
                 return token
+        if self._left >= 0 and self.allows(self._left):
+            return self._left
         self.searches += 1
         row = logits.float().cpu().numpy()[:len(self.vocab.pieces)]
         some = np.arange(len(row))
@@ -162,6 +166,7 @@ class Writing:
 
     def take(self, token: int) -> None:
         self.ids.append(token)
+        self._left = -1
         data = (self._inside.get(token) if self.stage == "call" else None) or self.vocab.bytes(token)
         if self.stage == "call":
             machine = self._next[1] if self._next[0] == token else self._machine.after(data)

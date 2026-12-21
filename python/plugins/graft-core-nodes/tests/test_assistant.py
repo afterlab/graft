@@ -757,6 +757,18 @@ class Calls(unittest.TestCase):
                     steps._force(w)
                 self.assertTrue(chat.tokenizer.decode(w.ids).startswith(chat.format.open + mark + "open_template"), chat.tokenizer.decode(w.ids))
 
+    def test_the_token_left_to_the_model_is_taken_when_no_likely_one_fits(self):
+        """Without it every mark of a call was a search of the whole vocabulary for random scores: 4.4 ms per token for Qwen3's."""
+        chat = Chat(tokenizer("qwen3"), None, "qwen3")
+        tools = [Tool.of({"name": n, "parameters": {"type": "object", "properties": {}}}) for n in ("describe_node", "open_template")]
+        w = Writing(chat, tools, (0,), thinks=False, thoughts=0)
+        w.take(chat.token("<tool_call>"))
+        steps._force(w)
+        natural = chat.tokens(chat.format.open + '\n{"name": "open_template')[1:]
+        scores = torch.zeros(len(w.vocab.pieces) + 100)
+        scores[w.vocab.by_first[ord("z")][:64]] = 5
+        self.assertEqual((w.pick(scores, Sampling(temperature=0)), w.searches), (natural[len(w.ids) - 1], 0))
+
     def test_the_whole_vocabulary_is_searched_when_no_likely_token_fits(self):
         chat = Chat(tokenizer("qwen3"), None, "qwen3")
         w = Writing(chat, [Tool.of(RUN)], (0,), thinks=False, thoughts=0)
