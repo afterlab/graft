@@ -760,7 +760,7 @@ mod tests {
 
     /// The speech pack's own rules on the folders its models come in: spaCy, Chatterbox and Perth have no
     /// config.json; Florence-2 has Whisper's four files but its config says florence2, so it is no Whisper;
-    /// a Cohere Transcribe folder is an stt model of its own arch.
+    /// a Cohere Transcribe folder is an stt model of its own arch; a VoxCPM2 folder (its config says architecture, no model_type) is a tts one.
     #[test]
     fn the_speech_pack_rules_find_their_folders_and_no_florence_whisper() {
         let root =
@@ -801,6 +801,18 @@ mod tests {
             "alignment_tokenizer/tokenizer.json",
         ] {
             put(&format!("stt/cohere-transcribe-2.0/{f}"), "{}");
+        }
+        put(
+            "tts/voxcpm2/config.json",
+            "{\"architecture\": \"voxcpm2\", \"lm_config\": {}}",
+        );
+        for f in [
+            "model.safetensors",
+            "audiovae.pth",
+            "tokenizer.json",
+            "tokenizer_config.json",
+        ] {
+            put(&format!("tts/voxcpm2/{f}"), "{}");
         }
         put("tts/perth-implicit/perth_net_250000.pth.tar", "x");
         put("tts/perth-implicit/hparams.yaml", "x");
@@ -868,6 +880,7 @@ mod tests {
             ("tts/chatterbox", "tts", "chatterbox"),
             ("tts/en_core_web_sm", "g2p_model", "spacy_en"),
             ("tts/perth-implicit", "watermark", "perth"),
+            ("tts/voxcpm2", "tts", "voxcpm2"),
         ];
         assert_eq!(
             folders,

@@ -1,7 +1,7 @@
 [project]
 name = "graft-tts-nodes"
 version = "0.1.1"
-description = "Graft speech nodes: text to speech (Kokoro, Chatterbox, Qwen3-TTS) and speech to text (Whisper, Cohere Transcribe); more speech models land in this pack."
+description = "Graft speech nodes: text to speech (Kokoro, Chatterbox, Qwen3-TTS, VoxCPM2) and speech to text (Whisper, Cohere Transcribe); more speech models land in this pack."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -48,6 +48,7 @@ archs = [
     { id = "chatterbox_multilingual", title = "Chatterbox multilingual" },
     { id = "perth", title = "Perth watermark" },
     { id = "qwen3_tts", title = "Qwen3-TTS" },
+    { id = "voxcpm2", title = "VoxCPM2" },
 ]
 
 [[tool.graft.models]]
@@ -196,6 +197,25 @@ files = [
     { path = "alignment_tokenizer/tokenizer.json", size = 1639617, sha256 = "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587" },
     { path = "alignment_tokenizer/tokenizer_config.json", size = 269, sha256 = "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68" },
     { path = "model.safetensors", size = 912147414, sha256 = "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14" },
+]
+
+[[tool.graft.models]]
+id = "voxcpm2"
+title = "VoxCPM2 (text to speech, 30 languages, voice design and cloning, 48 kHz)"
+description = "VoxCPM2 (2B) by OpenBMB: speech in 30 languages and Chinese dialects at 48 kHz, a voice designed from a description, cloning from a clip with style control, and the closest clone from a clip with its transcript."
+kind = "tts"
+arch = "voxcpm2"
+folder = true
+required = false
+license = { name = "apache-2.0", url = "https://huggingface.co/openbmb/VoxCPM2" }
+huggingface = { repo = "openbmb/VoxCPM2", revision = "7936080b41163874f38610f46f438e2c0757f9fd", patterns = ["config.json", "model.safetensors", "audiovae.pth", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"] }
+files = [
+    { path = "config.json", size = 4336, sha256 = "405f0dcd92f7feba6011ed4eac5c8d4f74cba9712f07fd5cfa3063bbdd95402c" },
+    { path = "model.safetensors", size = 4580080592, sha256 = "f7f964cfa9da23653baec6e6f7750719977ad944ed9f95fe52fe3a620506891d" },
+    { path = "audiovae.pth", size = 376951122, sha256 = "94b5d51e107e0507d4acc976cfdadb64edd6fd06d1f751dadbf2fd1594274bf1" },
+    { path = "tokenizer.json", size = 3676772, sha256 = "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20" },
+    { path = "tokenizer_config.json", size = 5059, sha256 = "e78a3ebb48a0b9437efd1823b6b726c823da89e49dd8bcc90c02419d9baa772b" },
+    { path = "special_tokens_map.json", size = 1632, sha256 = "068594063e37662c02b21acf42ebb334ef6a74fb810e68a2368f88f08351de76" },
 ]
 
 [[tool.graft.models]]

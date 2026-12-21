@@ -16,7 +16,9 @@ from graft_tts.chatterbox.models.t3 import T3, llama_configs
 from graft_tts.chatterbox.models.voice_encoder import VoiceEncoder
 from graft_tts.kokoro.model import KModel
 from graft_tts.qwen3tts import pipeline as qwen3
-from graft_tts_dev import chatterbox_check, cohere_tiny, kokoro_check, qwen3tts_check
+from graft_tts.voxcpm import loader as voxcpm_loader, pipeline as voxcpm
+from graft_tts.voxcpm.config import ModelConfig as VoxCPMConfig
+from graft_tts_dev import chatterbox_check, cohere_tiny, kokoro_check, qwen3tts_check, voxcpm_tiny
 
 
 def _tokens(text: str, **_kw: Any) -> Any:
@@ -77,10 +79,32 @@ def _transcribe(model: Any) -> tuple[torch.Tensor, ...]:
     return sequences, logits.word_timestamp_logits, logits.word_boundary_logits
 
 
+def _voxcpm2() -> torch.nn.Module:
+    torch.manual_seed(0)
+    bundle = voxcpm_loader.build(VoxCPMConfig.read(voxcpm_tiny.config()), _VoxTokens(), meta=False)
+    for name, p in bundle.named_parameters():
+        if p.dim() >= 2:
+            p.data.normal_(0, 0.3)
+    return bundle.eval().requires_grad_(False)
+
+
+class _VoxTokens:
+    def __call__(self, text: str) -> list[int]:
+        return [ord(c) % 90 + 3 for c in text]
+
+
+def _speak_voxcpm2(bundle: Any) -> torch.Tensor:
+    """Clone with the transcript (every part runs: the VAE's encoder and decoder, both language models, the DiT), streamed."""
+    clip = torch.randn(400, generator=torch.Generator().manual_seed(1)) * 0.1
+    with mock.patch.object(voxcpm, "MAX_PATCHES", 4):
+        return voxcpm.speak(bundle, "Hello.", reference=clip, reference_text="A line.", steps=3, seed=7, on_audio=lambda piece: None)
+
+
 CASES = {
     "kokoro": network(lambda: KModel(kokoro_check.TINY).eval(), lambda m: kokoro_check.run(m, "abc de.", torch.randn(1, 256, generator=torch.Generator().manual_seed(1)), 1)),
     "qwen3_tts.base": _qwen3("base"), "qwen3_tts.custom_voice": _qwen3("custom_voice"),
     "chatterbox.english": _chatterbox("english"), "chatterbox.turbo": _chatterbox("turbo"),
     "whisper": network(_whisper, _hear),
     "cohere": network(_cohere, _transcribe),
+    "voxcpm2": network(_voxcpm2, _speak_voxcpm2),
 }

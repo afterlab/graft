@@ -58,6 +58,10 @@
     {
       "id": "qwen3_tts",
       "title": "Qwen3-TTS"
+    },
+    {
+      "id": "voxcpm2",
+      "title": "VoxCPM2"
     }
   ],
   "opaque_types": [],
@@ -1244,6 +1248,178 @@
       }
     },
     {
+      "id": "VoxCPM2Speak",
+      "version": "1.0",
+      "title": "VoxCPM2 speak",
+      "category": "audio/speech",
+      "description": "Speak text with VoxCPM2 (48 kHz, 30 languages and Chinese dialects, no language setting needed). With nothing else wired it speaks in a voice of its own; a voice description (\"a young woman, gentle and sweet voice\") designs one. A reference clip clones its voice, and the description then steers the style (\"slightly faster, cheerful tone\"). With the clip's transcript in reference_text the model continues the clip: the closest clone. The speech appears in the Audio preview as it is made (stream). Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<tts>",
+          "widget": {
+            "model": {
+              "kind": "tts",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "voice",
+          "ty": "String",
+          "description": "Voice design (no reference) or style control (with a reference): gender, age, tone, emotion, pace.",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "reference",
+          "ty": "Audio",
+          "description": "A clip of the voice to clone (a few seconds of clean speech).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_text",
+          "ty": "String",
+          "description": "What the reference clip says, word for word: the model then continues the clip (ultimate cloning).",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "Guidance: higher follows the text and the description more closely.",
+          "constraints": {
+            "min": 1.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 2.0
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Diffusion steps per 0.16 s of speech.",
+          "constraints": {
+            "min": 1,
+            "max": 100,
+            "step": 1
+          },
+          "default": 10
+        },
+        {
+          "name": "stream",
+          "ty": "Bool",
+          "description": "Play the speech in the Audio preview while it is made. Off: a run that does not stop by itself is tried again with the next seed (up to three times), as the authors' code does.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.voxcpm.nodes:voxcpm2_speak",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "48 kHz",
+        "multilingual",
+        "narration",
+        "openbmb",
+        "speech",
+        "style",
+        "text to speech",
+        "tts",
+        "voice clone",
+        "voice cloning",
+        "voice design",
+        "voxcpm",
+        "voxcpm2"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
       "id": "WhisperTranscribe",
       "version": "1.0",
       "title": "Whisper speech to text",
@@ -1623,6 +1799,20 @@
         "vocab.json",
         "merges.txt",
         "speech_tokenizer/model.safetensors"
+      ]
+    },
+    {
+      "kind": "tts",
+      "arch": "voxcpm2",
+      "description": "VoxCPM2 folder (config.json, model.safetensors, audiovae.pth, tokenizer files)",
+      "folder": true,
+      "config": {
+        "architecture": "voxcpm2"
+      },
+      "files": [
+        "config.json",
+        "model.safetensors",
+        "tokenizer.json"
       ]
     },
     {
@@ -2192,6 +2382,63 @@
       }
     },
     {
+      "id": "voxcpm2",
+      "title": "VoxCPM2 (text to speech, 30 languages, voice design and cloning, 48 kHz)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "openbmb/VoxCPM2",
+        "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+        "patterns": [
+          "config.json",
+          "model.safetensors",
+          "audiovae.pth",
+          "tokenizer.json",
+          "tokenizer_config.json",
+          "special_tokens_map.json"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 4336,
+          "sha256": "405f0dcd92f7feba6011ed4eac5c8d4f74cba9712f07fd5cfa3063bbdd95402c"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 4580080592,
+          "sha256": "f7f964cfa9da23653baec6e6f7750719977ad944ed9f95fe52fe3a620506891d"
+        },
+        {
+          "path": "audiovae.pth",
+          "size": 376951122,
+          "sha256": "94b5d51e107e0507d4acc976cfdadb64edd6fd06d1f751dadbf2fd1594274bf1"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 3676772,
+          "sha256": "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 5059,
+          "sha256": "e78a3ebb48a0b9437efd1823b6b726c823da89e49dd8bcc90c02419d9baa772b"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 1632,
+          "sha256": "068594063e37662c02b21acf42ebb334ef6a74fb810e68a2368f88f08351de76"
+        }
+      ],
+      "description": "VoxCPM2 (2B) by OpenBMB: speech in 30 languages and Chinese dialects at 48 kHz, a voice designed from a description, cloning from a clip with style control, and the closest clone from a clip with its transcript.",
+      "arch": "voxcpm2",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/openbmb/VoxCPM2"
+      }
+    },
+    {
       "id": "chatterbox-english",
       "title": "Chatterbox (English voice cloning)",
       "kind": "tts",
@@ -2720,6 +2967,6 @@
       }
     }
   ],
-  "manifest_hash": "a848b08c61e44319d6f0bf77c9f5a4d3a456ec6fc5ef1a30021d9edfd8af1fe7",
-  "code_hash": "58ab049beb89fd2f36f6eeb5dd664bdcf6fe905c6c59a4cb9c250be1ecac6ef1"
+  "manifest_hash": "c133f5412d453406adaf50879416d518dc1a7b078ef88b47808efa81356c22c0",
+  "code_hash": "3a2ff3499aa62edb275f59aa8d4092db12d53fcf587c5d38a8f875fd4898bd6a"
 }
