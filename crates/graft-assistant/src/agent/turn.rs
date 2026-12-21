@@ -532,13 +532,17 @@ impl Run<'_> {
         let events = shared.api.subscribe();
         let work = tools.call(name, args);
         tokio::pin!(work);
+        let mut shown = started.jobs().len();
         let answer = loop {
             tokio::select! {
                 // An answer that is there counts, also when Stop came at the same moment.
                 biased;
                 answer = &mut work => break Some(answer),
                 () = self.stop.wait() => break self.end_tool(&started, &mut work).await,
-                Ok(event) = events.recv() => self.question(event),
+                Ok(event) = events.recv() => {
+                    self.question(event);
+                    shown = self.show_runs(&started, shown);
+                }
             }
         };
         let Some(answer) = answer else {
@@ -551,6 +555,32 @@ impl Run<'_> {
             false => ToolState::Done,
         };
         (state, answer)
+    }
+
+    /// A run that a tool started is named on its line at once, not when the tool is done: its card shows it while it goes.
+    fn show_runs(&self, started: &calls::Started, shown: usize) -> usize {
+        let jobs = started.jobs();
+        if jobs.len() == shown {
+            return shown;
+        }
+        with_turn(self.talk, self.id, |t| {
+            let earlier: Vec<String> = (t.parts.iter())
+                .filter_map(|p| match p {
+                    Part::Tool(u) if u.state != ToolState::Running => Some(u.jobs.clone()),
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            let running = t.parts.iter_mut().rev().find_map(|p| match p {
+                Part::Tool(u) if u.state == ToolState::Running => Some(u),
+                _ => None,
+            });
+            if let Some(u) = running {
+                let new = jobs.iter().map(|j| j.0.clone());
+                u.jobs = new.filter(|j| !earlier.contains(j)).collect();
+            }
+        });
+        jobs.len()
     }
 
     fn took(&self, answer: &Answer, doc: &DocId) {

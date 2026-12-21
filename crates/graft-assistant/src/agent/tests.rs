@@ -456,6 +456,39 @@ async fn stop_denies_a_question_and_cancels_a_run() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_run_names_its_job_while_it_goes() {
+    let (server, url) = silent().await;
+    let app = app("run-job", vec![request(&url), Step::call("run", json!({}))]).await;
+    let talk = app.talk();
+    talk.send("Send it".into());
+    let s = until(&talk, "question", |s| matches!(s.state, State::Question(_))).await;
+    let State::Question(q) = s.state else {
+        unreachable!()
+    };
+    talk.answer(&q.id, true, false);
+    let _connection = server.accept().await.unwrap();
+    // The request is out and the run waits for its answer: the line of the run already names the job, for its card.
+    let s = until(&talk, "the run's job", |s| {
+        tools(s)
+            .get(1)
+            .is_some_and(|t| t.state == ToolState::Running && !t.jobs.is_empty())
+    })
+    .await;
+    let named = tools(&s)[1].jobs.clone();
+    let jobs: Vec<String> = app
+        .engine
+        .runtime()
+        .jobs()
+        .into_iter()
+        .map(|j| j.job.0)
+        .collect();
+    assert_eq!(named, jobs);
+    assert!(tools(&s)[0].jobs.is_empty(), "the edit started no run");
+    talk.stop();
+    ended(&talk).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_denied_question_is_an_answer_for_the_model() {
     let (_server, url) = silent().await;
     let steps = vec![
