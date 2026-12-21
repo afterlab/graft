@@ -13,6 +13,7 @@ from graft_core.toolkit.sampling import with_inputs
 from graft_core.toolkit.weights import estimate_bytes, storage_dtype, WeightsFormatError, is_gguf
 from graft_core.toolkit.text import encode_with, load_text_encoder, schedulable
 
+from graft_flux2 import downloads as _downloads  # noqa: F401  (the files Graft offers to download)
 from graft_flux2 import family, rules  # noqa: F401  (arch ids, family spec, header rules)
 from graft_flux2.loaders import LOADER
 from graft_flux2.network import TEXT_ENCODER, UnsupportedTransformer, inspect_transformer

@@ -1,7 +1,9 @@
 # The models the assistant offers for download, the best first. One list: the default for a card, the picker and the downloader
 # read it. Every file is pinned to a commit, with the size and sha256 of the Hugging Face API; none of them needs a token.
 #
-# card_gb: the default from this much card memory up (GiB, as the driver says it); none: never the default by itself.
+# card_gb: the default from this much card memory up (GiB, as the driver says it); none: never the default by itself. Which model
+#   is the default where comes from the 20 tasks of graft-assistant (examples/score.rs), three times each, on cards of 24, 16, 12 and 8 GB.
+# thinking: the tokens it thinks before an answer, for a model that solves two tasks more with them; none: it answers at once.
 # vram_16k, vram_32k: the most of the card it held while it wrote, with 16,000 and 32,000 tokens of conversation, in GB (10^9 bytes);
 #   measured on an RTX 4090 unless `estimate` says otherwise.
 # An id is also the folder of its files, llm/<id>/. A new one goes into ASSISTANT_FOLDERS of graft-registry (models/hint.rs) too: that
@@ -30,7 +32,7 @@ sha256 = "83ee4f4f205fa514161778c41df1ea14144faa0f713510893b63c2395f5c2d53"
 id = "qwen3.5-9b-q8"
 title = "Qwen3.5 9B, high quality"
 good_at = "Building workflows, many languages"
-card_gb = 14.5
+card_gb = 10.5
 vram_16k = 9.7
 vram_32k = 10.7
 license = { name = "Apache 2.0", url = "https://www.apache.org/licenses/LICENSE-2.0" }
@@ -49,9 +51,10 @@ sha256 = "853698ce7aa6c7ba732478bad280240969ddf7b0fcbf93900046f63903a83383"
 id = "gemma-4-12b"
 title = "Gemma 4 12B"
 good_at = "Writing prompts, looking at pictures"
-vram_16k = 9.0
-vram_32k = 9.9
-estimate = true
+card_gb = 14.5
+thinking = 1024
+vram_16k = 9.9
+vram_32k = 10.2
 license = { name = "Apache 2.0", url = "https://www.apache.org/licenses/LICENSE-2.0" }
 repo = "google/gemma-4-12B-it-qat-q4_0-gguf"
 revision = "29d097773436b69ff9feafd636ab4cf873786537"
@@ -68,7 +71,7 @@ sha256 = "cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7"
 id = "qwen3.5-9b"
 title = "Qwen3.5 9B"
 good_at = "The best all-rounder for its size"
-card_gb = 10.5
+card_gb = 7.7
 vram_16k = 7.6
 vram_32k = 8.6
 license = { name = "Apache 2.0", url = "https://www.apache.org/licenses/LICENSE-2.0" }

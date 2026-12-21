@@ -73,3 +73,4 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `list_variables` | Preferences > Variables, and the name picker of the Variable node (names only, as for agents). |
 | `list_declared_models` | The Models panel: Available to download. |
 | `download_models` | The Models panel > Download. |
+| `prepare_workflow` | The assistant: "Install what this workflow needs", with the list to agree to and the card with Pause, Resume and Cancel. |

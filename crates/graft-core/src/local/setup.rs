@@ -2,8 +2,11 @@
 //! the setup itself on the engine's runtime, and its progress streams.
 
 use super::LocalEngine;
-use graft_workers::{EnvEvent, EnvInfo, EnvState, SetupFailure, SetupPlan, SetupProgress};
+use graft_workers::{EnvEvent, EnvId, EnvInfo, EnvState, SetupFailure, SetupPlan, SetupProgress};
 use tokio::sync::mpsc::UnboundedReceiver;
+
+/// The plugin whose environment the assistant's model runs in.
+const CORE_PACK: &str = "graft.core";
 
 impl LocalEngine {
     /// Some Python environment is missing, outdated or failed: the setup screen has work to show.
@@ -60,6 +63,36 @@ impl LocalEngine {
     pub fn start_env_setup(&self) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
         let envs = self.runtime.workers.envs.clone();
         self.handle.spawn(async move { envs.setup(None).await })
+    }
+
+    /// The environment Graft's own core pack runs in, which the assistant's model needs: `None` before the plugins are planned.
+    pub fn core_env(&self) -> Option<EnvInfo> {
+        let has_core = |e: &EnvInfo| e.plugins.iter().any(|p| p.name == CORE_PACK);
+        self.environments().into_iter().find(has_core)
+    }
+
+    /// What the setup of the core pack's environment alone would download: not the other packs' environments.
+    pub async fn core_setup_plan(&self) -> SetupPlan {
+        let envs = self.runtime.workers.envs.clone();
+        let only: Vec<EnvId> = self.core_env().map(|e| e.id).into_iter().collect();
+        let plan = self
+            .handle
+            .spawn(async move { envs.setup_plan(true, Some(&only)).await })
+            .await;
+        plan.unwrap_or_else(|e| SetupPlan {
+            notes: vec![e.to_string()],
+            disk_path: self.config.data_dir.clone(),
+            ..Default::default()
+        })
+    }
+
+    /// Builds the core pack's environment alone. The button that asked is the consent for what [`Self::core_setup_plan`]
+    /// listed.
+    pub fn start_core_setup(&self) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
+        let envs = self.runtime.workers.envs.clone();
+        let only: Vec<EnvId> = self.core_env().map(|e| e.id).into_iter().collect();
+        self.handle
+            .spawn(async move { envs.setup(Some(&only)).await })
     }
 
     /// Download ffmpeg (Windows) into Graft's folder, and hand it to the running workers and the

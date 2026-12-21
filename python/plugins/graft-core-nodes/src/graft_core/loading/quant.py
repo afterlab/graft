@@ -136,13 +136,14 @@ def _swap_linears(module: nn.Module, state: Mapping[str, torch.Tensor], compute_
     decode = _decodes_at_load(module, state, device)
     counts = Counter(id(p) for _, p in module.named_parameters(remove_duplicate=False))
     for name, child in list(module.named_modules()):
-        table = state.get(f"{name}.weight") if type(child) is nn.Embedding else None
+        scale = getattr(child, "scalar_embed_scale", None) if kernels else None  # Gemma's table multiplies what it looks up
+        table = state.get(f"{name}.weight") if type(child) is nn.Embedding or scale is not None else None
         if is_quant_weight(table) or (kernels and table is not None and is_quantized(table)):
             weight = table if is_quant_weight(table) else BlockTable(table)
             weight.fit((child.num_embeddings, child.embedding_dim))
             tied = counts[id(child.weight)] > 1
             new = QuantEmbedding(child.num_embeddings, child.embedding_dim, weight, compute_dtype,
-                                 padding_idx=child.padding_idx, host=not tied)
+                                 padding_idx=child.padding_idx, host=not tied, scale=scale)
             parent_name, _, leaf = name.rpartition(".")
             setattr(module.get_submodule(parent_name) if parent_name else module, leaf, new)
             keep.add(f"{name}.weight")

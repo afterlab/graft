@@ -411,7 +411,7 @@ pub fn static_tools() -> Vec<Tool> {
         ),
         tool(
             "list_declared_models",
-            "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. A workflow input that is missing but declared can be downloaded with download_models.",
+            "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. A workflow input that is missing but declared can be downloaded with download_models; prepare_workflow gets all a workflow needs.",
             object(json!({}), &[]),
             true,
         ),
@@ -421,6 +421,26 @@ pub fn static_tools() -> Vec<Tool> {
             object(
                 json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "The declared model id (list_declared_models); default every missing model of the plugin."}}),
                 &["plugin"],
+            ),
+            false,
+        ),
+        tool(
+            "prepare_workflow",
+            "Everything a workflow needs before it can run, in one go: the missing models of all inputs (subgraphs and unset inputs too), Graft's Python parts, missing packs. Alone it changes nothing and answers plan: each download with size, source, licence (and what it leaves out), why that file fits this PC and the others that would do; what no plugin has a source for (unknown); other problems; free disk space (blocked says why nothing can be downloaded now). With start the user is asked once for the whole list; then it downloads in the background, fills the inputs in and checks the workflow: the answer is preparation, with its id. Call again with id for its state.",
+            object(
+                json!({
+                    "doc": {"type": "string", "description": DOC},
+                    "path": {"type": "string", "description": "A workflow file: only its files are downloaded, nothing is filled in."},
+                    "graph": graph_arg,
+                    "start": {"type": "boolean", "default": false, "description": "Ask the user and begin."},
+                    "skip": {"type": "array", "items": {"type": "string"}, "description": "Model ids of the plan to leave out."},
+                    "instead": {"type": "array", "items": {"type": "string"}, "description": "Model ids from a row's others, taken in place of its own."},
+                    "then_run": {"type": "boolean", "default": false, "description": "Run the workflow once it is ready."},
+                    "wait": {"type": "boolean", "default": false, "description": "Answer when it is over or paused, with progress notifications. Giving the call up does not stop the download."},
+                    "id": {"type": "string", "description": "A preparation that has begun (preparation.id)."},
+                    "action": {"type": "string", "enum": ["pause", "resume", "cancel"], "description": "With id. resume also retries files that failed."},
+                }),
+                &[],
             ),
             false,
         ),

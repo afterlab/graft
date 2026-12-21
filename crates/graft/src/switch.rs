@@ -216,6 +216,25 @@ impl EngineApi for SwitchEngine {
     async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
         self.engine().cancel_model_download(plugin, model).await
     }
+    async fn prepare_plan(
+        &self,
+        req: graft_core::PrepareRequest,
+    ) -> Result<graft_core::PreparePlan> {
+        self.engine().prepare_plan(req).await
+    }
+    async fn prepare(&self, req: graft_core::PrepareRequest) -> Result<graft_core::Preparation> {
+        self.engine().prepare(req).await
+    }
+    async fn prepare_control(
+        &self,
+        id: String,
+        action: graft_core::PrepareAction,
+    ) -> Result<graft_core::Preparation> {
+        self.engine().prepare_control(id, action).await
+    }
+    async fn list_preparations(&self) -> Result<Vec<graft_core::Preparation>> {
+        self.engine().list_preparations().await
+    }
     async fn plugin_versions(&self, source: String) -> Result<graft_core::PluginVersions> {
         self.engine().plugin_versions(source).await
     }

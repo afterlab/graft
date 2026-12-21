@@ -22,6 +22,12 @@
 //! - `--demo-agent SECS[:TAB]`: after SECS seconds an agent stand-in edits the document of workflow tab TAB through the engine (the agent-edit highlight).
 //! - `--also-graph PATH`: open another graph document in its own workflow tab (repeatable; the first graph stays on screen).
 //! - `--demo-approval SECS`: after SECS seconds an agent stand-in asks for an action that needs a yes.
+//! - `--prepare-cards`: the cards of a preparation in every state, as p-0 to p-8 (a chat file names one in a tool line).
+//! - `--assistant FILE`: recorded answers in place of a model for the Assistant (`graft_assistant::fake`);
+//!   `--assistant-models DIR` puts the model files there that its tasks speak of, without weights.
+//! - `--assistant-card "NAME:MIB"` (or `none`): the real Assistant (no recorded answers) on a PC with that card, as the
+//!   driver would tell; `--assistant-demo SCENE` puts downloads and the Python setup into a state for a picture
+//!   (python-needed, python-ready, running, running-model, paused, failed, python-failed, no-room, picker).
 //! - `--demo-memory PERCENT`: with `--no-engine`, how full the status bar shows VRAM and RAM.
 //! - `--demo-script FILE`: with `--no-engine`, play a JSON script of run events over the open graph, to check
 //!   the media views that need a run without a worker: `{"steps": [...]}`, each step one of
@@ -532,6 +538,10 @@ fn main() {
     if let Some(answer) = arg_value("--locate-answer") {
         graft_ui::canvas::locate::preset_answer(PathBuf::from(answer));
     }
+    // The model files the assistant's recorded tasks speak of, as headers without weights.
+    if let Some(dir) = arg_value("--assistant-models") {
+        graft_assistant::tasks::put_models(std::path::Path::new(&dir)).expect("the model files");
+    }
     let no_engine = has_flag("--no-engine");
     let engine = (!no_engine).then(|| {
         let cwd = std::env::current_dir().expect("working directory");
@@ -554,6 +564,16 @@ fn main() {
     }
     if let (Some(engine), Some(secs)) = (&engine, arg_value("--demo-approval")) {
         demo_approval(engine.clone(), secs.parse().unwrap_or(6));
+    }
+    // `--prepare-cards`: one card of "Install what this workflow needs" in each of its states, as p-0 to p-8.
+    if let (Some(engine), true) = (&engine, has_flag("--prepare-cards")) {
+        for (at, mut card) in graft_assistant::fake::prepare::progress()
+            .into_iter()
+            .enumerate()
+        {
+            card.id = format!("p-{at}");
+            engine.show_preparation(card);
+        }
     }
     let window_size = parsed_arg("--size", "WxH in logical px, such as 2000x1200", |s| {
         let (w, h) = s.split_once('x')?;
@@ -580,6 +600,16 @@ fn main() {
             data_dir: arg_value("--data-dir").map(PathBuf::from),
             window_size,
             canvas: canvas_options(),
+            // Recorded answers: a file as `graft_assistant::fake` documents it.
+            assistant: parsed_arg("--assistant", "a file with recorded answers", |path| {
+                let text = std::fs::read_to_string(path).ok()?;
+                graft_assistant::fake::Fake::from_json(&text).ok()
+            }),
+            assistant_card: arg_value("--assistant-card").map(|spec| {
+                let (name, mib) = spec.rsplit_once(':')?;
+                Some((name.to_owned(), mib.parse().ok()?))
+            }),
+            assistant_demo: arg_value("--assistant-demo"),
             at_launch: graft_ui::dev::AtLaunch {
                 run_on_start: has_flag("--run"),
                 export_to: arg_value("--export-bundle").map(PathBuf::from),

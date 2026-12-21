@@ -13,8 +13,8 @@ use super::{
     walk::{self, Candidate},
 };
 use crate::{FolderWatcher, RegistryError};
-use graft_graph::{DeclaredModelRef, Loader, ModelStatus, ModelTypes};
-use graft_types::{ArchId, ModelRef, Sha256};
+use graft_graph::{DeclaredModelRef, Loader, ModelStatus, ModelTypes, Node};
+use graft_types::{ArchId, ModelRef, PortName, Sha256};
 use std::{
     collections::BTreeMap,
     io,
@@ -54,6 +54,8 @@ pub(super) struct State {
     detected_rules: String,
     /// Models the loaded plugins declare ([`ModelRegistry::set_declared`]).
     pub(super) declared: Arc<Vec<DeclaredEntry>>,
+    /// What the machine has room for ([`ModelRegistry::set_room`]).
+    pub(super) room: super::Room,
 }
 
 /// The fingerprint of everything detection depends on besides the files.
@@ -90,6 +92,7 @@ impl ModelRegistry {
             rules: Arc::default(),
             detected_rules: loaded.plugin_rules,
             declared: Arc::default(),
+            room: Default::default(),
         };
         Ok(Self {
             inner: Arc::new(Inner {
@@ -609,6 +612,14 @@ impl ModelTypes for ModelRegistry {
     }
     fn declared(&self, model: &ModelRef) -> Option<DeclaredModelRef> {
         self.declared_for(model).map(|d| d.as_ref())
+    }
+    fn declared_at(
+        &self,
+        node: &Node,
+        port: &PortName,
+        model: &ModelRef,
+    ) -> Option<DeclaredModelRef> {
+        ModelRegistry::declared_at(self, node, port, model).map(|d| d.as_ref())
     }
 }
 

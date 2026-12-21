@@ -27,12 +27,17 @@ impl LocalEngine {
         Ok(decision)
     }
 
+    /// Whether a remembered answer or a rule of Preferences > Agents and Approvals allows it without a question.
+    pub(super) fn settled(&self, kind: &crate::ApprovalKind, origin: &graft_graph::Origin) -> bool {
+        self.remembered.is_remembered(kind) || lock(&self.policy).allows(kind.tag(), origin)
+    }
+
     async fn decide_inner(
         &self,
         req: &ApprovalRequest,
         consent: Option<RunConsent>,
     ) -> ApprovalDecision {
-        if self.remembered.is_remembered(&req.kind) {
+        if self.remembers(&req.kind) {
             tracing::info!("approval {}: remembered ({})", req.kind.tag(), req.summary);
             return ApprovalDecision::Approved { remember: false };
         }
@@ -73,7 +78,7 @@ impl LocalEngine {
         let Some(p) = lock(&self.pending).remove(id) else {
             return false;
         };
-        if matches!(decision, ApprovalDecision::Approved { remember: true })
+        if matches!(decision, ApprovalDecision::Approved { remember } if p.req.kind.keeps(remember))
             && let Err(e) = self.remembered.remember(&p.req.kind, &p.req.summary)
         {
             tracing::warn!("approvals.json: {e}; the approval was not remembered");
@@ -91,6 +96,11 @@ impl LocalEngine {
         all
     }
 
+    /// Whether the user said yes to this before and it was kept.
+    pub fn remembers(&self, kind: &crate::ApprovalKind) -> bool {
+        kind.keeps(true) && self.remembered.is_remembered(kind)
+    }
+
     /// The settings list of remembered approvals.
     pub fn remembered_approvals(&self) -> Vec<RememberedApproval> {
         self.remembered.list()
@@ -102,3 +112,7 @@ impl LocalEngine {
             .map_err(|e| crate::util::io_err("approvals.json", e))
     }
 }
+
+#[cfg(test)]
+#[path = "approve_tests.rs"]
+mod tests;

@@ -63,6 +63,13 @@
 //! [`models::Pc::recommended`] the default, [`models::found`] what is here already, [`models::Model::resolved`] what Graft's
 //! downloader takes. [`Assistant::use_model`] switches at any time; write [`models::Choice::to_section`] into the config.
 //!
+//! # The user's own Claude Code or Codex
+//!
+//! [`outside`] offers them beside the models: [`Assistant::outside`] gives the picker's rows, [`models::Choice::Outside`] chooses
+//! one, [`models::Pc::offer`] says what a PC without a fitting card is offered first. Everything else stays the same. Three
+//! things are theirs alone: a question of kind `AgentAccount` before the first message and `AgentTool` for each tool of their
+//! own, a line in the chat whose [`chats::ToolUse::title`] is set, and [`chats::Help::steps`] after a failure.
+//!
 //! # Without a model
 //!
 //! [`Assistant::scripted`] gives recorded answers ([`fake::Fake`]) and keeps everything else real. For tests of the window,
@@ -73,6 +80,7 @@ pub mod chats;
 pub mod context;
 pub mod fake;
 pub mod models;
+pub mod outside;
 pub mod tasks;
 
 pub use agent::{Assistant, Event, Limits, Snapshot, State, Talk};

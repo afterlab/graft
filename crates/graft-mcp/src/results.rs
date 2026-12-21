@@ -4,8 +4,8 @@
 use graft_core::{
     ApprovalKind, CoreError, DeclaredModelInfo, DocId, DocInfo, JobId, JobSnapshot, JobStatus,
     ModelDownloadReport, ModelEntry, NodeSummary, OutputKind, OutputRecord, PluginCapabilities,
-    PluginCheck, PluginGcReport, PluginInfo, PluginVersions, ReloadReport, ResolvedPlugin,
-    SyncReport, VariableName,
+    PluginCheck, PluginGcReport, PluginInfo, PluginVersions, Preparation, PreparePlan,
+    ReloadReport, ResolvedPlugin, SyncReport, VariableName,
     graph::{ChangeSet, Diagnostic, Diagnostics, Fitting, GraphDoc, Revision, Selection},
     templates::Template,
     types::{ArchId, LicenseInfo, ModelKind, NodeSpec, Sha256},
@@ -325,6 +325,17 @@ impl From<DeclaredModelInfo> for DeclaredModelRow {
     }
 }
 
+/// `prepare_workflow`: what is missing, or how far the work is.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Prepared {
+    /// What the workflow needs, as it was when this was asked; nothing is downloaded for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<PreparePlan>,
+    /// The work: begun with `start`, or the one `id` names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preparation: Option<Preparation>,
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Capabilities {
     pub resolved: ResolvedPlugin,
@@ -408,6 +419,7 @@ pub fn schemas() -> BTreeMap<&'static str, Value> {
         ("list_variables", schema::<Vec<VariableName>>()),
         ("list_declared_models", schema::<Vec<DeclaredModelRow>>()),
         ("download_models", schema::<ModelDownloadReport>()),
+        ("prepare_workflow", schema::<Prepared>()),
         ("error", schema::<CoreError>()),
     ])
 }

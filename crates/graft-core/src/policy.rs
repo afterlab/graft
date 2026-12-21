@@ -34,7 +34,8 @@ pub(crate) fn headless_decision(
         ),
     };
     if let Some(c) = consent.filter(|c| c.grants.iter().any(|g| g.covers(&req.kind))) {
-        if c.origin == Origin::Cli && req.origin == Origin::Cli {
+        let own = c.origin == Origin::Cli && req.origin == Origin::Cli;
+        if own && !req.kind.tag().only_the_user() {
             return ApprovalDecision::Approved { remember: false };
         }
         why.push_str(&format!(

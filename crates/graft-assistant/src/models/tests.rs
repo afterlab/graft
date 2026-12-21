@@ -14,18 +14,21 @@ fn the_recommended_model_follows_the_card() {
     for (cards, id) in [
         (&[24564][..], Some("qwen3.8-27b")), // RTX 4090
         (&[23028], Some("qwen3.8-27b")),     // A10
-        (&[16376], Some("qwen3.5-9b-q8")),   // RTX 4080
-        (&[15360], Some("qwen3.5-9b-q8")),   // T4
-        (&[12282], Some("qwen3.5-9b")),      // RTX 4070
-        (&[11264], Some("qwen3.5-9b")),      // GTX 1080 Ti
-        (&[10240], Some("qwen3.5-4b")),      // RTX 3080
-        (&[8188], Some("qwen3.5-4b")),
+        (&[16376], Some("gemma-4-12b")),     // RTX 4080
+        (&[15360], Some("gemma-4-12b")),     // T4
+        (&[12282], Some("qwen3.5-9b-q8")),   // RTX 4070
+        (&[11264], Some("qwen3.5-9b-q8")),   // GTX 1080 Ti
+        (&[10240], Some("qwen3.5-9b")),      // RTX 3080
+        (&[8188], Some("qwen3.5-9b")),       // RTX 4060
+        (&[7680], Some("qwen3.5-4b")),
         (&[6141], Some("qwen3.5-4b")),
         (&[4096], None),
         (&[], None),
-        // Two cards: the larger one, in either place.
-        (&[8188, 24564], Some("qwen3.8-27b")),
-        (&[16376, 6141], Some("qwen3.5-9b-q8")),
+        // Two cards: the one the worker computes on, which is the first, whichever is larger.
+        (&[8188, 24564], Some("qwen3.5-9b")),
+        (&[24564, 8188], Some("qwen3.8-27b")),
+        (&[16376, 6141], Some("gemma-4-12b")),
+        (&[6141, 16376], Some("qwen3.5-4b")),
     ] {
         let pc = pc(cards, 32);
         let found = pc.recommended();
@@ -103,7 +106,7 @@ fn a_model_is_picked_only_when_it_is_here_whole() {
     let dir = std::env::temp_dir().join(format!("graft-pick-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let roots = [dir.join("download"), dir.join("more")];
-    let here = pc(&[12282], 32);
+    let here = pc(&[8188], 32);
     let why = |choice: &Choice, pc: &Pc| pick(choice, pc, &roots).unwrap_err();
     assert_eq!(
         why(&Choice::Recommended, &here),
@@ -126,17 +129,64 @@ fn a_model_is_picked_only_when_it_is_here_whole() {
     let picked = pick(&Choice::Recommended, &here, &roots).unwrap();
     assert_eq!(
         (picked.id.as_str(), picked.context),
-        ("qwen3.5-9b", LONG_CONTEXT)
+        ("qwen3.5-9b", SHORT_CONTEXT)
     );
     assert_eq!(picked.file, folder.join(&m.file.path));
-    // On a smaller card the same files are chosen by name, with a shorter memory.
-    let small = pick(
+    // On a larger card the same files are chosen by name, with a longer memory.
+    let large = pick(
         &Choice::Listed("qwen3.5-9b".into()),
-        &pc(&[8188], 32),
+        &pc(&[12282], 32),
         &roots,
     );
-    assert_eq!(small.unwrap().context, SHORT_CONTEXT);
+    assert_eq!(large.unwrap().context, LONG_CONTEXT);
     let wrong = Choice::File(dir.join("photo.png"));
     assert!(why(&wrong, &here).contains("no language model"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_program_of_the_users_own_is_kept_in_the_config_and_needs_no_card() {
+    use crate::outside::Agent;
+    for agent in Agent::ALL {
+        let choice = Choice::Outside(agent);
+        let section = choice.to_section(true);
+        let text = toml::to_string(&section).unwrap();
+        assert!(
+            text.contains(&format!("agent = \"{}\"", agent.id())),
+            "{text}"
+        );
+        assert_eq!(Choice::from(&toml::from_str(&text).unwrap()), choice);
+        let picked = pick(&choice, &pc(&[], 8), &[]).unwrap();
+        assert_eq!((picked.vram_bytes, picked.agent), (0, Some(agent)));
+        assert_eq!(picked.title, agent.title());
+    }
+    // One a newer Graft wrote: the model stays.
+    let newer = "agent = \"another\"\nmodel = \"qwen3.5-4b\"\n";
+    let choice = Choice::from(&toml::from_str(newer).unwrap());
+    assert_eq!(choice, Choice::Listed("qwen3.5-4b".into()));
+    assert!(
+        !toml::to_string(&Choice::Recommended.to_section(true))
+            .unwrap()
+            .contains("agent")
+    );
+}
+
+#[test]
+fn a_pc_without_a_card_is_offered_the_program_first() {
+    use crate::outside::{Agent, Row};
+    let row = |agent: Agent| Row {
+        agent,
+        title: agent.title(),
+        about: agent.about(),
+        notice: agent.notice(),
+        download: None,
+    };
+    let here = [row(Agent::Codex)];
+    assert!(matches!(
+        pc(&[], 32).offer(&here),
+        Offer::Outside(Agent::Codex)
+    ));
+    assert!(matches!(pc(&[], 32).offer(&[]), Offer::Nothing));
+    // Nothing is sent anywhere by default where a local model works.
+    assert!(matches!(pc(&[12_282], 32).offer(&here), Offer::Model(_)));
 }

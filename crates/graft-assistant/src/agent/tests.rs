@@ -7,13 +7,16 @@ use crate::{
 };
 use graft_core::{Config, DocSource, JobStatus, graph::TurnEdits};
 use serde_json::{Value, json};
-use std::{path::PathBuf, time::Instant};
+use std::{
+    path::{Path, PathBuf},
+    time::Instant,
+};
 
-struct App {
-    engine: Arc<LocalEngine>,
-    fake: Fake,
+pub(super) struct App {
+    pub engine: Arc<LocalEngine>,
+    pub fake: Fake,
     assistant: Assistant,
-    doc: DocId,
+    pub doc: DocId,
     dir: PathBuf,
 }
 
@@ -32,12 +35,29 @@ async fn open(engine: &Arc<LocalEngine>, title: &str) -> DocId {
 }
 
 async fn app_within(name: &str, steps: Vec<Step>, limits: Limits) -> App {
+    app_of(name, steps, limits, |_| ()).await
+}
+
+/// With packs of its own: `packs` writes them into the folder `packs` of the app's.
+pub(super) async fn with_packs(name: &str, steps: Vec<Step>, packs: impl FnOnce(&Path)) -> App {
+    app_of(name, steps, Limits::default(), packs).await
+}
+
+async fn app_of(name: &str, steps: Vec<Step>, limits: Limits, packs: impl FnOnce(&Path)) -> App {
     let dir = std::env::temp_dir().join(format!("graft-loop-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
+    packs(&dir);
+    let defaults = Config::defaults();
+    let mut plugin_dirs = defaults.plugin_dirs.clone();
+    if dir.join("packs").is_dir() {
+        plugin_dirs.push(dir.join("packs"));
+    }
     let config = Config {
+        plugin_dirs,
+        network_file: Some(dir.join("network.toml")),
         data_dir: dir.join("data"),
         outputs_dir: dir.join("outputs"),
-        ..Config::defaults()
+        ..defaults
     };
     // Not headless: questions wait for an answer, as in the window.
     let engine = LocalEngine::start(config, false).unwrap();
@@ -56,7 +76,7 @@ async fn app(name: &str, steps: Vec<Step>) -> App {
 }
 
 impl App {
-    fn talk(&self) -> Talk {
+    pub fn talk(&self) -> Talk {
         self.assistant.talk(&self.doc).unwrap()
     }
 
@@ -67,7 +87,11 @@ impl App {
 }
 
 /// Waits for a state; fails after 20 s.
-async fn until(talk: &Talk, what: &str, reached: impl Fn(&Snapshot) -> bool) -> Snapshot {
+pub(super) async fn until(
+    talk: &Talk,
+    what: &str,
+    reached: impl Fn(&Snapshot) -> bool,
+) -> Snapshot {
     let began = Instant::now();
     loop {
         let now = talk.snapshot();
@@ -83,20 +107,20 @@ async fn until(talk: &Talk, what: &str, reached: impl Fn(&Snapshot) -> bool) -> 
     }
 }
 
-async fn ended(talk: &Talk) -> Snapshot {
+pub(super) async fn ended(talk: &Talk) -> Snapshot {
     until(talk, "the end", |s| s.state == State::Idle).await
 }
 
-async fn ask(talk: &Talk, text: &str) -> Snapshot {
+pub(super) async fn ask(talk: &Talk, text: &str) -> Snapshot {
     talk.send(text.into());
     ended(talk).await
 }
 
-fn last(s: &Snapshot) -> &crate::chats::Turn {
+pub(super) fn last(s: &Snapshot) -> &crate::chats::Turn {
     s.chat.turns().next_back().unwrap()
 }
 
-fn tools(s: &Snapshot) -> Vec<&ToolUse> {
+pub(super) fn tools(s: &Snapshot) -> Vec<&ToolUse> {
     let parts = last(s).parts.iter();
     parts
         .filter_map(|p| match p {
@@ -106,7 +130,7 @@ fn tools(s: &Snapshot) -> Vec<&ToolUse> {
         .collect()
 }
 
-fn text(s: &Snapshot) -> String {
+pub(super) fn text(s: &Snapshot) -> String {
     let parts = last(s).parts.iter();
     parts
         .filter_map(|p| match p {
@@ -190,7 +214,7 @@ async fn a_new_problem_reaches_the_model_and_the_turn_is_one_undo_step() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_the_ten_tools_run() {
+async fn only_its_own_tools_run() {
     let save = Step::call("save_graph", json!({"path": "/tmp/x.graft"}));
     let op = edit(json!([{"op": "remove_subgraph", "id": "sg_a"}]));
     let app = app("ten", vec![save, op, Step::say("I cannot.")]).await;

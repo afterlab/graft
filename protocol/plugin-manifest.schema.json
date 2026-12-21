@@ -464,6 +464,13 @@
       "description": "One downloadable model: a folder (a Hugging Face or diffusers-style repo) or a single file.",
       "type": "object",
       "properties": {
+        "also": {
+          "description": "Other kinds the same file is (a checkpoint that holds its VAE: `vae`): one download fills their inputs too.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "arch": {
           "type": [
             "string",
@@ -505,6 +512,13 @@
               "type": "null"
             }
           ]
+        },
+        "needs": {
+          "description": "Models of the same plugin, by id, without which this one does not run: files of its kind are installed beside it.\nWhoever prepares a workflow for this one fetches them with it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "required": {
           "description": "Needed by the plugin's nodes (`true`) or only recommended.",

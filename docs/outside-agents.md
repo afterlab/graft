@@ -1,0 +1,63 @@
+# Claude Agent and Codex in the chat
+
+The assistant answers with a model on your graphics card. If you have Claude Code or Codex on this computer, it can answer
+with that program instead: the chat, the history, Undo and the questions stay the same. It uses no memory of your card and
+works while a workflow runs, so it is also the way to have the assistant on a PC without an NVIDIA card.
+
+Choose it in the model picker. Only programs that are installed are shown there. The local model stays the default, and
+nothing is sent to anybody unless you choose one of these.
+
+| In the picker | What runs | Where your messages go |
+|---|---|---|
+| Claude Agent | the Claude Code on this PC | Anthropic, under your Claude account |
+| Codex | the Codex on this PC | OpenAI, under your ChatGPT account |
+
+## Before the first message
+
+1. **Install the program** from its vendor: [Claude Code](https://code.claude.com/docs/en/setup),
+   [Codex](https://learn.chatgpt.com/docs/codex/cli).
+2. **Sign in, in the program itself**: `claude auth login` or `codex login` in a terminal. Graft has no login of its own. When
+   nobody is signed in, the chat says so, with the command and a link to the vendor's page.
+3. Graft asks once whether your messages and details of the workflow may go to the vendor.
+4. Claude needs a small program between it and Graft, its [official adapter](https://github.com/agentclientprotocol/claude-agent-acp)
+   (Apache 2.0). Graft asks before it downloads it, once, about 210 MB. Most of that is a copy of Claude Code, which Graft neither
+   unpacks nor runs: your own is used, 2.1.327 or newer. The adapter is made for Linux and Windows on x86-64. Codex needs nothing more.
+
+## What it can do
+
+- **In the workflow:** the same tools the local model has, on the workflow of the chat only. Every message is one Undo.
+  Runs that act outside Graft and downloads ask as always.
+- **On your computer:** the program has tools of its own, for commands, files and web pages. Each use is a question in the chat with the
+  whole command or file in it. No setting and no "remember" answers it for you. It starts in an empty folder in Graft's data
+  folder, not in your home or a project. Codex's commands, web search, picture tool and connectors are off in
+  Graft, because Codex uses them without a question; it asks before it changes a file.
+- **What is not asked.** Graft shows the questions the program has; it cannot add any. Claude Code reads files in its own empty folder without a
+  question. And what you have allowed for good in the program's own settings stays allowed here.
+- **Limits** are the vendor's. When one is used up, the chat shows the vendor's message as it came.
+
+Switching in the middle of a chat is fine in both directions: the conversation so far goes along as text. What the program did with
+tools of its own stays in the chat, but another model is not told of it.
+
+## What Graft never does
+
+It runs the vendor's own, unmodified program with the login you made there. It does not open, copy or change the vendor's files,
+read a login or a key, set a key or a token, or choose a way to sign in for you. Usage counts for your account with the vendor, under the
+vendor's terms. Graft is not connected with Anthropic or OpenAI.
+
+## How it works
+
+For contributors; the code is `crates/graft-assistant/src/outside`.
+
+- `Backend` and `Session` are the surface the chat needs: open, say, hear, stop. `acp.rs` speaks the
+  [Agent Client Protocol](https://agentclientprotocol.com) with Claude's adapter, through the Rust SDK of the protocol. `codex.rs` speaks to
+  `codex app-server`, the interface [OpenAI documents](https://learn.chatgpt.com/docs/app-server) for other programs: Codex's adapter for the
+  Agent Client Protocol needs an installation of Node.
+- Both are child processes that talk over stdin and stdout and end with the chat's session. Their environment is Graft's own; for Claude's adapter
+  `CLAUDE_CODE_EXECUTABLE` is added, the path of your program.
+- The tools are an MCP server. The program starts `graft mcp --chat`, which passes bytes to the app over a private socket or pipe of this user, with a key made
+  for that session, and nothing else. Outside a turn every call is refused.
+- Claude is put into its mode "default" and Codex into its sandbox "read-only" with approvals "on-request" and without its tools `shell_tool`, `view_image` and `apps`, for this conversation only. If the program
+  does not agree to that, it is not used. Yes is always "once", so nothing is written into the vendor's settings.
+- `agent/outside.rs` is the turn. The limits of the local model (20 tools, 5 minutes, the same refusal three times) are not applied: these programs have
+  their own, and Stop ends everything within a second.
+- `tests/outside.rs` runs everything over both protocols with a scripted program (`tests/bin/scripted_agent.rs`); no vendor's program is needed.

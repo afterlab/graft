@@ -3701,6 +3701,55 @@
       "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
+  "models": [
+    {
+      "id": "controlnet-sd15-canny",
+      "title": "ControlNet Canny for SD 1.5",
+      "kind": "controlnet",
+      "source": {
+        "type": "hugging_face",
+        "repo": "comfyanonymous/ControlNet-v1-1_fp16_safetensors",
+        "revision": "ab830a51c5c573a5b85bfdbaa3ae0ab7e1baf5f7",
+        "patterns": [
+          "control_v11p_sd15_canny_fp16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "control_v11p_sd15_canny_fp16.safetensors",
+          "size": 722601100,
+          "sha256": "8932b66e15aae835b3490dbf989f56c253104cee08a88bf21283762f557c9f10"
+        }
+      ],
+      "arch": "sd15",
+      "license": {
+        "name": "openrail",
+        "url": "https://huggingface.co/lllyasviel/ControlNet-v1-1",
+        "note": "its use restrictions apply to the pictures too"
+      }
+    },
+    {
+      "id": "depth-anything-v2-small",
+      "title": "Depth Anything V2 small",
+      "kind": "annotator",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "depth_anything_v2_small.safetensors",
+          "size": 99173660,
+          "sha256": "3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70",
+          "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf/resolve/5426e4f0f36572d16453bbda7a8389317b1bef99/model.safetensors"
+        }
+      ],
+      "arch": "depth_anything_v2",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    }
+  ],
   "manifest_hash": "3eab8f46ddeebd159445daa8e15ae92cb906e47e57bb94b07bc84a2957bba8aa",
-  "code_hash": "d185a19ca37a575f63617a2a969ecf76f693bfe28fca0e98dac9f31ee92ce96f"
+  "code_hash": "97e97123a317a520c02d08797dbfae5ed3dc4f41826bdc3a913acd4ed2160208"
 }

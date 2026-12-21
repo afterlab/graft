@@ -10,6 +10,7 @@ from graft import In, Out
 
 from graft_core.toolkit import audio as ops
 from graft_stems import audio as au
+from graft_stems import downloads as _downloads  # noqa: F401  (the files Graft offers to download)
 
 AUDIO = "Audio"
 CATEGORY = "audio/stems"

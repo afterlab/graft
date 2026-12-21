@@ -23,7 +23,7 @@
       ],
       [
         "VAEDecode",
-        "SaveImage"
+        "SaveImage|CompressAndSave"
       ]
     ],
     "values": [
@@ -33,7 +33,7 @@
         "is": 30
       },
       {
-        "type": "SaveImage",
+        "type": "SaveImage|CompressAndSave",
         "input": "format",
         "is": "webp"
       },

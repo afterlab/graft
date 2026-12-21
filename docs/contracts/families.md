@@ -118,10 +118,10 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   value transforms undone: `qwen2`, `qwen2vl`, `qwen3`, `qwen3vl` (names only), `qwen35` (norms stored as w + 1,
   `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`, the multi-token-prediction block left out), `gemma2` / `gemma3`
   (norms w + 1), `gemma4`, `llama` / `mistral3` (rotary row permutation of q / k), `t5` / `t5encoder`, and mmproj `clip`
-  files of the Qwen VL towers; GGUF files already in Hugging Face names are read as they are. Quantised blocks stay
+  files of the Qwen VL towers and of Gemma 4 (`gemma4uv`: the pixels of a patch stored colour first, the position table axis first); GGUF files already in Hugging Face names are read as they are. Quantised blocks stay
   quantised (`components.quant.ggml`); a tensor no rule claims fails the read with its name. LoadTextEncoder's `mmproj`
   input takes the GGUF vision file of a GGUF VL encoder; a GGUF file with no tokenizer files beside it uses its own
-  vocabulary (transformers' GGUF tokenizer reader).
+  vocabulary (Gemma 4: read from its header with the marks and the chat template; else transformers' GGUF tokenizer reader).
 - **Pictures and videos** (`CN/text/vision`): `encode(module, recipe, prompts, images=, videos=)` takes one entry per
   prompt (a picture, a list or None); the rendered prompt holds one `vision.processing.IMAGE` / `VIDEO` placeholder per
   picture / video. The release's processor (vendored `preprocessor_config.json` / `video_preprocessor_config.json`:
@@ -142,7 +142,8 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 
 ### LLM generation (`CN/text/generate.py`)
 
-- `load_llm(path, device=, storage=, mmproj=None) -> LLM`: the same builder as the text encoders with every layer;
+- `load_llm(path, device=, storage=, mmproj=None) -> LLM`: the same builder as the text encoders with every layer (Gemma 4: the one of
+  `text.encoders.gemma`, its scores through the soft limit of 30 in float32, pictures from its mmproj file; Gemma 3 is refused in words);
   `lm_head` read from the file (quantised formats through `components.quant`) or, when the file has none, tied to the
   input embeddings (refused for the untied releases, `UNTIED`: their files without `lm_head` are encoder exports);
   the vendored tokenizer; eos ids and sampling defaults from `<stem>.generation_config.json` or

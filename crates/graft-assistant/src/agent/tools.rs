@@ -1,10 +1,10 @@
-//! The ten tools of the assistant, as the model reads them. They run through Graft's MCP code; the definitions here are
+//! The tools of the assistant, as the model reads them. They run through Graft's MCP code; the definitions here are
 //! shorter than the MCP ones, because the model reads them before every answer.
 
 use serde_json::{Value, json};
 
 /// The names, in the order the model reads them. Nothing else can be called.
-pub const TOOLS: [&str; 10] = [
+pub const TOOLS: [&str; 11] = [
     "search_nodes",
     "describe_node",
     "get_graph",
@@ -13,6 +13,7 @@ pub const TOOLS: [&str; 10] = [
     "set_selection",
     "list_models",
     "download_models",
+    "prepare_workflow",
     "run",
     "open_template",
 ];
@@ -114,10 +115,12 @@ fn edit_graph() -> Value {
     )
 }
 
-const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing; the user sees it at once and can undo it. You choose the ids of new nodes and can use them in later ops of the same call. An input is {"value": v} or {"from": "node:port"}. Read describe_node before you add a type you do not know. The answer names every new problem: repair it with another edit.
+const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing; the user sees it at once and can undo it. You choose the ids of new nodes and can use them in later ops of the same call. An input of add_node is {"value": v} or {"from": "node:port"}; set_input only sets a value, connect makes a link. Read describe_node before you add a type you do not know. The answer names every new problem: repair it with another edit.
 Example, a picture made larger before it is saved:
 {"ops":[{"op":"add_node","id":"big","type":"ImageScale","inputs":{"image":{"from":"decode:image"}}},{"op":"connect","from":"big:image","to":"save:images"},{"op":"set_input","to":"sampler:steps","value":30}]}
-A model input takes {"name": "a name from list_models", "kind": "checkpoint"}."#;
+A wide picture, a size no preset has:
+{"ops":[{"op":"set_input","to":"n_latent:preset","value":"custom"},{"op":"set_input","to":"n_latent:width","value":1400},{"op":"set_input","to":"n_latent:height","value":600}]}
+A model file input: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, with the file name list_models gives, without its quotes, and its kind."#;
 
 /// The definitions, as a step takes them: name, description, parameters.
 pub fn definitions() -> Vec<Value> {
@@ -125,7 +128,7 @@ pub fn definitions() -> Vec<Value> {
     let all = vec![
         tool(
             "search_nodes",
-            "Find node types by words, or by the type of a port they accept or produce, e.g. \"Latent<sdxl>\".",
+            "Find node types by two or three words of what they do (\"load image\", \"upscale model\"), or by the type of a port they accept or produce, e.g. \"Latent<sdxl>\". At most ten come back: try other words.",
             object(
                 json!({"query": text(), "accepts": text(), "produces": text()}),
                 &[],
@@ -160,7 +163,7 @@ pub fn definitions() -> Vec<Value> {
         ),
         tool(
             "list_models",
-            "The model files on this PC, and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words.",
+            "The model files on this PC, and those that can be downloaded, by kind (checkpoint, diffusion_model, text_encoder, vae, lora, controlnet, upscale, ...), family or words. A file on this PC is shown in quotes: that name, without them, goes into a model input. A download has a plugin and a model id for download_models.",
             object(
                 json!({"kind": text(), "arch": text(), "query": text()}),
                 &[],
@@ -172,6 +175,17 @@ pub fn definitions() -> Vec<Value> {
             object(
                 json!({"plugin": text(), "model": text()}),
                 &["plugin", "model"],
+            ),
+        ),
+        tool(
+            "prepare_workflow",
+            "Install everything the open workflow is missing, at once: models that fit this PC, Python parts. Asks the user once with the whole list, downloads in the background and fills the inputs in. A ready workflow the user names: open_template first.",
+            object(
+                json!({
+                    "then_run": {"type": "boolean", "description": "Run it when it is ready; only if the user said so."},
+                    "instead": {"type": "array", "items": {"type": "string"}, "description": "Model ids to take in place of the chosen ones, when the user wants another size."},
+                }),
+                &[],
             ),
         ),
         tool(

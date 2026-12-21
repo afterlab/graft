@@ -26,6 +26,7 @@ from graft_core.toolkit.video import (
 )
 
 from graft_ltx import dfr as _dfr
+from graft_ltx import downloads as _downloads  # noqa: F401  (the files Graft offers to download)
 from graft_ltx import duration as _duration
 from graft_ltx import family as _family
 from graft_ltx import guidance as _guidance

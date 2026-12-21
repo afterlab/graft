@@ -62,6 +62,10 @@ pub struct Config {
     /// `graft plugin new` just wrote. Never read from a config file.
     #[serde(skip)]
     pub manifest_in_place: Vec<PathBuf>,
+    /// Read in place of this PC's saved network settings, for an engine beside the app's (tests). Never read from a
+    /// config file.
+    #[serde(skip)]
+    pub network_file: Option<PathBuf>,
 }
 
 /// `[assistant]`. Neither `model` nor `file`: the model recommended for the card.
@@ -74,6 +78,9 @@ pub struct AssistantSection {
     /// A model file of the user's own; wins over `model`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
+    /// A program of the user's own answers instead of a model on the card: `claude` or `codex`. Wins over both.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     /// Off: no button, no panel, no entry points.
     pub enabled: bool,
 }
@@ -83,6 +90,7 @@ impl Default for AssistantSection {
         Self {
             model: None,
             file: None,
+            agent: None,
             enabled: true,
         }
     }
@@ -400,6 +408,7 @@ impl Config {
             agents: crate::AgentsSection::default(),
             assistant: AssistantSection::default(),
             manifest_in_place: Vec::new(),
+            network_file: None,
         }
     }
 

@@ -316,7 +316,17 @@ fn check_node(
                 });
                 let archs = model_archs(&spec, node, ps);
                 let models = typer.models();
-                check_constant(out, scope, id, port, ps, ty.as_ref(), value, &archs, models);
+                check_constant(
+                    out,
+                    scope,
+                    (id, node),
+                    port,
+                    ps,
+                    ty.as_ref(),
+                    value,
+                    &archs,
+                    models,
+                );
                 if let Ok(m) = serde_json::from_value::<ModelRef>(value.clone())
                     && let Some(other) =
                         loaders::other_loader_for(typer.specs(), &spec, ps, &m, models)
@@ -440,7 +450,7 @@ fn releases(m: &ModelRef, archs: &[ArchId]) -> Option<String> {
 fn check_constant(
     out: &mut Out,
     scope: &Scope,
-    id: &NodeId,
+    (id, node): (&NodeId, &Node),
     port: &PortName,
     ps: &PortSpec,
     ty: Option<&Type>,
@@ -530,7 +540,7 @@ fn check_constant(
             ModelStatus::Present => {}
             ModelStatus::Missing => {
                 let m = open_slot(m, ps, archs);
-                let declared = models.declared(&m);
+                let declared = models.declared_at(node, port, &m);
                 let hint = match &declared {
                     Some(d) => format!(
                         "Download it (plugin {} declares it): Download in the app, or `graft models download {} {}`",

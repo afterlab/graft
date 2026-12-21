@@ -14,6 +14,9 @@
 //!    MCP requests cannot carry grants (MCP has no approval input; grants with an MCP origin are
 //!    ignored). Preferences > Agents and Approvals (`approval_policy.rs`) can allow a kind without a question.
 //!
+//! 5. **A program of another vendor in the assistant's chat** (`AgentTool`, `AgentAccount`): only the user's own answer in
+//!    the app counts. No setting, no grant; a tool is asked every time, the notice about the account once.
+//!
 //! Origins are what the client says it is; they are policy for well-behaved clients, not a security
 //! boundary (any process of the user can run `graft` itself).
 
@@ -57,6 +60,22 @@ pub enum ApprovalKind {
         node: String,
         effect: String,
     },
+    /// The program that answers in the assistant's chat (`Claude Agent`, `Codex`) asks for one of its own tools: a
+    /// command, a file, a web page. Always a question, once each: no setting and no remembered answer allows it.
+    AgentTool {
+        agent: String,
+        /// `run a command on this PC`.
+        wants: String,
+        /// The whole command, file or address.
+        detail: String,
+    },
+    /// The first message to such a program: what the user writes goes to its vendor. Asked once; a yes is remembered,
+    /// and no setting gives it.
+    AgentAccount {
+        agent: String,
+        /// Where the messages go, as a sentence.
+        notice: String,
+    },
 }
 
 /// The kind of an approval without its subject: the CLI flag value and half of the remembered key.
@@ -79,15 +98,25 @@ pub enum ApprovalKindTag {
     InstallPlugin,
     SyncEnvironment,
     SideEffect,
+    AgentTool,
+    AgentAccount,
 }
 
 impl ApprovalKindTag {
+    /// A question about a program of another vendor in the assistant's chat: only the user's own answer counts, never
+    /// a setting, a grant of the command line or (for a tool) an earlier answer.
+    pub fn only_the_user(self) -> bool {
+        matches!(self, Self::AgentTool | Self::AgentAccount)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Download => "download",
             Self::InstallPlugin => "install_plugin",
             Self::SyncEnvironment => "sync_environment",
             Self::SideEffect => "side_effect",
+            Self::AgentTool => "agent_tool",
+            Self::AgentAccount => "agent_account",
         }
     }
 }
@@ -118,6 +147,17 @@ impl ApprovalKind {
             Self::InstallPlugin { .. } => ApprovalKindTag::InstallPlugin,
             Self::SyncEnvironment { .. } => ApprovalKindTag::SyncEnvironment,
             Self::SideEffect { .. } => ApprovalKindTag::SideEffect,
+            Self::AgentTool { .. } => ApprovalKindTag::AgentTool,
+            Self::AgentAccount { .. } => ApprovalKindTag::AgentAccount,
+        }
+    }
+
+    /// Whether a yes is kept for next time, when the user was shown "remember" and answered `asked`.
+    pub(crate) fn keeps(&self, asked: bool) -> bool {
+        match self.tag() {
+            ApprovalKindTag::AgentTool => false,
+            ApprovalKindTag::AgentAccount => true,
+            _ => asked,
         }
     }
 
@@ -129,6 +169,8 @@ impl ApprovalKind {
             Self::InstallPlugin { name } => name.clone(),
             Self::SyncEnvironment { env } => env.clone(),
             Self::SideEffect { node, effect } => format!("{node}:{effect}"),
+            Self::AgentTool { agent, detail, .. } => format!("{agent}:{detail}"),
+            Self::AgentAccount { agent, .. } => agent.clone(),
         }
     }
 }

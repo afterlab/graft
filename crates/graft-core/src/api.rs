@@ -197,6 +197,22 @@ pub trait EngineApi: Send + Sync {
     /// Stops a running download; what arrived is kept and the next download resumes it.
     async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool>;
 
+    // Preparing a workflow (contract: core-api.md §8b).
+
+    /// What a workflow still needs before it can run. Changes and downloads nothing.
+    async fn prepare_plan(&self, req: crate::PrepareRequest) -> Result<crate::PreparePlan>;
+    /// Asks the user once for everything, then downloads it in the background and fills the inputs in. Returns when the
+    /// work has begun; [`EngineEvent::Preparation`] tells how it goes.
+    async fn prepare(&self, req: crate::PrepareRequest) -> Result<crate::Preparation>;
+    /// Pause, Resume (also Retry) or Cancel.
+    async fn prepare_control(
+        &self,
+        id: String,
+        action: crate::PrepareAction,
+    ) -> Result<crate::Preparation>;
+    /// Every preparation this engine knows, oldest first.
+    async fn list_preparations(&self) -> Result<Vec<crate::Preparation>>;
+
     // Plugin management (contract: core-api.md §7).
 
     /// Every plugin found: built-in, from the plugin folders and installed by the user.

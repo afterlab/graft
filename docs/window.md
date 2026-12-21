@@ -13,7 +13,7 @@ The canvas is in the middle. Around it are three areas that stay closed until yo
 | Where | Tabs | Open or close |
 |---|---|---|
 | Left | Workflows, Templates | Ctrl+B |
-| Right | Outputs, Models | Ctrl+Alt+B |
+| Right | Outputs, Models, Assistant | Ctrl+Alt+B |
 | Bottom | Queue, Log | Ctrl+J |
 
 The buttons at both ends of the status bar open the same tabs. Drag the line between two areas to resize them. Graft remembers

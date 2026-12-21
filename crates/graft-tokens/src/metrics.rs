@@ -215,6 +215,29 @@ pub enum Size {
     QueueNodeColumn,
     /// Duration column of the queue timeline.
     QueueTimeColumn,
+    /// The widest the Assistant's messages and its box get; a wider panel centres them.
+    ChatColumn,
+    /// A line of work in the chat ("Added 3 nodes"): its whole row.
+    ChatLine,
+    /// Icons of the chat's lines and of the buttons under a message.
+    ChatIcon,
+    /// A button under a message.
+    ChatAction,
+    /// The Send and Stop button.
+    ChatSend,
+    /// The square on the Stop button.
+    ChatStop,
+    /// A picture in a message, and a result in the chat.
+    ChatPicture,
+    /// The label column of a line's details.
+    ChatDetailLabel,
+    /// The tallest the list of nodes and results over the box gets.
+    ChatListMax,
+    /// The Right Sidebar's least width when it is first opened for the Assistant.
+    ChatPanelWidth,
+    /// The model picker over the box: its width, and the tallest it gets before its list scrolls.
+    ChatPicker,
+    ChatPickerMax,
 }
 
 pub fn size(s: Size) -> f32 {
@@ -315,6 +338,18 @@ pub fn size(s: Size) -> f32 {
         QueueLinesMin => 96.0,
         QueueNodeColumn => 200.0,
         QueueTimeColumn => 100.0,
+        ChatColumn => 680.0,
+        ChatLine => 24.0,
+        ChatIcon => 14.0,
+        ChatAction => 24.0,
+        ChatSend => 26.0,
+        ChatStop => 10.0,
+        ChatPicture => 96.0,
+        ChatDetailLabel => 84.0,
+        ChatListMax => 240.0,
+        ChatPanelWidth => 360.0,
+        ChatPicker => 340.0,
+        ChatPickerMax => 420.0,
     }
 }
 
@@ -334,6 +369,8 @@ pub enum TypeRole {
     NodeTitle,
     /// Inter 13/500: a node card's row labels.
     NodeLabel,
+    /// Inter 13/400 on a 20 px line: text to read, the messages of the Assistant.
+    Read,
 }
 
 pub const FONT_UI: &str = "Inter";
@@ -356,12 +393,17 @@ pub fn font(role: TypeRole) -> Font {
         TypeRole::Title => (FONT_UI, 13.0, 600),
         TypeRole::NodeTitle => (FONT_UI, 14.0, 600),
         TypeRole::NodeLabel => (FONT_UI, 13.0, 500),
+        TypeRole::Read => (FONT_UI, 13.0, 400),
+    };
+    let leading = match role {
+        TypeRole::Read => 1.55,
+        _ => 1.4,
     };
     Font {
         family,
         size,
         weight,
-        line_height: (size * 1.4).round(),
+        line_height: (size * leading).round(),
     }
 }
 

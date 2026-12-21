@@ -6,6 +6,7 @@ mod store;
 
 pub use store::{Chats, Head};
 
+use crate::outside::{Agent, Steps};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -82,8 +83,12 @@ pub enum Part {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolUse {
-    /// One of the ten names of [`crate::agent::TOOLS`].
+    /// One of the names of [`crate::agent::TOOLS`], or `own_…` ([`crate::outside::Kind::name`]) when `title` is set.
     pub name: String,
+    /// What a program of another vendor did with a tool of its own: the command, the file, the address. Empty for
+    /// Graft's tools. `arguments` is null then, and no model reads it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
     /// Which step of the turn asked for it: calls of one step belong to one message.
     pub step: u32,
     pub arguments: Value,
@@ -94,6 +99,9 @@ pub struct ToolUse {
     pub pictures: Vec<PathBuf>,
     /// The runs it started.
     pub jobs: Vec<String>,
+    /// The preparation it began ([`graft_core::Preparation`]): its card stands here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preparation: Option<String>,
     pub seconds: f64,
 }
 
@@ -146,6 +154,21 @@ pub enum Help {
     ChooseModel,
     /// Graft's Python packages are not set up.
     SetUp,
+    /// Claude Code or Codex is not here. [`Help::steps`] and Try again.
+    Install(Agent),
+    /// Nobody is signed in to it. [`Help::steps`] and Try again.
+    SignIn(Agent),
+}
+
+impl Help {
+    /// What to do in the vendor's own program: a command to copy and a page to open.
+    pub fn steps(self) -> Option<Steps> {
+        match self {
+            Self::Install(agent) => Some(agent.install()),
+            Self::SignIn(agent) => Some(agent.sign_in()),
+            _ => None,
+        }
+    }
 }
 
 impl Turn {

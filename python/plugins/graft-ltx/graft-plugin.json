@@ -1668,6 +1668,164 @@
       "description": "LTX-2.x LoRA (kohya names)"
     }
   ],
+  "models": [
+    {
+      "id": "ltx-25-distilled-q8",
+      "title": "LTX-2.5 distilled 22B (Q8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/LTX-2.5-GGUF",
+        "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+        "patterns": [
+          "distilled/ltx-2.5-22b-distilled-Q8_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "distilled/ltx-2.5-22b-distilled-Q8_0.gguf",
+          "size": 22779666816,
+          "sha256": "110f262ab19e1580613fd6d0cc9a58b91ddfd79b5dc603d137f4ba3b62a874ba"
+        }
+      ],
+      "arch": "ltx2",
+      "license": {
+        "name": "ltx-2.x-community-license",
+        "url": "https://huggingface.co/Lightricks/LTX-2.5",
+        "note": "a paid licence from 10 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "ltx-25-distilled-q4",
+      "title": "LTX-2.5 distilled 22B (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/LTX-2.5-GGUF",
+        "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+        "patterns": [
+          "distilled/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "distilled/ltx-2.5-22b-distilled-UD-Q4_K_XL.gguf",
+          "size": 14000234880,
+          "sha256": "55442750eb0013d94fffaa4dadb577c5f4dc07107ec04389d41444f6e517d980"
+        }
+      ],
+      "arch": "ltx2",
+      "license": {
+        "name": "ltx-2.x-community-license",
+        "url": "https://huggingface.co/Lightricks/LTX-2.5",
+        "note": "a paid licence from 10 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "ltx-25-distilled-q3",
+      "title": "LTX-2.5 distilled 22B (Q3)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/LTX-2.5-GGUF",
+        "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+        "patterns": [
+          "distilled/ltx-2.5-22b-distilled-UD-Q3_K_XL.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "distilled/ltx-2.5-22b-distilled-UD-Q3_K_XL.gguf",
+          "size": 12000207232,
+          "sha256": "252fef358340eba8d8a0427641b56e1d034ad1f4f8c307a507b7b265a0f8ff22"
+        }
+      ],
+      "arch": "ltx2",
+      "license": {
+        "name": "ltx-2.x-community-license",
+        "url": "https://huggingface.co/Lightricks/LTX-2.5",
+        "note": "a paid licence from 10 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "ltx-25-text-encoder",
+      "title": "Gemma 4 12B text encoder for LTX-2.5",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/LTX-2.5-GGUF",
+        "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+        "patterns": [
+          "text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+          "size": 26263858182,
+          "sha256": "ef7243612fdae7a75cb4d5cee9433e81380675fb6c213bd98ae74a9cd16561d1"
+        }
+      ],
+      "arch": "gemma4u_12b",
+      "license": {
+        "name": "ltx-2.x-community-license",
+        "url": "https://huggingface.co/Lightricks/LTX-2.5",
+        "note": "a paid licence from 10 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "ltx-25-video-vae",
+      "title": "LTX-2.5 video VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/LTX-2.5-GGUF",
+        "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+        "patterns": [
+          "vae/ltx-2.5-video-vae-conv-bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/ltx-2.5-video-vae-conv-bf16.safetensors",
+          "size": 1452269922,
+          "sha256": "685b06ee3d9b2039647698fc4ea33175112462fc374e2777312c907897dfce8d"
+        }
+      ],
+      "arch": "ltx2",
+      "license": {
+        "name": "ltx-2.x-community-license",
+        "url": "https://huggingface.co/Lightricks/LTX-2.5",
+        "note": "a paid licence from 10 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "ltx-25-audio-vae",
+      "title": "LTX-2.5 audio VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "unsloth/LTX-2.5-GGUF",
+        "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+        "patterns": [
+          "vae/ltx-2.5-audio-vae-bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+          "size": 364866540,
+          "sha256": "c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5"
+        }
+      ],
+      "arch": "ltx2",
+      "license": {
+        "name": "ltx-2.x-community-license",
+        "url": "https://huggingface.co/Lightricks/LTX-2.5",
+        "note": "a paid licence from 10 million USD yearly revenue"
+      }
+    }
+  ],
   "manifest_hash": "fdd886133fa822f344b32ff13c0085e1bc95829af16e322192b7647ccae3c181",
-  "code_hash": "2a96bfe4e7b5e324bc6a06a86f6e9d7067e39d11833de5531f66f182153b9280"
+  "code_hash": "93dfa974feb40333d74196e32300449bf072d6db9f802040b6ab109b25c99c39"
 }

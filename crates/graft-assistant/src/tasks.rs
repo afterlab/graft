@@ -73,7 +73,7 @@ pub struct Task {
     pub solution: Vec<Step>,
 }
 
-/// What has to be true of the workflow at the end.
+/// What has to be true of the workflow at the end. A node type may be several, "SaveImage|CompressAndSave": any of them.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Check {
@@ -128,6 +128,8 @@ pub struct Score {
     /// What the model wrote, and how fast.
     pub tokens: u64,
     pub per_second: f64,
+    /// The turn as the chat keeps it: what was thought, called and said.
+    pub turn: crate::chats::Turn,
 }
 
 pub fn all() -> Vec<Task> {
@@ -240,11 +242,10 @@ pub async fn run(
         })
     };
     let refused = || tools().filter(|t| t.state == ToolState::Failed);
-    let unreadable = |t: &&crate::chats::ToolUse| {
-        ["invalid arguments", "there is no tool"]
-            .iter()
-            .any(|w| t.result.starts_with(w))
-    };
+    // A tool may refuse what it was given (no node type of that name): that call was read. Unreadable is one that is no call of these
+    // tools as their definitions say: what the step's machine never lets through (R5).
+    let definitions = crate::agent::definitions();
+    let unreadable = |t: &&crate::chats::ToolUse| unreadable(t, &definitions);
     let said: Vec<&str> = turn
         .parts
         .iter()
@@ -279,7 +280,7 @@ pub async fn run(
         calls: tools().count(),
         refused: refused().count(),
         unreadable: refused().filter(unreadable).count(),
-        end: turn.end,
+        end: turn.end.clone(),
         first_word,
         took,
         tokens: turn.tokens,
@@ -288,6 +289,7 @@ pub async fn run(
         } else {
             0.0
         },
+        turn,
     })
 }
 
@@ -296,17 +298,23 @@ async fn graph(engine: &Arc<LocalEngine>, doc: &DocId) -> Result<GraphDoc, Strin
     found.map(|(_, g)| g).map_err(|e| e.to_string())
 }
 
+/// Workflows the tasks opened in this process.
+static OPENED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 async fn start(engine: &Arc<LocalEngine>, task: &Task) -> Result<DocId, String> {
+    // Each workflow has a title of its own: the loop tells the model the last failed run of a workflow found by its title,
+    // and a run the model of one task started must not be one of the next task's.
+    let n = OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let source = match &task.template {
         None => DocSource::New {
-            title: "Untitled".into(),
+            title: format!("Untitled {n}"),
         },
         Some(name) => {
             let all = templates::templates();
             let found = all.iter().find(|t| t.name == *name);
-            DocSource::Json {
-                graph: found.ok_or(format!("no template {name}"))?.new_document(),
-            }
+            let mut graph = found.ok_or(format!("no template {name}"))?.new_document();
+            graph.meta.title = format!("{} {n}", graph.meta.title);
+            DocSource::Json { graph }
         }
     };
     let doc = engine
@@ -357,6 +365,11 @@ async fn runs(engine: &Arc<LocalEngine>, doc: &DocId) -> Result<(), String> {
     }
 }
 
+/// Whether the node is of this type, or of one of the types "A|B" names.
+fn is(node: &Node, ty: &str) -> bool {
+    ty.split('|').any(|t| t == name(node))
+}
+
 fn name(node: &Node) -> &str {
     match &node.ty {
         NodeTypeRef::Plugin { name, .. } => name,
@@ -366,7 +379,7 @@ fn name(node: &Node) -> &str {
 
 impl Check {
     fn of(&self, before: &GraphDoc, after: &GraphDoc, said: &str) -> Result<(), String> {
-        let there = |ty: &str| after.nodes.values().any(|n| name(n) == ty);
+        let there = |ty: &str| after.nodes.values().any(|n| is(n, ty));
         if self.unchanged && before.nodes != after.nodes {
             return Err("it changed the workflow".into());
         }
@@ -396,9 +409,81 @@ impl Check {
     }
 }
 
+/// A call that is no call of these tools as their definitions say: what the step's machine never lets through (R5). A call the tool
+/// refuses for what it means ("no node type is called KSampler") was read.
+fn unreadable(t: &crate::chats::ToolUse, definitions: &[Value]) -> bool {
+    let definition = definitions.iter().find(|d| d["name"] == t.name.as_str());
+    definition.is_none_or(|d| !fits(&d["parameters"], &t.arguments))
+}
+
+/// Whether a value fits a schema of the words a step knows (the test of `agent::tools` lists them).
+fn fits(schema: &Value, value: &Value) -> bool {
+    let Some(s) = schema.as_object() else {
+        return true;
+    };
+    let number = |word: &str| s.get(word).and_then(Value::as_f64);
+    let is = |ty: &str| match ty {
+        "object" => value.is_object(),
+        "array" => value.is_array(),
+        "string" => value.is_string(),
+        "boolean" => value.is_boolean(),
+        "null" => value.is_null(),
+        "number" => value.is_number(),
+        "integer" => value.is_i64() || value.is_u64(),
+        _ => false,
+    };
+    let typed = match s.get("type") {
+        None => true,
+        Some(Value::String(ty)) => is(ty),
+        Some(Value::Array(types)) => types.iter().filter_map(Value::as_str).any(is),
+        Some(_) => false,
+    };
+    let any = |word: &str| {
+        s.get(word)
+            .and_then(Value::as_array)
+            .is_none_or(|options| options.iter().any(|o| fits(o, value)))
+    };
+    let inside = match value {
+        Value::Object(o) => {
+            let properties = s.get("properties").and_then(Value::as_object);
+            let required = s.get("required").and_then(Value::as_array);
+            let others = s.get("additionalProperties");
+            required.is_none_or(|r| {
+                r.iter()
+                    .filter_map(Value::as_str)
+                    .all(|k| o.contains_key(k))
+            }) && o
+                .iter()
+                .all(|(k, v)| match properties.and_then(|p| p.get(k)) {
+                    Some(schema) => fits(schema, v),
+                    None => others.is_none_or(|a| a != &Value::Bool(false) && fits(a, v)),
+                })
+        }
+        Value::Array(items) => {
+            let length = items.len() as f64;
+            s.get("items")
+                .is_none_or(|schema| items.iter().all(|v| fits(schema, v)))
+                && number("minItems").is_none_or(|least| length >= least)
+                && number("maxItems").is_none_or(|most| length <= most)
+        }
+        Value::Number(n) => {
+            let n = n.as_f64().unwrap_or(f64::NAN);
+            number("minimum").is_none_or(|least| n >= least)
+                && number("maximum").is_none_or(|most| n <= most)
+        }
+        _ => true,
+    };
+    typed
+        && inside
+        && any("anyOf")
+        && any("oneOf")
+        && s.get("const").is_none_or(|c| c == value)
+        && (s.get("enum").and_then(Value::as_array)).is_none_or(|e| e.contains(value))
+}
+
 /// Whether a node of the first type lies before one of the second.
 fn feeds(graph: &GraphDoc, from: &str, to: &str) -> bool {
-    let mut next: Vec<&Node> = graph.nodes.values().filter(|n| name(n) == to).collect();
+    let mut next: Vec<&Node> = graph.nodes.values().filter(|n| is(n, to)).collect();
     let mut seen = BTreeSet::new();
     while let Some(node) = next.pop() {
         for input in node.inputs.values() {
@@ -408,7 +493,7 @@ fn feeds(graph: &GraphDoc, from: &str, to: &str) -> bool {
             let Some(source) = graph.nodes.get(&link.node) else {
                 continue;
             };
-            if name(source) == from {
+            if is(source, from) {
                 return true;
             }
             if seen.insert(&link.node) {
@@ -422,7 +507,7 @@ fn feeds(graph: &GraphDoc, from: &str, to: &str) -> bool {
 impl ValueCheck {
     fn holds(&self, graph: &GraphDoc) -> bool {
         graph.nodes.iter().any(|(id, node)| {
-            let this = self.r#type.as_deref().is_none_or(|t| t == name(node))
+            let this = self.r#type.as_deref().is_none_or(|t| is(node, t))
                 && self.id.as_deref().is_none_or(|i| i == id.as_str());
             this && self.fits(graph, node)
         })
@@ -430,9 +515,20 @@ impl ValueCheck {
 
     fn fits(&self, graph: &GraphDoc, node: &Node) -> bool {
         if let Some(seed) = self.seed {
-            let fixed = json!({"mode": "fixed", "value": seed});
-            let mut values = node.inputs.values();
-            return values.any(|i| matches!(i, Input::Const { value } if *value == fixed));
+            // A whole number alone is a fixed seed too (`SeedSpec`): what the tools take for a seed input.
+            let fixed = graft_types::SeedSpec {
+                mode: graft_types::SeedMode::Fixed,
+                value: seed,
+            };
+            let mut values = node.inputs.iter();
+            return values.any(|(port, i)| match i {
+                Input::Const { value } if port.as_str() == "seed" => {
+                    serde_json::from_value::<graft_types::SeedSpec>(value.clone()).ok()
+                        == Some(fixed)
+                }
+                Input::Const { value } => *value == json!({"mode": "fixed", "value": seed}),
+                Input::Link { .. } => false,
+            });
         }
         let values = |input: &str| -> Vec<Value> {
             match node.inputs.iter().find(|(p, _)| p.as_str() == input) {
@@ -481,5 +577,67 @@ impl ValueCheck {
                 && (self.contains.as_ref())
                     .is_none_or(|w| v.to_string().to_lowercase().contains(w.as_str()))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::chats::ToolUse;
+
+    fn call(name: &str, arguments: Value, result: &str) -> ToolUse {
+        ToolUse {
+            name: name.into(),
+            arguments,
+            state: ToolState::Failed,
+            result: result.into(),
+            ..ToolUse::default()
+        }
+    }
+
+    #[test]
+    fn a_call_is_unreadable_only_when_it_does_not_fit_its_definition() {
+        let all = crate::agent::definitions();
+        let refused = "invalid arguments for describe_node: no node type is called \"KSampler\"";
+        let read = [
+            call("describe_node", json!({"type": "KSampler"}), refused),
+            call("run", json!({"count": 8}), "the workflow has problems"),
+            call("search_nodes", json!({}), ""),
+            call(
+                "edit_graph",
+                json!({"ops": [{"op": "set_input", "to": "sampler:steps", "value": 30}]}),
+                "",
+            ),
+            call(
+                "edit_graph",
+                json!({"ops": [{"op": "add_node", "id": "a", "type": "X", "inputs": {"b": {"from": "c:d"}}}]}),
+                "",
+            ),
+        ];
+        for t in &read {
+            assert!(!unreadable(t, &all), "{} {}", t.name, t.arguments);
+        }
+        let unread = [
+            call("describe_node", json!({}), ""),
+            call("describe_node", json!({"type": 3}), ""),
+            call("run", json!({"count": 9}), ""),
+            call("run", json!({"count": 1.5}), ""),
+            call("get_graph", json!({"doc": "x"}), ""),
+            call("edit_graph", json!({"ops": []}), ""),
+            call(
+                "edit_graph",
+                json!({"ops": [{"op": "paint", "to": "a"}]}),
+                "",
+            ),
+            call(
+                "edit_graph",
+                json!({"ops": [{"op": "set_node_mode", "ids": ["a"], "mode": "off"}]}),
+                "",
+            ),
+            call("read_file", json!({}), "there is no tool read_file"),
+        ];
+        for t in &unread {
+            assert!(unreadable(t, &all), "{} {}", t.name, t.arguments);
+        }
     }
 }

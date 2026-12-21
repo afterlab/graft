@@ -1,6 +1,6 @@
 //! Engine events: document changes from any origin plus runtime events.
 
-use crate::{ApprovalDecision, ApprovalRequest, DocId};
+use crate::{ApprovalDecision, ApprovalRequest, DocId, Preparation};
 use graft_engine::RunEvent;
 use graft_graph::{ChangeSet, Origin, Revision};
 use serde::{Deserialize, Serialize};
@@ -43,6 +43,10 @@ pub enum EngineEvent {
     ModelDownload {
         progress: graft_registry::download::DownloadProgress,
     },
+    /// The work that makes a workflow ready to run went on (`prepare`): the whole card, each time.
+    Preparation {
+        preparation: Box<Preparation>,
+    },
     ApprovalRequested {
         req: ApprovalRequest,
     },
@@ -69,6 +73,9 @@ impl EngineEvent {
             Self::ModelDownload { progress } => {
                 progress.state == graft_registry::download::DownloadState::Downloading
                     && progress.message.is_none()
+            }
+            Self::Preparation { preparation } => {
+                preparation.state == crate::PrepareState::Downloading
             }
             _ => false,
         }

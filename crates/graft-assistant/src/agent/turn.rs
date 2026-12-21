@@ -2,7 +2,7 @@
 
 use super::{
     calls::{self, Answer, Tools, is_ours},
-    definitions, lock,
+    definitions, lock, outside,
     stop::Stop,
     talk::{Event, Inner, State, Talk},
 };
@@ -12,7 +12,8 @@ use crate::{
     models::Picked,
 };
 use graft_core::{
-    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, StepEvent, StepRequest,
+    DocId, EngineEvent, ErrorInfo, ErrorKind, GraphSource, JobStatus, Preparation, PrepareState,
+    StepEvent, StepRequest,
     graph::{CoalesceKey, Diagnostics, Item},
 };
 use serde_json::{Value, json};
@@ -28,7 +29,7 @@ const STEP: &str = "graft_core.assistant.step:step";
 /// The same without writing: the model is loaded and has read what it is given.
 const PREPARE: &str = "graft_core.assistant.step:prepare";
 /// A step or a tool that does not end by itself after Stop is left behind after this; the turn is over within a second.
-const GRACE: Duration = Duration::from_millis(700);
+pub(super) const GRACE: Duration = Duration::from_millis(700);
 /// The same call refused this often ends the turn.
 const REPEATS: u32 = 3;
 /// How often a chat that does not fit is cut further.
@@ -42,14 +43,14 @@ enum Stepped {
     Failed(ErrorInfo),
 }
 
-struct Run<'a> {
-    talk: &'a Talk,
-    id: &'a str,
-    stop: &'a Stop,
+pub(super) struct Run<'a> {
+    pub talk: &'a Talk,
+    pub id: &'a str,
+    pub stop: &'a Stop,
     model: Arc<Picked>,
     tools: Vec<Value>,
     /// The block about the workflow as it was when the turn began: the same for all its steps.
-    now: String,
+    pub now: String,
     calls: u32,
     /// Time the model may still take.
     left: Duration,
@@ -82,7 +83,8 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
     };
     with_turn(talk, id, |t| t.model.clone_from(&model.title));
     let now = now(talk, id).await;
-    let run = Run {
+    let outside = model.agent;
+    let mut run = Run {
         talk,
         id,
         stop,
@@ -95,10 +97,13 @@ pub(super) async fn run(talk: &Talk, id: &str, stop: &Stop) -> End {
         share: 1.0,
         more: 0,
     };
-    run.work().await
+    match outside {
+        Some(agent) => outside::run(&mut run, agent).await,
+        None => run.work().await,
+    }
 }
 
-fn with_turn<R>(talk: &Talk, id: &str, f: impl FnOnce(&mut Turn) -> R) -> Option<R> {
+pub(super) fn with_turn<R>(talk: &Talk, id: &str, f: impl FnOnce(&mut Turn) -> R) -> Option<R> {
     let mut t = lock(&talk.inner);
     let done = t.chat.turn_mut(id).map(f);
     t.tell(Event::Changed);
@@ -124,12 +129,16 @@ async fn now(talk: &Talk, id: &str) -> String {
         let gb = (c.total as f64 / f64::from(1 << 30)).round();
         format!("{}, {gb} GB", c.name)
     });
+    let mut all = engine.preparations().into_iter().rev();
+    let preparing = all.find(|p| p.graph == graph.id);
+    let shown = |p: &&Preparation| !p.state.is_over() || p.state == PrepareState::Failed;
     let block = Now {
         doc: &graph,
         types: &calls::types(engine),
         selected: selected.collect(),
         failed: last_failure(talk, &graph.meta.title),
         problems: &problems,
+        preparing: preparing.as_ref().filter(shown),
         card,
     };
     block.block(&named)
@@ -280,8 +289,9 @@ impl Run<'_> {
             .min(self.model.context);
         // A call that was cut off is written again, with its line in the chat.
         if let Some(turn) = t.chat.turn_mut(self.id) {
-            turn.parts
-                .retain(|p| !matches!(p, Part::Tool(u) if u.arguments.is_null()));
+            turn.parts.retain(
+                |p| !matches!(p, Part::Tool(u) if u.arguments.is_null() && u.title.is_empty()),
+            );
         }
         // The unfinished message of this step is no message yet: it is what the step goes on from.
         let mut chat = t.chat.clone();
@@ -355,7 +365,7 @@ impl Run<'_> {
         }
     }
 
-    fn write(&self, thinking: bool, text: String) {
+    pub(super) fn write(&self, thinking: bool, text: String) {
         self.talk.set_state(match thinking {
             true => State::Thinking,
             false => State::Writing,
@@ -493,14 +503,16 @@ impl Run<'_> {
                 u.result = answer.text;
                 u.pictures = answer.pictures;
                 u.jobs = answer.jobs;
+                u.preparation = answer.preparation;
                 u.seconds = seconds;
             }
             t.tell(Event::Changed);
-            self.talk.save(&mut t);
+            drop(t);
+            self.talk.save();
         }
     }
 
-    async fn call(&mut self, name: &str, args: &Value) -> (ToolState, Answer) {
+    pub(super) async fn call(&mut self, name: &str, args: &Value) -> (ToolState, Answer) {
         self.calls += 1;
         self.talk.set_state(State::Tool);
         let shared = &self.talk.shared;
@@ -570,7 +582,7 @@ impl Run<'_> {
     }
 
     /// A question of this tool is shown in the chat, until it is answered here or elsewhere.
-    fn question(&self, event: EngineEvent) {
+    pub(super) fn question(&self, event: EngineEvent) {
         match event {
             EngineEvent::ApprovalRequested { req } if is_ours(&req.origin) => {
                 self.talk.set_state(State::Question(Box::new(req)));
@@ -633,6 +645,10 @@ pub(super) async fn prepare(talk: &Talk) {
     let Ok(model) = shared.pick().await else {
         return;
     };
+    // A program of another vendor is not started before there is a message for it.
+    if model.agent.is_some() {
+        return;
+    }
     let (chat, first) = {
         let t = lock(&talk.inner);
         (t.chat.clone(), t.first)
@@ -685,7 +701,10 @@ fn failure(e: ErrorInfo) -> Failure {
     };
     Failure {
         help,
-        message: e.message,
+        message: match e.kind {
+            ErrorKind::WorkerCrashed => "The assistant stopped".into(),
+            _ => e.message,
+        },
         detail: e.detail,
     }
 }

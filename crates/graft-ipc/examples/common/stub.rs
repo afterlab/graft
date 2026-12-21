@@ -566,6 +566,25 @@ impl EngineApi for StubEngine {
     async fn cancel_model_download(&self, _plugin: String, _model: String) -> Result<bool> {
         Ok(false)
     }
+    async fn prepare_plan(
+        &self,
+        _req: graft_core::PrepareRequest,
+    ) -> Result<graft_core::PreparePlan> {
+        Err(unsupported("prepare_plan"))
+    }
+    async fn prepare(&self, _req: graft_core::PrepareRequest) -> Result<graft_core::Preparation> {
+        Err(unsupported("prepare"))
+    }
+    async fn prepare_control(
+        &self,
+        _id: String,
+        _action: graft_core::PrepareAction,
+    ) -> Result<graft_core::Preparation> {
+        Err(unsupported("prepare_control"))
+    }
+    async fn list_preparations(&self) -> Result<Vec<graft_core::Preparation>> {
+        Ok(Vec::new())
+    }
     async fn list_plugins(&self) -> Result<Vec<PluginInfo>> {
         Ok(Vec::new())
     }

@@ -88,6 +88,7 @@ not protocol errors.
 | `list_variables` | `{}` | `[{name, secret, set}]`: the variables of Preferences > Variables (`docs/variables.md`); never a value, plain or secret |
 | `list_declared_models` | `{}` | the models plugins declare: plugin, model id, title, kind, arch, folder, required, name, sha256, installed, downloading, size, left to download, source, page, licence, gated |
 | `download_models` | `{plugin, model?}` | downloads after the user's consent (attached: the app's dialog shows size, source and licence and the call waits; headless: denied unless remembered), with progress notifications (bytes); the `ModelDownloadReport`, `is_error` when a model was not installed. A `validate_graph` diagnostic `model.missing` names the declared model in `download: {plugin, model}` |
+| `prepare_workflow` | `{doc?, path?, graph?, start?: bool, skip?: string[], instead?: string[], then_run?: bool, wait?: bool}` or `{id, action?: pause\|resume\|cancel, wait?}` | everything a workflow needs before it can run (core-api.md §8b). Without `start` only `{plan}`: nothing is asked or downloaded. With `start` the user is asked once for the whole list (headless: denied unless remembered), and the answer is `{plan, preparation}` as soon as the work has begun; it goes on in the engine, also when the client leaves. `skip` and `instead` name model ids of the plan's rows and their `others`. `wait` answers when it is over or paused, with progress notifications (bytes); `is_error` when a file failed. `id` gives the state of one that has begun |
 
 - **Progress.** When `run` (with `wait`), `job_status` (with `wait`) or a recipe tool carries a progress
   token, the call sends MCP progress notifications while it waits: each job's state (`job <id>: queued`,
@@ -138,6 +139,8 @@ not protocol errors.
 
   So a graph with a pickle detector runs headless with no `--approve` at all.
 - Agents get no live remote-API calls through Graft (no such nodes exist).
+- **`graft mcp --chat`** (hidden) is started by the program that answers in the assistant's chat ([outside-agents.md](../outside-agents.md)), never by hand: it
+  passes stdin and stdout on to the app's socket in `GRAFT_CHAT`, with the session's key in `GRAFT_CHAT_KEY`. The app serves the assistant's tools there.
 - **In the app.** The built-in assistant calls the same tools in the process: `graft_mcp::call_tool` with a `Call` whose
   `Caller` gives the name (`graft_core::ASSISTANT`, "Graft Assistant"), takes the progress and says when to stop. With
   `Call.doc` set every tool works on that document, and a `path` or inline `graph` is refused; `Call.turn` makes its edits

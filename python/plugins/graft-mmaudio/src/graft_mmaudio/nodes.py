@@ -10,6 +10,7 @@ from graft import In, Out
 
 from graft_core.toolkit.audio import fit_audio
 from graft_core.toolkit.descriptors import compute_dtype
+from graft_mmaudio import downloads as _downloads  # noqa: F401  (the files Graft offers to download)
 from graft_mmaudio import pipeline as pl
 
 PRECISIONS = ["auto", "bf16", "fp16", "fp32"]

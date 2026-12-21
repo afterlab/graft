@@ -1,8 +1,8 @@
 """LLM text generation (docs/contracts/families.md, "LLM generation"): the core every language model that writes text or
 tokens runs on (prompt enhancers and captioners; the music and speech packs' LMs build their own `LLM`).
 
-- `load_llm(path)` builds a causal LM from a single decoder-LLM file (the families of `text.registry`, through the same
-  builder as the text encoders: all layers, `lm_head` kept or tied to the input embeddings, quantised storage through
+- `load_llm(path)` builds a causal LM from a single decoder-LLM file (the families of `text.registry`, and Gemma 4, through the same
+  builders as the text encoders: all layers, `lm_head` kept or tied to the input embeddings, quantised storage through
   `components.quant`) with its tokenizer, end-of-sequence ids and the `generation_config.json` next to the file, if any.
 - `generate(llm, ids, sampling, stop, on_token)` -> the new text: KV cache, greedy or temperature / top-k / top-p /
   min-p sampling from a seed, repetition penalty, end-of-sequence ids, stop strings (cut from the result and never
@@ -77,6 +77,18 @@ class TiedHead(nn.Module):
     def forward(self, hidden: torch.Tensor) -> torch.Tensor:
         weight = self._embed.weight
         return nn.functional.linear(hidden, weight.to(device=hidden.device, dtype=hidden.dtype))
+
+
+class SoftLimit(nn.Module):
+    """lm_head of Gemma: no score goes past `limit`. In float32, because near the limit bf16 has no steps between the best tokens."""
+
+    def __init__(self, head: nn.Module, limit: float):
+        super().__init__()
+        self.head = head
+        self.limit = limit
+
+    def forward(self, hidden: torch.Tensor) -> torch.Tensor:
+        return torch.tanh(self.head(hidden).float() / self.limit) * self.limit
 
 
 class LLM(nn.Module):
@@ -238,9 +250,9 @@ def _generation_config(path: Path) -> tuple[dict[str, Any], list[int]]:
 
 
 def default_eos(tok: Any) -> list[int]:
-    """The chat end-of-turn and end-of-text ids of a Qwen-style tokenizer."""
+    """The chat end-of-turn and end-of-text ids of a tokenizer of Qwen or Gemma 4 (which waits for the answer to a call at `<|tool_response>`)."""
     out = []
-    for name in ("<|im_end|>", "<|endoftext|>"):
+    for name in ("<|im_end|>", "<|endoftext|>", "<turn|>", "<|tool_response>"):
         i = tok.convert_tokens_to_ids(name)
         if isinstance(i, int) and i != tok.unk_token_id:
             out.append(i)
@@ -251,7 +263,7 @@ def default_eos(tok: Any) -> list[int]:
 
 def load_llm(path: str | Path, *, device: str | torch.device = "auto", storage: torch.dtype | str | None = None, mmproj: str | Path | None = None,
              prefer: str | None = None, kernels: bool = False, check: Callable[[], None] | None = None) -> LLM:
-    """Build the causal LM of a decoder-LLM file (Qwen3, Qwen3-VL and Qwen2.5-VL language models, Qwen3.5). `device`: where the
+    """Build the causal LM of a decoder-LLM file (Qwen3, Qwen3-VL and Qwen2.5-VL language models, Qwen3.5, Gemma 4). `device`: where the
     weights are put (auto = the CPU; the model manager moves them). `storage`: the dtype, or its `weight_dtype` label, the plain
     linear weights are re-stored in (None / auto: as the file). `mmproj`: the GGUF vision file of the model, read when pictures
     are shown to it (a file that ships its vision tower needs none). `prefer`: the decoder family to read the file as.
@@ -259,21 +271,30 @@ def load_llm(path: str | Path, *, device: str | torch.device = "auto", storage: 
     `kernels`: the forms for writing long answers: GGUF linears as codes for torch's 4-bit kernel, the embedding table
     in host memory and the file's own chat template. The text is not the same to the last word as without it. `check` is called
     before every layer is loaded; raise in it to give the load up."""
+    from graft_core.text import encoders
     from graft_core.text.gguf import read_header
     from graft_core.text.load import build
-    from graft_core.text.loader import vision_projector
-    from graft_core.text.registry import inspect
+    from graft_core.text.loader import inspect_encoder, vision_projector
+    from graft_core.text.registry import NotAnEncoder
     from graft_core.text.tokenize import tokenizer
 
-    tower = None if mmproj is None else str(vision_projector(Path(mmproj)))
     path = Path(path)
-    info = inspect(path, prefer=prefer)
+    info = inspect_encoder(path, prefer=prefer)
+    gemma = info.family == "gemma4_unified"
+    if isinstance(info, encoders.EncoderInfo) and not gemma:
+        raise NotAnEncoder(f"{path.name} is a {info.title} text encoder: Qwen and Gemma 4 models write text here")
+    tower = None if mmproj is None else str(vision_projector(Path(mmproj), gemma=gemma))
     where = "cpu" if device in (None, "auto") else device
     st = _storage(storage)
-    encoder = build(info, path, device=where, storage=st, kernels=kernels, check=check)
+    if gemma:
+        encoder = encoders.load(path, device=where, storage=st, info=info, kernels=kernels, check=check)
+    else:
+        encoder = build(info, path, device=where, storage=st, kernels=kernels, check=check)
     encoder.vision_file = tower
     head = _lm_head(info, path, encoder.model, where, st, kernels=kernels, check=check)
-    tok = tokenizer(info.tokenizer)
+    if (limit := getattr(encoder.model.config, "final_logit_softcapping", None)) is not None:
+        head = SoftLimit(head, float(limit))
+    tok = encoder.tokenizer if gemma else tokenizer(info.tokenizer)
     generation, eos = _generation_config(path)
     llm = LLM(encoder.model, head, tokenizer=tok, eos=eos or default_eos(tok), generation=generation, info=info, source=path)
     object.__setattr__(llm, "_encoder", encoder)

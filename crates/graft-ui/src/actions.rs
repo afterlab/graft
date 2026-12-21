@@ -23,6 +23,7 @@ pub mod ctx {
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
+    pub const ASSISTANT: &str = "Assistant";
     /// The start screen: a modal-ish full-content view.
     pub const START: &str = "Start";
     /// The add-node palette: arrows and Enter belong to its list.
@@ -77,6 +78,8 @@ actions!(
         ShowOutputs,
         ShowQueue,
         ShowModels,
+        // The Assistant panel, with the cursor in its box; from there it closes the panel.
+        ShowAssistant,
         ShowPlugins,
         ShowLog,
         // Start screen, setup, Help.
@@ -171,6 +174,15 @@ pub struct AddVariable {
     pub name: String,
 }
 
+/// Opens the Assistant with these words in its box and sends nothing: from a node, an error, the start screen.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct AskAssistant {
+    pub text: String,
+    /// The nodes of the workflow the words speak of, by id.
+    pub nodes: Vec<String>,
+}
+
 /// View > Minimap Position > a corner: where the minimap and its controls box sit.
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = graft, no_json)]
@@ -257,6 +269,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
+    shortcut!("secondary-i", Some(ctx::SHELL), "Show assistant", ShowAssistant),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show workflows", ShowWorkflows),
     shortcut!("secondary-8", Some(ctx::SHELL), "Show templates", ShowTemplates),
     // The workflow tabs, with the Zed editor's keys where Graft had not given them away: Ctrl+1 to Ctrl+8 show

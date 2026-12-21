@@ -66,6 +66,8 @@ pub enum Command {
     ModelInfo(u32, u32),
     /// The selected node's help page / publish the subgraph to the user's node pack.
     NodeHelp,
+    /// Opens the Assistant with a question about this node (card index), or about its error.
+    AskAssistant(u32),
     Publish,
     FrameSelection,
     SelectAll,
@@ -154,6 +156,7 @@ impl Command {
             Command::OpenGroup(_) => "Open Subgraph",
             Command::ModelInfo(..) => "Model Info",
             Command::NodeHelp => "Node Help",
+            Command::AskAssistant(_) => "Ask the Assistant",
             Command::Publish => "Publish to My Nodes",
             Command::FrameSelection => "Frame Selection",
             Command::SelectAll => "Select All",
@@ -441,6 +444,9 @@ impl CanvasView {
         if self.has_node_help() {
             items.extend([C::Separator, C::NodeHelp]);
         }
+        if crate::panels::PanelKind::Assistant.enabled() {
+            items.push(C::AskAssistant(ix));
+        }
         items.extend([C::FrameSelection, C::Separator, C::Dissolve, C::Delete]);
         items
     }
@@ -603,6 +609,20 @@ impl CanvasView {
         self.log(format_args!("context menu level={at}{} [{}]", beside.map(|s| format!(" beside={s}")).unwrap_or_default(), labels.join(", ")));
     }
 
+    /// "Ask the Assistant" on a node: what it does, or why it failed. The words go into the box; nothing is sent.
+    pub(super) fn ask_assistant_about(&self, ix: u32, window: &mut Window, cx: &mut Context<Self>) {
+        let graph = self.shared.graph.borrow();
+        let Some(node) = graph.nodes.get(ix as usize) else { return };
+        let (id, title) = (node.id.to_string(), node.title.to_string());
+        let failed = node.issues.iter().find(|i| i.kind == super::model::IssueKind::Runtime);
+        let ask = match failed {
+            Some(issue) => crate::assistant::Ask::about_error(Some(&id), &title, &issue.message),
+            None => crate::assistant::Ask::about_node(&id),
+        };
+        drop(graph);
+        crate::assistant::ask(ask, window, cx);
+    }
+
     pub(super) fn close_context(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.context.take().is_some() {
             window.focus(&self.focus, cx);
@@ -673,6 +693,7 @@ impl CanvasView {
                 }
             }
             Command::NodeHelp => self.node_help(cx),
+            Command::AskAssistant(ix) => self.ask_assistant_about(ix, window, cx),
             Command::Publish => self.publish_subgraph(cx),
             Command::FrameSelection => self.frame_selection(cx),
             Command::SelectAll => self.select_all(cx),

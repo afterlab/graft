@@ -31,6 +31,8 @@ pub(crate) enum Purpose {
     SaveBundle,
     /// A loader node's file (Load image, Load video, ...): that kind's file types first.
     OpenMedia(crate::media::MediaKind),
+    /// The Assistant's "Choose a file…": a language model the user has already.
+    OpenLanguageModel,
 }
 
 /// One entry of a dialog's file-type list.
@@ -100,6 +102,13 @@ impl Purpose {
             Self::OpenPng => vec![png(), all],
             Self::SaveBundle => vec![bundle(), all],
             Self::OpenMedia(kind) => media_filter(kind).into_iter().chain([all]).collect(),
+            Self::OpenLanguageModel => vec![
+                filter(
+                    "Language models (*.gguf, *.safetensors)",
+                    &["*.gguf", "*.safetensors"],
+                ),
+                all,
+            ],
         }
     }
 
@@ -113,6 +122,7 @@ impl Purpose {
             Self::OpenMedia(crate::media::MediaKind::Video) => "Choose a Video",
             Self::OpenMedia(crate::media::MediaKind::Audio) => "Choose an Audio File",
             Self::OpenMedia(_) => "Choose a File",
+            Self::OpenLanguageModel => "Choose a Model",
         }
     }
 
@@ -121,7 +131,7 @@ impl Purpose {
         match self {
             Self::SaveBundle => "zip",
             Self::OpenPng => "png",
-            Self::OpenMedia(_) => "",
+            Self::OpenMedia(_) | Self::OpenLanguageModel => "",
             Self::OpenWorkflow | Self::SaveWorkflow => docfile::EXT,
         }
     }

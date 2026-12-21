@@ -264,6 +264,10 @@ fn the_qwen_image_21_template_offers_its_encoder() {
             node.inputs.insert(PortName::new("family"), family);
         }
     });
+    models.set_room(crate::Room {
+        card: Some(("a card".into(), 24 << 30)),
+        ..Default::default()
+    });
     let said = missing(graph, &nodes, &models);
     let offers: Vec<&str> = said
         .iter()

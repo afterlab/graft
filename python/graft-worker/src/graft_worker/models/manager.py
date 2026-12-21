@@ -582,6 +582,8 @@ class ModelManager:
         if action == "whole":
             self._planned.pop(e.key, None)
             if e.tier != "gpu":
+                if self._streamed(e):
+                    self._evict(e, "it fits as a whole now")
                 self._make_room(e.bytes, e.label)
                 self._move(e, "gpu", f"use ({level})")
         else:

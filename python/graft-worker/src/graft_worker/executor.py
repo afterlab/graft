@@ -189,11 +189,12 @@ class Executor:
             task = p.Execute(task=msg.task, job=f"call-{msg.task}", node_path="", node_type=f"{msg.plugin}@0/{msg.entry}", entry=msg.entry, inputs={},
                              want=[], preview=p.PreviewSpec(enabled=False, max_side=0, min_interval_ms=0), model_roots=msg.model_roots)
             ctx = self._context(task, cancel)
-            self._models.assistant = True
+            self._models.assistant, self._models.backend.check = True, ctx.check_cancelled
             try:
                 result = self._guarded(ctx, msg.entry, (msg.entry,), lambda: self._plugins.function(msg.plugin, msg.entry)(ctx, **msg.params))
             finally:
                 self._models.assistant = False
+                del self._models.backend.check
             self._send(p.WorkerDone(task=msg.task, result=json.loads(json.dumps(result)), stats=self._stats(task, started, {})))
 
     def _inputs(self, node: NodeEntry, msg: p.Execute) -> dict[str, Any]:
