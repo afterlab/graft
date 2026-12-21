@@ -45,6 +45,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("stable_audio", "Stable Audio 3"),
     ("stems", "Stem separation"),
     ("trellis2", "TRELLIS.2"),
+    ("voxcpm2", "VoxCPM2"),
     ("wan", "Wan"),
     ("whisper", "Whisper"),
     ("yue2", "YuE2"),

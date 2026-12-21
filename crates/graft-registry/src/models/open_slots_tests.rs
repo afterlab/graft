@@ -865,6 +865,7 @@ fn audio_files() -> Vec<ModelEntry> {
         "tts chatterbox - z/tts/chatterbox-english",
         "tts kokoro - z/tts/kokoro-82m",
         "tts qwen3_tts - z/tts/qwen3-tts-0.6b-base",
+        "tts voxcpm2 - z/tts/voxcpm2",
         "watermark perth - z/watermark/perth-implicit",
     ];
     let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();

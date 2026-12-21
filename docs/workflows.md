@@ -427,9 +427,9 @@ tab, or the start screen). Image to image and tiled upscale start from your pict
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio). The audio packs
 bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song` and `stable-audio-3-proof`
 (`graft-music`), `stems-vocals` and `stems-demucs-karaoke` (`graft-stems`), `mmaudio-sound-for-video` (`graft-mmaudio`), and
-`kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices`, `whisper-subtitles` and `cohere-align-lyrics` (`graft-tts`). Templates for the audio families
+`kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices`, `voxcpm2-clone`, `whisper-subtitles` and `cohere-align-lyrics` (`graft-tts`). Templates for the audio families
 (`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`,
-`mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `whisper-subtitles`, `cohere-transcribe-subtitles`) are in Library sidebar > Templates.
+`mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `voxcpm2-voice-design`, `whisper-subtitles`, `cohere-transcribe-subtitles`) are in Library sidebar > Templates.
 
 ### 3D and restoration
 
