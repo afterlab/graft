@@ -10,6 +10,8 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from graft_core.toolkit.sampling import cfg_mix
+
 from .config import LMConfig, ModelConfig
 
 
@@ -228,7 +230,7 @@ class CFM(nn.Module):
                 pos, neg = out[:b], out[b:]
                 pf, nf = pos.reshape(b, -1), neg.reshape(b, -1)
                 st = ((pf * nf).sum(dim=1, keepdim=True) / ((nf**2).sum(dim=1, keepdim=True) + 1e-8)).view(b, 1, 1)
-                v = neg * st + cfg_value * (pos - neg * st)
+                v = cfg_mix(pos, neg * st, cfg_value)  # upstream: neg * st + cfg * (pos - neg * st)
             x = x - dt * v
             t = t - dt
             if step < len(span) - 1:
