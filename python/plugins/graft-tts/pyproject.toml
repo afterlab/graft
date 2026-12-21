@@ -1,7 +1,7 @@
 [project]
 name = "graft-tts-nodes"
 version = "0.1.1"
-description = "Graft speech nodes: text to speech (Kokoro, Chatterbox, Qwen3-TTS) and speech to text (Whisper); more speech models land in this pack."
+description = "Graft speech nodes: text to speech (Kokoro, Chatterbox, Qwen3-TTS) and speech to text (Whisper, Cohere Transcribe); more speech models land in this pack."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -42,6 +42,7 @@ archs = [
     { id = "kokoro", title = "Kokoro" },
     { id = "spacy_en", title = "spaCy English" },
     { id = "whisper_stt", title = "Whisper (speech to text)" },
+    { id = "cohere_stt", title = "Cohere Transcribe (speech to text)" },
     { id = "chatterbox", title = "Chatterbox" },
     { id = "chatterbox_turbo", title = "Chatterbox Turbo" },
     { id = "chatterbox_multilingual", title = "Chatterbox multilingual" },
@@ -149,6 +150,52 @@ files = [
     { path = "tokenizer.json", size = 2710337, sha256 = "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd" },
     { path = "tokenizer_config.json", size = 282843, sha256 = "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389" },
     { path = "vocab.json", size = 1036558, sha256 = "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387" },
+]
+
+[[tool.graft.models]]
+id = "cohere-transcribe-2.0"
+title = "Cohere Transcribe 2.0 (speech to text, 14 languages, word timestamps)"
+description = "Cohere Transcribe 2.0 (2B) in the transformers layout: transcription in 14 languages with language detection, verbatim or clean text, word timestamps and the timing of a known text."
+kind = "stt"
+arch = "cohere_stt"
+folder = true
+required = false
+license = { name = "apache-2.0", url = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0" }
+huggingface = { repo = "CohereLabs/cohere-transcribe-2.0", revision = "e7a14c47621a0b2f905fe22e42f601ac0e218201", patterns = ["*.json", "*.jinja", "alignment_tokenizer/*", "model.safetensors"] }
+files = [
+    { path = "config.json", size = 1938, sha256 = "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68" },
+    { path = "generation_config.json", size = 250, sha256 = "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4" },
+    { path = "processor_config.json", size = 1187, sha256 = "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773" },
+    { path = "special_tokens_map.json", size = 4086, sha256 = "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf" },
+    { path = "tokenizer.json", size = 1816684, sha256 = "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5" },
+    { path = "tokenizer_config.json", size = 4238, sha256 = "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3" },
+    { path = "chat_template.jinja", size = 1921, sha256 = "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c" },
+    { path = "alignment_tokenizer/tokenizer.json", size = 1639617, sha256 = "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587" },
+    { path = "alignment_tokenizer/tokenizer_config.json", size = 269, sha256 = "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68" },
+    { path = "model.safetensors", size = 4294823566, sha256 = "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30" },
+]
+
+[[tool.graft.models]]
+id = "cohere-transcribe-2.0-nano"
+title = "Cohere Transcribe 2.0 Nano (speech to text, 14 languages, word timestamps)"
+description = "Cohere Transcribe 2.0 Nano (450M): the same languages and features as the 2B model, smaller and faster."
+kind = "stt"
+arch = "cohere_stt"
+folder = true
+required = false
+license = { name = "apache-2.0", url = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" }
+huggingface = { repo = "CohereLabs/cohere-transcribe-2.0-nano", revision = "d99838e261282b5198596c33d7a106ca66230ff0", patterns = ["*.json", "*.jinja", "alignment_tokenizer/*", "model.safetensors"] }
+files = [
+    { path = "config.json", size = 1936, sha256 = "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95" },
+    { path = "generation_config.json", size = 250, sha256 = "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4" },
+    { path = "processor_config.json", size = 1187, sha256 = "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773" },
+    { path = "special_tokens_map.json", size = 4086, sha256 = "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf" },
+    { path = "tokenizer.json", size = 1816684, sha256 = "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5" },
+    { path = "tokenizer_config.json", size = 4238, sha256 = "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3" },
+    { path = "chat_template.jinja", size = 1921, sha256 = "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c" },
+    { path = "alignment_tokenizer/tokenizer.json", size = 1639617, sha256 = "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587" },
+    { path = "alignment_tokenizer/tokenizer_config.json", size = 269, sha256 = "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68" },
+    { path = "model.safetensors", size = 912147414, sha256 = "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14" },
 ]
 
 [[tool.graft.models]]

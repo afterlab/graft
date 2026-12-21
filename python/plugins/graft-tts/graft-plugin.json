@@ -36,6 +36,10 @@
       "title": "Whisper (speech to text)"
     },
     {
+      "id": "cohere_stt",
+      "title": "Cohere Transcribe (speech to text)"
+    },
+    {
       "id": "chatterbox",
       "title": "Chatterbox"
     },
@@ -337,6 +341,363 @@
         "turbo",
         "voice clone",
         "voice cloning"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
+      "id": "CohereAlignText",
+      "version": "1.0",
+      "title": "Cohere align text",
+      "category": "audio/speech",
+      "description": "Time a text you already have against its audio with Cohere Transcribe's alignment heads: every word gets a start and an end (10 ms steps), grouped into cues like the speech to text node. Words the audio does not reach, or that cannot be timed, are listed in unaligned (the text may not match the audio). Works on long audio. Language auto guesses Chinese and Japanese by script (their text is timed piece by piece, not word by word). Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<stt>",
+          "widget": {
+            "model": {
+              "kind": "stt",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "What is said, in the order it is said.",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "ar",
+              "de",
+              "el",
+              "en",
+              "es",
+              "fr",
+              "it",
+              "ja",
+              "ko",
+              "nl",
+              "pl",
+              "pt",
+              "vi",
+              "zh"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "max_chars",
+          "ty": "Int",
+          "description": "Longest cue in characters; 0 = no limit.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 400,
+            "step": 1
+          },
+          "default": 84
+        },
+        {
+          "name": "batch_size",
+          "ty": "Int",
+          "description": "Pieces of audio (35 s each) run together.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 32,
+            "step": 1
+          },
+          "default": 8
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cues",
+          "ty": "String"
+        },
+        {
+          "name": "segments",
+          "ty": "List<String>"
+        },
+        {
+          "name": "starts",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "ends",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "unaligned",
+          "ty": "List<String>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.cohere.nodes:cohere_align_text",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "align",
+        "captions",
+        "cohere",
+        "forced alignment",
+        "karaoke",
+        "lyrics",
+        "subtitles",
+        "timing",
+        "word timestamps"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
+      "id": "CohereTranscribe",
+      "version": "1.0",
+      "title": "Cohere speech to text",
+      "category": "audio/speech",
+      "description": "Transcribe speech with Cohere Transcribe 2.0 or its Nano (14 languages: Arabic, German, Greek, English, Spanish, French, Italian, Japanese, Korean, Dutch, Polish, Portuguese, Vietnamese, Chinese). Language auto detects it per piece of audio (under 4 s of audio, name the language instead). Mode verbatim keeps fillers and repetitions, clean removes them. Timestamps word times every word with the model's own alignment heads and groups the words into cues (a cue ends at a sentence end, at a pause over one second or at max_chars); none gives one cue per piece of audio of 14 to 30 s. Outputs are the Whisper node's: cues is the JSON string the subtitle nodes read; segments, starts and ends hold one entry per cue for a Map node. Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<stt>",
+          "widget": {
+            "model": {
+              "kind": "stt",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "Spoken language, or auto to detect it.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "ar",
+              "de",
+              "el",
+              "en",
+              "es",
+              "fr",
+              "it",
+              "ja",
+              "ko",
+              "nl",
+              "pl",
+              "pt",
+              "vi",
+              "zh"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "description": "verbatim keeps disfluencies; clean removes them.",
+          "constraints": {
+            "choices": [
+              "verbatim",
+              "clean"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "verbatim"
+        },
+        {
+          "name": "timestamps",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "word"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "word"
+        },
+        {
+          "name": "max_chars",
+          "ty": "Int",
+          "description": "Longest cue in characters when timestamps is word; 0 = no limit.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 400,
+            "step": 1
+          },
+          "default": 84
+        },
+        {
+          "name": "beams",
+          "ty": "Int",
+          "description": "Beam search width; 1 is greedy.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 8,
+            "step": 1
+          },
+          "default": 1
+        },
+        {
+          "name": "batch_size",
+          "ty": "Int",
+          "description": "Pieces of audio (up to 30 s each) decoded together.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 32,
+            "step": 1
+          },
+          "default": 8
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String"
+        },
+        {
+          "name": "cues",
+          "ty": "String"
+        },
+        {
+          "name": "segments",
+          "ty": "List<String>"
+        },
+        {
+          "name": "starts",
+          "ty": "List<Float>"
+        },
+        {
+          "name": "ends",
+          "ty": "List<Float>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.cohere.nodes:cohere_transcribe",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "asr",
+        "captions",
+        "cohere",
+        "nano",
+        "speech to text",
+        "stt",
+        "subtitles",
+        "transcribe",
+        "transcription",
+        "word timestamps"
       ],
       "category_labels": {
         "audio/speech": "Speech"
@@ -1212,6 +1573,22 @@
       ]
     },
     {
+      "kind": "stt",
+      "arch": "cohere_stt",
+      "description": "Cohere Transcribe folder (config.json, model.safetensors, tokenizer and processor files, alignment_tokenizer/)",
+      "folder": true,
+      "config": {
+        "model_type": "cohere_asr_v2"
+      },
+      "files": [
+        "config.json",
+        "model.safetensors",
+        "processor_config.json",
+        "tokenizer.json",
+        "alignment_tokenizer/tokenizer.json"
+      ]
+    },
+    {
       "kind": "tts",
       "arch": "kokoro",
       "description": "Kokoro-82M folder (config.json, kokoro-v1_0.pth, voices/)",
@@ -1662,6 +2039,156 @@
       "license": {
         "name": "mit",
         "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
+      }
+    },
+    {
+      "id": "cohere-transcribe-2.0",
+      "title": "Cohere Transcribe 2.0 (speech to text, 14 languages, word timestamps)",
+      "kind": "stt",
+      "source": {
+        "type": "hugging_face",
+        "repo": "CohereLabs/cohere-transcribe-2.0",
+        "revision": "e7a14c47621a0b2f905fe22e42f601ac0e218201",
+        "patterns": [
+          "*.json",
+          "*.jinja",
+          "alignment_tokenizer/*",
+          "model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 1938,
+          "sha256": "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68"
+        },
+        {
+          "path": "generation_config.json",
+          "size": 250,
+          "sha256": "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4"
+        },
+        {
+          "path": "processor_config.json",
+          "size": 1187,
+          "sha256": "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 4086,
+          "sha256": "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 1816684,
+          "sha256": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 4238,
+          "sha256": "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"
+        },
+        {
+          "path": "chat_template.jinja",
+          "size": 1921,
+          "sha256": "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c"
+        },
+        {
+          "path": "alignment_tokenizer/tokenizer.json",
+          "size": 1639617,
+          "sha256": "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587"
+        },
+        {
+          "path": "alignment_tokenizer/tokenizer_config.json",
+          "size": 269,
+          "sha256": "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 4294823566,
+          "sha256": "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30"
+        }
+      ],
+      "description": "Cohere Transcribe 2.0 (2B) in the transformers layout: transcription in 14 languages with language detection, verbatim or clean text, word timestamps and the timing of a known text.",
+      "arch": "cohere_stt",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0"
+      }
+    },
+    {
+      "id": "cohere-transcribe-2.0-nano",
+      "title": "Cohere Transcribe 2.0 Nano (speech to text, 14 languages, word timestamps)",
+      "kind": "stt",
+      "source": {
+        "type": "hugging_face",
+        "repo": "CohereLabs/cohere-transcribe-2.0-nano",
+        "revision": "d99838e261282b5198596c33d7a106ca66230ff0",
+        "patterns": [
+          "*.json",
+          "*.jinja",
+          "alignment_tokenizer/*",
+          "model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 1936,
+          "sha256": "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95"
+        },
+        {
+          "path": "generation_config.json",
+          "size": 250,
+          "sha256": "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4"
+        },
+        {
+          "path": "processor_config.json",
+          "size": 1187,
+          "sha256": "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 4086,
+          "sha256": "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 1816684,
+          "sha256": "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 4238,
+          "sha256": "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"
+        },
+        {
+          "path": "chat_template.jinja",
+          "size": 1921,
+          "sha256": "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c"
+        },
+        {
+          "path": "alignment_tokenizer/tokenizer.json",
+          "size": 1639617,
+          "sha256": "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587"
+        },
+        {
+          "path": "alignment_tokenizer/tokenizer_config.json",
+          "size": 269,
+          "sha256": "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 912147414,
+          "sha256": "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14"
+        }
+      ],
+      "description": "Cohere Transcribe 2.0 Nano (450M): the same languages and features as the 2B model, smaller and faster.",
+      "arch": "cohere_stt",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano"
       }
     },
     {
@@ -2193,6 +2720,6 @@
       }
     }
   ],
-  "manifest_hash": "b5b2d27dfaa196e9a2a46ade7d24b87fe3687f997889f617876b9ae5f5943e1e",
-  "code_hash": "55ae7339780220eb2a0452eda421299372023ef1b8e1fad2ea526427ec476e19"
+  "manifest_hash": "a848b08c61e44319d6f0bf77c9f5a4d3a456ec6fc5ef1a30021d9edfd8af1fe7",
+  "code_hash": "ccad363de48416492d5fe7d31eec234e0723bd8f37b6fe2154b197e63b235923"
 }
