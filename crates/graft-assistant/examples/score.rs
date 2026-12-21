@@ -2,8 +2,11 @@
 //!
 //! ```sh
 //! GRAFT_DATA_DIR=<a data folder with Graft's Python set up> \
-//!   cargo run --release -p graft-assistant --example score -- qwen3.5-9b [--thinking 1024] [--task 09] [--times 3]
+//!   cargo run --release -p graft-assistant --example score -- qwen3.5-9b [--thinking 1024] [--task 09] [--times 3] [--card 8]
 //! ```
+//!
+//! `--card 8` stands for a card of 8 GiB: the model is chosen and sized for it, and the worker may use no more of the card
+//! (`workers.vram_budget_mb`, the allocator capped as on the smaller card).
 //!
 //! The model is an id of the list (installed below a model folder of the config) or a file. The chats it writes go into that
 //! data folder: do not take your own.
@@ -13,7 +16,7 @@ use graft_assistant::{
     models::{self, Choice, Pc},
     tasks,
 };
-use graft_core::{Config, LocalEngine};
+use graft_core::{Config, LocalEngine, host};
 use std::path::PathBuf;
 
 fn option(args: &mut Vec<String>, name: &str) -> Option<String> {
@@ -29,6 +32,8 @@ async fn main() -> Result<(), String> {
     let thinking = number(option(&mut args, "--thinking"));
     let times = number(option(&mut args, "--times")).unwrap_or(1);
     let only = option(&mut args, "--task").unwrap_or_default();
+    let log = option(&mut args, "--log").map(PathBuf::from);
+    let card = option(&mut args, "--card").and_then(|v| v.parse::<f64>().ok());
     let name = args
         .first()
         .ok_or("which model? an id of the list, or a file")?;
@@ -40,7 +45,18 @@ async fn main() -> Result<(), String> {
         Some(m) => Choice::Listed(m.id.clone()),
         None => Choice::File(PathBuf::from(name)),
     };
-    let pc = Pc::look();
+    let pc = match card {
+        None => Pc::look(),
+        Some(gib) => {
+            let total = (gib * 1_073_741_824.0) as u64;
+            config.workers.vram_budget_mb = Some(total >> 20);
+            let card = host::Card {
+                name: format!("a card of {gib} GiB"),
+                total,
+            };
+            Pc::with(vec![card], host::ram().map_or(0, |(_, total)| total))
+        }
+    };
     let mut model = (*models::pick(&choice, &pc, &folders)?).clone();
     model.thinking = thinking.unwrap_or(model.thinking);
 
@@ -79,6 +95,30 @@ async fn main() -> Result<(), String> {
                 s.took.as_secs_f64(),
                 s.per_second,
             );
+            if let Some(log) = &log {
+                let line = serde_json::json!({
+                    "task": task.id,
+                    "solved": s.solved.is_ok(),
+                    "why": s.solved.as_ref().err(),
+                    "calls": s.calls,
+                    "refused": s.refused,
+                    "unreadable": s.unreadable,
+                    "first_word": s.first_word.map(|d| d.as_secs_f64()),
+                    "took": s.took.as_secs_f64(),
+                    "tokens": s.tokens,
+                    "per_second": s.per_second,
+                    "turn": s.turn,
+                });
+                use std::io::Write;
+                let mut file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(log);
+                let wrote = file.as_mut().map(|f| writeln!(f, "{line}"));
+                wrote
+                    .map_err(|e| e.to_string())?
+                    .map_err(|e| e.to_string())?;
+            }
             if let Err(why) = s.solved {
                 println!("    {why}");
             }

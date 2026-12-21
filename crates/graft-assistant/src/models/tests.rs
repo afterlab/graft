@@ -14,19 +14,20 @@ fn the_recommended_model_follows_the_card() {
     for (cards, id) in [
         (&[24564][..], Some("qwen3.8-27b")), // RTX 4090
         (&[23028], Some("qwen3.8-27b")),     // A10
-        (&[16376], Some("qwen3.5-9b-q8")),   // RTX 4080
-        (&[15360], Some("qwen3.5-9b-q8")),   // T4
-        (&[12282], Some("qwen3.5-9b")),      // RTX 4070
-        (&[11264], Some("qwen3.5-9b")),      // GTX 1080 Ti
-        (&[10240], Some("qwen3.5-4b")),      // RTX 3080
-        (&[8188], Some("qwen3.5-4b")),
+        (&[16376], Some("gemma-4-12b")),     // RTX 4080
+        (&[15360], Some("gemma-4-12b")),     // T4
+        (&[12282], Some("qwen3.5-9b-q8")),   // RTX 4070
+        (&[11264], Some("qwen3.5-9b-q8")),   // GTX 1080 Ti
+        (&[10240], Some("qwen3.5-9b")),      // RTX 3080
+        (&[8188], Some("qwen3.5-9b")),       // RTX 4060
+        (&[7680], Some("qwen3.5-4b")),
         (&[6141], Some("qwen3.5-4b")),
         (&[4096], None),
         (&[], None),
         // Two cards: the one the worker computes on, which is the first, whichever is larger.
-        (&[8188, 24564], Some("qwen3.5-4b")),
+        (&[8188, 24564], Some("qwen3.5-9b")),
         (&[24564, 8188], Some("qwen3.8-27b")),
-        (&[16376, 6141], Some("qwen3.5-9b-q8")),
+        (&[16376, 6141], Some("gemma-4-12b")),
         (&[6141, 16376], Some("qwen3.5-4b")),
     ] {
         let pc = pc(cards, 32);
@@ -105,7 +106,7 @@ fn a_model_is_picked_only_when_it_is_here_whole() {
     let dir = std::env::temp_dir().join(format!("graft-pick-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let roots = [dir.join("download"), dir.join("more")];
-    let here = pc(&[12282], 32);
+    let here = pc(&[8188], 32);
     let why = |choice: &Choice, pc: &Pc| pick(choice, pc, &roots).unwrap_err();
     assert_eq!(
         why(&Choice::Recommended, &here),
@@ -128,16 +129,16 @@ fn a_model_is_picked_only_when_it_is_here_whole() {
     let picked = pick(&Choice::Recommended, &here, &roots).unwrap();
     assert_eq!(
         (picked.id.as_str(), picked.context),
-        ("qwen3.5-9b", LONG_CONTEXT)
+        ("qwen3.5-9b", SHORT_CONTEXT)
     );
     assert_eq!(picked.file, folder.join(&m.file.path));
-    // On a smaller card the same files are chosen by name, with a shorter memory.
-    let small = pick(
+    // On a larger card the same files are chosen by name, with a longer memory.
+    let large = pick(
         &Choice::Listed("qwen3.5-9b".into()),
-        &pc(&[8188], 32),
+        &pc(&[12282], 32),
         &roots,
     );
-    assert_eq!(small.unwrap().context, SHORT_CONTEXT);
+    assert_eq!(large.unwrap().context, LONG_CONTEXT);
     let wrong = Choice::File(dir.join("photo.png"));
     assert!(why(&wrong, &here).contains("no language model"));
     let _ = std::fs::remove_dir_all(&dir);

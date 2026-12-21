@@ -69,7 +69,7 @@ async fn what_is_on_this_pc_is_listed_and_works_in_place() {
         assert_eq!((&picked.file, picked.pictures.is_none()), (&f.path, true));
     }
     // What is here already never decides the recommended one.
-    assert_eq!(pc.recommended().unwrap().id, "qwen3.5-9b");
+    assert_eq!(pc.recommended().unwrap().id, "qwen3.5-9b-q8");
     let wrong = Choice::File(models.join("text_encoders/encoder-only.safetensors"));
     let why = models::pick(&wrong, &pc, &[]).unwrap_err();
     assert!(why.contains("without the part that writes text"), "{why}");
