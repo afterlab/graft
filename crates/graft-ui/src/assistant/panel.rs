@@ -130,6 +130,7 @@ impl AssistantPanel {
                     this.asked = false;
                     cx.notify();
                 }
+                HubEvent::PythonReady => this.after_setup(cx),
             }),
         ]);
         Self {
@@ -528,6 +529,22 @@ impl AssistantPanel {
         self.refresh(cx);
         self.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
         self.focus_box(window, cx);
+    }
+
+    /// Python was set up from the card of an answer that stopped for it: that answer goes on by itself.
+    fn after_setup(&mut self, cx: &mut Context<Self>) {
+        let Some(talk) = self.talk.clone() else {
+            return;
+        };
+        let s = talk.snapshot();
+        let stopped_for_it = s.chat.turns().next_back().is_some_and(|t| {
+            matches!(&t.end, Some(End::Failed(f)) if f.help == graft_assistant::chats::Help::SetUp)
+        });
+        if s.state == State::Idle && stopped_for_it {
+            self.before_turn(cx);
+            talk.go_on();
+            self.refresh(cx);
+        }
     }
 
     pub(super) fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {

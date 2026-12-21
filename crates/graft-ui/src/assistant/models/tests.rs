@@ -254,8 +254,12 @@ fn new_hub(
         });
     });
     cx.update(|cx| {
-        cx.subscribe(&hub, move |_, _: &HubEvent, _| *lock(&count) += 1)
-            .detach();
+        cx.subscribe(&hub, move |_, e: &HubEvent, _| {
+            if matches!(e, HubEvent::Chosen) {
+                *lock(&count) += 1
+            }
+        })
+        .detach();
     });
     hub.update(cx, |h, cx| h.look(cx));
     (hub, kept, chosen)

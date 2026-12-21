@@ -132,7 +132,13 @@ fn set_up(
             .text_color(theme::color(ink))
             .child(text)
     };
-    card = card.child(transcript::card_text(failure.message.clone()));
+    // The sentence of the failure until the user acts; then what is going on.
+    let title = match &state.python {
+        Python::Running { .. } => "Setting up Graft's Python parts".to_owned(),
+        Python::Ready => "Graft's Python parts are set up".to_owned(),
+        _ => failure.message.clone(),
+    };
+    card = card.child(transcript::card_text(title));
     let go = hub.clone();
     card = match &state.python {
         Python::Ready => card

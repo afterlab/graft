@@ -470,6 +470,34 @@ fn a_failure_offers_to_try_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_answer_that_waited_for_python_goes_on_once_it_is_set_up(cx: &mut TestAppContext) {
+    let needs = Step {
+        fails: Some(Fails::Dependency),
+        ..Step::say("I look")
+    };
+    let mut w = Window::open(
+        "python",
+        vec![script("", vec![needs, Step::say("Here.")])],
+        cx,
+    );
+    w.ask("help");
+    w.ended();
+    let set_up = graft_assistant::chats::Help::SetUp;
+    assert!(
+        matches!(w.last().end, Some(End::Failed(ref f)) if f.help == set_up),
+        "{:?}",
+        w.last().end
+    );
+    // The card's Set up has done its work (the setup itself is the engine's): no Try again is needed.
+    let hub = w.read(|p| p.hub.clone());
+    hub.update(w.cx, |h, cx| h.python_done(Ok(Ok(Vec::new())), cx));
+    w.until("the answer", |p| {
+        last(p).is_some_and(|t| t.end == Some(End::Answered))
+    });
+    assert_eq!(text(&w.last()), "Here.");
+}
+
+#[gpui_kit::test]
 fn a_screen_reader_hears_each_step_once_and_no_words(cx: &mut TestAppContext) {
     let steps = vec![
         slow(add("n_a")),

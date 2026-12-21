@@ -460,6 +460,11 @@ impl SetupScreen {
                 current: p.current,
             },
         );
+        // A setup that was started elsewhere (the Assistant's card) has installed: the status bar stops asking for one.
+        if self.stage != Stage::Running && p.step == StepKey::Install && p.state == StepState::Done
+        {
+            self.refresh_plan(cx);
+        }
         cx.notify();
     }
 
