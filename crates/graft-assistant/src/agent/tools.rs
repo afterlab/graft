@@ -118,6 +118,8 @@ fn edit_graph() -> Value {
 const EDIT_GRAPH: &str = r#"Change the workflow. The ops run in order, all or nothing; the user sees it at once and can undo it. You choose the ids of new nodes and can use them in later ops of the same call. An input of add_node is {"value": v} or {"from": "node:port"}; set_input only sets a value, connect makes a link. Read describe_node before you add a type you do not know. The answer names every new problem: repair it with another edit.
 Example, a picture made larger before it is saved:
 {"ops":[{"op":"add_node","id":"big","type":"ImageScale","inputs":{"image":{"from":"decode:image"}}},{"op":"connect","from":"big:image","to":"save:images"},{"op":"set_input","to":"sampler:steps","value":30}]}
+A wide picture, a size no preset has:
+{"ops":[{"op":"set_input","to":"latent:preset","value":"custom"},{"op":"set_input","to":"latent:width","value":1400},{"op":"set_input","to":"latent:height","value":600}]}
 A model file input: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, with the file name list_models gives, without its quotes, and its kind."#;
 
 /// The definitions, as a step takes them: name, description, parameters.
