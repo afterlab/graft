@@ -167,14 +167,18 @@ fn the_assistants_models_fill_no_workflow() {
     ];
     let words = |hidden: u64| vec![248_320, hidden];
     for (i, id) in ASSISTANT_FOLDERS.iter().enumerate() {
-        let hidden = [5120, 4096, 3840, 4096, 2560][i];
+        let hidden = [2048, 5120, 4096, 3840, 4096, 2560][i];
         let model = [
             ("token_embd.weight", &words(hidden)[..]),
             ("output.weight", &words(hidden)),
             ("blk.31.attn_norm.weight", &[hidden]),
             ("blk.0.ssm_a", &[32]),
         ];
-        let arch = if hidden == 3840 { "gemma4" } else { "qwen35" };
+        let arch = match hidden {
+            3840 => "gemma4",
+            2048 => "qwen4exp",
+            _ => "qwen35",
+        };
         gguf(&dir.join(format!("llm/{id}/model.gguf")), arch, "", &model);
         gguf(
             &dir.join(format!("llm/{id}/mmproj.gguf")),
@@ -182,7 +186,7 @@ fn the_assistants_models_fill_no_workflow() {
             "",
             &part,
         );
-        if i == 1 {
+        if i == 2 {
             // A file of the user's own, as before.
             gguf(&dir.join("llm/mine/model.gguf"), arch, "", &model);
         }

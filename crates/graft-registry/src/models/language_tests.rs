@@ -69,6 +69,8 @@ fn the_files_of_the_list_are_told_by_their_headers() {
         ("qwen35", "", 2560, 32, false, "Qwen3.5 4B"),
         ("qwen3vl", "", 4096, 36, true, "Qwen3-VL 8B"),
         ("qwen3", "", 2560, 36, false, "Qwen3 4B"),
+        ("qwen4exp", "Qwen4-35B-A3B", 2048, 41, true, "Qwen4 35B A3B"),
+        ("qwen4exp", "", 2048, 41, true, "Qwen4 35B-A3B"),
         ("gemma4", "", 3840, 48, false, "Gemma 4 12B"),
     ] {
         let last = last(layers - 1);
@@ -146,6 +148,57 @@ fn gemmas_release_is_told_by_its_shapes_and_its_picture_part_by_its_projection()
     safetensors(&file, &tensors);
     let found = language_model(&file).unwrap();
     assert_eq!((found.title.as_str(), found.sees), ("Gemma 4 12B", true));
+}
+
+#[test]
+fn qwen4_is_told_by_its_hyper_connections_and_sees_with_the_part_beside_it() {
+    let dir = folder("qwen4");
+    let model = dir.0.join("model.gguf");
+    let words: &[u64] = &[248_320, 2048];
+    let ahead: Tensor = ("blk.40.nextn.eh_proj.weight", &[2048, 4096]);
+    gguf(
+        &model,
+        "qwen4exp",
+        "",
+        &[
+            ("token_embd.weight", words),
+            ("output.weight", words),
+            ahead,
+        ],
+    );
+    gguf(
+        &dir.0.join("mmproj-model.gguf"),
+        "clip",
+        "",
+        &[("mm.2.weight", &[2048, 4608])],
+    );
+    let found = language_model(&model).unwrap();
+    assert_eq!((found.title.as_str(), found.sees), ("Qwen4 35B-A3B", true));
+    assert_eq!(found.pictures, Some(dir.0.join("mmproj-model.gguf")));
+    // The release: the text model under model.language_model., its last norm in the last mixer of the streams.
+    let file = dir.0.join("model.safetensors");
+    let names = [
+        "embed_tokens.weight",
+        "layers.0.attn_hyper_connection.hc_norm.weight",
+        "layers.0.linear_attn.A_log",
+        "layers.39.x",
+        "hyper_connection_mixer.hc_norm.weight",
+    ]
+    .map(|n| format!("model.language_model.{n}"));
+    let shapes: [&[u64]; 5] = [words, &[8192], &[32], &[1], &[8192]];
+    let mut tensors: Vec<Tensor> = names.iter().map(String::as_str).zip(shapes).collect();
+    tensors.push(("lm_head.weight", words));
+    tensors.push((
+        "model.visual.patch_embed.proj.weight",
+        &[1152, 3, 2, 16, 16],
+    ));
+    safetensors(&file, &tensors);
+    let found = language_model(&file).unwrap();
+    assert_eq!((found.title.as_str(), found.sees), ("Qwen4 35B-A3B", true));
+    tensors.retain(|(n, _)| *n != "lm_head.weight");
+    safetensors(&file, &tensors);
+    let why = language_model(&file).unwrap_err();
+    assert!(why.contains("without the part that writes text"), "{why}");
 }
 
 #[test]
