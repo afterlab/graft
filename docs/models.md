@@ -102,7 +102,7 @@ LoRAs come with licences of their own.
 ### 3D
 
 Each template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
-opens in [Outputs](window.md#outputs), where you can turn it. On an RTX 4090 the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
+opens in [Outputs](window.md#outputs), where you can turn it. On a 24 GB card the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
 and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([times and memory](#times-and-memory)).
 
 | Model | Workflows to start with | Licence |
@@ -143,7 +143,7 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 
 ## Times and memory
 
-Before 0.1.0 the shipped workflows ran on one computer with an RTX 4090 (24 GB), with the settings they ship with. One main workflow per
+Before 0.1.0 the shipped workflows ran on one computer with a 24 GB card, with the settings they ship with. One main workflow per
 model is listed here; the [family pages](families/) have the others and say which files ran.
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
@@ -237,7 +237,7 @@ download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea de
 each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 180 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+for 191 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
@@ -397,7 +397,7 @@ hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder:
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain (`graft models token remove` takes it out); it is sent to huggingface.co only. The built-in
-packs declare 180 models this way; `graft models declared` lists them.
+packs declare 191 models this way; `graft models declared` lists them.
 
 ## Memory
 

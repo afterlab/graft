@@ -14,6 +14,33 @@
       "faces": {"type": "Int"}
     }
   },
+  "Direct3DV3Refine@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<direct3d_v3>"},
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "mask_is": {"type": "String", "default": "object", "choices": ["object", "background"]},
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "resolution": {"type": "Int", "default": 1024, "min": 512.0, "max": 1536.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 2026}},
+      "steps_512": {"type": "Int", "default": 15, "min": 1.0, "max": 100.0},
+      "steps_1024": {"type": "Int", "default": 15, "min": 1.0, "max": 100.0},
+      "steps_1536": {"type": "Int", "default": 15, "min": 1.0, "max": 100.0},
+      "cfg_512": {"type": "Float", "default": 4.0, "min": 0.0, "max": 20.0},
+      "cfg_1024": {"type": "Float", "default": 4.0, "min": 0.0, "max": 20.0},
+      "cfg_1536": {"type": "Float", "default": 4.0, "min": 0.0, "max": 20.0},
+      "cfg_start": {"type": "Float", "default": 0.1, "min": 0.0, "max": 1.0},
+      "cfg_end": {"type": "Float", "default": 0.9, "min": 0.0, "max": 1.0},
+      "max_tokens": {"type": "Int", "default": 150000, "min": 1000.0, "max": 1000000.0},
+      "target_faces": {"type": "Int", "default": 2000000, "min": 0.0, "max": 20000000.0}
+    },
+    "outputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "vertices": {"type": "Int"},
+      "faces": {"type": "Int"}
+    }
+  },
   "Hunyuan3DBakeTexture@1": {
     "version": "1.0",
     "inputs": {
@@ -112,6 +139,20 @@
     },
     "outputs": {
       "encoder": {"type": "Model<dinov3>"}
+    }
+  },
+  "LoadDirect3DV3@1": {
+    "version": "1.0",
+    "inputs": {
+      "stage_512": {"type": "ModelFile<mesh_model>"},
+      "stage_1024": {"type": "ModelFile<mesh_model>", "optional": true},
+      "stage_1536": {"type": "ModelFile<mesh_model>", "optional": true},
+      "encoder": {"type": "ModelFile<image_encoder>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<direct3d_v3>"}
     }
   },
   "LoadHunyuan3D@1": {

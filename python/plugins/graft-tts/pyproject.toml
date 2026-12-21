@@ -1,6 +1,6 @@
 [project]
 name = "graft-tts-nodes"
-version = "0.1.1"
+version = "0.1.2"
 description = "Graft speech nodes: text to speech (Kokoro, Chatterbox, Qwen3-TTS, VoxCPM2) and speech to text (Whisper, Cohere Transcribe); more speech models land in this pack."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"

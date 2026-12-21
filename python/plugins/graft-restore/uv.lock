@@ -384,7 +384,7 @@ wheels = [
 
 [[package]]
 name = "graft-core-nodes"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "../graft-core-nodes" }
 dependencies = [
     { name = "accelerate" },
@@ -436,7 +436,7 @@ dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
 
 [[package]]
 name = "graft-restore-nodes"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "graft-core-nodes" },

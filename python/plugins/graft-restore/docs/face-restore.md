@@ -55,7 +55,7 @@ position both networks were trained on, restored, and put back through the same 
 
 ## Measured
 
-On an RTX 4090, with a close portrait, a half-length portrait, a group of four faces and a picture without a face, all generated:
+On a 24 GB card, with a close portrait, a half-length portrait, a group of four faces and a picture without a face, all generated:
 0.3 to 0.5 s per picture with GFPGAN v1.4 and 0.4 to 0.6 s with RestoreFormer++, loading included. The worker's peak on the card was 1.9 GB,
 also with a 12 GB budget. No pasted edge was visible, also on a face that reaches past the edge of the picture. With `upscale` 2 and
 `fidelity` 0.5 a 1024 px portrait came out at 2048 px. The same input gives the same result every time.

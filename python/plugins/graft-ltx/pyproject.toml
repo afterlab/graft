@@ -1,6 +1,6 @@
 [project]
 name = "graft-ltx-nodes"
-version = "0.1.1"
+version = "0.1.2"
 description = "Graft LTX-2.5 pack: video and audio VAEs, vocoder, latent upscalers."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
