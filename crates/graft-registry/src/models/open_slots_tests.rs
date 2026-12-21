@@ -908,10 +908,12 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         ("lr_encoder.layers.0.weight", &[64, 3, 3, 3]),
         ("residual_projection.weight", &[768, 1024]),
     ];
-    // The Kandinsky ImageSR bundles are folders, installed under the pack's name.
+    // The Kandinsky ImageSR bundles and the Kandinsky VSR bundle and VAE are folders, installed under the pack's name.
     let bundles = [
         "diffusion_model kandinsky_imagesr flash z/diffusion_models/graft.restore/kandinsky-imagesr-2.0-flash",
         "diffusion_model kandinsky_imagesr base z/diffusion_models/graft.restore/kandinsky-imagesr-2.0",
+        "diffusion_model kandinsky_vsr - z/diffusion_models/graft.restore/kandinsky-vsr-2.0",
+        "vae kandinsky_vsr_vae - z/vae/graft.restore/kandinsky-vsr-2.0-vae",
     ]
     .map(|line| {
         let mut e = given(line);
