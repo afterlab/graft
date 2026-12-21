@@ -1,0 +1,439 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a3d3-0c2e-7d3a-9e71-6b2f4c8a1d03",
+  "meta": {
+    "title": "Direct3D-V3 photo to detailed 3D model",
+    "description": "Turns a photo of one object into a detailed, untextured 3D model (GLB). BiRefNet cuts the object out, TRELLIS.2 makes the coarse shape at 512 (sparse structure, shape latent, shape decoder), and Direct3D-V3 resamples that surface as SDF voxels guided by the same photo, at 512 and then 1024 cells per side, before simplifying it to two million triangles. A white clay render or a normal map of the photo, from the same view, brings out more relief than the photo itself. Pick another photo on the Photo node; the model files are found by name, and Graft offers the ones that are missing.",
+    "tags": [
+      "3d",
+      "direct3d-v3",
+      "trellis2",
+      "image to 3d"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Photo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/boot.jpg"
+          }
+        }
+      }
+    },
+    "n_cut": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Remove background",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_dino": {
+      "type": "graft.mesh3d@1.0/LoadDINOv3",
+      "title": "DINOv3 image encoder",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*dinov3*",
+            "kind": "image_encoder",
+            "arch": "dinov3",
+            "folder": true
+          }
+        }
+      }
+    },
+    "n_cond": {
+      "type": "graft.mesh3d@1.0/Trellis2EncodeImage",
+      "title": "Image prompt",
+      "inputs": {
+        "encoder": {
+          "from": "n_dino:encoder"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        },
+        "mask_is": {
+          "value": "object"
+        },
+        "resolution": {
+          "value": 512
+        }
+      }
+    },
+    "n_ss_flow": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "title": "Structure flow",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ss_flow*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_ss_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "title": "Structure decoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ss_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_shape_flow": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "title": "Shape flow",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*img2shape*512*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_ss": {
+      "type": "graft.mesh3d@1.0/Trellis2SparseStructure",
+      "title": "Sparse structure",
+      "inputs": {
+        "flow": {
+          "from": "n_ss_flow:model"
+        },
+        "decoder": {
+          "from": "n_ss_dec:model"
+        },
+        "conditioning": {
+          "from": "n_cond:conditioning"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "resolution": {
+          "value": 32
+        }
+      }
+    },
+    "n_shape": {
+      "type": "graft.mesh3d@1.0/Trellis2ShapeLatent",
+      "title": "Shape latent",
+      "inputs": {
+        "flow": {
+          "from": "n_shape_flow:model"
+        },
+        "conditioning": {
+          "from": "n_cond:conditioning"
+        },
+        "voxels": {
+          "from": "n_ss:voxels"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_shape_dec": {
+      "type": "graft.mesh3d@1.0/LoadTrellis2Model",
+      "title": "Shape decoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*shape_dec*",
+            "kind": "mesh_model",
+            "arch": "trellis2"
+          }
+        }
+      }
+    },
+    "n_dec_shape": {
+      "type": "graft.mesh3d@1.0/Trellis2DecodeShape",
+      "title": "Decode shape",
+      "inputs": {
+        "decoder": {
+          "from": "n_shape_dec:model"
+        },
+        "latent": {
+          "from": "n_shape:latent"
+        }
+      }
+    },
+    "n_d3d": {
+      "type": "graft.mesh3d@1.0/LoadDirect3DV3",
+      "title": "Direct3D-V3",
+      "inputs": {
+        "stage_512": {
+          "value": {
+            "name": "*direct3d_v3*512*",
+            "kind": "mesh_model",
+            "arch": "direct3d_v3"
+          }
+        },
+        "stage_1024": {
+          "value": {
+            "name": "*direct3d_v3*1024*",
+            "kind": "mesh_model",
+            "arch": "direct3d_v3"
+          }
+        },
+        "encoder": {
+          "value": {
+            "name": "*dino_v3_vit_h*",
+            "kind": "image_encoder",
+            "arch": "dinov3"
+          }
+        }
+      }
+    },
+    "n_refine": {
+      "type": "graft.mesh3d@1.0/Direct3DV3Refine",
+      "title": "Refine mesh",
+      "inputs": {
+        "model": {
+          "from": "n_d3d:model"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        },
+        "mask_is": {
+          "value": "object"
+        },
+        "mesh": {
+          "from": "n_dec_shape:mesh"
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 2026
+          }
+        },
+        "target_faces": {
+          "value": 2000000
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "title": "Save 3D model",
+      "inputs": {
+        "mesh": {
+          "from": "n_refine:mesh"
+        },
+        "filename_prefix": {
+          "value": "direct3d-v3/model"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Photo",
+        "group": "Input",
+        "bind": [
+          "n_image:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Settings",
+        "bind": [
+          "n_ss:seed",
+          "n_shape:seed",
+          "n_refine:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "faces",
+        "type": "Int",
+        "label": "Triangles",
+        "group": "Mesh",
+        "bind": [
+          "n_refine:target_faces"
+        ],
+        "default": 2000000,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 100000,
+          "max": 4000000,
+          "step": 100000
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_cut": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_dino": {
+          "pos": [
+            375,
+            500
+          ],
+          "width": 300
+        },
+        "n_cond": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_ss_flow": {
+          "pos": [
+            750,
+            450
+          ],
+          "width": 300
+        },
+        "n_ss_dec": {
+          "pos": [
+            750,
+            650
+          ],
+          "width": 300
+        },
+        "n_ss": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_shape_flow": {
+          "pos": [
+            1125,
+            700
+          ],
+          "width": 300
+        },
+        "n_shape": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_shape_dec": {
+          "pos": [
+            1500,
+            550
+          ],
+          "width": 300
+        },
+        "n_dec_shape": {
+          "pos": [
+            1875,
+            0
+          ],
+          "width": 300
+        },
+        "n_d3d": {
+          "pos": [
+            1875,
+            450
+          ],
+          "width": 300
+        },
+        "n_refine": {
+          "pos": [
+            2250,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            2625,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
