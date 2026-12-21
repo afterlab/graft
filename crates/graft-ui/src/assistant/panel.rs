@@ -87,6 +87,9 @@ pub struct AssistantPanel {
     pub(super) at: Option<String>,
     /// What a screen reader hears, and whether at once.
     pub(super) said: (String, bool),
+    /// Every announcement in order, also those a newer one replaced before anybody looked.
+    #[cfg(test)]
+    pub(super) heard: Vec<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -160,6 +163,8 @@ impl AssistantPanel {
             copied: None,
             at: None,
             said: Default::default(),
+            #[cfg(test)]
+            heard: Vec::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -482,6 +487,8 @@ impl AssistantPanel {
         }
         if !said.is_empty() {
             self.said = (said.join(". "), loud);
+            #[cfg(test)]
+            self.heard.push(self.said.0.clone());
         }
     }
 

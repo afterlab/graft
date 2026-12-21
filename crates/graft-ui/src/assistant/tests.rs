@@ -477,23 +477,10 @@ fn a_screen_reader_hears_each_step_once_and_no_words(cx: &mut TestAppContext) {
         slow(Step::say(LONG)),
     ];
     let mut w = Window::open("heard", vec![script("", steps)], cx);
-    w.write("go");
-    let mut heard: Vec<String> = Vec::new();
-    w.keys("enter");
-    let began = Instant::now();
-    loop {
-        let said = w.read(|p| p.said.0.clone());
-        if !said.is_empty() && heard.last() != Some(&said) {
-            heard.push(said);
-        }
-        if !w.read(|p| p.running()) || began.elapsed().as_secs() > 20 {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(2));
-        w.cx.executor().advance_clock(tk::chat::EVERY);
-        w.cx.run_until_parked();
-    }
-    let all = heard.join(" | ");
+    w.ask("go");
+    w.ended();
+    // Each announcement as it was made: looking at the live region now and then missed one that the next replaced.
+    let all = w.read(|p| p.heard.join(" | "));
     assert!(all.starts_with("The assistant is answering"), "{all}");
     assert_eq!(all.matches("Added").count(), 1, "{all}");
     assert!(all.ends_with("The answer is finished"), "{all}");
