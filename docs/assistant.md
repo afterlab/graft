@@ -18,7 +18,8 @@ The first time, one card sets up Graft's Python parts and the model together. Gr
 The model button under the message box opens the picker: the models on this PC, models to download (pause, resume, cancel, remove), a
 file of your own, and Claude Agent or Codex. Gemma 4 can also look at pictures you add to a message. Qwen4 35B-A3B is in the list too: it
 has 256 experts a layer and uses 8 of them for each word, keeps the ones it uses most on the card and the rest in RAM, and needs a 24 GB card
-and 64 GB of RAM.
+and 64 GB of RAM. In Graft's 20 assistant tasks it solved as many as Qwen3.8 27B, in about twice the time, so it is not suggested by itself;
+thinking did not solve more and is off.
 
 No NVIDIA card? The Assistant can answer with your own Claude Code or Codex instead ([Claude Agent and Codex](outside-agents.md)).
 
