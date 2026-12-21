@@ -89,6 +89,7 @@ CATEGORIES: dict[str, str] = {
     "restore": "Restoration",
     "restore/faces": "Faces",
     "restore/kandinsky-imagesr": "Kandinsky ImageSR",
+    "restore/kandinsky-vsr": "Kandinsky VSR",
     "restore/perspective": "Perspective",
     "restore/prepass": "Video pre-pass",
     "restore/relayvsr": "RelayVSR",
