@@ -40,7 +40,7 @@ def decisive(model: torch.nn.Module) -> torch.nn.Module:
 class Qwen4(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.dir = tempfile.TemporaryDirectory()
+        cls.dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows keeps a mapped file
         cls.root = Path(cls.dir.name)
         cls.ids = torch.randint(0, 500, (1, 24), generator=torch.Generator().manual_seed(1))
 
@@ -93,8 +93,9 @@ class Qwen4(unittest.TestCase):
 @unittest.skipUnless(torch.cuda.is_available(), "the cache of experts is on a card")
 class Cache(unittest.TestCase):
     def test_a_small_cache_writes_what_a_whole_one_writes(self):
-        root = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: [p.unlink() for p in root.iterdir()] and root.rmdir())
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
         llm = load_llm(tiny.write_qwen4(root / "c.gguf", tiny.tiny_qwen4(seed=4)), kernels=True)
         llm.model.to("cuda")
         ids = torch.randint(0, 248000, (1, 30), generator=torch.Generator().manual_seed(6)).cuda()
@@ -120,8 +121,9 @@ class Cache(unittest.TestCase):
 class Experts(unittest.TestCase):
     def setUp(self):
         self.model = tiny.tiny_qwen4(seed=3)
-        self.root = Path(tempfile.mkdtemp())
-        self.addCleanup(lambda: [p.unlink() for p in self.root.iterdir()] and self.root.rmdir())
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
 
     def layer(self, kernels: bool) -> RoutedExperts:
         path = tiny.write_qwen4(self.root / "e.gguf", self.model)

@@ -539,6 +539,15 @@ class Qwen4Ports(Qwen4, Ports):
     pass
 
 
+class Held(SimulatedBackend):
+    """A card whose free memory is what the models on it hold in fact, as a card's is (not what the manager has counted)."""
+
+    models: ModelManager
+
+    def free(self, used_by_models: int) -> int | None:
+        return self._capacity - sum(steps.held_bytes(e.module) for e in self.models._entries.values() if e.tier == "gpu")
+
+
 class Qwen4Memory(Qwen4, Memory):
     def test_the_model_counts_as_it_is_held(self):
         """With the caches of its experts on the card as large as they are set to be: here all of them."""
@@ -553,15 +562,32 @@ class Qwen4Memory(Qwen4, Memory):
         llm = self.model()
         weights = steps.held_bytes(llm, 0)
         one = sum(e.slot_bytes() for e in steps.routed(llm))  # an expert more in every layer
+        work = max(e.work_bytes() for e in steps.routed(llm))  # making a cache
         seen = {}
         with mock.patch.object(steps, "reading_bytes", lambda *_: 0), mock.patch.object(steps, "memory_bytes", lambda *_: 0):
             for name, card in (("all", weights + 8 * one), ("five", weights + 5 * one), ("too few", weights + one)):
-                self.models = ModelManager(torch, backend=SimulatedBackend(card + one // 2 + steps.MARGIN))
+                self.models = ModelManager(torch, backend=SimulatedBackend(card + work + one // 2 + steps.MARGIN))
                 out = self.fresh(new_tokens=2)
                 entry = next(iter(self.models._entries.values()))
                 seen[name] = ({e.slots for e in steps.routed(entry.module)}, entry.bytes - weights, out["streamed"])
         # fewer than a token chooses: streamed, with as many as it chooses
         self.assertEqual(seen, {"all": ({8}, 8 * one, False), "five": ({5}, 5 * one, False), "too few": ({2}, 2 * one, True)})
+
+    def test_a_cache_on_the_card_gives_room_to_what_comes_next(self):
+        """The model is on the card with all its experts; the next step needs more beside it: fewer experts, the model still whole."""
+        llm = self.model()
+        weights = steps.held_bytes(llm, 0)
+        one = sum(e.slot_bytes() for e in steps.routed(llm))
+        work = max(e.work_bytes() for e in steps.routed(llm))
+        models = self.models = ModelManager(torch, backend=Held(weights + 8 * one + work + one // 2 + steps.MARGIN))
+        models.backend.models = models
+        seen = []
+        for beside in (0, 3 * one):
+            with mock.patch.object(steps, "reading_bytes", lambda *_: 0), mock.patch.object(steps, "memory_bytes", lambda *_, b=beside: b):
+                out = self.fresh(new_tokens=2)
+            entry = next(iter(self.models._entries.values()))
+            seen.append(({e.slots for e in steps.routed(entry.module)}, out["streamed"]))
+        self.assertEqual(seen, [({8}, False), ({5}, False)])
 
     def test_what_the_layers_remember_is_counted_right(self):
         config = self.model().model.config

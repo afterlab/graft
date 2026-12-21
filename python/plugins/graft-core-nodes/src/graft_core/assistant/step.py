@@ -152,15 +152,20 @@ def held_bytes(llm: Any, slots: int | None = None) -> int:
 
 
 def pinned(experts: list[Any], device: Any) -> int:
-    """Copy the experts the caches on the card do not hold to pinned RAM, from where they come faster, when the RAM rule allows it: at least a
-    quarter of the RAM and no less than 8 GB stay free beside them. Else they are read from the file. The bytes copied."""
+    """Copy the experts the caches on the card do not hold when they are first made to pinned RAM, from where they come faster, when the RAM
+    rule allows it: at least a quarter of the RAM and no less than 8 GB stay free beside them. Else, and for those the cache gives up later,
+    they are read from the file. The bytes copied."""
     from graft import ram_info
 
     if torch.device(device).type != "cuda":
         return 0
     for e in experts:
         e.ready(device)
-    cold = [(e, [x for x in e.unpinned() if all(x not in e.host[m].pinned for m in e.host)]) for e in experts]
+    for e in experts:
+        if e.slots == e.num_experts:  # all of them on the card: the copies are not needed
+            for b in e.host.values():
+                b.pinned.clear()
+    cold = [(e, [] if any(b.pinned for b in e.host.values()) else e.unpinned()) for e in experts]  # the rest when the cache is first made
     need, info = sum(len(rest) * e.expert_bytes() for e, rest in cold), ram_info()
     if not need or info.free - need < max(info.total // 4, 8 << 30):
         return 0
@@ -256,22 +261,25 @@ class _Step:
             yield
 
     def _fits(self, entry: Any, need: int, slots: int | None) -> bool:
-        """Whether the model is on the card whole with `need` bytes beside it; with `slots` experts a layer in the caches of its experts."""
-        size, entry.bytes = entry.bytes, held_bytes(entry.module, slots)
-        try:
+        """Whether the model is on the card whole with `need` bytes beside it; with `slots` experts a layer in the caches of its experts (and the
+        work of making them)."""
+        experts = routed(entry.module)
+        if slots is None or not experts:
             return self.ctx.models.fits(self._beside(need), entry)
-        finally:
-            entry.bytes = size
+        # Asked of no model: the room counts what the model holds now (it is not in use between steps), so the work is what it would hold.
+        return self.ctx.models.fits(held_bytes(entry.module, slots) + max(1, self._beside(need + max(e.work_bytes() for e in experts))))
 
     def _slots(self, entry: Any, experts: list[Any], need: int) -> int:
-        """Experts a layer that the caches on the card hold: all of them when they fit beside `need`, else as many as fit."""
+        """Experts a layer that the caches on the card hold: all of them when they fit beside `need`, else as many as fit. A cache that fits stays
+        as it is unless a tenth of the experts more would fit: making it again takes seconds."""
         low, high = 1, experts[0].num_experts
         if self._fits(entry, need, high):
             return high
         while high - low > 1:
             middle = (low + high) // 2
             low, high = (middle, high) if self._fits(entry, need, middle) else (low, middle)
-        return low
+        now = experts[0].slots
+        return now if now <= low and low - now <= experts[0].num_experts // 10 and bool(experts[0].owner) else low
 
     @staticmethod
     def device_of(llm: LLM) -> Any:
@@ -350,6 +358,7 @@ class _Step:
             for e in experts:
                 e.set_slots(slots)
             entry.bytes = held_bytes(llm)
+            need += max(e.work_bytes() for e in experts)
         with self._placed(entry, need, whole):
             if experts and whole:
                 pinned(experts, self.device_of(llm))

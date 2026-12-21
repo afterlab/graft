@@ -51,6 +51,7 @@ class QuantExperts(nn.Module):
 
 
 MATRICES = ("gate", "up", "down")
+MAKING = 8  # experts put in kernel form at once when the cache is made
 
 
 class _Blocks:
@@ -145,6 +146,12 @@ class RoutedExperts(nn.Module):
         if self.blocks and device.type == "cuda" and not self.owner:
             self._make(device)
 
+    def work_bytes(self) -> int:
+        """Card bytes that making the cache takes beside it: the blocks of `MAKING` experts and their codes while they are put in kernel form."""
+        if not self.blocks:
+            return 0
+        return MAKING * sum(b.raw[0].numel() + 6 * b.n * b.k for b in self.host.values())
+
     def expert_bytes(self) -> int:
         """Host bytes of one expert's blocks."""
         return sum(self.host[m].raw[0].numel() for m in MATRICES) if self.blocks else 0
@@ -186,8 +193,8 @@ class RoutedExperts(nn.Module):
             b = self.host[m]
             weight = torch.empty((self.slots, *b.weight_shape), dtype=torch.int32, device=device)
             qparams = torch.empty((self.slots, *b.qparams_shape), dtype=torch.bfloat16, device=device)
-            for lo in range(0, len(order), 32):
-                chosen = order[lo:lo + 32]
+            for lo in range(0, len(order), MAKING):
+                chosen = order[lo:lo + MAKING]
                 raw = torch.stack([b.host(e) for e in chosen]).to(device, non_blocking=True)
                 w = b.kernel(raw.reshape(-1, raw.shape[-1]), device)
                 weight[lo:lo + len(chosen)] = w.weight.view(len(chosen), *b.weight_shape)
