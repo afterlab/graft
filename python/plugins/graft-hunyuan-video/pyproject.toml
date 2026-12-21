@@ -1,6 +1,6 @@
 [project]
 name = "graft-hunyuan-video-nodes"
-version = "0.1.1"
+version = "0.1.2"
 description = "Graft HunyuanVideo 1.5 pack: text and image to video and super-resolution on the core pack's shared nodes."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"

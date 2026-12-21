@@ -1,6 +1,6 @@
 [project]
 name = "graft-utils-nodes"
-version = "0.1.1"
+version = "0.1.2"
 description = "Graft utility nodes: text helpers, image blend and colour, effects, transforms and compress-and-save."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"

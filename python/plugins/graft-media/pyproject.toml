@@ -1,6 +1,6 @@
 [project]
 name = "graft-media-nodes"
-version = "0.1.1"
+version = "0.1.2"
 description = "Graft media nodes: video and audio load, save and preview on top of a user-installed ffmpeg."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
