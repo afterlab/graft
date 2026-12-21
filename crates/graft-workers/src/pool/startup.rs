@@ -75,6 +75,9 @@ impl WorkerLaunch {
             ("PYTHONUTF8", "1"),
             ("HF_HUB_OFFLINE", "1"),
             ("TRANSFORMERS_OFFLINE", "1"),
+            // ultralytics asks the name server for one.one.one.one when it is imported (its online check), also
+            // when a worker starts only for the Assistant: nothing of Graft's goes out unasked.
+            ("YOLO_OFFLINE", "true"),
             ("GRAFT_WORKER", "1"),
         ]);
         if cfg!(target_os = "linux") {
@@ -235,5 +238,34 @@ mod card_order_tests {
             None => assert_eq!(got, Some(std::ffi::OsStr::new("PCI_BUS_ID"))),
             Some(_) => assert_eq!(got, None, "the user's own value is inherited, not replaced"),
         }
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::*;
+
+    /// Libraries that look for the network by themselves are told not to: a worker sends nothing unasked.
+    #[test]
+    fn no_library_of_a_worker_looks_for_the_network_by_itself() {
+        let launch = WorkerLaunch::Python {
+            python: std::env::current_exe().unwrap(),
+            env_dir: std::env::temp_dir(),
+        };
+        let config = WorkersConfig::new(WorkerDirs {
+            temp: String::new(),
+            cache: String::new(),
+            outputs: String::new(),
+        });
+        let cmd = launch.command(&config).unwrap();
+        let env = |name: &str| {
+            cmd.get_envs()
+                .find(|(var, _)| *var == name)
+                .and_then(|(_, value)| value)
+                .map(|v| v.to_string_lossy().into_owned())
+        };
+        assert_eq!(env("HF_HUB_OFFLINE").as_deref(), Some("1"));
+        assert_eq!(env("TRANSFORMERS_OFFLINE").as_deref(), Some("1"));
+        assert_eq!(env("YOLO_OFFLINE").as_deref(), Some("true"));
     }
 }
