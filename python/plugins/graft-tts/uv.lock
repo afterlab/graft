@@ -461,7 +461,7 @@ wheels = [
 
 [[package]]
 name = "graft-core-nodes"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "../graft-core-nodes" }
 dependencies = [
     { name = "accelerate" },
@@ -513,12 +513,12 @@ dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
 
 [[package]]
 name = "graft-sdk"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "../../graft-sdk" }
 
 [[package]]
 name = "graft-tts-nodes"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "graft-core-nodes" },
@@ -555,7 +555,7 @@ dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
 
 [[package]]
 name = "graft-worker"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "../../graft-worker" }
 dependencies = [
     { name = "graft-sdk" },

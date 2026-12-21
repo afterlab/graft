@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.mesh3d",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "Graft 3D",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",

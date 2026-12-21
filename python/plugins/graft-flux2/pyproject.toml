@@ -1,6 +1,6 @@
 [project]
 name = "graft-flux2-nodes"
-version = "0.1.0"
+version = "0.1.1"
 description = "Graft FLUX.2 pack: the FLUX.2 family (klein 4B and 9B, base, dev) and FLUX 3 Image Klein on the core pack's shared nodes."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
