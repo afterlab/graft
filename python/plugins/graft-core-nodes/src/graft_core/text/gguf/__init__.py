@@ -38,6 +38,9 @@ from graft_core.text.gguf.maps import (
     IGNORED,
     NORMS,
     PROJECTORS,
+    QWEN4,
+    QWEN4_GLOBAL,
+    QWEN4_NORMS,
     T5_GLOBAL,
     VISION_BLOCK,
     VISION_GLOBAL,
@@ -71,6 +74,8 @@ def guess_arch(names: Iterable[str]) -> str:
         return "clip"
     if has("enc.blk."):
         return "t5encoder"
+    if has(".hc_attn_up."):
+        return "qwen4exp"
     if has(".ssm_a") or has(".ssm_conv1d."):
         return "qwen35"
     if has(".layer_output_scale"):
@@ -105,6 +110,9 @@ def make_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, A
     predict = {int(m.group(1)) for n in tensors for m in [re.match(r"blk\.(\d+)\.nextn\.", n)] if m}
     linear = _linear_params(arch, tensors, meta) if spec.linear_attention else {}
     plan.params.update(linear)
+    ple = sorted({int(m.group(1)) for n in tensors for m in [re.match(r"blk\.(\d+)\.ple_key\.", n)] if m}) if spec.qwen4 else []
+    if len(ple) > 1:
+        raise GGUFMapError(f"a Qwen4 file with {len(ple)} PLE layers has one n-gram table for them: Graft reads files with one")
     for name, (kind, shape) in tensors.items():
         shape = tuple(int(d) for d in shape)
         if any(p.fullmatch(name) for p in IGNORED):
@@ -116,6 +124,17 @@ def make_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, A
             if spec.t5 and name.startswith("enc.output_norm."):
                 base, suffix = "enc.output_norm", name[len("enc.output_norm."):]
             table = T5_GLOBAL if spec.t5 else GLOBAL
+            if spec.qwen4 and (base in QWEN4_GLOBAL or base == "per_layer_token_embd"):
+                if base == "per_layer_token_embd":
+                    if not ple:
+                        plan.without_target.append(name)
+                        continue
+                    target = f"model.layers.{ple[0]}.ple.ple_embedding.ngram_embedding"
+                else:
+                    target = QWEN4_GLOBAL[base]
+                steps = (("shift", {"by": -1.0}),) if base in QWEN4_NORMS and suffix == "weight" else ()
+                plan.rules[f"{target}.{suffix}"] = Rule((name,), steps, shape, kind)
+                continue
             if base not in table:
                 plan.without_target.append(name)
                 continue
@@ -131,7 +150,11 @@ def make_plan(tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, A
             continue
         base, _, suffix = rest.partition(".")
         root = f"encoder.block.{i}." if spec.t5 else f"model.layers.{i}."
-        made = _block_rules(arch, spec, root, base, suffix, name, kind, shape, linear, meta)
+        if spec.qwen4 and rest in _QWEN4_PARTNERS and f"blk.{i}.{_QWEN4_PARTNERS[rest]}" in tensors:
+            continue  # one half of a tensor its partner's rule makes
+        made = _qwen4_rules(root, rest, name, kind, shape, tensors, meta) if spec.qwen4 else None
+        if made is None:
+            made = _block_rules(arch, spec, root, base, suffix, name, kind, shape, linear, meta)
         if not made:
             plan.without_target.append(name)
         for hf, rule in made:
@@ -159,6 +182,40 @@ def _block_rules(arch: str, spec: Any, root: str, base: str, suffix: str, name: 
         heads = int(heads) if heads else shape[0] // 128  # Mistral and Llama heads are 128 wide
         steps = (("unpermute", {"heads": heads}),)
     return [(f"{root}{spec.block[base]}.{suffix}", Rule((name,), steps, shape, kind))]
+
+
+QWEN4_ARRAYS = tuple(f"qwen4exp.{k}" for k in ("ple.layer_multipliers", "ple.head_offsets", "ple.head_vocab_sizes", "attention.compress_ratios",
+                                                 "attention.recurrent_layers"))
+_QWEN4_PARTNERS = {"indexer.k_proj.weight": "indexer.q_proj.weight"}  # half -> the one whose rule makes both
+
+
+def _qwen4_rules(root: str, rest: str, name: str, kind: str, shape: tuple[int, ...], tensors: dict[str, tuple[str, tuple[int, ...]]],
+                 meta: dict[str, Any]) -> list[tuple[str, Rule]] | None:
+    """Qwen4's block tensors that Qwen3.5 does not have (None for one it has)."""
+    stem, _, suffix = rest.rpartition(".")
+    block = name[: -len(rest)]
+    if rest in ("ffn_gate_exps.weight", "ffn_up_exps.weight", "ffn_down_exps.weight"):  # kept apart: joined they would be a copy of 12 GB
+        return [(root + "mlp.experts." + rest.split("_")[1] + "_proj", Rule((name,), (), shape, kind))]
+    if rest == "indexer.q_proj.weight":
+        k = block + "indexer.k_proj.weight"
+        if k not in tensors:
+            return []
+        rows = shape[0] + int(tensors[k][1][0])
+        return [(root + "self_attn.indexer.index_qk_proj.weight", Rule((name, k), (("cat", {}),), (rows, *shape[1:]), kind))]
+    if stem in ("hc_attn_down_inject", "hc_ffn_down_inject") and suffix == "weight":
+        part = "attn_hyper_connection." if stem.startswith("hc_attn") else "mlp_hyper_connection."
+        low = int(meta.get("qwen4exp.hyper_connection.low_rank") or shape[0] - int(meta.get("qwen4exp.hyper_connection.count") or 4))
+        return [(root + part + "input_mix_weight_down.weight", Rule((name,), (("rows", {"start": 0, "stop": low}),), (low, *shape[1:]), kind)),
+                (root + part + "block_inject_weight.weight", Rule((name,), (("rows", {"start": low, "stop": shape[0]}),), (shape[0] - low, *shape[1:]),
+                                                                  kind))]
+    if rest == "ffn_gate_inp_shexp.weight":
+        return [(root + "mlp.shared_expert_gate.weight", Rule((name,), (("unsqueeze", {"dim": 0}),), (1, *shape), kind))]
+    if rest == "ple_conv1d.weight":
+        return [(root + "ple.conv1d.weight", Rule((name,), (("unsqueeze", {"dim": 1}),), (shape[0], 1, *shape[1:]), kind))]
+    if stem in QWEN4 and suffix:
+        steps = (("shift", {"by": -1.0}),) if stem in QWEN4_NORMS and suffix == "weight" else ()
+        return [(f"{root}{QWEN4[stem]}.{suffix}", Rule((name,), steps, shape, kind))]
+    return None
 
 
 def _linear_params(arch: str, tensors: dict[str, tuple[str, tuple[int, ...]]], meta: dict[str, Any]) -> dict[str, int]:
@@ -330,6 +387,10 @@ def plan_for(path: str | Path, *, strict: bool = True) -> Plan:
         plan = _plans.get(key)
     if plan is None:
         tensors, meta = read_gguf_header(p)
+        if meta.get("general.architecture") == "qwen4exp":  # the arrays of its n-gram embedding and sparse attention
+            from graft_core.loading.gguf import read_gguf_arrays
+
+            meta.update(read_gguf_arrays(p, QWEN4_ARRAYS))
         plan = make_plan(tensors, meta)
         plan.params["meta"] = meta
         with _lock:
@@ -474,10 +535,11 @@ def apply(rule: Rule, tensors: list[Any], *, kernels: bool = False) -> Any:
             idx = torch.arange(rows).reshape(heads, rows // heads // 2, 2).transpose(1, 2).reshape(-1)
             t = _rows(t, idx)
         elif op == "cat":
+            dim = kw.get("dim", 0)
             if all(_quantized(x) for x in tensors) and len({x.quant_type for x in tensors}) == 1:
-                t = _wrap(torch.cat([_blocks(x) for x in tensors]), tensors[0])
+                t = _wrap(torch.cat([_blocks(x) for x in tensors], dim=dim), tensors[0])
             else:
-                t = torch.cat([_dense(x).float() for x in tensors])
+                t = torch.cat([_dense(x).float() for x in tensors], dim=dim)
         elif op == "stack2":
             t = torch.stack([_dense(tensors[0]), _dense(tensors[1])], dim=2)
         else:
