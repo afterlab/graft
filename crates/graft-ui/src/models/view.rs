@@ -132,6 +132,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "whisper_stt" => "Whisper",
         "cohere_stt" => "Cohere Transcribe",
         "voxcpm2" => "VoxCPM2",
+        "omnivoice" => "OmniVoice",
         "mmaudio_16k" => "MMAudio 16 kHz",
         "mmaudio_44k" => "MMAudio 44.1 kHz",
         "demucs" => "Demucs",

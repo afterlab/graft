@@ -1,0 +1,274 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000d04",
+  "meta": {
+    "title": "OmniVoice one sentence in four scripts",
+    "description": "The same sentence (good morning, the weather is lovely today) spoken by OmniVoice in English, Chinese, Arabic and Hindi, in a voice designed from attributes (female, young adult). OmniVoice knows more than 600 languages; name one in the language input or leave it empty. Non-commercial use only: the weights are CC-BY-NC.",
+    "tags": [
+      "omnivoice",
+      "audio",
+      "speech",
+      "multilingual",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_en": {
+      "type": "graft.tts@1.0/OmniVoiceSpeak",
+      "title": "OmniVoice English",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "omnivoice",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Good morning, the weather is lovely today."
+        },
+        "language": {
+          "value": "English"
+        },
+        "voice": {
+          "value": "female, young adult"
+        },
+        "steps": {
+          "value": 32
+        },
+        "guidance": {
+          "value": 2
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1
+          }
+        }
+      }
+    },
+    "n_save_en": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_en:audio"
+        },
+        "filename_prefix": {
+          "value": "omnivoice-en"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_zh": {
+      "type": "graft.tts@1.0/OmniVoiceSpeak",
+      "title": "OmniVoice Chinese",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "omnivoice",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "早上好，今天天气真好。"
+        },
+        "language": {
+          "value": "Chinese"
+        },
+        "voice": {
+          "value": "female, young adult"
+        },
+        "steps": {
+          "value": 32
+        },
+        "guidance": {
+          "value": 2
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1
+          }
+        }
+      }
+    },
+    "n_save_zh": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_zh:audio"
+        },
+        "filename_prefix": {
+          "value": "omnivoice-zh"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_ar": {
+      "type": "graft.tts@1.0/OmniVoiceSpeak",
+      "title": "OmniVoice Arabic",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "omnivoice",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "صباح الخير، الطقس جميل اليوم."
+        },
+        "language": {
+          "value": "Standard Arabic"
+        },
+        "voice": {
+          "value": "female, young adult"
+        },
+        "steps": {
+          "value": 32
+        },
+        "guidance": {
+          "value": 2
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1
+          }
+        }
+      }
+    },
+    "n_save_ar": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_ar:audio"
+        },
+        "filename_prefix": {
+          "value": "omnivoice-ar"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_hi": {
+      "type": "graft.tts@1.0/OmniVoiceSpeak",
+      "title": "OmniVoice Hindi",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "omnivoice",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "सुप्रभात, आज मौसम बहुत सुहावना है।"
+        },
+        "language": {
+          "value": "Hindi"
+        },
+        "voice": {
+          "value": "female, young adult"
+        },
+        "steps": {
+          "value": 32
+        },
+        "guidance": {
+          "value": 2
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1
+          }
+        }
+      }
+    },
+    "n_save_hi": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_hi:audio"
+        },
+        "filename_prefix": {
+          "value": "omnivoice-hi"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_en": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_save_en": {
+          "pos": [
+            500,
+            0
+          ]
+        },
+        "n_zh": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_save_zh": {
+          "pos": [
+            500,
+            750
+          ]
+        },
+        "n_ar": {
+          "pos": [
+            0,
+            1500
+          ]
+        },
+        "n_save_ar": {
+          "pos": [
+            500,
+            1500
+          ]
+        },
+        "n_hi": {
+          "pos": [
+            0,
+            2250
+          ]
+        },
+        "n_save_hi": {
+          "pos": [
+            500,
+            2250
+          ]
+        }
+      }
+    }
+  }
+}

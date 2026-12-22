@@ -18,7 +18,9 @@ from graft_tts.kokoro.model import KModel
 from graft_tts.qwen3tts import pipeline as qwen3
 from graft_tts.voxcpm import loader as voxcpm_loader, pipeline as voxcpm
 from graft_tts.voxcpm.config import ModelConfig as VoxCPMConfig
-from graft_tts_dev import chatterbox_check, cohere_tiny, kokoro_check, qwen3tts_check, voxcpm_tiny
+from graft_tts.omnivoice import loader as omnivoice_loader, pipeline as omnivoice
+from graft_tts.omnivoice.config import ModelConfig as OmniVoiceConfig
+from graft_tts_dev import chatterbox_check, cohere_tiny, kokoro_check, omnivoice_tiny, qwen3tts_check, voxcpm_tiny
 
 
 def _tokens(text: str, **_kw: Any) -> Any:
@@ -100,6 +102,30 @@ def _speak_voxcpm2(bundle: Any) -> torch.Tensor:
         return voxcpm.speak(bundle, "Hello.", reference=clip, reference_text="A line.", steps=3, seed=7, on_audio=lambda piece: None)
 
 
+class _OmniTokens:
+    def __call__(self, text: str) -> list[int]:
+        return [ord(c) % 90 + 3 for c in text]
+
+
+def _omnivoice() -> torch.nn.Module:
+    from transformers.models.higgs_audio_v2_tokenizer.configuration_higgs_audio_v2_tokenizer import HiggsAudioV2TokenizerConfig
+
+    torch.manual_seed(0)
+    bundle = omnivoice_loader.build(OmniVoiceConfig.read(omnivoice_tiny.config()), HiggsAudioV2TokenizerConfig.from_dict(omnivoice_tiny.codec_config()),
+                                    _OmniTokens(), meta=False)
+    for p in bundle.parameters():
+        if p.dim() >= 2:
+            p.data.normal_(0, 0.2)
+    return bundle.eval().requires_grad_(False)
+
+
+def _speak_omnivoice(bundle: Any) -> torch.Tensor:
+    """Clone with the transcript (every part runs: the audio tokenizer's encoder and decoder, the language model and its heads)."""
+    clip = torch.randn(24000, generator=torch.Generator().manual_seed(1)) * 0.1
+    wave = omnivoice.speak(bundle, "Hello.", reference=clip, reference_text="A line.", steps=2, seed=7)
+    return torch.from_numpy(wave)
+
+
 CASES = {
     "kokoro": network(lambda: KModel(kokoro_check.TINY).eval(), lambda m: kokoro_check.run(m, "abc de.", torch.randn(1, 256, generator=torch.Generator().manual_seed(1)), 1)),
     "qwen3_tts.base": _qwen3("base"), "qwen3_tts.custom_voice": _qwen3("custom_voice"),
@@ -107,4 +133,5 @@ CASES = {
     "whisper": network(_whisper, _hear),
     "cohere": network(_cohere, _transcribe),
     "voxcpm2": network(_voxcpm2, _speak_voxcpm2),
+    "omnivoice": network(_omnivoice, _speak_omnivoice),
 }

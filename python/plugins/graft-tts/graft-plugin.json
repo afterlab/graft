@@ -62,6 +62,10 @@
     {
       "id": "voxcpm2",
       "title": "VoxCPM2"
+    },
+    {
+      "id": "omnivoice",
+      "title": "OmniVoice"
     }
   ],
   "opaque_types": [],
@@ -855,6 +859,191 @@
         "text to speech",
         "tts",
         "voice"
+      ],
+      "category_labels": {
+        "audio/speech": "Speech"
+      }
+    },
+    {
+      "id": "OmniVoiceSpeak",
+      "version": "1.0",
+      "title": "OmniVoice speak",
+      "category": "audio/speech",
+      "description": "Speak text with OmniVoice, which knows more than 600 languages. With nothing else wired it picks a voice that fits; voice attributes (\"female, young adult, british accent\") design one. A reference clip with its transcript clones its voice. Marks such as [laughter] or [sigh] in the text are spoken as sounds; pinyin with tone digits (ZHE2 SHI4) and CMU phonemes in brackets ([B EY1 S]) fix a pronunciation. The weights are for non-commercial use (CC-BY-NC). Runs offline.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<tts>",
+          "widget": {
+            "model": {
+              "kind": "tts",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "language",
+          "ty": "String",
+          "description": "A language name (German) or id (de). Empty: the model decides; naming the language is a little better.",
+          "optional": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "voice",
+          "ty": "String",
+          "description": "Voice attributes, comma separated, at most one of each kind: male or female; child, teenager, young adult, middle-aged, elderly; very low, low, moderate, high or very high pitch; whisper; an accent (british accent, indian accent ...) or a Chinese dialect (四川话 ...).",
+          "optional": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "reference",
+          "ty": "Audio",
+          "description": "A clip of the voice to clone: 3 to 10 seconds of clean speech.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "reference_text",
+          "ty": "String",
+          "description": "What the reference clip says, word for word (a Whisper node can write it).",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Decoding steps: more is a little cleaner and slower; 16 is fast.",
+          "constraints": {
+            "min": 4,
+            "max": 64,
+            "step": 1
+          },
+          "default": 32
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "description": "How firmly the text is followed (0 switches the comparison pass off).",
+          "constraints": {
+            "min": 0.0,
+            "max": 6.0,
+            "step": 0.1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 2.0
+        },
+        {
+          "name": "speed",
+          "ty": "Float",
+          "description": "Above 1 shortens the speech, below 1 lengthens it.",
+          "constraints": {
+            "min": 0.5,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_tts.omnivoice.nodes:omnivoice_speak",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "24 kHz",
+        "600 languages",
+        "k2-fsa",
+        "laughter",
+        "multilingual",
+        "narration",
+        "omnivoice",
+        "pinyin",
+        "pronunciation",
+        "speech",
+        "text to speech",
+        "tts",
+        "voice clone",
+        "voice cloning",
+        "voice design"
       ],
       "category_labels": {
         "audio/speech": "Speech"
@@ -1787,6 +1976,22 @@
     },
     {
       "kind": "tts",
+      "arch": "omnivoice",
+      "description": "OmniVoice folder (config.json, model.safetensors, tokenizer.json, audio_tokenizer/)",
+      "folder": true,
+      "config": {
+        "model_type": "omnivoice"
+      },
+      "files": [
+        "config.json",
+        "model.safetensors",
+        "tokenizer.json",
+        "audio_tokenizer/config.json",
+        "audio_tokenizer/model.safetensors"
+      ]
+    },
+    {
+      "kind": "tts",
       "arch": "qwen3_tts",
       "description": "Qwen3-TTS folder (config.json, model.safetensors, tokenizer files, speech_tokenizer/)",
       "folder": true,
@@ -2439,6 +2644,64 @@
       }
     },
     {
+      "id": "omnivoice",
+      "title": "OmniVoice (text to speech, 600+ languages, voice design and cloning, 24 kHz; non-commercial)",
+      "kind": "tts",
+      "source": {
+        "type": "hugging_face",
+        "repo": "k2-fsa/OmniVoice",
+        "revision": "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1",
+        "patterns": [
+          "config.json",
+          "model.safetensors",
+          "tokenizer.json",
+          "audio_tokenizer/config.json",
+          "audio_tokenizer/model.safetensors",
+          "audio_tokenizer/LICENSE"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 2238,
+          "sha256": "5e359117e13b420c5e0c925d4aba650d624767131f1d1746928f8b850d5dc372"
+        },
+        {
+          "path": "model.safetensors",
+          "size": 2450344112,
+          "sha256": "730839316de585f4c8298ec0e1712efc10fb19c6fa4e36eb741cb8d51ebcf6aa"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 11423986,
+          "sha256": "408f669b7e2b045fdf54201d815bd364e6667dbd845115da81239c40bc6dcfd1"
+        },
+        {
+          "path": "audio_tokenizer/config.json",
+          "size": 2531,
+          "sha256": "eefb20806f7104e77c9a5277c9df0f9bb8826b08eb1d4e8ab2b9829b6ef9fac1"
+        },
+        {
+          "path": "audio_tokenizer/model.safetensors",
+          "size": 805665628,
+          "sha256": "fe7c5e8785e0a05833e1bfc3e002ec7f55af21e306b2e7154a448c1f54ccfb0d"
+        },
+        {
+          "path": "audio_tokenizer/LICENSE",
+          "size": 9171,
+          "sha256": "ac933dc084d119bd20401956b90d11ae87c248b2da62622cd580d82cdf2fa049"
+        }
+      ],
+      "description": "OmniVoice (0.6B) by k2-fsa: speech in more than 600 languages at 24 kHz, a voice designed from attributes, cloning from a clip with its transcript, laughter and other non-verbal marks, pronunciation by pinyin or phonemes. Includes the Higgs Audio audio tokenizer.",
+      "arch": "omnivoice",
+      "folder": true,
+      "license": {
+        "name": "CC-BY-NC-4.0 weights; Boson Higgs Audio 2 Community License tokenizer",
+        "url": "https://huggingface.co/k2-fsa/OmniVoice",
+        "note": "The weights are for non-commercial use only (CC-BY-NC 4.0, because of their training data); only the code is Apache-2.0. The audio tokenizer inside the download is under Boson's Higgs Audio 2 Community License, which is based on the Llama 3 licence: a product that distributes or makes it available must show Boson's attribution notice, more than 100,000 annual active users need a licence from Boson, and neither the tokenizer nor its output may be used to improve another large language model. Read both licences on the model page before you use the voices for work. Do not clone a voice without its owner's consent."
+      }
+    },
+    {
       "id": "chatterbox-english",
       "title": "Chatterbox (English voice cloning)",
       "kind": "tts",
@@ -2967,6 +3230,6 @@
       }
     }
   ],
-  "manifest_hash": "c133f5412d453406adaf50879416d518dc1a7b078ef88b47808efa81356c22c0",
-  "code_hash": "5e58ad757c72f4407c1edb72313f6fbf1db2a30aadfe9af6867dddac96064135"
+  "manifest_hash": "629a7249b2f8a88eb93e9a0cc4a19f77bcf0f29942c64b2b549a8d396c1b52c2",
+  "code_hash": "44feb66cfb8479f4b0c7b0ac0afff70f82371bfa2f2d33e18a270e538eea5825"
 }

@@ -222,6 +222,7 @@ BESIDE: dict[str, tuple[str, ...] | str] = {
     "graft-tts/src/graft_tts/chatterbox/nodes.py": ("chatterbox.english", "chatterbox.turbo"),
     "graft-tts/src/graft_tts/kokoro/nodes.py": ("kokoro",), "graft-tts/src/graft_tts/whisper/nodes.py": ("whisper",),
     "graft-tts/src/graft_tts/cohere/nodes.py": ("cohere",), "graft-tts/src/graft_tts/voxcpm/nodes.py": ("voxcpm2",),
+    "graft-tts/src/graft_tts/omnivoice/nodes.py": ("omnivoice",),
     "graft-tts/src/graft_tts/qwen3tts/nodes.py": ("qwen3_tts.base", "qwen3_tts.custom_voice"),
 }
 
