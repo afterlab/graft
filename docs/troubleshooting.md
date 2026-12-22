@@ -43,6 +43,11 @@ was built from, so a copied binary works while that checkout exists. The error l
 loader node, or pass it with `--set`. A model is named by its path inside its model folder, as
 `graft models list` shows it (`checkpoints/my-sdxl-model.safetensors`), not by the bare file name.
 
+**A gated download is refused.** The message says "HTTP 401" or "HTTP 403" and either "the source needs a Hugging Face token" or
+"the source refused the Hugging Face token". Three causes: you have not accepted the terms on the model's Hugging Face page
+(open it with the account the token belongs to and accept), no token is saved (Preferences > Models, or `graft models token set`),
+or the token has no access (make a read token on the account that accepted the terms). Then download again; the part already fetched is kept. See [Gated models](models.md#gated-models).
+
 **My model is listed as `unsupported`.** The reason follows on the same line: it is a family Graft does not run
 yet, or a file it cannot read. `graft models list --json` shows what the header check found.
 
