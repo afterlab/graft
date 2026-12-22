@@ -13,6 +13,8 @@
   masks are `LatentValue.part_masks` (the main part may use `noise_mask`); a partial mask blends as the single-part inpaint path does.
 - Noise: the main part draws `ctx.noise(seed)` exactly as a single-part run would; part k > 0 uses the seed `part_seed(seed, k)`, so parts
   never share noise. Ancestral and SDE noise and the extensions' `noise` follow the same rule. Each part's noise hash is logged.
+- Every part but the main one knows the main part's model sampling (`ms.lead`, with its token count `seq`), so a scheduler can place it on
+  the main part's clock (`sana_video25_fewstep`).
 - Previews show the main video part (its first latent frame).
 """
 
@@ -81,6 +83,8 @@ def parts_of(family: Any, model: g.ModelHandle, latent: g.LatentValue, req: Requ
     for k in names:
         spec, own = _part_spec(model, family, k, k == main)
         ms = spec.build(**size_of(layout.parts[k], tuple(latent.parts[k].shape)), steps=req.steps)
+        if k != main:
+            ms.lead = out[main].ms
         own_denoise[k] = float(own.get("denoise", 1.0))
         denoise, mask = float(req.denoise) * own_denoise[k], masks.get(k)
         kept = denoise <= 0.0 or (mask is not None and float(torch.as_tensor(mask).float().max()) <= 0.0)

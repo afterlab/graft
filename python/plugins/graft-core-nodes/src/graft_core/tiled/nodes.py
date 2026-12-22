@@ -14,7 +14,7 @@ from graft_core.tiled.run import Settings, tiled_upscale
 
 @g.node(
     id="TiledUpscale",
-    version="1.1",
+    version="1.2",
     title="Tiled upscale",
     category="image/upscale",
     keywords=["UltimateSDUpscale", "ultimate sd upscale", "sd upscale", "tiled diffusion", "upscale in tiles"],

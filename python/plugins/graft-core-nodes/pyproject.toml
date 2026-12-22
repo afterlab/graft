@@ -45,7 +45,7 @@ sdk = ">=0.1, <0.2"
 modules = ["graft_core.**.nodes"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 # The architectures are declared in code (g.arch_spec in each family's module), with the Sampler settings that fit them.
-subgraph_nodes = [{ id = "DetailPass", version = "1.1", file = "subgraphs/detail_pass.graft.json" }]
+subgraph_nodes = [{ id = "DetailPass", version = "1.2", file = "subgraphs/detail_pass.graft.json" }]
 opaque_types = [
     { kind = "graft.core.upscale_model", title = "Upscale model" },
     { kind = "graft.core.crop", title = "Crop region" },

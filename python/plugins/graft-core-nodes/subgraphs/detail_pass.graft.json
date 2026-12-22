@@ -223,7 +223,8 @@
             "res_multistep",
             "er_sde",
             "heun",
-            "lcm"
+            "lcm",
+            "flow_renoise"
           ]
         },
         "bind": [
@@ -244,7 +245,9 @@
             "simple",
             "beta",
             "kl_optimal",
-            "ideogram_logit_normal"
+            "ideogram_logit_normal",
+            "uniform",
+            "sana_video25_fewstep"
           ]
         },
         "bind": [
