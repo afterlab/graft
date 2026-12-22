@@ -85,6 +85,14 @@ def quantize(chunk: torch.Tensor) -> torch.Tensor:
     return chunk.clamp(0, 1).mul(255).add(0.5).floor().to(torch.uint8).permute(0, 2, 3, 1).cpu()
 
 
+def _card_memory(device: torch.device) -> tuple[int | None, int | None]:
+    """Free bytes on the card (what torch holds unused counts as free) and its size; (None, None) off a GPU."""
+    if device.type != "cuda" or not torch.cuda.is_available():
+        return None, None
+    free, total = torch.cuda.mem_get_info(device)
+    return int(free + torch.cuda.memory_reserved(device) - torch.cuda.memory_allocated(device)), int(total)
+
+
 def _card_is_full(err: Exception) -> bool:
     return g.is_out_of_memory(err) and not isinstance(err, MemoryError) and "can't allocate memory" not in str(err)
 
@@ -159,13 +167,13 @@ def obssplat_upscale_video(ctx: g.Context, *, model, video, scale, time, scene_c
 
     with ctx.models.use(entry), torch.inference_mode(), runtime.strict_fp32():
         net = entry.module
-        device = next(net.parameters()).device
+        device = torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")  # the task's device (weights may stream)
         lr = frames[..., :3]
         lr = (lr.float() / 255.0 if lr.dtype == torch.uint8 else lr.float()).clamp(0, 1)
         cuts = scene_cuts == "on" or (scene_cuts == "auto" and time > 1)
         spans = runtime.shots(runtime.luma_diffs(lr.permute(0, 3, 1, 2))) if cuts else [(0, count)]
         eh, ew = (box[2] - box[0], box[3] - box[1]) if box else (h, w)
-        free, card = torch.cuda.mem_get_info(device) if device.type == "cuda" else (None, None)
+        free, card = _card_memory(device)
         plan = runtime.memory_plan(eh, ew, scale, free, card, tile=int(tile), group_bytes=GROUP_BYTES)
         size, budget, group = plan.tile, plan.budget, plan.group
         stitch = device if plan.stitch_on_card else torch.device("cpu")
