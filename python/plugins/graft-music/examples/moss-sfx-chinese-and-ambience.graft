@@ -1,0 +1,429 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f2b1-bb87-7be5-80f4-809f10e7ebde",
+  "meta": {
+    "title": "MOSS-SoundEffect Chinese prompt and a 30 s ambience",
+    "description": "Two sounds from one set of loaders: rain on a tin roof described in Chinese (8 s), then a 30 s forest ambience in English. The model always works on 30 s and each sound is cut to its length.",
+    "tags": [
+      "moss_sfx",
+      "audio",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.music": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_dit": {
+      "type": "graft.music@1.0/LoadMossSfxModel",
+      "title": "MOSS-SoundEffect",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "moss_sfx"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.music@1.0/LoadMossSfxTextEncoder",
+      "title": "Qwen3 1.7B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_1.7b"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.music@1.0/LoadMossSfxVAE",
+      "title": "DAC decoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "moss_sfx"
+          }
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.music@1.0/TextEncodeMossSfx",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        },
+        "seconds": {
+          "value": 0
+        }
+      }
+    },
+    "n_len_zh": {
+      "type": "graft.music@1.0/EmptyMossSfxLatent",
+      "title": "Length (Chinese)",
+      "inputs": {
+        "seconds": {
+          "value": 8
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_pos_zh": {
+      "type": "graft.music@1.0/TextEncodeMossSfx",
+      "title": "Prompt (Chinese)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "雨点打在铁皮屋顶上，远处传来隆隆的雷声。"
+        },
+        "seconds": {
+          "from": "n_len_zh:seconds"
+        }
+      }
+    },
+    "n_seed_zh": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 11
+          }
+        }
+      }
+    },
+    "n_gen_zh": {
+      "type": "graft.core@1.4/Sampler",
+      "title": "Sampler (Chinese)",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "positive": {
+          "from": "n_pos_zh:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_len_zh:latent"
+        },
+        "seed": {
+          "from": "n_seed_zh:seed"
+        },
+        "steps": {
+          "value": 100
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec_zh": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_gen_zh:latent"
+        }
+      }
+    },
+    "n_trim_zh": {
+      "type": "graft.media@1.1/TrimAudio",
+      "title": "Cut to length (Chinese)",
+      "inputs": {
+        "audio": {
+          "from": "n_dec_zh:audio"
+        },
+        "start": {
+          "value": 0
+        },
+        "end": {
+          "from": "n_len_zh:seconds"
+        }
+      }
+    },
+    "n_save_zh": {
+      "type": "graft.media@1.1/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_trim_zh:audio"
+        },
+        "filename_prefix": {
+          "value": "moss-sfx_zh"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_len_amb": {
+      "type": "graft.music@1.0/EmptyMossSfxLatent",
+      "title": "Length (30 s)",
+      "inputs": {
+        "seconds": {
+          "value": 30
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_pos_amb": {
+      "type": "graft.music@1.0/TextEncodeMossSfx",
+      "title": "Prompt (30 s)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A quiet forest at dawn: birds singing, a gentle stream, leaves rustling in a light breeze."
+        },
+        "seconds": {
+          "from": "n_len_amb:seconds"
+        }
+      }
+    },
+    "n_seed_amb": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 5
+          }
+        }
+      }
+    },
+    "n_gen_amb": {
+      "type": "graft.core@1.4/Sampler",
+      "title": "Sampler (30 s)",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "positive": {
+          "from": "n_pos_amb:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_len_amb:latent"
+        },
+        "seed": {
+          "from": "n_seed_amb:seed"
+        },
+        "steps": {
+          "value": 100
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec_amb": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_gen_amb:latent"
+        }
+      }
+    },
+    "n_trim_amb": {
+      "type": "graft.media@1.1/TrimAudio",
+      "title": "Cut to length (30 s)",
+      "inputs": {
+        "audio": {
+          "from": "n_dec_amb:audio"
+        },
+        "start": {
+          "value": 0
+        },
+        "end": {
+          "from": "n_len_amb:seconds"
+        }
+      }
+    },
+    "n_save_amb": {
+      "type": "graft.media@1.1/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_trim_amb:audio"
+        },
+        "filename_prefix": {
+          "value": "moss-sfx_amb"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_dit": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            225
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            475
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            600
+          ]
+        },
+        "n_len_zh": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_pos_zh": {
+          "pos": [
+            400,
+            225
+          ]
+        },
+        "n_seed_zh": {
+          "pos": [
+            775,
+            0
+          ]
+        },
+        "n_gen_zh": {
+          "pos": [
+            775,
+            225
+          ]
+        },
+        "n_dec_zh": {
+          "pos": [
+            1150,
+            0
+          ]
+        },
+        "n_trim_zh": {
+          "pos": [
+            1150,
+            225
+          ]
+        },
+        "n_save_zh": {
+          "pos": [
+            1525,
+            0
+          ]
+        },
+        "n_len_amb": {
+          "pos": [
+            400,
+            900
+          ]
+        },
+        "n_pos_amb": {
+          "pos": [
+            400,
+            1125
+          ]
+        },
+        "n_seed_amb": {
+          "pos": [
+            775,
+            900
+          ]
+        },
+        "n_gen_amb": {
+          "pos": [
+            775,
+            1125
+          ]
+        },
+        "n_dec_amb": {
+          "pos": [
+            1150,
+            900
+          ]
+        },
+        "n_trim_amb": {
+          "pos": [
+            1150,
+            1125
+          ]
+        },
+        "n_save_amb": {
+          "pos": [
+            1525,
+            900
+          ]
+        }
+      }
+    }
+  }
+}
