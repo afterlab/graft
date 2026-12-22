@@ -15,6 +15,7 @@ in this folder lists where every file came from.
 | `qwen-tokenizer/` | byte-level BPE vocabulary and merges shared by Qwen3, Qwen3-VL and Qwen2.5-VL | text runtime tokenizers |
 | `qwen3/`, `qwen3-vl/`, `qwen2.5-vl/` | release configs (language-model settings: RoPE base and sections, norm epsilon) and `tokenizer_config.json` (each family's added tokens and chat template) | decoder-LLM text encoders (`graft_core.text`) |
 | `qwen3.5/` | Qwen3.5 release config and its own tokenizer (`tokenizer/`: vocabulary, merges, added tokens, chat template) | Qwen3.5 text encoders |
+| `qwen4/` | Qwen4-35B-A3B's architecture (its tokenizer and picture processor are Qwen3.5's) | the assistant's Qwen4 |
 | `qwen3-vl/`, `qwen2.5-vl/`, `qwen3.5/` (`preprocessor_config.json`, `video_preprocessor_config.json`) | the releases' image and video processor settings (patch, merge, temporal patch, pixel bounds, normalisation) | VL picture and video inputs (`graft_core.text.vision`) |
 | `clip-vit-h/` | `CLIPVisionModelWithProjection` config and image processor (OpenCLIP ViT-H/14, 224 px) | Wan image-to-video image encoder |
 | `siglip/`, `siglip2/` | SigLIP so400m-patch14-384 and SigLIP2 so400m-patch16-naflex configs and image processors | SigLIP image encoders (HunyuanVideo I2V, Redux, Z-Image Omni) |

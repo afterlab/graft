@@ -534,6 +534,7 @@ pub fn guess_arch(name: &str) -> Option<&'static str> {
         ("hunyuan3d", "hunyuan3d"),
         ("trellis2", "trellis2"),
         ("pixal3d", "pixal3d"),
+        ("direct3dv3", "direct3d_v3"),
         ("minimaxmusic", "minimax_music3"),
         ("h3image", "h3_image"),
         ("minimaxh3", "h3"),

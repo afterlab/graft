@@ -447,7 +447,7 @@ fn a_node_no_decoder_crops_for_keeps_its_size() {
 #[test]
 fn a_family_is_offered_the_sizes_it_is_made_for() {
     let specs = Specs::load(None);
-    let ty: NodeTypeRef = "graft.core@1.0/EmptyLatent".parse().unwrap();
+    let ty: NodeTypeRef = "graft.core@1.1/EmptyLatent".parse().unwrap();
     let spec = specs.spec(&ty).expect("EmptyLatent");
     let preset = graft_graph::size::size_preset(&spec).expect("a size preset");
     let large = ["1920x1080", "2560x1440", "3840x2160"];

@@ -361,6 +361,11 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `krea-2-edit` | Krea 2 Turbo with a Krea 2 edit LoRA edits `input/source.png` from an instruction (grounded prompt, reference fitted to the output) |
 | `moss` | MOSS-Image text to image, 28 steps: MOSS-Image SFT text to image at 1024x1024: Qwen3.5-9B prompt and negative, 28 Euler steps on the simple schedule (sigma shift 5), CFG 3 with the negative side skipping block 22, the FLUX.2 VAE, fixed seed |
 | `moss-edit` | MOSS-Image edit a picture, fixed seed: Edit one picture with the MOSS edit LoRA on MOSS-Image SFT: the source scaled to one megapixel and encoded, added as the reference of both the prompt and the negative (reference tokens at t = 0, attending only to themselves), the output the size of the source (its latent at denoise 1), 30 Euler steps at CFG 4 with the negative side skipping block 22 |
+| `ideogram-4.6-2-step-lora` | Ideogram 4.6 dev with the 2-step DMD2 LoRA: its own schedule at 2 steps, no guidance, 1024x1024 (licence with a revenue limit) |
+| `ideogram-4.6-3-step-lora` | Ideogram 4.6 dev with the 3-step eDMD LoRA: 3 steps, no guidance, 1824x1024 (licence with a revenue limit) |
+| `ideogram-4.6-magic-prompt` | the Ideogram 4.6 magic prompt (its LoRA on the Qwen3-VL-8B) writes the JSON caption of a short prompt, drawn at 2048x2048 in 12 steps and saved beside the picture (licence with a revenue limit) |
+| `ideogram-4.6-outpaint-lora` | Ideogram 4.6 dev with the outpaint LoRA at 0.5: `input/fox.jpg` on a gray 1600x736 canvas as the reference, the gray filled with more of the scene, snapback puts the picture's pixels back (licence with a revenue limit) |
+| `ideogram-4.6-upscale-lora` | Ideogram 4.6 dev with the restore LoRA: `input/speaker-low-res.jpg` at one megapixel as the reference, redrawn sharp at 2656x1488 (licence with a revenue limit) |
 | `prompt-enhancer-qwen-image-21` | the Qwen-Image 2.1 prompt enhancer rewrites a short prompt (greedy), saved with Save text |
 | `qwen-image` | Qwen-Image 2512 (Q4_K_M GGUF) at 1024x1024, 30 steps, true CFG 4, the transformer at a 12 GB VRAM budget |
 | `qwen-image-21-fun-controlnet` | Qwen-Image 2.1 Turbo following a Depth Anything 3 depth map through the Qwen-Image 2.1 Fun ControlNet Union patch |
@@ -427,9 +432,9 @@ tab, or the start screen). Image to image and tiled upscale start from your pict
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio). The audio packs
 bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song` and `stable-audio-3-proof`
 (`graft-music`), `stems-vocals` and `stems-demucs-karaoke` (`graft-stems`), `mmaudio-sound-for-video` (`graft-mmaudio`), and
-`kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices` and `whisper-subtitles` (`graft-tts`). Templates for the audio families
+`kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices`, `voxcpm2-clone`, `omnivoice-languages`, `whisper-subtitles` and `cohere-align-lyrics` (`graft-tts`). Templates for the audio families
 (`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`,
-`mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `whisper-subtitles`) are in Library sidebar > Templates.
+`mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `voxcpm2-voice-design`, `omnivoice-clone`, `whisper-subtitles`, `cohere-transcribe-subtitles`) are in Library sidebar > Templates.
 
 ### 3D and restoration
 
@@ -443,17 +448,20 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`trellis2-structure-512`](../python/plugins/graft-3d/examples/trellis2-structure-512.graft) | the first stages only: which voxels the object fills, saved as a blocky GLB |
 | [`pixal3d-image-1024`](../python/plugins/graft-3d/examples/pixal3d-image-1024.graft) | Pixal3D from one picture to a textured GLB, through the 1024 cascade |
 | [`pixal3d-multiview-1024`](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | the same from four views of one object (the release's example views) |
+| [`direct3d-v3-clay-render`](../python/plugins/graft-3d/examples/direct3d-v3-clay-render.graft) | Direct3D-V3: Qwen-Image 2.1 Turbo redraws a picture as a clay render (non-commercial licence), and Direct3D-V3 refines TRELLIS.2's mesh of the object guided by it |
 | [`hunyuan3d-shape`](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Hunyuan3D 2.1: picture to an untextured GLB |
 | [`hunyuan3d-paint`](../python/plugins/graft-3d/examples/hunyuan3d-paint.graft) | Hunyuan3D 2.1: picture to shape, then painted from six views and baked to a textured GLB |
 | [`seedvr2-upscale-image`](../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | SeedVR2 3B: a picture 2x, beside a plain bicubic 2x |
 | [`seedvr2-upscale-video`](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | SeedVR2 3B: 16 frames of a clip 2x, with its sound |
 | [`relayvsr-upscale-video-x4`](../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | RelayVSR: 16 frames at 320x240 to 1280x960 |
+| [`kandinsky-imagesr-upscale-2.0`](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | Kandinsky ImageSR 2.0: a picture 2x in 1024 px tiles, beside a plain bicubic 2x |
+| [`kandinsky-vsr-upscale-video-x4`](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | Kandinsky 6.0 VSR 2.0: a 33-frame 384x384 clip 4x, to 1536x1536 |
 | [`sdxl-face-restore`](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | an SDXL portrait made small and large again, then restored by GFPGAN v1.4 and by RestoreFormer++ |
 | [`video-cleanup`](../python/plugins/graft-restore/examples/video-cleanup.graft) | a clip with black bars, interlacing, grain, flicker and shake, cleaned in the order that works best; no model needed |
 | [`perspective-correct`](../python/plugins/graft-restore/examples/perspective-correct.graft) | a page photographed at an angle made flat, and a leaning building straightened; no model needed |
 
-Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`
-and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
+Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`,
+`kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
 background is already transparent.
 
 <p align="center">

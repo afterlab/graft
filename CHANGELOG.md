@@ -5,6 +5,42 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-22
+
+### Added
+
+- **Kandinsky ImageSR 2.0 and 2.0 Flash:** one-step picture clean-up and 2x/4x upscaling with a creativity control (restoration pack,
+  template "Kandinsky ImageSR upscale a picture").
+- **Kandinsky VSR:** upscale video x2, x2.25 or x4 with Kandinsky 6.0 VSR 2.0 (restoration pack, template "Kandinsky VSR video upscale").
+- **Direct3D-V3:** refine a coarse 3D model into a detailed one with a picture of the same view (3D pack, template "Direct3D-V3 photo to
+  detailed 3D model", with TRELLIS.2 as the coarse mesh). The example that makes the picture first as a clay render uses Qwen-Image 2.1
+  Turbo, whose licence is non-commercial.
+- **Cohere Transcribe 2.0 and Nano:** speech to text in 14 languages, word timestamps, verbatim or clean text, and a node that times a
+  known text (lyrics) against audio (speech pack, template "Cohere Transcribe subtitles").
+- **VoxCPM2:** text to speech in 30 languages at 48 kHz, a voice designed from a description, cloning from a clip with style control, and
+  the closest clone from a clip with its transcript; the sound streams while it is made (speech pack, template "VoxCPM2 voice design").
+- **Ideogram 4.6 dev:** text to image with text that reads, and picture editing from reference pictures, with its step LoRAs (2 and 3
+  steps), outpaint and restore LoRAs, a magic prompt that writes the JSON caption, a caption node and snapback that puts the
+  untouched pixels back (core pack, templates "Ideogram 4.6 text to image" and "Ideogram 4.6 edit a picture"). The weights are free to
+  use below 1 million USD yearly revenue and need a licence from Ideogram above it, and they are gated: accept the terms on Hugging Face and save
+  your token ([Gated models](docs/models.md#gated-models)).
+- **OmniVoice:** text to speech in more than 600 languages at 24 kHz, a voice designed from attributes, cloning from a clip with its
+  transcript, laughter and other sounds and pronunciation hints in the text (speech pack, template "OmniVoice clone a voice"). The
+  weights are for non-commercial use (CC-BY-NC); the audio tokenizer in the download is under Boson's Higgs Audio 2 Community License.
+- **Qwen4 35B-A3B** is in the Assistant's model list. It was scored with the Assistant's 20 tasks: as many solved as Qwen3.8 27B but
+  slower, so it is not suggested for a card ([The Assistant](docs/assistant.md)).
+- Graft now offers downloads for 200 models instead of 180.
+
+### Changed
+
+- The 0.1.x freeze has the new nodes, model rules and downloads added; nothing that 0.1.1 promised changed.
+- The docs name the card size they were measured on, not the card's model.
+
+### Fixed
+
+- A compiled model that runs on the processor while a graphics card is present no longer compiles again on its second run (the int8
+  rotation tables were prepared for the card instead of the processor).
+
 ## [0.1.1] - 2026-12-21
 
 ### The big things
@@ -332,7 +368,7 @@ works out of the box.
 
 - **3D from a picture.** TRELLIS.2 (512, and the cascade to 1024), Pixal3D (one picture, or several views of the object) and
   Hunyuan3D 2.1 (the shape, then its textures painted from six views). Each has a template that starts from an ordinary photo:
-  BiRefNet cuts the object out first. On an RTX 4090 the TRELLIS.2 template took 11 seconds from the picture to a GLB with 500,000 faces and
+  BiRefNet cuts the object out first. On a 24 GB card the TRELLIS.2 template took 11 seconds from the picture to a GLB with 500,000 faces and
   its textures, the Pixal3D template 23, and the Hunyuan3D template about 50 to 70. With a 12 GB memory budget TRELLIS.2 took 15 seconds and 9.7 GB, and
   Hunyuan3D 64 seconds and 9.1 GB.
 - **3D tools.** Save mesh writes GLB or OBJ with a poster picture. TRELLIS.2 textured mesh, which also finishes the Pixal3D models, cleans a
@@ -342,7 +378,7 @@ works out of the box.
   3D entry, the poster is the thumbnail, and deleting a mesh takes its poster, material and textures along. A mesh of 1.1 million
   triangles turns at about 30 pictures per second.
 - **Upscaling and restoration.** SeedVR2 (3B and 7B) restores and enlarges pictures and clips in one step: a picture from 512 to 1024 px
-  in 1.3 seconds on an RTX 4090. It picks smaller tiles by itself when the card is short of memory, and the 7B ran with a 6 GB budget.
+  in 1.3 seconds on a 24 GB card. It picks smaller tiles by itself when the card is short of memory, and the 7B ran with a 6 GB budget.
   RelayVSR enlarges clips 4x or 2x and keeps their sound, 46 frames to 1280x768 in 3.1 seconds; its Window blend keeps fine texture
   from jumping at its reference frames. Restore faces finds every face in a picture and repairs it with GFPGAN v1.4 or
   RestoreFormer++. Templates: SeedVR2 restore and upscale a picture, RelayVSR video upscale, Face restoration of a photo.
@@ -964,7 +1000,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/afterlab/graft/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/afterlab/graft/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.7...v0.1.0
 [0.1.0-alpha.7]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.6...v0.1.0-alpha.7

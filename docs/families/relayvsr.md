@@ -57,7 +57,7 @@ their metadata (or an `x2` in the file name).
 
 ## Measured
 
-On an RTX 4090 (24 GB). Time is the upscale node alone; memory is the peak of Graft's worker on the card.
+On a 24 GB card. Time is the upscale node alone; memory is the peak of Graft's worker on the card.
 
 | Run | Time | Memory | With a 12 GB budget |
 | --- | --- | --- | --- |

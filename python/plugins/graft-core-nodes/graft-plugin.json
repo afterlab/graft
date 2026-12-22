@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.core",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "title": "Graft core nodes",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -87,6 +87,38 @@
         "cfg": 1.0,
         "sampler": "euler",
         "scheduler": "simple"
+      }
+    },
+    {
+      "id": "ideogram46",
+      "title": "Ideogram 4.6",
+      "latent": {
+        "channels": 128,
+        "downscale": 16,
+        "size_step": 16,
+        "max_pixels": 16777216
+      },
+      "sampling": {
+        "steps": 12,
+        "cfg": 1.0,
+        "sampler": "euler",
+        "scheduler": "ideogram_logit_normal",
+        "variants": [
+          {
+            "name": "2step",
+            "steps": 2,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "ideogram_logit_normal"
+          },
+          {
+            "name": "3step",
+            "steps": 3,
+            "cfg": 1.0,
+            "sampler": "euler",
+            "scheduler": "ideogram_logit_normal"
+          }
+        ]
       }
     },
     {
@@ -3889,7 +3921,7 @@
     },
     {
       "id": "EmptyLatent",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Empty latent",
       "category": "latent/empty",
       "description": "A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A preset sets the size; `custom` uses width and height. Any size comes out exactly: one the family cannot sample directly (its sides are multiples of 8, 16 or 32) is sampled at the next valid size and the decoder crops it back.",
@@ -3903,6 +3935,7 @@
             "choices": [
               "anima",
               "h3_image",
+              "ideogram46",
               "krea2",
               "moss",
               "qwen_image",
@@ -4278,6 +4311,93 @@
       ],
       "category_labels": {
         "mask": "Mask"
+      }
+    },
+    {
+      "id": "FitIdeogram46Reference",
+      "version": "1.0",
+      "title": "Fit Ideogram 4.6 reference",
+      "category": "conditioning/image",
+      "description": "Size a reference picture as the release does (at most 4096 x 4096 pixels, sides down to multiples of 32, bicubic) and give the output latent its size, or width x height when they are set. Encode the picture with VAE encode and add it with Reference latent; the first reference sets the output size. Sides of 256 to 8192 pixels and an aspect ratio of at most 6:1.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Output width (0: the reference's).",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Output height (0: the reference's).",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 16
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "ideogram46"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.ideogram46.nodes:fit_ideogram46_reference",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit",
+        "ideogram",
+        "ideogram 4.6",
+        "image to image",
+        "reference",
+        "resize"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/image": "Image",
+        "image": "Image"
       }
     },
     {
@@ -4895,6 +5015,391 @@
       "category_labels": {
         "sampling": "Sampling",
         "sampling/resolution": "Resolution"
+      }
+    },
+    {
+      "id": "Ideogram46Caption",
+      "version": "1.0",
+      "title": "Ideogram 4.6 caption",
+      "category": "text/combine",
+      "description": "Write the JSON caption Ideogram 4.6 reads from fields, in the release's key order. Elements: one per line, 'text: <the words> | <how they look> | #RRGGBB, ...' for lettering, '<description> | #RRGGBB, ...' for anything else (colours optional, at most 5 an element and 16 for the style).",
+      "inputs": [
+        {
+          "name": "description",
+          "ty": "String",
+          "description": "What the picture is, in a sentence or two.",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "style",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "photo",
+              "art"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "photo"
+        },
+        {
+          "name": "look",
+          "ty": "String",
+          "description": "photo: camera and lens; art: the art style.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "aesthetics",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "lighting",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "medium",
+          "ty": "String",
+          "description": "photograph, oil painting, 3D render, ...",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "colours",
+          "ty": "String",
+          "description": "Style palette: #RRGGBB, comma separated.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "elements",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.ideogram46.nodes:ideogram46_caption",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ideogram",
+        "ideogram 4.6",
+        "json caption",
+        "json prompt",
+        "structured prompt"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts"
+      }
+    },
+    {
+      "id": "Ideogram46MagicPrompt",
+      "version": "1.0",
+      "title": "Ideogram 4.6 magic prompt",
+      "category": "text/llm",
+      "description": "Rewrite a short prompt into the JSON caption Ideogram 4.6 was trained on, as the release does: its LoRA on the Qwen3-VL-8B (Load LLM of the text encoder file), applied only while the text is written. Without pictures two calls (a brief, then the caption) for the width x height aspect ratio; with pictures one call that writes the edit instruction. The system prompts come with the release: system_prompts.json beside the LoRA file. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram.",
+      "inputs": [
+        {
+          "name": "llm",
+          "ty": "Opaque<graft.core.llm>",
+          "label": "LLM",
+          "constraints": {}
+        },
+        {
+          "name": "lora",
+          "ty": "ModelFile<lora>",
+          "description": "The magic prompt LoRA.",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": "qwen3vl_8b"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Text to image: the output's aspect ratio.",
+          "constraints": {
+            "min": 1,
+            "max": 8192
+          },
+          "default": 2048
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 8192
+          },
+          "default": 2048
+        },
+        {
+          "name": "image_1",
+          "ty": "Image",
+          "description": "A reference picture (edit).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "description": "",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_3",
+          "ty": "Image",
+          "description": "",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_4",
+          "ty": "Image",
+          "description": "",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "Per call; an answer cut off at it is an error.",
+          "advanced": true,
+          "constraints": {
+            "min": 256,
+            "max": 8192
+          },
+          "default": 4096
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String"
+        },
+        {
+          "name": "brief",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.ideogram46.nodes:ideogram46_magic_prompt",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "llm"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ideogram",
+        "ideogram 4.6",
+        "json caption",
+        "magic prompt",
+        "prompt enhancer",
+        "qwen3-vl",
+        "rewrite prompt"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/llm": "Language Model"
+      }
+    },
+    {
+      "id": "Ideogram46Snapback",
+      "version": "1.0",
+      "title": "Ideogram 4.6 snapback",
+      "category": "image/blend",
+      "description": "Bring an edit back to the reference picture's size (bicubic) and, where the edit changed nothing, back to the reference's own pixels: the change against the reference (blurred) above threshold, or the mask, marks what changed; feather blends it in, after the edit's colours are matched to the reference around it. As the release's pipeline does for an edit. Off: only the resize.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The edit.",
+          "constraints": {}
+        },
+        {
+          "name": "reference",
+          "ty": "Image",
+          "description": "The first reference picture, as loaded.",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Also counted as changed (1 = changed).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "enabled",
+          "ty": "Bool",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "description": "Mean change over RGB (0-255) that counts as changed.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 255.0,
+            "step": 0.5
+          },
+          "default": 15.0
+        },
+        {
+          "name": "blur",
+          "ty": "Float",
+          "description": "Gaussian sigma of the change map, pixels.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 64.0,
+            "step": 0.5
+          },
+          "default": 8.0
+        },
+        {
+          "name": "feather",
+          "ty": "Float",
+          "description": "Width of the blend, pixels.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 512.0,
+            "step": 1.0
+          },
+          "default": 60.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.ideogram46.nodes:ideogram46_snapback",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit",
+        "ideogram",
+        "ideogram 4.6",
+        "keep unchanged",
+        "restore background",
+        "snapback"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and Composite"
       }
     },
     {
@@ -6928,6 +7433,144 @@
       }
     },
     {
+      "id": "LoadIdeogram46Model",
+      "version": "1.0",
+      "title": "Load Ideogram 4.6 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load the Ideogram 4.6 dev transformer from its single file: the int8 ConvRot file stays int8, the bf16 file bf16 (or fp8 by weight_dtype). variant sets the Sampler: dev 12 steps, 2step / 3step for the step LoRAs (the same schedule at 2 or 3 steps). Use with Load text encoder (a Qwen3-VL-8B file, family ideogram46) and Load VAE (the FLUX.2 VAE, family ideogram46). Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "ideogram46"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "dev: 12 steps. 2step / 3step: the step LoRAs' counts (load the LoRA with Load LoRA).",
+          "constraints": {
+            "choices": [
+              "dev",
+              "2step",
+              "3step"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dev"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; int8 files stay int8). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.ideogram46.nodes:load_ideogram46",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "ideogram",
+        "ideogram 4.6",
+        "load diffusion model",
+        "load unet",
+        "unet",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadImage",
       "version": "1.1",
       "title": "Load image",
@@ -8567,7 +9210,7 @@
     },
     {
       "id": "LoadTextEncoder",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Load text encoder (Qwen3, Qwen-VL)",
       "category": "loaders/text-encoders",
       "description": "Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer.",
@@ -8582,10 +9225,10 @@
               "archs": [
                 "qwen3_06b",
                 "qwen3vl_32b_h3",
+                "qwen3vl_8b",
                 "qwen3vl_4b",
                 "qwen35_9b",
                 "qwen25vl_7b",
-                "qwen3vl_8b",
                 "qwen3_4b"
               ],
               "arch_from": {
@@ -8594,6 +9237,7 @@
                   "anima": "qwen3_06b",
                   "h3": "qwen3vl_32b_h3",
                   "h3_image": "qwen3vl_32b_h3",
+                  "ideogram46": "qwen3vl_8b",
                   "krea2": "qwen3vl_4b",
                   "moss": "qwen35_9b",
                   "qwen_image": "qwen25vl_7b",
@@ -8616,6 +9260,7 @@
               "anima",
               "h3",
               "h3_image",
+              "ideogram46",
               "krea2",
               "moss",
               "qwen_image",
@@ -8862,7 +9507,7 @@
     },
     {
       "id": "LoadVAE",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Load VAE",
       "category": "loaders/vae",
       "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode. SD 1.x and SDXL autoencoders look alike: auto reads the file's registry architecture (SDXL for a 4-channel file); choose sd15 for an SD 1.x VAE so its latent scale (0.18215) is used.",
@@ -8892,6 +9537,7 @@
               "anima",
               "h3",
               "h3_image",
+              "ideogram46",
               "krea2",
               "moss",
               "qwen_image",
@@ -12612,7 +13258,7 @@
     },
     {
       "id": "Sampler",
-      "version": "1.3",
+      "version": "1.4",
       "title": "Sampler",
       "category": "sampling",
       "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; two-expert models with a second model).",
@@ -12712,6 +13358,7 @@
               "sgm_uniform",
               "simple",
               "beta",
+              "ideogram_logit_normal",
               "kl_optimal"
             ]
           },
@@ -12853,7 +13500,7 @@
     },
     {
       "id": "SamplerAdvanced",
-      "version": "1.3",
+      "version": "1.4",
       "title": "Sampler (advanced)",
       "category": "sampling/advanced",
       "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
@@ -12953,6 +13600,7 @@
               "sgm_uniform",
               "simple",
               "beta",
+              "ideogram_logit_normal",
               "kl_optimal"
             ]
           },
@@ -13692,7 +14340,7 @@
     },
     {
       "id": "SchedulerSigmas",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Scheduler sigmas",
       "category": "sampling/sigmas",
       "description": "The sigma list a Sampler would build for this model, scheduler, step count and denoise, as a list to edit (split, multiply) and wire into the Sampler's sigmas input. Flow models give t in [0, 1]. Resolution-dependent flow shifts use the width and height given here.",
@@ -13713,6 +14361,7 @@
               "sgm_uniform",
               "simple",
               "beta",
+              "ideogram_logit_normal",
               "kl_optimal"
             ]
           },
@@ -14934,6 +15583,83 @@
         "CLIPTextEncodeFlux",
         "flux prompt",
         "t5 prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeIdeogram46",
+      "version": "1.0",
+      "title": "Text encode (Ideogram 4.6)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Ideogram 4.6 with its Qwen3-VL-8B text encoder (the release's template, 13 layers). The model was trained on JSON captions (Ideogram 4.6 magic prompt or Ideogram 4.6 caption write them); plain text works too. At most 2048 tokens. It samples without guidance: a negative prompt is only read with CFG above 1.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "ideogram46"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.ideogram46.nodes:text_encode_ideogram46",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "ideogram",
+        "ideogram 4.6",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "qwen3-vl"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -16490,7 +17216,7 @@
     },
     {
       "id": "TiledUpscale",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Tiled upscale",
       "category": "image/upscale",
       "description": "Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered mask. Seam fix modes re-render the tile boundaries afterwards: band (a strip along each seam), half_tile (tiles centred on the seams), half_tile_intersections (plus tiles on the crossings). Tile k uses seed + k.",
@@ -16704,6 +17430,7 @@
               "sgm_uniform",
               "simple",
               "beta",
+              "ideogram_logit_normal",
               "kl_optimal"
             ]
           },
@@ -20681,7 +21408,7 @@
   "subgraph_nodes": [
     {
       "id": "DetailPass",
-      "version": "1.0",
+      "version": "1.1",
       "file": "subgraphs/detail_pass.graft.json"
     }
   ],
@@ -21533,6 +22260,35 @@
         }
       ],
       "description": "MiniMax H3-Image transformer"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "ideogram46",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "llm_cond_proj.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "reference_latent_indicator.weight",
+          "shape": [
+            2,
+            null
+          ]
+        },
+        {
+          "name": "layers.0.attention.qkv.weight"
+        }
+      ],
+      "description": "Ideogram 4.6 transformer"
     },
     {
       "kind": "diffusion_model",
@@ -26015,6 +26771,195 @@
       }
     },
     {
+      "id": "ideogram-4.6-dev-int8",
+      "title": "Ideogram 4.6 dev (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ideogram-ai/Ideogram-4.6-dev-Comfy",
+        "revision": "d93b2476272e07ca999f8931ed950b7d8691c2ac",
+        "patterns": [
+          "diffusion_models/ideogram_4.6_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/ideogram_4.6_int8_convrot.safetensors",
+          "size": 9588217306,
+          "sha256": "065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af"
+        }
+      ],
+      "arch": "ideogram46",
+      "gated": true,
+      "license": {
+        "name": "ideogram-4-6-non-commercial",
+        "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
+      }
+    },
+    {
+      "id": "ideogram-4.6-dev-bf16",
+      "title": "Ideogram 4.6 dev (bf16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ideogram-ai/Ideogram-4.6-dev-Comfy",
+        "revision": "d93b2476272e07ca999f8931ed950b7d8691c2ac",
+        "patterns": [
+          "diffusion_models/ideogram_4.6_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/ideogram_4.6_bf16.safetensors",
+          "size": 18563372656,
+          "sha256": "33efa1039530cd9e1545fd8d169e11c2d68dcac6988f447b2f4be53cf7b30d29"
+        }
+      ],
+      "arch": "ideogram46",
+      "gated": true,
+      "license": {
+        "name": "ideogram-4-6-non-commercial",
+        "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
+      }
+    },
+    {
+      "id": "ideogram-4.6-magic-prompt-lora",
+      "title": "Ideogram 4.6 magic prompt LoRA (Qwen3-VL 8B)",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ideogram-ai/Ideogram-4.6-dev-Comfy",
+        "revision": "d93b2476272e07ca999f8931ed950b7d8691c2ac",
+        "patterns": [
+          "loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors",
+          "size": 840052936,
+          "sha256": "6619532aa6cd3ee869a5efeb7f808b35fbdf48c0e96e52bcba24fdcedf2670c0"
+        }
+      ],
+      "arch": "qwen3vl_8b",
+      "needs": [
+        "ideogram-4.6-magic-prompt-system-prompts"
+      ],
+      "gated": true,
+      "license": {
+        "name": "ideogram-4-6-non-commercial",
+        "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
+      }
+    },
+    {
+      "id": "ideogram-4.6-magic-prompt-system-prompts",
+      "title": "Ideogram 4.6 magic prompt system prompts",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ideogram-ai/Ideogram-4.6-dev",
+        "revision": "3293483fef40536b15b2edbb9696ecb870432493",
+        "patterns": [
+          "magic_prompt_lora/system_prompts.json"
+        ]
+      },
+      "files": [
+        {
+          "path": "magic_prompt_lora/system_prompts.json",
+          "size": 3589,
+          "sha256": "470b1f690dbc569fe71ac3362267ba0eafbe6030bbde608d097586c0eac8fe71"
+        }
+      ],
+      "arch": "qwen3vl_8b",
+      "gated": true,
+      "license": {
+        "name": "ideogram-4-6-non-commercial",
+        "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
+      }
+    },
+    {
+      "id": "ideogram-4.6-edmd-3step-lora",
+      "title": "Ideogram 4.6 dev 3-step LoRA (eDMD)",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA",
+        "revision": "c1c2179c5ab17d524a30b1e0caccc9001a986402",
+        "patterns": [
+          "ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors",
+          "size": 501413728,
+          "sha256": "57dfebea4014626391d21c9b97158edd33b0f1da8e765bccf70c53f54944ee81"
+        }
+      ],
+      "arch": "ideogram46",
+      "license": {
+        "name": "ideogram-4-6-non-commercial",
+        "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
+      }
+    },
+    {
+      "id": "ideogram-4.6-outpaint-lora",
+      "title": "Ideogram 4.6 dev outpaint LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "ausboss/Ideogram-4.6-Dev-Outpaint-LoRA",
+        "revision": "7eee6039e254ba9fb2556d18899e59a52d6c93b9",
+        "patterns": [
+          "ideogram-4.6-dev-outpaint.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ideogram-4.6-dev-outpaint.safetensors",
+          "size": 211734008,
+          "sha256": "8d1905f4553efd680886e977dd8823cbfd59f0dc658da148ab9c17c57544a4a3"
+        }
+      ],
+      "arch": "ideogram46",
+      "license": {
+        "name": "ideogram-4-6-non-commercial",
+        "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
+      }
+    },
+    {
+      "id": "ideogram-4.6-upscale-lora",
+      "title": "Ideogram 4.6 dev upscale LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Mayradai/ID4.6_Upscale_lora",
+        "revision": "77b2282c12e0a1102a1b9784c17119142e34b9a1",
+        "patterns": [
+          "ID4.6_Up_lora.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "ID4.6_Up_lora.safetensors",
+          "size": 99639576,
+          "sha256": "ef9eb42d86ed5645d36a48113b1fa91ad2be775d247617a22453541e9eb9e374"
+        }
+      ],
+      "arch": "ideogram46",
+      "license": {
+        "name": "ideogram-4-6-non-commercial",
+        "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
+      }
+    },
+    {
       "id": "h3-fl2va-int8",
       "title": "MiniMax H3 (int8)",
       "kind": "diffusion_model",
@@ -27250,6 +28195,28 @@
       }
     },
     {
+      "id": "ideogram-4.6-dmd2-2step-lora",
+      "title": "Ideogram 4.6 dev 2-step LoRA (DMD2)",
+      "kind": "lora",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "ideogram-4.6-dev-dmd2-2steps.safetensors",
+          "size": 80249680,
+          "sha256": "be7ea57b8dbdf21ef669451fb28c0fa5a6d41babc2696f4c8c7a9537441da6f4",
+          "url": "https://huggingface.co/linoyts/Ideogram-4.6-dev-DMD2-2steps/resolve/71a948e610c03e1945822c07a99b6876291c0327/pytorch_lora_weights.safetensors"
+        }
+      ],
+      "arch": "ideogram46",
+      "license": {
+        "name": "ideogram-4-6-non-commercial",
+        "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
+        "note": "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
+      }
+    },
+    {
       "id": "qwen3vl-8b-int8",
       "title": "Qwen3-VL-8B text encoder (int8)",
       "kind": "text_encoder",
@@ -27330,6 +28297,6 @@
       }
     }
   ],
-  "manifest_hash": "baa4d1a1859fa4c66dacc348ea447098f9b774a6b92fe74b1bb7d962a40967f0",
-  "code_hash": "fad4891d8e921128967ae95c1f93d63e71556ecb44e557c5838e1149611c63b9"
+  "manifest_hash": "886a688b2bd1e22223b0b20677bf78b9a35aac4b0b299dacf7133e84f9265235",
+  "code_hash": "95bbc1b930fd7c4d392397ad09fbcce808e7c010de818e7776a7f976e8f558d9"
 }

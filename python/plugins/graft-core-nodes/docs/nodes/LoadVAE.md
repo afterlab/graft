@@ -13,4 +13,4 @@ Load a KL autoencoder: SD-family (4 channels, including decoder-only files of bo
 
 - **VAE** (`Vae<A>`)
 
-Node type `graft.core@1.0/LoadVAE`, category `loaders/vae`.
+Node type `graft.core@1.1/LoadVAE`, category `loaders/vae`.

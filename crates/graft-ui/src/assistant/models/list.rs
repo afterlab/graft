@@ -261,7 +261,7 @@ mod tests {
             .iter()
             .filter(|i| i.section == Section::ToDownload)
             .collect();
-        assert_eq!(away.len(), 3);
+        assert_eq!(away.len(), 4);
         assert!(
             away.iter()
                 .all(|i| i.pick != Pick::Listed("qwen3.5-9b".into()))

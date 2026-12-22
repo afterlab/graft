@@ -15,4 +15,4 @@ A zero latent of the given size for text-to-image (or text-to-video for a video 
 
 - **latent** (`Latent<A>`)
 
-Node type `graft.core@1.0/EmptyLatent`, category `latent/empty`.
+Node type `graft.core@1.1/EmptyLatent`, category `latent/empty`.

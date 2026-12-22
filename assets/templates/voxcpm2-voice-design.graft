@@ -1,0 +1,82 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000d01",
+  "meta": {
+    "title": "VoxCPM2 voice design",
+    "description": "Speech at 48 kHz in a voice designed from a short description, with VoxCPM2 (30 languages, no language setting). Change the description for another voice (age, gender, tone, emotion, pace) and the text for what it says; wire a clip into reference to clone a voice instead, and its transcript into reference_text for the closest clone.",
+    "tags": [
+      "voxcpm2",
+      "audio",
+      "speech",
+      "voice design",
+      "starter"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_speak": {
+      "type": "graft.tts@1.0/VoxCPM2Speak",
+      "title": "VoxCPM2 speak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "voxcpm2",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Hello, welcome to Graft. This voice was designed from a short description, with no reference clip at all."
+        },
+        "voice": {
+          "value": "A young woman, gentle and sweet voice"
+        },
+        "cfg": {
+          "value": 2
+        },
+        "steps": {
+          "value": 10
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "voxcpm2"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_speak": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            375,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

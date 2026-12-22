@@ -20,6 +20,10 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
+**New in 0.1.2:** picture and video upscaling with Kandinsky ImageSR and Kandinsky VSR, Direct3D-V3 for detailed 3D models from a photo,
+speech to text with word timestamps (Cohere Transcribe 2.0), text to speech in 30 languages at 48 kHz (VoxCPM2) and in more than 600
+languages (OmniVoice), Ideogram 4.6 for text to image and picture editing, and Qwen4 35B-A3B in the Assistant's model list ([changelog](CHANGELOG.md)).
+
 **New in 0.1.1: the Assistant.** Describe what you want in a chat beside the canvas. It builds, changes, repairs, explains and runs the
 workflow on screen, and every answer is one Undo. It runs on your own graphics card and sends nothing anywhere, or it can use the Claude
 Code or Codex you already have. Ask it to install what a workflow needs, and it fetches the missing models after one question
@@ -27,14 +31,14 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 
 | In the box | |
 |---|---|
-| **119 templates** | ready workflows, grouped by 33 model families; with the examples there are 283 |
-| **[476 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
+| **127 templates** | ready workflows, grouped by 40 model families; with the examples there are 302 |
+| **[492 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
 | **[31 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
 <p align="center">
   <img src="docs/images/hero.jpg" alt="The Graft window after a text-to-image run. The workflow reads from left to right: model, text encoder, prompt, sampler, decode and save. The result, a ramen bar on a rainy night with a red neon sign that says GRAFT, is large in its node and in Outputs, above thumbnails of other pictures, two clips and a 3D model" width="100%">
-  <br><sub><b>Write a prompt, press Run.</b> The <a href="docs/families/zimage.md">Z-Image Turbo</a> template made this picture in about 11 seconds on an RTX 4090.
+  <br><sub><b>Write a prompt, press Run.</b> The <a href="docs/families/zimage.md">Z-Image Turbo</a> template made this picture in about 11 seconds on a 24 GB card.
   The thumbnails on the right came out of Graft too.</sub>
 </p>
 
@@ -99,19 +103,19 @@ These work out of the box: each one was run with a workflow that ships with Graf
 
 | Makes | Models |
 |---|---|
-| **Images** | Stable Diffusion 1.5 · SDXL 1.0 and checkpoints built on it · FLUX.1 schnell · FLUX.1 dev<sup>NC</sup> · FLUX.1 Krea dev<sup>NC</sup> · FLUX.2 klein 4B · FLUX.2 klein 9B<sup>NC</sup> · FLUX.2 dev<sup>NC</sup> · FLUX 3 Image Klein and Klein Base<sup>NC</sup> · Z-Image Turbo · Qwen-Image 2512 · Qwen-Image 2.1 and 2.1 Turbo<sup>NC</sup> · Krea 2 Turbo and Raw<sup>R</sup> · Anima<sup>NC</sup> · MOSS-Image SFT · MiniMax H3-Image<sup>R</sup> |
-| **Image editing** | FLUX.1 Kontext dev<sup>NC</sup> · Qwen-Image-Edit 2511 · Qwen-Image-Layered · and from the row above FLUX.2 klein 4B, FLUX 3 Image Klein, Qwen-Image 2.1 Turbo, Krea 2 Turbo, MOSS-Image SFT, MiniMax H3-Image |
+| **Images** | Stable Diffusion 1.5 · SDXL 1.0 and checkpoints built on it · FLUX.1 schnell · FLUX.1 dev<sup>NC</sup> · FLUX.1 Krea dev<sup>NC</sup> · FLUX.2 klein 4B · FLUX.2 klein 9B<sup>NC</sup> · FLUX.2 dev<sup>NC</sup> · FLUX 3 Image Klein and Klein Base<sup>NC</sup> · Z-Image Turbo · Qwen-Image 2512 · Qwen-Image 2.1 and 2.1 Turbo<sup>NC</sup> · Krea 2 Turbo and Raw<sup>R</sup> · Anima<sup>NC</sup> · Ideogram 4.6 dev<sup>R</sup> · MOSS-Image SFT · MiniMax H3-Image<sup>R</sup> |
+| **Image editing** | FLUX.1 Kontext dev<sup>NC</sup> · Qwen-Image-Edit 2511 · Qwen-Image-Layered · and from the row above Ideogram 4.6 dev, FLUX.2 klein 4B, FLUX 3 Image Klein, Qwen-Image 2.1 Turbo, Krea 2 Turbo, MOSS-Image SFT, MiniMax H3-Image |
 | **Video** | Wan 2.1 T2V 1.3B, I2V 14B and FLF2V 14B · Wan 2.2 TI2V 5B and I2V A14B · HunyuanVideo 1.5<sup>R</sup> |
 | **Video with sound** | LTX-2.5<sup>R</sup> · MiniMax H3<sup>R</sup> |
 | **Guided video** | Wan 2.1 VACE 1.3B · Wan 2.2 VACE Fun A14B · Wan 2.2 Fun Control 5B · Wan 2.2 Animate 14B · SCAIL-2 · MAGREF 14B |
 | **Talking people** | Wan 2.2 S2V 14B · HuMo 1.7B and 17B · InfiniteTalk |
-| **Speech** | Kokoro v1.0 · Chatterbox, Chatterbox Turbo and Chatterbox Multilingual (23 languages) · Qwen3-TTS 12Hz 0.6B Base, 1.7B CustomVoice and 1.7B VoiceDesign |
-| **Speech to text** | Whisper large-v3 turbo, with subtitles |
+| **Speech** | Kokoro v1.0 · Chatterbox, Chatterbox Turbo and Chatterbox Multilingual (23 languages) · Qwen3-TTS 12Hz 0.6B Base, 1.7B CustomVoice and 1.7B VoiceDesign · VoxCPM2 (30 languages, 48 kHz, voice design and cloning) · OmniVoice (600+ languages, 24 kHz, voice design and cloning)<sup>NC</sup> |
+| **Speech to text** | Whisper large-v3 turbo, with subtitles · Cohere Transcribe 2.0 and Nano (14 languages, word timestamps, timing of a known text) |
 | **Music** | ACE-Step 1.5 (turbo and base) · ACE Music V1 Flash<sup>R</sup> · Stable Audio 3 (small music, small sfx, medium)<sup>R</sup> · MiniMax Music 3<sup>R</sup> · YuE2<sup>NC</sup> |
 | **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
 | **Sound for video** | MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
-| **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Hunyuan3D 2.1, shape and textures<sup>R</sup> |
-| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Video, 2x and 4x: RelayVSR · Faces: GFPGAN v1.4 and RestoreFormer++ |
+| **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Direct3D-V3, fine detail on a coarse mesh · Hunyuan3D 2.1, shape and textures<sup>R</sup> |
+| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Pictures: Kandinsky ImageSR 2.0 and 2.0 Flash (x1, x2, x4) · Video: RelayVSR (2x, 4x) and Kandinsky VSR (2x, 2.25x, 4x) · Faces: GFPGAN v1.4 and RestoreFormer++ |
 
 And around them:
 
@@ -139,7 +143,7 @@ Graft plans every run on the memory your graphics card really has free. What doe
 to the card block by block, only for as long as it is needed. When a run still runs out of memory, Graft tries again by itself with less of
 the model on the card.
 
-We tested this on a 24 GB card (RTX 4090) limited to 8 GB and to 12 GB, with the templates as they ship:
+We tested this on a 24 GB card limited to 8 GB and to 12 GB, with the templates as they ship:
 
 | Limited to 8 GB | | Limited to 12 GB | |
 |---|---|---|---|
@@ -236,7 +240,7 @@ comes from your package manager. Graft keeps itself up to date.
    smallest (2.1 GB).
 3. **Open a template.** Open **Templates** on the left and pick one for your model, such as "SD 1.5 text to image".
 4. **Press Run**, or Ctrl+Enter. The picture appears in its node and in **Outputs**: about
-   2 seconds with SD 1.5 and 5 with SDXL on an RTX 4090, once the model has been read from the disk.
+   2 seconds with SD 1.5 and 5 with SDXL on a 24 GB card, once the model has been read from the disk.
 
 [Getting started](docs/getting-started.md) goes through the same steps with more detail.
 

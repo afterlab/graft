@@ -1,0 +1,428 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000004602",
+  "meta": {
+    "title": "Ideogram 4.6 edit a picture",
+    "description": "Edit a picture from an instruction with Ideogram 4.6 dev: the picture is fitted to the model's grid (at most 4096x4096, sides multiples of 32), encoded and added as a reference; the output is drawn at that size in 12 steps, brought back to the picture's own size, and snapback restores the picture's pixels where the edit changed nothing. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram.",
+    "tags": [
+      "ideogram-4.6",
+      "edit"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadIdeogram46Model",
+      "title": "Ideogram 4.6 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*int8*",
+            "kind": "diffusion_model",
+            "arch": "ideogram46"
+          }
+        },
+        "variant": {
+          "value": "dev"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.2/LoadTextEncoder",
+      "title": "Text encoder (Qwen3-VL-8B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_8b"
+          }
+        },
+        "family": {
+          "value": "ideogram46"
+        },
+        "vision": {
+          "value": "off"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "VAE (FLUX.2)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "family": {
+          "value": "ideogram46"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeIdeogram46",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "put a red knitted scarf on the fox, keep everything else the same"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.1/LoadImage",
+      "inputs": {}
+    },
+    "n_fit": {
+      "type": "graft.core@1.0/FitIdeogram46Reference",
+      "title": "Fit reference",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_fit:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "inputs": {
+        "conditioning": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.4/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_ref:conditioning"
+        },
+        "latent": {
+          "from": "n_fit:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 12
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "ideogram_logit_normal"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "VAE decode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_snap": {
+      "type": "graft.core@1.0/Ideogram46Snapback",
+      "title": "Snapback",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "reference": {
+          "from": "n_load:image"
+        },
+        "enabled": {
+          "value": true
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.2/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_snap:image"
+        },
+        "filename_prefix": {
+          "value": "ideogram-4.6-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Image",
+        "group": "Input",
+        "bind": [
+          "n_load:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Instruction",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "put a red knitted scarf on the fox, keep everything else the same",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "snapback",
+        "type": "Bool",
+        "label": "Snapback",
+        "group": "Sampling",
+        "bind": [
+          "n_snap:enabled"
+        ],
+        "default": true,
+        "widget": {
+          "toggle": {}
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_base:steps"
+        ],
+        "default": 12,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 50,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "Ideogram 4.6 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "ideogram46"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Text encoder (Qwen3-VL-8B)",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      },
+      {
+        "name": "vae",
+        "type": "ModelFile<vae>",
+        "label": "VAE (FLUX.2)",
+        "group": "Models",
+        "bind": [
+          "n_vae:vae"
+        ],
+        "widget": {
+          "model": {
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_snap:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            225
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            450
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            0,
+            675
+          ]
+        },
+        "n_load": {
+          "pos": [
+            0,
+            900
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            400,
+            300
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_ref": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1600,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            2000,
+            0
+          ]
+        },
+        "n_snap": {
+          "pos": [
+            2400,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2800,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

@@ -41,7 +41,7 @@ def _family(arch: str) -> str:
 
 @g.node(
     id="EmptyLatent",
-    version="1.0",
+    version="1.1",
     title="Empty latent",
     category="latent/empty",
     keywords=["EmptyLatentImage", "empty latent image", "blank latent", "EmptySD3LatentImage", "latent size"],

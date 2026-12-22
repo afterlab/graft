@@ -14,7 +14,10 @@ Built-in pack for 3D outputs and image-to-3D models.
   the SC-VAE decoders to an O-Voxel (`Opaque<graft.mesh3d.ovoxel>`) with its dual-grid surface and PBR attributes, and the
   1024 cascade, and the textured GLB export (clean-up, simplification, xatlas UV atlas, PBR textures baked from the
   O-Voxel). Sparse convolutions are plain PyTorch. See [docs/trellis2.md](docs/trellis2.md).
+- **Direct3D-V3** (`src/graft_3d/direct3d`, MIT): refines a coarse mesh with a picture of the same view through the 512 / 1024 /
+  1536 sparse SDF cascade (voxelisation, x0 sampler, sparse marching cubes and hole filling in plain PyTorch). See
+  [docs/direct3d-v3.md](docs/direct3d-v3.md).
 
-Every `nodes` module under `src/graft_3d` is loaded, so a model folder (`hunyuan3d/`, `pixal3d/`) adds its nodes without
+Every `nodes` module under `src/graft_3d` is loaded, so a model folder (`hunyuan3d/`, `pixal3d/`, `direct3d/`) adds its nodes without
 an edit here. Checks: `python -m graft_core_dev.check_family trellis2` (tiny weights) and
 `python -m graft_3d_dev.oracle_trellis2 <TRELLIS.2 checkout>` (differential against the official code on the CPU).

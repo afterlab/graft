@@ -25,6 +25,7 @@ LoRAs come with licences of their own.
 | [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) | [text to image](../assets/templates/zimage-turbo.graft) | Apache 2.0 |
 | [Qwen-Image 2512](https://huggingface.co/Qwen/Qwen-Image-2512) | [text to image](../assets/templates/qwen-image-text-to-image.graft), [8 steps](../examples/qwen-image-lightning.graft) | Apache 2.0 |
 | [Qwen-Image 2.1 and 2.1 Turbo](https://huggingface.co/Qwen/Qwen-Image-2.1) | [Turbo](../assets/templates/qwen-image-21-text-to-image.graft), [2.1 with a Turbo LoRA](../examples/qwen-image-21-turbo-lora.graft) | Qwen Research License<sup>NC</sup> |
+| [Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) | [text to image](../assets/templates/ideogram-4.6-text-to-image.graft), [2 steps](../examples/ideogram-4.6-2-step-lora.graft), [3 steps](../examples/ideogram-4.6-3-step-lora.graft), [magic prompt](../examples/ideogram-4.6-magic-prompt.graft) | Ideogram 4.6 Non-Commercial License<sup>R</sup>: free to use below 1 million USD yearly revenue, a licence from Ideogram above it, never as a hosted service; [gated](#gated-models) |
 | [Krea 2 Turbo](https://huggingface.co/krea/Krea-2-Turbo) and [Raw](https://huggingface.co/krea/Krea-2-Raw) | [Turbo](../assets/templates/krea-2-text-to-image.graft), [Raw](../assets/templates/krea-2-raw-text-to-image.graft) | Krea 2 Community License<sup>R</sup>: commercial use below 1 million USD yearly revenue |
 | [Anima](https://huggingface.co/circlestone-labs/Anima) | [text to image](../assets/templates/anima-text-to-image.graft), [turbo](../examples/anima-turbo.graft) | CircleStone Labs licence<sup>NC</sup>; the pictures may be used commercially |
 | [MOSS-Image SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [text to image](../assets/templates/moss-text-to-image.graft) | Apache 2.0 |
@@ -38,10 +39,11 @@ LoRAs come with licences of their own.
 | [Qwen-Image-Edit 2511](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) | [edit a picture](../assets/templates/qwen-image-edit.graft), [two pictures](../examples/qwen-image-edit-two-images.graft) | Apache 2.0 |
 | [Qwen-Image-Layered](https://huggingface.co/Qwen/Qwen-Image-Layered) | [split a picture into layers](../assets/templates/qwen-image-layered.graft) | Apache 2.0 |
 | FLUX.2 klein 4B | [two pictures](../examples/flux2-klein-edit.graft) | as above |
-| FLUX 3 Image Klein | [two pictures and a layout box](../examples/flux3-klein-edit.graft) | as above<sup>NC</sup> |
-| Qwen-Image 2.1 Turbo | [three pictures](../examples/qwen-image-21-edit.graft) | as above<sup>NC</sup> |
+| FLUX 3 Image Klein | [two pictures and a layout box](../examples/flux3-klein-edit.graft) | as above<sup>R</sup> |
+| Qwen-Image 2.1 Turbo | [three pictures](../examples/qwen-image-21-edit.graft) | as above<sup>R</sup> |
 | Krea 2 Turbo with an edit LoRA | [edit a picture](../assets/templates/krea-2-edit.graft) | as above<sup>R</sup> |
 | MOSS-Image SFT with the edit LoRA | [edit a picture](../assets/templates/moss-edit.graft) | as above |
+| Ideogram 4.6 dev | [edit a picture](../assets/templates/ideogram-4.6-edit.graft), [outpaint](../examples/ideogram-4.6-outpaint-lora.graft), [restore and upscale](../examples/ideogram-4.6-upscale-lora.graft) | as above<sup>R</sup> |
 | MiniMax H3-Image | [edit a picture](../examples/h3-image-edit.graft) | as above<sup>R</sup> |
 
 ### Video
@@ -88,7 +90,10 @@ LoRAs come with licences of their own.
 | [Kokoro v1.0](https://huggingface.co/hexgrad/Kokoro-82M) (82M, English voices) | [speech](../assets/templates/kokoro-speech.graft), [voices and blends](../python/plugins/graft-tts/examples/kokoro-voices.graft) | Apache 2.0 |
 | [Chatterbox](https://huggingface.co/ResembleAI/chatterbox), [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) and Chatterbox Multilingual (23 languages), with the Perth watermark and its detector | [clone a voice](../assets/templates/chatterbox-clone.graft), [all three models](../python/plugins/graft-tts/examples/chatterbox-clone.graft) | MIT |
 | Qwen3-TTS 12Hz: [0.6B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base), [1.7B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice) and [1.7B VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) | [clone a voice](../assets/templates/qwen3-tts-clone.graft), [all three modes](../python/plugins/graft-tts/examples/qwen3-tts-voices.graft) | Apache 2.0 |
+| [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (2B, 30 languages, 48 kHz, voice design, cloning with style, cloning from a clip with its transcript) | [voice design](../assets/templates/voxcpm2-voice-design.graft), [clone with style and with the transcript](../python/plugins/graft-tts/examples/voxcpm2-clone.graft) | Apache 2.0 |
+| [OmniVoice](https://huggingface.co/k2-fsa/OmniVoice) (0.6B, 600+ languages, 24 kHz, voice design, cloning from a clip with its transcript, laughter and pronunciation marks in the text) | [clone a voice](../assets/templates/omnivoice-clone.graft), [one sentence in four scripts](../python/plugins/graft-tts/examples/omnivoice-languages.graft) | CC-BY-NC 4.0 weights<sup>NC</sup>; the audio tokenizer in the download is under Boson's Higgs Audio 2 Community License (Llama 3 based: attribution, a limit of 100,000 annual active users, no use to improve other language models) |
 | [Whisper large-v3 turbo](https://huggingface.co/openai/whisper-large-v3-turbo) (speech to text, word timestamps) | [subtitles](../assets/templates/whisper-subtitles.graft) | MIT |
+| [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) and [Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (speech to text in 14 languages, word timestamps, text alignment) | [subtitles](../assets/templates/cohere-transcribe-subtitles.graft), [lyrics timing](../python/plugins/graft-tts/examples/cohere-align-lyrics.graft) | Apache 2.0 |
 | [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5) (turbo and base, 5 Hz language model) | [a song](../assets/templates/ace-step-song.graft), [repaint and extract](../python/plugins/graft-music/examples/ace-step-text2music-repaint-extract.graft) | MIT |
 | [ACE Music V1 Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) | [a streamed song](../assets/templates/ace-flash-song.graft), [with a score check](../python/plugins/graft-music/examples/ace-flash-streamed-song.graft) | ACE Music v1 Flash Community License<sup>R</sup>: the name "ACE Music" linked in a product; a written licence for a music service or above 500,000 USD yearly revenue |
 | [Stable Audio 3](https://huggingface.co/Comfy-Org/stable-audio-3) (small music, small sfx and medium, distilled) | [music](../assets/templates/stable-audio-3-music.graft), [music, inpaint, variation, continuation and sound effect](../python/plugins/graft-music/examples/stable-audio-3-proof.graft) | Stability AI community licence<sup>R</sup>: read it before you use the music for work |
@@ -100,13 +105,14 @@ LoRAs come with licences of their own.
 ### 3D
 
 Each template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
-opens in [Outputs](window.md#outputs), where you can turn it. On an RTX 4090 the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
+opens in [Outputs](window.md#outputs), where you can turn it. On a 24 GB card the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
 and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([times and memory](#times-and-memory)).
 
 | Model | Workflows to start with | Licence |
 |---|---|---|
 | [TRELLIS.2](https://huggingface.co/microsoft/TRELLIS.2-4B) | [photo to 3D](../assets/templates/trellis2-image-to-3d.graft), [finer, at 1024](../python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft) | MIT; its image encoder DINOv3 has Meta's [DINOv3 License](https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md) |
 | [Pixal3D](https://huggingface.co/TencentARC/Pixal3D) | [photo to 3D](../assets/templates/pixal3d-image-to-3d.graft), [from four views](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | MIT; DINOv3 as above |
+| [Direct3D-V3](https://huggingface.co/Comfy-Org/Direct3D-v3) (refines a coarse mesh with a picture) | [photo to detailed 3D](../assets/templates/direct3d-v3-image-to-3d.graft), [from a clay render](../python/plugins/graft-3d/examples/direct3d-v3-clay-render.graft) | MIT; DINOv3 as above; the clay-render example uses Qwen-Image 2.1 Turbo (Qwen Research License<sup>NC</sup>) |
 | [Hunyuan3D 2.1](https://huggingface.co/tencent/Hunyuan3D-2.1) (shape and textures) | [photo to 3D](../assets/templates/hunyuan3d-image-to-3d.graft), [the shape alone](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Tencent Hunyuan 3D 2.1 Community License<sup>R</sup>: not for the EU, the UK or South Korea; permission needed above 1 million monthly users; its output may not be used to improve other AI models |
 
 ### Restoration
@@ -115,6 +121,8 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 |---|---|---|
 | SeedVR2 [3B](https://huggingface.co/ByteDance-Seed/SeedVR2-3B) and [7B](https://huggingface.co/ByteDance-Seed/SeedVR2-7B) (pictures and video) | [a picture](../assets/templates/seedvr2-upscale.graft), [a clip](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | Apache 2.0 |
 | [RelayVSR](https://huggingface.co/kopper/RelayVSR) (video, 4x) and [its 2x model](https://huggingface.co/lightx2v/RelayVSR_X2) | [a clip](../assets/templates/relayvsr-video-upscale.graft) | Apache 2.0 |
+| Kandinsky ImageSR [2.0 Flash](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash) and [2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0) (pictures, x1, x2, x4) | [a picture](../assets/templates/kandinsky-imagesr-upscale.graft), [2.0 beside bicubic](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | MIT |
+| [Kandinsky 6.0 VSR 2.0](https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers) (video, x2, x2.25, x4) | [a clip](../assets/templates/kandinsky-vsr-video-upscale.graft), [4x](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | MIT |
 | [GFPGAN v1.4](https://github.com/TencentARC/GFPGAN) (faces) | [a photo](../assets/templates/face-restore.graft) | Apache 2.0 |
 | [RestoreFormer++](https://github.com/wzhouxiff/RestoreFormerPlusPlus) (faces) | [a photo](../assets/templates/face-restore.graft) (pick it as the face model), [beside GFPGAN](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | Apache 2.0 |
 
@@ -138,7 +146,7 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 
 ## Times and memory
 
-Before 0.1.0 the shipped workflows ran on one computer with an RTX 4090 (24 GB), with the settings they ship with. One main workflow per
+Before 0.1.0 the shipped workflows ran on one computer with a 24 GB card, with the settings they ship with. One main workflow per
 model is listed here; the [family pages](families/) have the others and say which files ran.
 
 | Workflow | Result | Time (sampling) | Memory | Card limited to 12 GB | Card limited to 8 GB |
@@ -232,7 +240,7 @@ download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea de
 each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 180 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+for 200 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
@@ -252,6 +260,7 @@ This table says which files the loaders read. It names more variants than the li
 |---|---|
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
+| Ideogram 4.6 dev | the int8 ConvRot or bf16 transformer, the Qwen3-VL-8B text encoder, the FLUX.2 VAE, the step, outpaint and restore LoRAs and the magic prompt LoRA; edits with references; [family page](families/ideogram-4.6.md) |
 | Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
 | Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
 | Anima | the Cosmos-Predict2 2B anime model (its LLM adapter is inside the file), the Qwen3 0.6B text encoder and the Qwen-Image VAE; [family page](families/anima.md) |
@@ -272,13 +281,17 @@ This table says which files the loaders read. It names more variants than the li
 | Stable Audio 3 | small music, small sfx and medium models, the VAE and the text encoder; text, variation, inpaint and continuation; [family page](families/stable-audio-3.md) |
 | Stem separation | BS-RoFormer, Mel-Band RoFormer and Demucs files; pack `graft-stems`; [family page](families/stems.md) |
 | MMAudio | the 16 kHz and 44 kHz models for sound made to fit a video; pack `graft-mmaudio`; [family page](families/mmaudio.md) |
-| Speech (Kokoro, Chatterbox, Qwen3-TTS) | model folders for text to speech and voice cloning; pack `graft-tts`; family pages [Kokoro](families/kokoro-tts.md), [Chatterbox](families/chatterbox-tts.md), [Qwen3-TTS](families/qwen3-tts.md) |
+| Speech (Kokoro, Chatterbox, Qwen3-TTS, VoxCPM2, OmniVoice) | model folders for text to speech and voice cloning; pack `graft-tts`; family pages [Kokoro](families/kokoro-tts.md), [Chatterbox](families/chatterbox-tts.md), [Qwen3-TTS](families/qwen3-tts.md), [VoxCPM2](families/voxcpm2.md), [OmniVoice](families/omnivoice.md) (weights for non-commercial use) |
 | Whisper | the transformers folder of a Whisper model for transcription with word timestamps, SRT and WebVTT output; pack `graft-tts`; [family page](families/whisper.md) |
+| Cohere Transcribe | the transformers folders of Transcribe 2.0 and Nano for transcription in 14 languages with word timestamps, and the timing of a known text; pack `graft-tts`; [family page](families/cohere-transcribe.md) |
 | Hunyuan3D 2.1 | the shape DiT (ShapeVAE and DINOv2 inside the file) and the paint model for PBR textures; image to a textured 3D mesh; pack `graft-3d`; [family page](families/hunyuan3d.md) |
 | TRELLIS.2 | the sparse-structure, shape and texture flows (512 and 1024 cascade), the SC-VAE decoders and the DINOv3 image encoder; image to a game-ready GLB; pack `graft-3d`; [family page](families/trellis2.md) |
 | Pixal3D | pixel-aligned image to 3D from one picture or several views, through the 1024 cascade, with the TRELLIS.2 decoders; pack `graft-3d`; [family page](families/pixal3d.md) |
+| Direct3D-V3 | the 512, 1024 and 1536 stages (1.1 and 1.0; bf16, fp16 or float32) and the DINOv3 ViT-H+/16 image encoder; a coarse mesh and a picture to a detailed mesh; pack `graft-3d`; [family page](families/direct3d-v3.md) |
 | SeedVR2 | the 3B and 7B one-step restoration transformers (fp8 or fp16) and the video VAE, for image and video upscaling; pack `graft-restore`; [family page](families/seedvr2.md) |
 | RelayVSR | the reference model and the streaming decoder for 4x and 2x video super-resolution; pack `graft-restore`; [family page](families/relayvsr.md) |
+| Kandinsky ImageSR | the 2.0 and 2.0 Flash bundle folders for one-step picture clean-up and 2x or 4x upscaling, with the FLUX.1 VAE; pack `graft-restore`; [family page](families/kandinsky-imagesr.md) |
+| Kandinsky VSR | the 6.0 VSR 2.0 bundle folder (the pi-Flow distilled SR transformer and the x2 / x4 latent upscalers) and its video VAE folder (KVAE), for x2, x2.25 and x4 video upscaling; pack `graft-restore`; [family page](families/kandinsky-vsr.md) |
 | Face restoration | GFPGAN v1.4 and RestoreFormer++ networks (detection with YuNet, feathered paste-back); pack `graft-restore`; [family page](families/face-restore.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
@@ -388,7 +401,20 @@ hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder:
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain (`graft models token remove` takes it out); it is sent to huggingface.co only. The built-in
-packs declare 180 models this way; `graft models declared` lists them.
+packs declare 200 models this way; `graft models declared` lists them.
+
+## Gated models
+
+Some models on Hugging Face (Ideogram 4.6 dev is one) can only be downloaded by someone who has accepted the owner's terms. Graft
+cannot accept them for you and ships no token of its own. To download one:
+
+1. Open the model's page on Hugging Face with your own account and accept its terms there.
+2. Make a **read** token in your Hugging Face account settings (Access Tokens).
+3. Paste it in Preferences > Models, or run `graft models token set`. It is kept in the OS keychain.
+
+Each user uses their own token, and Graft sends it to huggingface.co only, and only for models that are gated. The download
+question marks a gated model and names its licence. If a download is refused, see
+[Troubleshooting](troubleshooting.md#common-problems).
 
 ## Memory
 

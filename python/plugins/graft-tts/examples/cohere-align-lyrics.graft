@@ -1,0 +1,137 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000c02",
+  "meta": {
+    "title": "Cohere Transcribe align lyrics, subtitle file out",
+    "description": "Times a text you already have (here two lyric lines) against its audio with Cohere Transcribe's alignment heads and saves the cues as an SRT file; words that could not be timed come out as unaligned. Kokoro speaks the lines as sample audio: wire a song (Audio from file) into the Cohere node instead.",
+    "tags": [
+      "cohere",
+      "align",
+      "lyrics",
+      "audio",
+      "subtitles",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_speak": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Kokoro speak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro",
+            "folder": true
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Every light is out tonight.\nBut I can still hear you singing."
+        },
+        "voice": {
+          "value": "af_heart:0.7,af_bella:0.3"
+        },
+        "speed": {
+          "value": 1
+        }
+      }
+    },
+    "n_stt": {
+      "type": "graft.tts@1.0/CohereAlignText",
+      "title": "Cohere align text",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "stt",
+            "arch": "cohere_stt",
+            "folder": true
+          }
+        },
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "text": {
+          "value": "Every light is out tonight. But I can still hear you singing."
+        },
+        "language": {
+          "value": "en"
+        }
+      }
+    },
+    "n_srt": {
+      "type": "graft.media@1.0/SaveSubtitles",
+      "inputs": {
+        "cues": {
+          "from": "n_stt:cues"
+        },
+        "filename_prefix": {
+          "value": "cohere-lyrics"
+        },
+        "format": {
+          "value": "srt"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "cohere-lyrics"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_speak": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_stt": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_srt": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            375,
+            475
+          ]
+        }
+      }
+    }
+  }
+}

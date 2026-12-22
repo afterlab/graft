@@ -60,6 +60,7 @@ class VaeEntry:
     layout: Callable[[str], LatentLayout] | None = None
     tile: int | None = None
     workspace: Callable[[tuple[int, ...], Any], int] | None = None  # (latent shape, module) -> bytes a decode needs beside the weights
+    reads: str | None = None  # the VAE whose files this one reads, in a latent space of its own (Load VAE with the family set)
 
 
 _lock = threading.RLock()
@@ -68,7 +69,7 @@ _vaes: dict[str, VaeEntry] = {}
 
 def register_vae(id: str, *, detect: Callable[[dict[str, tuple[int, ...]]], dict[str, Any] | None], load: str, encode: VaeEncode,
                  decode: VaeDecode, layout: Callable[[str], LatentLayout] | None = None, tile: int | None = None,
-                 workspace: Callable[[tuple[int, ...], Any], int] | None = None) -> VaeEntry:
+                 workspace: Callable[[tuple[int, ...], Any], int] | None = None, reads: str | None = None) -> VaeEntry:
     """Register a VAE at import, so Load VAE recognises its files and the VAE nodes run it. `id` starts with your plugin's or your
     package's name.
 
@@ -79,8 +80,11 @@ def register_vae(id: str, *, detect: Callable[[dict[str, tuple[int, ...]]], dict
       (video `[B, 3, F, H, W]`, audio `[B, C, S]`) in 0..1 to and from the latents the model samples;
     - `layout(arch)`: the layout of its latents (default: the family's);
     - `tile`: the tile side in pixels of a VAE that always works in tiles;
-    - `workspace(shape, module)`: the bytes a decode of such a latent needs beside the weights."""
-    entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout, tile=tile, workspace=workspace)
+    - `workspace(shape, module)`: the bytes a decode of such a latent needs beside the weights;
+    - `reads`: the id of the VAE whose files this one loads (`detect` then claims none): a family that names this VAE gets
+      such a file in this VAE's latent space when Load VAE has the family set."""
+    entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout, tile=tile, workspace=workspace,
+                     reads=reads)
     with _lock:
         known = _vaes.get(id)
         owners.claim("VAE", id, same=known == entry)

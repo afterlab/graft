@@ -28,6 +28,46 @@
       "audio": {"type": "Audio"}
     }
   },
+  "CohereAlignText@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelDir<stt>"},
+      "audio": {"type": "Audio"},
+      "text": {"type": "String", "default": ""},
+      "language": {"type": "String", "default": "auto", "choices": ["auto", "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]},
+      "max_chars": {"type": "Int", "default": 84, "min": 0.0, "max": 400.0},
+      "batch_size": {"type": "Int", "default": 8, "min": 1.0, "max": 32.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "cues": {"type": "String"},
+      "segments": {"type": "List<String>"},
+      "starts": {"type": "List<Float>"},
+      "ends": {"type": "List<Float>"},
+      "unaligned": {"type": "List<String>"}
+    }
+  },
+  "CohereTranscribe@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelDir<stt>"},
+      "audio": {"type": "Audio"},
+      "language": {"type": "String", "default": "auto", "choices": ["auto", "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]},
+      "mode": {"type": "String", "default": "verbatim", "choices": ["verbatim", "clean"]},
+      "timestamps": {"type": "String", "default": "word", "choices": ["none", "word"]},
+      "max_chars": {"type": "Int", "default": 84, "min": 0.0, "max": 400.0},
+      "beams": {"type": "Int", "default": 1, "min": 1.0, "max": 8.0},
+      "batch_size": {"type": "Int", "default": 8, "min": 1.0, "max": 32.0},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "text": {"type": "String"},
+      "cues": {"type": "String"},
+      "segments": {"type": "List<String>"},
+      "starts": {"type": "List<Float>"},
+      "ends": {"type": "List<Float>"}
+    }
+  },
   "KokoroSpeak@1": {
     "version": "1.0",
     "inputs": {
@@ -43,6 +83,25 @@
     "outputs": {
       "audio": {"type": "Audio"},
       "phonemes": {"type": "String"}
+    }
+  },
+  "OmniVoiceSpeak@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelDir<tts>"},
+      "text": {"type": "String", "default": ""},
+      "language": {"type": "String", "default": "", "optional": true},
+      "voice": {"type": "String", "default": "", "optional": true},
+      "reference": {"type": "Audio", "optional": true},
+      "reference_text": {"type": "String", "default": "", "optional": true},
+      "steps": {"type": "Int", "default": 32, "min": 4.0, "max": 64.0},
+      "guidance": {"type": "Float", "default": 2.0, "min": 0.0, "max": 6.0},
+      "speed": {"type": "Float", "default": 1.0, "min": 0.5, "max": 2.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
     }
   },
   "PerthDetect@1": {
@@ -81,6 +140,24 @@
       "greedy": {"type": "Bool", "default": false},
       "max_new_tokens": {"type": "Int", "default": 4096, "min": 64.0, "max": 16384.0},
       "text_mode": {"type": "String", "default": "auto", "choices": ["auto", "text first", "text with speech"]},
+      "stream": {"type": "Bool", "default": true},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
+  "VoxCPM2Speak@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelDir<tts>"},
+      "text": {"type": "String", "default": ""},
+      "voice": {"type": "String", "default": "", "optional": true},
+      "reference": {"type": "Audio", "optional": true},
+      "reference_text": {"type": "String", "default": "", "optional": true},
+      "cfg": {"type": "Float", "default": 2.0, "min": 1.0, "max": 10.0},
+      "steps": {"type": "Int", "default": 10, "min": 1.0, "max": 100.0},
       "stream": {"type": "Bool", "default": true},
       "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
       "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}

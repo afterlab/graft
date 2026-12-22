@@ -1,5 +1,5 @@
-//! Language models the assistant can write with, told from a file's header: Qwen3, Qwen3-VL, Qwen3.5, Qwen3.8 and Gemma 4
-//! 12B, with the part that writes text. Many text encoders of picture models are such models without it, or with it.
+//! Language models the assistant can write with, told from a file's header: Qwen3, Qwen3-VL, Qwen3.5, Qwen3.8, Qwen4
+//! 35B-A3B and Gemma 4 12B, with the part that writes text. Many text encoders of picture models are such models without it, or with it.
 
 use super::{
     Detected, FileFormat, Header,
@@ -10,7 +10,7 @@ use super::{
 use crate::HeaderError;
 use std::path::{Path, PathBuf};
 
-const KNOWN: &str = "Qwen3, Qwen3-VL, Qwen3.5, Qwen3.8 and Gemma 4 12B";
+const KNOWN: &str = "Qwen3, Qwen3-VL, Qwen3.5, Qwen3.8, Qwen4 35B-A3B and Gemma 4 12B";
 
 /// What the header of a language model says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +29,8 @@ enum Family {
     Qwen3Vl,
     /// Qwen3.8 has the same layers.
     Qwen35,
+    /// Qwen4: hyper-connections, experts and sparse attention (`qwen4exp` in GGUF).
+    Qwen4,
     Gemma4,
 }
 
@@ -129,6 +131,8 @@ impl Shape {
             (Family::Qwen35, 32, 2560) => "4B",
             (Family::Qwen35, 32, 4096) => "9B",
             (Family::Qwen35, 64 | 65, 5120) => return "Qwen3.8 27B".into(),
+            // GGUF counts the block that guesses ahead.
+            (Family::Qwen4, 40 | 41, 2048) => "35B-A3B",
             (Family::Gemma4, ..) => "12B",
             _ => "",
         };
@@ -136,6 +140,7 @@ impl Shape {
             Family::Qwen3 => "Qwen3",
             Family::Qwen3Vl => "Qwen3-VL",
             Family::Qwen35 => "Qwen3.5",
+            Family::Qwen4 => "Qwen4",
             Family::Gemma4 => "Gemma 4",
         };
         format!("{family} {size}").trim_end().to_owned()
@@ -153,7 +158,7 @@ fn shape_of(h: &Header) -> Option<Shape> {
 /// Whether a model without an output layer in its file uses its word table for it, as the small releases do; the others
 /// need one, and a file without it is a text encoder.
 fn tied(family: Family, hidden: u64) -> bool {
-    family == Family::Gemma4 || hidden < 4096
+    family == Family::Gemma4 || (hidden < 4096 && family != Family::Qwen4)
 }
 
 fn gguf(h: &Header) -> Option<Shape> {
@@ -161,6 +166,7 @@ fn gguf(h: &Header) -> Option<Shape> {
         "qwen3" => Family::Qwen3,
         "qwen3vl" => Family::Qwen3Vl,
         "qwen35" => Family::Qwen35,
+        "qwen4exp" => Family::Qwen4,
         "gemma4" => Family::Gemma4,
         _ => return None,
     };
@@ -195,7 +201,9 @@ fn safetensors(h: &Header) -> Option<Shape> {
     let sees = ["visual.", "model.visual.", "model.embed_vision."]
         .into_iter()
         .any(|p| h.has_prefix(p));
-    let family = if h.has_prefix(&format!("{prefix}layers.0.linear_attn.")) {
+    let family = if h.has_prefix(&format!("{prefix}layers.0.attn_hyper_connection.")) {
+        Family::Qwen4
+    } else if h.has_prefix(&format!("{prefix}layers.0.linear_attn.")) {
         Family::Qwen35
     } else if has("layers.0.layer_scalar") && hidden == 3840 {
         Family::Gemma4
@@ -215,8 +223,9 @@ fn safetensors(h: &Header) -> Option<Shape> {
         family,
         layers: layers(h, &format!("{prefix}layers.")),
         hidden,
-        // A file cut off after some layers (an export for a picture model) has no last norm either.
-        writes: has("norm.weight") && (head || tied(family, hidden)),
+        // A file cut off after some layers (an export for a picture model) has no last norm either; Qwen4's is in its last mixer.
+        writes: (has("norm.weight") || has("hyper_connection_mixer.hc_norm.weight"))
+            && (head || tied(family, hidden)),
         sees,
     })
 }

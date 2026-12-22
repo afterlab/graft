@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.mesh3d",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "title": "Graft 3D",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -62,6 +62,10 @@
         "channels": 1024,
         "downscale": 14
       }
+    },
+    {
+      "id": "direct3d_v3",
+      "title": "Direct3D-V3"
     },
     {
       "id": "hunyuan3d_paint",
@@ -246,6 +250,246 @@
       "category_labels": {
         "3d": "3D",
         "3d/mesh": "Mesh"
+      }
+    },
+    {
+      "id": "Direct3DV3Refine",
+      "version": "1.0",
+      "title": "Direct3D-V3 refine mesh",
+      "category": "3d/direct3d",
+      "description": "Resample a coarse mesh at high detail, guided by a picture of the same object from the same view: the mesh is voxelised into occupied 8^3 patches, the sparse DiT predicts their SDF from noise in a few steps (x0 prediction with guidance), sparse marching cubes and hole filling give the surface, and each stage of the cascade (512, 1024, 1536 cells per side) refines the last one's surface. The coarse mesh (TRELLIS.2's, or any mesh aligned with the picture: y up, its front towards the viewer) sets the shape; the picture sets the detail, and a white clay render or a normal map of it gives more relief than the photo. The mesh comes out y-up in the unit cube.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<direct3d_v3>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The reference picture, from the coarse mesh's front view.",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha, or its inverse (see mask_is).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask_is",
+          "ty": "String",
+          "description": "object: 1 = object, as a background-removal node or Load image (a PNG's transparency) gives it. background: 1 = background.",
+          "constraints": {
+            "choices": [
+              "object",
+              "background"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "object"
+        },
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>",
+          "description": "The coarse mesh, aligned with the picture.",
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "The last stage of the cascade: 512 runs one stage, 1024 two, 1536 all three.",
+          "constraints": {
+            "min": 512,
+            "max": 1536,
+            "step": 512
+          },
+          "default": 1024
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 2026
+          }
+        },
+        {
+          "name": "steps_512",
+          "ty": "Int",
+          "label": "Steps 512",
+          "description": "Sampling steps of the 512 stage.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "default": 15
+        },
+        {
+          "name": "steps_1024",
+          "ty": "Int",
+          "label": "Steps 1024",
+          "description": "Sampling steps of the 1024 stage.",
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "default": 15
+        },
+        {
+          "name": "steps_1536",
+          "ty": "Int",
+          "label": "Steps 1536",
+          "description": "Sampling steps of the 1536 stage.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "default": 15
+        },
+        {
+          "name": "cfg_512",
+          "ty": "Float",
+          "label": "CFG 512",
+          "description": "Guidance of the 512 stage against an empty picture (1 = no negative pass).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "cfg_1024",
+          "ty": "Float",
+          "label": "CFG 1024",
+          "description": "Guidance of the 1024 stage against an empty picture (1 = no negative pass).",
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "cfg_1536",
+          "ty": "Float",
+          "label": "CFG 1536",
+          "description": "Guidance of the 1536 stage against an empty picture (1 = no negative pass).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "cfg_start",
+          "ty": "Float",
+          "description": "Guidance applies while the time t (0 = noise, 1 = done) is above start and below end (from the beginning when start is 0); every stage.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.1
+        },
+        {
+          "name": "cfg_end",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.9
+        },
+        {
+          "name": "max_tokens",
+          "ty": "Int",
+          "description": "Most occupied patches a stage takes; above it the mesh is shrunk in the grid until it fits (less detail, less memory).",
+          "advanced": true,
+          "constraints": {
+            "min": 1000,
+            "max": 1000000,
+            "step": 1000
+          },
+          "default": 150000
+        },
+        {
+          "name": "target_faces",
+          "ty": "Int",
+          "description": "Simplify the result to at most this many triangles; 0 = keep all.",
+          "constraints": {
+            "min": 0,
+            "max": 20000000,
+            "step": 10000
+          },
+          "default": 2000000
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "vertices",
+          "ty": "Int"
+        },
+        {
+          "name": "faces",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.direct3d.nodes:direct3d_v3_refine",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "cascade",
+        "direct3d",
+        "direct3d-v3",
+        "image to 3d",
+        "marching cubes",
+        "mesh detail",
+        "refine mesh",
+        "sdf",
+        "sparse voxels"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/direct3d": "Direct3D-V3"
       }
     },
     {
@@ -948,6 +1192,142 @@
         "image encoder",
         "trellis conditioning",
         "vision encoder"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadDirect3DV3",
+      "version": "1.0",
+      "title": "Load Direct3D-V3",
+      "category": "loaders/3d",
+      "description": "Read the Direct3D-V3 stages (one file each for 512, 1024 and 1536 cells per side; 1.1 or 1.0, bf16, fp16 or the release's fp32, told apart by their shapes) and its image encoder, DINOv3 ViT-H+/16. The cascade runs the stages up to the resolution asked for, so only the 512 stage is required. auto computes in bf16 (1.0: fp16) on a GPU and fp32 on a CPU-only machine. Code and weights MIT; DINOv3 under Meta's DINOv3 licence.",
+      "inputs": [
+        {
+          "name": "stage_512",
+          "ty": "ModelFile<mesh_model>",
+          "label": "512 stage",
+          "description": "The 512 stage file (direct3d_v3_*_512_*).",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "direct3d_v3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "stage_1024",
+          "ty": "ModelFile<mesh_model>",
+          "label": "1024 stage",
+          "description": "The 1024 stage file (direct3d_v3_*_1024_*). Needed to refine at 1024 or finer.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "direct3d_v3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "stage_1536",
+          "ty": "ModelFile<mesh_model>",
+          "label": "1536 stage",
+          "description": "The 1536 stage file (direct3d_v3_*_1536_*). Needed to refine at 1536 or finer.",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "direct3d_v3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "encoder",
+          "ty": "ModelFile<image_encoder>",
+          "description": "DINOv3 ViT-H+/16 (dino_v3_vit_h); Direct3D-V3 reads four of its layers.",
+          "widget": {
+            "model": {
+              "kind": "image_encoder",
+              "arch": "dinov3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<direct3d_v3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.direct3d.nodes:load_direct3d_v3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dinov3",
+        "direct3d",
+        "direct3d-v3",
+        "image to 3d",
+        "load diffusion model",
+        "mesh refinement",
+        "sdf",
+        "sparse voxels",
+        "UNETLoader"
       ],
       "category_labels": {
         "3d": "3D",
@@ -3513,6 +3893,7 @@
   "subgraph_nodes": [],
   "category_labels": {
     "3d": "3D",
+    "3d/direct3d": "Direct3D-V3",
     "3d/hunyuan3d": "Hunyuan3D",
     "3d/mesh": "Mesh",
     "3d/pixal3d": "Pixal3D",
@@ -3782,6 +4163,25 @@
           "name": "conditioner.main_image_encoder.model.embeddings.patch_embeddings.projection.weight"
         }
       ]
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "direct3d_v3",
+      "tensors": [
+        {
+          "name": "x_embedder.weight"
+        },
+        {
+          "name": "blocks.0.attn2.to_k.weight"
+        },
+        {
+          "name": "decoder.res_blocks.0.compact_proj.weight"
+        },
+        {
+          "name": "decoder.input_proj.weight"
+        }
+      ],
+      "description": "Direct3D-V3 sparse SDF transformer (one stage of the 512 / 1024 / 1536 cascade)"
     },
     {
       "kind": "mesh_model",
@@ -4181,6 +4581,106 @@
       }
     },
     {
+      "id": "direct3d-v3-1.1-512",
+      "title": "Direct3D-V3 1.1, 512 stage (bf16)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Direct3D-v3",
+        "revision": "87eb28efa85057d6b2b4843b2641b22df8ede363",
+        "patterns": [
+          "diffusion_models/direct3d_v3_1.1_512_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/direct3d_v3_1.1_512_bf16.safetensors",
+          "size": 3041896250,
+          "sha256": "3a68b77e940f4a682e91f7ae588cfd82e51d9fcd9311c81bac0a5dffe4f185d4"
+        }
+      ],
+      "arch": "direct3d_v3",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1"
+      }
+    },
+    {
+      "id": "direct3d-v3-1.1-1024",
+      "title": "Direct3D-V3 1.1, 1024 stage (bf16)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Direct3D-v3",
+        "revision": "87eb28efa85057d6b2b4843b2641b22df8ede363",
+        "patterns": [
+          "diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/direct3d_v3_1.1_1024_bf16.safetensors",
+          "size": 3041896250,
+          "sha256": "be7c985be1f7634f482ed81cc832bc8cba8efd734e5c450b5804cbfe835c142f"
+        }
+      ],
+      "arch": "direct3d_v3",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1"
+      }
+    },
+    {
+      "id": "direct3d-v3-1.1-1536",
+      "title": "Direct3D-V3 1.1, 1536 stage (bf16)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Direct3D-v3",
+        "revision": "87eb28efa85057d6b2b4843b2641b22df8ede363",
+        "patterns": [
+          "diffusion_models/direct3d_v3_1.1_1536_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/direct3d_v3_1.1_1536_bf16.safetensors",
+          "size": 3041896250,
+          "sha256": "5219c9d9f03b9212246c7683da1ea77cb679d340fc9f152329c42b698baae094"
+        }
+      ],
+      "arch": "direct3d_v3",
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/wushuang98/Direct3D-V3-1.1"
+      }
+    },
+    {
+      "id": "direct3d-v3-dinov3-vith16plus",
+      "title": "DINOv3 ViT-H+/16 (Direct3D-V3 image encoder, bf16)",
+      "kind": "image_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Direct3D-v3",
+        "revision": "87eb28efa85057d6b2b4843b2641b22df8ede363",
+        "patterns": [
+          "clip_vision/dino_v3_vit_h_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "clip_vision/dino_v3_vit_h_bf16.safetensors",
+          "size": 1681247696,
+          "sha256": "a29ef35101a16966972a0d50732a6f3a608ff7cfffb2afa9bbe9007cb842cc53"
+        }
+      ],
+      "arch": "dinov3",
+      "license": {
+        "name": "DINOv3 License",
+        "url": "https://ai.meta.com/resources/models-and-libraries/dinov3-license/"
+      }
+    },
+    {
       "id": "dinov2-giant",
       "title": "DINOv2 ViT-g/14 image encoder (Hunyuan3D paint)",
       "kind": "image_encoder",
@@ -4369,6 +4869,6 @@
       }
     }
   ],
-  "manifest_hash": "1ab75a899a3862e8672dec2cbd74accb5aa80256ccbaecaf658f63dd5fceeda5",
-  "code_hash": "6aaeb06df94da3bc8ae2079b8e35b8a0d894c634f6afc10166253d462feaad77"
+  "manifest_hash": "7531be606572f0ddb7ed9d96a646b7f1ac08577a59d76882c4cf2c62db90af89",
+  "code_hash": "c00e0acb6b6bfa3556fedf650a8b55340f91f9ff82a9d2508165b12645698a3f"
 }

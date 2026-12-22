@@ -485,10 +485,13 @@ def chat_ids(llm: LLM, prompt: str, *, system: str | None = None, **template: An
 
 
 def generate_with(ctx: Any, handle: Any, ids: Any, sampling: dict, stop: list[str] | None = None,
-                  on_token: Callable[[str], None] | None = None, *, look: Any = None, fast: bool = False) -> str:
+                  on_token: Callable[[str], None] | None = None, *, look: Any = None, fast: bool = False,
+                  writing: Callable[[LLM], contextlib.AbstractContextManager] | None = None) -> str:
     """`generate` for a LoadLLM handle inside a node: the model manager places it (the handle's `device`), progress is
     reported per token (activity `generate`, the text so far as the message), cancel is checked before every token.
-    `look`: the pictures of the prompt, `(vision tensors, token types)` (`LLM.looking`); `fast`: `LLM.set_fast`."""
+    `look`: the pictures of the prompt, `(vision tensors, token types)` (`LLM.looking`); `fast`: `LLM.set_fast`;
+    `writing(llm)`: a context held only while the text is written, inside the model's placement and after its vision tower
+    is attached (an adapter such as a LoRA that must not stay on the shared model)."""
     from graft_core.loading.memory import encoder_device
     from graft_core.loras.engine import use_model
 
@@ -509,7 +512,7 @@ def generate_with(ctx: Any, handle: Any, ids: Any, sampling: dict, stop: list[st
         llm = entry.module
         llm.set_fast(fast)
         start = time.perf_counter()
-        with (llm.looking(look) if look is not None else contextlib.nullcontext()):
+        with (llm.looking(look) if look is not None else contextlib.nullcontext()), (writing(llm) if writing is not None else contextlib.nullcontext()):
             text = generate(llm, ids, sampling, stop, stream, cancel=ctx.check_cancelled, progress=report)
         took = time.perf_counter() - start
         ctx.log.info("generated %d tokens in %.1f s (%.1f tokens/s%s)", count[0], took, count[0] / max(took, 1e-9),
@@ -536,7 +539,8 @@ def prompt_ids(path: str | Path, prefer: str | None, system: str | None, user: s
 
 def generate_text(ctx: g.Context, llm: g.ModelHandle, *, user: str, system: str | None = None, images: Sequence[Any] = (),
                   thinking: bool | None = None, sampling: dict[str, Any] | None = None, stop: list[str] | None = None,
-                  on_token: Callable[[str], None] | None = None, fast: bool = False) -> str:
+                  on_token: Callable[[str], None] | None = None, fast: bool = False,
+                  writing: Callable[[LLM], contextlib.AbstractContextManager] | None = None) -> str:
     """The answer of a loaded language model (an `Opaque<graft.core.llm>` handle) to one user turn, inside a node. The model's own
     chat template is used; progress and cancel are handled.
 
@@ -544,8 +548,9 @@ def generate_text(ctx: g.Context, llm: g.ModelHandle, *, user: str, system: str 
     - `thinking`: switches the thinking mode of models that have one (None: the template's default);
     - `sampling`: `max_new_tokens`, `temperature`, `top_p`, `top_k`, `min_p`, `repetition_penalty`, `seed`, `greedy`, over the model's own
       defaults; `stop`: strings the text is cut at;
-    - `on_token`: gets the text as it grows; `fast`: replays the decode step as a CUDA graph (same text, slow first call)."""
+    - `on_token`: gets the text as it grows; `fast`: replays the decode step as a CUDA graph (same text, slow first call);
+    - `writing(llm)`: a context held only while the text is written (`generate_with`)."""
     pictures = list(images)
     ids, look = prompt_ids(llm.descriptor["path"], llm.descriptor.get("encoder"), system, user, pictures, thinking)
     ctx.log.info("%s: %d prompt tokens, %d picture(s)%s", llm.descriptor.get("name", "LLM"), len(ids), len(pictures), ", fast decode" if fast else "")
-    return generate_with(ctx, llm, ids, sampling or {}, stop, on_token, look=look, fast=fast)
+    return generate_with(ctx, llm, ids, sampling or {}, stop, on_token, look=look, fast=fast, writing=writing)

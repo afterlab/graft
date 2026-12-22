@@ -15,6 +15,13 @@ What the converter does and what is undone here (by architecture):
   of grouped by key head (rows of in_proj_qkv's V part, in_proj_z, in_proj_a/b, A_log, dt_bias, conv1d's V channels,
   columns of out_proj); newer converters store [in_proj_qkv | in_proj_z] as one `attn_qkv_gate` and [in_proj_b |
   in_proj_a] as `ssm_beta_alpha`. Multi-token-prediction blocks (index >= block_count) are left out.
+- `qwen4exp` (Qwen4): Qwen3.5's Gated DeltaNet transforms; the zero-centred norms (`QWEN4_NORMS`) stored as w + 1; each
+  hyper-connection's down projection and its block weights stored as one `hc_*_down_inject` (rows [down | inject]); the indexer's query and
+  key projections stored apart (`indexer.q_proj`, `indexer.k_proj`: rows of `index_qk_proj`); the experts' gate and up projections
+  stored apart (`ffn_gate_exps`, `ffn_up_exps`), which stay apart as `mlp.experts.gate_proj` and `up_proj` (transformers' `gate_up_proj`
+  joins them along its middle dimension; `components.quant.experts.RoutedExperts` takes both forms); the shared expert's gate as a vector; the PLE
+  convolution squeezed; the one n-gram table (`per_layer_token_embd`) belongs to the PLE layer the metadata names (`ple.layers`). The
+  multi-token-prediction block (`blk.N.nextn.*` and the rest of block N) is left out.
 - `gemma2`, `gemma3`: every `*norm.weight` stored as w + 1; Gemma 3's embedding rows past the tokenizer's vocabulary
   are dropped (the model is built with the file's rows). `gemma4`: no shift; `layer_scalar` is `layer_output_scale`.
 - `llama`, `mistral3` (Mistral-Small-3 / Ministral 3): q_proj and k_proj rows permuted for llama.cpp's interleaved
@@ -46,6 +53,20 @@ QWEN35 = {"post_attention_norm": "post_attention_layernorm", "attn_qkv": "linear
           "ssm_beta": "linear_attn.in_proj_b", "ssm_alpha": "linear_attn.in_proj_a", "ssm_conv1d": "linear_attn.conv1d",
           "ssm_norm": "linear_attn.norm", "ssm_out": "linear_attn.out_proj"}
 GLOBAL = {"token_embd": "model.embed_tokens", "output_norm": "model.norm", "output": "lm_head"}
+# Qwen4 (`qwen4exp`): hyper-connections instead of the pre-norms, a mixture of experts, sparse attention with an indexer, and the n-gram
+# embedding of its PLE layer. Tensors that make two or are made of two are in `gguf._qwen4_rules`.
+QWEN4 = {"attn_q": "self_attn.q_proj", "attn_k": "self_attn.k_proj", "attn_v": "self_attn.v_proj", "attn_output": "self_attn.o_proj",
+         "attn_q_norm": "self_attn.q_norm", "attn_k_norm": "self_attn.k_norm", "indexer.q_norm": "self_attn.indexer.q_layernorm",
+         "indexer.k_norm": "self_attn.indexer.k_layernorm", "hc_attn_norm": "attn_hyper_connection.hc_norm",
+         "hc_attn_up": "attn_hyper_connection.input_mix_weight_up", "hc_ffn_norm": "mlp_hyper_connection.hc_norm",
+         "hc_ffn_up": "mlp_hyper_connection.input_mix_weight_up", "ffn_gate_inp": "mlp.gate", "ffn_gate_shexp": "mlp.shared_expert.gate_proj",
+         "ffn_up_shexp": "mlp.shared_expert.up_proj", "ffn_down_shexp": "mlp.shared_expert.down_proj",
+         "ple_key": "ple.key_proj", "ple_value": "ple.value_proj", "ple_norm_key": "ple.norm_key", "ple_norm_query": "ple.norm_query",
+         "ple_norm_conv": "ple.norm_conv"}
+QWEN4_GLOBAL = {"output_hc_norm": "model.hyper_connection_mixer.hc_norm", "output_hc_up": "model.hyper_connection_mixer.input_mix_weight_up",
+                "output_hc_down": "model.hyper_connection_mixer.input_mix_weight_down"}
+QWEN4_NORMS = ("attn_q_norm", "attn_k_norm", "indexer.q_norm", "indexer.k_norm", "hc_attn_norm", "hc_ffn_norm", "ple_norm_key", "ple_norm_query",
+               "ple_norm_conv", "output_hc_norm")  # zero-centred, stored as w + 1 (the DeltaNet's ssm_norm is not)
 
 # T5 encoders (node-catalog.md §4.6 names; umT5 keeps the relative bias in every block, T5 v1.1 in block 0).
 T5_BLOCK = {
@@ -82,12 +103,14 @@ class Arch:
     unpermute: bool = False  # llama rotary permutation of q / k rows
     linear_attention: bool = False  # Qwen3.5 Gated DeltaNet transforms
     t5: bool = False
+    qwen4: bool = False  # hyper-connections, experts, indexer, n-gram embedding
 
 
 ARCHS: dict[str, Arch] = {
     **{a: Arch({**DECODER, **POST_ATTENTION}) for a in ("qwen2", "qwen2vl", "qwen3", "qwen3vl")},
     **{a: Arch({**DECODER, **POST_ATTENTION}, unpermute=True) for a in ("llama", "mistral3")},
     "qwen35": Arch({**DECODER, **QWEN35}, shift=True, linear_attention=True),
+    "qwen4exp": Arch({**QWEN35, **QWEN4}, shift=True, linear_attention=True, qwen4=True),
     "gemma2": Arch({**DECODER, **GEMMA}, shift=True),
     "gemma3": Arch({**DECODER, **GEMMA}, shift=True),
     "gemma4": Arch({**DECODER, **GEMMA}),

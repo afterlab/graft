@@ -16,4 +16,4 @@ Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp1
 
 - **Text encoder** (`Clip<A>`)
 
-Node type `graft.core@1.1/LoadTextEncoder`, category `loaders/text-encoders`.
+Node type `graft.core@1.2/LoadTextEncoder`, category `loaders/text-encoders`.

@@ -116,7 +116,10 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
 - **GGUF files** (`CN/text/gguf`): GGUF text encoders, LLMs and vision projectors are read in Hugging Face names, so
   every runtime above builds from them unchanged. llama.cpp names are translated per architecture with the converter's
   value transforms undone: `qwen2`, `qwen2vl`, `qwen3`, `qwen3vl` (names only), `qwen35` (norms stored as w + 1,
-  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`, the multi-token-prediction block left out), `gemma2` / `gemma3`
+  `A_log` as -exp, squeezed `conv1d`, tiled value heads, merged `attn_qkv_gate` / `ssm_beta_alpha`, the multi-token-prediction block left out),
+  `qwen4exp` (Qwen4: as `qwen35`, and the hyper-connections' joined `hc_*_down_inject` split into their down and inject rows, the indexer's
+  `q_proj` / `k_proj` joined, the experts' gate, up and down kept as the file's blocks, the n-gram table `per_layer_token_embd` read on the
+  processor; the linear attention's output gate is a sigmoid), `gemma2` / `gemma3`
   (norms w + 1), `gemma4`, `llama` / `mistral3` (rotary row permutation of q / k), `t5` / `t5encoder`, and mmproj `clip`
   files of the Qwen VL towers and of Gemma 4 (`gemma4uv`: the pixels of a patch stored colour first, the position table axis first); GGUF files already in Hugging Face names are read as they are. Quantised blocks stay
   quantised (`components.quant.ggml`); a tensor no rule claims fails the read with its name. LoadTextEncoder's `mmproj`
@@ -148,6 +151,12 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   input embeddings (refused for the untied releases, `UNTIED`: their files without `lm_head` are encoder exports);
   the vendored tokenizer; eos ids and sampling defaults from `<stem>.generation_config.json` or
   `generation_config.json` beside the file, else `<|im_end|>` / `<|endoftext|>`. Text only (no picture input yet).
+- Qwen4 (`qwen4_moe`, 35b-a3b; the GGUF file or the safetensors release) is built with transformers' `Qwen4MoeTextModel`: its
+  hyper-connections, sparse attention and indexer are transformers' code. Two parts are Graft's: `components.quant.experts.RoutedExperts`
+  in place of its experts (the router and the shared expert stay transformers'; one token through its 8 chosen experts, the tokens of a part
+  grouped by expert; each expert's matrices in the 4-bit kernel's form in a per-layer cache on the card, the most used kept), and the
+  n-gram table, which stays in the file and is read on the processor. The vendored config (`configs/qwen4`) and Qwen3.5's tokenizer and
+  picture processor; pictures through its mmproj file (`qwen3vl_merger`, 27 blocks, patch 16, merge 2).
 - `load_llm(..., kernels=True)` is for a model that writes long answers (the built-in assistant; no node asks for it). The linears
   of a GGUF file are put in the form of torch's 4-bit CUDA kernel (`components.quant.kernels`, `formats/int4.py`): Q4_0, Q4_1 and
   Q4_K keep their codes (`int4`), every other type becomes 8-bit numbers in two 4-bit halves (`int4x2`), and the activations stay

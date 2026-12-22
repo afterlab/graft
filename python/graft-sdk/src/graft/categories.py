@@ -5,6 +5,7 @@ from __future__ import annotations
 
 CATEGORIES: dict[str, str] = {
     "3d": "3D",
+    "3d/direct3d": "Direct3D-V3",
     "3d/hunyuan3d": "Hunyuan3D",
     "3d/mesh": "Mesh",
     "3d/pixal3d": "Pixal3D",
@@ -87,6 +88,8 @@ CATEGORIES: dict[str, str] = {
     "publish": "Publish and Web",
     "restore": "Restoration",
     "restore/faces": "Faces",
+    "restore/kandinsky-imagesr": "Kandinsky ImageSR",
+    "restore/kandinsky-vsr": "Kandinsky VSR",
     "restore/perspective": "Perspective",
     "restore/prepass": "Video pre-pass",
     "restore/relayvsr": "RelayVSR",

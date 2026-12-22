@@ -1,0 +1,137 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000d03",
+  "meta": {
+    "title": "OmniVoice clone a voice",
+    "description": "Kokoro speaks a 7 second reference line; OmniVoice (600+ languages, 24 kHz) speaks a new line in that voice. Replace the reference with your own clip (LoadAudioClip) and type what it says in reference_text, word for word; the language can be left empty or named. Non-commercial use only: the OmniVoice weights are CC-BY-NC.",
+    "tags": [
+      "omnivoice",
+      "audio",
+      "speech",
+      "voice clone",
+      "multilingual",
+      "starter"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.tts": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ref": {
+      "type": "graft.tts@1.0/KokoroSpeak",
+      "title": "Reference voice (Kokoro)",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "kokoro",
+            "folder": true
+          }
+        },
+        "text_front_end": {
+          "value": {
+            "name": "*",
+            "kind": "g2p_model",
+            "arch": "spacy_en",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
+        },
+        "voice": {
+          "value": "am_michael"
+        }
+      }
+    },
+    "n_speak": {
+      "type": "graft.tts@1.0/OmniVoiceSpeak",
+      "title": "OmniVoice speak",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "tts",
+            "arch": "omnivoice",
+            "folder": true
+          }
+        },
+        "text": {
+          "value": "Graft can speak a new sentence in the voice of a short reference clip. Even a laugh [laughter] can be part of it."
+        },
+        "language": {
+          "value": "English"
+        },
+        "reference": {
+          "from": "n_ref:audio"
+        },
+        "reference_text": {
+          "value": "The quick brown fox jumps over the lazy dog while the morning light spreads slowly across the quiet valley."
+        },
+        "steps": {
+          "value": 32
+        },
+        "guidance": {
+          "value": 2
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        },
+        "filename_prefix": {
+          "value": "omnivoice"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_prev": {
+      "type": "graft.media@1.0/PreviewAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_speak:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ref": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_speak": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            900,
+            0
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            900,
+            375
+          ]
+        }
+      }
+    }
+  }
+}

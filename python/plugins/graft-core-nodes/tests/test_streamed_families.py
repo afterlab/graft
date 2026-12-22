@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import subprocess
 import sys
 import time
 import unittest
@@ -22,7 +23,7 @@ from pathlib import Path
 
 import torch
 
-from graft_core_dev import streamed
+from graft_core_dev import heap, streamed
 from graft_core_dev.checks import stream_devices
 from graft_core_dev.half import compute_in_full, in_half
 from graft_core_dev.own_process import own_process
@@ -40,6 +41,7 @@ def setUpModule() -> None:
     torch.set_num_threads(min(4, os.cpu_count() or 1))  # the audio VAEs need them; more only wait for each other
     logging.getLogger("graft").setLevel(logging.ERROR)
     compute_in_full()  # only this process: the file has one of its own
+    heap.steady()  # blocks of a MB and more go back to the system when freed (graft_core_dev/heap.py)
     chain.host_for(legacy.PLUGIN)  # the core pack first, as a worker loads it
 
 
@@ -89,6 +91,33 @@ class EveryBlockWaits(unittest.TestCase):
     def test_encoders_language_models_and_vaes_give_the_whole_models_result(self):
         self.assertEqual(stream_devices.check(), [])
 
+
+
+@unittest.skipIf(heap.mapped() is None, "glibc's own setting")
+class SteadyHeap(unittest.TestCase):
+    """The many maps of a few MB of tiny networks on full-size frames stayed in glibc's heap, fragmented, until Kandinsky VSR's
+    decode held 15 GB and stopped the CI runner (graft_core_dev/heap.py). Each run in a new process: this one's heap is not new."""
+
+    PROBE = """if True:
+        import ctypes, sys
+        from graft_core_dev import heap
+        libc = ctypes.CDLL(None)
+        libc.malloc.argtypes, libc.malloc.restype, libc.free.argtypes = [ctypes.c_size_t], ctypes.c_void_p, [ctypes.c_void_p]
+        if sys.argv[1] == "steady":
+            heap.steady()
+        libc.free(libc.malloc(30 << 20))  # glibc's moving threshold rises to 30 MB here
+        before = heap.mapped()
+        block = libc.malloc(4 << 20)
+        print(heap.mapped() - before)
+    """
+
+    def mapped(self, how: str) -> int:
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
+        return int(subprocess.run([sys.executable, "-c", self.PROBE, how], env=env, capture_output=True, text=True, check=True).stdout)
+
+    def test_a_block_of_a_few_mb_is_mapped_of_its_own_after_a_larger_one_was_freed(self):
+        self.assertLess(self.mapped("glibc"), 4 << 20)  # glibc's own threshold: the block comes from the heap
+        self.assertGreaterEqual(self.mapped("steady"), 4 << 20)
 
 load_tests = own_process(__file__)
 

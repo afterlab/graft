@@ -602,8 +602,23 @@ fn the_built_in_manifests_have_no_unknown_fields() {
 /// Node titles and port labels are written in sentence case ("Strength text encoder", "CFG rescale"): after the first
 /// word only names, acronyms and the like start with a capital. A name that is not an acronym is on this list.
 const PROPER_NAMES: &[&str] = &[
-    "Anima", "Animate", "Anything", "Audio", "Demucs", "Depth", "Flash", "Fun", "Kontext", "Krea",
-    "Music", "Qwen", "Redux", "Stable", "Wan",
+    "Anima",
+    "Animate",
+    "Anything",
+    "Audio",
+    "Demucs",
+    "Depth",
+    "Flash",
+    "Fun",
+    "Ideogram",
+    "Kandinsky",
+    "Kontext",
+    "Krea",
+    "Music",
+    "Qwen",
+    "Redux",
+    "Stable",
+    "Wan",
 ];
 
 fn capitalised_words(text: &str) -> Vec<String> {
@@ -707,7 +722,7 @@ fn a_text_encoder_without_a_stored_family_gets_the_one_its_wires_take() {
     ];
     let current = |mut doc: graft_graph::GraphDoc| {
         let te = doc.nodes.get_mut(&NodeId::new("n_te")).expect("the loader");
-        te.ty = "graft.core@1.1/LoadTextEncoder".parse().expect("a type");
+        te.ty = "graft.core@1.2/LoadTextEncoder".parse().expect("a type");
         doc
     };
     let refused = |doc: graft_graph::GraphDoc| {

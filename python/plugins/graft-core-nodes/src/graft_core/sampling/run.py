@@ -500,7 +500,7 @@ def sample(ctx: g.Context, *, model: g.ModelHandle, positive: Any, negative: Any
         described = describe(handle)
         entry = held.enter_context(use_model(ctx, handle, joined=joined, activation=call_bytes(family, run.shape, described)))
         idle_models_leave(ctx, family, run.shape, described, device)
-        held.enter_context(regional_compile.using(entry.module, handle.descriptor))
+        held.enter_context(regional_compile.using(entry.module, handle.descriptor, device))
         for title, why in (("Model attention", attention.missing(handle.descriptor.get("attention"))),
                            ("Compile model", regional_compile.idle(entry.module, handle.descriptor))):
             if why:

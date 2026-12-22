@@ -240,6 +240,8 @@ fn others(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         "diffusion_model qwen_image.layered - a/qwen-image-layered.safetensors",
         "diffusion_model qwen_image21 - z/qwen_image_2.1.safetensors",
         "diffusion_model qwen_image21 - a/qwen_image_2.1_turbo.safetensors",
+        "diffusion_model ideogram46 - z/ideogram_4.6_int8_convrot.safetensors",
+        "diffusion_model ideogram46 - a/ideogram_4.6_bf16.safetensors",
         "diffusion_model zimage - z/z_image.safetensors",
         "diffusion_model zimage - a/z_image_turbo.safetensors",
         "diffusion_model flux1.dev - z/flux1-dev.safetensors",
@@ -292,6 +294,11 @@ fn others(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         "lora moss - z/8-steps-dmd-lora.safetensors",
         "lora qwen_image21 - z/qwen_image_2.1_turbo_lora.safetensors",
         "lora qwen_image21 - a/qwen_image_2.1-style.safetensors",
+        "lora ideogram46 - z/ideogram-4.6-dev-dmd2-2steps.safetensors",
+        "lora ideogram46 - z/ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors",
+        "lora ideogram46 - z/ideogram-4.6-dev-outpaint.safetensors",
+        "lora ideogram46 - z/ID4.6_Up_lora.safetensors",
+        "lora qwen3vl_8b - z/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors",
         "lora zimage - z/z_image_style.safetensors",
         "annotator - depth_anything_v2 z/depth-anything-v2-small/model.safetensors",
         "annotator - - z/annotators/scrfd_10g_bnkps.onnx",
@@ -861,9 +868,12 @@ fn audio_files() -> Vec<ModelEntry> {
         "music_model yue2 - z/music/yue2",
         "g2p_model spacy_en - z/g2p_model/spacy-en-core-web-sm",
         "stt whisper_stt - z/stt/whisper-large-v3-turbo",
+        "stt cohere_stt - z/stt/cohere-transcribe-2.0",
         "tts chatterbox - z/tts/chatterbox-english",
         "tts kokoro - z/tts/kokoro-82m",
+        "tts omnivoice - z/tts/omnivoice",
         "tts qwen3_tts - z/tts/qwen3-tts-0.6b-base",
+        "tts voxcpm2 - z/tts/voxcpm2",
         "watermark perth - z/watermark/perth-implicit",
     ];
     let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();
@@ -908,7 +918,19 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         ("lr_encoder.layers.0.weight", &[64, 3, 3, 3]),
         ("residual_projection.weight", &[768, 1024]),
     ];
-    vec![
+    // The Kandinsky ImageSR bundles and the Kandinsky VSR bundle and VAE are folders, installed under the pack's name.
+    let bundles = [
+        "diffusion_model kandinsky_imagesr flash z/diffusion_models/graft.restore/kandinsky-imagesr-2.0-flash",
+        "diffusion_model kandinsky_imagesr base z/diffusion_models/graft.restore/kandinsky-imagesr-2.0",
+        "diffusion_model kandinsky_vsr - z/diffusion_models/graft.restore/kandinsky-vsr-2.0",
+        "vae kandinsky_vsr_vae - z/vae/graft.restore/kandinsky-vsr-2.0-vae",
+    ]
+    .map(|line| {
+        let mut e = given(line);
+        e.format = FileFormat::Folder;
+        e
+    });
+    let mut files = vec![
         model(
             "z/diffusion_models/relayvsr_x4_int8_convrot.safetensors",
             768,
@@ -927,7 +949,9 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "a/vae/relayvsr_flash_vae_x2_fp32.safetensors",
             decoder,
         ),
-    ]
+    ];
+    files.extend(bundles);
+    files
 }
 
 /// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1) and the face restoration pickles, as the registry names them
@@ -944,6 +968,10 @@ fn mesh_and_face_files() -> Vec<ModelEntry> {
         "mesh_model trellis2 - z/mesh_models/tex_dec_next_dc_f16c32_fp16.safetensors",
         "mesh_model pixal3d - z/mesh_models/pixal3d_bf16.safetensors",
         "mesh_model pixal3d - z/mesh_models/pixal3d_multiview_bf16.safetensors",
+        "mesh_model direct3d_v3 - z/mesh_models/direct3d_v3_1.1_512_bf16.safetensors",
+        "mesh_model direct3d_v3 - z/mesh_models/direct3d_v3_1.1_1024_bf16.safetensors",
+        "mesh_model direct3d_v3 - z/mesh_models/direct3d_v3_1.1_1536_bf16.safetensors",
+        "image_encoder dinov3 - z/image_encoders/dino_v3_vit_h_bf16.safetensors",
         "image_encoder dinov3 - z/image_encoders/dino_v3_L_naf_fp32.safetensors",
         "mesh_model hunyuan3d - z/mesh_models/hunyuan_3d_v2.1.safetensors",
         "diffusion_model seedvr2 3b z/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
@@ -1544,6 +1572,7 @@ fn every_network_has_the_loader_of_its_family() {
         ("qwen_image", "LoadQwenImageModel"),
         ("qwen_image.layered", "LoadQwenImageModel"),
         ("qwen_image21", "LoadQwenImage21Model"),
+        ("ideogram46", "LoadIdeogram46Model"),
         ("zimage", "LoadZImageModel"),
         ("h3", "LoadMiniMaxH3Model"),
         ("h3_image", "LoadMiniMaxH3ImageModel"),

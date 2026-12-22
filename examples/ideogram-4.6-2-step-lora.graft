@@ -1,0 +1,254 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000004611",
+  "meta": {
+    "title": "Ideogram 4.6 in 2 steps, fixed seed",
+    "description": "Ideogram 4.6 dev with the 2-step DMD2 LoRA (linoyts/Ideogram-4.6-dev-DMD2-2steps, made from Ideogram 4.6 dev): the model's own schedule at 2 steps, no guidance, 1024x1024. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram.",
+    "tags": [
+      "ideogram-4.6",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadIdeogram46Model",
+      "title": "Ideogram 4.6 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*int8*",
+            "kind": "diffusion_model",
+            "arch": "ideogram46"
+          }
+        },
+        "variant": {
+          "value": "2step"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.2/LoadTextEncoder",
+      "title": "Text encoder (Qwen3-VL-8B)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_8b"
+          }
+        },
+        "family": {
+          "value": "ideogram46"
+        },
+        "vision": {
+          "value": "off"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "VAE (FLUX.2)",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "family": {
+          "value": "ideogram46"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeIdeogram46",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "a photo of a cat holding a sign that says hello world"
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.1/LoadLoRA",
+      "title": "LoRA",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*dmd2*",
+            "kind": "lora",
+            "arch": "ideogram46"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.1/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "ideogram46"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.4/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1
+          }
+        },
+        "steps": {
+          "value": 2
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "ideogram_logit_normal"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "VAE decode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.2/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "ideogram-4.6-2-step-lora"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            225
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            450
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            400,
+            300
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            0,
+            675
+          ]
+        },
+        "n_base": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1600,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

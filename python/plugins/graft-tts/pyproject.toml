@@ -1,7 +1,7 @@
 [project]
 name = "graft-tts-nodes"
-version = "0.1.1"
-description = "Graft speech nodes: text to speech (Kokoro, Chatterbox, Qwen3-TTS) and speech to text (Whisper); more speech models land in this pack."
+version = "0.1.2"
+description = "Graft speech nodes: text to speech (Kokoro, Chatterbox, Qwen3-TTS, VoxCPM2, OmniVoice) and speech to text (Whisper, Cohere Transcribe); more speech models land in this pack."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -42,11 +42,14 @@ archs = [
     { id = "kokoro", title = "Kokoro" },
     { id = "spacy_en", title = "spaCy English" },
     { id = "whisper_stt", title = "Whisper (speech to text)" },
+    { id = "cohere_stt", title = "Cohere Transcribe (speech to text)" },
     { id = "chatterbox", title = "Chatterbox" },
     { id = "chatterbox_turbo", title = "Chatterbox Turbo" },
     { id = "chatterbox_multilingual", title = "Chatterbox multilingual" },
     { id = "perth", title = "Perth watermark" },
     { id = "qwen3_tts", title = "Qwen3-TTS" },
+    { id = "voxcpm2", title = "VoxCPM2" },
+    { id = "omnivoice", title = "OmniVoice" },
 ]
 
 [[tool.graft.models]]
@@ -149,6 +152,90 @@ files = [
     { path = "tokenizer.json", size = 2710337, sha256 = "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd" },
     { path = "tokenizer_config.json", size = 282843, sha256 = "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389" },
     { path = "vocab.json", size = 1036558, sha256 = "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387" },
+]
+
+[[tool.graft.models]]
+id = "cohere-transcribe-2.0"
+title = "Cohere Transcribe 2.0 (speech to text, 14 languages, word timestamps)"
+description = "Cohere Transcribe 2.0 (2B) in the transformers layout: transcription in 14 languages with language detection, verbatim or clean text, word timestamps and the timing of a known text."
+kind = "stt"
+arch = "cohere_stt"
+folder = true
+required = false
+license = { name = "apache-2.0", url = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0" }
+huggingface = { repo = "CohereLabs/cohere-transcribe-2.0", revision = "e7a14c47621a0b2f905fe22e42f601ac0e218201", patterns = ["*.json", "*.jinja", "alignment_tokenizer/*", "model.safetensors"] }
+files = [
+    { path = "config.json", size = 1938, sha256 = "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68" },
+    { path = "generation_config.json", size = 250, sha256 = "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4" },
+    { path = "processor_config.json", size = 1187, sha256 = "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773" },
+    { path = "special_tokens_map.json", size = 4086, sha256 = "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf" },
+    { path = "tokenizer.json", size = 1816684, sha256 = "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5" },
+    { path = "tokenizer_config.json", size = 4238, sha256 = "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3" },
+    { path = "chat_template.jinja", size = 1921, sha256 = "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c" },
+    { path = "alignment_tokenizer/tokenizer.json", size = 1639617, sha256 = "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587" },
+    { path = "alignment_tokenizer/tokenizer_config.json", size = 269, sha256 = "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68" },
+    { path = "model.safetensors", size = 4294823566, sha256 = "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30" },
+]
+
+[[tool.graft.models]]
+id = "cohere-transcribe-2.0-nano"
+title = "Cohere Transcribe 2.0 Nano (speech to text, 14 languages, word timestamps)"
+description = "Cohere Transcribe 2.0 Nano (450M): the same languages and features as the 2B model, smaller and faster."
+kind = "stt"
+arch = "cohere_stt"
+folder = true
+required = false
+license = { name = "apache-2.0", url = "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano" }
+huggingface = { repo = "CohereLabs/cohere-transcribe-2.0-nano", revision = "d99838e261282b5198596c33d7a106ca66230ff0", patterns = ["*.json", "*.jinja", "alignment_tokenizer/*", "model.safetensors"] }
+files = [
+    { path = "config.json", size = 1936, sha256 = "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95" },
+    { path = "generation_config.json", size = 250, sha256 = "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4" },
+    { path = "processor_config.json", size = 1187, sha256 = "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773" },
+    { path = "special_tokens_map.json", size = 4086, sha256 = "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf" },
+    { path = "tokenizer.json", size = 1816684, sha256 = "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5" },
+    { path = "tokenizer_config.json", size = 4238, sha256 = "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3" },
+    { path = "chat_template.jinja", size = 1921, sha256 = "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c" },
+    { path = "alignment_tokenizer/tokenizer.json", size = 1639617, sha256 = "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587" },
+    { path = "alignment_tokenizer/tokenizer_config.json", size = 269, sha256 = "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68" },
+    { path = "model.safetensors", size = 912147414, sha256 = "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14" },
+]
+
+[[tool.graft.models]]
+id = "voxcpm2"
+title = "VoxCPM2 (text to speech, 30 languages, voice design and cloning, 48 kHz)"
+description = "VoxCPM2 (2B) by OpenBMB: speech in 30 languages and Chinese dialects at 48 kHz, a voice designed from a description, cloning from a clip with style control, and the closest clone from a clip with its transcript."
+kind = "tts"
+arch = "voxcpm2"
+folder = true
+required = false
+license = { name = "apache-2.0", url = "https://huggingface.co/openbmb/VoxCPM2" }
+huggingface = { repo = "openbmb/VoxCPM2", revision = "7936080b41163874f38610f46f438e2c0757f9fd", patterns = ["config.json", "model.safetensors", "audiovae.pth", "tokenizer.json", "tokenizer_config.json", "special_tokens_map.json"] }
+files = [
+    { path = "config.json", size = 4336, sha256 = "405f0dcd92f7feba6011ed4eac5c8d4f74cba9712f07fd5cfa3063bbdd95402c" },
+    { path = "model.safetensors", size = 4580080592, sha256 = "f7f964cfa9da23653baec6e6f7750719977ad944ed9f95fe52fe3a620506891d" },
+    { path = "audiovae.pth", size = 376951122, sha256 = "94b5d51e107e0507d4acc976cfdadb64edd6fd06d1f751dadbf2fd1594274bf1" },
+    { path = "tokenizer.json", size = 3676772, sha256 = "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20" },
+    { path = "tokenizer_config.json", size = 5059, sha256 = "e78a3ebb48a0b9437efd1823b6b726c823da89e49dd8bcc90c02419d9baa772b" },
+    { path = "special_tokens_map.json", size = 1632, sha256 = "068594063e37662c02b21acf42ebb334ef6a74fb810e68a2368f88f08351de76" },
+]
+
+[[tool.graft.models]]
+id = "omnivoice"
+title = "OmniVoice (text to speech, 600+ languages, voice design and cloning, 24 kHz; non-commercial)"
+description = "OmniVoice (0.6B) by k2-fsa: speech in more than 600 languages at 24 kHz, a voice designed from attributes, cloning from a clip with its transcript, laughter and other non-verbal marks, pronunciation by pinyin or phonemes. Includes the Higgs Audio audio tokenizer."
+kind = "tts"
+arch = "omnivoice"
+folder = true
+required = false
+license = { name = "CC-BY-NC-4.0 weights; Boson Higgs Audio 2 Community License tokenizer", url = "https://huggingface.co/k2-fsa/OmniVoice", note = "The weights are for non-commercial use only (CC-BY-NC 4.0, because of their training data); only the code is Apache-2.0. The audio tokenizer inside the download is under Boson's Higgs Audio 2 Community License, which is based on the Llama 3 licence: a product that distributes or makes it available must show Boson's attribution notice, more than 100,000 annual active users need a licence from Boson, and neither the tokenizer nor its output may be used to improve another large language model. Read both licences on the model page before you use the voices for work. Do not clone a voice without its owner's consent." }
+huggingface = { repo = "k2-fsa/OmniVoice", revision = "3fc979d1cd72492cd679c5ac2611e0d7ac047ba1", patterns = ["config.json", "model.safetensors", "tokenizer.json", "audio_tokenizer/config.json", "audio_tokenizer/model.safetensors", "audio_tokenizer/LICENSE"] }
+files = [
+    { path = "config.json", size = 2238, sha256 = "5e359117e13b420c5e0c925d4aba650d624767131f1d1746928f8b850d5dc372" },
+    { path = "model.safetensors", size = 2450344112, sha256 = "730839316de585f4c8298ec0e1712efc10fb19c6fa4e36eb741cb8d51ebcf6aa" },
+    { path = "tokenizer.json", size = 11423986, sha256 = "408f669b7e2b045fdf54201d815bd364e6667dbd845115da81239c40bc6dcfd1" },
+    { path = "audio_tokenizer/config.json", size = 2531, sha256 = "eefb20806f7104e77c9a5277c9df0f9bb8826b08eb1d4e8ab2b9829b6ef9fac1" },
+    { path = "audio_tokenizer/model.safetensors", size = 805665628, sha256 = "fe7c5e8785e0a05833e1bfc3e002ec7f55af21e306b2e7154a448c1f54ccfb0d" },
+    { path = "audio_tokenizer/LICENSE", size = 9171, sha256 = "ac933dc084d119bd20401956b90d11ae87c248b2da62622cd580d82cdf2fa049" },
 ]
 
 [[tool.graft.models]]

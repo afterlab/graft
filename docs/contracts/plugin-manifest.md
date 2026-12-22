@@ -80,7 +80,7 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 
 | Path and label | Below it |
 |---|---|
-| `3d` 3D | `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `trellis2` TRELLIS.2 |
+| `3d` 3D | `direct3d` Direct3D-V3, `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `trellis2` TRELLIS.2 |
 | `audio` Audio | `edit` Edit, `latent` Latent time, `speech` Speech, `stems` Stems, `video` Sound for video |
 | `conditioning` Conditioning | `combine` Combine and Concat, `controlnet` ControlNet, `guidance` Guidance, `identity` Identity, `image` Image, `ip-adapter` IP-Adapter, `style` Style, `text-encode` Text Encode, `video` Video |
 | `control` Control | `pose` Pose, `preprocessors` Preprocessors |
@@ -95,7 +95,7 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 | `music` Music | `ace-flash` ACE Music Flash, `ace-step` ACE-Step, `minimax-music3` MiniMax Music 3, `stable-audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
 | `preview` Preview and Compare | `compare` Compare |
 | `publish` Publish and Web |  |
-| `restore` Restoration | `faces` Faces, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2 |
+| `restore` Restoration | `faces` Faces, `kandinsky-imagesr` Kandinsky ImageSR, `kandinsky-vsr` Kandinsky VSR, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2 |
 | `sampling` Sampling | `advanced` Advanced, `guidance` Guidance, `resolution` Resolution, `schedulers` Schedulers and Sigmas, `sigmas` Sigmas |
 | `text` Text and Prompts | `character` Character, `combine` Combine, `io` Load and Save, `llm` Language Model, `select` Select and Random, `transform` Transform |
 | `utils` Utilities | `flow` Flow, `lists` Lists, `logic` Logic, `math` Math, `memory` Memory, `path` Paths, `primitives` Primitives |

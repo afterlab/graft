@@ -375,7 +375,7 @@
     }
   },
   "DetailPass@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "image": {"type": "Image"},
       "masks": {"type": "List<Mask>"},
@@ -398,7 +398,7 @@
         "type": "String",
         "default": "karras",
         "optional": true,
-        "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]
+        "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal", "ideogram_logit_normal"]
       },
       "denoise": {"type": "Float", "default": 0.4, "optional": true, "min": 0.0, "max": 1.0},
       "padding": {"type": "Int", "default": 32, "optional": true, "min": 0.0, "max": 1024.0},
@@ -477,12 +477,12 @@
     }
   },
   "EmptyLatent@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "arch": {
         "type": "String",
         "default": "sdxl",
-        "choices": ["anima", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "sd15", "zimage", "sdxl", "flux1", "wan21", "wan22", "wan21.animate", "wan21.animate2", "wan21.s2v", "wan21.infinitetalk"],
+        "choices": ["anima", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "sd15", "zimage", "sdxl", "flux1", "wan21", "wan22", "wan21.animate", "wan21.animate2", "wan21.s2v", "wan21.infinitetalk", "ideogram46"],
         "const_only": true
       },
       "preset": {
@@ -541,6 +541,21 @@
       "labels": {"type": "List<String>"},
       "scores": {"type": "List<Float>"},
       "count": {"type": "Int"}
+    }
+  },
+  "FitIdeogram46Reference@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "width": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0},
+      "height": {"type": "Int", "default": 0, "min": 0.0, "max": 8192.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "latent": {"type": "Latent<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "ideogram46"}
     }
   },
   "FluxGuidance@1": {
@@ -629,6 +644,58 @@
       "model": {"type": "Model<A>"}
     },
     "comfy": {"class_type": "HyperTile", "outputs": ["model"], "widgets": ["tile_size", "swap_size", "max_depth", "scale_depth"]}
+  },
+  "Ideogram46Caption@1": {
+    "version": "1.0",
+    "inputs": {
+      "description": {"type": "String", "default": ""},
+      "style": {"type": "String", "default": "photo", "choices": ["photo", "art"]},
+      "look": {"type": "String", "default": ""},
+      "aesthetics": {"type": "String", "default": ""},
+      "lighting": {"type": "String", "default": ""},
+      "medium": {"type": "String", "default": ""},
+      "colours": {"type": "String", "default": ""},
+      "background": {"type": "String", "default": ""},
+      "elements": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
+  "Ideogram46MagicPrompt@1": {
+    "version": "1.0",
+    "inputs": {
+      "llm": {"type": "Opaque<graft.core.llm>"},
+      "lora": {"type": "ModelFile<lora>"},
+      "prompt": {"type": "String", "default": ""},
+      "width": {"type": "Int", "default": 2048, "min": 1.0, "max": 8192.0},
+      "height": {"type": "Int", "default": 2048, "min": 1.0, "max": 8192.0},
+      "image_1": {"type": "Image", "optional": true},
+      "image_2": {"type": "Image", "optional": true},
+      "image_3": {"type": "Image", "optional": true},
+      "image_4": {"type": "Image", "optional": true},
+      "seed": {"type": "Seed", "default": {"mode": "random", "value": 0}},
+      "max_new_tokens": {"type": "Int", "default": 4096, "min": 256.0, "max": 8192.0}
+    },
+    "outputs": {
+      "text": {"type": "String"},
+      "brief": {"type": "String"}
+    }
+  },
+  "Ideogram46Snapback@1": {
+    "version": "1.0",
+    "inputs": {
+      "image": {"type": "Image"},
+      "reference": {"type": "Image"},
+      "mask": {"type": "Mask", "optional": true},
+      "enabled": {"type": "Bool", "default": true},
+      "threshold": {"type": "Float", "default": 15.0, "min": 0.0, "max": 255.0},
+      "blur": {"type": "Float", "default": 8.0, "min": 0.0, "max": 64.0},
+      "feather": {"type": "Float", "default": 60.0, "min": 0.0, "max": 512.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"}
+    }
   },
   "ImageBatch@1": {
     "version": "1.0",
@@ -937,6 +1004,24 @@
       "widgets": ["clip_l", "t5"]
     }
   },
+  "LoadIdeogram46Model@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "variant": {"type": "String", "default": "dev", "choices": ["dev", "2step", "3step"]},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
   "LoadImage@1": {
     "version": "1.1",
     "inputs": {
@@ -1155,13 +1240,13 @@
     }
   },
   "LoadTextEncoder@1": {
-    "version": "1.1",
+    "version": "1.2",
     "inputs": {
       "file": {"type": "ModelFile<text_encoder>"},
       "family": {
         "type": "String",
         "default": "auto",
-        "choices": ["auto", "anima", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "zimage"],
+        "choices": ["auto", "anima", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "zimage", "ideogram46"],
         "const_only": true
       },
       "mmproj": {"type": "ModelFile<text_encoder>", "optional": true},
@@ -1204,13 +1289,13 @@
     }
   },
   "LoadVAE@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "vae": {"type": "ModelFile<vae>"},
       "family": {
         "type": "String",
         "default": "auto",
-        "choices": ["auto", "sdxl", "sd15", "anima", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "wan21", "wan21.animate", "wan21.animate2", "wan21.infinitetalk", "wan21.s2v", "wan22", "zimage"],
+        "choices": ["auto", "sdxl", "sd15", "anima", "h3", "h3_image", "krea2", "moss", "qwen_image", "qwen_image21", "wan21", "wan21.animate", "wan21.animate2", "wan21.infinitetalk", "wan21.s2v", "wan22", "zimage", "ideogram46"],
         "const_only": true
       },
       "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp32"]},
@@ -1740,7 +1825,7 @@
     }
   },
   "Sampler@1": {
-    "version": "1.3",
+    "version": "1.4",
     "inputs": {
       "model": {"type": "Model<A>"},
       "positive": {"type": "Conditioning<A>"},
@@ -1754,7 +1839,11 @@
         "default": "euler",
         "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "res_multistep", "er_sde", "heun", "lcm"]
       },
-      "scheduler": {"type": "String", "default": "normal", "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]},
+      "scheduler": {
+        "type": "String",
+        "default": "normal",
+        "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal", "ideogram_logit_normal"]
+      },
       "denoise": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
       "cfg_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
       "region": {"type": "Opaque<graft.core.crop>", "optional": true},
@@ -1773,7 +1862,7 @@
     }
   },
   "SamplerAdvanced@1": {
-    "version": "1.3",
+    "version": "1.4",
     "inputs": {
       "model": {"type": "Model<A>"},
       "positive": {"type": "Conditioning<A>"},
@@ -1787,7 +1876,11 @@
         "default": "euler",
         "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "res_multistep", "er_sde", "heun", "lcm"]
       },
-      "scheduler": {"type": "String", "default": "normal", "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]},
+      "scheduler": {
+        "type": "String",
+        "default": "normal",
+        "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal", "ideogram_logit_normal"]
+      },
       "denoise": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
       "cfg_rescale": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0},
       "region": {"type": "Opaque<graft.core.crop>", "optional": true},
@@ -1891,10 +1984,14 @@
     }
   },
   "SchedulerSigmas@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "model": {"type": "Model<A>"},
-      "scheduler": {"type": "String", "default": "normal", "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]},
+      "scheduler": {
+        "type": "String",
+        "default": "normal",
+        "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal", "ideogram_logit_normal"]
+      },
       "steps": {"type": "Int", "default": 28, "min": 1.0, "max": 200.0},
       "denoise": {"type": "Float", "default": 1.0, "min": 0.0, "max": 1.0},
       "width": {"type": "Int", "default": 1024, "min": 64.0, "max": 16384.0},
@@ -2058,6 +2155,19 @@
       "conditioning": {"type": "Conditioning<flux1>"}
     },
     "comfy": {"class_type": "CLIPTextEncodeFlux", "outputs": ["conditioning"], "widgets": ["clip_text", "t5_text", "guidance"]}
+  },
+  "TextEncodeIdeogram46@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "ideogram46"}
+    }
   },
   "TextEncodeKrea2@1": {
     "version": "1.0",
@@ -2281,7 +2391,7 @@
     }
   },
   "TiledUpscale@1": {
-    "version": "1.0",
+    "version": "1.1",
     "inputs": {
       "image": {"type": "Image"},
       "model": {"type": "Model<A>"},
@@ -2306,7 +2416,11 @@
         "default": "dpmpp_2m",
         "choices": ["euler", "euler_ancestral", "dpmpp_2m", "dpmpp_2m_sde", "dpmpp_sde", "dpmpp_3m_sde", "ddim", "uni_pc", "res_multistep", "er_sde", "heun", "lcm"]
       },
-      "scheduler": {"type": "String", "default": "karras", "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal"]},
+      "scheduler": {
+        "type": "String",
+        "default": "karras",
+        "choices": ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "kl_optimal", "ideogram_logit_normal"]
+      },
       "denoise": {"type": "Float", "default": 0.35, "min": 0.0, "max": 1.0},
       "tiled_decode": {"type": "Bool", "default": false}
     },
