@@ -153,6 +153,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "pixal3d_encoder" => "Pixal3D encoder",
         "direct3d_v3" => "Direct3D-V3",
         "direct3d_v3_encoder" => "Direct3D-V3 image encoder",
+        "sharp" => "Apple Sharp",
         // Restoration.
         "seedvr2" | "seedvr2_vae" => "SeedVR2",
         "relayvsr" => "RelayVSR",

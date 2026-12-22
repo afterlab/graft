@@ -150,6 +150,7 @@ const TAGS: &[(&str, &str)] = &[
     ("qwen3_tts", "Qwen3-TTS"),
     ("relayvsr", "RelayVSR"),
     ("sam3", "SAM 3"),
+    ("sharp", "Apple Sharp"),
     ("seedvr2", "SeedVR2"),
     ("trellis2", "TRELLIS.2"),
     ("vace", "VACE"),
