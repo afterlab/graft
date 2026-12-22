@@ -559,15 +559,20 @@ fn category_labels(active: &[Candidate]) -> BTreeMap<String, String> {
     labels
 }
 
-/// The model families of the plugins that are not Graft's own (whose nodes name theirs already).
+/// The model families of the plugins that are not Graft's own (whose nodes name theirs already), and those of Graft's own
+/// packs that read their text encoder or VAE through the core loaders (SANA-Video 2.5 in graft.ltx).
 fn plugin_families(active: &[Candidate]) -> Vec<ArchSpec> {
-    active
-        .iter()
-        .filter(|c| !c.manifest.name.as_str().starts_with("graft."))
-        .flat_map(|c| &c.manifest.archs)
-        .filter(|a| a.parent.is_none())
-        .cloned()
-        .collect()
+    let mut out = Vec::new();
+    for c in active {
+        let own = c.manifest.name.as_str().starts_with("graft.");
+        let roots = c.manifest.archs.iter().filter(|a| a.parent.is_none());
+        out.extend(
+            roots
+                .filter(|a| !own || a.text_encoder.is_some() || a.vae)
+                .cloned(),
+        );
+    }
+    out
 }
 
 /// The samplers of the installed plugins, each with the environment it runs in.

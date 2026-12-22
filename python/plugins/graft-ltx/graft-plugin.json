@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.ltx",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "title": "Graft LTX",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -73,6 +73,64 @@
             "cfg": 3.0,
             "sampler": "euler",
             "scheduler": "simple"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sana_video25",
+      "title": "SANA-Video 2.5",
+      "latent": {
+        "channels": 128,
+        "downscale": 32,
+        "size_step": 32,
+        "kind": "av",
+        "temporal": 8,
+        "frames_rule": "8n+1",
+        "audio_rate": 40.0,
+        "sample_rate": 32000,
+        "parts": {
+          "video": {
+            "channels": 128,
+            "downscale": 32,
+            "kind": "video",
+            "temporal": 8,
+            "frames_rule": "8n+1"
+          },
+          "audio": {
+            "channels": 64,
+            "downscale": 1,
+            "kind": "audio",
+            "audio_rate": 40.0,
+            "sample_rate": 32000
+          }
+        }
+      },
+      "text_encoder": "qwen3vl_4b",
+      "vae": true,
+      "sampling": {
+        "steps": 30,
+        "cfg": 6.0,
+        "sampler": "flow_renoise",
+        "scheduler": "uniform",
+        "variants": [
+          {
+            "name": "fewstep",
+            "words": [
+              "fewstep",
+              "few_step"
+            ],
+            "steps": 8,
+            "cfg": 1.0,
+            "sampler": "lcm",
+            "scheduler": "sana_video25_fewstep"
+          },
+          {
+            "name": "base",
+            "steps": 30,
+            "cfg": 6.0,
+            "sampler": "flow_renoise",
+            "scheduler": "uniform"
           }
         ]
       }
@@ -173,6 +231,96 @@
         "ltx latent",
         "text to video with sound",
         "video with audio"
+      ]
+    },
+    {
+      "id": "EmptySanaVideo25Latent",
+      "version": "1.0",
+      "title": "Empty SANA-Video latent",
+      "category": "latent/empty",
+      "description": "A zero joint latent for SANA-Video 2.5: video of width x height (multiples of 32; 1344x768 or 768x1344 as released) for seconds x 24 + 1 frames (8n+1; the decoder drops the last), and 40 audio latents a second (stereo, 64 values). The release makes 5, 10 and 15 s.",
+      "inputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 1344
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 768
+        },
+        {
+          "name": "seconds",
+          "ty": "Int",
+          "description": "Clip length: 5, 10 or 15 as released.",
+          "constraints": {
+            "min": 1,
+            "max": 15
+          },
+          "default": 5
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<sana_video25>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "sana_video25"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.sana25.nodes:empty_sana_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "empty latent",
+        "EmptyLatentVideo",
+        "sana",
+        "sana video",
+        "text to video",
+        "video with sound"
       ]
     },
     {
@@ -1341,6 +1489,341 @@
       ]
     },
     {
+      "id": "LoadSanaVideo25Model",
+      "version": "1.0",
+      "title": "Load SANA-Video 2.5 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load the SANA-Video 2.5 transformer (14.3B video and 2.6B audio towers) from its single file, as stored: NVIDIA's bf16 base and few-step files, and the ComfyUI repacks (int8, fp8 and the other quantised layouts Graft reads). The few-step model is told by its tensors and samples 8 or 4 steps without guidance; the base model 30 steps with its two-part guidance (Sampler cfg 6 for the video, audio 7). The node says which in its variant output. The few-step files (NVIDIA's and the ComfyUI repacks) are labelled with the MiniMax H3 Community License, which NVIDIA's docs name for the few-step model (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue); the base file with Apache-2.0: docs/families/sana-video-2.5.md says why.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "sana_video25"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "variant",
+          "ty": "String"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.sana25.nodes:load_sana_video25",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "load diffusion model",
+        "load unet",
+        "nvidia",
+        "sana",
+        "sana video",
+        "sana-video 2.5",
+        "text to video",
+        "unet",
+        "UNETLoader",
+        "video with sound"
+      ]
+    },
+    {
+      "id": "LoadSanaVideo25TextEncoder",
+      "version": "1.0",
+      "title": "Load SANA-Video 2.5 text encoder",
+      "category": "loaders/text-encoders",
+      "description": "Load SANA's Qwen3-VL-4B-Instruct as released: its Hugging Face folder (two safetensors shards, tokenizer and config). The language model only; six of its layers condition the video. A single-file Qwen3-VL-4B goes through Load text encoder with family sana_video25. weight_dtype fp8 halves its memory; residency unload_after_use frees it before the transformer loads.",
+      "inputs": [
+        {
+          "name": "encoder",
+          "ty": "ModelDir<text_encoder>",
+          "label": "Text encoder",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": "qwen3vl_4b"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the files, bf16). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else the CPU; stream: offloaded layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<sana_video25>",
+          "label": "Text encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.sana25.nodes:load_sana_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPLoader",
+        "qwen3-vl",
+        "qwen3-vl-4b",
+        "sana",
+        "sana video",
+        "text encoder folder"
+      ]
+    },
+    {
+      "id": "SanaVideoPrompt",
+      "version": "1.0",
+      "title": "SANA-Video prompt",
+      "category": "text/combine",
+      "description": "Write SANA-Video 2.5's three sections from parts: shots (one paragraph each: style, framing, subjects, action, camera; cuts at even times over the clip), the speakers' voices (one a line: S1, S2, ...), the spoken lines ('[shot] S<n>[ (Language)]: words'), the soundscape and the music (empty: N/A). Wire it into Text encode (SANA-Video 2.5).",
+      "inputs": [
+        {
+          "name": "shots",
+          "ty": "String",
+          "description": "One shot a paragraph (a blank line between).",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "speakers",
+          "ty": "String",
+          "description": "The voice of S1 on the first line, S2 on the second, ...",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "lines",
+          "ty": "String",
+          "description": "Spoken lines: '[shot] S<n>[ (Language)]: words'.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "soundscape",
+          "ty": "String",
+          "description": "Ambient and physical sounds.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "music",
+          "ty": "String",
+          "description": "Background score the characters cannot hear (empty: none).",
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "seconds",
+          "ty": "Int",
+          "description": "The clip's length (the times of the cuts).",
+          "constraints": {
+            "min": 1,
+            "max": 15
+          },
+          "default": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.sana25.nodes:sana_video_prompt",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dialogue",
+        "music",
+        "prompt",
+        "sana",
+        "sana video",
+        "shots",
+        "soundscape",
+        "speech"
+      ]
+    },
+    {
       "id": "TextEncodeLTX",
       "version": "1.1",
       "title": "Text encode (LTX-2.5)",
@@ -1414,6 +1897,152 @@
         "LTXVConditioning",
         "negative prompt",
         "video prompt"
+      ]
+    },
+    {
+      "id": "TextEncodeSanaVideo25",
+      "version": "1.0",
+      "title": "Text encode (SANA-Video 2.5)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for SANA-Video 2.5 with SANA's Qwen3-VL-4B (the release's template; six layers, 15360 features a token). The model reads three sections (integrated_multimodal_description, overall_soundscape, non_diegetic_music: SANA-Video prompt writes them); plain text becomes the description. At most 1024 tokens. The base model's negative is the empty prompt; the few-step model reads none.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "sana_video25"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.sana25.nodes:text_encode_sana_video25",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "sana",
+        "sana video",
+        "video with sound"
+      ]
+    },
+    {
+      "id": "WriteSanaVideoPrompt",
+      "version": "1.0",
+      "title": "Write SANA-Video prompt",
+      "category": "text/llm",
+      "description": "Turn a short idea into SANA-Video 2.5's three sections with an instruct model, as the release's rewriter does (its instruction and example, greedy, at most 1024 new tokens). The release uses Qwen3-4B-Instruct-2507: load an instruct Qwen with Load LLM and wire it in. A prompt already in the three sections is only tidied.",
+      "inputs": [
+        {
+          "name": "llm",
+          "ty": "Opaque<graft.core.llm>",
+          "label": "LLM",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "idea",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "seconds",
+          "ty": "Int",
+          "description": "The clip's length, told to the model.",
+          "constraints": {
+            "min": 1,
+            "max": 15
+          },
+          "default": 5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_ltx.sana25.nodes:write_sana_video_prompt",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "llm"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "expand prompt",
+        "instruct",
+        "prompt enhancer",
+        "qwen3",
+        "rewrite prompt",
+        "sana",
+        "sana video"
       ]
     }
   ],
@@ -1666,6 +2295,63 @@
         }
       ],
       "description": "LTX-2.x LoRA (kohya names)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "sana_video25",
+      "tensors": [
+        {
+          "name": "video.x_embedder.proj.weight",
+          "shape": [
+            null,
+            128,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "audio.x_embedder.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "video.attn_res.final_proj.weight",
+          "shape": [
+            1,
+            null
+          ]
+        }
+      ],
+      "description": "SANA-Video 2.5 transformer (video with sound)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_4b",
+      "tensors": [
+        {
+          "name": "model.language_model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "model.language_model.layers.35.mlp.down_proj.weight",
+          "shape": [
+            2560,
+            9728
+          ]
+        }
+      ],
+      "description": "Qwen3-VL-4B-Instruct folder",
+      "folder": true,
+      "files": [
+        "config.json",
+        "tokenizer.json"
+      ]
     }
   ],
   "models": [
@@ -1824,8 +2510,179 @@
         "url": "https://huggingface.co/Lightricks/LTX-2.5",
         "note": "a paid licence from 10 million USD yearly revenue"
       }
+    },
+    {
+      "id": "sana-video-25-fewstep-int8",
+      "title": "SANA-Video 2.5 few-step (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "StudioYebisu-ship-it/SANA-Video-2.5-FineQuant-ComfyUI",
+        "revision": "f782a16411d7a6ffd121ccb6b2bd5dec80c62e53",
+        "patterns": [
+          "diffusion_models/sana_video_2.5_fewstep_yebisu_int8.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/sana_video_2.5_fewstep_yebisu_int8.safetensors",
+          "size": 17295146921,
+          "sha256": "f2ed579eaecbc0bf151b59ddc5aae2d57bbedf2451606cd56a2a0a98cf288194"
+        }
+      ],
+      "arch": "sana_video25",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "sana-video-25-fewstep",
+      "title": "SANA-Video 2.5 few-step (bf16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Efficient-Large-Model/SANA-Video_2.5",
+        "revision": "dc66470bd7ae70efe0ff527452375bc077ffb278",
+        "patterns": [
+          "checkpoints/SANA_Video_2.5_fewstep.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "checkpoints/SANA_Video_2.5_fewstep.safetensors",
+          "size": 33879475152,
+          "sha256": "714cefa9f31165b01e6b7eec2a68bdd362797e65ff7cf4b8cbac8a0cfe791aa3"
+        }
+      ],
+      "arch": "sana_video25",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "sana-video-25-base",
+      "title": "SANA-Video 2.5 base (bf16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Efficient-Large-Model/SANA-Video_2.5",
+        "revision": "dc66470bd7ae70efe0ff527452375bc077ffb278",
+        "patterns": [
+          "checkpoints/SANA_Video_2.5.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "checkpoints/SANA_Video_2.5.safetensors",
+          "size": 33835143848,
+          "sha256": "5b3c154976a9bf0a7712c408f2c0f4920a69e6c79025e795f9db296787f1a4c7"
+        }
+      ],
+      "arch": "sana_video25",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "sana-video-25-text-encoder",
+      "title": "Qwen3-VL-4B-Instruct text encoder for SANA-Video 2.5",
+      "kind": "text_encoder",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "chat_template.json",
+          "size": 5502,
+          "sha256": "6f8a6a55027e3da5160105556cda5dd69f6423f1c32645f6730d32de7773d0c4",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/chat_template.json"
+        },
+        {
+          "path": "config.json",
+          "size": 1505,
+          "sha256": "edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/config.json"
+        },
+        {
+          "path": "generation_config.json",
+          "size": 269,
+          "sha256": "8469742d1fce0de951c8909b26a2c0c0d8490837ce476efb114da9e0cefc4d44",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/generation_config.json"
+        },
+        {
+          "path": "LICENSE",
+          "size": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/LICENSE"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1671839,
+          "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/merges.txt"
+        },
+        {
+          "path": "model-00001-of-00002.safetensors",
+          "size": 4967229296,
+          "sha256": "30a01a0556622645a3cce87b655bbbbbc1f170c196099f1b666c93202c3339a9",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/model-00001-of-00002.safetensors"
+        },
+        {
+          "path": "model-00002-of-00002.safetensors",
+          "size": 3908490048,
+          "sha256": "046296a2a387efb43b0c997d5833c789604d168834f6e0d3064bf7bb13d002a6",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/model-00002-of-00002.safetensors"
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "size": 64742,
+          "sha256": "58a7841d7bff2548dd91577d216274a83cf1b500bc6a534b809d6c1b1707cf2b",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/model.safetensors.index.json"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "size": 390,
+          "sha256": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/preprocessor_config.json"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 10868,
+          "sha256": "c2da771801886ad9ae98181793ffd3dfb7f1af30f6f7c6a4e15d7dbba52e2399",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/tokenizer_config.json"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 7032403,
+          "sha256": "a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/tokenizer.json"
+        },
+        {
+          "path": "video_preprocessor_config.json",
+          "size": 385,
+          "sha256": "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/video_preprocessor_config.json"
+        },
+        {
+          "path": "vocab.json",
+          "size": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+          "url": "https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5/resolve/dc66470bd7ae70efe0ff527452375bc077ffb278/text_encoder/vocab.json"
+        }
+      ],
+      "arch": "qwen3vl_4b",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
     }
   ],
-  "manifest_hash": "fdd886133fa822f344b32ff13c0085e1bc95829af16e322192b7647ccae3c181",
-  "code_hash": "93dfa974feb40333d74196e32300449bf072d6db9f802040b6ab109b25c99c39"
+  "manifest_hash": "0d7775c5b25562b66b94be8a4810a9cb2ca99ab07ecbc20c0e45d63b5368d0b7",
+  "code_hash": "47bd95ad618e1042fbed951f0e99ff764167d066403b821d542ad6650eac503e"
 }

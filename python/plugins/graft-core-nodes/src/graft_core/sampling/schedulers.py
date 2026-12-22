@@ -3,7 +3,11 @@
 normal (uniform in table index), sgm_uniform (uniform over steps + 1 points, last dropped), simple
 (strided picks from the table), karras (Karras et al. 2022, rho = 7), exponential (log-uniform), beta
 (table indices at the quantiles of Beta(0.6, 0.6), Lee et al. 2024, repeated indices dropped), ideogram_logit_normal
-(Ideogram 4.6: the model's logit-normal quantiles at evenly spaced points, clamped to logSNR -15..18).
+(Ideogram 4.6: the model's logit-normal quantiles at evenly spaced points, clamped to logSNR -15..18), uniform (the
+model's shift of evenly spaced times t = linspace(1, 0, steps + 1): the release grid of SANA-Video 2.5's base model, and of
+any model whose release steps that way), sana_video25_fewstep (SANA-Video 2.5's few-step model: its saved 8- and 4-step video
+sigmas, shift 6 of 0.999 (1 - k / steps) for other counts; a part that follows the main one (`ms.lead`, the audio) takes the
+main part's sigmas on the shared clock: unshifted by the video shift of the main part's token count, then its own shift).
 `denoise < 1` builds round(steps / denoise) steps and keeps the last `steps`; its karras and exponential curves top
 out at `ms.partial_sigma_max()`, which on zero-terminal-SNR models is the sigma_max without the rescale (14.61, not
 4518.76), so a low-denoise pass starts at a low sigma as on other SDXL models. `discard_penultimate` (UniPC)
@@ -88,8 +92,57 @@ def ideogram_logit_normal(ms: ModelSampling, steps: int) -> torch.Tensor:
     return append_zero((1.0 - t).flip(0)[:-1].float())
 
 
+def uniform(ms: ModelSampling, steps: int) -> torch.Tensor:
+    """The sigmas at model times linspace(1, 0, steps + 1) (`ms.percent_index`): for a flow model its shift of those times
+    exactly, ending in 0; for a discrete one the table positions at those times, then 0."""
+    t = torch.linspace(1.0, 0.0, steps + 1, dtype=torch.float64)[:-1]
+    return append_zero(torch.stack([ms.sigma_at(torch.tensor(ms.percent_index(float(v)), dtype=torch.float64)) for v in t]).float())
+
+
+# SANA-Video 2.5 few-step (NVlabs/Sana diffusion/scheduler/sana_video25_sampler.py, Apache-2.0): the video sigmas the model was
+# distilled on, the release's FEWSTEP_VIDEO_SIGMAS for 8 and 4 steps at its shift 6 (about shift_6 of the times 0.999 (1 - k / steps),
+# which other step counts and a flow shift set on the model use). The audio follows on the shared clock: the inverse of a video shift
+# log-linear in the video's latent tokens (3 at 4290 to 22.141101 at 41400, at most 18), then the audio's own shift.
+SANA_FEWSTEP_SIGMAS = {
+    8: (0.9998332262, 0.9765623182, 0.9471688271, 0.9088703563, 0.8568977118, 0.7823363063, 0.6663702130, 0.4612543286),
+    4: (0.9998332262, 0.9471688271, 0.8568977118, 0.6663702130),
+}
+SANA_FEWSTEP_SHIFT = 6.0
+SANA_SHIFT_TOKENS, SANA_SHIFT_RANGE, SANA_SHIFT_MAX = (4290, 41400), (3.0, 22.141101), 18.0
+
+
+def sana_video_shift(tokens: int) -> float:
+    """The video shift of the few-step model's shared clock for `tokens` video latent tokens."""
+    (lo, hi), (a, b) = SANA_SHIFT_TOKENS, SANA_SHIFT_RANGE
+    ratio = min(1.0, max(0.0, (int(tokens) - lo) / (hi - lo)))
+    return min(math.exp(math.log(a) + (math.log(b) - math.log(a)) * ratio), SANA_SHIFT_MAX)
+
+
+def _at(ms: ModelSampling, times: torch.Tensor) -> torch.Tensor:
+    """The sigmas of model times `times` (0 stays 0), float64."""
+    return torch.stack([ms.sigma_at(torch.tensor(ms.percent_index(float(t)), dtype=torch.float64)).double() if t > 0 else torch.zeros((), dtype=torch.float64)
+                        for t in times])
+
+
+def sana_video25_fewstep(ms: ModelSampling, steps: int) -> torch.Tensor:
+    """SANA-Video 2.5 few-step (module docstring). A following part without the main part's token count is refused."""
+    lead = getattr(ms, "lead", None)
+    main = lead if lead is not None else ms
+    if steps in SANA_FEWSTEP_SIGMAS and getattr(main, "sigma_shift", None) == SANA_FEWSTEP_SHIFT:
+        video = torch.tensor((*SANA_FEWSTEP_SIGMAS[steps], 0.0), dtype=torch.float64)
+    else:
+        video = _at(main, append_zero(0.999 * (1.0 - torch.arange(steps, dtype=torch.float64) / steps)))
+    if lead is None:
+        return video.float()
+    if getattr(lead, "seq", None) is None:
+        raise ValueError("sana_video25_fewstep: the main part's token count is unknown")
+    k = sana_video_shift(lead.seq)
+    return _at(ms, video / (k - (k - 1.0) * video)).float()  # the inverse of the shift k, then the audio's shift
+
+
 _BY_NAME = {"normal": normal, "karras": karras, "exponential": exponential, "sgm_uniform": sgm_uniform,
-            "simple": simple, "beta": beta, "ideogram_logit_normal": ideogram_logit_normal}
+            "simple": simple, "beta": beta, "ideogram_logit_normal": ideogram_logit_normal,
+            "uniform": uniform, "sana_video25_fewstep": sana_video25_fewstep}
 
 
 def saved_sigmas(saved: list[float], steps: int) -> torch.Tensor:
@@ -134,4 +187,4 @@ def make_sigmas(ms: ModelSampling, scheduler: str, steps: int, denoise: float = 
 from graft_core.sampling.ext.guiders.solvers import EXTRA_SCHEDULERS  # noqa: E402
 
 _BY_NAME.update(EXTRA_SCHEDULERS)
-SCHEDULERS = (*SCHEDULERS, *EXTRA_SCHEDULERS)
+SCHEDULERS = (*SCHEDULERS, *EXTRA_SCHEDULERS, "uniform", "sana_video25_fewstep")

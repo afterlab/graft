@@ -134,6 +134,48 @@ class Text(unittest.TestCase):
         with self.assertRaisesRegex(NotImplementedError, "byT5 takes no image inputs here"):
             text.encode_with(self.ctx, clip, recipe, ["a fox"], images=[torch.zeros(8, 8, 3)])
 
+    def test_a_folder_of_shards_reads_as_its_one_file(self):
+        """A Hugging Face folder (model-00001-of-00002.safetensors, ...) is the file it was cut from: what it is, its bytes, its encodings."""
+        from safetensors.torch import load_file
+
+        from graft_core.text.loader import encoder_bytes
+
+        state = load_file(self.qwen3)
+        keys = sorted(state)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # the loaded encoder maps the shards (Windows)
+            folder, twice = Path(tmp) / "qwen3-folder", Path(tmp) / "twice"
+            half = len(keys) // 2
+            for where, second in ((folder, keys[half:]), (twice, keys[:half])):
+                where.mkdir()
+                save_file({k: state[k] for k in keys[:half]}, where / "model-00001-of-00002.safetensors")
+                save_file({k: state[k] for k in second}, where / "model-00002-of-00002.safetensors")
+                (where / "config.json").write_text("{}", encoding="utf-8")
+            one, cut = text.inspect_encoder(self.qwen3), text.inspect_encoder(folder)
+            self.assertEqual((cut.family, cut.subtype, cut.layers, cut.prefix), (one.family, one.subtype, one.layers, one.prefix))
+            sizes = sum(p.stat().st_size for p in folder.glob("*.safetensors"))
+            self.assertEqual(encoder_bytes(folder, cut, LAYERS), encoder_bytes(self.qwen3, one, LAYERS) - self.qwen3.stat().st_size + sizes)
+            recipe = text.Recipe(id="test.shards", version=1, render=text.template("{}"), taps=text.TapSpec(layers=(-1, 1), combine="concat"))
+            got = [text.encode_with(self.ctx, text.load_text_encoder(self.ctx, self.ref(p), arch="zimage", layers=LAYERS), recipe, ["a fox"])
+                   for p in (self.qwen3, folder)]
+            self.assertTrue(torch.equal(got[0].embeds[0], got[1].embeds[0]))
+            with self.assertRaisesRegex(ValueError, "is in two shards"):
+                text.inspect_encoder(twice)
+
+    def test_generate_text_takes_earlier_turns(self):
+        """A worked example before the question (SANA-Video's rewriter): the model's chat template over every turn."""
+        from graft_core.text import generate
+        from graft_core.text.tokenize import tokenizer
+
+        ids, _ = generate.prompt_ids(self.qwen3, None, "Be short.", "Name a colour.", [], False, history=[("Name a fruit.", "Pear.")])
+        tok = tokenizer(text.inspect_encoder(self.qwen3).tokenizer)
+        msgs = [{"role": "system", "content": "Be short."}, {"role": "user", "content": "Name a fruit."}, {"role": "assistant", "content": "Pear."},
+                {"role": "user", "content": "Name a colour."}]
+        want = tok(tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False), add_special_tokens=False)["input_ids"]
+        self.assertEqual(ids, list(want))
+        self.assertIn(tok.convert_tokens_to_ids("<|im_start|>"), ids)
+        with self.assertRaisesRegex(ValueError, "text only"):
+            generate.prompt_ids(self.qwen3, None, None, "x", [torch.zeros(8, 8, 3)], None, history=[("a", "b")])
+
     def test_generate_text_is_the_answer_to_one_turn(self):
         from graft_core.text import generate
         from graft_core.text.nodes import load_llm_node

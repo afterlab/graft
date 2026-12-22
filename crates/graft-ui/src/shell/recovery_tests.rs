@@ -26,8 +26,11 @@ struct Session<'a> {
 
 impl<'a> Session<'a> {
     fn start(dir: &Dir, cx: &'a mut TestAppContext) -> Self {
+        // Offline: the setup plan asks no package server how large its downloads are.
+        std::fs::write(dir.0.join("network.toml"), "offline = true\n").expect("settings");
         let config = Config {
             data_dir: dir.0.clone(),
+            network_file: Some(dir.0.join("network.toml")),
             outputs_dir: dir.0.join("out"),
             ..Config::defaults()
         };

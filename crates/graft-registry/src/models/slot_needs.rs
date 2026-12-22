@@ -123,6 +123,7 @@ pub(super) fn node_need(node: &Node, port: &PortName) -> Option<Need> {
         ("LoadWanTextEncoder", "file") => Need::Only("umt5_xxl"),
         ("LoadMiniMaxMusic3", "text_encoder") => Need::Only("minimax_music3"),
         ("LoadStableAudio3TextEncoder", "file") => Need::Only("t5gemma_b"),
+        ("LoadMossSfxTextEncoder", "file") => Need::Only("qwen3_1.7b"),
         ("LoadAceStepTextEncoder", "encoder") => Need::Only("ace_step"),
         _ => return None,
     })
@@ -165,7 +166,7 @@ pub(super) fn expert_wanted(node: &Node) -> Option<Expert> {
 pub(super) fn family_need(node: &Node, kind: &str) -> Option<Need> {
     Some(Need::Only(match (kind, constant(node, "family")?) {
         ("text_encoder", "anima") => "qwen3_06b",
-        ("text_encoder", "krea2") => "qwen3vl_4b",
+        ("text_encoder", "krea2" | "sana_video25") => "qwen3vl_4b",
         ("text_encoder", "moss") => "qwen35_9b",
         ("text_encoder", "qwen_image" | "hunyuan_video15") => "qwen25vl_7b",
         ("text_encoder", "qwen_image21") => "qwen3vl_8b",

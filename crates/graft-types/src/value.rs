@@ -181,6 +181,7 @@ pub fn release_of(kind: &str, arch: &str) -> Option<&'static str> {
         ("text_encoder", "qwen3vl_4b") => "the Qwen3-VL 4B text encoder",
         ("text_encoder", "qwen3vl_8b") => "the Qwen3-VL 8B text encoder",
         ("text_encoder", "qwen3_06b") => "the Qwen3 0.6B text encoder",
+        ("text_encoder", "qwen3_1.7b") => "the Qwen3 1.7B text encoder of MOSS-SoundEffect",
         ("text_encoder", "qwen3_4b") => "the Qwen3 4B text encoder",
         ("text_encoder", "qwen3_8b") => "the Qwen3 8B text encoder",
         ("text_encoder", "qwen35_9b") => "the Qwen3.5 9B text encoder",

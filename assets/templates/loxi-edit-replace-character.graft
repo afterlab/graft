@@ -1,0 +1,305 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "019b4f2a-6c3e-7d41-8a5b-3e2f1c0d9a74",
+  "meta": {
+    "title": "Loxi-Edit character replacement",
+    "description": "Puts the character of one picture in place of the performer of a driving video with Loxi-Edit: the motion, the expressions and the scene stay, the person becomes the one in the picture (a person, an anime character or an animal). The video goes through in chunks of four frames, each in four steps; the result has the driving video's frame rate and sound. No prompt: the release's text context is part of the model folder.",
+    "tags": [
+      "video",
+      "edit",
+      "character replacement",
+      "loxi-edit"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadLoxiEditModel",
+      "title": "Loxi-Edit model",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*loxi-edit*",
+            "kind": "diffusion_model",
+            "arch": "loxi_edit",
+            "folder": true
+          }
+        },
+        "residency": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        },
+        "family": {
+          "value": "wan21"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.1/LoadImage",
+      "title": "Character picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/character.jpg"
+          }
+        }
+      }
+    },
+    "n_clip": {
+      "type": "graft.media@1.1/LoadVideoClip",
+      "title": "Driving clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "lazy"
+        }
+      }
+    },
+    "n_edit": {
+      "type": "graft.core@1.0/LoxiEditReplaceCharacter",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "video": {
+          "from": "n_clip:video"
+        },
+        "reference": {
+          "from": "n_ref:image"
+        },
+        "width": {
+          "value": 480
+        },
+        "height": {
+          "value": 832
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 43
+          }
+        },
+        "max_chunks": {
+          "value": 0
+        },
+        "side_by_side": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_edit:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "loxi-edit"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "driving",
+        "type": "File<video/*>",
+        "label": "Driving clip",
+        "group": "Input",
+        "bind": [
+          "n_clip:file"
+        ],
+        "widget": {
+          "video": {}
+        }
+      },
+      {
+        "name": "reference",
+        "type": "File<image/*>",
+        "label": "Character picture",
+        "group": "Input",
+        "bind": [
+          "n_ref:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "max_chunks",
+        "type": "Int",
+        "label": "Max chunks (0 = whole clip)",
+        "group": "Video",
+        "bind": [
+          "n_edit:max_chunks"
+        ],
+        "default": 0,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 1000,
+          "step": 1
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Video",
+        "bind": [
+          "n_edit:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "side_by_side",
+        "type": "Bool",
+        "label": "Side by side",
+        "group": "Video",
+        "bind": [
+          "n_edit:side_by_side"
+        ],
+        "default": false,
+        "advanced": true
+      },
+      {
+        "name": "model",
+        "type": "ModelDir<diffusion_model>",
+        "label": "Loxi-Edit model",
+        "group": "Models",
+        "bind": [
+          "n_model:folder"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "loxi_edit"
+          }
+        }
+      },
+      {
+        "name": "vae",
+        "type": "ModelFile<vae>",
+        "label": "VAE (Wan 2.1)",
+        "group": "Models",
+        "bind": [
+          "n_vae:vae"
+        ],
+        "widget": {
+          "model": {
+            "kind": "vae",
+            "arch": "wan21"
+          }
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            275
+          ],
+          "width": 300
+        },
+        "n_ref": {
+          "pos": [
+            0,
+            575
+          ],
+          "width": 300
+        },
+        "n_clip": {
+          "pos": [
+            0,
+            900
+          ],
+          "width": 300
+        },
+        "n_edit": {
+          "pos": [
+            375,
+            300
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            300
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

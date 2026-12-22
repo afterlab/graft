@@ -20,9 +20,10 @@ impl LocalEngine {
         })
     }
 
-    /// What the setup would download, sizes measured where the locks have none. Runs on the
-    /// engine's runtime, so any executor may await it.
+    /// What the setup would download, sizes measured where the locks have none (estimated while
+    /// Graft works offline). Runs on the engine's runtime, so any executor may await it.
     pub async fn env_setup_plan(&self) -> SetupPlan {
+        let probe = !self.network().offline;
         let envs = self.runtime.workers.envs.clone();
         let configured = self
             .config
@@ -32,7 +33,7 @@ impl LocalEngine {
             .is_some_and(|p| p.is_file());
         match self
             .handle
-            .spawn(async move { envs.setup_plan(true, None).await })
+            .spawn(async move { envs.setup_plan(probe, None).await })
             .await
         {
             Ok(mut plan) => {
@@ -73,11 +74,12 @@ impl LocalEngine {
 
     /// What the setup of the core pack's environment alone would download: not the other packs' environments.
     pub async fn core_setup_plan(&self) -> SetupPlan {
+        let probe = !self.network().offline;
         let envs = self.runtime.workers.envs.clone();
         let only: Vec<EnvId> = self.core_env().map(|e| e.id).into_iter().collect();
         let plan = self
             .handle
-            .spawn(async move { envs.setup_plan(true, Some(&only)).await })
+            .spawn(async move { envs.setup_plan(probe, Some(&only)).await })
             .await;
         plan.unwrap_or_else(|e| SetupPlan {
             notes: vec![e.to_string()],

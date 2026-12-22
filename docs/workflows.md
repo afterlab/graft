@@ -386,6 +386,9 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `sdxl-prompt-schedule` | SDXL with a scheduled prompt (`[cabin:castle:0.4]`) and a Variation seed at strength 0.15 |
 | `sdxl-pulid` | SDXL PuLID, keep a face: A reference face is rendered first (SDXL, fixed seed); Apply PuLID (v1.1, fidelity, weight 1.0) keeps that face in a new scene |
 | `sdxl-step-cache` | SDXL with a step cache: sdxl-basic, 30 dpmpp_2m karras steps at CFG 6 and a fixed seed, with Step cache (TeaCache, threshold 0.1) on the model: while the estimated change of the UNet output (its input change times the rate measured between computed calls) stays under the threshold the call is skipped and the last denoised estimate is reused |
+| `sensenova-u1.6-4-step-lora` | SenseNova U1.6 with the release's 4-step LoRA (ComfyUI names) at strength 1: 4 steps at CFG 1, the model card's quick-start prompt at 4 megapixels, 4:3 |
+| `sensenova-u1.6-8-step-lora` | SenseNova U1.6 with the 8-step LoRA (Comfy-Org) at strength 1: 8 steps at CFG 1, the model card's quick-start prompt at 4 megapixels, 4:3 |
+| `sensenova-u1.6-self-correct` | SenseNova U1.6 self-correction: a concert poster titled MIDNIGHT JAZZ, the model's critique of it (shown on the node) and the revised poster, both saved; 50 steps, CFG 4, 9:16 |
 | `zimage-turbo-dype-2048` | Z-Image Turbo text to image at 2048x2048 with DyPE: Z-Image Turbo text to image at 2048x2048 (four times its native area), twice from the same seed: once plain and once through DyPE (YaRN, base 1024, kappa = t^2), so the two pictures show what the position extrapolation changes: one composition instead of repeated or stretched subjects. 9 Euler steps, simple schedule, CFG 1; Qwen3-4B text encoder and the FLUX.1 autoencoder |
 | `zimage-turbo-fun-controlnet` | Z-Image Turbo following the canny edges of `input/source.png` through the Fun ControlNet Union 2.1 lite patch (Apply control patch, strength 0.75) |
 | `flux2-dev-fun-controlnet` | FLUX.2 dev (Q3 or Q4 GGUF or fp8, memory mode auto: the transformer partly resident, the rest streamed) following a Depth Anything 3 depth map of input/source.png through the FLUX.2 dev Fun ControlNet Union patch (Apply control patch, strength 0.75): Mistral-Small-3 text encoder, 1024x1024, 20 steps at guidance 4 (CFG 1), FLUX.2 VAE. The control map is saved beside the picture. |
@@ -404,6 +407,9 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `ltx-2.5-ic-lora-control` | Video with sound that follows a control video: an LTX-2.5 IC-LoRA (canny, depth or pose; pick the file on Load LoRA) is applied to the model, and the control video (already a canny, depth or pose video that matches the LoRA) goes in as a Frame guide with role control, shown to the model beside the clip by LTX frame guides (at 1/downscale of the clip's size, which the LoRA's reference_downscale_factor sets when it records one). 768x512, 49 frames at 24 fps, 8 distilled steps at CFG 1. The control video is input/depth.mp4, the depth map of the dance in input/driving.mp4; pick your own on Load video. |
 | `ltx-2.5-t2v-distilled` | LTX-2.5 22B distilled (GGUF) with the Gemma 4 12B text encoder: 768x512, 49 frames at 24 fps with matching audio, 8 steps at CFG 1 on the saved distilled schedule, decoded by the LTX video VAE and the audio VAE (48 kHz stereo) into one MP4. The negative prompt is not used at CFG 1. |
 | `ltx-2.5-video-to-audio` | Sound made for a given video: the clip (121 frames at 768x512, 24 fps) is encoded by the LTX video VAE and joined with the audio part of an empty LTX-2.5 latent; Audio-video part sampling (part video, denoise 0) keeps the video as it is while the audio is generated to follow it. 8 distilled steps at CFG 1; the saved MP4 is the original frames with the new sound. The video is input/driving.mp4; pick your own on Load video. |
+| `sana-video-2.5-4-step` | SANA-Video 2.5 few-step model on its saved 4-step sigmas, no guidance: 1344x768, 5 s at 24 fps with 32 kHz stereo sound, decoded by the LTX-2.5 video VAE and the MiniMax H3 audio VAE into one MP4 (few-step files: MiniMax H3 Community License) |
+| `sana-video-2.5-base` | SANA-Video 2.5 base model as released: 30 stochastic steps (flow_renoise, eta 0.6) on the uniform grid at shifts 12 / 3, video guidance 3 then 6 with rescale 0.7, sound guidance 7, the empty prompt as the negative |
+| `sana-video-2.5-dialogue` | SANA-Video 2.5, the release card's restaurant kitchen prompt: two shots, two speakers with a line each, 10 s at 1344x768, 8 steps |
 | `parallax-from-depth` | Turns one still into a short camera move: Depth Anything 3 makes the depth map and Parallax (video) renders a slow dolly in with real parallax; the background that the move uncovers is continued from what is around it. The picture is input/source.png; pick your own on the Load image node. Needs a Depth Anything 3 model.safetensors. |
 | `reframe-follow-person` | Finds the person in every frame of a clip (a segmentation detector run once per frame through Map), turns the per-frame masks into a batch and crops the clip to 9:16 with a smoothed window that follows them; also saves the clip cropped to 1:1 for comparison. The clip is input/driving.mp4; pick your own on the Load video node. Needs a detector model with a person class. |
 | `sdxl-pick` | Four SDXL candidates stop at Pick. Pick one (or several) by number and run again: the sampler and decode come from the cache and only the picked image is saved. |
@@ -430,10 +436,10 @@ Each image family also ships text to image, image to image, hires fix and tiled 
 tab, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio). The audio packs
-bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song` and `stable-audio-3-proof`
+bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-proof` and `moss-sfx-chinese-and-ambience`
 (`graft-music`), `stems-vocals` and `stems-demucs-karaoke` (`graft-stems`), `mmaudio-sound-for-video` (`graft-mmaudio`), and
 `kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices`, `voxcpm2-clone`, `omnivoice-languages`, `whisper-subtitles` and `cohere-align-lyrics` (`graft-tts`). Templates for the audio families
-(`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`,
+(`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `moss-sound-effect`, `stems-vocals`, `stems-demucs-karaoke`,
 `mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `voxcpm2-voice-design`, `omnivoice-clone`, `whisper-subtitles`, `cohere-transcribe-subtitles`) are in Library sidebar > Templates.
 
 ### 3D and restoration
@@ -454,14 +460,17 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`seedvr2-upscale-image`](../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | SeedVR2 3B: a picture 2x, beside a plain bicubic 2x |
 | [`seedvr2-upscale-video`](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | SeedVR2 3B: 16 frames of a clip 2x, with its sound |
 | [`relayvsr-upscale-video-x4`](../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | RelayVSR: 16 frames at 320x240 to 1280x960 |
+| [`obssplat-upscale-video-x8`](../python/plugins/graft-restore/examples/obssplat-upscale-video-x8.graft) | ObsSplat: a 60-frame 240x136 GoPro clip 8x, to 1920x1088 |
+| [`overtone-restore-video-sound`](../python/plugins/graft-restore/examples/overtone-restore-video-sound.graft) | Overtone: the low-bitrate sound of a 4 s clip restored to 48 kHz stereo and joined back to its pictures |
 | [`kandinsky-imagesr-upscale-2.0`](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | Kandinsky ImageSR 2.0: a picture 2x in 1024 px tiles, beside a plain bicubic 2x |
 | [`kandinsky-vsr-upscale-video-x4`](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | Kandinsky 6.0 VSR 2.0: a 33-frame 384x384 clip 4x, to 1536x1536 |
+| [`taomate-refvsr-x3-two-references`](../python/plugins/graft-restore/examples/taomate-refvsr-x3-two-references.graft) | TaoMate-RefVSR on MiniMax H3 Ref2VA: a 33-frame 384x384 clip 3x to 1152x1152, with two reference pictures and an HD opening frame (licence without commercial use) |
 | [`sdxl-face-restore`](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | an SDXL portrait made small and large again, then restored by GFPGAN v1.4 and by RestoreFormer++ |
 | [`video-cleanup`](../python/plugins/graft-restore/examples/video-cleanup.graft) | a clip with black bars, interlacing, grain, flicker and shake, cleaned in the order that works best; no model needed |
 | [`perspective-correct`](../python/plugins/graft-restore/examples/perspective-correct.graft) | a page photographed at an angle made flat, and a leaning building straightened; no model needed |
 
 Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`,
-`kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
+`kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale`, `taomate-refvsr-upscale`, `obssplat-upscale-video`, `overtone-restore-audio` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
 background is already transparent.
 
 <p align="center">

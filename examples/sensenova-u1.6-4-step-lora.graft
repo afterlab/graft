@@ -1,0 +1,148 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "019d2a20-5e16-7a16-9a2c-5e05e0001604",
+  "meta": {
+    "title": "SenseNova U1.6 in 4 steps, fixed seed",
+    "description": "SenseNova U1.6 with the release's 4-step LoRA (sensenova/SenseNova-U1.6-8B-MoT-LoRAs, ComfyUI names) at strength 1: 4 steps at CFG 1, one pass a step, as the LoRA card says. The model card's quick-start prompt at 4 megapixels, 4:3. SenseNova U1.6 and its LoRAs are under Apache-2.0.",
+    "tags": [
+      "sensenova",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadSenseNovaU16",
+      "title": "SenseNova U1.6 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*int8*",
+            "kind": "diffusion_model",
+            "arch": "sensenova_u16"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_lora": {
+      "type": "graft.core@1.1/LoadLoRA",
+      "title": "LoRA",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "lora": {
+          "value": {
+            "name": "*4step*",
+            "kind": "lora",
+            "arch": "sensenova_u16"
+          }
+        },
+        "strength_model": {
+          "value": 1
+        },
+        "strength_clip": {
+          "value": 0
+        }
+      }
+    },
+    "n_t2i": {
+      "type": "graft.core@1.0/SenseNovaTextToImage",
+      "title": "SenseNova text to image",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "prompt": {
+          "value": "A horizontal fashion editorial from an extremely close, low, wide-angle viewpoint, with a pronounced diagonal tilt. A woman with freckles and a broad, toothy smile fills the upper center; dark curls stream left across a red-orange building with rows of slanted windows. Small bright earrings and a necklace catch the light. She wears a lime-green plaid suit with wide lapels, one bent knee visible at lower left. The sleeve on the right extends toward the lens, its enlarged checks and seams heightening the foreshortening. Across her chest on the left, she supports a cone of crumpled brown paper packed with golden baked goods and long green leaves. Another glossy pastry is magnified and cropped in the extreme lower-right foreground. Deep clear blue sky frames the upper right, contrasting with the orange facade, green tailoring and golden food. The color is punchy, with direct light and a candid, energetic quality. No readable text or chart."
+        },
+        "negative": {
+          "value": ""
+        },
+        "bucket": {
+          "value": "4m"
+        },
+        "aspect_ratio": {
+          "value": "4:3"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "steps": {
+          "value": 4
+        },
+        "cfg": {
+          "value": 1
+        },
+        "shift": {
+          "value": 3
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.2/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_t2i:image"
+        },
+        "filename_prefix": {
+          "value": "sensenova-u1.6-4-step-lora"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_lora": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_t2i": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1200,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

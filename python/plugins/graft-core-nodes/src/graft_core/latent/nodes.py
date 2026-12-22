@@ -19,11 +19,12 @@ from graft_core.latent.masks import mask_for
 from graft_core.latent.size import DOWNSCALE, crop_input, crop_to as crop_back, layout_of, pixel_multiple
 from graft_core.latent.value import joined_index, main_mask, one_part, with_samples
 
-# EmptyLatent's arch choices: the families with an image latent, in registration order (sdxl, flux1, then the rest). The app adds the
-# families of installed plugins (arch_choices).
-IMAGE_ARCHS = [f.arch for f in families() if f.layout().kind == "image"]
+# EmptyLatent's arch choices: the families with an image latent that a VAE decodes, in registration order (sdxl, flux1, then the
+# rest; a family that makes pixels in its own nodes, SenseNova U1.6, has none). The app adds the families of installed plugins
+# (arch_choices).
+IMAGE_ARCHS = [f.arch for f in families() if f.layout().kind == "image" and f.vae]
 # ... and the video families after them (EmptyLatent's frames input).
-LATENT_ARCHS = IMAGE_ARCHS + [f.arch for f in families() if f.layout().kind == "video"]
+LATENT_ARCHS = IMAGE_ARCHS + [f.arch for f in families() if f.layout().kind == "video" and f.vae]
 PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640",
            "1920x1080", "1080x1920", "2560x1440", "1440x2560", "3840x2160", "2160x3840", "custom"]
 METHODS = ["nearest", "bilinear", "bicubic", "area", "bislerp"]

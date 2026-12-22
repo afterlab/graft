@@ -12,6 +12,21 @@
       "latent": {"type": "Latent<ltx2>"}
     }
   },
+  "EmptySanaVideo25Latent@1": {
+    "version": "1.0",
+    "inputs": {
+      "width": {"type": "Int", "default": 1344, "min": 32.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 768, "min": 32.0, "max": 4096.0},
+      "seconds": {"type": "Int", "default": 5, "min": 1.0, "max": 15.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 16.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<sana_video25>"}
+    },
+    "type_params": {
+      "A": {"bound": "sana_video25"}
+    }
+  },
   "LTXApplyGuides@1": {
     "version": "1.1",
     "inputs": {
@@ -165,6 +180,50 @@
       "clip": {"type": "Clip<ltx2>"}
     }
   },
+  "LoadSanaVideo25Model@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "memory_mode": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "model_offload", "sequential_offload"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"},
+      "variant": {"type": "String"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadSanaVideo25TextEncoder@1": {
+    "version": "1.0",
+    "inputs": {
+      "encoder": {"type": "ModelDir<text_encoder>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp8_e4m3fn"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<sana_video25>"}
+    }
+  },
+  "SanaVideoPrompt@1": {
+    "version": "1.0",
+    "inputs": {
+      "shots": {"type": "String", "default": ""},
+      "speakers": {"type": "String", "default": ""},
+      "lines": {"type": "String", "default": ""},
+      "soundscape": {"type": "String", "default": ""},
+      "music": {"type": "String", "default": ""},
+      "seconds": {"type": "Int", "default": 5, "min": 1.0, "max": 15.0}
+    },
+    "outputs": {
+      "text": {"type": "String"}
+    }
+  },
   "TextEncodeLTX@1": {
     "version": "1.1",
     "inputs": {
@@ -174,6 +233,30 @@
     },
     "outputs": {
       "conditioning": {"type": "Conditioning<ltx2>"}
+    }
+  },
+  "TextEncodeSanaVideo25@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "sana_video25"}
+    }
+  },
+  "WriteSanaVideoPrompt@1": {
+    "version": "1.0",
+    "inputs": {
+      "llm": {"type": "Opaque<graft.core.llm>", "optional": true},
+      "idea": {"type": "String", "default": ""},
+      "seconds": {"type": "Int", "default": 5, "min": 1.0, "max": 15.0}
+    },
+    "outputs": {
+      "text": {"type": "String"}
     }
   }
 }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.music",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "title": "Graft music",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",
@@ -62,6 +62,23 @@
         "kind": "audio",
         "audio_rate": 86.1328125,
         "sample_rate": 44100
+      }
+    },
+    {
+      "id": "moss_sfx",
+      "title": "MOSS-SoundEffect",
+      "latent": {
+        "channels": 128,
+        "downscale": 1,
+        "kind": "audio",
+        "audio_rate": 50.0,
+        "sample_rate": 48000
+      },
+      "sampling": {
+        "steps": 100,
+        "cfg": 4.0,
+        "sampler": "euler",
+        "scheduler": "simple"
       }
     },
     {
@@ -1784,6 +1801,72 @@
       }
     },
     {
+      "id": "EmptyMossSfxLatent",
+      "version": "1.0",
+      "title": "Empty MOSS-SoundEffect latent",
+      "category": "music/moss-sfx",
+      "description": "A zero audio latent for MOSS-SoundEffect. The model always works on 30 s of sound: the latent is that long whatever `seconds` is. Wire `seconds` to Text encode (MOSS-SoundEffect) and to the end of Trim audio, which cuts the decoded sound to the asked length.",
+      "inputs": [
+        {
+          "name": "seconds",
+          "ty": "Float",
+          "description": "Length of the sound, 0.1 to 30 s.",
+          "constraints": {
+            "min": 0.1,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 10.0
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<moss_sfx>"
+        },
+        {
+          "name": "seconds",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.moss_sfx.nodes:empty_moss_sfx_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "blank audio latent",
+        "sound effect length"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/moss-sfx": "MOSS-SoundEffect"
+      }
+    },
+    {
       "id": "FormatLyrics",
       "version": "1.0",
       "title": "Format lyrics",
@@ -2713,6 +2796,291 @@
       "category_labels": {
         "music": "Music",
         "music/minimax-music3": "MiniMax Music 3"
+      }
+    },
+    {
+      "id": "LoadMossSfxModel",
+      "version": "1.0",
+      "title": "Load MOSS-SoundEffect model",
+      "category": "music/moss-sfx",
+      "description": "Load the MOSS-SoundEffect v2.0 audio DiT (1.4B, one safetensors file, fp32 in the release; bf16 on the card). Wire it to the Sampler with Text encode (MOSS-SoundEffect) prompts and an Empty MOSS-SoundEffect latent.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "moss_sfx"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "auto: bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.moss_sfx.nodes:load_moss_sfx_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio dit",
+        "load diffusion model",
+        "moss sfx",
+        "moss sound effect",
+        "sound effects",
+        "text to audio",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/moss-sfx": "MOSS-SoundEffect"
+      }
+    },
+    {
+      "id": "LoadMossSfxTextEncoder",
+      "version": "1.0",
+      "title": "Load MOSS-SoundEffect text encoder",
+      "category": "music/moss-sfx",
+      "description": "Load the Qwen3-1.7B text encoder of MOSS-SoundEffect (the first of the release's two safetensors files holds every tensor the encoder uses; lm_head is never loaded).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": "qwen3_1.7b"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto: the accelerator when it fits the free memory, else the CPU; stream: layer by layer; cpu: never on the card.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "stream",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<moss_sfx>",
+          "label": "Text encoder"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.moss_sfx.nodes:load_moss_sfx_text_encoder",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "load clip",
+        "moss text encoder",
+        "qwen3 1.7b"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/moss-sfx": "MOSS-SoundEffect"
+      }
+    },
+    {
+      "id": "LoadMossSfxVAE",
+      "version": "1.0",
+      "title": "Load MOSS-SoundEffect VAE",
+      "category": "music/moss-sfx",
+      "description": "Load the DAC decoder of MOSS-SoundEffect (the release's vae_128d_48k.pth: 128 latent channels to 48 kHz mono). The file is a pickle and is read weights-only: one that holds anything but tensors and plain numbers is refused.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "ModelFile<vae>",
+          "label": "VAE",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": "moss_sfx"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<moss_sfx>",
+          "label": "VAE"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.moss_sfx.nodes:load_moss_sfx_vae",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "dac",
+        "moss vae",
+        "sound effect decoder"
+      ],
+      "category_labels": {
+        "music": "Music",
+        "music/moss-sfx": "MOSS-SoundEffect"
       }
     },
     {
@@ -3745,6 +4113,87 @@
       }
     },
     {
+      "id": "TextEncodeMossSfx",
+      "version": "1.0",
+      "title": "Text encode (MOSS-SoundEffect)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a sound description (English or Chinese) for MOSS-SoundEffect: Qwen3-1.7B's last hidden state, at most 512 tokens, the padding rows zeroed. seconds above 0 appends `duration: X.Xs` as the model was trained (wire it from Empty MOSS-SoundEffect latent); 0 leaves the text as written (the negative prompt). An empty text is the unconditional prompt.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "seconds",
+          "ty": "Float",
+          "description": "The clip's length, written into the prompt; 0: none (negative prompts).",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "moss_sfx"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_music.moss_sfx.nodes:text_encode_moss_sfx",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "prompt",
+        "sound effect prompt"
+      ]
+    },
+    {
       "id": "TimeStretch",
       "version": "1.0",
       "title": "Time stretch",
@@ -4232,6 +4681,7 @@
     "music/ace-flash": "ACE Music Flash",
     "music/ace-step": "ACE-Step",
     "music/minimax-music3": "MiniMax Music 3",
+    "music/moss-sfx": "MOSS-SoundEffect",
     "music/stable-audio3": "Stable Audio 3",
     "music/tools": "Tools",
     "music/yue2": "YuE2"
@@ -4570,6 +5020,40 @@
         }
       ],
       "description": "MiniMax Music 3 Flow-VAE decoder, diffusers names (44.1 kHz stereo)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "moss_sfx",
+      "prefixes": [
+        "",
+        "transformer.",
+        "model.diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "patch_embedding.weight",
+          "shape": [
+            null,
+            128,
+            1
+          ]
+        },
+        {
+          "name": "condition_embedder.time_proj.weight"
+        },
+        {
+          "name": "blocks.0.attn2.to_q.weight"
+        },
+        {
+          "name": "scale_shift_table",
+          "shape": [
+            1,
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "MOSS-SoundEffect v2.0 audio DiT"
     },
     {
       "kind": "diffusion_model",
@@ -5169,6 +5653,69 @@
       }
     },
     {
+      "id": "moss-soundeffect-v2-dit",
+      "title": "MOSS-SoundEffect v2.0 audio DiT (fp32)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "moss_soundeffect_v2_dit.safetensors",
+          "size": 5664274560,
+          "sha256": "bda86e4d6730ff47cea47851d219880191e9d21d4d264b21a6ffe7cb2db9dfb0",
+          "url": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0/resolve/517659da401f2702565ddafda9379efc7ccfc6ab/transformer/diffusion_pytorch_model.safetensors"
+        }
+      ],
+      "arch": "moss_sfx",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "moss-soundeffect-v2-text-encoder",
+      "title": "MOSS-SoundEffect v2.0 text encoder (Qwen3-1.7B)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "moss_soundeffect_v2_qwen3_1.7b.safetensors",
+          "size": 3441185608,
+          "sha256": "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5",
+          "url": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0/resolve/517659da401f2702565ddafda9379efc7ccfc6ab/text_encoder/model-00001-of-00002.safetensors"
+        }
+      ],
+      "arch": "qwen3_1.7b",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "moss-soundeffect-v2-vae",
+      "title": "MOSS-SoundEffect v2.0 DAC decoder (pickle, read weights-only)",
+      "kind": "vae",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "moss_soundeffect_v2_vae_128d_48k.pth",
+          "size": 1486465965,
+          "sha256": "07e6139ff33bd21ba8a7a7f40ed24aab13ac0d100cd686f8a9f3e03dc5251cb1",
+          "url": "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0/resolve/517659da401f2702565ddafda9379efc7ccfc6ab/vae/vae_128d_48k.pth"
+        }
+      ],
+      "arch": "moss_sfx",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
       "id": "yue2-3b",
       "title": "YuE2 3B",
       "kind": "music_model",
@@ -5238,6 +5785,6 @@
       }
     }
   ],
-  "manifest_hash": "80e443a8990cd231c3aef499e208cef24efb9f2d7fd28324554abfc76b6f4321",
-  "code_hash": "67f41df07ca429bd4fe1fd667eecac759a5f36128a2006bdef6d4190c8ebbd40"
+  "manifest_hash": "1eb0b9c5426be4bc1f1fe3b21e5c426c3058eccef9d0a4ac1e6988c8e3e85251",
+  "code_hash": "1be6afe0c942a873e4acad6e25c88bc254ecff8577ba1596781d980e0a1988bc"
 }

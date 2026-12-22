@@ -38,7 +38,7 @@ def _tensor(values: list[float]) -> torch.Tensor:
 
 @g.node(
     id="SchedulerSigmas",
-    version="1.1",
+    version="1.2",
     title="Scheduler sigmas",
     category="sampling/sigmas",
     keywords=["sigmas", "schedule", "scheduler", "custom sampling", "timesteps"],

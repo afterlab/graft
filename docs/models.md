@@ -29,6 +29,7 @@ LoRAs come with licences of their own.
 | [Krea 2 Turbo](https://huggingface.co/krea/Krea-2-Turbo) and [Raw](https://huggingface.co/krea/Krea-2-Raw) | [Turbo](../assets/templates/krea-2-text-to-image.graft), [Raw](../assets/templates/krea-2-raw-text-to-image.graft) | Krea 2 Community License<sup>R</sup>: commercial use below 1 million USD yearly revenue |
 | [Anima](https://huggingface.co/circlestone-labs/Anima) | [text to image](../assets/templates/anima-text-to-image.graft), [turbo](../examples/anima-turbo.graft) | CircleStone Labs licence<sup>NC</sup>; the pictures may be used commercially |
 | [MOSS-Image SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [text to image](../assets/templates/moss-text-to-image.graft) | Apache 2.0 |
+| [SenseNova U1.6](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) (8B-MoT, one model for text and pictures) | [text to image](../assets/templates/sensenova-u1.6-text-to-image.graft), [8 steps](../examples/sensenova-u1.6-8-step-lora.graft), [4 steps](../examples/sensenova-u1.6-4-step-lora.graft), [self-correction](../examples/sensenova-u1.6-self-correct.graft) | Apache 2.0 |
 | [MiniMax H3-Image](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image) | [text to image](../assets/templates/h3-image-text-to-image.graft) | MiniMax H3-Image Community License<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service |
 
 ### Image editing
@@ -45,6 +46,7 @@ LoRAs come with licences of their own.
 | MOSS-Image SFT with the edit LoRA | [edit a picture](../assets/templates/moss-edit.graft) | as above |
 | Ideogram 4.6 dev | [edit a picture](../assets/templates/ideogram-4.6-edit.graft), [outpaint](../examples/ideogram-4.6-outpaint-lora.graft), [restore and upscale](../examples/ideogram-4.6-upscale-lora.graft) | as above<sup>R</sup> |
 | MiniMax H3-Image | [edit a picture](../examples/h3-image-edit.graft) | as above<sup>R</sup> |
+| SenseNova U1.6 | [edit a picture](../assets/templates/sensenova-u1.6-edit.graft) | as above |
 
 ### Video
 
@@ -63,6 +65,7 @@ LoRAs come with licences of their own.
 |---|---|---|
 | [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (distilled) | [text to video](../assets/templates/ltx-2.5-text-to-video.graft), [image to video](../examples/ltx-2.5-i2v-two-stage.graft), [from a sound](../examples/ltx-2.5-audio-to-video.graft), [sound for a clip](../examples/ltx-2.5-video-to-audio.graft), [control video](../examples/ltx-2.5-ic-lora-control.graft) | LTX-2.x Community License<sup>R</sup>: paid licence from 10 million USD yearly revenue |
 | [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | [text to video](../assets/templates/h3-text-to-video.graft), [first and last frame](../assets/templates/h3-first-last-frame.graft), [from a picture and a voice](../assets/templates/h3-reference-to-video.graft), [continue a clip](../assets/templates/h3-continue-clip.graft) | MiniMax H3 Community License<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue |
+| [SANA-Video 2.5](https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5) (few-step, base) | [text to video](../assets/templates/sana-video-2.5-text-to-video.graft), [4 steps](../examples/sana-video-2.5-4-step.graft), [a 10 s dialogue](../examples/sana-video-2.5-dialogue.graft), [the base model](../examples/sana-video-2.5-base.graft) (not run with the real file) | few-step files: MiniMax H3 Community License<sup>R</sup> (NVIDIA's card says Apache 2.0; the [family page](families/sana-video-2.5.md) names the disagreement); base: Apache 2.0 |
 
 ### Guided video
 
@@ -73,6 +76,7 @@ LoRAs come with licences of their own.
 | [Wan 2.2 Fun Control 5B](https://huggingface.co/alibaba-pai/Wan2.2-Fun-5B-Control) | [control video](../assets/templates/wan22-fun-control.graft) | Apache 2.0 |
 | [Wan 2.2 Animate 14B](https://huggingface.co/Wan-AI/Wan2.2-Animate-14B) | [move a character](../examples/wan22-animate-14b.graft), [replace a person](../assets/templates/wan22-animate-replace.graft) | Apache 2.0 |
 | [SCAIL-2](https://huggingface.co/zai-org/SCAIL-2) | [move a character](../assets/templates/scail2-animate.graft), [long clip](../examples/wan21-scail2-long.graft) | MIT |
+| [Loxi-Edit](https://huggingface.co/Soul-AILab/Loxi-Edit) (character replacement, 1.3B) | [replace a person](../assets/templates/loxi-edit-replace-character.graft) | Apache 2.0 |
 | [MAGREF 14B](https://huggingface.co/MAGREF-Video/MAGREF) | [from pictures of a person or thing](../assets/templates/wan21-magref-reference-to-video.graft) | Apache 2.0 ([project page](https://github.com/MAGREF-Video/MAGREF)) |
 
 ### Talking people
@@ -97,6 +101,7 @@ LoRAs come with licences of their own.
 | [ACE-Step 1.5](https://huggingface.co/ACE-Music/Ace-Step1.5) (turbo and base, 5 Hz language model) | [a song](../assets/templates/ace-step-song.graft), [repaint and extract](../python/plugins/graft-music/examples/ace-step-text2music-repaint-extract.graft) | MIT |
 | [ACE Music V1 Flash](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) | [a streamed song](../assets/templates/ace-flash-song.graft), [with a score check](../python/plugins/graft-music/examples/ace-flash-streamed-song.graft) | ACE Music v1 Flash Community License<sup>R</sup>: the name "ACE Music" linked in a product; a written licence for a music service or above 500,000 USD yearly revenue |
 | [Stable Audio 3](https://huggingface.co/Comfy-Org/stable-audio-3) (small music, small sfx and medium, distilled) | [music](../assets/templates/stable-audio-3-music.graft), [music, inpaint, variation, continuation and sound effect](../python/plugins/graft-music/examples/stable-audio-3-proof.graft) | Stability AI community licence<sup>R</sup>: read it before you use the music for work |
+| [MOSS-SoundEffect v2.0](https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0) (sound effects and ambience from English or Chinese text, up to 30 s, 48 kHz) | [a sound effect](../assets/templates/moss-sound-effect.graft), [a Chinese prompt and a 30 s ambience](../python/plugins/graft-music/examples/moss-sfx-chinese-and-ambience.graft) | Apache 2.0 |
 | [MiniMax Music 3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) (44.1 kHz stereo) | [a song](../assets/templates/minimax-music3-song.graft) | MiniMax-Music3 Community License<sup>R</sup>: "MiniMax-Music3" shown in a commercial product; written permission above 20 million USD yearly revenue |
 | [YuE2](https://huggingface.co/m-a-p/YuE2-3B) | [a song from lyrics, with an ABC score](../assets/templates/yue2-song.graft) | CC BY-NC 4.0<sup>NC</sup> |
 | Stem separation: BS-RoFormer (ep 317), Mel-Band RoFormer ([safetensors copy](https://huggingface.co/Kijai/MelBandRoFormer_comfy)) and [Demucs](https://github.com/facebookresearch/demucs) htdemucs, htdemucs_ft and htdemucs_6s | [vocals](../assets/templates/stems-vocals.graft), [karaoke](../assets/templates/stems-demucs-karaoke.graft) | MIT for Demucs and Mel-Band RoFormer; the BS-RoFormer file states none |
@@ -123,6 +128,9 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 | [RelayVSR](https://huggingface.co/kopper/RelayVSR) (video, 4x) and [its 2x model](https://huggingface.co/lightx2v/RelayVSR_X2) | [a clip](../assets/templates/relayvsr-video-upscale.graft) | Apache 2.0 |
 | Kandinsky ImageSR [2.0 Flash](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash) and [2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0) (pictures, x1, x2, x4) | [a picture](../assets/templates/kandinsky-imagesr-upscale.graft), [2.0 beside bicubic](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | MIT |
 | [Kandinsky 6.0 VSR 2.0](https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers) (video, x2, x2.25, x4) | [a clip](../assets/templates/kandinsky-vsr-video-upscale.graft), [4x](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | MIT |
+| [TaoMate-RefVSR](https://huggingface.co/TaoLiveAIGC/TaoMate-RefVSR) (video, x2, x3, x4, guided by a prompt, reference pictures and an HD opening frame; runs on MiniMax H3 Ref2VA) | [a clip](../assets/templates/taomate-refvsr-upscale.graft) (2x; 4x was not run), [3x with two pictures](../python/plugins/graft-restore/examples/taomate-refvsr-x3-two-references.graft) | MiniMax H3 Community License<sup>R</sup> and the release's notice<sup>NC</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue; academic research and demonstration only, no commercial use |
+| [ObsSplat](https://huggingface.co/LatrixLabs/obs-splat) (video, x2 to x8, and frames between frames, x1 to x8) | [a clip](../assets/templates/obssplat-upscale-video.graft), [a GoPro clip 8x](../python/plugins/graft-restore/examples/obssplat-upscale-video-x8.graft) | Apache 2.0 |
+| [Overtone](https://huggingface.co/mrfakename/overtone) (audio: compressed or band-limited sound back to 48 kHz stereo; base and small) | [a song or a recording](../assets/templates/overtone-restore-audio.graft), [the sound of a video](../python/plugins/graft-restore/examples/overtone-restore-video-sound.graft) | Apache 2.0 |
 | [GFPGAN v1.4](https://github.com/TencentARC/GFPGAN) (faces) | [a photo](../assets/templates/face-restore.graft) | Apache 2.0 |
 | [RestoreFormer++](https://github.com/wzhouxiff/RestoreFormerPlusPlus) (faces) | [a photo](../assets/templates/face-restore.graft) (pick it as the face model), [beside GFPGAN](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | Apache 2.0 |
 
@@ -240,7 +248,7 @@ download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea de
 each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 200 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+for 218 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
@@ -260,6 +268,7 @@ This table says which files the loaders read. It names more variants than the li
 |---|---|
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
+| SenseNova U1.6 | the 8B-MoT as the ComfyUI int8 ConvRot or bf16 single file, the release's bf16 folder or its GGUF files (the bf16 and GGUF files are checked by their headers; the runs used int8), its tokenizer, the 8-step and 4-step LoRAs; text to image, editing with one or more pictures and self-correction in its own nodes; [family page](families/sensenova-u1.6.md) |
 | Ideogram 4.6 dev | the int8 ConvRot or bf16 transformer, the Qwen3-VL-8B text encoder, the FLUX.2 VAE, the step, outpaint and restore LoRAs and the magic prompt LoRA; edits with references; [family page](families/ideogram-4.6.md) |
 | Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
 | Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
@@ -270,7 +279,9 @@ This table says which files the loaders read. It names more variants than the li
 | FLUX.1 Krea dev and Kontext dev | the FLUX.1 files below, with reference editing for Kontext; [family page](families/flux1-krea-kontext.md) |
 | Stable Diffusion 1.5 | single-file checkpoints and textual-inversion embeddings; [family page](families/sd15.md) |
 | Wan 2.1 and Wan 2.2 | video DiTs (T2V, I2V, first/last frame, TI2V 5B, the A14B experts) as bf16, fp8, quantised formats or GGUF, the umT5-XXL text encoder, the Wan 2.1 or 2.2 VAE and CLIP ViT-H for image conditioning; Fun Control and Camera, SCAIL-2, VACE, S2V, Animate, MAGREF, HuMo and InfiniteTalk on the same network; [Wan](families/wan.md), [control](families/wan-control.md), [S2V and Animate](families/wan-s2v-animate.md), [MAGREF and HuMo](families/wan-magref-humo.md), [InfiniteTalk](families/wan-infinitetalk.md) |
+| Loxi-Edit | the release's folder: two Wan 2.1 T2V 1.3B experts (bf16 as released, or the storages the Wan loader reads) and the text context `replace.npz`, with the Wan 2.1 VAE; character replacement in a video, four steps per chunk; [family page](families/loxi-edit.md) |
 | LTX-2.5 | the 22B audio-video transformer (distilled or dev, GGUF, fp8 or bf16), the Gemma 4 text encoder, the video and audio VAEs and the latent upscalers; pack `graft-ltx`; [family page](families/ltx-2.5.md) |
+| SANA-Video 2.5 | the few-step and base transformers (bf16 single files or comfy_quant int8, fp8 and w*a8 repacks), SANA's Qwen3-VL-4B-Instruct text encoder folder, the LTX-2.5 video VAE and the MiniMax H3 audio VAE (the runs used the int8 few-step repack); pack `graft-ltx`; [family page](families/sana-video-2.5.md) |
 | HunyuanVideo 1.5 | 480p and 720p T2V and I2V transformers, the 720p and 1080p super-resolution stage, the Qwen2.5-VL-7B and byT5 text encoders and its VAE; pack `graft-hunyuan-video`; [family page](families/hunyuan-video-15.md) |
 | MiniMax H3 and H3-Image | the video-with-sound DiT and the image DiT, their text encoder and the video, audio and image VAEs; [family page](families/minimax-h3.md) |
 | Frame interpolation | RIFE and FILM files; [family page](families/frame-interpolation.md) |
@@ -278,6 +289,7 @@ This table says which files the loaders read. It names more variants than the li
 | ACE Music V1 Flash | the DiT, the looped language model and the audio decoder, with streamed playback; [family page](families/ace-flash.md) |
 | YuE2 | lyrics and style tags to a song through an ABC score you can edit; [family page](families/yue2.md) |
 | MiniMax Music 3 | a structured music caption and lyrics to a song of up to 6 minutes; [family page](families/minimax-music3.md) |
+| MOSS-SoundEffect | the DiT, the Qwen3-1.7B text encoder and the DAC autoencoder; text to sound effect and ambience, up to 30 s; [family page](families/moss-soundeffect.md) |
 | Stable Audio 3 | small music, small sfx and medium models, the VAE and the text encoder; text, variation, inpaint and continuation; [family page](families/stable-audio-3.md) |
 | Stem separation | BS-RoFormer, Mel-Band RoFormer and Demucs files; pack `graft-stems`; [family page](families/stems.md) |
 | MMAudio | the 16 kHz and 44 kHz models for sound made to fit a video; pack `graft-mmaudio`; [family page](families/mmaudio.md) |
@@ -290,8 +302,11 @@ This table says which files the loaders read. It names more variants than the li
 | Direct3D-V3 | the 512, 1024 and 1536 stages (1.1 and 1.0; bf16, fp16 or float32) and the DINOv3 ViT-H+/16 image encoder; a coarse mesh and a picture to a detailed mesh; pack `graft-3d`; [family page](families/direct3d-v3.md) |
 | SeedVR2 | the 3B and 7B one-step restoration transformers (fp8 or fp16) and the video VAE, for image and video upscaling; pack `graft-restore`; [family page](families/seedvr2.md) |
 | RelayVSR | the reference model and the streaming decoder for 4x and 2x video super-resolution; pack `graft-restore`; [family page](families/relayvsr.md) |
+| ObsSplat | the space-time video super-resolution file (RAFT flow, RVRT-128 encoder, float32 splatting) and its LoRA adapters; x2 to x8 in space and x1 to x8 in time; pack `graft-restore`; [family page](families/obssplat.md) |
+| Overtone | the base and small audio restoration networks (a file and its JSON); sound of any rate to 48 kHz stereo; pack `graft-restore`; [family page](families/overtone.md) |
 | Kandinsky ImageSR | the 2.0 and 2.0 Flash bundle folders for one-step picture clean-up and 2x or 4x upscaling, with the FLUX.1 VAE; pack `graft-restore`; [family page](families/kandinsky-imagesr.md) |
 | Kandinsky VSR | the 6.0 VSR 2.0 bundle folder (the pi-Flow distilled SR transformer and the x2 / x4 latent upscalers) and its video VAE folder (KVAE), for x2, x2.25 and x4 video upscaling; pack `graft-restore`; [family page](families/kandinsky-vsr.md) |
+| TaoMate-RefVSR | the release folder (the generator adapter for MiniMax H3 Ref2VA and its latent upsampler), for x2, x3 and x4 video upscaling with reference pictures, on the Ref2VA transformer (Q4_K GGUF ran; int8 and bf16 load as stored); pack `graft-restore`; [family page](families/taomate-refvsr.md) |
 | Face restoration | GFPGAN v1.4 and RestoreFormer++ networks (detection with YuNet, feathered paste-back); pack `graft-restore`; [family page](families/face-restore.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
@@ -401,7 +416,7 @@ hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder:
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain (`graft models token remove` takes it out); it is sent to huggingface.co only. The built-in
-packs declare 200 models this way; `graft models declared` lists them.
+packs declare 218 models this way; `graft models declared` lists them.
 
 ## Gated models
 

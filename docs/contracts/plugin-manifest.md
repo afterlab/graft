@@ -87,19 +87,19 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 | `detail` Detail and Restore | `crop-stitch` Crop and Stitch, `detect` Detect and Segment |
 | `diagnostics` Diagnostics | `faults` Faults and Timing, `models` Fake Models, `probes` Probes |
 | `examples` Examples | `image` Image, `toy` Toy denoiser, `video` Video |
-| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `size` Size, `transform` Transform, `upscale` Upscale |
+| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `sensenova` SenseNova U1.6, `size` Size, `transform` Transform, `upscale` Upscale |
 | `latent` Latent | `av` Audio and Video, `batch` Batch, `empty` Empty Latent, `info` Info, `inpaint` Inpaint, `upscale` Upscale, `vae` VAE Encode and Decode, `video` Video |
 | `loaders` Loaders | `3d` 3D models, `checkpoint` Checkpoint, `clip-vision` CLIP Vision, `diffusion-model` Diffusion Model, `llm` Language Model, `lora` LoRA, `patches` Patches, `restore` Restoration models, `style-model` Style Model, `text-encoders` Text Encoders, `upscale-model` Upscale Model, `vae` VAE |
 | `mask` Mask | `info` Info |
 | `models` Models | `merge` Merge |
-| `music` Music | `ace-flash` ACE Music Flash, `ace-step` ACE-Step, `minimax-music3` MiniMax Music 3, `stable-audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
+| `music` Music | `ace-flash` ACE Music Flash, `ace-step` ACE-Step, `minimax-music3` MiniMax Music 3, `moss-sfx` MOSS-SoundEffect, `stable-audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
 | `preview` Preview and Compare | `compare` Compare |
 | `publish` Publish and Web |  |
-| `restore` Restoration | `faces` Faces, `kandinsky-imagesr` Kandinsky ImageSR, `kandinsky-vsr` Kandinsky VSR, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2 |
+| `restore` Restoration | `audio` Audio, `faces` Faces, `kandinsky-imagesr` Kandinsky ImageSR, `kandinsky-vsr` Kandinsky VSR, `obssplat` ObsSplat, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2, `taomate` TaoMate-RefVSR |
 | `sampling` Sampling | `advanced` Advanced, `guidance` Guidance, `resolution` Resolution, `schedulers` Schedulers and Sigmas, `sigmas` Sigmas |
 | `text` Text and Prompts | `character` Character, `combine` Combine, `io` Load and Save, `llm` Language Model, `select` Select and Random, `transform` Transform |
 | `utils` Utilities | `flow` Flow, `lists` Lists, `logic` Logic, `math` Math, `memory` Memory, `path` Paths, `primitives` Primitives |
-| `video` Video | `effects` Effects, `ltx` LTX, `parallax` Parallax, `reframe` Reframe, `subtitles` Subtitles, `text` Titles |
+| `video` Video | `effects` Effects, `loxi-edit` Loxi-Edit, `ltx` LTX, `parallax` Parallax, `reframe` Reframe, `subtitles` Subtitles, `text` Titles |
 
 No category holds more than about 15 nodes directly. Every model loader declares `residency` (`g.residency_input()`).
 

@@ -46,6 +46,15 @@ def _load(path: Path, name: str) -> ModuleType:
     return module
 
 
+def beside(fam: ModuleType) -> tuple[Path, ...]:
+    """The packs whose nodes a harness's chains use beside its own (`WITH`), loaded into every host made for its pack."""
+    from graft_core_dev.tiny import chain
+
+    more = tuple(REPO / p for p in getattr(fam, "WITH", ()))
+    chain.BESIDE[(REPO / fam.PLUGIN).resolve()] = more
+    return more
+
+
 def check_files() -> list[Path]:
     return sorted(p for pattern in ("python/plugins/*/dev/**/checks/*.py", "examples/plugins/*/dev/**/checks/*.py")
                   for p in REPO.glob(pattern) if p.name != "__init__.py")
@@ -77,6 +86,7 @@ def run(name: str, *, seed: int = 0, work: Path | None = None) -> Result:
     files = fam.write(work / "files", seed, REPO)
     res.item("tiny files", note=", ".join(f"{r}={p.name} ({p.stat().st_size} B)" for r, p in files.items()))
 
+    more = beside(fam)
     host = chain.host_for(plugin)
     runs: dict[str, Any] = {}
     for cname, steps in fam.chains(files).items():
@@ -96,13 +106,13 @@ def run(name: str, *, seed: int = 0, work: Path | None = None) -> Result:
                          [] if equal == want_equal else [f"outputs are {'different' if not equal else 'equal'}"])
 
     first = next(iter(fam.chains(files).values()))
-    status, out = chain.run_protocol(plugin, first, work / "run_node")
+    status, out = chain.run_protocol(plugin, first, work / "run_node", more=more)
     res.item("run_node chain (worker process)", [] if status == 0 else [f"exit {status}, see {out / 'transcript.txt'}"])
 
     expect = getattr(fam, "SPARSE", {})
     if expect:
         try:
-            scanned = sparse.scan(work / "files", plugins=[plugin])
+            scanned = sparse.scan(work / "files", plugins=[plugin, *more])
             problems = []
             for role, fields in expect.items():
                 if role not in files:
@@ -124,7 +134,7 @@ def run(name: str, *, seed: int = 0, work: Path | None = None) -> Result:
     headers = sorted((Path(os.environ.get("GRAFT_SCRATCH_DIR", "")) / "headers" / name).glob("*.header.json"))
     if headers:
         try:
-            scanned = sparse.scan_headers(headers, plugins=[plugin])
+            scanned = sparse.scan_headers(headers, plugins=[plugin, *more])
             res.item(f"sparse scan of {len(headers)} captured headers", note="; ".join(f"{n}: {d.kind}/{d.arch}" for n, d in scanned.items()))
         except (FileNotFoundError, RuntimeError) as err:
             res.item("sparse scan of captured headers", [str(err)])
@@ -153,7 +163,7 @@ def run(name: str, *, seed: int = 0, work: Path | None = None) -> Result:
         if not (folder / path.name).exists():
             (folder / path.name).symlink_to(path)
     env = {k: v for k, v in os.environ.items() if k != "GRAFT_DEV_CONFIG"}
-    env.update(GRAFT_PLUGIN_DIRS=os.pathsep.join(str(p) for p in dict.fromkeys([plugin, REPO / "python/plugins/graft-core-nodes"])),
+    env.update(GRAFT_PLUGIN_DIRS=os.pathsep.join(str(p) for p in dict.fromkeys([plugin, *more, REPO / "python/plugins/graft-core-nodes"])),
                GRAFT_MODEL_DIRS=str(models), GRAFT_DATA_DIR=str(work / "data"))
     for example in getattr(fam, "EXAMPLES", []):
         if not graft:

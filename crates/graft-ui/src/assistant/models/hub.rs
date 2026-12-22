@@ -132,6 +132,14 @@ impl Parts for Own {
     }
 }
 
+#[cfg(test)]
+impl Hub {
+    /// For the panel's tests: nothing of Python to set up, and nobody is asked about it.
+    pub(in crate::assistant) fn without_python_parts(&mut self) {
+        self.parts = Rc::new(super::tests::NoSetup);
+    }
+}
+
 /// The open picker.
 pub struct Picker {
     pub search: Entity<InputState>,

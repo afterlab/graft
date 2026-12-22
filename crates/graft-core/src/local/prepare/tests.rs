@@ -957,3 +957,44 @@ fn the_room_is_the_card_the_worker_runs_on_not_the_largest() {
         Some("Large")
     );
 }
+
+/// The sizes a lock does not list are asked for with one request each: not while Graft works offline.
+#[tokio::test]
+async fn offline_the_setup_plan_asks_no_server() {
+    let home = Home::new("offline-plan");
+    let pack = home.dir.join("packs/graft.core");
+    std::fs::create_dir_all(&pack).expect("a folder");
+    let manifest = json!({
+        "manifest_version": 1, "name": "graft.core", "version": "0.1.0", "title": "Core", "license": "",
+        "sdk": ">=0.1, <0.2", "nodes": [], "models": [], "manifest_hash": "",
+        "environment": {"kind": "python", "python": "3.13", "group": "torch"}
+    });
+    std::fs::write(pack.join("graft-plugin.json"), manifest.to_string()).expect("a manifest");
+    std::fs::write(
+        pack.join("pyproject.toml"),
+        "[project]\nname = \"x\"\ndependencies = [\"unsized\"]\n",
+    )
+    .expect("a project");
+    let url = std::fs::read_to_string(home.dir.join("data/network.toml")).expect("settings");
+    let url = url.split('"').nth(1).expect("the server");
+    let locked = format!(
+        "version = 1\n[[package]]\nname = \"x\"\nversion = \"0.1.0\"\nsource = {{ editable = \".\" }}\ndependencies = [{{ name = \"unsized\" }}]\n\
+         [[package]]\nname = \"unsized\"\nversion = \"1.0\"\nsource = {{ registry = \"{url}/simple\" }}\nwheels = [{{ url = \"{url}/unsized-1.0-py3-none-any.whl\" }}]\n"
+    );
+    std::fs::write(pack.join("uv.lock"), locked).expect("a lock");
+    let engine = home.engine().await;
+    let asked = || {
+        lock(&home.files.asked)
+            .iter()
+            .any(|(f, _)| f.starts_with("unsized"))
+    };
+
+    std::fs::write(home.dir.join("data/network.toml"), "offline = true\n").expect("settings");
+    assert!(!engine.env_setup_plan().await.envs.is_empty());
+    engine.core_setup_plan().await;
+    assert!(!asked(), "offline, nothing is asked");
+
+    std::fs::write(home.dir.join("data/network.toml"), "offline = false\n").expect("settings");
+    engine.core_setup_plan().await;
+    assert!(asked(), "online, the size is asked for");
+}

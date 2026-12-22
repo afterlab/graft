@@ -797,7 +797,8 @@
         "stop": "list[str] | None = None",
         "on_token": "Callable[[str], None] | None = None",
         "fast": "bool = False",
-        "writing": "Callable[[LLM], contextlib.AbstractContextManager] | None = None"
+        "writing": "Callable[[LLM], contextlib.AbstractContextManager] | None = None",
+        "history": "Sequence[tuple[str, str]] = ()"
       },
       "returns": "str"
     },

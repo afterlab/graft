@@ -121,6 +121,19 @@ _LINKS = (
         ("ace_music_v1_flash_decoder.safetensors", "weights.safetensors", 724341928,
          "e36eb8810b8eb80ab82de01996c911a3633eeb4b7ddb0c54c7ca469219790d77"),
     )),
+    (("moss-soundeffect-v2-dit", "MOSS-SoundEffect v2.0 audio DiT (fp32)", "diffusion_model", "moss_sfx", False, _APACHE, "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0/resolve/517659da401f2702565ddafda9379efc7ccfc6ab/"), (
+        ("moss_soundeffect_v2_dit.safetensors", "transformer/diffusion_pytorch_model.safetensors", 5664274560,
+         "bda86e4d6730ff47cea47851d219880191e9d21d4d264b21a6ffe7cb2db9dfb0"),
+    )),
+    (("moss-soundeffect-v2-text-encoder", "MOSS-SoundEffect v2.0 text encoder (Qwen3-1.7B)", "text_encoder", "qwen3_1.7b", False, _APACHE,
+      "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0/resolve/517659da401f2702565ddafda9379efc7ccfc6ab/"), (
+        ("moss_soundeffect_v2_qwen3_1.7b.safetensors", "text_encoder/model-00001-of-00002.safetensors", 3441185608,
+         "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5"),
+    )),
+    (("moss-soundeffect-v2-vae", "MOSS-SoundEffect v2.0 DAC decoder (pickle, read weights-only)", "vae", "moss_sfx", False, _APACHE, "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0/resolve/517659da401f2702565ddafda9379efc7ccfc6ab/"), (
+        ("moss_soundeffect_v2_vae_128d_48k.pth", "vae/vae_128d_48k.pth", 1486465965,
+         "07e6139ff33bd21ba8a7a7f40ed24aab13ac0d100cd686f8a9f3e03dc5251cb1"),
+    )),
     (("yue2-3b", "YuE2 3B", "music_model", "yue2", True, _YUE,
       "https://huggingface.co/m-a-p/YuE2-3B/resolve/8f24312f187763b9854adeec87e437e2b03bbff1/"), (
         ("config.json", "config.json", 959,

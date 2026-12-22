@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 492 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (175), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (19), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 515 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (181), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -71,6 +71,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load Wan S2V model | `graft.core@1.1/LoadWanS2VModel` | Load the Wan 2.2 S2V 14B speech-to-video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored). Its defaults: shift 3, 40 steps, CFG 4.5, 16 fps. |
 | Load Wan VACE model | `graft.core@1.1/LoadWanVaceModel` | Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B expert (wire the high-noise one to the Sampler's model and the low-noise one to model_2). The Wan network and its VACE branch come from the same file. Quantised files and GGUF stay as stored. Condition it with Wan VACE (reference pictures, a control video). |
 | Load Ideogram 4.6 model | `graft.core@1.0/LoadIdeogram46Model` | Load the Ideogram 4.6 dev transformer from its single file: the int8 ConvRot file stays int8, the bf16 file bf16 (or fp8 by weight_dtype). variant sets the Sampler: dev 12 steps, 2step / 3step for the step LoRAs (the same schedule at 2 or 3 steps). Use with Load text encoder (a Qwen3-VL-8B file, family ideogram46) and Load VAE (the FLUX.2 VAE, family ideogram46). Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram. |
+| Load SANA-Video 2.5 model | `graft.ltx@1.0/LoadSanaVideo25Model` | Load the SANA-Video 2.5 transformer (14.3B video and 2.6B audio towers) from its single file, as stored: NVIDIA's bf16 base and few-step files, and the ComfyUI repacks (int8, fp8 and the other quantised layouts Graft reads). The few-step model is told by its tensors and samples 8 or 4 steps without guidance; the base model 30 steps with its two-part guidance (Sampler cfg 6 for the video, audio 7). The node says which in its variant output. The few-step files (NVIDIA's and the ComfyUI repacks) are labelled with the MiniMax H3 Community License, which NVIDIA's docs name for the few-step model (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue); the base file with Apache-2.0: docs/families/sana-video-2.5.md says why. |
+| Load SenseNova U1.6 | `graft.core@1.0/LoadSenseNovaU16` | Load SenseNova U1.6 8B-MoT, one model for text and pictures (no VAE, no separate text encoder), as stored: the ComfyUI single files (int8 ConvRot, bf16), the release's Hugging Face folder (bf16 shards with its config and tokenizer) or its GGUF files, which stay GGUF. The tokenizer comes from the folder, or for a single file from the 'SenseNova U1.6 tokenizer' download beside it. Apache-2.0. |
+| Load Loxi-Edit model | `graft.core@1.0/LoadLoxiEditModel` | Read the Loxi-Edit folder as released: high_noise_model/ and low_noise_model/ (one weights file each: bf16 as released, or fp16, fp8, int8 or GGUF copies) and replace.npz (its fixed text context). Each expert is a Wan 2.1 1.3B text-to-video network; the two together run the four steps of every chunk. Use it with Loxi-Edit replace character. |
 
 ### LLM
 
@@ -114,6 +117,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load text encoder (Qwen3, Qwen-VL) | `graft.core@1.2/LoadTextEncoder` | Load a decoder-LLM text encoder (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5; bf16, fp16 or fp8 safetensors, or GGUF) for a model family. Only the layers the family's conditioning reads are built; lm_head is never loaded, a VL file's vision tower only when pictures are encoded. device auto runs the encoder on the CPU when it does not fit the free accelerator memory; stream offloads it layer by layer. |
 | Load Wan text encoder | `graft.core@1.1/LoadWanTextEncoder` | Load the umT5-XXL text encoder of Wan 2.1 / 2.2 (bf16, fp16, scaled fp8 or GGUF; the file's embedded tokenizer or the bundled one). family auto follows the model it is wired with: wan21 for Wan 2.1 and Wan 2.2 A14B, wan22 for Wan 2.2 TI2V 5B. |
 | Set CLIP last layer | `graft.core@1.0/ClipSetLastLayer` | Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default; SD 1.5 defaults to -1, clip skip 2 is -2). Changes the descriptor only; the weights stay shared. |
+| Load SANA-Video 2.5 text encoder | `graft.ltx@1.0/LoadSanaVideo25TextEncoder` | Load SANA's Qwen3-VL-4B-Instruct as released: its Hugging Face folder (two safetensors shards, tokenizer and config). The language model only; six of its layers condition the video. A single-file Qwen3-VL-4B goes through Load text encoder with family sana_video25. weight_dtype fp8 halves its memory; residency unload_after_use frees it before the transformer loads. |
 
 ### Upscale Model
 
@@ -151,6 +155,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load SeedVR2 VAE | `graft.restore@1.0/LoadSeedVR2VAE` | Read the SeedVR2 causal video VAE (8x spatial, 4x temporal, 16 channels). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load Kandinsky ImageSR | `graft.restore@1.0/LoadKandinskyImageSR` | Read a Kandinsky ImageSR bundle folder (model_index.json and transformer/): 2.0 (4B) or 2.0 Flash (2B), told apart by the transformer's tensors. auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load Kandinsky VSR | `graft.restore@1.0/LoadKandinskyVSR` | Read the Kandinsky 6.0 VSR bundle folder (transformer/, latent_upscaler/, scheduler/) and its video VAE (the KVAE folder; empty: the bundle's own vae/). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+| Load TaoMate RefVSR | `graft.restore@1.0/LoadTaoMateRefVSR` | Read the TaoMate-RefVSR folder (adapter.safetensors, upsampler.safetensors, config.json; both weight files must come from one release) and put its generator adapter on a MiniMax H3 Ref2VA model (Load MiniMax H3 model with the Ref2VA file; the T2VA / FL2VA file is refused). The adapter runs as a side path on quantised and GGUF weights. Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use. |
+| Load Overtone model | `graft.restore@1.0/LoadOvertoneModel` | Read an Overtone model: base (30.8M) or small (18.7M), told apart by the file. The release's JSON beside the file (overtone-base.json) is read when it is there and must belong to it. auto computes in float32, as the release does. |
+| Load ObsSplat model | `graft.restore@1.0/LoadObsSplatModel` | Read the ObsSplat file (obssplat.safetensors: format obssplat v1, the model's configuration in its metadata). The weights are float32; on a GPU the encoder, heads, fusion and decoder compute in bf16 and the geometry and the splat in strict float32, as the release does. |
 
 ## Sampling
 
@@ -158,7 +165,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Sampler | `graft.core@1.4/Sampler` | Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; two-expert models with a second model). |
+| Sampler | `graft.core@1.5/Sampler` | Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and other flow models; two-expert models with a second model). |
 
 ### Advanced
 
@@ -168,7 +175,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Compile model | `graft.core@1.0/CompileModel` | Compile the repeated blocks of this model with torch.compile for faster steps: blocks compiles one function per block class and reuses it, off leaves the model alone. The first run pays the compile time (cached on disk afterwards); a block that does not compile, or a machine without Triton, runs eager and says so in the log. Pictures can differ slightly from uncompiled ones at the same seed: each step rounds a little differently, and few-step (turbo) models turn that into visible changes in small and background details. Compiled runs repeat exactly. Wins over the worker setting. Changes the descriptor only; the weights stay shared. |
 | Context windows | `graft.core@1.0/ContextWindows` | Sample a clip longer than the model's length in overlapping windows whose predictions are blended every step. Window and overlap are in pixel frames, rounded to the family's frames rule. Looped windows wrap around so the clip loops. Changes the model's descriptor only. |
 | Model attention | `graft.core@1.0/ModelAttention` | Choose the attention backend for this model: auto (SageAttention when installed and the call suits it, else PyTorch sdpa), sdpa, sage or flash. A call the backend cannot take (mask, fp32, head size, CPU) runs on sdpa. Wins over the worker setting. Changes the descriptor only; the weights stay shared. |
-| Sampler (advanced) | `graft.core@1.4/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
+| Sampler (advanced) | `graft.core@1.5/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
 | Step cache | `graft.core@1.0/StepCache` | Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.1 to 0.2); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end percent (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped. |
 | Variation seed | `graft.core@1.0/VariationSeed` | Small changes to a picture you like: the sampler's starting noise is blended (spherical interpolation) from its own seed towards the noise of the variation seed. Strength 0 gives exactly the sampler's seed, 1 the variation seed's noise; about 0.05 to 0.3 keeps the composition. Noise added during sampling by ancestral and SDE samplers still comes from the sampler's seed. |
 
@@ -205,7 +212,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Detail daemon | `graft.core@1.1/DetailDaemon` | Adds or removes fine detail: for the sampling progress between start_percent and end_percent the network is told a lower sigma than the step really has (positive amount), so it keeps detail instead of smoothing it. The adjustment rises to the amount at the bias point and falls again; offsets set its value outside the window ends, exponent shapes the ramps, smooth eases them, fade scales it down. Works for discrete and flow families. An amount of 0 leaves the model unchanged. The image shows the curve over the run. |
 | Model sampling override | `graft.core@1.1/ModelSamplingOverride` | Override how a model is sampled: its prediction (eps, v, v with zero terminal SNR, flow) and, for flow models, the time shift (none, fixed mu, dynamic by image size, or the SD3 / Wan sigma shift). auto keeps the model's own. Changes the descriptor only. |
 | Multiply sigmas | `graft.core@1.0/MultiplySigmas` | Scale every sigma by a factor (the final 0 stays 0): above 1 starts from more noise, below 1 from less. |
-| Scheduler sigmas | `graft.core@1.1/SchedulerSigmas` | The sigma list a Sampler would build for this model, scheduler, step count and denoise, as a list to edit (split, multiply) and wire into the Sampler's sigmas input. Flow models give t in [0, 1]. Resolution-dependent flow shifts use the width and height given here. |
+| Scheduler sigmas | `graft.core@1.2/SchedulerSigmas` | The sigma list a Sampler would build for this model, scheduler, step count and denoise, as a list to edit (split, multiply) and wire into the Sampler's sigmas input. Flow models give t in [0, 1]. Resolution-dependent flow shifts use the width and height given here. |
 | Set flow shift | `graft.core@1.2/SetFlowShift` | Override a flow model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096), fixed (mu = shift at every size) or sigma_shift (Wan / SD3 style: sigma = s t / (1 + (s - 1) t) with s = shift). Changes the descriptor only. |
 | Split sigmas | `graft.core@1.0/SplitSigmas` | Cut a sigma list at a step: `high` holds the first steps up to and including the split value, `low` the rest from that value on (both share it), so two samplers can run the two halves. |
 
@@ -299,6 +306,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Text encode with pictures (MiniMax H3-Image edit) | `graft.core@1.1/TextEncodeMiniMaxH3ImageEdit` | Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refers to them as Picture 1, Picture 2 and Picture 3. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, sides a multiple of 32). The output size is the canvas's, not the pictures'. |
 | Text encode with references (MiniMax H3 Ref2VA) | `graft.core@1.0/TextEncodeMiniMaxH3References` | Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do). |
 | Text encode (Ideogram 4.6) | `graft.core@1.0/TextEncodeIdeogram46` | Encode a prompt for Ideogram 4.6 with its Qwen3-VL-8B text encoder (the release's template, 13 layers). The model was trained on JSON captions (Ideogram 4.6 magic prompt or Ideogram 4.6 caption write them); plain text works too. At most 2048 tokens. It samples without guidance: a negative prompt is only read with CFG above 1. |
+| Text encode (SANA-Video 2.5) | `graft.ltx@1.0/TextEncodeSanaVideo25` | Encode a prompt for SANA-Video 2.5 with SANA's Qwen3-VL-4B (the release's template; six layers, 15360 features a token). The model reads three sections (integrated_multimodal_description, overall_soundscape, non_diegetic_music: SANA-Video prompt writes them); plain text becomes the description. At most 1024 tokens. The base model's negative is the empty prompt; the few-step model reads none. |
+| Text encode (MOSS-SoundEffect) | `graft.music@1.0/TextEncodeMossSfx` | Encode a sound description (English or Chinese) for MOSS-SoundEffect: Qwen3-1.7B's last hidden state, at most 512 tokens, the padding rows zeroed. seconds above 0 appends `duration: X.Xs` as the model was trained (wire it from Empty MOSS-SoundEffect latent); 0 leaves the text as written (the negative prompt). An empty text is the unconditional prompt. |
 
 ### Video
 
@@ -342,6 +351,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Empty latent (HunyuanVideo 1.5) | `graft.hunyuan_video@1.1/EmptyHunyuanVideo15Latent` | A zero HunyuanVideo 1.5 video latent for text to video: 32 channels at 1/16 of the frame size, (frames - 1) / 4 + 1 latent frames (frames 4n+1), 24 fps. 480p is 848x480, 720p 1280x720. |
 | Empty LTX-2.5 latent | `graft.ltx@1.0/EmptyLTXLatent` | A zero audio-video latent for LTX-2.5: video of `frames` (8n+1, rounded down) at width x height (multiples of 32), with audio of the same length (25 audio latents per second). Give the Sampler this latent; Split audio-video latent separates the parts for the two VAE decodes. |
 | Empty MiniMax H3 latent | `graft.core@1.0/EmptyMiniMaxH3Latent` | The joint latent MiniMax H3 generates: video at 24 fps (frames rounded up to 17n+5, 5n+2 latent frames) and stereo 32 kHz sound of the same length (40 audio latents per second). The release generates 5 to 15 s with a short edge of 768 and at most 768x1344 (1344x768 is its 16:9 canvas); shorter clips run too (unconfirmed quality). 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first. |
+| Empty SANA-Video latent | `graft.ltx@1.0/EmptySanaVideo25Latent` | A zero joint latent for SANA-Video 2.5: video of width x height (multiples of 32; 1344x768 or 768x1344 as released) for seconds x 24 + 1 frames (8n+1; the decoder drops the last), and 40 audio latents a second (stereo, 64 values). The release makes 5, 10 and 15 s. |
 
 ### Info
 
@@ -497,8 +507,16 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Tiled upscale | `graft.core@1.1/TiledUpscale` | Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered mask. Seam fix modes re-render the tile boundaries afterwards: band (a strip along each seam), half_tile (tiles centred on the seams), half_tile_intersections (plus tiles on the crossings). Tile k uses seed + k. |
+| Tiled upscale | `graft.core@1.2/TiledUpscale` | Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered mask. Seam fix modes re-render the tile boundaries afterwards: band (a strip along each seam), half_tile (tiles centred on the seams), half_tile_intersections (plus tiles on the crossings). Tile k uses seed + k. |
 | Upscale with model | `graft.core@1.1/UpscaleWithModel` | Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile_size of 0 runs the whole image at once; an out-of-memory error halves the tile and retries. |
+
+### SenseNova U1.6
+
+| Node | Type | What it does |
+|---|---|---|
+| SenseNova edit | `graft.core@1.0/SenseNovaEdit` | Edit one picture, or make one from several, with an instruction, as the release does: each picture to at most 2048 x 2048 pixels (more than two share twice that), read through the model's vision embedding; the instruction may place them with <image> (else they come first, labelled Image-1:, Image-2:, ... when there are several). Guidance as released: cfg on the instruction and image_cfg on the pictures (4 and 1). The output keeps the first picture's aspect ratio at 2048 x 2048 pixels unless width and height are set. |
+| SenseNova self-correct | `graft.core@1.0/SenseNovaSelfCorrect` | The release's self-correction: the model makes a first picture from the prompt (or takes the one given), writes a critique of it with its language head (thinking off, greedy), then makes the revision from the prompt and the first picture. Returns both pictures and the critique. Without a picture the size comes from the bucket and the aspect ratio (4m at 9:16 as released); with one, from that picture (about 2 megapixels). |
+| SenseNova text to image | `graft.core@1.0/SenseNovaTextToImage` | A picture from a prompt with SenseNova U1.6, as the release makes it: its chat template and generation system message, thinking off, CFG against the empty prompt, the timestep shift and the noise scale of the picture's size, euler on the model's clean-picture prediction. Size by a pixel budget and an aspect ratio (4m at 9:16 as released) or exactly, 256x256 to 4096x4096 pixels in sides of 32. With a step LoRA (Load LoRA): its steps (8 or 4) and CFG 1. |
 
 ## Mask
 
@@ -524,8 +542,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Detail pass | `graft.core@1.1/DetailPass` | Redraw each region of a mask list at a higher resolution and paste it back: filter and order the masks, cut a padded crop around each, re-render it with the given model, conditioning and denoise (image to image, no masked denoise), then blend it back with a feathered mask. Takes the masks of Split detections, SAM and SAM 3. |
-| Face detailer | `graft.detect@1.2/FaceDetailer` | Find every face, redraw each one at a higher resolution with an inpainting pass and paste it back. Ships with the detect plugin as the FaceDetailer node. |
+| Detail pass | `graft.core@1.2/DetailPass` | Redraw each region of a mask list at a higher resolution and paste it back: filter and order the masks, cut a padded crop around each, re-render it with the given model, conditioning and denoise (image to image, no masked denoise), then blend it back with a feathered mask. Takes the masks of Split detections, SAM and SAM 3. |
+| Face detailer | `graft.detect@1.3/FaceDetailer` | Find every face, redraw each one at a higher resolution with an inpainting pass and paste it back. Ships with the detect plugin as the FaceDetailer node. |
 
 ### Crop and Stitch
 
@@ -606,6 +624,12 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Video frames | `graft.core@1.0/VideoFrames` | The frames of a Video value as an image batch, with its frame rate, frame count and audio. A clip without audio gives silence of the clip's length (has audio is then off). |
 | Video from frames | `graft.core@1.0/VideoFromFrames` | Make a Video value from an image batch (one frame per image) at the given frame rate, with optional audio. The audio is cut or padded with silence to the clip's length by sample count (its own sample rate is kept). |
 | Video length | `graft.core@1.0/VideoLength` | Frame count for a duration (or a frame count) rounded to a video family's frames rule (Wan 4n+1, LTX 8n+1, H3 17n+5), with the latent frames it makes and its length in seconds. |
+
+### Loxi-Edit
+
+| Node | Type | What it does |
+|---|---|---|
+| Loxi-Edit replace character | `graft.core@1.0/LoxiEditReplaceCharacter` | Replace the performer of a driving video with the character of a reference picture (a person, an anime character or an animal), keeping the motion, the expressions and the scene. The video goes through in chunks of four frames (the first five), each in four steps of the two experts; the frames are scaled to cover width x height and cut in the middle, the picture is scaled to fit and padded with white. The result has the driving video's frame rate and its sound, and 1 + 4 k of its frames. Takes the Wan 2.1 VAE (Load VAE, family wan21); no prompt. |
 
 ### LTX
 
@@ -795,6 +819,15 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | Load ACE Flash model | `graft.music@1.1/LoadAceFlashModel` | Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow transformer and the caption and lyrics encoders. |
 
+### MOSS-SoundEffect
+
+| Node | Type | What it does |
+|---|---|---|
+| Empty MOSS-SoundEffect latent | `graft.music@1.0/EmptyMossSfxLatent` | A zero audio latent for MOSS-SoundEffect. The model always works on 30 s of sound: the latent is that long whatever `seconds` is. Wire `seconds` to Text encode (MOSS-SoundEffect) and to the end of Trim audio, which cuts the decoded sound to the asked length. |
+| Load MOSS-SoundEffect model | `graft.music@1.0/LoadMossSfxModel` | Load the MOSS-SoundEffect v2.0 audio DiT (1.4B, one safetensors file, fp32 in the release; bf16 on the card). Wire it to the Sampler with Text encode (MOSS-SoundEffect) prompts and an Empty MOSS-SoundEffect latent. |
+| Load MOSS-SoundEffect text encoder | `graft.music@1.0/LoadMossSfxTextEncoder` | Load the Qwen3-1.7B text encoder of MOSS-SoundEffect (the first of the release's two safetensors files holds every tensor the encoder uses; lm_head is never loaded). |
+| Load MOSS-SoundEffect VAE | `graft.music@1.0/LoadMossSfxVAE` | Load the DAC decoder of MOSS-SoundEffect (the release's vae_128d_48k.pth: 128 latent channels to 48 kHz mono). The file is a pickle and is read weights-only: one that holds anything but tensors and plain numbers is refused. |
+
 ## Text and Prompts
 
 ### Combine
@@ -804,6 +837,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | String concat | `graft.std@1.0/StringConcat` | Joins the parts with a separator. |
 | String template | `graft.std@1.0/StringTemplate` | Fills {0}, {1}… (or the names listed in `names`) of a template with the values; {{ and }} write braces. |
 | Ideogram 4.6 caption | `graft.core@1.0/Ideogram46Caption` | Write the JSON caption Ideogram 4.6 reads from fields, in the release's key order. Elements: one per line, 'text: <the words> \| <how they look> \| #RRGGBB, ...' for lettering, '<description> \| #RRGGBB, ...' for anything else (colours optional, at most 5 an element and 16 for the style). |
+| SANA-Video prompt | `graft.ltx@1.0/SanaVideoPrompt` | Write SANA-Video 2.5's three sections from parts: shots (one paragraph each: style, framing, subjects, action, camera; cuts at even times over the clip), the speakers' voices (one a line: S1, S2, ...), the spoken lines ('[shot] S<n>[ (Language)]: words'), the soundscape and the music (empty: N/A). Wire it into Text encode (SANA-Video 2.5). |
 
 ### LLM
 
@@ -863,6 +897,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Ideogram 4.6 magic prompt | `graft.core@1.0/Ideogram46MagicPrompt` | Rewrite a short prompt into the JSON caption Ideogram 4.6 was trained on, as the release does: its LoRA on the Qwen3-VL-8B (Load LLM of the text encoder file), applied only while the text is written. Without pictures two calls (a brief, then the caption) for the width x height aspect ratio; with pictures one call that writes the edit instruction. The system prompts come with the release: system_prompts.json beside the LoRA file. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram. |
+| Write SANA-Video prompt | `graft.ltx@1.0/WriteSanaVideoPrompt` | Turn a short idea into SANA-Video 2.5's three sections with an instruct model, as the release's rewriter does (its instruction and example, greedy, at most 1024 new tokens). The release uses Qwen3-4B-Instruct-2507: load an instruct Qwen with Load LLM and wire it in. A prompt already in the three sections is only tidied. |
 
 ## Preview and Compare
 
@@ -1080,3 +1115,21 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Kandinsky VSR upscale video | `graft.restore@1.0/KandinskyVSRUpscaleVideo` | Upscale a video clip x2, x2.25 or x4 with Kandinsky 6.0 VSR 2.0: the frame's latent is cut into overlapping tiles, each enlarged by the latent upscaler, refined by the transformer in two steps, decoded and blended back. Long clips run in windows of frames cross-faded into each other. Frame rate and sound are kept. |
+
+### TaoMate-RefVSR
+
+| Node | Type | What it does |
+|---|---|---|
+| TaoMate RefVSR upscale video | `graft.restore@1.0/TaoMateRefVSRUpscaleVideo` | Upscale a clip x2, x3 or x4 with TaoMate-RefVSR: the clip goes to 24 fps, its H3 latent is enlarged by the paired upsampler, noised to sigma 0.5 and denoised in two Euler steps on the Ref2VA model with the prompt, up to four reference pictures (Picture 1 to 4, in the prompt's order) and an optional HD opening frame (a sharp version of the first frame, with the same framing). Describe the clip and what each picture shows; the clip's sound is kept. A clip the card cannot take at once runs in overlapping windows (the release denoises the whole clip). Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use. |
+
+### Audio
+
+| Node | Type | What it does |
+|---|---|---|
+| Overtone restore audio | `graft.restore@1.0/OvertoneRestoreAudio` | Restore compressed or band-limited audio (MP3, AAC, Ogg Vorbis, Opus, low-passed) to 48 kHz stereo of the same length: mono is copied to both sides, other rates are resampled first. Steps 1 to 8 (the release's 2 is the default; more is not better by itself). Audio longer than 2.7 s goes through in overlapping chunks. Experimental: the authors warn of audible artefacts. |
+
+### ObsSplat
+
+| Node | Type | What it does |
+|---|---|---|
+| ObsSplat upscale video | `graft.restore@1.0/ObsSplatUpscaleVideo` | Upscale a video x2, x4, x6 or x8 and, with time above 1, add frames between its frames (T frames give (T - 1) x time + 1 at the frame rate x time) with ObsSplat. The core grid is x4: x2 is its bicubic reduction, x6 and x8 its learned refinement. Long clips go through in windows of 20 frames, large frames in overlapping tiles sized from the free card memory. A hard cut between shots (auto: when time is above 1) holds the frames on both sides instead of blending them. The sound is kept. Upscaled text and faces are a reconstruction, not a recording. |
