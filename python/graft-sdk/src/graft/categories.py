@@ -120,6 +120,7 @@ CATEGORIES: dict[str, str] = {
     "utils/primitives": "Primitives",
     "video": "Video",
     "video/effects": "Effects",
+    "video/loxi-edit": "Loxi-Edit",
     "video/ltx": "LTX",
     "video/parallax": "Parallax",
     "video/reframe": "Reframe",
