@@ -110,7 +110,7 @@ def _shapes(path) -> dict[str, tuple[int, ...]]:
 
 @g.node(
     id="LoadVAE",
-    version="1.0",
+    version="1.1",
     title="Load VAE",
     category="loaders/vae",
     keywords=["VAELoader", "vae loader", "autoencoder"],

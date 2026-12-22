@@ -610,6 +610,7 @@ const PROPER_NAMES: &[&str] = &[
     "Depth",
     "Flash",
     "Fun",
+    "Ideogram",
     "Kandinsky",
     "Kontext",
     "Krea",
@@ -721,7 +722,7 @@ fn a_text_encoder_without_a_stored_family_gets_the_one_its_wires_take() {
     ];
     let current = |mut doc: graft_graph::GraphDoc| {
         let te = doc.nodes.get_mut(&NodeId::new("n_te")).expect("the loader");
-        te.ty = "graft.core@1.1/LoadTextEncoder".parse().expect("a type");
+        te.ty = "graft.core@1.2/LoadTextEncoder".parse().expect("a type");
         doc
     };
     let refused = |doc: graft_graph::GraphDoc| {
