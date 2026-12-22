@@ -142,6 +142,7 @@ const TAGS: &[(&str, &str)] = &[
     ("minimax_music3", "MiniMax Music 3"),
     ("moss", "MOSS"),
     ("moss_sfx", "MOSS-SoundEffect"),
+    ("overtone", "Overtone"),
     ("pixal3d", "Pixal3D"),
     ("direct3d-v3", "Direct3D-V3"),
     ("qwen3_tts", "Qwen3-TTS"),
