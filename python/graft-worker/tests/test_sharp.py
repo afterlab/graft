@@ -80,8 +80,10 @@ class Network(unittest.TestCase):
         torch.manual_seed(0)
         ref = release_network()
         net = ours(ref.state_dict())
-        image = torch.rand(1, 3, 1536, 1536)
-        factor = torch.tensor([0.9])
+        # In float64, so that what differs is the code and not float32 rounding (which differs between processors).
+        ref, net = ref.double(), net.double()
+        image = torch.rand(1, 3, 1536, 1536, dtype=torch.float64)
+        factor = torch.tensor([0.9], dtype=torch.float64)
         with torch.no_grad():
             want = ref(image, factor)
             got = net(image, factor)
@@ -90,7 +92,7 @@ class Network(unittest.TestCase):
                            (got.opacities, want.opacities, "opacities")):
             self.assertEqual(a.shape, b.shape, what)
             err = float((a - b).abs().max() / b.abs().max())
-            self.assertLess(err, 1e-5, f"{what}: worst difference {err:.2e} of the largest value")
+            self.assertLess(err, 1e-6, f"{what}: worst difference {err:.2e} of the largest value")
         self.assertEqual(got.means.shape[1], 2 * 768 * 768, "two layers on half the internal grid")
         self.assertGreater(float(got.opacities.std()), 1e-3, "the random weights reach the output")
 
@@ -98,20 +100,25 @@ class Network(unittest.TestCase):
         """predict.py: the photo stretched to the internal square (bilinear, align_corners), focal / width, the unprojection."""
         torch.manual_seed(1)
         ref = release_network(1)
-        net = ours(ref.state_dict())
+        net = ours(ref.state_dict()).double()
+        ref = ref.double()
         photo = torch.rand(70, 110, 3)
         f_px = 95.0
+
+        def in_float64(image, factor):  # predict_image hands the network float32; both networks compute in float64
+            return ref(image.double(), factor.double())
+
         with torch.no_grad():
-            ndc, k_resized, shape = O.predict_image(ref, (photo * 255).round().numpy().astype("uint8"), f_px, torch.device("cpu"))
+            ndc, k_resized, shape = O.predict_image(in_float64, (photo * 255).round().numpy().astype("uint8"), f_px, torch.device("cpu"))
         means, quats, scales, colors, opacities = N.predict(net, (photo * 255).round() / 255, f_px)
         m = O.get_unprojection_matrix(torch.eye(4), k_resized, shape)[:3]
         lin, off = m[:, :3].double(), m[:, 3].double()
         want_means = ndc.mean_vectors[0].double() @ lin.T + off
-        want_cov = lin @ O.compose_covariance_matrices(ndc.quaternions[0], ndc.singular_values[0]).double() @ lin.T
-        self.assertTrue(torch.allclose(means.double(), want_means, rtol=1e-4, atol=1e-5))
+        want_cov = lin @ O.compose_covariance_matrices(ndc.quaternions[0].float(), ndc.singular_values[0].float()).double() @ lin.T
+        self.assertTrue(torch.allclose(means.double(), want_means, rtol=1e-5, atol=1e-6))
         scale = want_cov.abs().amax(dim=(1, 2), keepdim=True)
-        # The networks' float32 rounding (attention kernels) moves a quaternion by up to 1e-5 of the largest one.
-        self.assertLess(float(((covariances(quats, scales) - want_cov).abs() / scale).max()), 1e-3)
+        # Both networks in float64; what is left is the float32 of the results.
+        self.assertLess(float(((covariances(quats, scales) - want_cov).abs() / scale).max()), 1e-5)
         # The unprojection alone, on the release's own Gaussians: re-diagonalised in float64, the same covariances.
         _, q2, s2 = N.to_metres(N.NdcGaussians(ndc.mean_vectors, ndc.singular_values, ndc.quaternions, ndc.colors, ndc.opacities),
                                 N.unprojection(f_px, 110, 70, 1536))
@@ -119,8 +126,8 @@ class Network(unittest.TestCase):
         self.assertLess(float(((covariances(q2, s2) - want_cov).abs() / scale).max()), 2e-6, "the same Gaussians after the re-diagonalisation")
         self.assertTrue(torch.allclose(quats.norm(dim=-1), torch.ones(quats.shape[0]), atol=1e-5))
         self.assertTrue((quats[:, 0] >= 0).all())
-        self.assertLess(float((colors - ndc.colors[0]).abs().max()), 5e-5)
-        self.assertLess(float((opacities - ndc.opacities[0]).abs().max()), 5e-5)
+        self.assertLess(float((colors - ndc.colors[0]).abs().max()), 1e-6)
+        self.assertLess(float((opacities - ndc.opacities[0]).abs().max()), 1e-6)
 
     def test_quaternions_turn_back_into_their_rotations(self):
         q = torch.nn.functional.normalize(torch.randn(500, 4, generator=torch.Generator().manual_seed(3)).double(), dim=-1)

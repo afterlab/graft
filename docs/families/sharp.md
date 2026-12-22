@@ -74,5 +74,6 @@ Gaussians predicted under those limits were equal bit for bit to those without.
 `python -m unittest test_sharp` in `python/graft-worker/tests` compares the network with the release's own code
 (`oracle_sharp.py`, the release's modules cut down, timm's ViT written out) on tiny random weights: the depth and Gaussian outputs,
 the Gaussians in metres, the unprojection, and the camera moves. It also loads a checkpoint laid out as the release's with the
-weights-only reader and checks the refusals. The mug of the project's teaser picture, run through the template, gave novel views
+weights-only reader and checks the refusals. `python -m graft_core_dev.check_family sharp` runs the nodes on a tiny
+checkpoint laid out as the release's, also with every block of the network streamed (`graft_core_dev.streamed sharp`). The mug of the project's teaser picture, run through the template, gave novel views
 that match the release's published one (its handle and rim, the cork stack behind it).
