@@ -38,6 +38,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("minimax_music3", "MiniMax Music 3"),
     ("mmaudio", "MMAudio"),
     ("moss", "MOSS-Image"),
+    ("moss_sfx", "MOSS-SoundEffect"),
     ("omnivoice", "OmniVoice"),
     ("pixal3d", "Pixal3D"),
     ("qwen-image", "Qwen-Image"),

@@ -101,6 +101,8 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "ace_step" | "ace_step_lm" => "ACE-Step 1.5",
         "ace_flash" | "ace_flash_lm" => "ACE Music V1 Flash",
         "stable_audio" => "Stable Audio 3",
+        "moss_sfx" => "MOSS-SoundEffect",
+        "qwen3_1.7b" => "Qwen3 1.7B",
         "yue2" => "YuE2",
         "qwen3_14b" => "Qwen3 14B",
         "qwen3_32b" => "Qwen3 32B",
