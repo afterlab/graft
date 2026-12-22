@@ -5,6 +5,7 @@
 //! Normative prose: `docs/contracts/graph-format.md` and `docs/contracts/core-api.md`.
 
 mod apply;
+pub mod arrange;
 mod cfg_scale;
 mod changes;
 pub mod constant;
@@ -51,6 +52,8 @@ pub use sources::*;
 pub use typer::{resolve_spec, with_settings};
 pub use validate::model_archs;
 
+#[cfg(test)]
+mod arrange_tests;
 #[cfg(test)]
 mod doc_tests;
 #[cfg(test)]
