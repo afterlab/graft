@@ -891,7 +891,8 @@ fn audio_files() -> Vec<ModelEntry> {
 }
 
 /// RelayVSR (alpha.7), from the headers of the released int8 files: a Wan 2.2 5B layout with a low-quality
-/// projection, whose width tells the x4 model from the x2 one, and the streaming decoder.
+/// projection, whose width tells the x4 model from the x2 one, and the streaming decoder. ObsSplat (0.1.3), from the
+/// header of its release file: the RAFT, RVRT and decoder tensors the rule names.
 fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     let model = |name: &str, low: u64| {
         let keys: Keys = &[
@@ -922,6 +923,18 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         ("condition_encoder.projection.weight", &[512, 48, 1, 1]),
         ("lr_encoder.layers.0.weight", &[64, 3, 3, 3]),
         ("residual_projection.weight", &[768, 1024]),
+    ];
+    let obssplat: Keys = &[
+        ("decoder.inp.weight", &[192, 256, 1, 1]),
+        (
+            "encoder.rvrt.deform_align.backward_1.implicit.q.weight",
+            &[128, 160],
+        ),
+        (
+            "flow.raft.feature_encoder.convnormrelu.0.weight",
+            &[64, 3, 7, 7],
+        ),
+        ("fusion.embed.0.weight", &[64, 337, 1, 1]),
     ];
     // The Kandinsky ImageSR bundles and the Kandinsky VSR bundle and VAE are folders, installed under the pack's name.
     let bundles = [
@@ -954,6 +967,7 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "a/vae/relayvsr_flash_vae_x2_fp32.safetensors",
             decoder,
         ),
+        scanned(rules, "z/diffusion_models/obssplat.safetensors", obssplat),
     ];
     files.extend(bundles);
     files
