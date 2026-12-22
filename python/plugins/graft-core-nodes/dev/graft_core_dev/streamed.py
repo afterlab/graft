@@ -218,6 +218,7 @@ BESIDE: dict[str, tuple[str, ...] | str] = {
     "graft-media/src/graft_media/interp/nodes.py": ("frame_interp.rife", "frame_interp.film"),
     "graft-mmaudio/src/graft_mmaudio/nodes.py": ("mmaudio.16k", "mmaudio.44k"),
     "graft-restore/src/graft_restore/faces/network.py": ("restoreformer++", "gfpgan"),
+    "graft_restore.taomate.upsampler": ("taomate.upsampler",),
     "graft-stems/src/graft_stems/nodes.py": ("roformer.bs", "roformer.mel_band", "demucs"),
     "graft-tts/src/graft_tts/chatterbox/nodes.py": ("chatterbox.english", "chatterbox.turbo"),
     "graft-tts/src/graft_tts/kokoro/nodes.py": ("kokoro",), "graft-tts/src/graft_tts/whisper/nodes.py": ("whisper",),

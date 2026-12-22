@@ -95,6 +95,7 @@ CATEGORIES: dict[str, str] = {
     "restore/prepass": "Video pre-pass",
     "restore/relayvsr": "RelayVSR",
     "restore/seedvr2": "SeedVR2",
+    "restore/taomate": "TaoMate-RefVSR",
     "sampling": "Sampling",
     "sampling/advanced": "Advanced",
     "sampling/guidance": "Guidance",

@@ -75,6 +75,10 @@
         "channels": 16,
         "downscale": 8
       }
+    },
+    {
+      "id": "taomate_refvsr",
+      "title": "TaoMate-RefVSR"
     }
   ],
   "opaque_types": [],
@@ -1325,6 +1329,97 @@
       }
     },
     {
+      "id": "LoadTaoMateRefVSR",
+      "version": "1.0",
+      "title": "Load TaoMate RefVSR",
+      "category": "loaders/restore",
+      "description": "Read the TaoMate-RefVSR folder (adapter.safetensors, upsampler.safetensors, config.json; both weight files must come from one release) and put its generator adapter on a MiniMax H3 Ref2VA model (Load MiniMax H3 model with the Ref2VA file; the T2VA / FL2VA file is refused). The adapter runs as a side path on quantised and GGUF weights. Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<h3>",
+          "description": "The MiniMax H3 Ref2VA transformer (Load MiniMax H3 model).",
+          "constraints": {}
+        },
+        {
+          "name": "folder",
+          "ty": "ModelDir<diffusion_model>",
+          "label": "TaoMate folder",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "taomate_refvsr"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<h3>"
+        },
+        {
+          "name": "taomate",
+          "ty": "Model<taomate_refvsr>",
+          "label": "TaoMate"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.taomate.nodes:load_taomate_refvsr",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2k",
+        "h3",
+        "latent upscaler",
+        "lora",
+        "minimax",
+        "ref2va",
+        "reference",
+        "refvsr",
+        "taomate",
+        "video super resolution",
+        "video upscale"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
       "id": "PerspectiveCorrect",
       "version": "1.0",
       "title": "Perspective correct",
@@ -2217,6 +2312,221 @@
       }
     },
     {
+      "id": "TaoMateRefVSRUpscaleVideo",
+      "version": "1.0",
+      "title": "TaoMate RefVSR upscale video",
+      "category": "restore/taomate",
+      "description": "Upscale a clip x2, x3 or x4 with TaoMate-RefVSR: the clip goes to 24 fps, its H3 latent is enlarged by the paired upsampler, noised to sigma 0.5 and denoised in two Euler steps on the Ref2VA model with the prompt, up to four reference pictures (Picture 1 to 4, in the prompt's order) and an optional HD opening frame (a sharp version of the first frame, with the same framing). Describe the clip and what each picture shows; the clip's sound is kept. A clip the card cannot take at once runs in overlapping windows (the release denoises the whole clip). Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<h3>",
+          "description": "The Ref2VA model from Load TaoMate RefVSR.",
+          "constraints": {}
+        },
+        {
+          "name": "taomate",
+          "ty": "Model<taomate_refvsr>",
+          "label": "TaoMate",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<h3>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<h3>",
+          "label": "Video VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "audio_vae",
+          "ty": "Vae<h3>",
+          "label": "Audio VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "What the clip shows, and which detail each picture gives (<Picture 1>, <Picture 2>, ...).",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "picture_1",
+          "ty": "Image",
+          "label": "Picture 1",
+          "description": "Reference <Picture 1> (empty slots are skipped).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "picture_2",
+          "ty": "Image",
+          "label": "Picture 2",
+          "description": "Reference <Picture 2> (empty slots are skipped).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "picture_3",
+          "ty": "Image",
+          "label": "Picture 3",
+          "description": "Reference <Picture 3> (empty slots are skipped).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "picture_4",
+          "ty": "Image",
+          "label": "Picture 4",
+          "description": "Reference <Picture 4> (empty slots are skipped).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "hd_frame",
+          "ty": "Image",
+          "label": "HD opening frame",
+          "description": "A high-resolution version of the clip's first frame (same pose and framing); leave it empty otherwise.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Int",
+          "description": "Upscale factor: 2, 3 or 4 (480p to 2K is 3).",
+          "constraints": {
+            "min": 2,
+            "max": 4
+          },
+          "default": 2
+        },
+        {
+          "name": "size",
+          "ty": "String",
+          "description": "Centre-crop the result to WIDTHxHEIGHT (2560x1440); empty keeps the input size x scale.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Euler steps (the release: 2, also 1).",
+          "constraints": {
+            "min": 1,
+            "max": 4
+          },
+          "default": 2
+        },
+        {
+          "name": "sigma",
+          "ty": "Float",
+          "description": "Noise the upscaled latent starts from (the release: 0.5).",
+          "constraints": {
+            "min": 0.05,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.5
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "picture_size",
+          "ty": "String",
+          "description": "The size reference pictures are encoded at: match clip shrinks them to the output's pixel area (never enlarges); release uses the Ref2VA release's 2048 short edge (more detail, much more memory in the text encoder).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "match clip",
+              "release (2048)"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "match clip"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.taomate.nodes:taomate_refvsr_upscale_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "taomate",
+          "clip",
+          "vae",
+          "audio_vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2k",
+        "h3",
+        "hd opening frame",
+        "minimax",
+        "reference",
+        "refvsr",
+        "taomate",
+        "video super resolution",
+        "video upscale"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/taomate": "TaoMate-RefVSR"
+      }
+    },
+    {
       "id": "TemporalDenoise",
       "version": "1.0",
       "title": "Denoise (video)",
@@ -2308,7 +2618,8 @@
     "restore/perspective": "Perspective",
     "restore/prepass": "Video pre-pass",
     "restore/relayvsr": "RelayVSR",
-    "restore/seedvr2": "SeedVR2"
+    "restore/seedvr2": "SeedVR2",
+    "restore/taomate": "TaoMate-RefVSR"
   },
   "model_rules": [
     {
@@ -2605,6 +2916,39 @@
         }
       ],
       "description": "SeedVR2 causal video VAE"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "taomate_refvsr",
+      "tensors": [
+        {
+          "name": "blocks.0.attn.qkv_proj.lora_a",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "spatial_residual.depthwise.weight",
+          "shape": [
+            null,
+            1,
+            1,
+            3,
+            3
+          ]
+        }
+      ],
+      "description": "TaoMate-RefVSR (generator adapter for MiniMax H3 Ref2VA and its paired latent upsampler)",
+      "folder": true,
+      "config": {
+        "model_type": "taomate_refvsr"
+      },
+      "files": [
+        "config.json",
+        "adapter.safetensors",
+        "upsampler.safetensors"
+      ]
     }
   ],
   "models": [
@@ -3060,8 +3404,53 @@
         "name": "apache-2.0",
         "url": "https://huggingface.co/ByteDance-Seed/SeedVR2-3B"
       }
+    },
+    {
+      "id": "taomate-refvsr",
+      "title": "TaoMate-RefVSR 1550-raw (generator adapter and latent upsampler, fp32)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "TaoLiveAIGC/TaoMate-RefVSR",
+        "revision": "af5609462769ef88096229319e75963ed65e4c79",
+        "patterns": [
+          "config.json",
+          "adapter.safetensors",
+          "upsampler.safetensors",
+          "LICENSE"
+        ]
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 492,
+          "sha256": "2ddafc25615f45d1887f140187e1853c406c61d8fafb5fa291f42bb19c84fcb7"
+        },
+        {
+          "path": "adapter.safetensors",
+          "size": 2480974048,
+          "sha256": "c23399f5b9d848308f9620cbb2f62b711f797b379d649d5b00df3c4061b71f86"
+        },
+        {
+          "path": "upsampler.safetensors",
+          "size": 1382224896,
+          "sha256": "f7f439ad819d257f2c1615fd7bf2b82872f15ad27d1dfc7d831c711c33660d64"
+        },
+        {
+          "path": "LICENSE",
+          "size": 17604,
+          "sha256": "59b99642b95ea21630e311198ddbfffbfe05aadba0c2f5d884cbdf4efcc90f44"
+        }
+      ],
+      "arch": "taomate_refvsr",
+      "folder": true,
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/TaoLiveAIGC/TaoMate-RefVSR",
+        "note": "for academic research and demonstration only, no commercial use (the release's notice); not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
     }
   ],
-  "manifest_hash": "f906d8dccc47a578222f0140bf66f330a32e64462587d80f8a3303b3f737d6c1",
-  "code_hash": "f7df8f5a58e4029be6c6bdcd9c104a1a51c4677ef5faeb42801bf7642991899b"
+  "manifest_hash": "94e5e95ba04a8ffb93eb242f698bc227851dd2def939439ad30265748ccaa822",
+  "code_hash": "c51ec271aa6df25a178c423de377a8f693133ddc62465be7b69686685fb4826d"
 }
