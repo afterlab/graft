@@ -32,4 +32,4 @@ Redraw each region of a mask list at a higher resolution and paste it back: filt
 - **Image** (`Image`)
 - **Regions redrawn** (`Int`)
 
-Node type `graft.core@1.0/DetailPass`, category `detail`.
+Node type `graft.core@1.1/DetailPass`, category `detail`.

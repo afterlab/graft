@@ -524,8 +524,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Detail pass | `graft.core@1.0/DetailPass` | Redraw each region of a mask list at a higher resolution and paste it back: filter and order the masks, cut a padded crop around each, re-render it with the given model, conditioning and denoise (image to image, no masked denoise), then blend it back with a feathered mask. Takes the masks of Split detections, SAM and SAM 3. |
-| Face detailer | `graft.detect@1.1/FaceDetailer` | Find every face, redraw each one at a higher resolution with an inpainting pass and paste it back. Ships with the detect plugin as the FaceDetailer node. |
+| Detail pass | `graft.core@1.1/DetailPass` | Redraw each region of a mask list at a higher resolution and paste it back: filter and order the masks, cut a padded crop around each, re-render it with the given model, conditioning and denoise (image to image, no masked denoise), then blend it back with a feathered mask. Takes the masks of Split detections, SAM and SAM 3. |
+| Face detailer | `graft.detect@1.2/FaceDetailer` | Find every face, redraw each one at a higher resolution with an inpainting pass and paste it back. Ships with the detect plugin as the FaceDetailer node. |
 
 ### Crop and Stitch
 

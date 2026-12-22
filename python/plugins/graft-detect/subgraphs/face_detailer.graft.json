@@ -277,7 +277,8 @@
             "sgm_uniform",
             "simple",
             "beta",
-            "kl_optimal"
+            "kl_optimal",
+            "ideogram_logit_normal"
           ]
         },
         "bind": [
