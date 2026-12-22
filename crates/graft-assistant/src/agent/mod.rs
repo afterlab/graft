@@ -288,12 +288,7 @@ impl Assistant {
     pub fn answering(&self) -> Vec<(String, State)> {
         let talks = lock(&self.0.talks);
         let running = talks.all.iter().filter(|t| t.is_running());
-        running
-            .map(|t| {
-                let s = t.snapshot();
-                (s.chat.head.id, s.state)
-            })
-            .collect()
+        running.map(|t| (t.chat_id(), t.state())).collect()
     }
 
     /// Every stored chat, those of the workflow with this graph id first; one that is open is as it is now.

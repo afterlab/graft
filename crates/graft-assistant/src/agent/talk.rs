@@ -156,6 +156,11 @@ impl Talk {
         lock(&self.inner).chat.head.id.clone()
     }
 
+    /// What it does now.
+    pub fn state(&self) -> State {
+        lock(&self.inner).state.clone()
+    }
+
     /// What the list of chats shows of it, as it is now.
     pub fn head(&self) -> Head {
         lock(&self.inner).chat.head.clone()
