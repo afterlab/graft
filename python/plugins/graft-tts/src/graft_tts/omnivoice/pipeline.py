@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import graft as g
 import numpy as np
 import torch
+from graft_core.toolkit.sampling import cfg_mix
 
 from . import audio as clean
 from . import text as tx
@@ -119,7 +120,7 @@ def predict(c: torch.Tensor, u: torch.Tensor | None, guidance: float, mask_id: i
     """The most likely code and its log-probability at every position, from the conditioned logits (and the unconditioned ones for guidance)."""
     cl = torch.log_softmax(c, dim=-1)
     if u is not None and guidance != 0:
-        cl = torch.log_softmax(cl + guidance * (cl - torch.log_softmax(u, dim=-1)), dim=-1)
+        cl = torch.log_softmax(cfg_mix(cl, torch.log_softmax(u, dim=-1), guidance + 1.0, from_cond=True), dim=-1)  # cl + guidance * (cl - ul)
     cl[..., mask_id] = -math.inf
     best = cl.max(dim=-1)
     return best.indices, best.values

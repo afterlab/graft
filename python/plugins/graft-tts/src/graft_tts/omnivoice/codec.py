@@ -149,7 +149,7 @@ class HiggsCodec(nn.Module):
         return self.cfg.frame_rate
 
     def semantic_features(self, x: torch.Tensor) -> torch.Tensor:
-        from graft_core.audio.dsp import resample
+        from graft_core.toolkit.audio import resample_sinc as resample
 
         if self.cfg.sample_rate != self.cfg.semantic_sample_rate:
             x = resample(x, self.cfg.sample_rate, self.cfg.semantic_sample_rate)
