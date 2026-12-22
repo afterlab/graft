@@ -118,7 +118,9 @@ fn kind_folder(folder: &str, next: Option<&str>, relative: &Path) -> Option<Fold
         "frame_interpolation" => ("frame_interp", None),
         "mesh_models" => (
             "mesh_model",
-            hunyuan3d_release(relative).then_some("hunyuan3d"),
+            hunyuan3d_release(relative)
+                .then_some("hunyuan3d")
+                .or_else(|| sharp_release(relative).then_some("sharp")),
         ),
         "segmenters" => ("segmenter", None),
         "matting" => ("matting", None),
@@ -157,6 +159,15 @@ fn hunyuan3d_release(relative: &Path) -> bool {
     let mut parts = stem.split(['/', '\\']);
     !parts.clone().any(|p| says(p) && p.contains("vae"))
         && (parts.any(says) || file == "model" || file == "model.fp16")
+}
+
+/// The pickled Apple Sharp release: a `.pt` whose file name says Sharp (`sharp_2572gikvuh.pt`, or a renamed copy such as
+/// `apple-sharp.pt`).
+fn sharp_release(relative: &Path) -> bool {
+    let path = relative.to_string_lossy().to_ascii_lowercase();
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(&path);
+    file.strip_suffix(".pt")
+        .is_some_and(|stem| stem.split(['-', '_', ' ', '.']).any(|word| word == "sharp"))
 }
 
 /// Annotator files that are never parsed take their subtype from their name (a generic name such as

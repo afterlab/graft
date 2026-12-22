@@ -989,7 +989,7 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     files
 }
 
-/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1) and the face restoration pickles, as the registry names them
+/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1, later Apple Sharp) and the face restoration pickles, as the registry names them
 /// once downloaded or placed by hand: the kinds and architectures the open slots of the templates ask for.
 fn mesh_and_face_files() -> Vec<ModelEntry> {
     let files = [
@@ -1009,6 +1009,7 @@ fn mesh_and_face_files() -> Vec<ModelEntry> {
         "image_encoder dinov3 - z/image_encoders/dino_v3_vit_h_bf16.safetensors",
         "image_encoder dinov3 - z/image_encoders/dino_v3_L_naf_fp32.safetensors",
         "mesh_model hunyuan3d - z/mesh_models/hunyuan_3d_v2.1.safetensors",
+        "mesh_model sharp - z/mesh_models/sharp_2572gikvuh.pt",
         "diffusion_model seedvr2 3b z/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
         "vae seedvr2 - z/vae/ema_vae_fp16.safetensors",
         "face_restore - - z/facerestore_models/GFPGANv1.4.pth",
