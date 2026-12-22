@@ -30,6 +30,7 @@
 !/examples/input/*.jpg
 !/python/plugins/*/examples/input/*.png
 !/python/plugins/*/examples/input/*.jpg
+!/crates/graft-ui/src/media/splat/fixtures/*.png
 # GPUI shaders compiled for a Windows cross-build (docs/building.md).
 /shaders/
 *.graft-manifest.json
