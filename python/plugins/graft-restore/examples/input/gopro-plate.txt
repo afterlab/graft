@@ -1,0 +1,5 @@
+gopro-plate.mp4 (the clip of the ObsSplat x8 example) is gopro_plate.mp4 of latrixlabs/obs-splat (examples/videos), unchanged.
+It is derived from the test split of the GoPro dataset: Seungjun Nah, Tae Hyun Kim and Kyoung Mu Lee, "Deep Multi-scale Convolutional
+Neural Network for Dynamic Scene Deblurring", CVPR 2017 (https://seungjunnah.github.io/Datasets/gopro), sequence test/GOPR0854_11_00.
+The ObsSplat authors changed it: every 8th frame (240 fps to 30 fps), downscaled from 1280x720 to 240x136, H.264-encoded.
+Licence: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/

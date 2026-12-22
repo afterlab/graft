@@ -123,6 +123,7 @@ pub(super) fn node_need(node: &Node, port: &PortName) -> Option<Need> {
         ("LoadWanTextEncoder", "file") => Need::Only("umt5_xxl"),
         ("LoadMiniMaxMusic3", "text_encoder") => Need::Only("minimax_music3"),
         ("LoadStableAudio3TextEncoder", "file") => Need::Only("t5gemma_b"),
+        ("LoadMossSfxTextEncoder", "file") => Need::Only("qwen3_1.7b"),
         ("LoadAceStepTextEncoder", "encoder") => Need::Only("ace_step"),
         _ => return None,
     })

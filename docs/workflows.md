@@ -460,6 +460,8 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`seedvr2-upscale-image`](../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | SeedVR2 3B: a picture 2x, beside a plain bicubic 2x |
 | [`seedvr2-upscale-video`](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | SeedVR2 3B: 16 frames of a clip 2x, with its sound |
 | [`relayvsr-upscale-video-x4`](../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | RelayVSR: 16 frames at 320x240 to 1280x960 |
+| [`obssplat-upscale-video-x8`](../python/plugins/graft-restore/examples/obssplat-upscale-video-x8.graft) | ObsSplat: a 60-frame 240x136 GoPro clip 8x, to 1920x1088 |
+| [`overtone-restore-video-sound`](../python/plugins/graft-restore/examples/overtone-restore-video-sound.graft) | Overtone: the low-bitrate sound of a 4 s clip restored to 48 kHz stereo and joined back to its pictures |
 | [`kandinsky-imagesr-upscale-2.0`](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | Kandinsky ImageSR 2.0: a picture 2x in 1024 px tiles, beside a plain bicubic 2x |
 | [`kandinsky-vsr-upscale-video-x4`](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | Kandinsky 6.0 VSR 2.0: a 33-frame 384x384 clip 4x, to 1536x1536 |
 | [`taomate-refvsr-x3-two-references`](../python/plugins/graft-restore/examples/taomate-refvsr-x3-two-references.graft) | TaoMate-RefVSR on MiniMax H3 Ref2VA: a 33-frame 384x384 clip 3x to 1152x1152, with two reference pictures and an HD opening frame (licence without commercial use) |
@@ -468,7 +470,7 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`perspective-correct`](../python/plugins/graft-restore/examples/perspective-correct.graft) | a page photographed at an angle made flat, and a leaning building straightened; no model needed |
 
 Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`,
-`kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale`, `taomate-refvsr-upscale` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
+`kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale`, `taomate-refvsr-upscale`, `obssplat-upscale-video` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
 background is already transparent.
 
 <p align="center">

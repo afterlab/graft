@@ -129,6 +129,12 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     "pickle in an mmaudio folder named as an MMAudio flow transformer release (mmaudio_<size>_<16k|44k>[_v2].pth; never parsed here, read weights-only)",
                 )
                 .arch(hint.name.as_deref().and_then(mmaudio_release_arch).unwrap_or_default()),
+                // MOSS-SoundEffect's DAC decoder is released as a pickle only (`vae_128d_48k.pth`), read weights-only by the music pack.
+                ("vae", _) if hint.name.as_deref().is_some_and(is_moss_dac) => Detected::new(
+                    "vae",
+                    "pickle in a vae folder named as MOSS-SoundEffect's DAC release (vae_128d_48k.pth; never parsed here; read weights-only)",
+                )
+                .arch("moss_sfx"),
                 // SD 1.x full T2I-Adapters (the releases are pickles only), read weights-only by the control plugin
                 ("controlnet", Some("t2i_adapter")) => Detected::new(
                     "controlnet",
@@ -163,7 +169,7 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     return d;
                 }
                 _ => d.unsupported(
-                    "pickle file outside the detector, SAM, upscale, annotator, face_restore and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision, an InstantID adapter in identity, a Hunyuan3D 2.1 checkpoint in mesh_models, a Demucs v4 release in stems nor an MMAudio flow transformer in mmaudio (never parsed)",
+                    "pickle file outside the detector, SAM, upscale, annotator, face_restore and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision, an InstantID adapter in identity, a Hunyuan3D 2.1 checkpoint in mesh_models, a Demucs v4 release in stems, an MMAudio flow transformer in mmaudio nor MOSS-SoundEffect's DAC decoder in vae (never parsed)",
                 ),
             }
         }
@@ -183,6 +189,11 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
     };
     d.subtype = hint.subtype.clone();
     d
+}
+
+/// MOSS-SoundEffect v2.0's DAC decoder by the lower-cased file name: the release's `vae_128d_48k.pth`, or a name that ends in it.
+fn is_moss_dac(name: &str) -> bool {
+    name.ends_with("vae_128d_48k.pth")
 }
 
 /// `EVA02_CLIP_L_336_psz14_s6B.pt` and its siblings, by the lower-cased file name. The other sizes of the
@@ -666,6 +677,43 @@ mod pickle_tests {
                 "{path}: {d:?}"
             );
         }
+    }
+
+    /// MOSS-SoundEffect's DAC decoder in a vae folder is a vae of its own arch; another pickle there, or the file in another folder, is not.
+    #[test]
+    fn the_moss_soundeffect_dac_pickle_in_a_vae_folder_is_its_vae() {
+        for path in [
+            "vae/vae_128d_48k.pth",
+            "vae/moss_soundeffect_v2_vae_128d_48k.pth",
+            "extra/vae/moss_soundeffect_v2_vae_128d_48k.pth",
+        ] {
+            let d = detect(
+                FileFormat::Pickle,
+                None,
+                &folder_hint(RootLayout::Comfy, Path::new(path)),
+            );
+            assert_eq!(d.kind.as_str(), "vae", "{path}");
+            assert_eq!(
+                d.arch.as_ref().map(|a| a.as_str()),
+                Some("moss_sfx"),
+                "{path}"
+            );
+            assert!(d.unsupported.is_none(), "{path}");
+        }
+        for path in ["vae/other.pth", "vae/vae_128d_48k.pt"] {
+            let d = detect(
+                FileFormat::Pickle,
+                None,
+                &folder_hint(RootLayout::Comfy, Path::new(path)),
+            );
+            assert!(d.arch.is_none() && d.unsupported.is_some(), "{path}: {d:?}");
+        }
+        let elsewhere = detect(
+            FileFormat::Pickle,
+            None,
+            &folder_hint(RootLayout::Comfy, Path::new("upscale/vae_128d_48k.pth")),
+        );
+        assert!(elsewhere.arch.is_none() && elsewhere.kind.as_str() != "vae");
     }
 
     /// The Hunyuan3D 2.1 shape release as its repo names it, renamed, and loose in the folder; its separate

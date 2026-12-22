@@ -73,6 +73,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load Ideogram 4.6 model | `graft.core@1.0/LoadIdeogram46Model` | Load the Ideogram 4.6 dev transformer from its single file: the int8 ConvRot file stays int8, the bf16 file bf16 (or fp8 by weight_dtype). variant sets the Sampler: dev 12 steps, 2step / 3step for the step LoRAs (the same schedule at 2 or 3 steps). Use with Load text encoder (a Qwen3-VL-8B file, family ideogram46) and Load VAE (the FLUX.2 VAE, family ideogram46). Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram. |
 | Load SANA-Video 2.5 model | `graft.ltx@1.0/LoadSanaVideo25Model` | Load the SANA-Video 2.5 transformer (14.3B video and 2.6B audio towers) from its single file, as stored: NVIDIA's bf16 base and few-step files, and the ComfyUI repacks (int8, fp8 and the other quantised layouts Graft reads). The few-step model is told by its tensors and samples 8 or 4 steps without guidance; the base model 30 steps with its two-part guidance (Sampler cfg 6 for the video, audio 7). The node says which in its variant output. The few-step files (NVIDIA's and the ComfyUI repacks) are labelled with the MiniMax H3 Community License, which NVIDIA's docs name for the few-step model (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue); the base file with Apache-2.0: docs/families/sana-video-2.5.md says why. |
 | Load SenseNova U1.6 | `graft.core@1.0/LoadSenseNovaU16` | Load SenseNova U1.6 8B-MoT, one model for text and pictures (no VAE, no separate text encoder), as stored: the ComfyUI single files (int8 ConvRot, bf16), the release's Hugging Face folder (bf16 shards with its config and tokenizer) or its GGUF files, which stay GGUF. The tokenizer comes from the folder, or for a single file from the 'SenseNova U1.6 tokenizer' download beside it. Apache-2.0. |
+| Load Loxi-Edit model | `graft.core@1.0/LoadLoxiEditModel` | Read the Loxi-Edit folder as released: high_noise_model/ and low_noise_model/ (one weights file each: bf16 as released, or fp16, fp8, int8 or GGUF copies) and replace.npz (its fixed text context). Each expert is a Wan 2.1 1.3B text-to-video network; the two together run the four steps of every chunk. Use it with Loxi-Edit replace character. |
 
 ### LLM
 
@@ -155,6 +156,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load Kandinsky ImageSR | `graft.restore@1.0/LoadKandinskyImageSR` | Read a Kandinsky ImageSR bundle folder (model_index.json and transformer/): 2.0 (4B) or 2.0 Flash (2B), told apart by the transformer's tensors. auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load Kandinsky VSR | `graft.restore@1.0/LoadKandinskyVSR` | Read the Kandinsky 6.0 VSR bundle folder (transformer/, latent_upscaler/, scheduler/) and its video VAE (the KVAE folder; empty: the bundle's own vae/). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load TaoMate RefVSR | `graft.restore@1.0/LoadTaoMateRefVSR` | Read the TaoMate-RefVSR folder (adapter.safetensors, upsampler.safetensors, config.json; both weight files must come from one release) and put its generator adapter on a MiniMax H3 Ref2VA model (Load MiniMax H3 model with the Ref2VA file; the T2VA / FL2VA file is refused). The adapter runs as a side path on quantised and GGUF weights. Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use. |
+| Load Overtone model | `graft.restore@1.0/LoadOvertoneModel` | Read an Overtone model: base (30.8M) or small (18.7M), told apart by the file. The release's JSON beside the file (overtone-base.json) is read when it is there and must belong to it. auto computes in float32, as the release does. |
+| Load ObsSplat model | `graft.restore@1.0/LoadObsSplatModel` | Read the ObsSplat file (obssplat.safetensors: format obssplat v1, the model's configuration in its metadata). The weights are float32; on a GPU the encoder, heads, fusion and decoder compute in bf16 and the geometry and the splat in strict float32, as the release does. |
 
 ## Sampling
 
@@ -304,6 +307,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Text encode with references (MiniMax H3 Ref2VA) | `graft.core@1.0/TextEncodeMiniMaxH3References` | Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do). |
 | Text encode (Ideogram 4.6) | `graft.core@1.0/TextEncodeIdeogram46` | Encode a prompt for Ideogram 4.6 with its Qwen3-VL-8B text encoder (the release's template, 13 layers). The model was trained on JSON captions (Ideogram 4.6 magic prompt or Ideogram 4.6 caption write them); plain text works too. At most 2048 tokens. It samples without guidance: a negative prompt is only read with CFG above 1. |
 | Text encode (SANA-Video 2.5) | `graft.ltx@1.0/TextEncodeSanaVideo25` | Encode a prompt for SANA-Video 2.5 with SANA's Qwen3-VL-4B (the release's template; six layers, 15360 features a token). The model reads three sections (integrated_multimodal_description, overall_soundscape, non_diegetic_music: SANA-Video prompt writes them); plain text becomes the description. At most 1024 tokens. The base model's negative is the empty prompt; the few-step model reads none. |
+| Text encode (MOSS-SoundEffect) | `graft.music@1.0/TextEncodeMossSfx` | Encode a sound description (English or Chinese) for MOSS-SoundEffect: Qwen3-1.7B's last hidden state, at most 512 tokens, the padding rows zeroed. seconds above 0 appends `duration: X.Xs` as the model was trained (wire it from Empty MOSS-SoundEffect latent); 0 leaves the text as written (the negative prompt). An empty text is the unconditional prompt. |
 
 ### Video
 
@@ -621,6 +625,12 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Video from frames | `graft.core@1.0/VideoFromFrames` | Make a Video value from an image batch (one frame per image) at the given frame rate, with optional audio. The audio is cut or padded with silence to the clip's length by sample count (its own sample rate is kept). |
 | Video length | `graft.core@1.0/VideoLength` | Frame count for a duration (or a frame count) rounded to a video family's frames rule (Wan 4n+1, LTX 8n+1, H3 17n+5), with the latent frames it makes and its length in seconds. |
 
+### Loxi-Edit
+
+| Node | Type | What it does |
+|---|---|---|
+| Loxi-Edit replace character | `graft.core@1.0/LoxiEditReplaceCharacter` | Replace the performer of a driving video with the character of a reference picture (a person, an anime character or an animal), keeping the motion, the expressions and the scene. The video goes through in chunks of four frames (the first five), each in four steps of the two experts; the frames are scaled to cover width x height and cut in the middle, the picture is scaled to fit and padded with white. The result has the driving video's frame rate and its sound, and 1 + 4 k of its frames. Takes the Wan 2.1 VAE (Load VAE, family wan21); no prompt. |
+
 ### LTX
 
 | Node | Type | What it does |
@@ -808,6 +818,15 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Load ACE Flash model | `graft.music@1.1/LoadAceFlashModel` | Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow transformer and the caption and lyrics encoders. |
+
+### MOSS-SoundEffect
+
+| Node | Type | What it does |
+|---|---|---|
+| Empty MOSS-SoundEffect latent | `graft.music@1.0/EmptyMossSfxLatent` | A zero audio latent for MOSS-SoundEffect. The model always works on 30 s of sound: the latent is that long whatever `seconds` is. Wire `seconds` to Text encode (MOSS-SoundEffect) and to the end of Trim audio, which cuts the decoded sound to the asked length. |
+| Load MOSS-SoundEffect model | `graft.music@1.0/LoadMossSfxModel` | Load the MOSS-SoundEffect v2.0 audio DiT (1.4B, one safetensors file, fp32 in the release; bf16 on the card). Wire it to the Sampler with Text encode (MOSS-SoundEffect) prompts and an Empty MOSS-SoundEffect latent. |
+| Load MOSS-SoundEffect text encoder | `graft.music@1.0/LoadMossSfxTextEncoder` | Load the Qwen3-1.7B text encoder of MOSS-SoundEffect (the first of the release's two safetensors files holds every tensor the encoder uses; lm_head is never loaded). |
+| Load MOSS-SoundEffect VAE | `graft.music@1.0/LoadMossSfxVAE` | Load the DAC decoder of MOSS-SoundEffect (the release's vae_128d_48k.pth: 128 latent channels to 48 kHz mono). The file is a pickle and is read weights-only: one that holds anything but tensors and plain numbers is refused. |
 
 ## Text and Prompts
 
@@ -1102,3 +1121,14 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | TaoMate RefVSR upscale video | `graft.restore@1.0/TaoMateRefVSRUpscaleVideo` | Upscale a clip x2, x3 or x4 with TaoMate-RefVSR: the clip goes to 24 fps, its H3 latent is enlarged by the paired upsampler, noised to sigma 0.5 and denoised in two Euler steps on the Ref2VA model with the prompt, up to four reference pictures (Picture 1 to 4, in the prompt's order) and an optional HD opening frame (a sharp version of the first frame, with the same framing). Describe the clip and what each picture shows; the clip's sound is kept. A clip the card cannot take at once runs in overlapping windows (the release denoises the whole clip). Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use. |
+### Audio
+
+| Node | Type | What it does |
+|---|---|---|
+| Overtone restore audio | `graft.restore@1.0/OvertoneRestoreAudio` | Restore compressed or band-limited audio (MP3, AAC, Ogg Vorbis, Opus, low-passed) to 48 kHz stereo of the same length: mono is copied to both sides, other rates are resampled first. Steps 1 to 8 (the release's 2 is the default; more is not better by itself). Audio longer than 2.7 s goes through in overlapping chunks. Experimental: the authors warn of audible artefacts. |
+
+### ObsSplat
+
+| Node | Type | What it does |
+|---|---|---|
+| ObsSplat upscale video | `graft.restore@1.0/ObsSplatUpscaleVideo` | Upscale a video x2, x4, x6 or x8 and, with time above 1, add frames between its frames (T frames give (T - 1) x time + 1 at the frame rate x time) with ObsSplat. The core grid is x4: x2 is its bicubic reduction, x6 and x8 its learned refinement. Long clips go through in windows of 20 frames, large frames in overlapping tiles sized from the free card memory. A hard cut between shots (auto: when time is above 1) holds the frames on both sides instead of blending them. The sound is kept. Upscaled text and faces are a reconstruction, not a recording. |

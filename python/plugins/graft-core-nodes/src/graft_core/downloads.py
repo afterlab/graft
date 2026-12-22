@@ -481,6 +481,19 @@ _LINKS = (
             ("LICENSE", 11357, "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"),
         ))),
 )
+# Loxi-Edit: the release's folder layout (its two experts from Hugging Face, the text context from its code repository).
+_LOXI_HF = "https://huggingface.co/Soul-AILab/Loxi-Edit/resolve/e1b108f9da487a4a7cc8cf5b11abf4964e7c7825/"
+_LOXI_GH = "https://raw.githubusercontent.com/Soul-AILab/Loxi-Edit/94e91ee5edc5d67ac985325dc48250caa17b8c24/"
+g.declare_model(id="loxi-edit", title="Loxi-Edit (character replacement, bf16)", kind="diffusion_model", arch="loxi_edit", folder=True,
+                license={"name": "apache-2.0", "url": "https://huggingface.co/Soul-AILab/Loxi-Edit", "note": ""},
+                files=[{"path": f"{_expert}/{_file}", "url": f"{_LOXI_HF}{_expert}/{_file}", "size": _size, "sha256": _sha}
+                       for _expert, _model_sha in (("high_noise_model", "44448b5587802054b9d4e183ac39677591a1e243b25a64d7cb715a6a3c09d416"),
+                                                   ("low_noise_model", "4dfdbd832ac4d2eaa2900cd0dc03e42f3a3d8e74d7a11b386b1dec543326203a"))
+                       for _file, _size, _sha in (("config.json", 249, "d7aa253f709a0cbf7d005edb9f5b24e6773d3777df47a5c6a2aa8a26e5f9e647"),
+                                                  ("diffusion_pytorch_model.safetensors", 2838077328, _model_sha))]
+                + [{"path": "replace.npz", "url": f"{_LOXI_GH}replace.npz", "size": 459020,
+                    "sha256": "ceb694fb86b7dcca4acf7e97ad4ab75c12fb5a8d03cd923fe3d62045d20da93d"}])
+
 for (_id, _title, _kind, _arch, _folder, (_name, _url, _note), _base), _files in _LINKS:
     g.declare_model(id=_id, title=_title, kind=_kind, arch=_arch, folder=_folder,
                     license={"name": _name, "url": _url or _base.split("/resolve/")[0], "note": _note},

@@ -1,0 +1,180 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f0a4-6b2e-7c4d-8e51-0b2d00000b21",
+  "meta": {
+    "title": "Overtone restores the sound of a video",
+    "description": "Takes the sound of a clip (the sample is a 4 s clip with a low-bitrate, band-limited soundtrack at 22 kHz), restores it to 48 kHz stereo with Overtone and joins it back to the same pictures. The clip path is a placeholder: pick a file on the Load video node.",
+    "tags": [
+      "overtone",
+      "restore",
+      "audio",
+      "video",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_video": {
+      "type": "graft.media@1.1/LoadVideoClip",
+      "title": "Clip with sound",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/lofi-clip.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.restore@1.0/LoadOvertoneModel",
+      "title": "Overtone model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*base*",
+            "kind": "diffusion_model",
+            "arch": "overtone"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/VideoFrames",
+      "title": "Pictures and sound",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        }
+      }
+    },
+    "n_restore": {
+      "type": "graft.restore@1.0/OvertoneRestoreAudio",
+      "title": "Restore audio",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "audio": {
+          "from": "n_split:audio"
+        },
+        "steps": {
+          "value": 2
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_join": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "title": "Join back",
+      "inputs": {
+        "images": {
+          "from": "n_split:images"
+        },
+        "fps": {
+          "from": "n_split:fps"
+        },
+        "audio": {
+          "from": "n_restore:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_join:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "overtone-video"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_video": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_split": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_restore": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_join": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1600,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

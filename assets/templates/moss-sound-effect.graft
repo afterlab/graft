@@ -1,0 +1,273 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f2b1-92c1-70c8-84e6-d9f5d13845ed",
+  "meta": {
+    "title": "MOSS-SoundEffect sound effect",
+    "description": "A sound effect or an ambience from a description, English or Chinese, up to 30 s at 48 kHz: 100 steps at CFG 4. The length is set in \"Length\"; the model always works on 30 s and the sound is cut to the asked length.",
+    "tags": [
+      "moss_sfx",
+      "audio",
+      "sound effects"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.music": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_dit": {
+      "type": "graft.music@1.0/LoadMossSfxModel",
+      "title": "MOSS-SoundEffect",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "moss_sfx"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.music@1.0/LoadMossSfxTextEncoder",
+      "title": "Qwen3 1.7B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_1.7b"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.music@1.0/LoadMossSfxVAE",
+      "title": "DAC decoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "moss_sfx"
+          }
+        }
+      }
+    },
+    "n_len": {
+      "type": "graft.music@1.0/EmptyMossSfxLatent",
+      "title": "Length",
+      "inputs": {
+        "seconds": {
+          "value": 10
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.music@1.0/TextEncodeMossSfx",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A dog barking loudly in a park."
+        },
+        "seconds": {
+          "from": "n_len:seconds"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 7
+          }
+        }
+      }
+    },
+    "n_gen": {
+      "type": "graft.core@1.4/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_len:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 100
+        },
+        "cfg": {
+          "value": 4
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_gen:latent"
+        }
+      }
+    },
+    "n_trim": {
+      "type": "graft.media@1.1/TrimAudio",
+      "title": "Cut to length",
+      "inputs": {
+        "audio": {
+          "from": "n_dec:audio"
+        },
+        "start": {
+          "value": 0
+        },
+        "end": {
+          "from": "n_len:seconds"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.1/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_trim:audio"
+        },
+        "filename_prefix": {
+          "value": "moss-sfx"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.music@1.0/TextEncodeMossSfx",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        },
+        "seconds": {
+          "value": 0
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_dit": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            225
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            475
+          ]
+        },
+        "n_len": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            325
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            800,
+            350
+          ]
+        },
+        "n_gen": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1600,
+            0
+          ]
+        },
+        "n_trim": {
+          "pos": [
+            2000,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2400,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

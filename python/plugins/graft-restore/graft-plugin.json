@@ -48,6 +48,14 @@
       "title": "Kandinsky VSR VAE (KVAE)"
     },
     {
+      "id": "obssplat",
+      "title": "ObsSplat"
+    },
+    {
+      "id": "overtone",
+      "title": "Overtone"
+    },
+    {
       "id": "relayvsr",
       "title": "RelayVSR"
     },
@@ -964,6 +972,172 @@
       }
     },
     {
+      "id": "LoadObsSplatModel",
+      "version": "1.0",
+      "title": "Load ObsSplat model",
+      "category": "loaders/restore",
+      "description": "Read the ObsSplat file (obssplat.safetensors: format obssplat v1, the model's configuration in its metadata). The weights are float32; on a GPU the encoder, heads, fusion and decoder compute in bf16 and the geometry and the splat in strict float32, as the release does.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "obssplat"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<obssplat>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.obssplat.nodes:load_obssplat_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "frame interpolation",
+        "load diffusion model",
+        "obssplat",
+        "space-time",
+        "UNETLoader",
+        "video super resolution",
+        "video upscale"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
+      "id": "LoadOvertoneModel",
+      "version": "1.0",
+      "title": "Load Overtone model",
+      "category": "loaders/restore",
+      "description": "Read an Overtone model: base (30.8M) or small (18.7M), told apart by the file. The release's JSON beside the file (overtone-base.json) is read when it is there and must belong to it. auto computes in float32, as the release does.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "overtone"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "fp32",
+              "bf16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<overtone>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.overtone.nodes:load_overtone_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio restoration",
+        "bandwidth extension",
+        "codec repair",
+        "load diffusion model",
+        "mp3 repair",
+        "overtone",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
       "id": "LoadRelayVSRDecoder",
       "version": "1.0",
       "title": "Load RelayVSR decoder",
@@ -1419,6 +1593,255 @@
       "category_labels": {
         "loaders/restore": "Restoration models",
         "restore": "Restoration"
+      }
+    },
+    {
+      "id": "ObsSplatUpscaleVideo",
+      "version": "1.0",
+      "title": "ObsSplat upscale video",
+      "category": "restore/obssplat",
+      "description": "Upscale a video x2, x4, x6 or x8 and, with time above 1, add frames between its frames (T frames give (T - 1) x time + 1 at the frame rate x time) with ObsSplat. The core grid is x4: x2 is its bicubic reduction, x6 and x8 its learned refinement. Long clips go through in windows of 20 frames, large frames in overlapping tiles sized from the free card memory. A hard cut between shots (auto: when time is above 1) holds the frames on both sides instead of blending them. The sound is kept. Upscaled text and faces are a reconstruction, not a recording.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<obssplat>",
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "scale",
+          "ty": "Int",
+          "description": "Spatial factor: 2, 4, 6 or 8.",
+          "constraints": {
+            "min": 2,
+            "max": 8,
+            "step": 2
+          },
+          "default": 4
+        },
+        {
+          "name": "time",
+          "ty": "Int",
+          "description": "Temporal factor: output frames per input frame interval (1 = the same frame rate; 2, 4 and 8 are the usual choices).",
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 1
+        },
+        {
+          "name": "scene_cuts",
+          "ty": "String",
+          "description": "Split at hard cuts and hold the frames across them instead of blending two shots: auto = on when time is above 1.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "on",
+              "off"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "tile",
+          "ty": "Int",
+          "description": "Tile size in input pixels (with 32 px overlap and 16 px of context); 0 = the largest that fits the free card memory (up to 448).",
+          "constraints": {
+            "min": 0,
+            "max": 1024,
+            "step": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "roi",
+          "ty": "String",
+          "label": "Region",
+          "description": "Only this region of the frame: x0, y0, x1, y1 as 0..1 fractions (or input pixels); empty = the whole frame. The output is the region's size x scale.",
+          "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": null,
+              "single": true
+            }
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "lora",
+          "ty": "ModelFile<lora>",
+          "label": "LoRA",
+          "description": "An ObsSplat LoRA adapter (.lora.safetensors of the obssplat_lora format) merged into the weights in float32.",
+          "optional": true,
+          "advanced": true,
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": "obssplat"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "lora_strength",
+          "ty": "Float",
+          "label": "LoRA strength",
+          "advanced": true,
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "exposure",
+          "ty": "Float",
+          "description": "The fraction of the frame interval the shutter was open, when known (1/60 s at 30 fps = 0.5); 0 = unknown.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.obssplat.nodes:obssplat_upscale_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2x",
+        "4x",
+        "8x",
+        "camera footage",
+        "frame interpolation",
+        "license plate",
+        "obssplat",
+        "slow motion",
+        "space-time",
+        "video super resolution",
+        "video upscale"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/obssplat": "ObsSplat"
+      }
+    },
+    {
+      "id": "OvertoneRestoreAudio",
+      "version": "1.0",
+      "title": "Overtone restore audio",
+      "category": "restore/audio",
+      "description": "Restore compressed or band-limited audio (MP3, AAC, Ogg Vorbis, Opus, low-passed) to 48 kHz stereo of the same length: mono is copied to both sides, other rates are resampled first. Steps 1 to 8 (the release's 2 is the default; more is not better by itself). Audio longer than 2.7 s goes through in overlapping chunks. Experimental: the authors warn of audible artefacts.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<overtone>",
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Flow steps per chunk; each is one pass of the network.",
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 2
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.overtone.nodes:overtone_restore_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio restoration",
+        "bandwidth extension",
+        "enhance",
+        "mp3",
+        "overtone",
+        "repair",
+        "super resolution audio",
+        "upsample audio"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/audio": "Audio"
       }
     },
     {
@@ -2614,9 +3037,11 @@
   "category_labels": {
     "loaders/restore": "Restoration models",
     "restore": "Restoration",
+    "restore/audio": "Audio",
     "restore/faces": "Faces",
     "restore/kandinsky-imagesr": "Kandinsky ImageSR",
     "restore/kandinsky-vsr": "Kandinsky VSR",
+    "restore/obssplat": "ObsSplat",
     "restore/perspective": "Perspective",
     "restore/prepass": "Video pre-pass",
     "restore/relayvsr": "RelayVSR",
@@ -2713,6 +3138,97 @@
       "files": [
         "vae/diffusion_pytorch_model.safetensors"
       ]
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "obssplat",
+      "tensors": [
+        {
+          "name": "flow.raft.feature_encoder.convnormrelu.0.weight"
+        },
+        {
+          "name": "encoder.rvrt.deform_align.backward_1.implicit.q.weight"
+        },
+        {
+          "name": "fusion.embed.0.weight"
+        },
+        {
+          "name": "decoder.inp.weight"
+        }
+      ],
+      "description": "ObsSplat space-time video super-resolution (20.21M)"
+    },
+    {
+      "kind": "lora",
+      "arch": "obssplat",
+      "tensors": [
+        {
+          "name": "decoder.inp.lora_A"
+        }
+      ],
+      "description": "ObsSplat LoRA adapter (decoder)"
+    },
+    {
+      "kind": "lora",
+      "arch": "obssplat",
+      "tensors": [
+        {
+          "name": "encoder.rvrt.deform_align.backward_1.proj_q.lora_A"
+        }
+      ],
+      "description": "ObsSplat LoRA adapter (attention)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "overtone",
+      "subtype": "base",
+      "tensors": [
+        {
+          "name": "down_low.weight"
+        },
+        {
+          "name": "freq_pos",
+          "shape": [
+            1,
+            68,
+            1,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.attn_f.qkv.weight"
+        },
+        {
+          "name": "t_embedder.mlp.0.weight"
+        }
+      ],
+      "description": "Overtone base (30.8M, dual-scale)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "overtone",
+      "subtype": "small",
+      "tensors": [
+        {
+          "name": "down3.weight"
+        },
+        {
+          "name": "freq_pos",
+          "shape": [
+            1,
+            32,
+            1,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.attn_f.qkv.weight"
+        },
+        {
+          "name": "t_embedder.mlp.0.weight"
+        }
+      ],
+      "description": "Overtone small (18.7M, 32 bands)"
     },
     {
       "kind": "diffusion_model",
@@ -3183,6 +3699,83 @@
       }
     },
     {
+      "id": "obssplat",
+      "title": "ObsSplat (space-time video super-resolution)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "LatrixLabs/obs-splat",
+        "revision": "42b60889b4fcce9ecf310da9869c02491170eeb8",
+        "patterns": [
+          "obssplat.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "obssplat.safetensors",
+          "size": 80977916,
+          "sha256": "763b6d82bf82c78ec9df4a08ccf6b4e95ef1f1767ed495e1779fff94671695cf"
+        }
+      ],
+      "arch": "obssplat",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/LatrixLabs/obs-splat"
+      }
+    },
+    {
+      "id": "overtone-base",
+      "title": "Overtone base (audio restoration)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "mrfakename/overtone",
+        "revision": "f6ae5200978ede7c4ed02b84cbb1ddc78d3a1806",
+        "patterns": [
+          "overtone-base.safetensors",
+          "overtone-base.json"
+        ]
+      },
+      "files": [
+        {
+          "path": "overtone-base.safetensors",
+          "size": 61580836,
+          "sha256": "bddbe8fb925fbce7f14025acc6b1fee1a866a19a753e3f6aa68e6af3ffba0ad2"
+        }
+      ],
+      "arch": "overtone",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/mrfakename/overtone"
+      }
+    },
+    {
+      "id": "overtone-small",
+      "title": "Overtone small (audio restoration)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "mrfakename/overtone",
+        "revision": "f6ae5200978ede7c4ed02b84cbb1ddc78d3a1806",
+        "patterns": [
+          "overtone-small.safetensors",
+          "overtone-small.json"
+        ]
+      },
+      "files": [
+        {
+          "path": "overtone-small.safetensors",
+          "size": 37409328,
+          "sha256": "12c62966d6925814f508f0ab0eb66b6f1628d52904ca43ab1020c7b4dc87b76b"
+        }
+      ],
+      "arch": "overtone",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/mrfakename/overtone"
+      }
+    },
+    {
       "id": "relayvsr-x4-int8",
       "title": "RelayVSR x4 reference model (int8)",
       "kind": "diffusion_model",
@@ -3453,6 +4046,6 @@
       }
     }
   ],
-  "manifest_hash": "70d63e859ef88992788db3a5215f7a1bae6eb7fc71e08e6dea127acf26050757",
-  "code_hash": "789c56ab3a8a28dcad18244539497bdf7a65a865ff935b806be28f7a515710fa"
+  "manifest_hash": "62b64efecaeb6c2e2111ee8a887087f372663c72a09a2abb4f5bea1b9f776813",
+  "code_hash": "a75586a5f12f44bc7b66ada2d2604d54309d635994addf04b9739def0f2b1358"
 }

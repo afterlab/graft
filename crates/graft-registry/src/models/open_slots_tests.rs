@@ -801,6 +801,10 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         assert_eq!(file.detected.kind.as_str(), "frame_interp", "{name}");
         all.push(file);
     }
+    // Loxi-Edit (0.1.3) is a folder in the release's layout, installed under the pack's name.
+    let mut loxi = given("diffusion_model loxi_edit - z/diffusion_models/graft.core/loxi-edit");
+    loxi.format = FileFormat::Folder;
+    all.push(loxi);
     all
 }
 
@@ -865,6 +869,11 @@ fn audio_files() -> Vec<ModelEntry> {
         "diffusion_model stable_audio - z/diffusion_models/stable-audio-3-small-music.safetensors",
         "vae stable_audio - z/vae/stable-audio-3-small-music-vae.safetensors",
         "text_encoder - t5gemma_b z/text_encoders/t5gemma-b-b-ul2.safetensors",
+        "diffusion_model moss_sfx - z/diffusion_models/moss_soundeffect_v2_dit.safetensors",
+        "text_encoder - qwen3_1.7b z/text_encoders/moss_soundeffect_v2_qwen3_1.7b.safetensors",
+        "vae moss_sfx - z/vae/moss_soundeffect_v2_vae_128d_48k.pth",
+        "diffusion_model overtone - z/diffusion_models/overtone-base.safetensors",
+        "diffusion_model overtone - z/diffusion_models/overtone-small.safetensors",
         "vae yue2 - z/vae/yue2-xcodec.safetensors",
         "mmaudio mmaudio_16k - z/mmaudio/mmaudio-small-16k.safetensors",
         "mmaudio mmaudio_44k - z/mmaudio/mmaudio-large-44k-v2.safetensors",
@@ -896,7 +905,8 @@ fn audio_files() -> Vec<ModelEntry> {
 }
 
 /// RelayVSR (alpha.7), from the headers of the released int8 files: a Wan 2.2 5B layout with a low-quality
-/// projection, whose width tells the x4 model from the x2 one, and the streaming decoder.
+/// projection, whose width tells the x4 model from the x2 one, and the streaming decoder. ObsSplat (0.1.3), from the
+/// header of its release file: the RAFT, RVRT and decoder tensors the rule names.
 fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     let model = |name: &str, low: u64| {
         let keys: Keys = &[
@@ -927,6 +937,18 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         ("condition_encoder.projection.weight", &[512, 48, 1, 1]),
         ("lr_encoder.layers.0.weight", &[64, 3, 3, 3]),
         ("residual_projection.weight", &[768, 1024]),
+    ];
+    let obssplat: Keys = &[
+        ("decoder.inp.weight", &[192, 256, 1, 1]),
+        (
+            "encoder.rvrt.deform_align.backward_1.implicit.q.weight",
+            &[128, 160],
+        ),
+        (
+            "flow.raft.feature_encoder.convnormrelu.0.weight",
+            &[64, 3, 7, 7],
+        ),
+        ("fusion.embed.0.weight", &[64, 337, 1, 1]),
     ];
     // The Kandinsky ImageSR bundles, the Kandinsky VSR bundle and VAE and the TaoMate-RefVSR folder are folders, installed
     // under the pack's name.
@@ -961,6 +983,7 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "a/vae/relayvsr_flash_vae_x2_fp32.safetensors",
             decoder,
         ),
+        scanned(rules, "z/diffusion_models/obssplat.safetensors", obssplat),
     ];
     files.extend(bundles);
     files

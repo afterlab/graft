@@ -494,6 +494,10 @@
       }
     },
     {
+      "id": "loxi_edit",
+      "title": "Loxi-Edit"
+    },
+    {
       "id": "sdxl",
       "title": "SDXL",
       "latent": {
@@ -8121,6 +8125,7 @@
                 "qwen3_14b",
                 "qwen3_8b",
                 "qwen3_4b",
+                "qwen3_1.7b",
                 "qwen3_06b"
               ]
             }
@@ -8388,6 +8393,84 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "LoadLoxiEditModel",
+      "version": "1.0",
+      "title": "Load Loxi-Edit model",
+      "category": "loaders/diffusion-model",
+      "description": "Read the Loxi-Edit folder as released: high_noise_model/ and low_noise_model/ (one weights file each: bf16 as released, or fp16, fp8, int8 or GGUF copies) and replace.npz (its fixed text context). Each expert is a Wan 2.1 1.3B text-to-video network; the two together run the four steps of every chunk. Use it with Loxi-Edit replace character.",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "ModelDir<diffusion_model>",
+          "label": "Model folder",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "loxi_edit"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<loxi_edit>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.loxi.nodes:load_loxi_edit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character replacement",
+        "load diffusion model",
+        "loxi",
+        "loxi-edit",
+        "replace character",
+        "swap character",
+        "UNETLoader",
+        "video edit",
+        "wan"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
       }
     },
     {
@@ -11696,6 +11779,141 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "LoxiEditReplaceCharacter",
+      "version": "1.0",
+      "title": "Loxi-Edit replace character",
+      "category": "video/loxi-edit",
+      "description": "Replace the performer of a driving video with the character of a reference picture (a person, an anime character or an animal), keeping the motion, the expressions and the scene. The video goes through in chunks of four frames (the first five), each in four steps of the two experts; the frames are scaled to cover width x height and cut in the middle, the picture is scaled to fit and padded with white. The result has the driving video's frame rate and its sound, and 1 + 4 k of its frames. Takes the Wan 2.1 VAE (Load VAE, family wan21); no prompt.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<loxi_edit>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<wan21>",
+          "label": "VAE",
+          "description": "The Wan 2.1 VAE (wan_2.1_vae.safetensors).",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "description": "The driving video: its performer's motion, expressions and scene.",
+          "constraints": {}
+        },
+        {
+          "name": "reference",
+          "ty": "Image",
+          "description": "The character to put in the performer's place (the first picture of a batch).",
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "A multiple of 16 (the release's 480 x 832).",
+          "constraints": {
+            "min": 64,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 480
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "A multiple of 16.",
+          "constraints": {
+            "min": 64,
+            "max": 2048,
+            "step": 16
+          },
+          "default": 832
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "43 is the release's: on a CUDA card the noise is then the release's own (its generator, in its order).",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 43
+          }
+        },
+        {
+          "name": "max_chunks",
+          "ty": "Int",
+          "label": "Max chunks",
+          "description": "Stop after this many chunks (4 frames each, the first 5); 0 = the whole video.",
+          "constraints": {
+            "min": 0,
+            "max": 100000
+          },
+          "default": 0
+        },
+        {
+          "name": "side_by_side",
+          "ty": "Bool",
+          "label": "Side by side",
+          "description": "The fitted driving frames on the left and the result on the right, as the release writes them.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.wan.loxi.nodes:loxi_edit_replace_character",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae"
+        ]
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character replacement",
+        "dance",
+        "loxi",
+        "loxi-edit",
+        "motion transfer",
+        "reference video",
+        "replace character",
+        "replace person",
+        "swap character",
+        "video edit"
+      ],
+      "category_labels": {
+        "video": "Video",
+        "video/loxi-edit": "Loxi-Edit"
       }
     },
     {
@@ -22196,7 +22414,8 @@
     "text": "Text and Prompts",
     "text/io": "Load and Save",
     "text/llm": "Language Model",
-    "video": "Video"
+    "video": "Video",
+    "video/loxi-edit": "Loxi-Edit"
   },
   "model_rules": [
     {
@@ -24851,6 +25070,45 @@
       "description": "InfiniteTalk / MultiTalk audio branch (Wan 2.1 I2V 14B)"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "loxi_edit",
+      "tensors": [
+        {
+          "name": "high_noise_model/patch_embedding.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "low_noise_model/patch_embedding.weight",
+          "shape": [
+            null,
+            16,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "name": "high_noise_model/blocks.29.ffn.2.weight"
+        },
+        {
+          "name": "low_noise_model/blocks.29.ffn.2.weight"
+        }
+      ],
+      "description": "Loxi-Edit (character replacement, two Wan 2.1 1.3B experts and the text context)",
+      "folder": true,
+      "files": [
+        "high_noise_model/*",
+        "low_noise_model/*",
+        "replace.npz"
+      ]
+    },
+    {
       "kind": "model_patch",
       "arch": "zimage",
       "prefixes": [
@@ -26450,6 +26708,34 @@
         }
       ],
       "description": "Qwen3 text encoder (qwen3_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3_1.7b",
+      "prefixes": [
+        "model.",
+        "model.language_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "layers.27.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "layers.0.self_attn.q_norm.weight"
+        }
+      ],
+      "description": "Qwen3 text encoder (qwen3_1.7b)"
     },
     {
       "kind": "text_encoder",
@@ -29135,6 +29421,52 @@
       }
     },
     {
+      "id": "loxi-edit",
+      "title": "Loxi-Edit (character replacement, bf16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "high_noise_model/config.json",
+          "size": 249,
+          "sha256": "d7aa253f709a0cbf7d005edb9f5b24e6773d3777df47a5c6a2aa8a26e5f9e647",
+          "url": "https://huggingface.co/Soul-AILab/Loxi-Edit/resolve/e1b108f9da487a4a7cc8cf5b11abf4964e7c7825/high_noise_model/config.json"
+        },
+        {
+          "path": "high_noise_model/diffusion_pytorch_model.safetensors",
+          "size": 2838077328,
+          "sha256": "44448b5587802054b9d4e183ac39677591a1e243b25a64d7cb715a6a3c09d416",
+          "url": "https://huggingface.co/Soul-AILab/Loxi-Edit/resolve/e1b108f9da487a4a7cc8cf5b11abf4964e7c7825/high_noise_model/diffusion_pytorch_model.safetensors"
+        },
+        {
+          "path": "low_noise_model/config.json",
+          "size": 249,
+          "sha256": "d7aa253f709a0cbf7d005edb9f5b24e6773d3777df47a5c6a2aa8a26e5f9e647",
+          "url": "https://huggingface.co/Soul-AILab/Loxi-Edit/resolve/e1b108f9da487a4a7cc8cf5b11abf4964e7c7825/low_noise_model/config.json"
+        },
+        {
+          "path": "low_noise_model/diffusion_pytorch_model.safetensors",
+          "size": 2838077328,
+          "sha256": "4dfdbd832ac4d2eaa2900cd0dc03e42f3a3d8e74d7a11b386b1dec543326203a",
+          "url": "https://huggingface.co/Soul-AILab/Loxi-Edit/resolve/e1b108f9da487a4a7cc8cf5b11abf4964e7c7825/low_noise_model/diffusion_pytorch_model.safetensors"
+        },
+        {
+          "path": "replace.npz",
+          "size": 459020,
+          "sha256": "ceb694fb86b7dcca4acf7e97ad4ab75c12fb5a8d03cd923fe3d62045d20da93d",
+          "url": "https://raw.githubusercontent.com/Soul-AILab/Loxi-Edit/94e91ee5edc5d67ac985325dc48250caa17b8c24/replace.npz"
+        }
+      ],
+      "arch": "loxi_edit",
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/Soul-AILab/Loxi-Edit"
+      }
+    },
+    {
       "id": "wav2vec2-base-chinese",
       "title": "Wav2Vec2 base speech encoder",
       "kind": "audio_encoder",
@@ -29315,6 +29647,6 @@
       }
     }
   ],
-  "manifest_hash": "22bfd70a4c2c62985e31e5fce81b34401ecf567831106aadf9be314d95bda12d",
-  "code_hash": "f98f046935fc6ae53835294b80fec05d5e134b1ecc9df4ee371e60a573de4f23"
+  "manifest_hash": "54287f003574ef570a183ac18bd5d9af7a64bcb9888ba3ff1b9199738be77f5d",
+  "code_hash": "31cb73377975bc6fdaa6a311f94240aceb10429aa0b766ac5af123a0e16e9f60"
 }
