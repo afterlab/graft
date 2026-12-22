@@ -75,7 +75,7 @@ async fn app_with(name: &str, agent: Agent, args: &[&str], steps: Vec<Step>, agr
         talk.send("say hi".into());
         answer(&talk, true, false).await;
         ended(&talk).await;
-        assert!(talk.new_chat());
+        assert!(app.assistant.new_chat(&app.doc).is_some());
     }
     app
 }
@@ -396,7 +396,7 @@ async fn nothing_is_started_before_the_user_agreed_and_that_is_asked_once() {
         talk.go_on();
         answer(&talk, true, false).await;
         assert_eq!(text(&ended(&talk).await), "hello");
-        assert!(talk.new_chat());
+        let talk = app.assistant.new_chat(&app.doc).unwrap();
         assert_eq!(text(&ask(&talk, "say again").await), "again");
         assert_eq!(app.engine.remembered_approvals().len(), 1);
     }
@@ -899,4 +899,26 @@ async fn in_a_home_of_its_own() {
     }
     assistant.use_model(Choice::Recommended);
     tokio::time::sleep(Duration::from_millis(300)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_chat_keeps_its_own_conversation_and_switching_back_goes_on_in_it() {
+    for agent in Agent::ALL {
+        let app = app("chats", agent).await;
+        let first = app.talk();
+        let pid = text(&ask(&first, "pid").await);
+        ask(&first, "say only in the first").await;
+        // Another chat never gets this conversation: it has a program of its own.
+        let second = app.assistant.new_chat(&app.doc).unwrap();
+        let heard = text(&ask(&second, "heard").await);
+        assert!(!heard.contains("only in the first"), "{heard}");
+        assert!(!heard.contains("<conversation>"), "{heard}");
+        assert_ne!(text(&ask(&second, "pid").await), pid);
+        // Back: the first chat's own program goes on, and is not told the conversation again.
+        let back = app.assistant.open_chat(&app.doc, &first.chat_id()).unwrap();
+        assert_eq!(back.chat_id(), first.chat_id());
+        assert_eq!(text(&ask(&back, "pid").await), pid);
+        let heard = text(&ask(&back, "heard").await);
+        assert!(!heard.contains("<conversation>"), "{heard}");
+    }
 }

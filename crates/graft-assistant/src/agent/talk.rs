@@ -2,17 +2,14 @@
 
 use super::{Shared, calls, lock, stop::Stop, turn};
 use crate::{
-    chats::{Chat, Draft, End, Entry, Part, ToolState, Turn},
+    chats::{Chat, Draft, End, Entry, Head, Part, ToolState, Turn},
     models::{self, Choice},
 };
 use graft_core::{
     ApprovalDecision, ApprovalRequest, DocId,
     graph::{CoalesceKey, TurnEdits},
 };
-use std::{
-    collections::BTreeMap,
-    sync::{Arc, Mutex},
-};
+use std::sync::{Arc, Mutex};
 
 /// What the assistant does right now.
 #[derive(Clone, Debug, Default)]
@@ -83,11 +80,16 @@ pub struct Snapshot {
     pub next: Option<Draft>,
     /// Turns before this one are no longer read: the line "Earlier messages are no longer read" stands there. 0: all are.
     pub first_read: usize,
+    /// The chat is of a workflow that is not open (its file is gone, or it was never saved): it is shown and cannot go
+    /// on until [`Talk::continue_here`] links it to `doc`.
+    pub read_only: bool,
 }
 
 pub(super) struct Inner {
     pub doc: DocId,
     pub chat: Chat,
+    /// See [`Snapshot::read_only`].
+    read_only: bool,
     state: State,
     next: Option<Draft>,
     pub first: usize,
@@ -95,14 +97,13 @@ pub(super) struct Inner {
     pub context: Option<u32>,
     stop: Option<Arc<Stop>>,
     pub started: Arc<calls::Started>,
-    /// The chat was deleted while a turn went on: it is not written again, and a new one follows.
+    /// The chat was deleted: it is not written again.
     deleted: bool,
-    /// The documents each turn edited, in the order it came to them.
-    edited: BTreeMap<String, Vec<DocId>>,
     listeners: Vec<async_channel::Sender<Event>>,
 }
 
-/// Cheap to clone; all clones are the same talk.
+/// One chat: what the window shows of it, and what the user can do. [`crate::Assistant::talk`] gives the one a workflow
+/// shows; another chat goes on by itself while it answers. Cheap to clone; all clones are the same talk.
 #[derive(Clone)]
 pub struct Talk {
     pub(super) shared: Arc<Shared>,
@@ -111,14 +112,26 @@ pub struct Talk {
     saving: Arc<Mutex<()>>,
 }
 
+impl std::fmt::Debug for Talk {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Talk").field(&self.chat_id()).finish()
+    }
+}
+
+impl PartialEq for Talk {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+}
+
 impl Talk {
-    pub(super) fn open(shared: Arc<Shared>, doc: DocId) -> Option<Self> {
-        let (graph, title) = about(&shared, &doc)?;
-        let stored = shared.chats.latest(&graph);
-        let chat = stored.unwrap_or_else(|| shared.chats.start(&graph, &title, None));
+    /// A talk of this chat in this document. One of another workflow is read-only there.
+    pub(super) fn new(shared: Arc<Shared>, doc: DocId, chat: Chat) -> Self {
+        let read_only = about(&shared, &doc).is_none_or(|a| a.graph != chat.head.graph);
         let inner = Inner {
             doc,
             chat,
+            read_only,
             state: State::Idle,
             next: None,
             first: 0,
@@ -126,14 +139,13 @@ impl Talk {
             stop: None,
             started: Arc::default(),
             deleted: false,
-            edited: BTreeMap::new(),
             listeners: Vec::new(),
         };
-        Some(Self {
+        Self {
             shared,
             inner: Arc::new(Mutex::new(inner)),
             saving: Arc::default(),
-        })
+        }
     }
 
     pub fn doc(&self) -> DocId {
@@ -142,6 +154,11 @@ impl Talk {
 
     pub fn chat_id(&self) -> String {
         lock(&self.inner).chat.head.id.clone()
+    }
+
+    /// What the list of chats shows of it, as it is now.
+    pub fn head(&self) -> Head {
+        lock(&self.inner).chat.head.clone()
     }
 
     pub fn is_running(&self) -> bool {
@@ -156,6 +173,7 @@ impl Talk {
             state: t.state.clone(),
             next: t.next.clone(),
             first_read: t.first,
+            read_only: t.read_only,
         }
     }
 
@@ -166,9 +184,13 @@ impl Talk {
         rx
     }
 
-    /// Sends a message. While a turn goes on it waits for the answer, and replaces one that waits already.
+    /// Sends a message. While a turn goes on it waits for the answer, and replaces one that waits already. Nothing
+    /// happens in a read-only chat.
     pub fn send(&self, draft: Draft) {
         let mut t = lock(&self.inner);
+        if t.read_only || t.deleted {
+            return;
+        }
         if t.stop.is_some() {
             t.next = Some(draft);
             t.tell(Event::Changed);
@@ -205,7 +227,7 @@ impl Talk {
     /// What it wrote stays.
     pub fn go_on(&self) {
         let mut t = lock(&self.inner);
-        if t.stop.is_some() {
+        if t.stop.is_some() || t.read_only || t.deleted {
             return;
         }
         let Some(turn) = t.last_turn() else { return };
@@ -221,7 +243,7 @@ impl Talk {
     /// they changed in the workflow stays (it has its Undo). `false` while a turn goes on.
     pub fn edit(&self, turn: &str, draft: Draft) -> bool {
         let mut t = lock(&self.inner);
-        if t.stop.is_some() {
+        if t.stop.is_some() || t.read_only || t.deleted {
             return false;
         }
         let at = |e: &Entry| matches!(e, Entry::Turn(t) if t.id == turn);
@@ -298,38 +320,34 @@ impl Talk {
     }
 
     fn edited(&self, turn: &str) -> Vec<DocId> {
-        lock(&self.inner)
-            .edited
+        lock(&self.shared.edited)
             .get(turn)
             .cloned()
             .unwrap_or_default()
     }
 
-    /// An empty chat about this workflow; the old one stays in the list. `false` while a turn goes on.
-    pub fn new_chat(&self) -> bool {
-        let Some((graph, title)) = about(&self.shared, &self.doc()) else {
-            return false;
+    /// "Continue in this workflow": a read-only chat becomes one of the workflow it is shown in. Its head gets that
+    /// workflow's id, title and file, and is written; what was said stays as it was.
+    pub fn continue_here(&self) -> std::io::Result<()> {
+        let doc = self.doc();
+        let Some(about) = about(&self.shared, &doc) else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "the workflow is not open",
+            ));
         };
-        self.show(self.shared.chats.start(&graph, &title, None))
-    }
-
-    /// A stored chat of this workflow. One of another workflow is shown in that one's talk: open its `path` first.
-    pub fn open_chat(&self, id: &str) -> std::io::Result<bool> {
-        let chat = self.shared.chats.load(id)?;
-        Ok(self.show(chat))
-    }
-
-    fn show(&self, chat: Chat) -> bool {
-        let mut t = lock(&self.inner);
-        // A turn that is being stopped still writes into its chat.
-        if t.stop.is_some() {
-            return false;
+        {
+            let mut t = lock(&self.inner);
+            if !t.read_only || t.deleted {
+                return Ok(());
+            }
+            t.chat.head.graph = about.graph;
+            t.chat.head.workflow = about.title;
+            t.chat.head.path = about.path;
+            t.read_only = false;
+            t.tell(Event::Changed);
         }
-        t.chat = chat;
-        t.first = 0;
-        t.next = None;
-        t.tell(Event::Changed);
-        true
+        self.write()
     }
 
     pub(super) fn rename(&self, title: &str) -> std::io::Result<()> {
@@ -405,9 +423,8 @@ impl Talk {
         t.stop = None;
         t.set_state(State::Idle);
         t.tell(Event::Changed);
-        if std::mem::take(&mut t.deleted) {
-            drop(t);
-            self.new_chat();
+        if t.deleted {
+            t.next = None;
             return;
         }
         // After a Stop or a failure the waiting message stays where the user can see and take it.
@@ -418,19 +435,31 @@ impl Talk {
         }
     }
 
-    /// The chat shown here is deleted: a new one takes its place, after the turn when one goes on.
+    /// The chat is deleted: it is never written again, and a turn that goes on is stopped.
     pub(super) fn forget_chat(&self) {
         let running = {
             // What is being written now is written before it is deleted.
             let _saving = lock(&self.saving);
             let mut t = lock(&self.inner);
-            t.deleted = t.stop.is_some();
-            t.deleted
+            t.deleted = true;
+            t.tell(Event::Changed);
+            t.stop.is_some()
         };
-        match running {
-            true => self.stop(),
-            false => drop(self.new_chat()),
+        if running {
+            self.stop();
         }
+    }
+
+    pub(super) fn is_deleted(&self) -> bool {
+        lock(&self.inner).deleted
+    }
+
+    /// A talk that still answers in a workflow that was closed goes on in this one, which has opened its chat again.
+    pub(super) fn rebind(&self, doc: &DocId) {
+        let read_only = about(&self.shared, doc);
+        let mut t = lock(&self.inner);
+        t.read_only = read_only.is_none_or(|a| a.graph != t.chat.head.graph);
+        t.doc = doc.clone();
     }
 
     pub(super) fn save(&self) {
@@ -441,17 +470,25 @@ impl Talk {
 
     fn write(&self) -> std::io::Result<()> {
         let _saving = lock(&self.saving);
-        let mut chat = {
+        let (mut chat, doc, read_only) = {
             let t = lock(&self.inner);
             if t.deleted {
                 return Ok(());
             }
-            t.chat.clone()
+            (t.chat.clone(), t.doc.clone(), t.read_only)
         };
+        // The link to the workflow: its title and its file as they are now, to open it from the list.
+        let now = about(&self.shared, &doc).filter(|a| !read_only && a.graph == chat.head.graph);
+        if let Some(now) = now {
+            chat.head.workflow = now.title;
+            chat.head.path = now.path;
+        }
         self.shared.chats.save(&mut chat)?;
         let mut t = lock(&self.inner);
         if t.chat.head.id == chat.head.id {
             t.chat.head.updated = chat.head.updated;
+            t.chat.head.workflow = chat.head.workflow;
+            t.chat.head.path = chat.head.path;
             if t.chat.head.title.is_empty() {
                 t.chat.head.title = chat.head.title;
             }
@@ -465,35 +502,54 @@ impl Talk {
 
     /// The turn now also edited this document.
     pub(super) fn note_edit(&self, turn: &str, doc: &DocId) {
-        let mut t = lock(&self.inner);
-        let docs = t.edited.entry(turn.to_owned()).or_default();
-        if !docs.contains(doc) {
-            docs.push(doc.clone());
+        {
+            let mut edited = lock(&self.shared.edited);
+            let docs = edited.entry(turn.to_owned()).or_default();
+            if !docs.contains(doc) {
+                docs.push(doc.clone());
+            }
         }
+        let mut t = lock(&self.inner);
         if let Some(turn) = t.chat.turn_mut(turn) {
             turn.changes += 1;
         }
     }
 
-    /// The chat goes to another document with the turn it is in.
+    /// The chat goes to another document with the turn it is in: that one shows it from now on.
     pub(super) fn move_to(&self, doc: DocId) {
         let about = about(&self.shared, &doc);
-        let mut t = lock(&self.inner);
-        if let Some((graph, title)) = about {
-            t.chat.head.graph = graph;
-            t.chat.head.workflow = title;
-            t.chat.head.path = None;
-        }
-        t.doc = doc.clone();
-        t.tell(Event::Moved(doc));
+        let was = {
+            let mut t = lock(&self.inner);
+            if let Some(about) = about {
+                t.chat.head.graph = about.graph;
+                t.chat.head.workflow = about.title;
+                t.chat.head.path = about.path;
+            }
+            t.read_only = false;
+            std::mem::replace(&mut t.doc, doc.clone())
+        };
+        super::moved(&self.shared, self, &was, &doc);
+        lock(&self.inner).tell(Event::Moved(doc));
     }
 }
 
-/// The graph id and the title of an open document.
-pub(super) fn about(shared: &Shared, doc: &DocId) -> Option<(String, String)> {
+/// What a chat knows of an open document.
+pub(super) struct About {
+    /// The id inside the workflow's file.
+    pub graph: String,
+    pub title: String,
+    /// None: never saved.
+    pub path: Option<std::path::PathBuf>,
+}
+
+pub(super) fn about(shared: &Shared, doc: &DocId) -> Option<About> {
     shared.engine.with_session(doc, |s| {
         let graph = s.snapshot();
-        (graph.id.clone(), graph.meta.title.clone())
+        About {
+            graph: graph.id.clone(),
+            title: graph.meta.title.clone(),
+            path: s.path().cloned(),
+        }
     })
 }
 

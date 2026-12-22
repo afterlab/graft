@@ -37,6 +37,10 @@ const EARLIER: usize = 30_000;
 const RESULT: usize = 4_000;
 const GO_ON: &str = "Go on from where you stopped.";
 
+/// Sessions kept waiting for the next message of their chat: switching back to one of them goes on in it. An older one
+/// ends.
+pub(super) const LIVE: usize = 3;
+
 /// A session that waits for the next message of its chat.
 pub(super) struct Live {
     // The session goes first, and the tools after it.
@@ -46,6 +50,12 @@ pub(super) struct Live {
     chat: String,
     /// The turns it took part in. A chat that has others, or lacks one, gets a new session and is told as text.
     seen: Vec<String>,
+}
+
+impl Live {
+    pub(super) fn chat(&self) -> &str {
+        &self.chat
+    }
 }
 
 /// Why the turn ends before the program has said so.
@@ -91,7 +101,12 @@ async fn answer(run: &mut Run<'_>, agent: Agent) -> Step<End> {
     let with_this: Vec<String> = before.iter().cloned().chain([run.id.to_owned()]).collect();
     let knows =
         |l: &Live| l.agent == agent && l.chat == chat && (l.seen == before || l.seen == with_this);
-    let live = lock(&shared.live).take().filter(knows);
+    let live = {
+        let mut all = lock(&shared.live);
+        let mine = all.iter().position(|l| l.chat == chat);
+        mine.map(|at| all.remove(at))
+    };
+    let live = live.filter(knows);
     let goes_on = with_turn(run.talk, run.id, |t| !t.parts.is_empty()).unwrap_or_default();
     let message = match &live {
         // It heard the message already and goes on; or it stopped before it heard it.
@@ -113,7 +128,11 @@ async fn answer(run: &mut Run<'_>, agent: Agent) -> Step<End> {
     let chosen = *lock(&shared.choice) == Choice::Outside(agent);
     let well = matches!(end, Ok((_, true)));
     if well && chosen {
-        *lock(&shared.live) = Some(live);
+        let mut all = lock(&shared.live);
+        all.push(live);
+        if all.len() > LIVE {
+            all.remove(0);
+        }
     }
     end.map(|(end, _)| end)
 }
