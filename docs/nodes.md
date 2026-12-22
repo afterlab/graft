@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 504 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (179), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (21), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 515 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (181), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -1121,6 +1121,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | TaoMate RefVSR upscale video | `graft.restore@1.0/TaoMateRefVSRUpscaleVideo` | Upscale a clip x2, x3 or x4 with TaoMate-RefVSR: the clip goes to 24 fps, its H3 latent is enlarged by the paired upsampler, noised to sigma 0.5 and denoised in two Euler steps on the Ref2VA model with the prompt, up to four reference pictures (Picture 1 to 4, in the prompt's order) and an optional HD opening frame (a sharp version of the first frame, with the same framing). Describe the clip and what each picture shows; the clip's sound is kept. A clip the card cannot take at once runs in overlapping windows (the release denoises the whole clip). Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use. |
+
 ### Audio
 
 | Node | Type | What it does |
