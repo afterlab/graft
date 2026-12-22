@@ -1,0 +1,123 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f0a4-6b2e-7c4d-8e51-0b2d00000b20",
+  "meta": {
+    "title": "Overtone restore audio",
+    "description": "Restores compressed or band-limited audio (MP3, AAC, Ogg, Opus, low-passed) to 48 kHz stereo in two flow steps with Overtone, directly on the spectrogram with no vocoder. Point the first node at your own file; mono and other sample rates are converted first and the length stays the same. Overtone is experimental and can leave audible artefacts: the small model is lighter, the base model is the better one.",
+    "tags": [
+      "overtone",
+      "restore",
+      "audio",
+      "upscale"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.media@1.0/AudioFromFile",
+      "title": "Audio to restore",
+      "inputs": {
+        "start": {
+          "value": 0
+        },
+        "duration": {
+          "value": 0
+        },
+        "sample_rate": {
+          "value": 0
+        },
+        "channels": {
+          "value": "keep"
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.restore@1.0/LoadOvertoneModel",
+      "title": "Overtone model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*base*",
+            "kind": "diffusion_model",
+            "arch": "overtone"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_restore": {
+      "type": "graft.restore@1.0/OvertoneRestoreAudio",
+      "title": "Restore audio",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "audio": {
+          "from": "n_load:audio"
+        },
+        "steps": {
+          "value": 2
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.1/SaveAudioClip",
+      "inputs": {
+        "audio": {
+          "from": "n_restore:audio"
+        },
+        "filename_prefix": {
+          "value": "overtone"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            300
+          ]
+        },
+        "n_restore": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            800,
+            0
+          ]
+        }
+      }
+    }
+  }
+}
