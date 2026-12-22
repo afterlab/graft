@@ -262,6 +262,10 @@
       }
     },
     {
+      "id": "sensenova_u16",
+      "title": "SenseNova U1.6"
+    },
+    {
       "id": "wan21",
       "title": "Wan 2.1",
       "latent": {
@@ -9209,6 +9213,134 @@
       }
     },
     {
+      "id": "LoadSenseNovaU16",
+      "version": "1.0",
+      "title": "Load SenseNova U1.6",
+      "category": "loaders/diffusion-model",
+      "description": "Load SenseNova U1.6 8B-MoT, one model for text and pictures (no VAE, no separate text encoder), as stored: the ComfyUI single files (int8 ConvRot, bf16), the release's Hugging Face folder (bf16 shards with its config and tokenizer) or its GGUF files, which stay GGUF. The tokenizer comes from the folder, or for a single file from the 'SenseNova U1.6 tokenizer' download beside it. Apache-2.0.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "description": "A single file (.safetensors or .gguf).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "sensenova_u16"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "folder",
+          "ty": "ModelDir<diffusion_model>",
+          "description": "Or the release's folder (sensenova/SenseNova-U1.6-8B-MoT).",
+          "optional": true,
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "sensenova_u16"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised files stay quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<sensenova_u16>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.sensenova_u16.nodes:load_sensenova",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "image edit",
+        "load diffusion model",
+        "neo",
+        "neo-unify",
+        "self-correction",
+        "sensenova",
+        "sensenova u1.6",
+        "text to image",
+        "UNETLoader",
+        "unified model"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadTextEncoder",
       "version": "1.2",
       "title": "Load text encoder (Qwen3, Qwen-VL)",
@@ -14563,6 +14695,594 @@
       "category_labels": {
         "sampling": "Sampling",
         "sampling/guidance": "Guidance"
+      }
+    },
+    {
+      "id": "SenseNovaEdit",
+      "version": "1.0",
+      "title": "SenseNova edit",
+      "category": "image/sensenova",
+      "description": "Edit one picture, or make one from several, with an instruction, as the release does: each picture to at most 2048 x 2048 pixels (more than two share twice that), read through the model's vision embedding; the instruction may place them with <image> (else they come first, labelled Image-1:, Image-2:, ... when there are several). Guidance as released: cfg on the instruction and image_cfg on the pictures (4 and 1). The output keeps the first picture's aspect ratio at 2048 x 2048 pixels unless width and height are set.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<sensenova_u16>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_3",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_4",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "more_images",
+          "ty": "List<Image>",
+          "description": "Pictures after the fourth.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "instruction",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "An exact width (with height; 0: from the first picture).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "An exact height (with width).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Denoising steps: 50 as released; 8 or 4 with the step LoRAs.",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "default": 50
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "Guidance on the instruction (4 as released).",
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "image_cfg",
+          "ty": "Float",
+          "description": "Guidance on the pictures (1 as released: the instruction's guidance alone).",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "shift",
+          "ty": "Float",
+          "description": "Timestep shift (the release's 3).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.sensenova_u16.nodes:sensenova_edit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit image",
+        "image edit",
+        "instruct edit",
+        "it2i",
+        "multi-image",
+        "reference images",
+        "sensenova",
+        "sensenova u1.6"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/sensenova": "SenseNova U1.6"
+      }
+    },
+    {
+      "id": "SenseNovaSelfCorrect",
+      "version": "1.0",
+      "title": "SenseNova self-correct",
+      "category": "image/sensenova",
+      "description": "The release's self-correction: the model makes a first picture from the prompt (or takes the one given), writes a critique of it with its language head (thinking off, greedy), then makes the revision from the prompt and the first picture. Returns both pictures and the critique. Without a picture the size comes from the bucket and the aspect ratio (4m at 9:16 as released); with one, from that picture (about 2 megapixels).",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<sensenova_u16>",
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "A first picture to correct (else the model makes it).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "bucket",
+          "ty": "String",
+          "description": "Pixel budget: 1m to 16m (m = 1024 x 1024 pixels).",
+          "constraints": {
+            "choices": [
+              "1m",
+              "2m",
+              "4m",
+              "8m",
+              "12m",
+              "16m"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "4m"
+        },
+        {
+          "name": "aspect_ratio",
+          "ty": "String",
+          "description": "Width:height, 1:3 to 3:1.",
+          "constraints": {
+            "choices": [
+              "1:1",
+              "4:3",
+              "3:4",
+              "3:2",
+              "2:3",
+              "16:9",
+              "9:16",
+              "21:9",
+              "9:21",
+              "3:1",
+              "1:3"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "9:16"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "An exact width (with height; 0: from the bucket).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "An exact height (with width; 0: from the bucket).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Denoising steps: 50 as released; 8 or 4 with the step LoRAs.",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "default": 50
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "Guidance (4 as released).",
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "image_cfg",
+          "ty": "Float",
+          "description": "Guidance on the pictures (1 as released).",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "shift",
+          "ty": "Float",
+          "description": "Timestep shift (the release's 3).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "At most this much text.",
+          "advanced": true,
+          "constraints": {
+            "min": 16,
+            "max": 32768
+          },
+          "default": 8192
+        }
+      ],
+      "outputs": [
+        {
+          "name": "first_image",
+          "ty": "Image",
+          "label": "First picture"
+        },
+        {
+          "name": "critique",
+          "ty": "String"
+        },
+        {
+          "name": "revised_image",
+          "ty": "Image",
+          "label": "Revised picture"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.sensenova_u16.nodes:sensenova_self_correct",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "critique",
+        "interleave",
+        "poster text",
+        "revise",
+        "self correct",
+        "self-correction",
+        "sensenova",
+        "sensenova u1.6"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/sensenova": "SenseNova U1.6"
+      }
+    },
+    {
+      "id": "SenseNovaTextToImage",
+      "version": "1.0",
+      "title": "SenseNova text to image",
+      "category": "image/sensenova",
+      "description": "A picture from a prompt with SenseNova U1.6, as the release makes it: its chat template and generation system message, thinking off, CFG against the empty prompt, the timestep shift and the noise scale of the picture's size, euler on the model's clean-picture prediction. Size by a pixel budget and an aspect ratio (4m at 9:16 as released) or exactly, 256x256 to 4096x4096 pixels in sides of 32. With a step LoRA (Load LoRA): its steps (8 or 4) and CFG 1.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<sensenova_u16>",
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "negative",
+          "ty": "String",
+          "description": "Takes the place of the empty prompt the release guides against.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {
+            "multiline": true
+          },
+          "default": ""
+        },
+        {
+          "name": "bucket",
+          "ty": "String",
+          "description": "Pixel budget: 1m to 16m (m = 1024 x 1024 pixels).",
+          "constraints": {
+            "choices": [
+              "1m",
+              "2m",
+              "4m",
+              "8m",
+              "12m",
+              "16m"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "4m"
+        },
+        {
+          "name": "aspect_ratio",
+          "ty": "String",
+          "description": "Width:height, 1:3 to 3:1.",
+          "constraints": {
+            "choices": [
+              "1:1",
+              "4:3",
+              "3:4",
+              "3:2",
+              "2:3",
+              "16:9",
+              "9:16",
+              "21:9",
+              "9:21",
+              "3:1",
+              "1:3"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "9:16"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "An exact width (with height; 0: from the bucket).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "An exact height (with width; 0: from the bucket).",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 0
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Denoising steps: 50 as released; 8 or 4 with the step LoRAs.",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "default": 50
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "Guidance (4 as released; 1 runs one pass a step).",
+          "constraints": {
+            "min": 1.0,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "shift",
+          "ty": "Float",
+          "description": "Timestep shift (the release's 3).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 20.0,
+            "step": 0.1
+          },
+          "default": 3.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.sensenova_u16.nodes:sensenova_text_to_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "generate image",
+        "infographic",
+        "KSampler",
+        "poster",
+        "sensenova",
+        "sensenova u1.6",
+        "t2i",
+        "text to image"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/sensenova": "SenseNova U1.6"
       }
     },
     {
@@ -21437,6 +22157,7 @@
     "image/blend": "Blend and Composite",
     "image/info": "Info",
     "image/io": "Load and Save",
+    "image/sensenova": "SenseNova U1.6",
     "image/transform": "Transform",
     "image/upscale": "Upscale",
     "latent": "Latent",
@@ -22595,6 +23316,95 @@
         }
       ],
       "description": "Qwen-Image 2.1 transformer (diffusers)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "sensenova_u16",
+      "prefixes": [
+        "",
+        "diffusion_model.",
+        "model.diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "language_model.model.layers.0.self_attn.q_proj_mot_gen.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "language_model.model.norm_mot_gen.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "fm_modules.fm_head.conv1.weight",
+          "shape": [
+            null,
+            null,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "vision_model.embeddings.patch_embedding.weight",
+          "shape": [
+            null,
+            3,
+            16,
+            16
+          ]
+        }
+      ],
+      "description": "SenseNova U1.6 8B-MoT (text and pictures in one model)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "sensenova_u16",
+      "tensors": [
+        {
+          "name": "language_model.model.layers.0.self_attn.q_proj_mot_gen.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "language_model.model.norm_mot_gen.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "fm_modules.fm_head.conv1.weight",
+          "shape": [
+            null,
+            null,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "vision_model.embeddings.patch_embedding.weight",
+          "shape": [
+            null,
+            3,
+            16,
+            16
+          ]
+        }
+      ],
+      "description": "SenseNova U1.6 8B-MoT folder (the release's shards, config and tokenizer)",
+      "folder": true,
+      "config": {
+        "model_type": "neo_chat"
+      },
+      "files": [
+        "config.json",
+        "vocab.json"
+      ]
     },
     {
       "kind": "diffusion_model",
@@ -26971,6 +27781,140 @@
       }
     },
     {
+      "id": "sensenova-u1.6-int8",
+      "title": "SenseNova U1.6 8B-MoT (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SenseNova-U1",
+        "revision": "006a21b7559f2659456772358e2418469886132b",
+        "patterns": [
+          "checkpoints/sensenova_u1.6_8b_mot_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "checkpoints/sensenova_u1.6_8b_mot_int8_convrot.safetensors",
+          "size": 17628895236,
+          "sha256": "f6e5dc3bfb2023c3d009a8134b8dea8481551afb21b4a03b0e40ce7c651b6f78"
+        }
+      ],
+      "arch": "sensenova_u16",
+      "needs": [
+        "sensenova-u1.6-tokenizer"
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "sensenova-u1.6-bf16",
+      "title": "SenseNova U1.6 8B-MoT (bf16)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SenseNova-U1",
+        "revision": "006a21b7559f2659456772358e2418469886132b",
+        "patterns": [
+          "checkpoints/sensenova_u1.6_8b_mot_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "checkpoints/sensenova_u1.6_8b_mot_bf16.safetensors",
+          "size": 35065860024,
+          "sha256": "196861c46c63b1461dfb132ec8010d79ac80fe28e729cc5cceab7a282bb6af88"
+        }
+      ],
+      "arch": "sensenova_u16",
+      "needs": [
+        "sensenova-u1.6-tokenizer"
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "sensenova-u1.6-8step-lora",
+      "title": "SenseNova U1.6 8-step LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/SenseNova-U1",
+        "revision": "006a21b7559f2659456772358e2418469886132b",
+        "patterns": [
+          "loras/sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors",
+          "size": 814855596,
+          "sha256": "e37315e45125c53b3aeccaf99a58343409a0b7b344454a8978d29d993bb9b2c5"
+        }
+      ],
+      "arch": "sensenova_u16",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "sensenova-u1.6-4step-lora",
+      "title": "SenseNova U1.6 4-step LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "sensenova/SenseNova-U1.6-8B-MoT-LoRAs",
+        "revision": "2b75cdcdc11f7dc5f78058c47c3725ccebe77936",
+        "patterns": [
+          "SenseNova-U1.6-8B-MoT-LoRA-4step-v1.0-ComfyUI.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "SenseNova-U1.6-8B-MoT-LoRA-4step-v1.0-ComfyUI.safetensors",
+          "size": 814855604,
+          "sha256": "edeaf7a2029be3d9f3fd2a84ca32aa8e761eb54eae6f2ea3358693e059db8249"
+        }
+      ],
+      "arch": "sensenova_u16",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "sensenova-u1.6-q4",
+      "title": "SenseNova U1.6 8B-MoT (Q4_0)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "sensenova/SenseNova-U1.6-8B-MoT-GGUF",
+        "revision": "2427072366e0ea0688caac703727e02022641ac3",
+        "patterns": [
+          "SenseNova-U1.6-8B-MoT-Q4_0.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "SenseNova-U1.6-8B-MoT-Q4_0.gguf",
+          "size": 12281421216,
+          "sha256": "135ccdde87ebf92f76a6f7a17d604f91df6ba15718f1dd847e0dbb766e8ad28b"
+        }
+      ],
+      "arch": "sensenova_u16",
+      "needs": [
+        "sensenova-u1.6-tokenizer"
+      ],
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
       "id": "h3-fl2va-int8",
       "title": "MiniMax H3 (int8)",
       "kind": "diffusion_model",
@@ -28228,6 +29172,63 @@
       }
     },
     {
+      "id": "sensenova-u1.6-tokenizer",
+      "title": "SenseNova U1.6 tokenizer",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "config.json",
+          "size": 2632,
+          "sha256": "b5c28b643a4cfc771d1303acd12c94126b7a725a6c9796b3d5ecca07e9a582ef",
+          "url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/resolve/e90ed88a9645ce5a416f70c1322103db70377dfe/config.json"
+        },
+        {
+          "path": "vocab.json",
+          "size": 3383407,
+          "sha256": "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d",
+          "url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/resolve/e90ed88a9645ce5a416f70c1322103db70377dfe/vocab.json"
+        },
+        {
+          "path": "merges.txt",
+          "size": 1670344,
+          "sha256": "455e0caaa06abffc663e9282dfe71dde07fd1991eaf24146bf08793c4dba4497",
+          "url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/resolve/e90ed88a9645ce5a416f70c1322103db70377dfe/merges.txt"
+        },
+        {
+          "path": "added_tokens.json",
+          "size": 8005,
+          "sha256": "d0ff3acec259fabfafc1ffa67638aeaf58203e5e604648fb44f072e4efe040c4",
+          "url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/resolve/e90ed88a9645ce5a416f70c1322103db70377dfe/added_tokens.json"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 39951,
+          "sha256": "529306ff26be5cf190b4d96781e63c7dccd03ef0a39f87c0f1289d2d5a67a02f",
+          "url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/resolve/e90ed88a9645ce5a416f70c1322103db70377dfe/special_tokens_map.json"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 63546,
+          "sha256": "7433b95cec590c7d687259e81bca1bc4630ff39773dbf7f30f7df27a99748077",
+          "url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/resolve/e90ed88a9645ce5a416f70c1322103db70377dfe/tokenizer_config.json"
+        },
+        {
+          "path": "LICENSE",
+          "size": 11357,
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "url": "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/resolve/e90ed88a9645ce5a416f70c1322103db70377dfe/LICENSE"
+        }
+      ],
+      "folder": true,
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
       "id": "qwen3vl-8b-int8",
       "title": "Qwen3-VL-8B text encoder (int8)",
       "kind": "text_encoder",
@@ -28308,6 +29309,6 @@
       }
     }
   ],
-  "manifest_hash": "4c68a6c606a09e66d7fa99138def9b3140fdfa7ae469ab39fffd2c5bb167fe61",
-  "code_hash": "60099115004c16d32e8309eb29cce9325fbb510c9ac083d15f89e9a75876ae31"
+  "manifest_hash": "22bfd70a4c2c62985e31e5fce81b34401ecf567831106aadf9be314d95bda12d",
+  "code_hash": "a01ee4d01799b6ab45a510106631d78a72b7fa9d2543d1fa8afd474e73c3e0fd"
 }
