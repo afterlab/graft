@@ -489,6 +489,12 @@ impl Shell {
         &self.approvals
     }
 
+    /// The regions of the window: tests give a sidebar another width.
+    #[cfg(test)]
+    pub(crate) fn area(&self) -> &Entity<DockArea> {
+        &self.area
+    }
+
     /// While the Assistant's panel is open, the question of its turn is asked there and not in the window's dialog.
     /// Questions of other agents, and of a chat that is not shown, still open the dialog.
     fn leave_question_to_chat(&self, cx: &mut Context<Self>) {

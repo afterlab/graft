@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod cards;
+mod chats;
 
 use super::panel::AssistantPanel;
 use super::rows::Kind;
@@ -675,16 +676,6 @@ fn each_workflow_has_its_chat_and_its_draft(cx: &mut TestAppContext) {
     w.cx.run_until_parked();
     assert_eq!(w.last().draft.text, "about the first");
     assert_eq!(w.in_the_box(), "not sent");
-}
-
-#[gpui_kit::test]
-fn new_chat_during_an_answer_stops_it(cx: &mut TestAppContext) {
-    let mut w = Window::open("new", vec![script("", vec![slow(Step::say(LONG))])], cx);
-    w.ask("count");
-    w.until("text", |p| last(p).is_some_and(|t| !text(t).is_empty()));
-    w.act(|p, window, cx| p.new_chat(window, cx));
-    w.until("an empty chat", |p| p.rows.is_empty() && !p.running());
-    assert!(w.in_box());
 }
 
 #[gpui_kit::test]

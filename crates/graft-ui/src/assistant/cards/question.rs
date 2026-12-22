@@ -139,6 +139,8 @@ impl AssistantPanel {
             loop {
                 cx.background_executor().timer(tk::chat::WATCH).await;
                 let more = this.update(cx, |this, cx| {
+                    // The rows of the chats that answer, also those not on screen.
+                    this.keep_list(cx);
                     let busy = assistant.at_work().map(|t| t.doc());
                     if crate::assistant::working(cx) != busy {
                         cx.set_global(crate::assistant::Working(busy.clone()));

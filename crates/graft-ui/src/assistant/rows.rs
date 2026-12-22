@@ -324,6 +324,7 @@ mod tests {
             state,
             next: None,
             first_read: 0,
+            read_only: false,
         }
     }
 

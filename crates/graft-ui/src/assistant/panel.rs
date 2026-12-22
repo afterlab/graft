@@ -9,16 +9,17 @@ use gpui_kit::*;
 use graft_assistant::chats::{Draft, End, Entry, Part, ToolState, ToolUse, Turn};
 use graft_assistant::models::Picked;
 use graft_assistant::{Assistant, Event, Snapshot, State, Talk};
-use graft_core::DocId;
 use graft_graph::GraphDoc;
 use graft_tokens as tk;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
 use super::cards::Cards;
 use super::composer::Composer;
-use super::history::History;
+use super::history::{Divider, History};
 use super::models::{Hub, HubEvent};
 use super::rows::{self, Key, Kind, Row};
 use super::{lines, links, slots, transcript};
@@ -45,7 +46,7 @@ pub struct AssistantPanel {
     pub(super) graph: Entity<CanvasView>,
     pub(super) outputs: Entity<OutputsPanel>,
     pub(super) assistant: Option<Assistant>,
-    /// The talk about the workflow on screen.
+    /// The chat on screen: one of the workflow on screen.
     pub(super) talk: Option<Talk>,
     listen: Option<Task<()>>,
     pub(super) shown: Option<Snapshot>,
@@ -57,10 +58,12 @@ pub struct AssistantPanel {
     pub(super) composer: Composer,
     /// Questions, plans and answers.
     pub(super) cards: Cards,
-    /// The list of earlier chats, over the transcript.
+    /// The list of chats, beside the chat or over it.
     pub(super) history: History,
-    /// Messages not sent yet, by workflow.
-    drafts: HashMap<DocId, Draft>,
+    /// The panel's width, as it was drawn last: the list of chats stands beside the chat in a wide one.
+    pub(super) width: Rc<Cell<Pixels>>,
+    /// Messages not sent yet, by chat: the text, the pictures and the nodes named.
+    drafts: HashMap<String, Draft>,
     /// What the box gets at the next draw: it needs the window.
     restore: Option<Draft>,
     /// The model that would answer, or why there is none. None: not known yet.
@@ -68,8 +71,6 @@ pub struct AssistantPanel {
     /// What this PC has, what downloads, the picker: see `models`.
     pub(super) hub: Entity<Hub>,
     asked: bool,
-    /// New chat was pressed during a turn: it comes when that has stopped.
-    fresh: bool,
     /// A stored chat is being read.
     opening: bool,
     /// Since when the state is what it is.
@@ -117,6 +118,7 @@ impl AssistantPanel {
             }),
         ];
         let engine = bridge.read(cx).engine().cloned();
+        let data = engine.as_ref().map(|e| e.config.data_dir.clone());
         let enabled = |e: &Arc<graft_core::LocalEngine>| e.config.assistant.enabled;
         let assistant = engine.filter(enabled).map(|e| super::shared(&e, cx));
         let hub = cx.new(|cx| Hub::new(bridge.clone(), assistant.clone(), cx));
@@ -148,13 +150,13 @@ impl AssistantPanel {
             open: HashSet::new(),
             composer: Composer::default(),
             cards: Cards::new(cx),
-            history: History::default(),
+            history: History::in_data_dir(data.as_deref()),
+            width: Rc::new(Cell::new(Pixels::ZERO)),
             drafts: HashMap::new(),
             restore: None,
             model: None,
             hub,
             asked: false,
-            fresh: false,
             opening: false,
             since: Instant::now(),
             thoughts: HashMap::new(),
@@ -170,7 +172,7 @@ impl AssistantPanel {
         }
     }
 
-    /// New chat and the chats of this workflow, at the right end of the region's header.
+    /// New chat and the list of chats, at the right end of the region's header.
     pub fn header_actions(panel: &Entity<Self>) -> Vec<AnyElement> {
         let (new, list) = (panel.clone(), panel.clone());
         vec![
@@ -178,7 +180,7 @@ impl AssistantPanel {
                 .tab_index(0)
                 .on_click(move |_, window, cx| new.update(cx, |this, cx| this.new_chat(window, cx)))
                 .into_any_element(),
-            transcript::press("assistant-chats", Icon::Clock, "Earlier chats")
+            transcript::press("assistant-chats", Icon::Clock, "Chats")
                 .tab_index(0)
                 .on_click(move |_, _, cx| list.update(cx, slots::chats))
                 .into_any_element(),
@@ -187,13 +189,13 @@ impl AssistantPanel {
 
     // ---- which talk ----------------------------------------------------------------------------
 
-    /// Shows the talk of the workflow on screen.
-    fn follow(&mut self, cx: &mut Context<Self>) {
+    /// Shows the chat the workflow on screen shows.
+    pub(super) fn follow(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         let Some(doc) = self.graph.read(cx).current_doc() else {
             return;
         };
-        if self.talk.as_ref().is_some_and(|t| t.doc() == doc) || self.opens_a_template() {
+        if self.opens_a_template() {
             return;
         }
         let Some(assistant) = self.assistant.clone() else {
@@ -202,19 +204,27 @@ impl AssistantPanel {
         let Some(talk) = assistant.talk(&doc) else {
             return;
         };
+        if self.talk.as_ref() != Some(&talk) {
+            self.switch(talk, cx);
+        }
+        // A chat of this workflow was chosen in the list while its tab was still to open.
+        self.open_pending_chat(cx);
+    }
+
+    /// Shows another chat. What the box holds stays with the chat it was written in, and comes back with it.
+    pub(super) fn switch(&mut self, talk: Talk, cx: &mut Context<Self>) {
         if let Some(old) = &self.talk {
             let draft = match self.composer.editing.is_some() {
                 true => Draft::default(),
                 false => self.draft(cx),
             };
-            self.drafts.insert(old.doc(), draft);
+            self.drafts.insert(old.chat_id(), draft);
             self.composer.asking = None;
             self.composer.editing = None;
         }
+        let id = talk.chat_id();
         self.show(talk, cx);
-        self.restore = Some(self.drafts.remove(&doc).unwrap_or_default());
-        // A chat of this workflow was chosen in the history while its tab was still to open.
-        self.open_pending_chat(cx);
+        self.restore = Some(self.drafts.remove(&id).unwrap_or_default());
     }
 
     /// The assistant is opening a template: its tab is there a moment before the talk belongs to it.
@@ -282,10 +292,6 @@ impl AssistantPanel {
     /// Takes the talk as it is now.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(talk) = &self.talk else { return };
-        if self.fresh && !talk.is_running() {
-            self.fresh = false;
-            talk.new_chat();
-        }
         let now = talk.snapshot();
         let was = self.shown.take();
         let kind = std::mem::discriminant::<State>;
@@ -309,6 +315,7 @@ impl AssistantPanel {
         }
         self.shown = Some(now);
         self.watch_work(cx);
+        self.keep_list(cx);
         self.lay_out(cx);
         self.stream(cx);
         cx.notify();
@@ -568,33 +575,45 @@ impl AssistantPanel {
         }
     }
 
+    /// An empty chat of the workflow on screen, at once; an answer that goes on goes on in its own chat.
     pub(super) fn new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.fresh = self.running();
-        if self.fresh {
-            self.stop(cx);
-        } else if let Some(talk) = &self.talk {
-            talk.new_chat();
+        let (Some(assistant), Some(doc)) =
+            (self.assistant.clone(), self.graph.read(cx).current_doc())
+        else {
+            return;
+        };
+        if let Some(talk) = assistant.new_chat(&doc) {
+            self.switch(talk, cx);
         }
-        self.refresh(cx);
         self.focus_box(window, cx);
     }
 
+    /// A stored chat in the workflow on screen (read-only when it is of another one).
     pub(super) fn open_chat(&mut self, id: &str, cx: &mut Context<Self>) {
-        let (Some(talk), id) = (self.talk.clone(), id.to_owned()) else {
+        let (Some(assistant), Some(doc)) =
+            (self.assistant.clone(), self.graph.read(cx).current_doc())
+        else {
             return;
         };
+        if self.talk.as_ref().is_some_and(|t| t.chat_id() == id) {
+            return;
+        }
+        let id = id.to_owned();
         // It reads a file. What was shown gives way at once.
         self.opening = true;
         cx.notify();
         crate::rt::call(
             cx,
-            async move { talk.open_chat(&id) },
+            async move { assistant.open_chat(&doc, &id) },
             |this, opened, cx| {
-                if let Err(e) = opened {
-                    tracing::warn!("the chat was not opened: {e}");
-                }
                 this.opening = false;
-                this.refresh(cx);
+                match opened {
+                    Ok(talk) => this.switch(talk, cx),
+                    Err(e) => {
+                        tracing::warn!("the chat was not opened: {e}");
+                        this.refresh(cx);
+                    }
+                }
                 this.scroll.update(cx, |s, cx| s.scroll_to_end(cx));
             },
         );
@@ -760,6 +779,24 @@ impl AssistantPanel {
             )
     }
 
+    /// In place of the box under a chat whose workflow is not open: why it cannot go on, and how it can.
+    fn read_only_note(&self, cx: &mut Context<Self>) -> Div {
+        transcript::card()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::S))
+            .child(transcript::card_text(
+                "The workflow of this chat is not open: its file is gone, or it was never saved. The chat can be read here.",
+            ))
+            .child(
+                div().flex().child(
+                    transcript::words("assistant-continue-here", "Continue in this workflow")
+                        .on_click(cx.listener(|this, _, _, cx| this.continue_here(cx))),
+                ),
+            )
+    }
+
     fn messages(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let me = cx.entity();
         let surface = theme::color(tk::ColorRole::Surface);
@@ -832,8 +869,25 @@ impl Render for AssistantPanel {
             self.fill(draft, window, cx);
         }
         self.take_question_focus(window, cx);
-        let composer = self.composer(window, cx);
+        let read_only = self.shown.as_ref().is_some_and(|s| s.read_only);
+        let foot = match read_only {
+            true => self.read_only_note(cx),
+            false => self.composer(window, cx),
+        };
         let history = self.history_view(cx);
+        let side = self.side_view(cx);
+        let (width, view) = (self.width.clone(), cx.entity_id());
+        // The list of chats follows the panel's own width: when it changed, draw once more with the new one.
+        let measure = canvas(
+            move |bounds, window, _| {
+                if width.replace(bounds.size.width) != bounds.size.width {
+                    window.on_next_frame(move |_, cx| cx.notify(view));
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0();
         let body = match (&self.model, self.rows.is_empty()) {
             _ if self.opening => transcript::skeleton().into_any_element(),
             (_, false) => self.messages(cx).into_any_element(),
@@ -853,7 +907,6 @@ impl Render for AssistantPanel {
             .relative()
             .size_full()
             .flex()
-            .flex_col()
             .bg(theme::color(tk::ColorRole::Surface))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
@@ -861,18 +914,33 @@ impl Render for AssistantPanel {
                 this.focus_box(window, cx);
                 cx.stop_propagation();
             }))
-            .child(div().flex_1().min_h_0().w_full().child(body))
+            .on_drag_move(cx.listener(|this, e: &DragMoveEvent<Divider>, _, cx| {
+                this.drag_divider(e.event.position.x, cx)
+            }))
+            .on_drop(cx.listener(|this, _: &Divider, _, _| this.drop_divider()))
+            .child(measure)
+            .children(side)
             .child(
                 div()
-                    .flex_none()
-                    .w_full()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
                     .flex()
-                    .justify_center()
-                    .px(theme::px_space(tk::Space::M))
-                    .pb(theme::px_space(tk::Space::M))
-                    .child(composer.max_w(theme::px_size(tk::Size::ChatColumn))),
+                    .flex_col()
+                    .child(div().flex_1().min_h_0().w_full().child(body))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w_full()
+                            .flex()
+                            .justify_center()
+                            .px(theme::px_space(tk::Space::M))
+                            .pb(theme::px_space(tk::Space::M))
+                            .child(foot.max_w(theme::px_size(tk::Size::ChatColumn))),
+                    )
+                    .children(history),
             )
-            .children(history)
             .child(if loud { heard.assertive() } else { heard })
     }
 }
