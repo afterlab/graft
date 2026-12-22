@@ -85,8 +85,9 @@ pub enum Part {
 pub struct ToolUse {
     /// One of the names of [`crate::agent::TOOLS`], or `own_…` ([`crate::outside::Kind::name`]) when `title` is set.
     pub name: String,
-    /// What a program of another vendor did with a tool of its own: the command, the file, the address. Empty for
-    /// Graft's tools. `arguments` is null then, and no model reads it.
+    /// What a program of another vendor did with a tool of its own: the command, the file, the address, or
+    /// "server · tool". Empty for Graft's tools. No model reads such a call; `arguments` is what it was called with when
+    /// Graft has no kind for it, else null.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub title: String,
     /// Which step of the turn asked for it: calls of one step belong to one message.

@@ -297,6 +297,78 @@ async fn a_tool_of_its_own_is_a_question_every_time() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_step_of_another_mcp_servers_tool_keeps_what_it_was_called_with_and_what_came_back() {
+    for agent in Agent::ALL {
+        let app = app("served", agent).await;
+        let talk = app.talk();
+        // A `path` argument must not become the step's title.
+        let args = json!({"code": "document.title", "path": "/tmp/page"});
+        for (fail, state, result) in [
+            (None, ToolState::Done, "first line\nsecond line"),
+            (
+                Some("the page is gone"),
+                ToolState::Failed,
+                "the page is gone",
+            ),
+        ] {
+            let mut args = args.clone();
+            if let Some(why) = fail {
+                args["fail"] = why.into();
+            }
+            talk.send(format!("mcp node_repl js {args}").as_str().into());
+            let ApprovalKind::AgentTool { detail, wants, .. } = answer(&talk, true, false).await
+            else {
+                panic!("not a question about a tool")
+            };
+            assert_eq!(wants, "use a tool");
+            assert!(detail.starts_with("node_repl · js\n"), "{detail}");
+            assert!(detail.contains("document.title"), "{detail}");
+            let s = ended(&talk).await;
+            assert_eq!(last(&s).end, Some(End::Answered));
+            // The question and the call are one step.
+            let [step] = tools(&s)[..] else {
+                panic!("{:?}", tools(&s))
+            };
+            assert_eq!(
+                (step.name.as_str(), step.title.as_str(), step.state),
+                ("own_tool", "node_repl · js", state)
+            );
+            assert_eq!(step.arguments, args);
+            assert_eq!(step.result, result);
+        }
+        // Written in the chat's file, and there again when it is read.
+        let chats = graft_assistant::chats::Chats::new(&app.dir.join("data"));
+        let id = talk.snapshot().chat.head.id;
+        let chat = chats.load(&id).unwrap();
+        let kept: Vec<&Value> = chat
+            .turns()
+            .flat_map(|t| &t.parts)
+            .filter_map(|p| match p {
+                Part::Tool(u) => Some(&u.arguments["code"]),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kept, ["document.title"; 2]);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tool_of_no_kind_keeps_its_own_name() {
+    let app = app("other", Agent::Claude).await;
+    let talk = app.talk();
+    let s = ask(&talk, r#"other Skill {"path":"/x","skill":"review"}"#).await;
+    let [step] = tools(&s)[..] else {
+        panic!("{:?}", tools(&s))
+    };
+    assert_eq!(
+        (step.name.as_str(), step.title.as_str(), step.state),
+        ("own_tool", "Skill", ToolState::Done)
+    );
+    assert_eq!(step.arguments, json!({"path": "/x", "skill": "review"}));
+    assert_eq!(step.result, "done it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn nothing_is_started_before_the_user_agreed_and_that_is_asked_once() {
     for agent in Agent::ALL {
         let app = app_with("notice", agent, &[], Vec::new(), false).await;

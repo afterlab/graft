@@ -247,10 +247,10 @@ async fn talk(
                 Heard::Text { thinking, text } => run.write(thinking, text),
                 Heard::Calls(name) => told.push(name),
                 Heard::Own(what) => own.show(run, &what),
-                Heard::Asks { what, answer } => {
+                Heard::Asks { what, why, answer } => {
                     own.show(run, &what);
                     let kind = what.kind.unwrap_or(crate::outside::Kind::Other);
-                    let detail = what.title.unwrap_or_default();
+                    let detail = asked_about(what, why);
                     let summary = format!("{} wants to {}", agent.title(), kind.wants());
                     let question = ApprovalKind::AgentTool {
                         agent: agent.title().into(),
@@ -273,6 +273,16 @@ async fn talk(
             () = tokio::time::sleep_until(until), if first.is_some() => {}
         }
     }
+}
+
+/// What a question shows: what would be done, with what, and the program's own reason.
+fn asked_about(what: Own, why: Option<String>) -> String {
+    let arguments = what
+        .arguments
+        .and_then(|a| serde_json::to_string_pretty(&a).ok());
+    let parts = [what.title, arguments, why];
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    parts.join("\n")
 }
 
 /// Tells the program to stop. `false`: it does not listen, and is ended.
@@ -364,6 +374,9 @@ impl Lines {
             } else if u.title.is_empty() {
                 // Never empty: that is how it is told from Graft's tools.
                 "a tool".clone_into(&mut u.title);
+            }
+            if let Some(arguments) = &what.arguments {
+                u.arguments.clone_from(arguments);
             }
             if let Some(result) = &what.result {
                 let skip = result.chars().count().saturating_sub(RESULT);

@@ -706,7 +706,8 @@ pub(super) async fn prepare(talk: &Talk) {
 
 /// How many parts belong to finished steps: up to the last call that has its arguments.
 fn finished(parts: &[Part]) -> usize {
-    let whole = |p: &Part| matches!(p, Part::Tool(u) if !u.arguments.is_null());
+    let whole =
+        |p: &Part| matches!(p, Part::Tool(u) if !u.arguments.is_null() && u.title.is_empty());
     parts.iter().rposition(whole).map_or(0, |at| at + 1)
 }
 

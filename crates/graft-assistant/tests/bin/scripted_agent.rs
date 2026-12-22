@@ -8,6 +8,8 @@
 //! | `slow 200` | writes so many words, 20 ms each |
 //! | `tool name {...}` | calls one of Graft's tools and says what came back |
 //! | `own command` | asks whether it may run a command of its own (it never does) and says the answer |
+//! | `mcp server tool {...}` | asks, then "calls" a tool of another MCP server; `"fail": "why"` makes it an error |
+//! | `other Title {...}` | a tool of its own that is of no kind (ACP only) |
 //! | `limit`, `signed-out` | ends like a used up limit, like a login that is gone |
 //! | `crash` | writes to stderr and is gone |
 //! | `deaf` | does not hear Stop |
@@ -304,6 +306,28 @@ impl Play {
                         },
                     );
                 }
+                "mcp" => {
+                    let mut words = rest.splitn(3, ' ');
+                    let server = words.next().unwrap_or_default();
+                    let tool = words.next().unwrap_or_default();
+                    let args = words.next().unwrap_or("{}");
+                    let args = serde_json::from_str(args).expect("arguments");
+                    if self.mcp(server, tool, &args).is_none() {
+                        return End::Stopped;
+                    }
+                }
+                "other" => {
+                    let (title, args) = rest.split_once(' ').unwrap_or((rest, "{}"));
+                    let args: Value = serde_json::from_str(args).expect("arguments");
+                    let id = self.id("x");
+                    self.update(json!({"sessionUpdate": "tool_call", "toolCallId": id,
+                        "title": title, "kind": "other", "status": "pending", "rawInput": args}));
+                    self.update(
+                        json!({"sessionUpdate": "tool_call_update", "toolCallId": id,
+                        "status": "completed", "content": [
+                            {"type": "content", "content": {"type": "text", "text": "done it"}}]}),
+                    );
+                }
                 "limit" => return End::Limit,
                 "signed-out" => return End::SignedOut,
                 "crash" => {
@@ -408,6 +432,58 @@ impl Play {
             "status": if allowed { "completed" } else { "failed" }, "content": content}),
         );
         Some(allowed)
+    }
+
+    /// A tool of another MCP server. `None`: stopped meanwhile.
+    fn mcp(&mut self, server: &str, tool: &str, args: &Value) -> Option<()> {
+        let id = self.id("m");
+        let why = args["fail"].as_str();
+        if self.codex {
+            let mut item = json!({"type": "mcpToolCall", "id": id, "server": server, "tool": tool,
+                "status": "inProgress", "arguments": args});
+            self.note("item/started", json!({"item": item}));
+            let answer = self.ask(
+                "mcpServer/elicitation/request",
+                json!({"threadId": "t1", "turnId": "u1", "serverName": server, "mode": "form",
+                    "message": "Allow?", "_meta": {"codex_approval_kind": "mcp_tool_call"}}),
+            )?;
+            let allowed = answer["action"] == "accept";
+            item["status"] = json!(if allowed && why.is_none() {
+                "completed"
+            } else {
+                "failed"
+            });
+            match why {
+                Some(why) => item["error"] = json!({"message": why}),
+                None => {
+                    item["result"] = json!({"content": [
+                        {"type": "text", "text": "first line"},
+                        {"type": "text", "text": "second line"}]});
+                }
+            }
+            self.note("item/completed", json!({"item": item}));
+            return Some(());
+        }
+        // As the real one: an MCP tool is named `mcp__server__tool`, and its input comes with an update.
+        let name = format!("mcp__{server}__{tool}");
+        let meta = json!({"claudeCode": {"toolName": name}});
+        self.update(
+            json!({"sessionUpdate": "tool_call", "toolCallId": id, "title": name,
+            "kind": "other", "status": "pending", "rawInput": {}, "_meta": meta}),
+        );
+        self.update(
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": id,
+            "rawInput": args}),
+        );
+        let call = json!({"toolCallId": id, "title": name, "rawInput": args, "_meta": meta});
+        let allowed = self.permission(call)?;
+        let text = why.unwrap_or("first line\nsecond line");
+        self.update(
+            json!({"sessionUpdate": "tool_call_update", "toolCallId": id,
+            "status": if allowed && why.is_none() { "completed" } else { "failed" },
+            "content": [{"type": "content", "content": {"type": "text", "text": text}}]}),
+        );
+        Some(())
     }
 
     fn permission(&mut self, call: Value) -> Option<bool> {
