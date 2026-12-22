@@ -231,6 +231,73 @@ mod tests {
         assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
     }
 
+
+    /// The owner's case on the canvas, with the cards' real sizes: the 23 nodes of h3-regenerate-2k in the three stages
+    /// the owner's Assistant named, as rows and as columns. Every link inside a stage runs from its source's right edge
+    /// to a node further right, no card is on another, each frame wraps exactly its stage, and as rows each stage is a
+    /// band wider than tall, the bands one below the other.
+    #[test]
+    fn the_owners_workflow_reads_left_to_right_on_the_canvas() {
+        use graft_graph::arrange::{self, Arrange, Stage, StagesAs, Tidy};
+        let (_, packs) = shipped();
+        let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);
+        assert!(problem.is_none(), "{problem:?}");
+        let catalog = std::sync::Arc::new(catalog);
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/templates/h3-regenerate-2k.graft");
+        let doc: graft_graph::GraphDoc = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let scope = Scope::Root;
+        let size = |id: &NodeId| {
+            let node = doc.node(&scope, id);
+            let spec = node.and_then(|n| catalog.resolve(&n.ty));
+            arrange::estimate_size(node, doc.scope_layout(&scope).and_then(|l| l.nodes.get(id)), spec.as_deref())
+        };
+        let st = |n: &str, ids: &[&str]| Stage { name: n.into(), nodes: ids.iter().map(|i| NodeId::new(*i)).collect() };
+        let stages = vec![
+            st("First pass", &["n_model", "n_te", "n_seed", "n_latent", "n_pos", "n_lora", "n_keep", "n_shift", "n_sample"]),
+            st("Upscale", &["n_vae", "n_split1", "n_clip1", "n_up", "n_upclip", "n_encode", "n_join"]),
+            st("Refine and save", &["n_avae", "n_refine", "n_split", "n_decode", "n_adecode", "n_clip", "n_save"]),
+        ];
+        for how in [StagesAs::Rows, StagesAs::Columns] {
+            let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages: stages.clone(), stages_as: how, ..Arrange::default() }), title: None };
+            let t = arrange::tidy(&doc, &scope, &ask, &size).unwrap();
+            let mut editor = Editor::new(doc.clone(), catalog.clone());
+            editor.apply(graft_graph::Transaction { ops: t.ops, label: None, coalesce: None }).unwrap();
+            let after = editor.doc().clone();
+            let graph = super::super::project::project(&editor, &HashSet::new(), &HashMap::new(), &[]);
+            let card = |id: &NodeId| graph.nodes.iter().find(|n| n.id.as_ref() == id.as_str()).unwrap();
+            let frames = &after.scope_layout(&scope).unwrap().frames;
+            let mut bands = Vec::new();
+            for laid in &t.stages {
+                for (to, from) in doc.links(&scope).filter(|(to, from)| laid.nodes.contains(&to.node) && laid.nodes.contains(&from.node)) {
+                    let (a, b) = (card(&from.node), card(&to.node));
+                    assert!(a.pos.x + a.width < b.pos.x, "{how:?}: {} -> {} runs right to left", a.id, b.id);
+                }
+                let f = frames[laid.frame.as_ref().unwrap()].rect;
+                for n in &graph.nodes {
+                    let b = geometry::node_bounds(n);
+                    let inside = b.origin.x >= f[0] && b.origin.y >= f[1] && b.origin.x + b.size.width <= f[0] + f[2] && b.origin.y + b.size.height <= f[1] + f[3];
+                    assert_eq!(inside, laid.nodes.iter().any(|id| id.as_str() == n.id.as_ref()), "{how:?}: {} and frame {}", n.id, laid.name);
+                }
+                if how == StagesAs::Rows {
+                    assert!(f[2] > f[3], "{how:?}: {} is a band wider than tall: {f:?}", laid.name);
+                }
+                bands.push(f);
+            }
+            for pair in bands.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                match how {
+                    StagesAs::Rows => assert!(a[1] + a[3] < b[1], "{how:?}: one band below the other: {a:?} {b:?}"),
+                    StagesAs::Columns => assert!(a[0] + a[2] < b[0], "{how:?}: one band right of the other: {a:?} {b:?}"),
+                }
+            }
+            for (i, a) in graph.nodes.iter().enumerate() {
+                for b in &graph.nodes[i + 1..] {
+                    assert!(!geometry::node_bounds(a).intersects(&geometry::node_bounds(b)), "{how:?}: {} on {}", a.id, b.id);
+                }
+            }
+        }
+    }
+
     /// Every shipped workflow opens tidy: each node has a saved position (nothing is left to the
     /// canvas's stacked column), no node lies on another (saved positions leave room for the height
     /// its nodes have now: a node that gains inputs grows), and a link never runs backwards (its

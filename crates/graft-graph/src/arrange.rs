@@ -369,7 +369,7 @@ pub fn tidy(
             out.locked
                 .extend(ids.iter().filter(|id| is_locked(id)).cloned());
         }
-        let mut columns = columns_of(doc, scope, &stages, &|id| !is_locked(id));
+        let mut columns = columns_of(doc, scope, &stages, &|id| !is_locked(id), size);
         order_columns(doc, scope, &mut columns);
         let mut at = [snap(origin[0] + pad), snap(origin[1] + head)];
         let mut used = BTreeSet::new();
@@ -558,13 +558,15 @@ fn stages_of(
 }
 
 /// The columns of each stage: its nodes that move, by their distance from the stage's sources along the links among
-/// them, so every link inside a stage runs left to right; a node with no link in the stage stands in the first.
+/// them, so every link inside a stage runs left to right; a node with no link in the stage stands in the first, one
+/// that only feeds others before the first of them.
 /// Each column keeps the stage's order.
 fn columns_of(
     doc: &GraphDoc,
     scope: &Scope,
     stages: &[(String, Vec<NodeId>)],
     moves: &dyn Fn(&NodeId) -> bool,
+    size: &dyn Fn(&NodeId) -> [f32; 2],
 ) -> Vec<Vec<Vec<NodeId>>> {
     stages
         .iter()
@@ -572,7 +574,7 @@ fn columns_of(
             let set: BTreeSet<NodeId> = ids.iter().filter(|id| moves(id)).cloned().collect();
             let rank: BTreeMap<&NodeId, usize> =
                 ids.iter().enumerate().map(|(i, id)| (id, i)).collect();
-            let mut cols = by_links(doc, scope, &set);
+            let mut cols = by_links(doc, scope, &set, &|id| size(id)[1] + row_gap());
             for col in &mut cols {
                 col.sort_by_key(|id| rank[id]);
             }
@@ -581,9 +583,16 @@ fn columns_of(
         .collect()
 }
 
-/// The nodes of `set` by their distance from the sources along the links among them (the longest way in); a node
-/// that only feeds others stands just before the first of them.
-fn by_links(doc: &GraphDoc, scope: &Scope, set: &BTreeSet<NodeId>) -> Vec<Vec<NodeId>> {
+/// The nodes of `set` in columns by their distance from the sources along the links among them (the longest way in).
+/// A node that only feeds others stands just before the first of them, or further left where that column would grow
+/// past the tallest: in the nearest column that does not (the one that grows least when each would). `tall` is how
+/// much of a column a node takes.
+fn by_links(
+    doc: &GraphDoc,
+    scope: &Scope,
+    set: &BTreeSet<NodeId>,
+    tall: &dyn Fn(&NodeId) -> f32,
+) -> Vec<Vec<NodeId>> {
     let (preds, succs) = neighbours(doc, scope, set);
     let mut depth: BTreeMap<&NodeId, usize> = BTreeMap::new();
     let mut waiting: BTreeMap<&NodeId, usize> =
@@ -614,15 +623,37 @@ fn by_links(doc: &GraphDoc, scope: &Scope, set: &BTreeSet<NodeId>) -> Vec<Vec<No
     for id in set {
         depth.entry(id).or_insert(0);
     }
-    let firsts: Vec<(&NodeId, usize)> = set
+    let feeders: Vec<&NodeId> = set
         .iter()
         .filter(|id| preds[*id].is_empty() && !succs[*id].is_empty())
-        .map(|id| {
-            let first = succs[id].iter().map(|s| depth[s]).min().unwrap_or(1);
-            (id, first.saturating_sub(1))
-        })
         .collect();
-    depth.extend(firsts);
+    let mut height = vec![0.0; depth.values().max().map_or(1, |d| d + 1)];
+    for (id, d) in &depth {
+        if !feeders.contains(id) {
+            height[*d] += tall(id);
+        }
+    }
+    // The last column each may stand in; the ones with the least choice first, then the tallest.
+    let last = |id: &NodeId| {
+        succs[id]
+            .iter()
+            .map(|s| depth[s])
+            .min()
+            .unwrap_or(1)
+            .saturating_sub(1)
+    };
+    let mut feeders: Vec<(usize, &NodeId)> = feeders.into_iter().map(|id| (last(id), id)).collect();
+    feeders.sort_by(|(m, a), (n, b)| m.cmp(n).then(tall(b).total_cmp(&tall(a))).then(a.cmp(b)));
+    for (last, id) in feeders {
+        let tallest = height.iter().copied().fold(0.0, f32::max);
+        let grown = |c: &usize| (height[*c] + tall(id)).max(tallest);
+        let c = (0..=last)
+            .rev()
+            .min_by(|a, b| grown(a).total_cmp(&grown(b)))
+            .unwrap_or(0);
+        height[c] += tall(id);
+        depth.insert(id, c);
+    }
     let mut stages: Vec<Vec<NodeId>> = Vec::new();
     for (id, d) in depth {
         if stages.len() <= d {
