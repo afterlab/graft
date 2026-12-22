@@ -79,8 +79,13 @@ impl<'a> Window<'a> {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("ui")).expect("a temporary folder");
         let dir = Dir(dir);
+        // Offline while the window opens: the setup screen's plan asks no package server how large its downloads
+        // are. Taken back below, since a test downloads.
+        let network = dir.0.join("network.toml");
+        std::fs::write(&network, "offline = true\n").expect("settings");
         let config = Config {
             data_dir: dir.0.clone(),
+            network_file: Some(network.clone()),
             outputs_dir: dir.0.join("out"),
             ..Config::defaults()
         };
@@ -117,8 +122,13 @@ impl<'a> Window<'a> {
             cx,
             dir,
         };
+        // The Python parts would ask the package servers how large the downloads are.
+        window.panel.clone().update_in(window.cx, |p, _, cx| {
+            p.hub.update(cx, |h, _| h.without_python_parts())
+        });
         window.keys("ctrl-i");
         assert!(window.in_box(), "Ctrl+I puts the cursor into the box");
+        std::fs::remove_file(network).expect("online again");
         window
     }
 

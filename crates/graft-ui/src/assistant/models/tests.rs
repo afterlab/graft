@@ -148,7 +148,7 @@ fn tiny(server: &Arc<Server>, url: &str) -> Rc<dyn Fn(&models::Model) -> Resolve
 }
 
 /// The Python parts without a network: nothing is missing, and a setup that is asked for succeeds at once.
-struct NoSetup;
+pub(super) struct NoSetup;
 
 impl Parts for NoSetup {
     fn plan(
