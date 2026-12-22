@@ -2,7 +2,7 @@
 
 A Gaussian splat is a 3D scene made of many small, soft, coloured blobs (3D Gaussians), each with a position, a size along its own three
 axes, a rotation, an opacity and a colour that can change with the direction it is seen from (spherical harmonics). Graft reads, shows,
-renders and writes them: models that make splats (Apple Sharp, Apple FLiTo, the H3 Image to Splat workflow) end in a splat, and splats
+renders and writes them: models that make splats ([Apple Sharp](families/sharp.md), Apple FLiTo, the H3 Image to Splat workflow) end in a splat, and splats
 from other tools open in the same viewer.
 
 ## Files
@@ -42,6 +42,7 @@ It draws on the CPU. While you drag it draws a smaller picture, and from a splat
 | [Save splat](../python/plugins/graft-3d/docs/nodes/SaveSplat.md) | a splat to `<prefix>_NNNNN.ply` or `.spz` in the output folder, with a PNG poster beside it |
 | [Preview splat](../python/plugins/graft-3d/docs/nodes/PreviewSplat.md) | shows a splat in the viewer without saving it |
 | [Render splat](../python/plugins/graft-3d/docs/nodes/RenderSplat.md) | pictures, the coverage mask and an orbit video from cameras around the splat (yaw, pitch, turn, field of view, zoom, size, background), on the CPU or the graphics card |
+| [Render splat camera move](../python/plugins/graft-3d/docs/nodes/RenderSplatCameraMove.md) | pictures, mask and video from a photo's camera moving by real distances (Apple Sharp's rotate forward, rotate, swipe and shake), for a splat in metres made from that photo |
 
 Render splat draws with a pure PyTorch rasteriser, by the same rules as the viewer (a test holds the two equal on a small scene). To
 make an orbit clip, give it `frames` (say 120) and connect its `video` output to Save video.
