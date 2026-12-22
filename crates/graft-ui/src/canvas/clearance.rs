@@ -179,6 +179,49 @@ mod tests {
         }
     }
 
+    /// What the tidy tool lays out (`graft_graph::arrange`, which sizes the cards without the canvas) has no node
+    /// on another once the canvas draws it: every shipped workflow, laid out by the stages of its links.
+    #[test]
+    fn a_tidied_workflow_has_no_node_on_another() {
+        use graft_graph::arrange::{self, Arrange, Tidy};
+        let (files, packs) = shipped();
+        let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);
+        assert!(problem.is_none(), "{problem:?}");
+        let catalog = std::sync::Arc::new(catalog);
+        let (mut bad, mut laid) = (Vec::new(), 0);
+        for file in &files {
+            let doc: graft_graph::GraphDoc = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+            let mut scopes = vec![Scope::Root];
+            scopes.extend(doc.subgraphs.keys().map(|s| Scope::Subgraph(s.clone())));
+            for scope in scopes {
+                let size = |id: &NodeId| {
+                    let node = doc.node(&scope, id);
+                    let spec = node.and_then(|n| catalog.resolve(&n.ty));
+                    arrange::estimate_size(node, doc.scope_layout(&scope).and_then(|l| l.nodes.get(id)), spec.as_deref())
+                };
+                let ask = Tidy { moves: Vec::new(), layout: Some(Arrange::default()), title: None };
+                // A layout that would change what a bypassed or muted frame holds is refused; nothing to look at.
+                let Ok(tidied) = arrange::tidy(&doc, &scope, &ask, &size) else { continue };
+                let mut editor = Editor::new(doc.clone(), catalog.clone());
+                editor.open_scope(scope.clone());
+                let tx = graft_graph::Transaction { ops: tidied.ops, label: None, coalesce: None };
+                editor.apply(tx).expect("the tidy applies");
+                let graph = super::super::project::project(&editor, &HashSet::new(), &HashMap::new(), &[]);
+                laid += 1;
+                let nodes: Vec<_> = graph.nodes.iter().filter(|n| !super::super::project::is_fixed(&n.id)).collect();
+                for (i, a) in nodes.iter().enumerate() {
+                    for b in &nodes[i + 1..] {
+                        if geometry::node_bounds(a).intersects(&geometry::node_bounds(b)) {
+                            bad.push(format!("{} {scope:?}: {} on {}", file.display(), a.id, b.id));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(laid > 200, "laid out only {laid} graphs");
+        assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
+    }
+
     /// Every shipped workflow opens tidy: each node has a saved position (nothing is left to the
     /// canvas's stacked column), no node lies on another (saved positions leave room for the height
     /// its nodes have now: a node that gains inputs grows), and a link never runs backwards (its

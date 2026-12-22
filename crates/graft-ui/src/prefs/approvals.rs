@@ -26,6 +26,7 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
         ApprovalKindTag::SideEffect => "Side effect",
         ApprovalKindTag::AgentTool => "Step of an agent",
         ApprovalKindTag::AgentAccount => "Messages to an agent",
+        ApprovalKindTag::RenameFile => "Workflow rename",
     }
 }
 

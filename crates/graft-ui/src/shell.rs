@@ -34,6 +34,8 @@ mod picker;
 pub(crate) mod publish;
 #[cfg(test)]
 mod recovery_tests;
+#[cfg(test)]
+mod rename_tests;
 mod status;
 #[cfg(test)]
 mod tab_tests;

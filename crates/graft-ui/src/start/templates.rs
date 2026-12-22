@@ -58,11 +58,7 @@ impl Template {
 }
 
 /// Whether `path` is one of the shipped examples (a file directly in the examples folder).
-pub fn is_shipped(path: &std::path::Path) -> bool {
-    static DIR: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
-    let dir = DIR.get_or_init(examples_dir);
-    dir.as_deref().is_some_and(|dir| path.parent() == Some(dir))
-}
+pub use graft_core::templates::is_shipped;
 
 /// The one name a workflow goes by in tabs, the tab list, the switcher, File > Open Recent and the Workflows
 /// panel: the title for a shipped example (its file is not the user's to name) and for a workflow with no file,

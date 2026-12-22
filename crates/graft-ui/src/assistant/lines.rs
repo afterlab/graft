@@ -41,6 +41,7 @@ pub fn icon(tool: &str) -> Icon {
         "list_models" | "download_models" | "prepare_workflow" => Icon::Cube,
         "run" => Icon::Play,
         "open_template" => Icon::Star,
+        "tidy_workflow" => Icon::Grid,
         _ => Icon::Bolt,
     }
 }
@@ -166,6 +167,7 @@ fn running(tool: &ToolUse, names: &dyn Titles) -> String {
         "prepare_workflow" => "Looking at what the workflow needs".into(),
         "run" => "Running the workflow".into(),
         "open_template" => "Opening a template".into(),
+        "tidy_workflow" => "Tidying the workflow".into(),
         other => display::words(other),
     }
 }
@@ -205,6 +207,7 @@ fn done(tool: &ToolUse, names: &dyn Titles) -> String {
             Some(title) => format!("Opened {title}"),
             None => "Looked at the templates".into(),
         },
+        "tidy_workflow" => tidied(tool),
         other => display::words(other),
     }
 }
@@ -240,6 +243,7 @@ fn failed(tool: &ToolUse, names: &dyn Titles) -> String {
         "prepare_workflow" => "Could not look at what the workflow needs".into(),
         "run" => "The run did not finish".into(),
         "open_template" => "Found no such template".into(),
+        "tidy_workflow" => "Could not tidy the workflow".into(),
         other => format!("{} did not work", display::words(other)),
     }
 }
@@ -450,6 +454,105 @@ fn quoted(text: &str) -> Option<&str> {
     rest.split_once('"').map(|(inside, _)| inside)
 }
 
+/// The tab's new name in a tidy's answer.
+const RENAMED: &str = "Renamed the tab to ";
+
+/// "Tidied the workflow: 23 nodes in 3 stages", "Renamed the tab to “Poster”", or both in one line.
+fn tidied(tool: &ToolUse) -> String {
+    let mut lines = tool.result.lines().map(|l| l.trim().trim_end_matches('.'));
+    let first = lines.next().unwrap_or_default();
+    let tab = lines
+        .chain(std::iter::once(first))
+        .find_map(|l| l.strip_prefix(RENAMED))
+        .map(|name| format!("“{}”", name.trim_matches('"')));
+    match tab {
+        Some(tab) if first.starts_with(RENAMED) => format!("{RENAMED}{tab}"),
+        Some(tab) => format!("{first}, {}{tab}", lower(RENAMED)),
+        None if first.is_empty() => "Tidied the workflow".into(),
+        None => first.to_owned(),
+    }
+}
+
+/// A tidy's rows: each stage with the titles of its nodes, top to bottom (as laid out once it is done, as asked
+/// before), the moves and the tab's name.
+fn tidy_rows(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
+    let titles = |ids: &mut dyn Iterator<Item = &str>| {
+        ids.filter(|id| !id.is_empty())
+            .map(|id| title(id.trim(), names))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut rows = Vec::new();
+    let laid: Vec<&str> = match tool.state {
+        ToolState::Done => tool
+            .result
+            .lines()
+            .filter_map(|l| l.strip_prefix("- "))
+            .collect(),
+        _ => Vec::new(),
+    };
+    for stage in &laid {
+        let (name, ids) = stage.split_once(": ").unwrap_or((stage, ""));
+        rows.push((name.to_owned(), titles(&mut ids.split(", "))));
+    }
+    let asked = tool.arguments["stages"]
+        .as_array()
+        .map_or(&[][..], Vec::as_slice);
+    for (i, stage) in asked.iter().enumerate().filter(|_| laid.is_empty()) {
+        let name = match stage["name"].as_str().unwrap_or_default() {
+            "" => format!("Stage {}", i + 1),
+            name => name.to_owned(),
+        };
+        let ids = stage["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        rows.push((name, titles(&mut ids.into_iter())));
+    }
+    for m in tool.arguments["moves"].as_array().into_iter().flatten() {
+        let ids = m["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        let point = |v: &Value| {
+            let n = |i: usize| {
+                v[i].as_f64()
+                    .map_or(String::new(), |f| value(&serde_json::json!(f)))
+            };
+            format!("{}, {}", n(0), n(1))
+        };
+        let how = match (m.get("to"), m.get("by")) {
+            (Some(to), _) => format!("to {}", point(to)),
+            (_, Some(by)) => format!("by {}", point(by)),
+            _ => String::new(),
+        };
+        rows.push((
+            "Moved".into(),
+            format!("{} {how}", titles(&mut ids.into_iter()))
+                .trim()
+                .to_owned(),
+        ));
+    }
+    for line in tool
+        .result
+        .lines()
+        .filter(|_| tool.state == ToolState::Done)
+    {
+        if let Some(ids) = line.strip_prefix("Locked, left where they were: ") {
+            rows.push((
+                "Locked".into(),
+                titles(&mut ids.trim_end_matches('.').split(", ")),
+            ));
+        }
+    }
+    if let Some(name) = tool.arguments["name"].as_str() {
+        rows.push(("Tab".into(), name.to_owned()));
+    }
+    rows
+}
+
 /// "Made 2 pictures in 8 s", from the files a run names.
 fn ran(tool: &ToolUse) -> String {
     let made = |line: &str| line.contains(" made \"");
@@ -488,6 +591,9 @@ pub fn sent(tool: &ToolUse, names: &dyn Titles) -> Vec<(String, String)> {
             .iter()
             .flat_map(|op| step_rows(op, names))
             .collect();
+    }
+    if tool.name == "tidy_workflow" {
+        return tidy_rows(tool, names);
     }
     let Some(args) = tool.arguments.as_object() else {
         return Vec::new();
@@ -919,5 +1025,50 @@ mod tests {
             "1 node removed"
         );
         assert_eq!(changed(&doc(20, true), &doc(20, true), &Sdxl), "");
+    }
+
+    #[test]
+    fn a_tidy_says_how_many_nodes_went_into_how_many_stages_and_the_tabs_name() {
+        let args = json!({"stages": [{"name": "Models", "nodes": ["n_pos"]}, {"name": "Output", "nodes": ["n_decode"]}], "name": "Portrait"});
+        let result = "Tidied the workflow: 2 nodes in 2 stages.\n- Models: n_pos\n- Output: n_decode\nRenamed the tab to \"Portrait\".";
+        let t = tool("tidy_workflow", args.clone(), ToolState::Done, result);
+        assert_eq!(
+            line(&t, &Sdxl, false),
+            "Tidied the workflow: 2 nodes in 2 stages, renamed the tab to “Portrait”"
+        );
+        let row = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+        assert_eq!(
+            sent(&t, &Sdxl),
+            [
+                row("Models", "Prompt"),
+                row("Output", "VAE Decode"),
+                row("Tab", "Portrait")
+            ]
+        );
+        let running = tool("tidy_workflow", args, ToolState::Running, "");
+        assert_eq!(line(&running, &Sdxl, false), "Tidying the workflow");
+        assert_eq!(sent(&running, &Sdxl)[0], row("Models", "Prompt"));
+        let named = tool(
+            "tidy_workflow",
+            json!({"name": "Portrait"}),
+            ToolState::Done,
+            "Renamed the tab to \"Portrait\".",
+        );
+        assert_eq!(line(&named, &Sdxl, false), "Renamed the tab to “Portrait”");
+        let failed = tool(
+            "tidy_workflow",
+            json!({}),
+            ToolState::Failed,
+            "there is no node x in root",
+        );
+        assert_eq!(line(&failed, &Sdxl, false), "Could not tidy the workflow");
+        let moved = tool(
+            "tidy_workflow",
+            json!({"moves": [{"ids": ["n_base"], "by": [100, 0]}]}),
+            ToolState::Done,
+            "Moved 1 node.",
+        );
+        assert_eq!(line(&moved, &Sdxl, false), "Moved 1 node");
+        assert_eq!(sent(&moved, &Sdxl), [row("Moved", "Sampler by 100, 0")]);
     }
 }
