@@ -28,4 +28,4 @@ Find every face, redraw each one at a higher resolution with an inpainting pass 
 - **Image** (`Image`)
 - **Face mask** (`Mask`)
 
-Node type `graft.detect@1.1/FaceDetailer`, category `detail`.
+Node type `graft.detect@1.2/FaceDetailer`, category `detail`.

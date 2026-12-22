@@ -25,6 +25,7 @@ LoRAs come with licences of their own.
 | [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) | [text to image](../assets/templates/zimage-turbo.graft) | Apache 2.0 |
 | [Qwen-Image 2512](https://huggingface.co/Qwen/Qwen-Image-2512) | [text to image](../assets/templates/qwen-image-text-to-image.graft), [8 steps](../examples/qwen-image-lightning.graft) | Apache 2.0 |
 | [Qwen-Image 2.1 and 2.1 Turbo](https://huggingface.co/Qwen/Qwen-Image-2.1) | [Turbo](../assets/templates/qwen-image-21-text-to-image.graft), [2.1 with a Turbo LoRA](../examples/qwen-image-21-turbo-lora.graft) | Qwen Research License<sup>NC</sup> |
+| [Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) | [text to image](../assets/templates/ideogram-4.6-text-to-image.graft), [2 steps](../examples/ideogram-4.6-2-step-lora.graft), [3 steps](../examples/ideogram-4.6-3-step-lora.graft), [magic prompt](../examples/ideogram-4.6-magic-prompt.graft) | Ideogram 4.6 Non-Commercial License<sup>NC</sup>; gated: accept its terms on Hugging Face and save a token |
 | [Krea 2 Turbo](https://huggingface.co/krea/Krea-2-Turbo) and [Raw](https://huggingface.co/krea/Krea-2-Raw) | [Turbo](../assets/templates/krea-2-text-to-image.graft), [Raw](../assets/templates/krea-2-raw-text-to-image.graft) | Krea 2 Community License<sup>R</sup>: commercial use below 1 million USD yearly revenue |
 | [Anima](https://huggingface.co/circlestone-labs/Anima) | [text to image](../assets/templates/anima-text-to-image.graft), [turbo](../examples/anima-turbo.graft) | CircleStone Labs licence<sup>NC</sup>; the pictures may be used commercially |
 | [MOSS-Image SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [text to image](../assets/templates/moss-text-to-image.graft) | Apache 2.0 |
@@ -42,6 +43,7 @@ LoRAs come with licences of their own.
 | Qwen-Image 2.1 Turbo | [three pictures](../examples/qwen-image-21-edit.graft) | as above<sup>NC</sup> |
 | Krea 2 Turbo with an edit LoRA | [edit a picture](../assets/templates/krea-2-edit.graft) | as above<sup>R</sup> |
 | MOSS-Image SFT with the edit LoRA | [edit a picture](../assets/templates/moss-edit.graft) | as above |
+| Ideogram 4.6 dev | [edit a picture](../assets/templates/ideogram-4.6-edit.graft), [outpaint](../examples/ideogram-4.6-outpaint-lora.graft), [restore and upscale](../examples/ideogram-4.6-upscale-lora.graft) | as above<sup>NC</sup> |
 | MiniMax H3-Image | [edit a picture](../examples/h3-image-edit.graft) | as above<sup>R</sup> |
 
 ### Video
@@ -258,6 +260,7 @@ This table says which files the loaders read. It names more variants than the li
 |---|---|
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
+| Ideogram 4.6 dev | the int8 ConvRot or bf16 transformer, the Qwen3-VL-8B text encoder, the FLUX.2 VAE, the step, outpaint and restore LoRAs and the magic prompt LoRA; edits with references; [family page](families/ideogram-4.6.md) |
 | Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
 | Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
 | Anima | the Cosmos-Predict2 2B anime model (its LLM adapter is inside the file), the Qwen3 0.6B text encoder and the Qwen-Image VAE; [family page](families/anima.md) |

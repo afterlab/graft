@@ -24,7 +24,8 @@ Flow shift modes (the descriptor's or family's `sampling.shift` block, `Sampling
   mu = ln s);
 - `sigmas` {list}: a saved schedule (distilled models: Qwen-Image 2.1 Turbo, LTX distilled) that replaces the
   scheduler's (resampled linearly when the step count differs); the table is unshifted;
-- `logit_normal` {mu, std}: sigma = sigmoid(mu + std * Phi^-1(t)), the logit-normal quantiles.
+- `logit_normal` {mu, std, alpha, base_pixels}: sigma = sigmoid(mu + std * Phi^-1(t)), the logit-normal quantiles; with `alpha`
+  the mean moves with the picture's size, mu + alpha * log(pixels / base_pixels) (Ideogram 4.6: 1.25 + 0.25 log(pixels / 512^2)).
 """
 
 from __future__ import annotations
@@ -319,6 +320,8 @@ class SamplingSpec:
     empirical: str = "flux2"  # empirical: EMPIRICAL's function
     sigmas: tuple[float, ...] | None = None  # sigmas: the saved schedule
     std: float = 1.0  # logit_normal: mu is `mu` (default 0)
+    alpha: float = 0.0  # logit_normal: the mean's shift per log of the pixel count against `base_pixels`
+    base_pixels: int = 512 * 512
 
     @classmethod
     def of(cls, descriptor: dict[str, Any], arch: str) -> SamplingSpec:
@@ -356,6 +359,8 @@ class SamplingSpec:
             empirical=str(shift.get("fn", "flux2")),
             sigmas=None if saved is None else tuple(float(s) for s in saved),
             std=float(shift.get("std", 1.0)),
+            alpha=float(shift.get("alpha", 0.0)),
+            base_pixels=int(shift.get("base_pixels", 512 * 512)),
         )
 
     def build(self, *, width: int, height: int, seq: int | None = None, steps: int | None = None) -> ModelSampling:
@@ -380,7 +385,10 @@ class SamplingSpec:
                 raise ValueError("a saved flow schedule needs its list of sigmas")
             return FlowSchedule(None, saved=list(self.sigmas))
         if mode == "logit_normal":
-            return FlowSchedule(None, logit_normal=(0.0 if self.mu is None else self.mu, self.std))
+            mu = 0.0 if self.mu is None else self.mu
+            if self.alpha:
+                mu += self.alpha * math.log(width * height / self.base_pixels)
+            return FlowSchedule(None, logit_normal=(mu, self.std))
         if mode == "empirical":
             fn = EMPIRICAL.get(self.empirical)
             if fn is None:

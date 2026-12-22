@@ -361,6 +361,11 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `krea-2-edit` | Krea 2 Turbo with a Krea 2 edit LoRA edits `input/source.png` from an instruction (grounded prompt, reference fitted to the output) |
 | `moss` | MOSS-Image text to image, 28 steps: MOSS-Image SFT text to image at 1024x1024: Qwen3.5-9B prompt and negative, 28 Euler steps on the simple schedule (sigma shift 5), CFG 3 with the negative side skipping block 22, the FLUX.2 VAE, fixed seed |
 | `moss-edit` | MOSS-Image edit a picture, fixed seed: Edit one picture with the MOSS edit LoRA on MOSS-Image SFT: the source scaled to one megapixel and encoded, added as the reference of both the prompt and the negative (reference tokens at t = 0, attending only to themselves), the output the size of the source (its latent at denoise 1), 30 Euler steps at CFG 4 with the negative side skipping block 22 |
+| `ideogram-4.6-2-step-lora` | Ideogram 4.6 dev with the 2-step DMD2 LoRA: its own schedule at 2 steps, no guidance, 1024x1024 (non-commercial licence) |
+| `ideogram-4.6-3-step-lora` | Ideogram 4.6 dev with the 3-step eDMD LoRA: 3 steps, no guidance, 1824x1024 (non-commercial licence) |
+| `ideogram-4.6-magic-prompt` | the Ideogram 4.6 magic prompt (its LoRA on the Qwen3-VL-8B) writes the JSON caption of a short prompt, drawn at 2048x2048 in 12 steps and saved beside the picture (non-commercial licence) |
+| `ideogram-4.6-outpaint-lora` | Ideogram 4.6 dev with the outpaint LoRA at 0.5: `input/fox.jpg` on a gray 1600x736 canvas as the reference, the gray filled with more of the scene, snapback puts the picture's pixels back (non-commercial licence) |
+| `ideogram-4.6-upscale-lora` | Ideogram 4.6 dev with the restore LoRA: `input/speaker-low-res.jpg` at one megapixel as the reference, redrawn sharp at 2656x1488 (non-commercial licence) |
 | `prompt-enhancer-qwen-image-21` | the Qwen-Image 2.1 prompt enhancer rewrites a short prompt (greedy), saved with Save text |
 | `qwen-image` | Qwen-Image 2512 (Q4_K_M GGUF) at 1024x1024, 30 steps, true CFG 4, the transformer at a 12 GB VRAM budget |
 | `qwen-image-21-fun-controlnet` | Qwen-Image 2.1 Turbo following a Depth Anything 3 depth map through the Qwen-Image 2.1 Fun ControlNet Union patch |

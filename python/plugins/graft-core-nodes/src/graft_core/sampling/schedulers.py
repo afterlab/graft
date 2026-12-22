@@ -2,7 +2,8 @@
 
 normal (uniform in table index), sgm_uniform (uniform over steps + 1 points, last dropped), simple
 (strided picks from the table), karras (Karras et al. 2022, rho = 7), exponential (log-uniform), beta
-(table indices at the quantiles of Beta(0.6, 0.6), Lee et al. 2024, repeated indices dropped).
+(table indices at the quantiles of Beta(0.6, 0.6), Lee et al. 2024, repeated indices dropped), ideogram_logit_normal
+(Ideogram 4.6: the model's logit-normal quantiles at evenly spaced points, clamped to logSNR -15..18).
 `denoise < 1` builds round(steps / denoise) steps and keeps the last `steps`; its karras and exponential curves top
 out at `ms.partial_sigma_max()`, which on zero-terminal-SNR models is the sigma_max without the rescale (14.61, not
 4518.76), so a low-denoise pass starts at a low sigma as on other SDXL models. `discard_penultimate` (UniPC)
@@ -21,7 +22,8 @@ import torch
 
 from graft_core.sampling.model_sampling import ModelSampling
 
-SCHEDULERS = ("normal", "karras", "exponential", "sgm_uniform", "simple", "beta")
+SCHEDULERS = ("normal", "karras", "exponential", "sgm_uniform", "simple", "beta", "ideogram_logit_normal")
+LOGSNR_MIN, LOGSNR_MAX = -15.0, 18.0
 
 
 def append_zero(x: torch.Tensor) -> torch.Tensor:
@@ -75,8 +77,19 @@ def beta(ms: ModelSampling, steps: int, a: float = 0.6, b: float = 0.6) -> torch
     return append_zero(ms.table[kept])
 
 
+def ideogram_logit_normal(ms: ModelSampling, steps: int) -> torch.Tensor:
+    """Ideogram 4.6's schedule (diffusers `_logit_normal_sigmas`): at s = linspace(0, 1, steps + 1) the model time
+    t = 1 - sigmoid(mu + std * Phi^-1(s)) clamped to logSNR -15..18, sigma = 1 - t reversed, the last dropped, then 0. mu and
+    std are the model's logit-normal ones (a model without them: 0 and 1)."""
+    mu, std = getattr(ms, "logit_normal", None) or (0.0, 1.0)
+    s = torch.linspace(0.0, 1.0, steps + 1, dtype=torch.float64)
+    t = 1.0 - torch.special.expit(mu + std * torch.special.ndtri(s))
+    t = t.clamp(1.0 / (1.0 + math.exp(0.5 * LOGSNR_MAX)), 1.0 / (1.0 + math.exp(0.5 * LOGSNR_MIN)))
+    return append_zero((1.0 - t).flip(0)[:-1].float())
+
+
 _BY_NAME = {"normal": normal, "karras": karras, "exponential": exponential, "sgm_uniform": sgm_uniform,
-            "simple": simple, "beta": beta}
+            "simple": simple, "beta": beta, "ideogram_logit_normal": ideogram_logit_normal}
 
 
 def saved_sigmas(saved: list[float], steps: int) -> torch.Tensor:

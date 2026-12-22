@@ -24,4 +24,4 @@ Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX and
 
 - **latent** (`Latent<A>`)
 
-Node type `graft.core@1.3/Sampler`, category `sampling`.
+Node type `graft.core@1.4/Sampler`, category `sampling`.

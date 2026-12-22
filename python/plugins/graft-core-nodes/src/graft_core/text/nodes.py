@@ -94,7 +94,7 @@ for _id, _title, _subtype, _repo, _rev, _path, _size, _sha, _license in _DOWNLOA
 
 @g.node(
     id="LoadTextEncoder",
-    version="1.1",
+    version="1.2",
     title="Load text encoder (Qwen3, Qwen-VL)",
     category="loaders/text-encoders",
     keywords=["CLIPLoader", "qwen text encoder", "llm text encoder", "qwen3", "qwen3-vl", "qwen2.5-vl", "qwen3.5", "load clip"],

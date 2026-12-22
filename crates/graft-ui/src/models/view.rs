@@ -48,6 +48,7 @@ pub fn arch_label(id: &str) -> String {
         "qwen_image21" => "Qwen-Image 2.1".to_owned(),
         "qwen_image" => "Qwen-Image".to_owned(),
         "krea2" => "Krea 2".to_owned(),
+        "ideogram46" => "Ideogram 4.6".to_owned(),
         "anima" => "Anima".to_owned(),
         "moss" => "MOSS-Image".to_owned(),
         "wan21" => "Wan 2.1".to_owned(),

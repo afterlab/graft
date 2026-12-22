@@ -31,4 +31,4 @@ Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Ups
 
 - **image** (`Image`)
 
-Node type `graft.core@1.0/TiledUpscale`, category `image/upscale`.
+Node type `graft.core@1.1/TiledUpscale`, category `image/upscale`.

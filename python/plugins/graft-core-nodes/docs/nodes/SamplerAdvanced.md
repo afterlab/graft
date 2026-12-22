@@ -28,4 +28,4 @@ Sampler over a slice of the step schedule: start and end step, optional initial 
 
 - **latent** (`Latent<A>`)
 
-Node type `graft.core@1.3/SamplerAdvanced`, category `sampling/advanced`.
+Node type `graft.core@1.4/SamplerAdvanced`, category `sampling/advanced`.

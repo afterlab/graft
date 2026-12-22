@@ -15,4 +15,4 @@ The sigma list a Sampler would build for this model, scheduler, step count and d
 
 - **sigmas** (`List<Float>`)
 
-Node type `graft.core@1.0/SchedulerSigmas`, category `sampling/sigmas`.
+Node type `graft.core@1.1/SchedulerSigmas`, category `sampling/sigmas`.
