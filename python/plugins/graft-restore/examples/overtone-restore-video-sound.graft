@@ -3,7 +3,7 @@
   "version": 1,
   "id": "0193f0a4-6b2e-7c4d-8e51-0b2d00000b21",
   "meta": {
-    "title": "Overtone: restore the sound of a video",
+    "title": "Overtone restores the sound of a video",
     "description": "Takes the sound of a clip (the sample is a 4 s clip with a low-bitrate, band-limited soundtrack at 22 kHz), restores it to 48 kHz stereo with Overtone and joins it back to the same pictures. The clip path is a placeholder: pick a file on the Load video node.",
     "tags": [
       "overtone",
@@ -141,13 +141,13 @@
         "n_video": {
           "pos": [
             0,
-            0
+            250
           ]
         },
         "n_model": {
           "pos": [
             0,
-            300
+            0
           ]
         },
         "n_split": {
