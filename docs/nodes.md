@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 501 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (175), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (23), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 503 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (177), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (23), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -71,6 +71,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load Wan S2V model | `graft.core@1.1/LoadWanS2VModel` | Load the Wan 2.2 S2V 14B speech-to-video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored). Its defaults: shift 3, 40 steps, CFG 4.5, 16 fps. |
 | Load Wan VACE model | `graft.core@1.1/LoadWanVaceModel` | Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B expert (wire the high-noise one to the Sampler's model and the low-noise one to model_2). The Wan network and its VACE branch come from the same file. Quantised files and GGUF stay as stored. Condition it with Wan VACE (reference pictures, a control video). |
 | Load Ideogram 4.6 model | `graft.core@1.0/LoadIdeogram46Model` | Load the Ideogram 4.6 dev transformer from its single file: the int8 ConvRot file stays int8, the bf16 file bf16 (or fp8 by weight_dtype). variant sets the Sampler: dev 12 steps, 2step / 3step for the step LoRAs (the same schedule at 2 or 3 steps). Use with Load text encoder (a Qwen3-VL-8B file, family ideogram46) and Load VAE (the FLUX.2 VAE, family ideogram46). Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram. |
+| Load Loxi-Edit model | `graft.core@1.0/LoadLoxiEditModel` | Read the Loxi-Edit folder as released: high_noise_model/ and low_noise_model/ (one weights file each: bf16 as released, or fp16, fp8, int8 or GGUF copies) and replace.npz (its fixed text context). Each expert is a Wan 2.1 1.3B text-to-video network; the two together run the four steps of every chunk. Use it with Loxi-Edit replace character. |
 
 ### LLM
 
@@ -609,6 +610,12 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Video frames | `graft.core@1.0/VideoFrames` | The frames of a Video value as an image batch, with its frame rate, frame count and audio. A clip without audio gives silence of the clip's length (has audio is then off). |
 | Video from frames | `graft.core@1.0/VideoFromFrames` | Make a Video value from an image batch (one frame per image) at the given frame rate, with optional audio. The audio is cut or padded with silence to the clip's length by sample count (its own sample rate is kept). |
 | Video length | `graft.core@1.0/VideoLength` | Frame count for a duration (or a frame count) rounded to a video family's frames rule (Wan 4n+1, LTX 8n+1, H3 17n+5), with the latent frames it makes and its length in seconds. |
+
+### Loxi-Edit
+
+| Node | Type | What it does |
+|---|---|---|
+| Loxi-Edit replace character | `graft.core@1.0/LoxiEditReplaceCharacter` | Replace the performer of a driving video with the character of a reference picture (a person, an anime character or an animal), keeping the motion, the expressions and the scene. The video goes through in chunks of four frames (the first five), each in four steps of the two experts; the frames are scaled to cover width x height and cut in the middle, the picture is scaled to fit and padded with white. The result has the driving video's frame rate and its sound, and 1 + 4 k of its frames. Takes the Wan 2.1 VAE (Load VAE, family wan21); no prompt. |
 
 ### LTX
 

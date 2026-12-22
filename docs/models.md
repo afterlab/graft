@@ -73,6 +73,7 @@ LoRAs come with licences of their own.
 | [Wan 2.2 Fun Control 5B](https://huggingface.co/alibaba-pai/Wan2.2-Fun-5B-Control) | [control video](../assets/templates/wan22-fun-control.graft) | Apache 2.0 |
 | [Wan 2.2 Animate 14B](https://huggingface.co/Wan-AI/Wan2.2-Animate-14B) | [move a character](../examples/wan22-animate-14b.graft), [replace a person](../assets/templates/wan22-animate-replace.graft) | Apache 2.0 |
 | [SCAIL-2](https://huggingface.co/zai-org/SCAIL-2) | [move a character](../assets/templates/scail2-animate.graft), [long clip](../examples/wan21-scail2-long.graft) | MIT |
+| [Loxi-Edit](https://huggingface.co/Soul-AILab/Loxi-Edit) (character replacement, 1.3B) | [replace a person](../assets/templates/loxi-edit-replace-character.graft) | Apache 2.0 |
 | [MAGREF 14B](https://huggingface.co/MAGREF-Video/MAGREF) | [from pictures of a person or thing](../assets/templates/wan21-magref-reference-to-video.graft) | Apache 2.0 ([project page](https://github.com/MAGREF-Video/MAGREF)) |
 
 ### Talking people
@@ -273,6 +274,7 @@ This table says which files the loaders read. It names more variants than the li
 | FLUX.1 Krea dev and Kontext dev | the FLUX.1 files below, with reference editing for Kontext; [family page](families/flux1-krea-kontext.md) |
 | Stable Diffusion 1.5 | single-file checkpoints and textual-inversion embeddings; [family page](families/sd15.md) |
 | Wan 2.1 and Wan 2.2 | video DiTs (T2V, I2V, first/last frame, TI2V 5B, the A14B experts) as bf16, fp8, quantised formats or GGUF, the umT5-XXL text encoder, the Wan 2.1 or 2.2 VAE and CLIP ViT-H for image conditioning; Fun Control and Camera, SCAIL-2, VACE, S2V, Animate, MAGREF, HuMo and InfiniteTalk on the same network; [Wan](families/wan.md), [control](families/wan-control.md), [S2V and Animate](families/wan-s2v-animate.md), [MAGREF and HuMo](families/wan-magref-humo.md), [InfiniteTalk](families/wan-infinitetalk.md) |
+| Loxi-Edit | the release's folder: two Wan 2.1 T2V 1.3B experts (bf16 as released, or the storages the Wan loader reads) and the text context `replace.npz`, with the Wan 2.1 VAE; character replacement in a video, four steps per chunk; [family page](families/loxi-edit.md) |
 | LTX-2.5 | the 22B audio-video transformer (distilled or dev, GGUF, fp8 or bf16), the Gemma 4 text encoder, the video and audio VAEs and the latent upscalers; pack `graft-ltx`; [family page](families/ltx-2.5.md) |
 | HunyuanVideo 1.5 | 480p and 720p T2V and I2V transformers, the 720p and 1080p super-resolution stage, the Qwen2.5-VL-7B and byT5 text encoders and its VAE; pack `graft-hunyuan-video`; [family page](families/hunyuan-video-15.md) |
 | MiniMax H3 and H3-Image | the video-with-sound DiT and the image DiT, their text encoder and the video, audio and image VAEs; [family page](families/minimax-h3.md) |
