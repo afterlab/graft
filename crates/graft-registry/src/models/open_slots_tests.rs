@@ -1139,6 +1139,26 @@ fn a_vae_slot_takes_the_standard_vae_of_its_family() {
 }
 
 #[test]
+fn a_text_encoder_slot_follows_its_family_input() {
+    let all = vaes_and_encoders(&plugin_rules());
+    // SANA-Video 2.5 reads the Qwen3-VL-4B-Instruct that Krea 2 reads.
+    for family in ["krea2", "sana_video25"] {
+        let slot = serde_json::json!({ "name": "*", "kind": "text_encoder" });
+        let got = fill_one(
+            "graft.core@1.0/LoadTextEncoder",
+            "file",
+            slot,
+            Some(family),
+            &all,
+        );
+        assert_eq!(
+            got.name, "z/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+            "{family}"
+        );
+    }
+}
+
+#[test]
 fn a_slot_that_names_no_family_is_not_guessed() {
     let mut models = vaes_and_encoders(&plugin_rules());
     models.extend(others(&plugin_rules()));

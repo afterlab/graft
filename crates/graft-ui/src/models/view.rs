@@ -56,6 +56,7 @@ pub fn arch_label(id: &str) -> String {
         "h3" => "MiniMax H3".to_owned(),
         "h3_image" => "MiniMax H3 Image".to_owned(),
         "ltx2" => "LTX-2.5".to_owned(),
+        "sana_video25" => "SANA-Video 2.5".to_owned(),
         "hunyuan_video15" => "HunyuanVideo 1.5".to_owned(),
         "whisper" => "Whisper".to_owned(),
         other => other.to_uppercase(),

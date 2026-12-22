@@ -142,13 +142,14 @@ class Text(unittest.TestCase):
 
         state = load_file(self.qwen3)
         keys = sorted(state)
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp) / "qwen3-folder"
-            folder.mkdir()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # the loaded encoder maps the shards (Windows)
+            folder, twice = Path(tmp) / "qwen3-folder", Path(tmp) / "twice"
             half = len(keys) // 2
-            save_file({k: state[k] for k in keys[:half]}, folder / "model-00001-of-00002.safetensors")
-            save_file({k: state[k] for k in keys[half:]}, folder / "model-00002-of-00002.safetensors")
-            (folder / "config.json").write_text("{}", encoding="utf-8")
+            for where, second in ((folder, keys[half:]), (twice, keys[:half])):
+                where.mkdir()
+                save_file({k: state[k] for k in keys[:half]}, where / "model-00001-of-00002.safetensors")
+                save_file({k: state[k] for k in second}, where / "model-00002-of-00002.safetensors")
+                (where / "config.json").write_text("{}", encoding="utf-8")
             one, cut = text.inspect_encoder(self.qwen3), text.inspect_encoder(folder)
             self.assertEqual((cut.family, cut.subtype, cut.layers, cut.prefix), (one.family, one.subtype, one.layers, one.prefix))
             sizes = sum(p.stat().st_size for p in folder.glob("*.safetensors"))
@@ -157,9 +158,8 @@ class Text(unittest.TestCase):
             got = [text.encode_with(self.ctx, text.load_text_encoder(self.ctx, self.ref(p), arch="zimage", layers=LAYERS), recipe, ["a fox"])
                    for p in (self.qwen3, folder)]
             self.assertTrue(torch.equal(got[0].embeds[0], got[1].embeds[0]))
-            (folder / "model-00002-of-00002.safetensors").write_bytes((folder / "model-00001-of-00002.safetensors").read_bytes())
             with self.assertRaisesRegex(ValueError, "is in two shards"):
-                text.inspect_encoder(folder)
+                text.inspect_encoder(twice)
 
     def test_generate_text_takes_earlier_turns(self):
         """A worked example before the question (SANA-Video's rewriter): the model's chat template over every turn."""
