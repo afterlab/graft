@@ -4,16 +4,6 @@ use crate::frame;
 use crate::models::Status;
 use gpui_kit::component::tooltip::Tooltip;
 
-/// The panel buttons at the left end of the bar (the left sidebar's) and at its right end.
-const LEFT_PANELS: [PanelKind; 2] = [PanelKind::Workflows, PanelKind::Templates];
-const RIGHT_PANELS: [PanelKind; 5] = [
-    PanelKind::Queue,
-    PanelKind::Log,
-    PanelKind::Outputs,
-    PanelKind::Models,
-    PanelKind::Assistant,
-];
-
 fn panel_icon(kind: PanelKind) -> Icon {
     match kind {
         PanelKind::Workflows => Icon::Tree,
@@ -44,6 +34,14 @@ impl Shell {
             _ => Some((Icon::Plug, "No engine", false)),
         };
         let packs = bridge.missing_packs().map(|_| runs::packs_missing());
+        // The panel buttons follow the panels: the left sidebar's at the left end of the bar, the bottom panel's
+        // and then the right sidebar's at its right end.
+        let places = self.arrangement();
+        let left: Vec<PanelKind> = places.tabs(DockPlacement::Left).collect();
+        let right: Vec<PanelKind> = places
+            .tabs(DockPlacement::Bottom)
+            .chain(places.tabs(DockPlacement::Right))
+            .collect();
         let (run, blocked) = (self.run_segment(cx), self.blocked_segment(cx));
         // The engine text is the first thing to go when a narrow bar needs the room for a message.
         let counter =
@@ -63,7 +61,7 @@ impl Shell {
             .h(chrome::status_bar_height())
             .px(theme::px_space(tk::Space::Xs))
             .gap(theme::px_space(tk::Space::M))
-            .child(group().children(LEFT_PANELS.map(|k| self.panel_button(k, cx))))
+            .child(group().children(left.into_iter().map(|k| self.panel_button(k, cx))))
             .children(engine)
             .children(packs)
             // What is running or why Run is blocked takes the room that is left and ends in an ellipsis; the
@@ -87,15 +85,11 @@ impl Shell {
                     .children(self.agent_badge(cx))
                     .child(self.approvals_badge(cx)),
             )
-            .child(
-                group().children(RIGHT_PANELS.into_iter().filter(|k| k.enabled()).map(
-                    |k| match k {
-                        PanelKind::Models => self.models_button(cx),
-                        PanelKind::Assistant => self.assistant_button(cx),
-                        _ => self.panel_button(k, cx),
-                    },
-                )),
-            )
+            .child(group().children(right.into_iter().map(|k| match k {
+                PanelKind::Models => self.models_button(cx),
+                PanelKind::Assistant => self.assistant_button(cx),
+                _ => self.panel_button(k, cx),
+            })))
     }
 
     /// A panel's button: bright on a neutral fill while its region shows it, muted otherwise.
@@ -109,9 +103,10 @@ impl Shell {
         label: &str,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let shown = kind.home().and_then(|r| self.shown_panel(r, cx)) == Some(kind);
+        let shown = self.panel_shown(kind, cx);
         let hint = frame::hint(label, kind.show_action().as_ref());
         chrome::panel_button(("panel-button", kind as usize), panel_icon(kind), shown)
+            .debug_selector(move || format!("panel-button {}", kind.name()))
             .aria_label(label.to_owned())
             .aria_toggled(if shown { Toggled::True } else { Toggled::False })
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))

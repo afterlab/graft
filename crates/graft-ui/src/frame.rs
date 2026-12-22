@@ -4,8 +4,12 @@
 //! panel's own buttons, then the close button). A panel only fills the space under the header, so no region can look different from another.
 //!
 //! The dock area keeps the layout (which region holds which panels, sizes, what is open); this file is
-//! only its appearance and the pointer handling of the dividers.
+//! its appearance, the pointer handling of the dividers and the moving of panel tabs: a tab is dragged to a
+//! place in any region's header or onto a region (a line shows where it lands; while a tab is dragged a closed
+//! region shows a drop place of its own, `drop_place`), or moved with its menu (right click, or the menu key on
+//! the header). The area itself is locked: it never splits a region or moves a panel by itself.
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::dock::{
     DockArea, DockAreaRenderer, DockContext, DockEvent, DockPlacement, TabGroupContext,
     TabGroupRenderer,
@@ -14,14 +18,21 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens as tk;
-use std::{cell::Cell, rc::Rc};
+use std::collections::HashMap;
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use crate::actions;
+use crate::arrangement::PanelMove;
 use crate::chrome::icon_button;
 use crate::icons::Icon;
 use crate::layout_store::LAYOUT_VERSION;
 use crate::panels::{PanelKind, PanelSet};
+use crate::popup::{self, Item};
 use crate::rows;
+use crate::shell::Shell;
 use crate::theme::{self, StyledExt};
 
 /// The height of every region's header, the same as the workflow tab row beside it.
@@ -56,15 +67,28 @@ pub fn hint(name: &str, action: &dyn Action) -> String {
     }
 }
 
-/// The dock area of the window, drawn by the panel frame.
-pub fn dock_area(panels: PanelSet, window: &mut Window, cx: &mut App) -> Entity<DockArea> {
+/// The dock area of the window, drawn by the panel frame. `shell` moves the panels the frame's tabs are dragged
+/// or their menus send.
+pub fn dock_area(
+    panels: PanelSet,
+    shell: WeakEntity<Shell>,
+    keys: Rc<HeaderKeys>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<DockArea> {
     cx.new(|cx| {
         let frame = PanelFrame {
             area: cx.entity().downgrade(),
             dragging: Rc::default(),
             panels,
+            shell,
+            keys,
         };
-        DockArea::new("graft", Some(LAYOUT_VERSION), window, cx).with_renderer(Rc::new(frame))
+        let mut area =
+            DockArea::new("graft", Some(LAYOUT_VERSION), window, cx).with_renderer(Rc::new(frame));
+        // The tabs move only the frame's own way: the area's own drags would split a region.
+        area.set_locked(true, window, cx);
+        area
     })
 }
 
@@ -74,6 +98,133 @@ struct PanelFrame {
     dragging: Rc<Cell<Option<DockPlacement>>>,
     /// Where a header gets the shown panel's buttons from.
     panels: PanelSet,
+    shell: WeakEntity<Shell>,
+    keys: Rc<HeaderKeys>,
+}
+
+/// A panel tab being dragged.
+#[derive(Clone, Copy, Debug)]
+pub struct PanelDrag(pub PanelKind);
+
+/// What hangs under the pointer while a panel tab is dragged: its name, as a workflow tab's does.
+struct PanelGhost(&'static str);
+
+impl Render for PanelGhost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let label = div()
+            .px(theme::px_space(tk::Space::M))
+            .h(header_height())
+            .flex()
+            .items_center()
+            .border_1()
+            .border_color(theme::color(tk::ColorRole::Border))
+            .bg(theme::color(tk::ColorRole::Surface))
+            .text_color(theme::color(tk::ColorRole::Foreground))
+            .type_role(tk::TypeRole::Ui)
+            .whitespace_nowrap()
+            .child(self.0);
+        div().pt(header_height()).child(label)
+    }
+}
+
+/// The keyboard in the region headers: each header is one stop of the Tab key, the arrows move a ring along its
+/// tabs, Enter shows the tab under it and the menu key opens that tab's menu.
+#[derive(Default)]
+pub struct HeaderKeys {
+    focus: RefCell<HashMap<DockPlacement, FocusHandle>>,
+    cursor: RefCell<HashMap<DockPlacement, PanelKind>>,
+    /// Where each header was drawn, for the menu the keyboard opens.
+    places: RefCell<HashMap<DockPlacement, Bounds<Pixels>>>,
+}
+
+impl HeaderKeys {
+    /// The keyboard goes to a region's header, the ring on the tab it shows.
+    #[cfg(test)]
+    pub fn focus_header(&self, region: DockPlacement, window: &mut Window, cx: &mut App) {
+        let focus = self.focus(region, cx);
+        window.focus(&focus, cx);
+    }
+
+    /// Whether a region's header has the keyboard.
+    #[cfg(test)]
+    pub fn header_focused(&self, region: DockPlacement, window: &Window, cx: &App) -> bool {
+        self.focus(region, cx).is_focused(window)
+    }
+
+    fn focus(&self, region: DockPlacement, cx: &App) -> FocusHandle {
+        self.focus
+            .borrow_mut()
+            .entry(region)
+            .or_insert_with(|| cx.focus_handle().tab_stop(true))
+            .clone()
+    }
+}
+
+/// A panel moved by a drop or a menu: the shell moves it, and a header that had the keyboard keeps it, on the
+/// tab where it is now.
+fn move_panel(
+    shell: &WeakEntity<Shell>,
+    keys: &Rc<HeaderKeys>,
+    kind: PanelKind,
+    to: PanelMove,
+    keyboard: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let moved = shell.update(cx, |shell, cx| {
+        shell.move_panel(kind, to, window, cx);
+        shell.region_of(kind)
+    });
+    if let (true, Ok(Some(region))) = (keyboard, moved) {
+        keys.cursor.borrow_mut().insert(region, kind);
+        let focus = keys.focus(region, cx);
+        window.focus(&focus, cx);
+    }
+}
+
+/// Where a closed region takes a dragged panel tab: a strip at its edge of the dock area, `inset` from the open
+/// sidebars beside the bottom panel. It names the region and lights while the tab is over it.
+pub fn drop_place(
+    region: DockPlacement,
+    inset: (Pixels, Pixels),
+    shell: WeakEntity<Shell>,
+) -> AnyElement {
+    let deep = theme::scaled(tk::dock::DROP_PLACE);
+    let (left, right) = inset;
+    div()
+        .id(("drop-place", region as usize))
+        .debug_selector(move || format!("drop-place {}", region_name(region)))
+        .absolute()
+        .map(|d| match region {
+            DockPlacement::Left => d.left_0().top_0().bottom_0().w(deep),
+            DockPlacement::Right => d.right_0().top_0().bottom_0().w(deep),
+            _ => d.left(left).right(right).bottom_0().h(deep),
+        })
+        .flex()
+        .items_center()
+        .justify_center()
+        .p(theme::px_space(tk::Space::S))
+        .bg(theme::color(tk::ColorRole::Surface))
+        .border_1()
+        .border_color(theme::color(tk::ColorRole::Border))
+        .type_role(tk::TypeRole::UiSmall)
+        .text_color(theme::color(tk::ColorRole::Muted))
+        .text_center()
+        .drag_over::<PanelDrag>(|s, _, _, _| {
+            s.bg(theme::color(tk::ColorRole::ChromeLit))
+                .border_color(theme::color(tk::ColorRole::Foreground))
+                .text_color(theme::color(tk::ColorRole::Foreground))
+        })
+        .on_drop(move |drag: &PanelDrag, window, cx| {
+            let kind = drag.0;
+            shell
+                .update(cx, |shell, cx| {
+                    shell.move_panel(kind, PanelMove::To(region, None), window, cx)
+                })
+                .ok();
+        })
+        .child(region_name(region))
+        .into_any_element()
 }
 
 impl DockAreaRenderer for PanelFrame {
@@ -109,6 +260,8 @@ impl DockAreaRenderer for PanelFrame {
     fn tab_group_renderer(&self) -> Rc<dyn TabGroupRenderer> {
         Rc::new(RegionFrame {
             panels: self.panels.clone(),
+            shell: self.shell.clone(),
+            keys: self.keys.clone(),
         })
     }
 }
@@ -249,33 +402,390 @@ fn within_limits(
 /// tab strip.
 struct RegionFrame {
     panels: PanelSet,
+    shell: WeakEntity<Shell>,
+    keys: Rc<HeaderKeys>,
 }
 
 fn kind_at(group: &TabGroupContext, ix: usize, cx: &App) -> Option<PanelKind> {
     PanelKind::from_name(group.panels().get(ix)?.panel_name(cx))
 }
 
-/// The region a group of panels is in (every panel has one home).
-fn home(group: &TabGroupContext, cx: &App) -> Option<DockPlacement> {
-    kind_at(group, 0, cx)?.home()
+/// The group's panel names, in tab order.
+fn kinds(group: &TabGroupContext, cx: &App) -> Vec<PanelKind> {
+    (0..group.panels().len())
+        .filter_map(|ix| kind_at(group, ix, cx))
+        .collect()
+}
+
+/// The group of a region's content, where a dropped tab joins the end of its tabs.
+fn content_group(region: DockPlacement) -> SharedString {
+    SharedString::from(format!("region-content-{}", region as usize))
+}
+
+impl RegionFrame {
+    /// The region a group of panels is in; `None` for the workspace.
+    fn region(&self, group: &TabGroupContext, cx: &App) -> Option<DockPlacement> {
+        let kind = kind_at(group, 0, cx).filter(|k| *k != PanelKind::Graph)?;
+        match self.shell.upgrade() {
+            Some(shell) => shell.read(cx).region_of(kind),
+            None => kind.home(),
+        }
+    }
+
+    /// A region's header: its tabs (one is a title) and the place after them at the left; at the right the shown
+    /// panel's buttons, then close.
+    fn header(
+        &self,
+        placement: DockPlacement,
+        group: &TabGroupContext,
+        actions: Vec<AnyElement>,
+        window: &Window,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let kinds = kinds(group, cx);
+        let active = kind_at(group, group.active_ix(), cx);
+        let focus = self.keys.focus(placement, cx);
+        let ring = focus.is_focused(window).then(|| {
+            let cursor = self.keys.cursor.borrow().get(&placement).copied();
+            cursor.filter(|k| kinds.contains(k)).or(active)
+        });
+        let alone = kinds.len() == 1;
+        let tabs = kinds.iter().map(|kind| Tab {
+            kind: *kind,
+            region: placement,
+            active: Some(*kind) == active,
+            alone,
+            ring: ring == Some(Some(*kind)),
+        });
+        let names = div()
+            // A press there leaves the keyboard where it is, as on a tab.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .items_center()
+            .overflow_hidden()
+            .gap(theme::px_space(tk::Space::L))
+            .children(tabs.map(|tab| self.panel_tab(tab, &kinds)))
+            .child(self.end_place(placement));
+        let close = hint(
+            &format!("Close {}", region_name(placement)),
+            toggle_action(placement).as_ref(),
+        );
+        let (keys, shell, places) = (self.keys.clone(), self.shell.clone(), self.keys.clone());
+        div()
+            .id(("region-header", placement as usize))
+            .role(Role::TabList)
+            .aria_label(region_name(placement))
+            .track_focus(&focus)
+            .on_key_down(move |e, window, cx| {
+                header_key(e, placement, &kinds, active, &keys, &shell, window, cx)
+            })
+            .on_prepaint(move |b, _, _| {
+                places.places.borrow_mut().insert(placement, b);
+            })
+            .w_full()
+            .flex_none()
+            .h(header_height())
+            .pl(rows::inset())
+            .pr(theme::px_space(tk::Space::Xs))
+            .flex()
+            .items_center()
+            .relative()
+            .text_color(theme::color(tk::ColorRole::Foreground))
+            // The line under the workflow tabs goes on under the headers at their sides.
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(theme::px_size(tk::Size::Hairline))
+                    .bg(theme::color(tk::ColorRole::Divider)),
+            )
+            .child(names)
+            .child(
+                div()
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    .debug_selector(move || format!("region-actions {}", region_name(placement)))
+                    .children(actions),
+            )
+            .child(
+                icon_button(
+                    ("region-close", placement as usize),
+                    Icon::Close,
+                    false,
+                    true,
+                )
+                .aria_label(close.clone())
+                .tooltip(move |window, cx| Tooltip::new(close.clone()).build(window, cx))
+                .on_click(move |_, window, cx| {
+                    window.dispatch_action(toggle_action(placement), cx)
+                }),
+            )
+    }
+
+    /// A panel's tab: plain text, underlined in accent while its panel shows (a lone tab is the region's title). It
+    /// never looks like a workflow tab (no fill, no close button, not joined to what is under it). It is dragged to
+    /// another place, takes a tab dropped on it before itself, and has a menu that moves it.
+    fn panel_tab(&self, tab: Tab, kinds: &[PanelKind]) -> Stateful<Div> {
+        let Tab {
+            kind,
+            region,
+            active,
+            alone,
+            ring,
+        } = tab;
+        let ink = if active || alone {
+            tk::ColorRole::Foreground
+        } else {
+            tk::ColorRole::Muted
+        };
+        let over = SharedString::from(format!("panel-tab-{}", kind as usize));
+        let (shell, keys) = (self.shell.clone(), self.keys.clone());
+        let first = kinds.first() == Some(&kind);
+        let (menu_shell, menu_keys, kinds) =
+            (self.shell.clone(), self.keys.clone(), kinds.to_vec());
+        div()
+            .id(("panel-tab", kind as usize))
+            .debug_selector(move || format!("panel-tab {}", kind.name()))
+            .group(over.clone())
+            .role(Role::Tab)
+            .aria_label(kind.title())
+            .aria_selected(active)
+            .h_full()
+            .flex()
+            .flex_none()
+            .items_center()
+            .relative()
+            .type_role(tk::TypeRole::Ui)
+            .whitespace_nowrap()
+            .text_color(theme::color(ink))
+            .cursor_pointer()
+            .when(!alone, |d| {
+                d.hover(|s| s.text_color(theme::color(tk::ColorRole::Foreground)))
+            })
+            // A press leaves the keyboard where it is; only the Tab key brings it to the header.
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_click(move |_, window, cx| window.dispatch_action(kind.show_action(), cx))
+            .on_mouse_down(MouseButton::Right, move |e, window, cx| {
+                cx.stop_propagation();
+                let below = menu_keys
+                    .places
+                    .borrow()
+                    .get(&region)
+                    .map_or(e.position, |b| point(e.position.x, b.bottom()));
+                let items = tab_menu(kind, region, &kinds, &menu_shell, &menu_keys, false);
+                popup::open(items, below, window, cx);
+            })
+            .on_drag(PanelDrag(kind), move |_, _, _, cx| {
+                cx.new(|_| PanelGhost(kind.title()))
+            })
+            .on_drop(move |drag: &PanelDrag, window, cx| {
+                let to = PanelMove::To(region, Some(kind));
+                move_panel(&shell, &keys, drag.0, to, false, window, cx);
+            })
+            .child(kind.title())
+            .child(landing(first).group_drag_over::<PanelDrag>(over, |s| {
+                s.bg(theme::color(tk::ColorRole::Foreground))
+            }))
+            .when(active && !alone, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(theme::px_size(tk::Size::SelectionEdge))
+                        .bg(theme::color(tk::ColorRole::Accent)),
+                )
+            })
+            .when(ring, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .border_1()
+                        .border_color(theme::color(tk::ColorRole::BorderActive)),
+                )
+            })
+    }
+
+    /// The rest of a header's left part: a tab dropped there, or on the region under it, goes after the last tab.
+    fn end_place(&self, region: DockPlacement) -> Stateful<Div> {
+        let over = SharedString::from(format!("panel-end-{}", region as usize));
+        let (shell, keys) = (self.shell.clone(), self.keys.clone());
+        div()
+            .id(("panel-end", region as usize))
+            .debug_selector(move || format!("panel-end {}", region_name(region)))
+            .group(over.clone())
+            .flex_1()
+            .min_w(theme::px_space(tk::Space::L))
+            .h_full()
+            .relative()
+            .on_drop(move |drag: &PanelDrag, window, cx| {
+                move_panel(
+                    &shell,
+                    &keys,
+                    drag.0,
+                    PanelMove::To(region, None),
+                    false,
+                    window,
+                    cx,
+                );
+            })
+            .child(
+                landing(false)
+                    .group_drag_over::<PanelDrag>(over, |s| {
+                        s.bg(theme::color(tk::ColorRole::Foreground))
+                    })
+                    .group_drag_over::<PanelDrag>(content_group(region), |s| {
+                        s.bg(theme::color(tk::ColorRole::Foreground))
+                    }),
+            )
+    }
+}
+
+/// One tab of a header, as it is drawn.
+struct Tab {
+    kind: PanelKind,
+    region: DockPlacement,
+    active: bool,
+    alone: bool,
+    /// The keyboard's ring is on it.
+    ring: bool,
+}
+
+/// The line that shows where a dragged tab lands: before a tab, or after the last one. It takes no room and
+/// shows only while a tab is dragged over its place.
+fn landing(first: bool) -> Div {
+    let width = theme::px_size(tk::Size::SelectionEdge);
+    // In the middle of the gap before its place; the first tab has none before it.
+    let gap = if first {
+        Pixels::ZERO
+    } else {
+        theme::px_space(tk::Space::L) / 2.0
+    };
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(-(gap + width / 2.0))
+        .w(width)
+}
+
+/// A tab's menu: to another region (at the end of its tabs) or one place along its own.
+fn tab_menu(
+    kind: PanelKind,
+    region: DockPlacement,
+    kinds: &[PanelKind],
+    shell: &WeakEntity<Shell>,
+    keys: &Rc<HeaderKeys>,
+    keyboard: bool,
+) -> Vec<Item> {
+    let item = |label: &str, to: PanelMove, enabled: bool| {
+        let (shell, keys) = (shell.clone(), keys.clone());
+        Item::new(label.to_owned(), move |window, cx| {
+            move_panel(&shell, &keys, kind, to, keyboard, window, cx)
+        })
+        .enabled(enabled)
+    };
+    let to = |place: DockPlacement| {
+        item(
+            &format!("Move to {}", region_name(place)),
+            PanelMove::To(place, None),
+            place != region,
+        )
+    };
+    vec![
+        to(DockPlacement::Left),
+        to(DockPlacement::Right),
+        to(DockPlacement::Bottom),
+        Item::separator(),
+        item(
+            "Move Left",
+            PanelMove::Along(-1),
+            kinds.first() != Some(&kind),
+        ),
+        item(
+            "Move Right",
+            PanelMove::Along(1),
+            kinds.last() != Some(&kind),
+        ),
+    ]
+}
+
+/// The keys of a focused header: Left and Right (Home, End) move the ring, Enter or Space shows the tab under it,
+/// the menu key (or F10) opens its menu.
+#[allow(clippy::too_many_arguments)]
+fn header_key(
+    e: &KeyDownEvent,
+    region: DockPlacement,
+    kinds: &[PanelKind],
+    active: Option<PanelKind>,
+    keys: &Rc<HeaderKeys>,
+    shell: &WeakEntity<Shell>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if kinds.is_empty() {
+        return;
+    }
+    let here = keys.cursor.borrow().get(&region).copied();
+    let here = here
+        .or(active)
+        .and_then(|k| kinds.iter().position(|x| *x == k))
+        .unwrap_or(0);
+    let to = match e.keystroke.key.as_str() {
+        "left" => here.saturating_sub(1),
+        "right" => (here + 1).min(kinds.len() - 1),
+        "home" => 0,
+        "end" => kinds.len() - 1,
+        "enter" | "space" => {
+            window.dispatch_action(kinds[here].show_action(), cx);
+            // Showing a panel may give it the keyboard; the header keeps it.
+            let focus = keys.focus(region, cx);
+            window.focus(&focus, cx);
+            return cx.stop_propagation();
+        }
+        "menu" | "f10" => {
+            let at = keys.places.borrow().get(&region).map(|b| b.bottom_left());
+            let items = tab_menu(kinds[here], region, kinds, shell, keys, true);
+            popup::open(items, at.unwrap_or_default(), window, cx);
+            return cx.stop_propagation();
+        }
+        _ => return,
+    };
+    keys.cursor.borrow_mut().insert(region, kinds[to]);
+    window.refresh();
+    cx.stop_propagation();
 }
 
 impl TabGroupRenderer for RegionFrame {
     fn frame(&self, group: &TabGroupContext, _: &mut Window, cx: &mut App) -> Stateful<Div> {
-        let surface = match home(group, cx) {
+        let surface = match self.region(group, cx) {
             Some(_) => tk::ColorRole::Surface,
             None => tk::ColorRole::Canvas,
         };
         div().id("region").bg(theme::color(surface))
     }
 
-    fn render_tab_bar(&self, group: &TabGroupContext, _: &mut Window, cx: &mut App) -> AnyElement {
-        match home(group, cx) {
+    fn render_tab_bar(
+        &self,
+        group: &TabGroupContext,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        match self.region(group, cx) {
             Some(placement) => {
                 let actions = kind_at(group, group.active_ix(), cx)
                     .map(|kind| self.panels.header_actions(kind, cx))
                     .unwrap_or_default();
-                header(placement, group, actions, cx).into_any_element()
+                self.header(placement, group, actions, window, cx)
+                    .into_any_element()
             }
             None => Empty.into_any_element(),
         }
@@ -286,125 +796,27 @@ impl TabGroupRenderer for RegionFrame {
         panel: AnyView,
         group: &TabGroupContext,
         _: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) -> AnyElement {
         if group.is_collapsed() {
             return Empty.into_any_element();
         }
+        let region = self.region(group, cx);
+        let (shell, keys) = (self.shell.clone(), self.keys.clone());
         div()
             .flex_1()
             .relative()
             .overflow_hidden()
+            // A tab dropped on a region joins the end of its tabs.
+            .when_some(region, |d, region| {
+                d.debug_selector(move || format!("region-content {}", region_name(region)))
+                    .group(content_group(region))
+                    .on_drop(move |drag: &PanelDrag, window, cx| {
+                        let to = PanelMove::To(region, None);
+                        move_panel(&shell, &keys, drag.0, to, false, window, cx);
+                    })
+            })
             .child(panel.cached(StyleRefinement::default().absolute().size_full()))
             .into_any_element()
     }
-}
-
-/// A region's header: what it holds at the left; at the right the shown panel's buttons, then close.
-fn header(
-    placement: DockPlacement,
-    group: &TabGroupContext,
-    actions: Vec<AnyElement>,
-    cx: &App,
-) -> Stateful<Div> {
-    let kinds: Vec<PanelKind> = (0..group.panels().len())
-        .filter_map(|ix| kind_at(group, ix, cx))
-        .collect();
-    let names = div()
-        .flex_1()
-        .min_w_0()
-        .h_full()
-        .flex()
-        .items_center()
-        .overflow_hidden()
-        .gap(theme::px_space(tk::Space::L));
-    let names = match kinds.as_slice() {
-        // One panel: its name as a title.
-        [kind] => names.child(
-            div()
-                .type_role(tk::TypeRole::Ui)
-                .whitespace_nowrap()
-                .child(kind.title()),
-        ),
-        _ => names.children(
-            kinds
-                .iter()
-                .enumerate()
-                .map(|(ix, kind)| panel_tab(*kind, ix == group.active_ix())),
-        ),
-    };
-    let close = hint(
-        &format!("Close {}", region_name(placement)),
-        toggle_action(placement).as_ref(),
-    );
-    div()
-        .id(("region-header", placement as usize))
-        .w_full()
-        .flex_none()
-        .h(header_height())
-        .pl(rows::inset())
-        .pr(theme::px_space(tk::Space::Xs))
-        .flex()
-        .items_center()
-        .relative()
-        .text_color(theme::color(tk::ColorRole::Foreground))
-        // The line under the workflow tabs goes on under the headers at their sides.
-        .child(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .h(theme::px_size(tk::Size::Hairline))
-                .bg(theme::color(tk::ColorRole::Divider)),
-        )
-        .child(names)
-        .children(actions)
-        .child(
-            icon_button(
-                ("region-close", placement as usize),
-                Icon::Close,
-                false,
-                true,
-            )
-            .aria_label(close.clone())
-            .tooltip(move |window, cx| Tooltip::new(close.clone()).build(window, cx))
-            .on_click(move |_, window, cx| window.dispatch_action(toggle_action(placement), cx)),
-        )
-}
-
-/// A panel's tab: plain text, underlined in accent while its panel shows. It never looks like a workflow
-/// tab (no fill, no close button, not joined to what is under it).
-fn panel_tab(kind: PanelKind, active: bool) -> Stateful<Div> {
-    let ink = if active {
-        tk::ColorRole::Foreground
-    } else {
-        tk::ColorRole::Muted
-    };
-    div()
-        .id(("panel-tab", kind as usize))
-        .role(Role::Tab)
-        .aria_label(kind.title())
-        .h_full()
-        .flex()
-        .flex_none()
-        .items_center()
-        .relative()
-        .type_role(tk::TypeRole::Ui)
-        .text_color(theme::color(ink))
-        .cursor_pointer()
-        .hover(|s| s.text_color(theme::color(tk::ColorRole::Foreground)))
-        .on_click(move |_, window, cx| window.dispatch_action(kind.show_action(), cx))
-        .child(kind.title())
-        .when(active, |d| {
-            d.child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .h(theme::px_size(tk::Size::SelectionEdge))
-                    .bg(theme::color(tk::ColorRole::Accent)),
-            )
-        })
 }

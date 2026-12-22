@@ -583,6 +583,8 @@ pub mod dock {
     pub const SWITCHER_TOP: f32 = 112.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
+    /// While a panel tab is dragged, a closed region shows a drop place this deep at its edge of the window.
+    pub const DROP_PLACE: f32 = 120.0;
 }
 
 /// Main window geometry (logical px).

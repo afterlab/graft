@@ -11,7 +11,7 @@ use graft_tokens::{self as tk, breakpoints::Breakpoint};
 
 use crate::actions::{self, ctx};
 use crate::approvals::ApprovalCenter;
-use crate::arrangement;
+use crate::arrangement::{self, Arrangement, PanelMove};
 use crate::bridge::EngineBridge;
 use crate::canvas::CanvasOptions;
 use crate::chrome;
@@ -26,6 +26,8 @@ use crate::theme::{self, StyledExt};
 use graft_graph::GraphDoc;
 use std::sync::Arc;
 
+#[cfg(test)]
+mod dock_tests;
 #[cfg(test)]
 mod focus_tests;
 #[cfg(test)]
@@ -98,6 +100,11 @@ pub struct Shell {
     pub(crate) bottom_waiting: Option<usize>,
     /// Outputs has not been shown yet: it opens by itself at the first output.
     pub(crate) outputs_waiting: bool,
+    /// A panel tab is being dragged: the closed regions show their drop places.
+    panel_drag: bool,
+    /// The keyboard of the region headers, for the tests.
+    #[cfg(test)]
+    pub(crate) header_keys: std::rc::Rc<crate::frame::HeaderKeys>,
     _picker_subscription: Option<Subscription>,
     /// The rows editor of an HTTP request's fields, while it is open.
     pub(crate) fields_editor: Option<Entity<crate::fields_editor::FieldsEditor>>,
@@ -122,7 +129,10 @@ impl Shell {
             let set = panels.clone();
             register_panel(cx, kind.name(), move |_, _, _| set.handle(kind));
         }
-        let area = crate::frame::dock_area(panels.clone(), window, cx);
+        let keys = std::rc::Rc::new(crate::frame::HeaderKeys::default());
+        #[cfg(test)]
+        let header_keys = keys.clone();
+        let area = crate::frame::dock_area(panels.clone(), cx.weak_entity(), keys, window, cx);
 
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
         let setup = cx.new(|cx| SetupScreen::new(bridge.clone(), cx));
@@ -154,7 +164,7 @@ impl Shell {
             ),
             // The recent workflows changed.
             cx.observe(&start, |this, _, cx| {
-                if this.region_open(DockPlacement::Left, cx) {
+                if this.panel_region_open(PanelKind::Workflows, cx) {
                     this.panels.workflows().update(cx, |w, cx| w.reload(cx));
                 }
             }),
@@ -284,6 +294,9 @@ impl Shell {
             memory: Default::default(),
             picker: None,
             bottom_waiting: None,
+            panel_drag: false,
+            #[cfg(test)]
+            header_keys,
             _picker_subscription: None,
             fields_editor: None,
             _fields_subscription: None,
@@ -313,19 +326,21 @@ impl Shell {
 
     /// Put the saved layout for `bp` in place, or the default arrangement when there is none. A window
     /// that crosses to another size class for the first time keeps what is open.
+    /// Every size class has the same arrangement: one saved while panels moved in another class gets it here.
     fn install(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
         let restored = self
             .saved
             .get(bp)
             .cloned()
+            .map(|state| crate::layout_store::conform(state, &self.saved.arrangement))
             .is_some_and(|state| self.load_state(state, window, cx));
         if !restored {
             let open = arrangement::REGIONS.map(|r| (r, self.region_open(r, cx)));
             self.install_default(window, cx);
-            let panels = self.panels.clone();
+            let (panels, places) = (self.panels.clone(), self.saved.arrangement.clone());
             self.area.update(cx, |area, cx| {
                 for (region, _) in open.into_iter().filter(|(_, open)| *open) {
-                    arrangement::set_open(area, region, true, &panels, window, cx);
+                    arrangement::set_open(area, region, true, &places, &panels, window, cx);
                 }
             });
         }
@@ -353,10 +368,10 @@ impl Shell {
 
     /// The layout changed. A region that has been open once no longer opens by itself.
     fn regions_changed(&mut self, cx: &mut Context<Self>) {
-        if self.region_open(DockPlacement::Bottom, cx) {
+        if self.panel_region_open(PanelKind::Queue, cx) {
             self.bottom_waiting = None;
         }
-        if self.shown_panel(DockPlacement::Right, cx) == Some(PanelKind::Outputs) {
+        if self.panel_shown(PanelKind::Outputs, cx) {
             self.outputs_waiting = false;
         }
         cx.notify();
@@ -411,9 +426,9 @@ impl Shell {
 
     fn toggle(&mut self, region: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
         let open = !self.region_open(region, cx);
-        let panels = self.panels.clone();
+        let (panels, places) = (self.panels.clone(), self.saved.arrangement.clone());
         self.area.update(cx, |area, cx| {
-            arrangement::set_open(area, region, open, &panels, window, cx)
+            arrangement::set_open(area, region, open, &places, &panels, window, cx)
         });
         self.schedule_save(cx);
         cx.notify();
@@ -426,6 +441,71 @@ impl Shell {
         arrangement::selected(area, region, &self.panels)
     }
 
+    /// Where each panel is.
+    pub(crate) fn arrangement(&self) -> &Arrangement {
+        &self.saved.arrangement
+    }
+
+    /// The region that holds a panel now; `None` for the graph.
+    pub(crate) fn region_of(&self, kind: PanelKind) -> Option<DockPlacement> {
+        self.saved.arrangement.region_of(kind)
+    }
+
+    /// Whether the region that holds a panel is open.
+    pub(crate) fn panel_region_open(&self, kind: PanelKind, cx: &App) -> bool {
+        self.region_of(kind)
+            .is_some_and(|region| self.region_open(region, cx))
+    }
+
+    /// Whether a panel is on screen: its region is open and shows it.
+    pub(crate) fn panel_shown(&self, kind: PanelKind, cx: &App) -> bool {
+        self.region_of(kind)
+            .is_some_and(|region| self.shown_panel(region, cx) == Some(kind))
+    }
+
+    /// Dock a panel elsewhere (a dropped tab, a tab's menu): it shows in its new place, and the arrangement is
+    /// kept for every size class.
+    pub(crate) fn move_panel(
+        &mut self,
+        kind: PanelKind,
+        to: PanelMove,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.panel_drag = false;
+        let old = self.saved.arrangement.clone();
+        let new = old.moved(kind, to);
+        if new == old {
+            return;
+        }
+        self.saved.arrangement = new.clone();
+        let panels = self.panels.clone();
+        self.area.update(cx, |area, cx| {
+            arrangement::move_panel(area, kind, &old, &new, &panels, window, cx)
+        });
+        tracing::info!(panel = kind.name(), ?to, "panel moved");
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
+    /// While a panel tab is dragged: the drop place of each closed region, at its edge of the dock area.
+    fn drop_places(&self, cx: &Context<Self>) -> Vec<AnyElement> {
+        if !self.panel_drag {
+            return Vec::new();
+        }
+        let area = self.area.read(cx);
+        let open = |r| match area.is_dock_open(r) {
+            true => area.dock_size(r).unwrap_or_default(),
+            false => Pixels::ZERO,
+        };
+        let inset = (open(DockPlacement::Left), open(DockPlacement::Right));
+        arrangement::REGIONS
+            .into_iter()
+            .filter(|r| !area.is_dock_open(*r))
+            .map(|r| crate::frame::drop_place(r, inset, cx.weak_entity()))
+            .collect()
+    }
+
     /// A panel button of the status bar: opens the panel's region on it, switches the region to it, or
     /// closes the region when it already shows this panel.
     pub(crate) fn press_panel(
@@ -434,7 +514,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match kind.home() {
+        match self.region_of(kind) {
             Some(region) if self.shown_panel(region, cx) == Some(kind) => {
                 self.toggle(region, window, cx)
             }
@@ -449,9 +529,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let panels = self.panels.clone();
+        let (panels, places) = (self.panels.clone(), self.saved.arrangement.clone());
         self.area.update(cx, |area, cx| {
-            arrangement::show(area, kind, &panels, window, cx)
+            arrangement::show(area, kind, &places, &panels, window, cx)
         });
         // What is listed from disk is read again when its panel opens.
         match kind {
@@ -473,10 +553,15 @@ impl Shell {
         if !kind.enabled() {
             return;
         }
-        let shown = self.shown_panel(DockPlacement::Right, cx) == Some(kind);
+        let shown = self.panel_shown(kind, cx);
         let writing = self.panels.assistant().read(cx).box_focused(window, cx);
-        if shown && writing && window.last_input_was_keyboard() {
-            self.toggle(DockPlacement::Right, window, cx);
+        if let (true, true, true, Some(region)) = (
+            shown,
+            writing,
+            window.last_input_was_keyboard(),
+            self.region_of(kind),
+        ) {
+            self.toggle(region, window, cx);
             self.focus_canvas(window, cx);
         } else {
             self.show_panel(kind, window, cx);
@@ -498,7 +583,7 @@ impl Shell {
     /// While the Assistant's panel is open, the question of its turn is asked there and not in the window's dialog.
     /// Questions of other agents, and of a chat that is not shown, still open the dialog.
     fn leave_question_to_chat(&self, cx: &mut Context<Self>) {
-        let open = self.shown_panel(DockPlacement::Right, cx) == Some(PanelKind::Assistant);
+        let open = self.panel_shown(PanelKind::Assistant, cx);
         let asking = open.then(|| self.panels.assistant().read(cx).asking());
         self.approvals
             .update(cx, |dialog, cx| dialog.in_chat(asking.flatten(), cx));
@@ -642,12 +727,17 @@ impl Render for Shell {
                 this.set_breakpoint(bp, window, cx)
             });
         }
+        // A drag that ended anywhere (or was given up) leaves no drop places behind.
+        if !cx.has_active_drag() {
+            self.panel_drag = false;
+        }
         let content = div()
             .flex_1()
             .min_h_0()
             .w_full()
             .relative()
             .child(self.area.clone())
+            .children(self.drop_places(cx))
             .children(crate::help::overlay(window, cx));
 
         div()
@@ -675,6 +765,19 @@ impl Render for Shell {
             )
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 this.drop_paths(paths.paths(), window, cx)
+            }))
+            .on_drag_move(
+                cx.listener(|this, _: &DragMoveEvent<crate::frame::PanelDrag>, _, cx| {
+                    if !this.panel_drag {
+                        this.panel_drag = true;
+                        cx.notify();
+                    }
+                }),
+            )
+            .capture_any_mouse_up(cx.listener(|this, _, _, cx| {
+                if std::mem::take(&mut this.panel_drag) {
+                    cx.notify();
+                }
             }))
             // After a key press nothing counts as under the pointer until the mouse moves, and files dragged in
             // from another program do not count as a move: without this one the drop would reach nothing.

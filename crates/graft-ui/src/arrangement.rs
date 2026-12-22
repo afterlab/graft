@@ -1,15 +1,19 @@
-//! The window's regions and how they start: the workspace (workflow tabs and canvas) in the middle, the
-//! left sidebar (Workflows, Templates), the right sidebar (Outputs, Models, Assistant) and the bottom panel (Queue,
-//! Log).
-//! All three start closed; the right sidebar opens by itself once, at the first output, and the bottom
-//! panel at the first job or log error.
+//! Where the panels are, and the window's regions: the workspace (workflow tabs and canvas) in the middle, the
+//! left sidebar, the right sidebar and the bottom panel. Every panel tab can be docked in any region in any order
+//! ([`Arrangement`]); a panel's home ([`PanelKind::home`]) is only where the first layout puts it.
+//! All three regions start closed; the region that holds Outputs opens by itself once, at the first output, and
+//! the one that holds the Queue at the first job or log error.
 //!
 //! Opening a region builds it when the layout has none, so a toggle or a Window menu item never depends
-//! on what a saved layout holds.
+//! on what a saved layout holds. A built region always holds the tabs the arrangement gives it, in its order.
 
-use gpui_kit::component::dock::{DockArea, DockLayout, DockPlacement, PaneRef, PanelId};
+use gpui_kit::base::Placement;
+use gpui_kit::component::dock::{
+    DockArea, DockLayout, DockPlacement, InsertTarget, PaneRef, PaneTree, PanelId,
+};
 use gpui_kit::*;
 use graft_tokens as tk;
+use serde::{Deserialize, Serialize};
 
 use crate::panels::{PanelKind, PanelSet};
 use crate::theme;
@@ -20,6 +24,167 @@ pub const REGIONS: [DockPlacement; 3] = [
     DockPlacement::Right,
     DockPlacement::Bottom,
 ];
+
+/// Which region holds each panel, and the order of its tabs. One arrangement holds for every window size class.
+/// A panel the app does not have now (the Assistant turned off) keeps its place, so it comes back there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Names", into = "Names")]
+pub struct Arrangement {
+    /// The tabs of the left sidebar, the right sidebar and the bottom panel.
+    tabs: [Vec<PanelKind>; 3],
+}
+
+/// How a move names its place: a region and the tab it goes before (`None`: after the last one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PanelMove {
+    To(DockPlacement, Option<PanelKind>),
+    /// One place towards the start (-1) or the end (+1) of its region's tabs.
+    Along(isize),
+}
+
+fn slot(region: DockPlacement) -> Option<usize> {
+    REGIONS.iter().position(|r| *r == region)
+}
+
+impl Default for Arrangement {
+    /// Every panel at its home.
+    fn default() -> Self {
+        let mut tabs: [Vec<PanelKind>; 3] = Default::default();
+        for kind in PanelKind::ALL {
+            if let Some(i) = kind.home().and_then(slot) {
+                tabs[i].push(kind);
+            }
+        }
+        Self { tabs }
+    }
+}
+
+impl Arrangement {
+    /// The region that holds a panel; `None` for the graph, which is the workspace.
+    pub fn region_of(&self, kind: PanelKind) -> Option<DockPlacement> {
+        REGIONS
+            .into_iter()
+            .zip(&self.tabs)
+            .find_map(|(region, tabs)| tabs.contains(&kind).then_some(region))
+    }
+
+    /// The tabs a region shows, in order: the panels it holds that the app has.
+    pub fn tabs(&self, region: DockPlacement) -> impl Iterator<Item = PanelKind> + '_ {
+        slot(region)
+            .map_or(&[][..], |i| &self.tabs[i][..])
+            .iter()
+            .copied()
+            .filter(|k| k.enabled())
+    }
+
+    /// Whether a region shows any tab.
+    pub fn holds_tabs(&self, region: DockPlacement) -> bool {
+        self.tabs(region).next().is_some()
+    }
+
+    /// The arrangement after a move; the same one when the move goes nowhere.
+    pub fn moved(&self, kind: PanelKind, to: PanelMove) -> Self {
+        let Some(from) = self.region_of(kind) else {
+            return self.clone();
+        };
+        let (region, before) = match to {
+            PanelMove::To(region, before) => (region, before),
+            PanelMove::Along(by) => {
+                let shown: Vec<PanelKind> = self.tabs(from).collect();
+                let Some(at) = shown.iter().position(|k| *k == kind) else {
+                    return self.clone();
+                };
+                let to = at as isize + by;
+                if to < 0 || to >= shown.len() as isize {
+                    return self.clone();
+                }
+                // Past the neighbour towards the end: before the one after it.
+                let after = if by > 0 { to as usize + 1 } else { to as usize };
+                (from, shown.get(after).copied())
+            }
+        };
+        let Some(i) = slot(region) else {
+            return self.clone();
+        };
+        if before == Some(kind) {
+            return self.clone();
+        }
+        let mut next = self.clone();
+        next.tabs
+            .iter_mut()
+            .for_each(|tabs| tabs.retain(|k| *k != kind));
+        let at = before
+            .and_then(|b| next.tabs[i].iter().position(|k| *k == b))
+            .unwrap_or(next.tabs[i].len());
+        next.tabs[i].insert(at, kind);
+        next
+    }
+
+    /// Every panel once: one named twice keeps its first place, a missing one (new in this version) goes to its home.
+    pub fn completed(mut self) -> Self {
+        let mut seen = Vec::new();
+        for tabs in &mut self.tabs {
+            tabs.retain(|k| {
+                *k != PanelKind::Graph && !seen.contains(k) && {
+                    seen.push(*k);
+                    true
+                }
+            });
+        }
+        for kind in PanelKind::ALL {
+            if let Some(i) = kind.home().and_then(slot)
+                && !seen.contains(&kind)
+            {
+                self.tabs[i].push(kind);
+            }
+        }
+        self
+    }
+}
+
+/// The arrangement as layout.json keeps it: panel names per region.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Names {
+    #[serde(default)]
+    left: Vec<String>,
+    #[serde(default)]
+    right: Vec<String>,
+    #[serde(default)]
+    bottom: Vec<String>,
+}
+
+impl TryFrom<Names> for Arrangement {
+    type Error = String;
+
+    /// A name this app does not know gives no arrangement: the default layout is used.
+    fn try_from(names: Names) -> Result<Self, String> {
+        let kinds = |names: Vec<String>| {
+            names
+                .iter()
+                .map(|n| PanelKind::from_name(n).ok_or_else(|| format!("unknown panel {n:?}")))
+                .collect::<Result<Vec<_>, _>>()
+        };
+        let tabs = [
+            kinds(names.left)?,
+            kinds(names.right)?,
+            kinds(names.bottom)?,
+        ];
+        Ok(Self { tabs }.completed())
+    }
+}
+
+impl From<Arrangement> for Names {
+    fn from(a: Arrangement) -> Self {
+        let [left, right, bottom] = a
+            .tabs
+            .map(|tabs| tabs.iter().map(|k| k.name().to_owned()).collect());
+        Names {
+            left,
+            right,
+            bottom,
+        }
+    }
+}
 
 /// A region's size before the user resizes it.
 fn default_size(region: DockPlacement, window: &Window) -> Pixels {
@@ -47,17 +212,22 @@ fn default_size(region: DockPlacement, window: &Window) -> Pixels {
     }
 }
 
-/// Build a region with its own panels at its default size, open.
+/// Build a region with its tabs (but `except`, which is shown elsewhere still) at its default size, open.
 fn build(
     area: &mut DockArea,
     region: DockPlacement,
+    places: &Arrangement,
+    except: Option<PanelKind>,
     panels: &PanelSet,
     window: &mut Window,
     cx: &mut Context<DockArea>,
 ) {
-    let layout = PanelKind::of(region).fold(DockLayout::tabs(), |l, kind| {
-        l.panel_view(panels.handle(kind), cx)
-    });
+    let layout = places
+        .tabs(region)
+        .filter(|k| Some(*k) != except)
+        .fold(DockLayout::tabs(), |l, kind| {
+            l.panel_view(panels.handle(kind), cx)
+        });
     area.set_dock(region, layout, window, cx);
     let size = default_size(region, window);
     area.set_dock_size(region, size, window, cx);
@@ -67,27 +237,46 @@ fn build(
     }
 }
 
-/// Whether the region exists with every panel it should hold.
-fn complete(area: &DockArea, region: DockPlacement, panels: &PanelSet) -> bool {
-    area.has_dock(region)
-        && PanelKind::of(region).all(|k| area.panel(PanelId::from(panels.entity_id(k))).is_some())
-}
-
-/// Open or close a region, building it first when the layout lacks it.
+/// Open or close a region, building it first when the layout lacks it. A region without tabs stays closed.
 pub fn set_open(
     area: &mut DockArea,
     region: DockPlacement,
     open: bool,
+    places: &Arrangement,
     panels: &PanelSet,
     window: &mut Window,
     cx: &mut Context<DockArea>,
 ) {
-    if open && !complete(area, region, panels) {
-        build(area, region, panels, window, cx);
+    if open && !places.holds_tabs(region) {
+        return;
+    }
+    if open && !area.has_dock(region) {
+        build(area, region, places, None, panels, window, cx);
     } else if area.is_dock_open(region) != open {
         area.toggle_dock(region, window, cx);
     }
     fit(area, window, cx);
+}
+
+/// The panels of a region's layout, in tab order.
+pub fn live_tabs(area: &DockArea, region: DockPlacement, panels: &PanelSet) -> Vec<PanelKind> {
+    let mut ids = Vec::new();
+    if let Some(tree) = area.layout(region) {
+        tree.root().walk(&mut |node| {
+            if let PaneRef::Tabs { panels: held, .. } = node.kind() {
+                ids.extend(held.iter().copied());
+            }
+        });
+    }
+    ids.into_iter()
+        .filter_map(|id| kind_of(id, panels))
+        .collect()
+}
+
+fn kind_of(id: PanelId, panels: &PanelSet) -> Option<PanelKind> {
+    PanelKind::ALL
+        .into_iter()
+        .find(|k| PanelId::from(panels.entity_id(*k)) == id)
 }
 
 /// The panel a region has selected.
@@ -102,28 +291,94 @@ pub fn selected(area: &DockArea, region: DockPlacement, panels: &PanelSet) -> Op
             found = found.or(ids.get(active_ix).copied());
         }
     });
-    PanelKind::of(region).find(|k| Some(PanelId::from(panels.entity_id(*k))) == found)
+    kind_of(found?, panels)
 }
 
-/// Open the region a panel lives in and show the panel.
+/// Open the region a panel is in and show the panel.
 pub fn show(
     area: &mut DockArea,
     kind: PanelKind,
+    places: &Arrangement,
     panels: &PanelSet,
     window: &mut Window,
     cx: &mut Context<DockArea>,
 ) {
-    if let Some(region) = kind.home() {
-        let new = !complete(area, region, panels);
-        set_open(area, region, true, panels, window, cx);
-        if new && kind == PanelKind::Assistant {
-            // Text to read wants more width than a list of files.
+    if let Some(region) = places.region_of(kind) {
+        let new = !area.has_dock(region);
+        set_open(area, region, true, places, panels, window, cx);
+        if new && kind == PanelKind::Assistant && region != DockPlacement::Bottom {
+            // Text to read wants more width than a list of files, in whichever sidebar the Assistant is.
             let size = default_size(region, window).max(theme::px_size(tk::Size::ChatPanelWidth));
             area.set_dock_size(region, size, window, cx);
             fit(area, window, cx);
         }
     }
     area.select_panel(PanelId::from(panels.entity_id(kind)), window, cx);
+}
+
+/// Where a panel lands in a region's layout to be its tab number `ix`.
+fn target(tree: &PaneTree, ix: usize) -> InsertTarget {
+    let mut group = None;
+    tree.root().walk(&mut |node| {
+        if group.is_none() && matches!(node.kind(), PaneRef::Tabs { .. }) {
+            group = Some(node.id());
+        }
+    });
+    match group {
+        Some(node) => InsertTarget::Tabs {
+            node,
+            ix: Some(ix),
+            activate: true,
+        },
+        // An empty region: the panel starts its tabs.
+        None => InsertTarget::Split {
+            node: tree.root().id(),
+            placement: Placement::Right,
+            size: None,
+        },
+    }
+}
+
+/// Put the live layout in line with a move from `old` to `new`: the panel goes to its new region and place and
+/// shows there, the region opens, and the region it left closes when no tab is left in it.
+pub fn move_panel(
+    area: &mut DockArea,
+    kind: PanelKind,
+    old: &Arrangement,
+    new: &Arrangement,
+    panels: &PanelSet,
+    window: &mut Window,
+    cx: &mut Context<DockArea>,
+) {
+    let (Some(from), Some(to)) = (old.region_of(kind), new.region_of(kind)) else {
+        return;
+    };
+    let id = PanelId::from(panels.entity_id(kind));
+    let live = area
+        .layout(from)
+        .is_some_and(|t| t.panels().any(|p| p == id));
+    if !area.has_dock(to) {
+        build(area, to, new, live.then_some(kind), panels, window, cx);
+    }
+    let ix = new.tabs(to).position(|k| k == kind).unwrap_or(0);
+    match (live, area.layout(to).map(|tree| target(tree, ix))) {
+        (true, Some(target)) => area.move_panel(id, target, window, cx),
+        // Not on screen anywhere yet: its region is built again with it in its place.
+        (false, Some(_)) if !live_tabs(area, to, panels).contains(&kind) => {
+            let layout = new
+                .tabs(to)
+                .fold(DockLayout::tabs(), |l, k| {
+                    l.panel_view(panels.handle(k), cx)
+                })
+                .active_index(ix);
+            area.set_dock(to, layout, window, cx);
+        }
+        _ => {}
+    }
+    if from != to && area.is_dock_open(from) && !new.holds_tabs(from) {
+        area.toggle_dock(from, window, cx);
+    }
+    show(area, kind, new, panels, window, cx);
 }
 
 /// Replace everything in `area` with the default arrangement.
@@ -173,8 +428,8 @@ pub fn fit(area: &mut DockArea, window: &mut Window, cx: &mut Context<DockArea>)
 }
 
 impl crate::shell::Shell {
-    /// The bottom panel opens on the Queue at the first job, or on the Log at the first error, when it
-    /// has not been open yet.
+    /// The region of the Queue opens on it at the first job, or the region of the Log on it at the first error, when
+    /// the Queue's region has not been open yet.
     pub(crate) fn open_bottom_on_activity(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(seen) = self.bottom_waiting else {
             return;
@@ -196,13 +451,13 @@ impl crate::shell::Shell {
             return;
         };
         self.bottom_waiting = None;
-        if !self.region_open(DockPlacement::Bottom, cx) {
+        if !self.panel_region_open(panel, cx) {
             self.show_panel(panel, window, cx);
         }
     }
 
-    /// Outputs opens by itself once: at the first output, when it has not been shown yet. A right sidebar
-    /// that shows Models stays as it is.
+    /// Outputs opens by itself once: at the first output, when it has not been shown yet. Its region, wherever it
+    /// is; an open region that shows another panel stays as it is.
     pub(crate) fn open_outputs_on_first(
         &mut self,
         event: &graft_core::EngineEvent,
@@ -218,7 +473,7 @@ impl crate::shell::Shell {
             return;
         };
         if self.outputs_waiting
-            && !self.region_open(DockPlacement::Right, cx)
+            && !self.panel_region_open(PanelKind::Outputs, cx)
             && outputs.iter().any(|o| o.kind == OutputKind::Saved)
         {
             self.outputs_waiting = false;
@@ -229,8 +484,121 @@ impl crate::shell::Shell {
 
 #[cfg(test)]
 mod tests {
-    use super::fitted;
+    use super::{Arrangement, PanelMove, fitted};
+    use crate::panels::PanelKind::{self, *};
+    use gpui_kit::component::dock::DockPlacement::{Bottom, Left, Right};
     use graft_tokens::dock::WORKSPACE_MIN;
+
+    fn tabs(a: &Arrangement) -> [Vec<PanelKind>; 3] {
+        [Left, Right, Bottom].map(|r| a.tabs(r).collect())
+    }
+
+    #[test]
+    fn every_panel_starts_at_its_home() {
+        let a = Arrangement::default();
+        assert_eq!(
+            tabs(&a),
+            [
+                vec![Workflows, Templates],
+                vec![Outputs, Models, Assistant],
+                vec![Queue, Log]
+            ]
+        );
+        assert_eq!(a.region_of(Graph), None, "the graph stays in the middle");
+    }
+
+    #[test]
+    fn a_tab_goes_to_any_region_in_any_order() {
+        let a = Arrangement::default()
+            .moved(Assistant, PanelMove::To(Left, Some(Workflows)))
+            .moved(Workflows, PanelMove::To(Right, None))
+            .moved(Log, PanelMove::To(Left, Some(Templates)))
+            .moved(Outputs, PanelMove::To(Bottom, Some(Queue)));
+        assert_eq!(
+            tabs(&a),
+            [
+                vec![Assistant, Log, Templates],
+                vec![Models, Workflows],
+                vec![Outputs, Queue]
+            ]
+        );
+        let back = a.moved(Templates, PanelMove::To(Left, Some(Assistant)));
+        assert_eq!(
+            tabs(&back)[0],
+            [Templates, Assistant, Log],
+            "within its region too"
+        );
+        assert_eq!(
+            a.moved(Log, PanelMove::To(Left, Some(Log))),
+            a,
+            "onto itself: nowhere"
+        );
+        assert_eq!(
+            a.moved(Graph, PanelMove::To(Left, None)),
+            a,
+            "the graph does not move"
+        );
+    }
+
+    #[test]
+    fn move_left_and_right_step_over_one_tab() {
+        let a = Arrangement::default();
+        let b = a.moved(Outputs, PanelMove::Along(1));
+        assert_eq!(tabs(&b)[1], [Models, Outputs, Assistant]);
+        let c = b.moved(Outputs, PanelMove::Along(1));
+        assert_eq!(tabs(&c)[1], [Models, Assistant, Outputs]);
+        assert_eq!(
+            c.moved(Outputs, PanelMove::Along(1)),
+            c,
+            "the last one stays"
+        );
+        assert_eq!(c.moved(Outputs, PanelMove::Along(-1)), b);
+        assert_eq!(
+            a.moved(Outputs, PanelMove::Along(-1)),
+            a,
+            "the first one stays"
+        );
+    }
+
+    #[test]
+    fn it_is_kept_by_name_and_a_new_or_twice_named_panel_is_set_right() {
+        let a = Arrangement::default().moved(Assistant, PanelMove::To(Left, None));
+        let json = serde_json::to_value(&a).expect("json");
+        assert_eq!(
+            json,
+            serde_json::json!({"left": ["graft.workflows", "graft.templates", "graft.assistant"],
+                "right": ["graft.outputs", "graft.models"], "bottom": ["graft.queue", "graft.log"]})
+        );
+        assert_eq!(
+            serde_json::from_value::<Arrangement>(json).expect("read"),
+            a
+        );
+        let short =
+            serde_json::json!({"left": ["graft.log", "graft.log"], "bottom": ["graft.queue"]});
+        let read: Arrangement = serde_json::from_value(short).expect("read");
+        assert_eq!(
+            tabs(&read),
+            [
+                vec![Log, Workflows, Templates],
+                vec![Outputs, Models, Assistant],
+                vec![Queue]
+            ],
+            "the missing ones at their homes"
+        );
+        let unknown = serde_json::json!({"left": ["graft.frames"]});
+        assert!(serde_json::from_value::<Arrangement>(unknown).is_err());
+    }
+
+    #[test]
+    fn the_assistant_turned_off_keeps_its_place() {
+        let a = Arrangement::default().moved(Assistant, PanelMove::To(Bottom, Some(Log)));
+        crate::panels::set_assistant(false);
+        let shown = tabs(&a);
+        let moved = a.moved(Log, PanelMove::To(Left, None));
+        crate::panels::set_assistant(true);
+        assert_eq!(shown[2], [Queue, Log], "not shown while off");
+        assert_eq!(tabs(&moved)[2], [Queue, Assistant], "and back where it was");
+    }
 
     #[test]
     fn sidebars_shrink_together_until_the_workspace_fits() {

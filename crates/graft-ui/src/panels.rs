@@ -1,12 +1,11 @@
-//! The panels of the window's regions. `PanelKind` names them: each has one home (the workspace in the
-//! middle, a sidebar or the bottom panel), a title and the action that shows it.
+//! The panels of the window's regions. `PanelKind` names them: each has a title, the action that shows it and a
+//! home (the workspace in the middle, a sidebar or the bottom panel) where the first layout puts it.
 
 use gpui_kit::component::dock::{BasePanelView, DockPlacement, panel_handle};
 use gpui_kit::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::actions;
 use crate::assistant::AssistantPanel;
@@ -32,11 +31,28 @@ pub enum PanelKind {
 }
 
 /// The assistant is turned off (`[assistant] enabled = false`): its panel, button and menu item are not there.
-static NO_ASSISTANT: AtomicBool = AtomicBool::new(false);
+#[cfg(not(test))]
+static NO_ASSISTANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+// Each test runs its app on a thread of its own, so a test can turn the Assistant off without the others seeing it.
+#[cfg(test)]
+thread_local! {
+    static NO_ASSISTANT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// Said once, before the window is built.
 pub fn set_assistant(enabled: bool) {
-    NO_ASSISTANT.store(!enabled, Ordering::Relaxed);
+    #[cfg(not(test))]
+    NO_ASSISTANT.store(!enabled, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    NO_ASSISTANT.set(!enabled);
+}
+
+fn assistant_off() -> bool {
+    #[cfg(not(test))]
+    return NO_ASSISTANT.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    NO_ASSISTANT.get()
 }
 
 impl PanelKind {
@@ -54,7 +70,7 @@ impl PanelKind {
 
     /// Whether the app has this panel.
     pub fn enabled(self) -> bool {
-        self != PanelKind::Assistant || !NO_ASSISTANT.load(Ordering::Relaxed)
+        self != PanelKind::Assistant || !assistant_off()
     }
 
     /// The persisted panel name. Never change one once shipped.
@@ -88,7 +104,8 @@ impl PanelKind {
         }
     }
 
-    /// The region that holds this panel. The graph is the workspace in the middle.
+    /// The region the first layout (and Reset Layout) puts this panel in; where it is now is the window's
+    /// [`Arrangement`](crate::arrangement::Arrangement). The graph is the workspace in the middle.
     pub fn home(self) -> Option<DockPlacement> {
         match self {
             PanelKind::Graph => None,
@@ -98,13 +115,6 @@ impl PanelKind {
             }
             PanelKind::Queue | PanelKind::Log => Some(DockPlacement::Bottom),
         }
-    }
-
-    /// The panels of a region, in tab order.
-    pub fn of(region: DockPlacement) -> impl Iterator<Item = PanelKind> {
-        PanelKind::ALL
-            .into_iter()
-            .filter(move |k| k.home() == Some(region) && k.enabled())
     }
 
     /// The Window menu's action for this panel: opens its region and shows it.

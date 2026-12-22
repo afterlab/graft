@@ -273,6 +273,49 @@ fn ctrl_i_opens_and_closes(cx: &mut TestAppContext) {
     assert_eq!(w.in_the_box(), "half a thought");
 }
 
+/// Moved to the bottom panel, Ctrl+I shows it there and closes the bottom panel from its box.
+#[gpui_kit::test]
+fn ctrl_i_follows_the_assistant_to_its_region(cx: &mut TestAppContext) {
+    use crate::arrangement::PanelMove;
+    use gpui_kit::component::dock::DockPlacement::{Bottom, Right};
+    let mut w = Window::open("follow", vec![script("", vec![Step::say("Yes.")])], cx);
+    let shell = w.shell.clone();
+    shell.update_in(w.cx, |s, window, cx| {
+        s.move_panel(
+            crate::panels::PanelKind::Assistant,
+            PanelMove::To(Bottom, None),
+            window,
+            cx,
+        )
+    });
+    w.cx.run_until_parked();
+    let shown = |w: &mut Window, region| {
+        let shell = w.shell.clone();
+        shell.read_with(w.cx, |s, cx| s.shown_panel(region, cx))
+    };
+    assert_eq!(
+        shown(&mut w, Bottom),
+        Some(crate::panels::PanelKind::Assistant)
+    );
+    assert_ne!(
+        shown(&mut w, Right),
+        Some(crate::panels::PanelKind::Assistant)
+    );
+    assert!(w.in_box(), "the box kept the keyboard through the move");
+    w.keys("ctrl-i");
+    assert_eq!(
+        shown(&mut w, Bottom),
+        None,
+        "pressed in the box it closes the bottom panel"
+    );
+    w.keys("ctrl-i");
+    assert_eq!(
+        shown(&mut w, Bottom),
+        Some(crate::panels::PanelKind::Assistant)
+    );
+    assert!(w.in_box());
+}
+
 #[gpui_kit::test]
 fn enter_while_it_answers_holds_the_message(cx: &mut TestAppContext) {
     let scripts = vec![
