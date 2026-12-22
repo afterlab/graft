@@ -30,7 +30,7 @@ use crate::panels::PanelKind;
 use crate::theme::{self, StyledExt as _};
 use crate::viewer::OutputsPanel;
 
-/// A text of the chat in its view, and what the view was given.
+/// A text of the chat in its view, and the text of the chat it shows (without its links).
 struct Shown {
     state: Entity<TextViewState>,
     given: String,
@@ -349,10 +349,11 @@ impl AssistantPanel {
                 _ => continue,
             };
             if view.linked {
-                if turn.end.is_some() {
+                if turn.end.is_some() && *text == view.given {
                     continue;
                 }
-                // Continue after a stop: the answer grows again, without its links until it is over.
+                // Continue after a stop: the answer grows again, without its links until it is over. When it went on
+                // and ended between two looks, the whole rest comes at once and the next draw links it again.
                 view.state.update(cx, |s, cx| s.set_text(text, cx));
                 view.given.clone_from(text);
                 view.linked = false;
@@ -402,7 +403,7 @@ impl AssistantPanel {
             let first = with_links.as_deref().unwrap_or(text);
             Shown {
                 state: cx.new(|cx| TextViewState::markdown(first, cx)),
-                given: first.to_owned(),
+                given: text.to_owned(),
                 linked: with_links.is_some(),
             }
         });

@@ -79,8 +79,13 @@ impl<'a> Window<'a> {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("ui")).expect("a temporary folder");
         let dir = Dir(dir);
+        // Offline while the window opens: the setup screen's plan asks no package server how large its downloads
+        // are. Taken back below, since a test downloads.
+        let network = dir.0.join("network.toml");
+        std::fs::write(&network, "offline = true\n").expect("settings");
         let config = Config {
             data_dir: dir.0.clone(),
+            network_file: Some(network.clone()),
             outputs_dir: dir.0.join("out"),
             ..Config::defaults()
         };
@@ -117,8 +122,13 @@ impl<'a> Window<'a> {
             cx,
             dir,
         };
+        // The Python parts would ask the package servers how large the downloads are.
+        window.panel.clone().update_in(window.cx, |p, _, cx| {
+            p.hub.update(cx, |h, _| h.without_python_parts())
+        });
         window.keys("ctrl-i");
         assert!(window.in_box(), "Ctrl+I puts the cursor into the box");
+        std::fs::remove_file(network).expect("online again");
         window
     }
 
@@ -354,6 +364,44 @@ fn an_answer_that_goes_on_after_a_stop_shows_the_rest(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_answer_that_goes_on_and_ends_between_two_looks_shows_the_rest(cx: &mut TestAppContext) {
+    // A turn that goes on can end before the panel looks again: on a busy machine between Continue and its next look.
+    let scripts = vec![script(
+        "",
+        vec![
+            slow(Step::say(LONG)),
+            Step::say(&format!("{LONG} The rest.")),
+        ],
+    )];
+    let mut w = Window::open("stop-unseen", scripts, cx);
+    w.ask("count");
+    w.until("text", |p| last(p).is_some_and(|t| text(t).contains("two")));
+    w.keys("escape");
+    w.ended();
+    assert!(w.read(|p| p.shown_texts().iter().any(|(_, linked)| *linked)));
+    let talk = w.read(|p| p.talk.clone()).expect("a talk");
+    talk.go_on();
+    let began = Instant::now();
+    while talk
+        .snapshot()
+        .chat
+        .turns()
+        .next_back()
+        .and_then(|t| t.end.clone())
+        != Some(End::Answered)
+    {
+        assert!(began.elapsed().as_secs() < 20, "the answer goes on");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    w.ended();
+    w.until("the rest on screen", |p| {
+        p.shown_texts()
+            .iter()
+            .any(|(given, linked)| given.contains("The rest.") && *linked)
+    });
+}
+
+#[gpui_kit::test]
 fn undo_takes_the_whole_turn_back(cx: &mut TestAppContext) {
     let scripts = vec![script(
         "",
@@ -474,7 +522,10 @@ fn a_node_is_named_with_at(cx: &mut TestAppContext) {
     w.keys("enter");
     w.ended();
     assert_eq!(w.last().draft.nodes, [id]);
-    let told = format!("{:?}", w.fake.asked().last().expect("a step").params);
+    // The model is loaded at the first letter, in the background: that can come after the answer, so the step is looked for.
+    let asked = w.fake.asked();
+    let step = asked.iter().rev().find(|r| r.entry.ends_with(":step"));
+    let told = format!("{:?}", step.expect("a step").params);
     assert!(
         told.contains(&w.last().draft.nodes[0]),
         "the model is told which node: {told}"
