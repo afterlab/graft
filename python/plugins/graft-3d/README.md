@@ -14,6 +14,9 @@ Built-in pack for 3D outputs and image-to-3D models.
 - **Apple Sharp** (`src/graft_3d/sharp`, code adapted from apple/ml-sharp under Apple's sample code licence; weights for research
   only): one photo to about 1.2 million Gaussians in metres in one pass, **Load photo and focal length** (EXIF), and **Render splat
   camera move** (the release's camera moves by real distances). See [docs/sharp.md](docs/sharp.md).
+- **Apple FLiTo** (`src/graft_3d/flito`, code adapted from OzzyGT's FLiTo blocks and NVIDIA's FlexiCubes, both Apache-2.0; weights
+  for research only): one cut-out picture to about 850,000 view-dependent Gaussians, or to a mesh coloured from them, in one step,
+  from the diffusers folder `flito_1step_diffusers`. See [docs/flito.md](docs/flito.md).
 - **Voxels to mesh**: the blocky surface of a voxel set (`Opaque<graft.mesh3d.voxels>`).
 - **Clean up mesh**: remove degenerate, duplicate and non-manifold faces and floating parts, wind faces outwards, fill
   small holes and simplify to a face budget (quadric edge collapses), in plain PyTorch.
@@ -25,6 +28,6 @@ Built-in pack for 3D outputs and image-to-3D models.
   1536 sparse SDF cascade (voxelisation, x0 sampler, sparse marching cubes and hole filling in plain PyTorch). See
   [docs/direct3d-v3.md](docs/direct3d-v3.md).
 
-Every `nodes` module under `src/graft_3d` is loaded, so a model folder (`hunyuan3d/`, `pixal3d/`, `direct3d/`, `sharp/`) adds its nodes without
+Every `nodes` module under `src/graft_3d` is loaded, so a model folder (`hunyuan3d/`, `pixal3d/`, `direct3d/`, `sharp/`, `flito/`) adds its nodes without
 an edit here. Checks: `python -m graft_core_dev.check_family trellis2` (tiny weights) and
 `python -m graft_3d_dev.oracle_trellis2 <TRELLIS.2 checkout>` (differential against the official code on the CPU).

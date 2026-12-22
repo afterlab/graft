@@ -2,7 +2,7 @@
 
 A Gaussian splat is a 3D scene made of many small, soft, coloured blobs (3D Gaussians), each with a position, a size along its own three
 axes, a rotation, an opacity and a colour that can change with the direction it is seen from (spherical harmonics). Graft reads, shows,
-renders and writes them: models that make splats ([Apple Sharp](families/sharp.md), Apple FLiTo, the H3 Image to Splat workflow) end in a splat, and splats
+renders and writes them: models that make splats ([Apple Sharp](families/sharp.md), [Apple FLiTo](families/flito.md), the H3 Image to Splat workflow) end in a splat, and splats
 from other tools open in the same viewer.
 
 ## Files

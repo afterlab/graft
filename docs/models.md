@@ -111,7 +111,7 @@ LoRAs come with licences of their own.
 
 Each mesh template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
 opens in [Outputs](window.md#outputs), where you can turn it. Apple Sharp's template turns a whole photo, background included, into
-a [Gaussian splat](gaussian-splats.md) that opens in the splat viewer. On a 24 GB card the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
+a [Gaussian splat](gaussian-splats.md) that opens in the splat viewer; Apple FLiTo makes a splat or a GLB of the cut-out object. On a 24 GB card the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
 and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([times and memory](#times-and-memory)).
 
 | Model | Workflows to start with | Licence |
@@ -120,6 +120,7 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 | [Pixal3D](https://huggingface.co/TencentARC/Pixal3D) | [photo to 3D](../assets/templates/pixal3d-image-to-3d.graft), [from four views](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | MIT; DINOv3 as above |
 | [Direct3D-V3](https://huggingface.co/Comfy-Org/Direct3D-v3) (refines a coarse mesh with a picture) | [photo to detailed 3D](../assets/templates/direct3d-v3-image-to-3d.graft), [from a clay render](../python/plugins/graft-3d/examples/direct3d-v3-clay-render.graft) | MIT; DINOv3 as above; the clay-render example uses Qwen-Image 2.1 Turbo (Qwen Research License<sup>NC</sup>) |
 | [Apple Sharp](https://huggingface.co/apple/Sharp) (a photo to a 3D Gaussian splat in metres) | [photo to 3D splat](../assets/templates/sharp-image-to-splat.graft), [the release's camera move](../python/plugins/graft-3d/examples/sharp-camera-move.graft) | Apple Machine Learning Research Model License<sup>NC</sup>: research only, outputs included |
+| [Apple FLiTo](https://huggingface.co/OzzyGT/flito_1step_diffusers) (a photo to a 3D Gaussian splat or a coloured 3D model in one step) | [photo to 3D splat](../assets/templates/flito-image-to-splat.graft), [photo to 3D model](../assets/templates/flito-image-to-mesh.graft), [a cut-out PNG to both](../python/plugins/graft-3d/examples/flito-cut-out-png.graft) | Apple Machine Learning Research Model License<sup>NC</sup>: research only, outputs included; DINOv2 Apache-2.0 |
 | [Hunyuan3D 2.1](https://huggingface.co/tencent/Hunyuan3D-2.1) (shape and textures) | [photo to 3D](../assets/templates/hunyuan3d-image-to-3d.graft), [the shape alone](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Tencent Hunyuan 3D 2.1 Community License<sup>R</sup>: not for the EU, the UK or South Korea; permission needed above 1 million monthly users; its output may not be used to improve other AI models |
 
 ### Restoration
@@ -190,6 +191,8 @@ model is listed here; the [family pages](families/) have the others and say whic
 | [Hunyuan3D 2.1 photo to textured 3D model](../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 62 s (26 s) | 16.3 GB | 62 s, 8.0 GB | – |
 | [Pixal3D photo to textured 3D model](../assets/templates/pixal3d-image-to-3d.graft) | GLB | 24 s (7.5 s) | 17.9 GB | 24 s, 8.7 GB | – |
 | [Apple Sharp photo to 3D splat](../assets/templates/sharp-image-to-splat.graft) | 1.2 million Gaussians | – | 6.9 GB | 6.9 GB | 6.9 GB |
+| [Apple FLiTo photo to 3D splat](../assets/templates/flito-image-to-splat.graft) | 850,000 Gaussians | – | 5.6 GB | 5.6 GB | 5.6 GB |
+| [Apple FLiTo photo to 3D model](../assets/templates/flito-image-to-mesh.graft) | GLB, 940,000 faces | – | 8.2 GB | 8.2 GB | 6.8 GB |
 | [SeedVR2 restore and upscale a picture](../assets/templates/seedvr2-upscale.graft) | 1280x720 | 2.1 s | – | 2.1 s | 2.1 s |
 | [RelayVSR video upscale](../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB | 54 s, 7.8 GB, 36 dB |
 
@@ -303,6 +306,7 @@ This table says which files the loaders read. It names more variants than the li
 | TRELLIS.2 | the sparse-structure, shape and texture flows (512 and 1024 cascade), the SC-VAE decoders and the DINOv3 image encoder; image to a game-ready GLB; pack `graft-3d`; [family page](families/trellis2.md) |
 | Pixal3D | pixel-aligned image to 3D from one picture or several views, through the 1024 cascade, with the TRELLIS.2 decoders; pack `graft-3d`; [family page](families/pixal3d.md) |
 | Apple Sharp | the release's checkpoint (a weights-only PyTorch pickle); a photo to a 3D Gaussian splat in metres, and the release's camera moves; pack `graft-3d`; [family page](families/sharp.md) |
+| Apple FLiTo | the 1-step diffusers folder (bf16 or fp32 as stored; Apple's Lightning checkpoints are refused); a cut-out photo to a 3D Gaussian splat or a coloured mesh in one step; pack `graft-3d`; [family page](families/flito.md) |
 | Direct3D-V3 | the 512, 1024 and 1536 stages (1.1 and 1.0; bf16, fp16 or float32) and the DINOv3 ViT-H+/16 image encoder; a coarse mesh and a picture to a detailed mesh; pack `graft-3d`; [family page](families/direct3d-v3.md) |
 | SeedVR2 | the 3B and 7B one-step restoration transformers (fp8 or fp16) and the video VAE, for image and video upscaling; pack `graft-restore`; [family page](families/seedvr2.md) |
 | RelayVSR | the reference model and the streaming decoder for 4x and 2x video super-resolution; pack `graft-restore`; [family page](families/relayvsr.md) |
