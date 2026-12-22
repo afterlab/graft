@@ -46,8 +46,8 @@ pub(super) struct History {
     renaming: Option<(String, Entity<InputState>)>,
     /// The chat that waits for "Remove this chat?".
     deleting: Option<String>,
-    /// A chat of another workflow: opened as soon as that workflow's talk is shown.
-    pub(super) pending: Option<String>,
+    /// A chat of another workflow, with that workflow's id: opened as soon as that workflow is on screen.
+    pub(super) pending: Option<(String, String)>,
     /// The left edge of the list beside the chat, for its divider.
     left: Rc<Cell<Pixels>>,
     _enter: Option<Subscription>,
@@ -229,13 +229,13 @@ impl AssistantPanel {
             return self.open_chat(&head.id, cx);
         }
         if let Some(tab) = self.tab_of(&head.graph, cx) {
-            self.history.pending = Some(head.id.clone());
+            self.history.pending = Some((head.graph.clone(), head.id.clone()));
             self.graph
                 .update(cx, |canvas, cx| canvas.activate_workflow(tab, cx));
             return;
         }
         if let Some(path) = head.path.clone().filter(|p| p.is_file()) {
-            self.history.pending = Some(head.id.clone());
+            self.history.pending = Some((head.graph.clone(), head.id.clone()));
             let opened = self
                 .graph
                 .update(cx, |canvas, cx| canvas.open_workflow_path(path, cx));
@@ -259,9 +259,16 @@ impl AssistantPanel {
         })
     }
 
-    /// The talk of the workflow that was opened for a chat is shown: the chat comes into it.
+    /// The workflow that was opened for a chat is on screen: the chat comes into it.
     pub(super) fn open_pending_chat(&mut self, cx: &mut Cx) {
-        if let Some(id) = self.history.pending.take() {
+        let here = self.graph_here(cx);
+        if self
+            .history
+            .pending
+            .as_ref()
+            .is_some_and(|(graph, _)| *graph == here)
+            && let Some((_, id)) = self.history.pending.take()
+        {
             self.open_chat(&id, cx);
         }
     }
