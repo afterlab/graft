@@ -48,6 +48,10 @@
       "title": "Kandinsky VSR VAE (KVAE)"
     },
     {
+      "id": "overtone",
+      "title": "Overtone"
+    },
+    {
       "id": "relayvsr",
       "title": "RelayVSR"
     },
@@ -960,6 +964,97 @@
       }
     },
     {
+      "id": "LoadOvertoneModel",
+      "version": "1.0",
+      "title": "Load Overtone model",
+      "category": "loaders/restore",
+      "description": "Read an Overtone model: base (30.8M) or small (18.7M), told apart by the file. The release's JSON beside the file (overtone-base.json) is read when it is there and must belong to it. auto computes in float32, as the release does.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "overtone"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "fp32",
+              "bf16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<overtone>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.overtone.nodes:load_overtone_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio restoration",
+        "bandwidth extension",
+        "codec repair",
+        "load diffusion model",
+        "mp3 repair",
+        "overtone",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders/restore": "Restoration models",
+        "restore": "Restoration"
+      }
+    },
+    {
       "id": "LoadRelayVSRDecoder",
       "version": "1.0",
       "title": "Load RelayVSR decoder",
@@ -1322,6 +1417,89 @@
       "category_labels": {
         "loaders/restore": "Restoration models",
         "restore": "Restoration"
+      }
+    },
+    {
+      "id": "OvertoneRestoreAudio",
+      "version": "1.0",
+      "title": "Overtone restore audio",
+      "category": "restore/audio",
+      "description": "Restore compressed or band-limited audio (MP3, AAC, Ogg Vorbis, Opus, low-passed) to 48 kHz stereo of the same length: mono is copied to both sides, other rates are resampled first. Steps 1 to 8 (the release's 2 is the default; more is not better by itself). Audio longer than 2.7 s goes through in overlapping chunks. Experimental: the authors warn of audible artefacts.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<overtone>",
+          "constraints": {}
+        },
+        {
+          "name": "audio",
+          "ty": "Audio",
+          "constraints": {}
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "Flow steps per chunk; each is one pass of the network.",
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 2
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "Audio"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_restore.overtone.nodes:overtone_restore_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "audio restoration",
+        "bandwidth extension",
+        "enhance",
+        "mp3",
+        "overtone",
+        "repair",
+        "super resolution audio",
+        "upsample audio"
+      ],
+      "category_labels": {
+        "restore": "Restoration",
+        "restore/audio": "Audio"
       }
     },
     {
@@ -2302,6 +2480,7 @@
   "category_labels": {
     "loaders/restore": "Restoration models",
     "restore": "Restoration",
+    "restore/audio": "Audio",
     "restore/faces": "Faces",
     "restore/kandinsky-imagesr": "Kandinsky ImageSR",
     "restore/kandinsky-vsr": "Kandinsky VSR",
@@ -2400,6 +2579,58 @@
       "files": [
         "vae/diffusion_pytorch_model.safetensors"
       ]
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "overtone",
+      "subtype": "base",
+      "tensors": [
+        {
+          "name": "down_low.weight"
+        },
+        {
+          "name": "freq_pos",
+          "shape": [
+            1,
+            68,
+            1,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.attn_f.qkv.weight"
+        },
+        {
+          "name": "t_embedder.mlp.0.weight"
+        }
+      ],
+      "description": "Overtone base (30.8M, dual-scale)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "overtone",
+      "subtype": "small",
+      "tensors": [
+        {
+          "name": "down3.weight"
+        },
+        {
+          "name": "freq_pos",
+          "shape": [
+            1,
+            32,
+            1,
+            null
+          ]
+        },
+        {
+          "name": "blocks.0.attn_f.qkv.weight"
+        },
+        {
+          "name": "t_embedder.mlp.0.weight"
+        }
+      ],
+      "description": "Overtone small (18.7M, 32 bands)"
     },
     {
       "kind": "diffusion_model",
@@ -2837,6 +3068,58 @@
       }
     },
     {
+      "id": "overtone-base",
+      "title": "Overtone base (audio restoration)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "mrfakename/overtone",
+        "revision": "f6ae5200978ede7c4ed02b84cbb1ddc78d3a1806",
+        "patterns": [
+          "overtone-base.safetensors",
+          "overtone-base.json"
+        ]
+      },
+      "files": [
+        {
+          "path": "overtone-base.safetensors",
+          "size": 61580836,
+          "sha256": "bddbe8fb925fbce7f14025acc6b1fee1a866a19a753e3f6aa68e6af3ffba0ad2"
+        }
+      ],
+      "arch": "overtone",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/mrfakename/overtone"
+      }
+    },
+    {
+      "id": "overtone-small",
+      "title": "Overtone small (audio restoration)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "mrfakename/overtone",
+        "revision": "f6ae5200978ede7c4ed02b84cbb1ddc78d3a1806",
+        "patterns": [
+          "overtone-small.safetensors",
+          "overtone-small.json"
+        ]
+      },
+      "files": [
+        {
+          "path": "overtone-small.safetensors",
+          "size": 37409328,
+          "sha256": "12c62966d6925814f508f0ab0eb66b6f1628d52904ca43ab1020c7b4dc87b76b"
+        }
+      ],
+      "arch": "overtone",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://huggingface.co/mrfakename/overtone"
+      }
+    },
+    {
       "id": "relayvsr-x4-int8",
       "title": "RelayVSR x4 reference model (int8)",
       "kind": "diffusion_model",
@@ -3062,6 +3345,6 @@
       }
     }
   ],
-  "manifest_hash": "f906d8dccc47a578222f0140bf66f330a32e64462587d80f8a3303b3f737d6c1",
-  "code_hash": "f7df8f5a58e4029be6c6bdcd9c104a1a51c4677ef5faeb42801bf7642991899b"
+  "manifest_hash": "6ce8bbcd6b6b3fa59c15469936c375ca37c43768bfce2d705397e976ce524af8",
+  "code_hash": "45c63c514e85e773f06102670214304c684342e5bdb7cfdc727c09211ac36e17"
 }

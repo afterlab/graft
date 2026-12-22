@@ -88,6 +88,7 @@ CATEGORIES: dict[str, str] = {
     "preview/compare": "Compare",
     "publish": "Publish and Web",
     "restore": "Restoration",
+    "restore/audio": "Audio",
     "restore/faces": "Faces",
     "restore/kandinsky-imagesr": "Kandinsky ImageSR",
     "restore/kandinsky-vsr": "Kandinsky VSR",
