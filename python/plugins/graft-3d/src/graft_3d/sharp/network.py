@@ -463,11 +463,12 @@ def predict(net: Sharp, image: torch.Tensor, f_px: float) -> tuple[torch.Tensor,
     """One photo `[H, W, 3]` (0..1, sRGB) with its focal length in pixels -> centres in metres, unit quaternions, standard deviations,
     linear colours and opacities of its Gaussians, as predict.py: the photo stretched to the internal square with align_corners
     bilinear resampling, the disparity factor focal / width, the unprojection through the photo's own camera."""
-    device = next(net.parameters()).device
+    weight = next(net.parameters())
+    device, dtype = weight.device, weight.dtype
     h, w = image.shape[:2]
     res = net.cfg.resolution
     x = F.interpolate(image.permute(2, 0, 1)[None].to(device, torch.float32), size=(res, res), mode="bilinear", align_corners=True)
-    g = net(x, torch.tensor([f_px / w], device=device, dtype=torch.float32))
+    g = net(x.to(dtype), torch.tensor([f_px / w], device=device, dtype=dtype))
     g = NdcGaussians(*(t.float().cpu() for t in (g.means, g.scales, g.quats, g.colors, g.opacities)))
     means, quats, scales = to_metres(g, unprojection(f_px, w, h, res))
     return means, quats, scales, g.colors[0], g.opacities[0]

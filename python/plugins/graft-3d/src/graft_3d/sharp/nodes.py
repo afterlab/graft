@@ -70,7 +70,7 @@ def exif_focal_mm(path: Path) -> float | None:
     version="1.0",
     title="Load Apple Sharp",
     category="loaders/3d",
-    keywords=["sharp", "apple sharp", "ml-sharp", "gaussian splat", "3dgs", "photo to 3d", "view synthesis", "monocular", "load model"],
+    keywords=["sharp", "apple sharp", "ml-sharp", "gaussian splat", "3dgs", "photo to 3d", "view synthesis", "monocular", "load diffusion model", "UNETLoader"],
     description="Read Apple Sharp from the release's checkpoint (sharp_2572gikvuh.pt, 2.8 GB). The file is a PyTorch pickle and is opened "
                 "only with the weights-only reader: tensors alone, no code runs; anything else, or another model's file, is refused with "
                 "the reason. Sharp computes in fp32, as the release does. The weights are under Apple's Machine Learning Research Model "

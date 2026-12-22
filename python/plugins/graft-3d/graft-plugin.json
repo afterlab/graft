@@ -1997,11 +1997,12 @@
         "3dgs",
         "apple sharp",
         "gaussian splat",
-        "load model",
+        "load diffusion model",
         "ml-sharp",
         "monocular",
         "photo to 3d",
         "sharp",
+        "UNETLoader",
         "view synthesis"
       ],
       "category_labels": {
@@ -5677,6 +5678,6 @@
       }
     }
   ],
-  "manifest_hash": "5af64dd64f4ef717b2fe449b3edb85cc83eb07677edcbc6cd9125667cc404886",
-  "code_hash": "9caf609cc0bfef53fa9e7ff19f104f42a306099d81fb6e72af64ca90bd269c1b"
+  "manifest_hash": "7a651e4105a5db6f4fdb7f7a2b7f380bd5f61efcbae0055b27c274995410751b",
+  "code_hash": "59cfc217324baed1cda6a1b7ed8c4f59d424bfc77bad03d2367881c75b598d5f"
 }
