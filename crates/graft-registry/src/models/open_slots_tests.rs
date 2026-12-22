@@ -858,6 +858,8 @@ fn audio_files() -> Vec<ModelEntry> {
         "diffusion_model moss_sfx - z/diffusion_models/moss_soundeffect_v2_dit.safetensors",
         "text_encoder - qwen3_1.7b z/text_encoders/moss_soundeffect_v2_qwen3_1.7b.safetensors",
         "vae moss_sfx - z/vae/moss_soundeffect_v2_vae_128d_48k.pth",
+        "diffusion_model overtone - z/diffusion_models/overtone-base.safetensors",
+        "diffusion_model overtone - z/diffusion_models/overtone-small.safetensors",
         "vae yue2 - z/vae/yue2-xcodec.safetensors",
         "mmaudio mmaudio_16k - z/mmaudio/mmaudio-small-16k.safetensors",
         "mmaudio mmaudio_44k - z/mmaudio/mmaudio-large-44k-v2.safetensors",

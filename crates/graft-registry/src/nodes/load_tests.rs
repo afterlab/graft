@@ -615,6 +615,7 @@ const PROPER_NAMES: &[&str] = &[
     "Kontext",
     "Krea",
     "Music",
+    "Overtone",
     "Qwen",
     "Redux",
     "Stable",
