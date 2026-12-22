@@ -40,6 +40,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("moss", "MOSS-Image"),
     ("moss_sfx", "MOSS-SoundEffect"),
     ("omnivoice", "OmniVoice"),
+    ("obssplat", "ObsSplat"),
     ("overtone", "Overtone"),
     ("pixal3d", "Pixal3D"),
     ("qwen-image", "Qwen-Image"),

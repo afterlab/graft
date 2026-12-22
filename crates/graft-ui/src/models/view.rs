@@ -158,6 +158,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "kandinsky_imagesr" => "Kandinsky ImageSR",
         "kandinsky_vsr" => "Kandinsky VSR",
         "kandinsky_vsr_upscaler" => "Kandinsky VSR latent upscaler",
+        "obssplat" => "ObsSplat",
         "kandinsky_vsr_vae" => "Kandinsky VSR VAE",
         "rife" => "RIFE",
         "film" => "FILM",
