@@ -1,0 +1,195 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a3d3-5a12-7c41-8e2f-3b9d6a71c0e4",
+  "meta": {
+    "title": "Apple Sharp photo to 3D splat",
+    "description": "Turns one photo into about 1.2 million 3D Gaussians in metres with Apple Sharp, in one pass: Load photo and focal length reads the camera's focal length from the photo (30 mm when it has none), Sharp predicts the scene as two layers of Gaussians placed through the photo's own camera, Preview splat shows them in the splat viewer (turn, pan and zoom it in Outputs), and Render splat camera move films an orbit around the photo's viewpoint (the release's rotate move: a circle about a tenth as wide as the nearest part of the scene is far), saved as a video. Views near the photo's look best; what the photo does not show is guessed. The Sharp weights are for research only, not for commercial use. Pick another photo on the Photo node; the model file is found by name, and Graft offers it when it is missing.",
+    "tags": [
+      "3d",
+      "sharp",
+      "splat",
+      "image to 3d"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.mesh3d": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_photo": {
+      "type": "graft.mesh3d@1.0/LoadPhotoFocalLength",
+      "title": "Photo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/fox.jpg"
+          }
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.mesh3d@1.0/LoadSharp",
+      "title": "Apple Sharp",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*sharp*",
+            "kind": "mesh_model",
+            "arch": "sharp"
+          }
+        }
+      }
+    },
+    "n_sharp": {
+      "type": "graft.mesh3d@1.0/ImageToSplatSharp",
+      "title": "Photo to splat",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "image": {
+          "from": "n_photo:image"
+        },
+        "focal_mm": {
+          "from": "n_photo:focal_mm"
+        },
+        "fov": {
+          "value": 0
+        }
+      }
+    },
+    "n_preview": {
+      "type": "graft.mesh3d@1.0/PreviewSplat",
+      "title": "Preview splat",
+      "inputs": {
+        "splat": {
+          "from": "n_sharp:splat"
+        }
+      }
+    },
+    "n_render": {
+      "type": "graft.mesh3d@1.0/RenderSplatCameraMove",
+      "title": "Orbit",
+      "inputs": {
+        "splat": {
+          "from": "n_sharp:splat"
+        },
+        "move": {
+          "value": "rotate"
+        },
+        "frames": {
+          "value": 60
+        },
+        "width": {
+          "from": "n_sharp:width"
+        },
+        "height": {
+          "from": "n_sharp:height"
+        },
+        "fov": {
+          "from": "n_sharp:fov"
+        },
+        "disparity": {
+          "value": 0.08
+        },
+        "zoom": {
+          "value": 0.15
+        },
+        "background": {
+          "value": "#000000"
+        },
+        "fps": {
+          "value": 30
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save orbit",
+      "inputs": {
+        "video": {
+          "from": "n_render:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "sharp/orbit"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Photo",
+        "group": "Input",
+        "bind": [
+          "n_photo:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_photo": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_model": {
+          "pos": [
+            0,
+            300
+          ],
+          "width": 300
+        },
+        "n_sharp": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_preview": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_render": {
+          "pos": [
+            750,
+            300
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            1125,
+            300
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
