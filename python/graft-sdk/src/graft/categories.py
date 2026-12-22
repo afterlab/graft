@@ -80,6 +80,7 @@ CATEGORIES: dict[str, str] = {
     "music/ace-flash": "ACE Music Flash",
     "music/ace-step": "ACE-Step",
     "music/minimax-music3": "MiniMax Music 3",
+    "music/moss-sfx": "MOSS-SoundEffect",
     "music/stable-audio3": "Stable Audio 3",
     "music/tools": "Tools",
     "music/yue2": "YuE2",
