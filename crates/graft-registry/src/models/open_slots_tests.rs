@@ -769,9 +769,15 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "annotator - - z/annotators/vitpose-l-wholebody.onnx",
             "detector - segm z/ultralytics/segm/yolo11m-seg.pt",
             "sam - sam2 a/sams/sam2_hiera_large.safetensors",
+            "diffusion_model sana_video25 - z/sana_video_2.5_fewstep_yebisu_int8.safetensors",
+            "diffusion_model sana_video25 - a/SANA_Video_2.5.safetensors",
         ]
         .map(given),
     );
+    // SANA-Video 2.5's text encoder as released: a Hugging Face folder.
+    let mut sana_te = given("text_encoder - qwen3vl_4b z/text_encoders/sana-video-2.5-qwen3-vl-4b");
+    sana_te.format = FileFormat::Folder;
+    all.push(sana_te);
     // by the media pack's own rules, in a folder below the family's
     for (name, keys) in [
         (
