@@ -136,6 +136,7 @@ impl Tools<'_> {
             "describe_node" => self.describe(args).await,
             "get_graph" => self.graph(args).await,
             "edit_graph" => self.edit(args).await,
+            "tidy_workflow" => self.tidy(args).await,
             "validate_graph" => self.validate().await,
             "set_selection" => self.select(args).await,
             "list_models" => self.models(args).await,
@@ -333,6 +334,76 @@ impl Tools<'_> {
         }
         Ok(Answer {
             edited: true,
+            ..Answer::ok(out)
+        })
+    }
+
+    /// Graft's own tidy: the layout when the model asks for stages, nodes or nothing else, the moves and the tab's name.
+    async fn tidy(&self, args: &Value) -> Result<Answer, String> {
+        let mut asked = only(args, &["moves", "name", "scope"]);
+        let laid = only(args, &["stages", "nodes"]);
+        let nothing_else = asked.get("moves").is_none() && asked.get("name").is_none();
+        if laid.as_object().is_some_and(|l| !l.is_empty()) || nothing_else {
+            asked["layout"] = laid;
+        }
+        let done = self.json("tidy_workflow", asked).await?;
+        let stages = done["stages"].as_array().map_or(&[][..], Vec::as_slice);
+        let moved = done["moved"].as_u64().unwrap_or(0);
+        let mut out = match stages.len() {
+            0 if moved == 0 => String::new(),
+            0 => format!("Moved {}.", many(moved, "node")),
+            n => {
+                let nodes: usize = stages
+                    .iter()
+                    .map(|s| s["nodes"].as_array().map_or(0, Vec::len))
+                    .sum();
+                format!(
+                    "Tidied the workflow: {} in {}.",
+                    many(nodes as u64, "node"),
+                    many(n as u64, "stage")
+                )
+            }
+        };
+        for (i, s) in stages.iter().enumerate() {
+            let name = match str(&s["name"]) {
+                "" => format!("Stage {}", i + 1),
+                name => name.to_owned(),
+            };
+            let _ = write!(out, "\n- {name}: {}", strings(&s["nodes"]).join(", "));
+        }
+        let locked = strings(&done["locked"]);
+        if !locked.is_empty() {
+            let _ = write!(
+                out,
+                "\nLocked, left where they were: {}.",
+                locked.join(", ")
+            );
+        }
+        let frames = strings(&done["locked_frames"]);
+        if !frames.is_empty() {
+            let _ = write!(
+                out,
+                "\nLocked frames, left where they were: {}.",
+                frames.join(", ")
+            );
+        }
+        let tab = match (done["title"].as_str(), done["renamed"].as_str()) {
+            (Some(title), _) => Some(title.to_owned()),
+            (_, Some(file)) => graft_core::types::docfile::stem(file),
+            _ => None,
+        };
+        if let Some(tab) = tab {
+            let _ = write!(out, "\nRenamed the tab to {}.", graph::quoted(&tab));
+        }
+        if let Some(why) = done["not_renamed"].as_str() {
+            let _ = write!(out, "\nThe file was not renamed: {why}");
+        }
+        let out = match out.trim_start() {
+            "" => "Nothing changed place.".to_owned(),
+            said => said.to_owned(),
+        };
+        Ok(Answer {
+            edited: moved > 0 || done["title"].is_string(),
             ..Answer::ok(out)
         })
     }
@@ -599,6 +670,14 @@ fn port(p: &Value) -> String {
         let _ = write!(out, ". {}", about.lines().next().unwrap_or_default());
     }
     out
+}
+
+/// "1 node", "3 nodes".
+fn many(n: u64, what: &str) -> String {
+    match n {
+        1 => format!("1 {what}"),
+        n => format!("{n} {what}s"),
+    }
 }
 
 fn str(v: &Value) -> &str {

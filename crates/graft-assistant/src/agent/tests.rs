@@ -996,3 +996,143 @@ async fn many_calls_at_once_stay_within_the_limit() {
         "every call has its answer"
     );
 }
+
+/// The owner's case: a template of 23 nodes laid out in three named stages and its tab named, in one turn that one
+/// Undo takes back. Nothing but the arrangement and the title changes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_tidies_the_owners_workflow_into_three_named_stages() {
+    let stage = |name: &str, ids: &[&str]| json!({"name": name, "nodes": ids});
+    let stages = json!([
+        stage(
+            "First pass",
+            &[
+                "n_model", "n_te", "n_seed", "n_latent", "n_pos", "n_lora", "n_keep", "n_shift",
+                "n_sample"
+            ]
+        ),
+        stage(
+            "Upscale",
+            &[
+                "n_vae", "n_split1", "n_clip1", "n_up", "n_upclip", "n_encode", "n_join"
+            ]
+        ),
+        stage(
+            "Refine and save",
+            &[
+                "n_avae",
+                "n_refine",
+                "n_split",
+                "n_decode",
+                "n_adecode",
+                "n_clip",
+                "n_save"
+            ]
+        ),
+    ]);
+    let steps = vec![
+        Step::call("open_template", json!({"name": "h3-regenerate-2k"})),
+        Step::call(
+            "tidy_workflow",
+            json!({"stages": stages, "name": "Regenerate tidied"}),
+        ),
+        Step::say("It is tidy now."),
+    ];
+    let app = app("tidy", steps).await;
+    let talk = app.talk();
+    let s = ask(&talk, "Put it in three stages").await;
+    let tidy = tools(&s)[1];
+    assert_eq!(tidy.state, ToolState::Done, "{}", tidy.result);
+    assert!(
+        tidy.result
+            .starts_with("Tidied the workflow: 23 nodes in 3 stages.\n- First pass: n_"),
+        "{}",
+        tidy.result
+    );
+    assert!(
+        tidy.result.contains("\n- Refine and save: "),
+        "{}",
+        tidy.result
+    );
+    assert!(
+        tidy.result
+            .ends_with("Renamed the tab to \"Regenerate tidied\"."),
+        "{}",
+        tidy.result
+    );
+    let (_, after) = app.engine.get_graph(s.doc.clone()).await.unwrap();
+    let frames = &after
+        .scope_layout(&graft_core::graph::Scope::Root)
+        .unwrap()
+        .frames;
+    let mut titles: Vec<&str> = frames.values().map(|f| f.title.as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["First pass", "Refine and save", "Upscale"]);
+    assert_eq!(after.meta.title, "Regenerate tidied");
+    talk.undo(&last(&s).id);
+    let (_, back) = app.engine.get_graph(s.doc.clone()).await.unwrap();
+    assert_eq!(
+        back.nodes, after.nodes,
+        "links, inputs, modes and titles were never touched"
+    );
+    assert!(
+        back.scope_layout(&graft_core::graph::Scope::Root)
+            .unwrap()
+            .frames
+            .is_empty()
+    );
+    assert_ne!(back.meta.title, "Regenerate tidied");
+    assert_ne!(back.layout, after.layout, "every place back");
+}
+
+/// A saved workflow's file is renamed after a question in the chat, as the tab's Rename does.
+#[tokio::test(flavor = "multi_thread")]
+async fn renaming_a_saved_workflow_asks_in_the_chat_first() {
+    let steps = vec![
+        Step::call("tidy_workflow", json!({"name": "Mine"})),
+        Step::call("tidy_workflow", json!({"name": "Yours"})),
+        Step::say("Renamed."),
+    ];
+    let app = app("tidy-saved", steps).await;
+    let saved = app.dir.join("first.graft");
+    app.engine
+        .save_document(app.doc.clone(), Some(saved.clone()))
+        .await
+        .unwrap();
+    let talk = app.talk();
+    talk.send("Call it Mine".into());
+    let mut answered = String::new();
+    for yes in [true, false] {
+        // The chat shows an answered question until the engine's word that it is resolved arrives: wait for the next one.
+        let s = until(
+            &talk,
+            "question",
+            |s| matches!(&s.state, State::Question(q) if q.id != answered),
+        )
+        .await;
+        let State::Question(q) = s.state else {
+            unreachable!()
+        };
+        assert!(
+            matches!(q.kind, graft_core::ApprovalKind::RenameFile { .. }),
+            "{q:?}"
+        );
+        talk.answer(&q.id, yes, false);
+        answered = q.id.clone();
+        if yes {
+            until(&talk, "renamed", |s| {
+                tools(s).first().is_some_and(|t| t.state == ToolState::Done)
+            })
+            .await;
+        }
+    }
+    let s = ended(&talk).await;
+    let (first, second) = (tools(&s)[0], tools(&s)[1]);
+    assert_eq!(first.result, "Renamed the tab to \"Mine\".");
+    assert!(app.dir.join("Mine.graft").is_file() && !saved.exists());
+    assert!(
+        second.result.starts_with("The file was not renamed: "),
+        "{}",
+        second.result
+    );
+    assert!(!app.dir.join("Yours.graft").exists());
+}
