@@ -125,7 +125,7 @@ class Folder(unittest.TestCase):
         desc = loaders.describe(self.root)
         self.assertEqual(desc["expert"], "high_noise")
         self.assertEqual(desc["low"]["expert"], "low_noise")
-        self.assertTrue(desc["path"].endswith("high_noise_model/diffusion_pytorch_model.safetensors"))
+        self.assertEqual(Path(desc["path"]).relative_to(self.root).parts, ("high_noise_model", "diffusion_pytorch_model.safetensors"))
         self.assertEqual(loaders.read_context(Path(desc["context"])).shape, (1, 4, tiny.CONFIG["text_dim"]))
 
     def test_a_pickled_context_is_refused(self):
