@@ -39,7 +39,7 @@ FAMILIES = {  # arch of the family: (harness, chain)
     "wan21.s2v": ("wan_s2v", "clip0"), "wan21.animate": ("wan_animate", "anim0"), "wan21.animate2": ("wan_animate", "anim2"),
     "wan21.infinitetalk": ("wan_it", "clip0"), "wan21.humo": ("wan_mh", "humo17b_text"), "wan21.magref": ("wan_mh", "magref"),
     "flux2": ("flux2", "cfg"), "flux2.dev": ("flux2", "dev"), "flux3": ("flux3", "base"), "hunyuan_video15": ("hunyuan_video15", "t2v"), "ltx2": ("ltx2", "base"),
-    "ideogram46": ("ideogram46", "dev"),
+    "ideogram46": ("ideogram46", "dev"), "sana_video25": ("sana_video25", "fewstep"),
 }
 OWN_SAMPLER = {  # families whose nodes run the network themselves: `settings.unread` answers for them
     "ace_flash", "ace_step", "minimax_music3", "stable_audio", "yue2", "trellis2", "hunyuan3d", "hunyuan3d_paint", "pixal3d", "seedvr2", "relayvsr",
