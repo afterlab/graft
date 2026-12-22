@@ -48,6 +48,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("qwen-image-2.1", "Qwen-Image 2.1"),
     ("qwen3_tts", "Qwen3-TTS"),
     ("relayvsr", "RelayVSR"),
+    ("sana", "SANA-Video 2.5"),
     ("sd15", "SD 1.5"),
     ("sdxl", "SDXL"),
     ("seedvr2", "SeedVR2"),

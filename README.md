@@ -35,7 +35,7 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 
 | In the box | |
 |---|---|
-| **135 templates** | ready workflows, grouped by 46 model families; with the examples there are 326 |
+| **135 templates** | ready workflows, grouped by 47 model families; with the examples there are 326 |
 | **[515 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
 | **[31 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
