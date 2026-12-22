@@ -25,6 +25,14 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 **Alpha convention:** there is no RGBA image type. Transparency is an `Image` (straight RGB, not premultiplied) plus a
 `Mask` (alpha, 1 = opaque); RGBA VAEs encode `Image + Mask?` and decode to `Image + Mask`.
 
+**Gaussian splats** (`graft.mesh3d`, since 0.1.4). `Opaque<graft.mesh3d.splat>` holds N 3D Gaussians as 3DGS stores them, all float32:
+`means [N,3]`, `scales [N,3]` (log of the standard deviations), `quats [N,4]` (unit quaternions w x y z), `opacities [N]` (logit),
+`sh0 [N,3]` and `shN [N,K,3]` (spherical harmonics, K = 0, 3, 8 or 15 for degree 0 to 3, colour innermost), and in its metadata the axis
+convention (`opencv`: x right, y down, z forward; `opengl`: x right, y up, z back), the up vector, the antialiasing flag and a name. As
+a file it is `File<model/x-gaussian-splat>`, one mime for both formats: the standard 3DGS binary PLY (INRIA property names, little
+endian, with Graft's `comment graft axes=… up=… antialiased=…` line) and SPZ (OpenGL axes); the format is told by the header. The
+splat viewer takes that mime, and a dropped or opened `.ply` or `.spz` whose header is a splat's (control-media.md §10).
+
 **An Image that is not quite one.** The worker looks at the shape of every `Image` a node returns. One with another number of channels is
 passed on as it is, because workflows with such nodes ran before 0.1.0, and the node gets a warning that names the output; `graft_core.toolkit.images.rgb_of`
 takes the colour of any of them. One without four dimensions fails the node with the output's name. Values a little outside 0..1 are fine (a VAE

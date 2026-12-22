@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 515 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (181), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 519 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (181), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (64), `graft.mesh3d` (35), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -912,6 +912,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Preview text | `graft.std@1.0/PreviewText` | Shows the text inline and in Outputs (a session-temp text file). |
 | Preview value | `graft.std@1.0/PreviewAny` | Shows any value inline and in Outputs: constants as JSON, worker values (images, models, …) by their metadata, never their bytes. |
 | Preview video | `graft.media@1.0/PreviewVideoClip` | Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it. |
+| Preview splat | `graft.mesh3d@1.0/PreviewSplat` | Show the Gaussians in the splat viewer (the node's picture and the Outputs panel, where it orbits, pans and zooms) without saving them: a temporary PLY. |
 
 ### Compare
 
@@ -1065,6 +1066,14 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Direct3D-V3 refine mesh | `graft.mesh3d@1.0/Direct3DV3Refine` | Resample a coarse mesh at high detail, guided by a picture of the same object from the same view: the mesh is voxelised into occupied 8^3 patches, the sparse DiT predicts their SDF from noise in a few steps (x0 prediction with guidance), sparse marching cubes and hole filling give the surface, and each stage of the cascade (512, 1024, 1536 cells per side) refines the last one's surface. The coarse mesh (TRELLIS.2's, or any mesh aligned with the picture: y up, its front towards the viewer) sets the shape; the picture sets the detail, and a white clay render or a normal map of it gives more relief than the photo. The mesh comes out y-up in the unit cube. |
+
+### Splats
+
+| Node | Type | What it does |
+|---|---|---|
+| Load splat | `graft.mesh3d@1.0/LoadSplat` | Read 3D Gaussians from a standard 3DGS binary PLY (the INRIA layout) or an SPZ file. A PLY is read in OpenCV axes (as 3DGS training writes them) unless Graft's own comment in it says otherwise; an SPZ is read in OpenGL axes, as the format stores them. A mesh or point-cloud PLY, or a damaged file, is refused with the reason. |
+| Render splat | `graft.mesh3d@1.0/RenderSplat` | Pictures of the Gaussians from orbit cameras around their centre: one (`frames` 1) or an orbit of `frames` views turning `turn` degrees about the up axis, as an image batch, the coverage mask and a video. A pure PyTorch rasteriser (CPU or CUDA) that draws by the splat viewer's rules. |
+| Save splat | `graft.mesh3d@1.0/SaveSplat` | Write the Gaussians to `<prefix>_NNNNN.ply` (the standard 3DGS binary PLY that splat viewers and editors read) or `.spz` (Niantic's compressed format, about a tenth of the size, in OpenGL axes) in the output folder. With `poster`, a PNG preview is written beside it. |
 
 ## Restoration
 

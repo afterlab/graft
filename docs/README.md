@@ -23,6 +23,7 @@ New here? [Getting started](getting-started.md) takes you from the download to a
 | [Captions and prompt enhancers](captioning.md) | Describe and tag pictures, rewrite prompts |
 | [Embeddings](embeddings.md) | Textual inversion files in a prompt |
 | [Image sequences](image-sequences.md) | Numbered frames and timecode |
+| [Gaussian splats](gaussian-splats.md) | View, convert and render 3D Gaussian splats (PLY and SPZ) |
 | [Text encoder cache](text-encoder-cache.md) | Why a repeated prompt starts faster |
 | [Nodes](nodes.md) | Every built-in node, by category |
 | [Variables and secrets](variables.md) | Addresses and API keys for the publishing nodes, kept out of your workflows |
