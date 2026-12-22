@@ -57,6 +57,8 @@ input frames (time above 1) come from the same trajectories, so motion is interp
   the 720p frame, enlarged again), not from the port: its frames and ours differ by 0.125 of a level on average, 87.5 % of the values are
   equal and 99.97 % within one level. The plate reads as it does in the published crop (the digits sharp, the Hangul syllable misshapen in the same way).
 - The template (x4, time x2) on the 81-frame 832x480 dance clip with sound (`dance-drums.mp4` of graft-media): 161 frames at
-  3328x1920 and 32 fps, the sound passed on unchanged. It ran in 320 px tiles (the size the node picked from the free card memory), at a peak of 12.4 GB. On its first 21 frames with the same tile, the release's own code and ours differ by 0.09 of a level on average (90.9 % of the values equal, 99.95 % within one level); the few larger differences are on the moving dancer in the frames between input frames, not at the tile seams. The release's automatic tile ran out of memory on the whole clip on the same card.
+  3328x1920 and 32 fps, the sound passed on unchanged. It ran in 320 px tiles (the size the node picked from the free card memory), at a peak of 12.4 GB. The release's own code on the same frames
+  and ours differ by 0.09 of a level on average (91.1 % of the values equal, 99.96 % within one level); in the first 21 frames, run again
+  with the same tile on both sides, the few larger differences are on the moving dancer in the frames between input frames, not at the tile seams.
 - On tiny random weights the network (flows, features, renders at x2, x4, x6 and x8, with and without exposure, and a 24-frame clip at
   time x2 through two windows) equals the release's own pure-PyTorch code (tests in `python/plugins/graft-restore/tests/test_obssplat.py`).
