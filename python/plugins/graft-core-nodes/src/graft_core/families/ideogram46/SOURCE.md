@@ -17,4 +17,4 @@
 No code of the release is vendored: the diffusers modules named above are imported from the installed package, the rest
 is a port. The magic prompt's system prompts are the release's own text and are not shipped with Graft: they are read
 from `system_prompts.json` beside the LoRA file (a declared download). The weights (the transformer, the magic prompt
-LoRA and the community LoRAs made from it) are under the Ideogram 4.6 Non-Commercial License.
+LoRA and the community LoRAs made from it) are under the Ideogram 4.6 Non-Commercial License: free to use below a revenue limit, a licence from Ideogram above it (read the licence for the limit).

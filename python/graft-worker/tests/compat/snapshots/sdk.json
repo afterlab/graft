@@ -598,7 +598,8 @@
         "decode": "VaeDecode",
         "layout": "Callable[[str], LatentLayout] | None = None",
         "tile": "int | None = None",
-        "workspace": "Callable[[tuple[int, ...], Any], int] | None = None"
+        "workspace": "Callable[[tuple[int, ...], Any], int] | None = None",
+        "reads": "str | None = None"
       }
     },
     "find_family": {"def": {"arch": "str | None"}, "returns": "FamilySpec | None"},
@@ -613,7 +614,8 @@
         "decode": "VaeDecode",
         "layout": "Callable[[str], LatentLayout] | None = None",
         "tile": "int | None = None",
-        "workspace": "Callable[[tuple[int, ...], Any], int] | None = None"
+        "workspace": "Callable[[tuple[int, ...], Any], int] | None = None",
+        "reads": "str | None = None"
       },
       "returns": "VaeEntry"
     },
@@ -794,7 +796,8 @@
         "sampling": "dict[str, Any] | None = None",
         "stop": "list[str] | None = None",
         "on_token": "Callable[[str], None] | None = None",
-        "fast": "bool = False"
+        "fast": "bool = False",
+        "writing": "Callable[[LLM], contextlib.AbstractContextManager] | None = None"
       },
       "returns": "str"
     },

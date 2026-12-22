@@ -1,6 +1,6 @@
 # Ideogram 4.6 magic prompt
 
-Rewrite a short prompt into the JSON caption Ideogram 4.6 was trained on, as the release does: its LoRA on the Qwen3-VL-8B (Load LLM of the text encoder file), applied only while the text is written. Without pictures two calls (a brief, then the caption) for the width x height aspect ratio; with pictures one call that writes the edit instruction. The system prompts come with the release: system_prompts.json beside the LoRA file. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License.
+Rewrite a short prompt into the JSON caption Ideogram 4.6 was trained on, as the release does: its LoRA on the Qwen3-VL-8B (Load LLM of the text encoder file), applied only while the text is written. Without pictures two calls (a brief, then the caption) for the width x height aspect ratio; with pictures one call that writes the edit instruction. The system prompts come with the release: system_prompts.json beside the LoRA file. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below a revenue limit; above it you need a licence from Ideogram.
 
 ## Inputs
 

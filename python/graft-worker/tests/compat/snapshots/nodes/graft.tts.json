@@ -85,6 +85,25 @@
       "phonemes": {"type": "String"}
     }
   },
+  "OmniVoiceSpeak@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "ModelDir<tts>"},
+      "text": {"type": "String", "default": ""},
+      "language": {"type": "String", "default": "", "optional": true},
+      "voice": {"type": "String", "default": "", "optional": true},
+      "reference": {"type": "Audio", "optional": true},
+      "reference_text": {"type": "String", "default": "", "optional": true},
+      "steps": {"type": "Int", "default": 32, "min": 4.0, "max": 64.0},
+      "guidance": {"type": "Float", "default": 2.0, "min": 0.0, "max": 6.0},
+      "speed": {"type": "Float", "default": 1.0, "min": 0.5, "max": 2.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 0}},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
+    }
+  },
   "PerthDetect@1": {
     "version": "1.0",
     "inputs": {

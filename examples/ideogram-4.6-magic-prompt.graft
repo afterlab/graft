@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000004615",
   "meta": {
     "title": "Ideogram 4.6 with the magic prompt, fixed seed",
-    "description": "The release's magic prompt (its LoRA on the Qwen3-VL-8B, with system_prompts.json beside it) writes the JSON caption of a short prompt, which Ideogram 4.6 dev draws at 2048x2048 in 12 steps; the caption is saved beside the picture. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: non-commercial use only.",
+    "description": "The release's magic prompt (its LoRA on the Qwen3-VL-8B, with system_prompts.json beside it) writes the JSON caption of a short prompt, which Ideogram 4.6 dev draws at 2048x2048 in 12 steps; the caption is saved beside the picture. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below a revenue limit; above it you need a licence from Ideogram.",
     "tags": [
       "ideogram-4.6",
       "example"

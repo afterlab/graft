@@ -5146,7 +5146,7 @@
       "version": "1.0",
       "title": "Ideogram 4.6 magic prompt",
       "category": "text/llm",
-      "description": "Rewrite a short prompt into the JSON caption Ideogram 4.6 was trained on, as the release does: its LoRA on the Qwen3-VL-8B (Load LLM of the text encoder file), applied only while the text is written. Without pictures two calls (a brief, then the caption) for the width x height aspect ratio; with pictures one call that writes the edit instruction. The system prompts come with the release: system_prompts.json beside the LoRA file. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License.",
+      "description": "Rewrite a short prompt into the JSON caption Ideogram 4.6 was trained on, as the release does: its LoRA on the Qwen3-VL-8B (Load LLM of the text encoder file), applied only while the text is written. Without pictures two calls (a brief, then the caption) for the width x height aspect ratio; with pictures one call that writes the edit instruction. The system prompts come with the release: system_prompts.json beside the LoRA file. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below a revenue limit; above it you need a licence from Ideogram.",
       "inputs": [
         {
           "name": "llm",
@@ -7437,7 +7437,7 @@
       "version": "1.0",
       "title": "Load Ideogram 4.6 model",
       "category": "loaders/diffusion-model",
-      "description": "Load the Ideogram 4.6 dev transformer from its single file: the int8 ConvRot file stays int8, the bf16 file bf16 (or fp8 by weight_dtype). variant sets the Sampler: dev 12 steps, 2step / 3step for the step LoRAs (the same schedule at 2 or 3 steps). Use with Load text encoder (a Qwen3-VL-8B file, family ideogram46) and Load VAE (the FLUX.2 VAE, family ideogram46). Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License.",
+      "description": "Load the Ideogram 4.6 dev transformer from its single file: the int8 ConvRot file stays int8, the bf16 file bf16 (or fp8 by weight_dtype). variant sets the Sampler: dev 12 steps, 2step / 3step for the step LoRAs (the same schedule at 2 or 3 steps). Use with Load text encoder (a Qwen3-VL-8B file, family ideogram46) and Load VAE (the FLUX.2 VAE, family ideogram46). Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below a revenue limit; above it you need a licence from Ideogram.",
       "inputs": [
         {
           "name": "file",
@@ -26794,7 +26794,7 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "non-commercial use only; gated: accept its terms on Hugging Face and save a token"
+        "note": "free below a revenue limit, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
       }
     },
     {
@@ -26821,7 +26821,7 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "non-commercial use only; gated: accept its terms on Hugging Face and save a token"
+        "note": "free below a revenue limit, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
       }
     },
     {
@@ -26851,7 +26851,7 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "non-commercial use only; gated: accept its terms on Hugging Face and save a token"
+        "note": "free below a revenue limit, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
       }
     },
     {
@@ -26878,7 +26878,7 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "non-commercial use only; gated: accept its terms on Hugging Face and save a token"
+        "note": "free below a revenue limit, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token"
       }
     },
     {
@@ -26904,7 +26904,7 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "non-commercial use only (made from Ideogram 4.6 dev)"
+        "note": "free below a revenue limit, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
       }
     },
     {
@@ -26930,7 +26930,7 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "non-commercial use only (made from Ideogram 4.6 dev)"
+        "note": "free below a revenue limit, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
       }
     },
     {
@@ -26956,7 +26956,7 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "non-commercial use only (made from Ideogram 4.6 dev)"
+        "note": "free below a revenue limit, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
       }
     },
     {
@@ -28213,7 +28213,7 @@
       "license": {
         "name": "ideogram-4-6-non-commercial",
         "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-        "note": "non-commercial use only (made from Ideogram 4.6 dev)"
+        "note": "free below a revenue limit, a licence from Ideogram above it (made from Ideogram 4.6 dev)"
       }
     },
     {
@@ -28297,6 +28297,6 @@
       }
     }
   ],
-  "manifest_hash": "f496705e26f328c18f30aeab2cdf3822c05c1b730cfb48f9a75a61f940d79afe",
-  "code_hash": "1eabcf474aad8e68b7cb330637c09db05010b6d332ba3b64548496dff555b9ef"
+  "manifest_hash": "ce5a47447f3d27bbfec8fe8416f91e4fb5b3815ba69708dadc675c5ead90da8e",
+  "code_hash": "a2e51d26e0360f36f7aaf354162f3f72f76326627f5fa9124a3bd88c8cea24e1"
 }
