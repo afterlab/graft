@@ -68,6 +68,10 @@
       "title": "Direct3D-V3"
     },
     {
+      "id": "flito",
+      "title": "Apple FLiTo"
+    },
+    {
       "id": "hunyuan3d_paint",
       "title": "Hunyuan3D 2.1 paint",
       "latent": {
@@ -1117,6 +1121,221 @@
       }
     },
     {
+      "id": "ImageToMeshFLiTo",
+      "version": "1.0",
+      "title": "Image to mesh (FLiTo)",
+      "category": "3d/mesh",
+      "description": "Turn a picture of one object into a triangle mesh with Apple FLiTo in one step: as Image to splat (FLiTo), then LiTo's mesh decoder gives an SDF on a 256^3 grid around the occupied cells and FlexiCubes makes its surface; each vertex takes the colour of its nearest Gaussians. The mesh is dense (about a million faces for an object; Clean up mesh can simplify it), y up with the picture's camera in front, the object inside [-1, 1]^3, so it stands upright in a GLB. Needs a folder with the mesh decoders.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<flito>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One picture of one object.",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha (1 = object): Remove background gives it, or Load image reads it from a PNG's transparency. FLiTo sees the object on black.",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "fill_ratio",
+          "ty": "Float",
+          "description": "How much of the square the object fills; the square is centred on the picture's centre, so keep the object near it.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.8
+        },
+        {
+          "name": "occupancy_threshold",
+          "ty": "Float",
+          "description": "How sure the model must be that a cell of the 64^3 grid belongs to the object; lower keeps more cells.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 0.99,
+            "step": 0.01
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "faces",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.flito.nodes:image_to_mesh_flito",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "apple flito",
+        "flexicubes",
+        "flito",
+        "glb",
+        "image to 3d",
+        "image to mesh",
+        "object",
+        "one step",
+        "sdf"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/mesh": "Mesh"
+      }
+    },
+    {
+      "id": "ImageToSplatFLiTo",
+      "version": "1.0",
+      "title": "Image to splat (FLiTo)",
+      "category": "3d/splat",
+      "description": "Turn a picture of one object into 3D Gaussians with Apple FLiTo in one step: the object (cut out by the mask) is centred in a 518 x 518 square, FLiTo generates LiTo's latent tokens from noise of the seed, and LiTo's decoders place 64 Gaussians with view-dependent colour (spherical harmonics of degree 3) in every occupied cell of a 64^3 grid, about 870,000 for an object. The splat is in OpenGL axes: y up, the picture's camera in front (+z), the object inside [-1, 1]^3. The back is guessed.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<flito>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One picture of one object.",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha (1 = object): Remove background gives it, or Load image reads it from a PNG's transparency. FLiTo sees the object on black.",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "fill_ratio",
+          "ty": "Float",
+          "description": "How much of the square the object fills; the square is centred on the picture's centre, so keep the object near it.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.8
+        },
+        {
+          "name": "occupancy_threshold",
+          "ty": "Float",
+          "description": "How sure the model must be that a cell of the 64^3 grid belongs to the object; lower keeps more cells.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 0.99,
+            "step": 0.01
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.flito.nodes:image_to_splat_flito",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "apple flito",
+        "flito",
+        "gaussian splat",
+        "image to 3d",
+        "image to splat",
+        "object",
+        "one step"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "ImageToSplatSharp",
       "version": "1.0",
       "title": "Image to splat (Sharp)",
@@ -1437,6 +1656,100 @@
         "mesh refinement",
         "sdf",
         "sparse voxels",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadFLiTo",
+      "version": "1.0",
+      "title": "Load Apple FLiTo",
+      "category": "loaders/3d",
+      "description": "Read Apple FLiTo from its diffusers folder (flito_1step_diffusers, 5.5 GB of safetensors: the DINOv2 encoder, the image adapter, the transformer and LiTo's decoders); every part is checked against its config. Apple's own release is Lightning checkpoints (.ckpt pickles) and is refused with the reason. auto computes in bf16 on a GPU, as the published examples were made, and in fp32 on the CPU. The weights are under Apple's Machine Learning Research Model licence: research only, not for commercial use.",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "ModelDir<mesh_model>",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "flito"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "auto: bf16 on a GPU, fp32 on the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<flito>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.flito.nodes:load_flito",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "apple flito",
+        "flito",
+        "gaussian splat",
+        "image to 3d",
+        "lito",
+        "load diffusion model",
+        "mesh",
         "UNETLoader"
       ],
       "category_labels": {
@@ -4968,6 +5281,22 @@
     },
     {
       "kind": "mesh_model",
+      "arch": "flito",
+      "description": "Apple FLiTo (diffusers folder: DINOv2 encoder, image adapter, transformer, LiTo voxel, occupancy, Gaussian and mesh decoders)",
+      "folder": true,
+      "files": [
+        "modular_model_index.json",
+        "transformer/config.json",
+        "transformer/*.safetensors",
+        "image_encoder/*.safetensors",
+        "image_adapter/*.safetensors",
+        "voxel_decoder/*.safetensors",
+        "occupancy_decoder/*.safetensors",
+        "gaussian_decoder/*.safetensors"
+      ]
+    },
+    {
+      "kind": "mesh_model",
       "arch": "hunyuan3d_paint",
       "description": "Hunyuan3D 2.1 paint folder (multi-view PBR UNet, reference UNet, VAE)",
       "folder": true,
@@ -5464,6 +5793,147 @@
       }
     },
     {
+      "id": "flito_1step_diffusers",
+      "title": "Apple FLiTo 1-step (picture to 3D Gaussians and mesh)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "OzzyGT/flito_1step_diffusers",
+        "revision": "8c8ad1a573a4ffe0ce035eaeb544d8cb9e66a09b",
+        "patterns": [
+          "modular_model_index.json",
+          "LICENSE",
+          "LICENSE_DINOv2",
+          "LICENSE_TRELLIS",
+          "image_encoder/config.json",
+          "image_encoder/model.safetensors",
+          "image_adapter/config.json",
+          "image_adapter/diffusion_pytorch_model.safetensors",
+          "transformer/config.json",
+          "transformer/diffusion_pytorch_model.safetensors",
+          "voxel_decoder/config.json",
+          "voxel_decoder/diffusion_pytorch_model.safetensors",
+          "occupancy_decoder/config.json",
+          "occupancy_decoder/diffusion_pytorch_model.safetensors",
+          "gaussian_decoder/config.json",
+          "gaussian_decoder/diffusion_pytorch_model.safetensors",
+          "mesh_voxel_decoder/config.json",
+          "mesh_voxel_decoder/diffusion_pytorch_model.safetensors",
+          "mesh_decoder/config.json",
+          "mesh_decoder/diffusion_pytorch_model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "modular_model_index.json",
+          "size": 1678,
+          "sha256": "5dadea0234d0726296ba01a9a50907fbf16a4c6fd2e10e47004a7b4ed0da8b34"
+        },
+        {
+          "path": "LICENSE",
+          "size": 5815,
+          "sha256": "343c50837f76e2536440b8fd0faf5038cf75e883b49334b79a2f826f55510c5b"
+        },
+        {
+          "path": "LICENSE_DINOv2",
+          "size": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "LICENSE_TRELLIS",
+          "size": 1141,
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        },
+        {
+          "path": "image_encoder/config.json",
+          "size": 1003,
+          "sha256": "03eee42f646659a9480f8911a81fdd81efeedd7ff39083c8e36398068daf72f5"
+        },
+        {
+          "path": "image_encoder/model.safetensors",
+          "size": 1217539376,
+          "sha256": "edccedab2c4e164e80833096de89a32a6e8d7365870499a066a61dbc8894b42b"
+        },
+        {
+          "path": "image_adapter/config.json",
+          "size": 221,
+          "sha256": "43ca3b33228d6da7f99b2c44f09322dff50de54a186bbd1ac550e45aea39e8ec"
+        },
+        {
+          "path": "image_adapter/diffusion_pytorch_model.safetensors",
+          "size": 3236128,
+          "sha256": "25b6b088508a3d8b36de94ba8ca09afcf6a14e9f16d3e702a23ba0bb49bc8537"
+        },
+        {
+          "path": "transformer/config.json",
+          "size": 302,
+          "sha256": "ccb69d874ce294dffc50cf128feac4968f7002026ddc894447372bd8d0b993f1"
+        },
+        {
+          "path": "transformer/diffusion_pytorch_model.safetensors",
+          "size": 2908216168,
+          "sha256": "2f0b6316d88c492529ac11729372cdb39d673ddb9e3e77e8106304fc227c51e0"
+        },
+        {
+          "path": "voxel_decoder/config.json",
+          "size": 280,
+          "sha256": "6f349cf1ffe3a79be76409ee16b4c63827670c172221d3eedcb466346c63ba5e"
+        },
+        {
+          "path": "voxel_decoder/diffusion_pytorch_model.safetensors",
+          "size": 211915224,
+          "sha256": "6b42ff36dcf27a32391f7bfc43ffa1542f91dea98ec7196e48e02d4706999a24"
+        },
+        {
+          "path": "occupancy_decoder/config.json",
+          "size": 233,
+          "sha256": "66ba5b68f82469dfb32652b93c7350733c77558a55897e5a5d3745c7c24aa82e"
+        },
+        {
+          "path": "occupancy_decoder/diffusion_pytorch_model.safetensors",
+          "size": 294691668,
+          "sha256": "7aa122e0ea083a199a441669657ae187225cb801bcd6c3db79fec896db1948bf"
+        },
+        {
+          "path": "gaussian_decoder/config.json",
+          "size": 433,
+          "sha256": "ac4b5b131963b08cf9b60a58796ea2ae5fcaf0ae00c648a8952d8d0713935a26"
+        },
+        {
+          "path": "gaussian_decoder/diffusion_pytorch_model.safetensors",
+          "size": 309283352,
+          "sha256": "ae962fd94ed28bf532c98f068d55ba0eaca28368459f13a7ed0b3a829cc69e86"
+        },
+        {
+          "path": "mesh_voxel_decoder/config.json",
+          "size": 280,
+          "sha256": "6f349cf1ffe3a79be76409ee16b4c63827670c172221d3eedcb466346c63ba5e"
+        },
+        {
+          "path": "mesh_voxel_decoder/diffusion_pytorch_model.safetensors",
+          "size": 211915224,
+          "sha256": "eef9d013cae4d68516337050253da52f148e7a263bb2735a0b2ebed3a749a137"
+        },
+        {
+          "path": "mesh_decoder/config.json",
+          "size": 362,
+          "sha256": "21a518eda5ae0962d7a02e67dcca7dbd5ae72d2f524591cbd06ee87ca5029025"
+        },
+        {
+          "path": "mesh_decoder/diffusion_pytorch_model.safetensors",
+          "size": 306073900,
+          "sha256": "acf4f3a5e10ac4459c6d90d3b1ac79e2881948f066c7f234f9488f558b1b4f17"
+        }
+      ],
+      "arch": "flito",
+      "folder": true,
+      "license": {
+        "name": "Apple Machine Learning Research Model License",
+        "url": "https://huggingface.co/OzzyGT/flito_1step_diffusers/blob/8c8ad1a573a4ffe0ce035eaeb544d8cb9e66a09b/LICENSE",
+        "note": "research only, non-commercial use; the DINOv2 encoder is Apache-2.0, the occupancy decoder (from TRELLIS) MIT"
+      }
+    },
+    {
       "id": "dinov2-giant",
       "title": "DINOv2 ViT-g/14 image encoder (Hunyuan3D paint)",
       "kind": "image_encoder",
@@ -5678,6 +6148,6 @@
       }
     }
   ],
-  "manifest_hash": "7a651e4105a5db6f4fdb7f7a2b7f380bd5f61efcbae0055b27c274995410751b",
-  "code_hash": "59cfc217324baed1cda6a1b7ed8c4f59d424bfc77bad03d2367881c75b598d5f"
+  "manifest_hash": "f0a671684fcf82cb9e0fd84405fd6216b0956aca4bd0c9f58322d33ffb2a2150",
+  "code_hash": "c4c98b912e7cab517b7bdd8675f43e81ff940cb94d84bf9e30d88f2ee74b765e"
 }
