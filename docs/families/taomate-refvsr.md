@@ -53,8 +53,8 @@ front`). The HD opening frame is a sharp version of the clip's first frame, with
 - The release's settings are the defaults: two Euler steps from sigma 0.5, seed 42, x2, 24 fps.
 - The whole clip is denoised at once when the transformer's estimate fits the card, as the release does. Otherwise, or when
   the card runs out, the clip runs in overlapping windows of 5k+2 latent frames (7 shared, cross-faded); the HD opening frame
-  conditions the first window. The decode runs whole when it fits, else in overlapping groups of latent frames. Windows
-  were checked on tiny weights only: the clips that ran fit whole.
+  conditions the first window. The decode runs whole when it fits, else in overlapping groups of latent frames; decoding in
+  parts was checked on tiny weights only.
 - The release's own code (unlicensed) is not used. The adapter's fused `qkv_proj` rows are read as [q; k; v], as Graft's
   module has them: reading them per head, as the native checkpoint orders them, ran too and lost the paper grain of the
   release's published result (below).
@@ -75,4 +75,5 @@ published clip 29.7 dB (a bicubic 2x: 27.6 dB), 36.3 dB after a 2 px blur; the t
 variance 411 and 410; bicubic 24). On a 24 GB card the node held at most 21.5 GB (the transformer resident, the text
 encoder unloaded once it was done), the worker at most 12.6 GB of RAM. The x3 example ran as it ships (33 frames, 384 x 384 to
 1152 x 1152, two pictures and the HD opening frame): edges and the speckled fur sharp where a bicubic 3x is soft, at most
-22.0 GB on the card.
+22.0 GB on the card. The template's clip (81 frames, 640 x 384 to 1280 x 768) did not fit at once and ran in four windows of
+12 latent frames: at most 18.8 GB on the card, and no seam to be seen where the windows meet.
