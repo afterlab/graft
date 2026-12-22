@@ -45,11 +45,17 @@ class ReleaseParity(unittest.TestCase):
         cls.model = tiny_model()
 
     def same(self, name: str, x: torch.Tensor) -> None:
+        """Means and crops (values) to 1e-4 of their scale; a projection to 1e-3: it sums some 10^4 values per item, so the rounding of
+        the machine the fixture was not made on adds up there (a clip measured 1.4e-4 and 1.8e-4 of scale on the CI's Linux and Windows
+        processors, and moves by up to 3e-5 with the thread count on one machine, while its values stay within 1e-4)."""
         got = tiny.summary(name, x)
+        wrong = []
         for key, want in ((k, self.ref[k]) for k in got):
             scale = float(want.abs().max()) + 1e-6
             err = float((got[key].double() - want.double()).abs().max())
-            self.assertLess(err, 1e-4 * scale, f"{key}: {err} (scale {scale})")
+            if err >= (1e-3 if key.endswith(".proj") else 1e-4) * scale:
+                wrong.append(f"{key}: {err:.3g} (scale {scale:.3g})")
+        self.assertEqual(wrong, [])
 
     def test_the_names_and_shapes_are_the_release_s(self):
         self.assertEqual(tiny.layout(self.model), self.meta["layout"])
