@@ -31,12 +31,16 @@ nothing is sent to anybody unless you choose one of these.
   whole command or file in it. No setting and no "remember" answers it for you. It starts in an empty folder in Graft's data
   folder, not in your home or a project. Codex's commands, web search, picture tool and connectors are off in
   Graft, because Codex uses them without a question; it asks before it changes a file.
+- **What each use shows.** Every use of a tool of its own is a line in the chat: the command, the file, the address or the search,
+  and for a tool of an MCP server of yours its server and name (`node_repl · js`). Open the line for what it was called with and
+  what came back, or the error. The question before an MCP tool shows the same arguments.
 - **What is not asked.** Graft shows the questions the program has; it cannot add any. Claude Code reads files in its own empty folder without a
   question. And what you have allowed for good in the program's own settings stays allowed here.
 - **Limits** are the vendor's. When one is used up, the chat shows the vendor's message as it came.
 
 Switching in the middle of a chat is fine in both directions: the conversation so far goes along as text. What the program did with
-tools of its own stays in the chat, but another model is not told of it.
+tools of its own stays in the chat and its file (their arguments whole, the last 4,000 characters of a result), but another model is
+not told of it.
 
 ## What Graft never does
 
