@@ -263,7 +263,13 @@
     },
     {
       "id": "sensenova_u16",
-      "title": "SenseNova U1.6"
+      "title": "SenseNova U1.6",
+      "sampling": {
+        "steps": 50,
+        "cfg": 4.0,
+        "sampler": "euler",
+        "scheduler": "uniform"
+      }
     },
     {
       "id": "wan21",
@@ -29310,5 +29316,5 @@
     }
   ],
   "manifest_hash": "22bfd70a4c2c62985e31e5fce81b34401ecf567831106aadf9be314d95bda12d",
-  "code_hash": "a01ee4d01799b6ab45a510106631d78a72b7fa9d2543d1fa8afd474e73c3e0fd"
+  "code_hash": "42a512efea0c7525114d3c80fe5494c25c0c02f345389e593a885d48663bdd75"
 }

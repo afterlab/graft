@@ -16,7 +16,7 @@ from graft_core.families.sensenova_u16 import sampling as S
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.loading.state_dict import WeightsFormatError, shards
 from graft_core.loading.storage import estimate_bytes, storage_dtype
-from graft_core.sampling.settings import unread
+from graft_core.sampling.settings import unread as unread_settings
 
 MODEL = f"Model<{C.ARCH}>"
 CATEGORY = "image/sensenova"
@@ -222,7 +222,7 @@ def _noise(ctx: g.Context, seed: int, width: int, height: int) -> torch.Tensor:
 )
 def sensenova_text_to_image(ctx: g.Context, *, model: g.ModelHandle, prompt: str, bucket: str, aspect_ratio: str, width: int, height: int,
                             steps: int, cfg: float, shift: float, seed: int, negative: str = "") -> dict:
-    unread(ctx, model)
+    unread_settings(ctx, model)
     if not prompt.strip():
         raise g.UserError("write a prompt")
     w, h = output_size(bucket, aspect_ratio, width, height)
@@ -270,7 +270,7 @@ def sensenova_text_to_image(ctx: g.Context, *, model: g.ModelHandle, prompt: str
 def sensenova_edit(ctx: g.Context, *, model: g.ModelHandle, image: g.ImageValue, instruction: str, width: int, height: int, steps: int,
                    cfg: float, image_cfg: float, shift: float, seed: int, image_2: g.ImageValue | None = None, image_3: g.ImageValue | None = None,
                    image_4: g.ImageValue | None = None, more_images: list | None = None) -> dict:
-    unread(ctx, model)
+    unread_settings(ctx, model)
     if not instruction.strip():
         raise g.UserError("write an instruction")
     tensors = pictures_of([v for v in (image, image_2, image_3, image_4, *(more_images or [])) if v is not None])
@@ -326,7 +326,7 @@ def sensenova_edit(ctx: g.Context, *, model: g.ModelHandle, image: g.ImageValue,
 def sensenova_self_correct(ctx: g.Context, *, model: g.ModelHandle, prompt: str, bucket: str, aspect_ratio: str, width: int, height: int,
                            steps: int, cfg: float, image_cfg: float, shift: float, seed: int, max_new_tokens: int,
                            image: g.ImageValue | None = None) -> dict:
-    unread(ctx, model)
+    unread_settings(ctx, model)
     if not prompt.strip():
         raise g.UserError("write a prompt")
     given = None if image is None else pictures_of([image])[0]

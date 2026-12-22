@@ -11,6 +11,7 @@ from typing import Any
 import graft as g
 
 from graft_core.families.sensenova_u16 import config as C
+from graft_core.family.fitting import fitting
 from graft_core.family.registry import FamilySpec, LatentLayout, SamplingDefaults, register_family
 
 ARCH, TITLE = C.ARCH, C.TITLE
@@ -21,7 +22,11 @@ _TENSORS = [{"name": "language_model.model.layers.0.self_attn.q_proj_mot_gen.wei
             {"name": "fm_modules.fm_head.conv1.weight", "shape": [-1, -1, 3, 3]},
             {"name": "vision_model.embeddings.patch_embedding.weight", "shape": [-1, 3, C.PATCH, C.PATCH]}]
 
-g.arch_spec(ARCH, TITLE)
+# The release's schedule: 50 euler steps on the uniform times with shift 3, CFG 4. The family's own nodes sample (the Sampler
+# refuses it); the block says the same to the app.
+SAMPLING = SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": C.SHIFT}, steps=C.STEPS, cfg=C.CFG, sampler="euler",
+                            scheduler="uniform")
+g.arch_spec(ARCH, TITLE, sampling=fitting(SAMPLING))
 g.category_label("image/sensenova", TITLE)
 RULES = [
     g.model_rule("diffusion_model", arch=ARCH, prefixes=["", "diffusion_model.", "model.diffusion_model."], tensors=_TENSORS,
@@ -57,13 +62,15 @@ SPEC = FamilySpec(
     arch=ARCH,
     title=TITLE,
     latent=LAYOUT,
-    sampling=lambda arch: SamplingDefaults(kind="flow", prediction="flow", shift={"mode": "shift", "shift": C.SHIFT}, steps=C.STEPS, cfg=C.CFG),
+    sampling=lambda arch: SAMPLING,
     adapter=_adapter,
     rules=RULES,
     inspect=_inspect,
     load_network=_load,
     lora=_lora,
     lora_component="transformer",
+    references=False,
+    reference_nodes="SenseNova edit",
 )
 
 register_family(SPEC)

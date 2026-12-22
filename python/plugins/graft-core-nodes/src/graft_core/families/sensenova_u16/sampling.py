@@ -23,6 +23,7 @@ import torch
 from graft_core.families.sensenova_u16 import config as C
 from graft_core.families.sensenova_u16 import conversation as T
 from graft_core.families.sensenova_u16.network import Cache, SenseNovaU16, block_causal, grid_positions
+from graft_core.sampling.cfg import cfg_mix
 
 Noise = Callable[[int, tuple[int, ...]], torch.Tensor]  # (seed, shape) -> float32 standard normal
 Step = Callable[[int, int, torch.Tensor], None]  # (step, steps, picture [1, 3, H, W] in -1..1) after every step
@@ -181,9 +182,9 @@ def guide(out: dict[str, torch.Tensor], cfg: float, image_cfg: float) -> torch.T
     if cfg == 1 and image_cfg == 1:
         return c
     if image_cfg == 1:
-        return out["pictures"] + cfg * (c - out["pictures"])
+        return cfg_mix(c, out["pictures"], cfg)
     if cfg == image_cfg:
-        return out["uncond"] + cfg * (c - out["uncond"])
+        return cfg_mix(c, out["uncond"], cfg)
     return out["uncond"] + cfg * (c - out["pictures"]) + image_cfg * (out["pictures"] - out["uncond"])
 
 
