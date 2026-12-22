@@ -354,6 +354,44 @@ fn an_answer_that_goes_on_after_a_stop_shows_the_rest(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_answer_that_goes_on_and_ends_between_two_looks_shows_the_rest(cx: &mut TestAppContext) {
+    // A turn that goes on can end before the panel looks again: on a busy machine between Continue and its next look.
+    let scripts = vec![script(
+        "",
+        vec![
+            slow(Step::say(LONG)),
+            Step::say(&format!("{LONG} The rest.")),
+        ],
+    )];
+    let mut w = Window::open("stop-unseen", scripts, cx);
+    w.ask("count");
+    w.until("text", |p| last(p).is_some_and(|t| text(t).contains("two")));
+    w.keys("escape");
+    w.ended();
+    assert!(w.read(|p| p.shown_texts().iter().any(|(_, linked)| *linked)));
+    let talk = w.read(|p| p.talk.clone()).expect("a talk");
+    talk.go_on();
+    let began = Instant::now();
+    while talk
+        .snapshot()
+        .chat
+        .turns()
+        .next_back()
+        .and_then(|t| t.end.clone())
+        != Some(End::Answered)
+    {
+        assert!(began.elapsed().as_secs() < 20, "the answer goes on");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    w.ended();
+    w.until("the rest on screen", |p| {
+        p.shown_texts()
+            .iter()
+            .any(|(given, linked)| given.contains("The rest.") && *linked)
+    });
+}
+
+#[gpui_kit::test]
 fn undo_takes_the_whole_turn_back(cx: &mut TestAppContext) {
     let scripts = vec![script(
         "",
