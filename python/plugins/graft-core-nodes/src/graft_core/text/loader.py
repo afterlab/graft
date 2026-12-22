@@ -13,7 +13,7 @@ import graft as g
 
 from graft_core.family.descriptor import component, file_identity, handle
 from graft_core.family.registry import TextSlot, find_family
-from graft_core.loading.state_dict import WeightsFormatError
+from graft_core.loading.state_dict import WeightsFormatError, shards
 from graft_core.text import encoders, registry
 from graft_core.text.kinds import EncoderKind, encoder_kind, family_title, refuse, subtype_label
 from graft_core.text.registry import FAMILIES, NotAnEncoder, family_of_subtype, get_recipe, needed_layers
@@ -54,7 +54,7 @@ def decoder_slots(arch: str) -> list[TextSlot]:
 
 def encoder_bytes(path: Path, info: EncoderInfo, layers: int, weight_dtype: str = "auto") -> int:
     """About the memory `layers` layers and the embeddings (held in 16 bits) take, the linears stored as `weight_dtype`."""
-    size = path.stat().st_size if path.is_file() else 0
+    size = sum(p.stat().st_size for p in shards(path)) if path.is_dir() else path.stat().st_size if path.is_file() else 0
     per_layer = max(0.0, size - info.vocab * info.hidden * _BYTES.get(info.storage, 2)) / max(1, info.layers)
     if weight_dtype != "auto" and info.storage in _BYTES:  # quantised layers stay as they are
         per_layer *= _BYTES[weight_dtype] / _BYTES[info.storage]

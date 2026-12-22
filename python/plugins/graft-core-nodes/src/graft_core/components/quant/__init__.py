@@ -65,12 +65,17 @@ def build_weight(spec: QuantSpec, tensors: Mapping[str, torch.Tensor], options: 
 
 def read_quant_state(path: str | Path, *, prefixes: Iterable[str] | None = None) -> dict[str, Any]:
     """The file's tensors: quantised layers as QuantWeight objects under `P.weight`, the rest as tensors (fp8 stays
-    fp8; GGUF blocks stay quantised)."""
+    fp8; GGUF blocks stay quantised). A folder of safetensors shards: every shard's (a layer's tensors in one shard)."""
     from safetensors import safe_open
 
-    from graft_core.loading.state_dict import is_gguf, open_state_dict, read_header
+    from graft_core.loading.state_dict import is_gguf, open_state_dict, read_header, shards
 
     path = Path(path)
+    if path.is_dir():
+        merged: dict[str, Any] = {}
+        for shard in shards(path):
+            merged.update(read_quant_state(shard, prefixes=prefixes))
+        return merged
     wanted = tuple(prefixes) if prefixes is not None else None
     if is_gguf(path):
         return dict(open_state_dict(path, prefixes=list(wanted) if wanted is not None else None))
