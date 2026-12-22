@@ -23,6 +23,7 @@ from graft_3d.flito.occupancy import OccupancyConfig, OccupancyDecoder
 from graft_3d.flito.transformer import Transformer, TransformerConfig
 from graft_3d.flito.voxel import VoxelConfig, VoxelDecoder
 from graft_3d.hunyuan3d.loaders import dino_rename
+from graft_core.toolkit.descriptors import auto_dtype
 from graft_core.toolkit.weights import LoadError, assign_weights, empty_module, open_state_dict, read_header
 
 ARCH = "flito"
@@ -138,10 +139,7 @@ def describe(ref: g.ModelDirRef | Path, dtype: str = "auto") -> dict[str, Any]:
             raise g.ModelLoadError(f"{folder.name}: {part} is stored as {', '.join(sorted(kinds))}; Graft reads FLiTo stored as fp32 or bf16")
         stored |= {STORED[k] for k in kinds}
         nbytes += sum(torch.Size(t.shape).numel() for t in header.values())
-    if dtype == "auto":
-        dtype = "bf16" if torch.cuda.is_available() else "fp32"
-    if dtype not in DTYPES:
-        raise g.UserError(f"dtype must be auto or one of {list(DTYPES)}, got {dtype!r}")
+    dtype = auto_dtype(dtype, DTYPES)
     identity = getattr(ref, "sha256", None) or str(folder)
     return {"loader": LOADER, "key": f"{LOADER}:{identity}:{dtype}", "arch": ARCH, "name": getattr(ref, "name", None) or folder.name,
             "bytes": nbytes * DTYPES[dtype].itemsize, "path": str(folder), "sha256": identity, "dtype": dtype, "stored": sorted(stored),
