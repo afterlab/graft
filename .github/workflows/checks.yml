@@ -165,7 +165,6 @@ jobs:
           GRAFT_STREAMED_SHARD: ${{ matrix.shard }}
           GRAFT_STREAMED_RAN: streamed-ran-${{ strategy.job-index }}.json
         run: |
-          (while sleep 20; do echo "memory: $(free -m | awk 'NR==2{print $3" MB used, "$7" MB available"}'), swap $(free -m | awk 'NR==3{print $3}') MB"; done) &
           PYTHONPATH="$(python tools/ci_python.py pythonpath)" timeout -s ABRT 20m python -m unittest discover -s python/plugins/graft-core-nodes/tests -p test_streamed_families.py -v
 
       - uses: actions/upload-artifact@v7
