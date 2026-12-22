@@ -123,7 +123,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/clip.mp4"
+            "path": "input/fox-walk.mp4"
           }
         },
         "start_frame": {
@@ -158,7 +158,7 @@
       "inputs": {
         "file": {
           "value": {
-            "path": "input/source.png"
+            "path": "input/fox.jpg"
           }
         }
       }
@@ -186,7 +186,7 @@
           "from": "n_video:video"
         },
         "text": {
-          "value": "A cartoon fox with orange fur, a cream face and dark brown ears stands in the snow in front of pine trees and pale mountains under a blue sky. <Picture 1> shows the fox: keep its shapes, colours and flat paper texture."
+          "value": "A red fox trots through deep snow in a sunlit pine forest, kicking up powder; the camera follows it at a distance. <Picture 1> shows the fox: keep its orange coat, white chest and throat, dark legs and bushy tail."
         },
         "picture_1": {
           "from": "n_ref1:image"
@@ -290,7 +290,7 @@
         "bind": [
           "n_up:text"
         ],
-        "default": "A cartoon fox with orange fur, a cream face and dark brown ears stands in the snow in front of pine trees and pale mountains under a blue sky. <Picture 1> shows the fox: keep its shapes, colours and flat paper texture.",
+        "default": "A red fox trots through deep snow in a sunlit pine forest, kicking up powder; the camera follows it at a distance. <Picture 1> shows the fox: keep its orange coat, white chest and throat, dark legs and bushy tail.",
         "widget": {
           "prompt": {}
         }
