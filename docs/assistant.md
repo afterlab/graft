@@ -23,9 +23,18 @@ thinking did not solve more and is off.
 
 No NVIDIA card? The Assistant can answer with your own Claude Code or Codex instead ([Claude Agent and Codex](outside-agents.md)).
 
+## Tidy a workflow
+
+Ask "tidy this workflow into three stages" or "lay it out and call it Portrait". The Assistant moves the nodes, puts each stage in a
+column from left to right with its nodes in rows kept close to their links, puts a frame titled with the stage's name round each named
+stage, and names the tab. Links, settings, modes and node titles stay as they are; locked nodes and locked frames stay where they are, and
+the step says which. The whole tidy is one Undo. A workflow that is not saved yet gets the name as its title in the same Undo; a saved
+one gets its file renamed in its folder, as the tab's Rename does, after a question in the chat (that is not undone). A shipped example
+keeps its file. Its line reads "Tidied the workflow: 23 nodes in 3 stages", and it opens to the stages and their nodes.
+
 ## What it asks first
 
-Downloads, the Python setup and runs that send something out are questions in the chat, with the size, the source and the licence.
+Downloads, the Python setup, renaming a saved workflow's file and runs that send something out are questions in the chat, with the size, the source and the licence.
 Nothing is fetched or sent without your answer.
 
 ## Install what a workflow needs
