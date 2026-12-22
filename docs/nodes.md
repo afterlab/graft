@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 492 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (175), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (19), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 497 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (175), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (19), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -299,6 +299,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Text encode with pictures (MiniMax H3-Image edit) | `graft.core@1.1/TextEncodeMiniMaxH3ImageEdit` | Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refers to them as Picture 1, Picture 2 and Picture 3. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, sides a multiple of 32). The output size is the canvas's, not the pictures'. |
 | Text encode with references (MiniMax H3 Ref2VA) | `graft.core@1.0/TextEncodeMiniMaxH3References` | Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do). |
 | Text encode (Ideogram 4.6) | `graft.core@1.0/TextEncodeIdeogram46` | Encode a prompt for Ideogram 4.6 with its Qwen3-VL-8B text encoder (the release's template, 13 layers). The model was trained on JSON captions (Ideogram 4.6 magic prompt or Ideogram 4.6 caption write them); plain text works too. At most 2048 tokens. It samples without guidance: a negative prompt is only read with CFG above 1. |
+| Text encode (MOSS-SoundEffect) | `graft.music@1.0/TextEncodeMossSfx` | Encode a sound description (English or Chinese) for MOSS-SoundEffect: Qwen3-1.7B's last hidden state, at most 512 tokens, the padding rows zeroed. seconds above 0 appends `duration: X.Xs` as the model was trained (wire it from Empty MOSS-SoundEffect latent); 0 leaves the text as written (the negative prompt). An empty text is the unconditional prompt. |
 
 ### Video
 
@@ -794,6 +795,15 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Load ACE Flash model | `graft.music@1.1/LoadAceFlashModel` | Load the ACE Music V1 Flash DiT folder (dit: config.json, weights.safetensors, tokenizer/): the 2B flow transformer and the caption and lyrics encoders. |
+
+### MOSS-SoundEffect
+
+| Node | Type | What it does |
+|---|---|---|
+| Empty MOSS-SoundEffect latent | `graft.music@1.0/EmptyMossSfxLatent` | A zero audio latent for MOSS-SoundEffect. The model always works on 30 s of sound: the latent is that long whatever `seconds` is. Wire `seconds` to Text encode (MOSS-SoundEffect) and to the end of Trim audio, which cuts the decoded sound to the asked length. |
+| Load MOSS-SoundEffect model | `graft.music@1.0/LoadMossSfxModel` | Load the MOSS-SoundEffect v2.0 audio DiT (1.4B, one safetensors file, fp32 in the release; bf16 on the card). Wire it to the Sampler with Text encode (MOSS-SoundEffect) prompts and an Empty MOSS-SoundEffect latent. |
+| Load MOSS-SoundEffect text encoder | `graft.music@1.0/LoadMossSfxTextEncoder` | Load the Qwen3-1.7B text encoder of MOSS-SoundEffect (the first of the release's two safetensors files holds every tensor the encoder uses; lm_head is never loaded). |
+| Load MOSS-SoundEffect VAE | `graft.music@1.0/LoadMossSfxVAE` | Load the DAC decoder of MOSS-SoundEffect (the release's vae_128d_48k.pth: 128 latent channels to 48 kHz mono). The file is a pickle and is read weights-only: one that holds anything but tensors and plain numbers is refused. |
 
 ## Text and Prompts
 
