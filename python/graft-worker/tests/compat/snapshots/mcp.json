@@ -128,6 +128,15 @@
     "path": {"type": "string"},
     "graph": {"type": "object"}
   },
+  "tidy_workflow": {
+    "doc": {"type": "string"},
+    "scope": {"type": "string"},
+    "moves": {"type": "list<{ids: list<string>, to?: [number, number], by?: [number, number]}>"},
+    "layout": {"type": "{nodes?: list<string>, stages?: list<{name?: string, nodes: list<string>}>, frames?: boolean}"},
+    "name": {"type": "string"},
+    "label": {"type": "string"},
+    "base_revision": {"type": "integer", "min": 0}
+  },
   "validate_graph": {
     "doc": {"type": "string"},
     "path": {"type": "string"},

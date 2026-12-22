@@ -51,6 +51,37 @@ Examples:
 {"op":"expose_input","input":{"name":"prompt","type":"String","bind":["pos:text"]}}
 {"op":"expose_output","output":{"name":"image","from":"decode:image"}}"#;
 
+const TIDY_WORKFLOW: &str = r#"Tidy a document's arrangement in one undoable step; links, inputs, modes, titles, interface and subgraphs never change. Locked nodes and frames stay (the answer names them).
+moves: {"ids": [...], "to": [x, y]} puts the group's top-left corner there; "by": [dx, dy] moves each by a step.
+layout: stages left to right in columns, a stage's nodes in rows kept close to their links. stages: ordered {"name", "nodes"}; without them the links decide. nodes: only these, laid out where they were. Each named stage gets a frame with its title (one holding exactly that stage is moved instead); frames: false for none.
+name: what the tab shows. No file yet: the title, in the same step. Saved: the file is renamed in its folder after the user is asked (not in Undo); shipped examples keep theirs.
+Example: {"layout": {"stages": [{"name": "Models", "nodes": ["ckpt"]}, {"name": "Sampling", "nodes": ["pos", "sampler"]}, {"name": "Output", "nodes": ["decode", "save"]}]}, "name": "Portrait"}
+Returns revision, moved, stages (name, nodes, frame), locked, locked_frames, title or renamed or not_renamed (why)."#;
+
+fn tidy_schema() -> Value {
+    let ids = json!({"type": "array", "items": {"type": "string"}});
+    let point = json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2});
+    object(
+        json!({
+            "doc": {"type": "string", "description": DOC},
+            "scope": {"type": "string", "description": "root (default) or a subgraph id"},
+            "moves": {"type": "array", "items": object(json!({"ids": ids, "to": point, "by": point}), &["ids"])},
+            "layout": object(
+                json!({
+                    "nodes": ids,
+                    "stages": {"type": "array", "items": object(json!({"name": {"type": "string"}, "nodes": ids}), &["nodes"])},
+                    "frames": {"type": "boolean", "default": true},
+                }),
+                &[],
+            ),
+            "name": {"type": "string"},
+            "label": {"type": "string", "description": "The undo step's name"},
+            "base_revision": {"type": "integer", "minimum": 0},
+        }),
+        &[],
+    )
+}
+
 /// Ops only the app sends. They are read here too, but every client loads this schema, so it leaves them out.
 const APP_OPS: &[&str] = &[
     "paste",
@@ -242,6 +273,7 @@ pub fn static_tools() -> Vec<Tool> {
             true,
         ),
         tool("edit_graph", EDIT_GRAPH, edit_graph_schema(), false),
+        tool("tidy_workflow", TIDY_WORKFLOW, tidy_schema(), false),
         tool(
             "set_selection",
             "Select nodes, reroutes, frames or links in the editor to point the user at something. Not an edit: not recorded in undo history.",
