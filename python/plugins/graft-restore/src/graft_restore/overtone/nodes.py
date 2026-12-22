@@ -14,6 +14,7 @@ import torch
 from graft import In, Out
 
 from graft_core.toolkit import audio as dsp
+from graft_core.toolkit.sampling import unread_settings
 from graft_restore.overtone import loaders, spectral
 
 MODEL = "Model<overtone>"
@@ -87,6 +88,7 @@ def _stereo_48k(item: torch.Tensor, rate: int) -> torch.Tensor:
     cache="disk",
 )
 def overtone_restore_audio(ctx: g.Context, *, model, audio, steps, seed) -> dict:
+    unread_settings(ctx, model)
     wave = audio.waveform
     if wave.ndim == 2:
         wave = wave.unsqueeze(0)
