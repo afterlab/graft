@@ -143,6 +143,7 @@ const TAGS: &[(&str, &str)] = &[
     ("moss", "MOSS"),
     ("moss_sfx", "MOSS-SoundEffect"),
     ("obssplat", "ObsSplat"),
+    ("loxi-edit", "Loxi-Edit"),
     ("overtone", "Overtone"),
     ("pixal3d", "Pixal3D"),
     ("direct3d-v3", "Direct3D-V3"),

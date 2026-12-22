@@ -32,6 +32,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("kandinsky-vsr", "Kandinsky VSR"),
     ("kokoro", "Kokoro"),
     ("krea-2", "Krea 2"),
+    ("loxi-edit", "Loxi-Edit"),
     ("ltx", "LTX-2.5"),
     ("h3", "MiniMax H3"),
     ("h3_image", "MiniMax H3-Image"),

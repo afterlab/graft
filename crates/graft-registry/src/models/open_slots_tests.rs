@@ -791,6 +791,10 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         assert_eq!(file.detected.kind.as_str(), "frame_interp", "{name}");
         all.push(file);
     }
+    // Loxi-Edit (0.1.3) is a folder in the release's layout, installed under the pack's name.
+    let mut loxi = given("diffusion_model loxi_edit - z/diffusion_models/graft.core/loxi-edit");
+    loxi.format = FileFormat::Folder;
+    all.push(loxi);
     all
 }
 
