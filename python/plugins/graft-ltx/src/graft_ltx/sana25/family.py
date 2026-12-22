@@ -119,12 +119,13 @@ def _adapter(module: Any, device: Any, descriptor: dict) -> Any:
 
 
 def _activation(shape: tuple[int, ...], rows: int, descriptor: dict) -> int:
-    """About the activation bytes of one call: the video tokens through a layer's widest buffers (the 2 x 16384-wide SwiGLU input,
-    the 3 x 4096 qkv, the Attention Residual sources), bf16."""
+    """About the activation bytes of one call: the video tokens through a layer's widest buffers (a piece of the SwiGLU, the 3 x 4096
+    qkv, the Attention Residual sources, the audio stream beside them), bf16: about 26 x 4096 x 2 bytes a token, as measured at 5, 10
+    and 15 s (1344x768: 3.5, 6.4 and 9.6 GB)."""
     tokens = 1
     for n in shape[2:]:
         tokens *= int(n)
-    return int(rows) * (tokens + 1024) * 4096 * 2 * 20
+    return int(rows) * (tokens + 1024) * 4096 * 2 * 26
 
 
 SPEC = FamilySpec(

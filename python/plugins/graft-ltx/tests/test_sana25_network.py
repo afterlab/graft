@@ -112,5 +112,24 @@ class Layout(unittest.TestCase):
         self.assertEqual((cfg.audio.hidden_size, cfg.audio.num_heads, cfg.audio.latent_channels), (32, 4, 8))
 
 
+
+class FeedForward(unittest.TestCase):
+    def test_a_long_clip_runs_the_feed_forward_in_pieces_with_the_same_output(self):
+        from unittest import mock
+
+        from graft_ltx.sana25.linear_attn import SwiGLU
+
+        torch.manual_seed(0)
+        ff = SwiGLU(16, 64).double()
+        x = torch.randn(1, 37, 16, dtype=torch.float64)
+        whole = ff(x)
+        calls = []
+        run = ff._run
+        with mock.patch.object(SwiGLU, "PIECE", 8), mock.patch.object(ff, "_run", side_effect=lambda p: calls.append(p.shape[-2]) or run(p)):
+            pieces = ff(x)
+        self.assertEqual(calls, [8, 8, 8, 8, 5])
+        torch.testing.assert_close(pieces, whole, rtol=0, atol=1e-12)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -302,5 +302,14 @@ class Files(unittest.TestCase):
             self.assertEqual(L._decode_video(None, torch.zeros(1, 128, 1, 1, 1)).shape[2], 1)
 
 
+
+class Memory(unittest.TestCase):
+    def test_the_activation_estimate_covers_what_a_15_s_clip_used(self):
+        from graft_ltx.sana25 import family as F
+
+        latent = (1, 128, 46, 24, 42)  # 1344x768, 15 s: 361 frames in 46 latent frames
+        self.assertGreaterEqual(F.SPEC.activation(latent, 1, {}), int(9.6e9))  # the run's peak minus its plan
+
+
 if __name__ == "__main__":
     unittest.main()

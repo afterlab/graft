@@ -171,13 +171,23 @@ class CrossAttention(nn.Module):
 
 
 class SwiGLU(nn.Module):
+    """The feed-forward, run over the tokens in pieces of `PIECE`: each token's output is its own, and the 4 x wide buffers of a
+    15 s clip at 768p (46k tokens) would take 1.4 GB each."""
+
+    PIECE = 8192
+
     def __init__(self, width: int, hidden: int):
         super().__init__()
         self.gate_proj, self.up_proj = nn.Linear(width, hidden), nn.Linear(width, hidden)
         self.down_proj = nn.Linear(hidden, width)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def _run(self, x: torch.Tensor) -> torch.Tensor:
         return self.down_proj(F.silu(self.gate_proj(x)) * self.up_proj(x))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if x.shape[-2] <= self.PIECE:
+            return self._run(x)
+        return torch.cat([self._run(p) for p in x.split(self.PIECE, dim=-2)], dim=-2)
 
 
 class VisionBlock(nn.Module):
