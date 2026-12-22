@@ -512,7 +512,10 @@ fn a_node_is_named_with_at(cx: &mut TestAppContext) {
     w.keys("enter");
     w.ended();
     assert_eq!(w.last().draft.nodes, [id]);
-    let told = format!("{:?}", w.fake.asked().last().expect("a step").params);
+    // The model is loaded at the first letter, in the background: that can come after the answer, so the step is looked for.
+    let asked = w.fake.asked();
+    let step = asked.iter().rev().find(|r| r.entry.ends_with(":step"));
+    let told = format!("{:?}", step.expect("a step").params);
     assert!(
         told.contains(&w.last().draft.nodes[0]),
         "the model is told which node: {told}"
