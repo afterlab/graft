@@ -9,11 +9,29 @@ use graft_graph::{
     Applied, CoalesceKey, EditOp, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection,
     Session, SpecSource, Transaction, TurnEdits,
 };
+use graft_types::docfile;
 use std::{
     collections::BTreeMap,
+    future::Future,
     path::{Path, PathBuf},
+    pin::Pin,
     sync::Arc,
 };
+
+#[cfg(test)]
+#[path = "rename_tests.rs"]
+mod rename_tests;
+
+/// Renames the file of an open workflow by its name, as its tab does: `None` when no tab holds it.
+pub type Renamer = Arc<
+    dyn Fn(
+            DocId,
+            String,
+        )
+            -> Pin<Box<dyn Future<Output = Option<std::result::Result<PathBuf, String>>> + Send>>
+        + Send
+        + Sync,
+>;
 
 #[derive(Default)]
 pub(crate) struct DocTable {
@@ -248,6 +266,63 @@ impl LocalEngine {
         entry.recovery = None;
         self.remove_recovery_file(doc);
         Ok(target)
+    }
+
+    /// The app's tabs rename the files of the workflows they hold, as their Rename does: an agent's rename goes there
+    /// first ([`Renamer`]). Each call wraps the one before, so every window gets its turn.
+    pub fn set_renamer(&self, renamer: Renamer) {
+        let mut slot = lock(&self.renamer);
+        let before = slot.take();
+        *slot = Some(match before {
+            None => renamer,
+            Some(before) => Arc::new(move |doc: DocId, name: String| {
+                let (mine, before) = (renamer.clone(), before.clone());
+                Box::pin(async move {
+                    match mine(doc.clone(), name.clone()).await {
+                        Some(done) => Some(done),
+                        None => before(doc, name).await,
+                    }
+                })
+            }),
+        });
+    }
+
+    /// [`crate::EngineApi::rename_document`]: through the window that holds the workflow, else here (the file moves
+    /// in its folder; the document stays as it is).
+    pub(crate) async fn rename_doc(&self, doc: &DocId, name: &str) -> Result<PathBuf> {
+        let name = name.trim();
+        let old = self
+            .with_session(doc, |s| s.path().cloned())
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?
+            .ok_or_else(|| {
+                other("this workflow has no file yet: its tab shows its title, which the same edit sets")
+            })?;
+        if crate::templates::is_shipped(&old) {
+            return Err(other(crate::templates::SHIPPED_KEEPS_ITS_FILE));
+        }
+        if let Some(why) = docfile::name_problem(name) {
+            return Err(other(why));
+        }
+        if docfile::stem(&old).as_deref() == Some(name) {
+            return Ok(old);
+        }
+        let renamer = lock(&self.renamer).clone();
+        if let Some(renamer) = renamer
+            && let Some(done) = renamer(doc.clone(), name.to_owned()).await
+        {
+            return done.map_err(other);
+        }
+        let new = docfile::renamed(&old, name);
+        // "poster" to "Poster" is the same file where names ignore case.
+        if new.exists() && docfile::canonical(&new) != docfile::canonical(&old) {
+            return Err(other(format!("{} is there already.", new.display())));
+        }
+        std::fs::rename(&old, &new).map_err(|e| io_err(old.display(), e))?;
+        self.with_session(doc, |s| match s.is_dirty() {
+            true => s.file_moved(new.clone()),
+            false => s.mark_saved(new.clone()),
+        });
+        Ok(new)
     }
 
     /// Closes a document (the caller checked for unsaved changes) and removes its recovery file.

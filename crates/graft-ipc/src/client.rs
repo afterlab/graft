@@ -546,6 +546,9 @@ impl EngineApi for IpcEngine {
         self.rpc(ApiCall::ExportWorkflowWith { doc, target, opts })
             .await
     }
+    async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
+        self.rpc(ApiCall::RenameDocument { doc, name }).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();
         self.inner.subscribers.lock().expect("subscribers").push(tx);

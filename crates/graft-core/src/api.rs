@@ -259,6 +259,11 @@ pub trait EngineApi: Send + Sync {
         target: PathBuf,
         opts: crate::ExportOptions,
     ) -> Result<crate::BundleReport>;
+    /// Renames the file of a saved workflow in its folder, as its tab's Rename does (the name its tab shows): the
+    /// document, saved or not, stays as it is, and the rename is no edit. Refused for a workflow without a file (its
+    /// title is its name: `SetMeta`), for a shipped example and for a name no file can have. The caller asked the user
+    /// first (`ApprovalKind::RenameFile`). Returns the new path.
+    async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf>;
 }
 
 /// Runs the steps of the assistant (contract: core-api.md §8a). [`LocalEngine`](crate::LocalEngine) runs them with the

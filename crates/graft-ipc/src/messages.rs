@@ -205,6 +205,10 @@ pub(crate) enum ApiCall {
         target: PathBuf,
         opts: ExportOptions,
     },
+    RenameDocument {
+        doc: DocId,
+        name: String,
+    },
 }
 
 impl ApiCall {
@@ -254,6 +258,7 @@ impl ApiCall {
             Self::CheckPlugins { .. } => "check_plugins",
             Self::SyncPlugins { .. } => "sync_plugins",
             Self::ExportWorkflowWith { .. } => "export_workflow_with",
+            Self::RenameDocument { .. } => "rename_document",
         }
     }
 }
@@ -333,5 +338,6 @@ pub(crate) async fn call_engine(
         ApiCall::ExportWorkflowWith { doc, target, opts } => {
             value(engine.export_workflow_with(doc, target, opts).await?)
         }
+        ApiCall::RenameDocument { doc, name } => value(engine.rename_document(doc, name).await?),
     }
 }
