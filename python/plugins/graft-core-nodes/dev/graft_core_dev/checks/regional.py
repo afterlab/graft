@@ -380,7 +380,7 @@ def _close(a: torch.Tensor, b: torch.Tensor) -> bool:
 def run(family, ctx) -> list[str]:
     problems = toy_problems() + coupling_problems()
     host = chain.host_for(ctx["plugin"])
-    if "ConditioningSetMask" not in host.nodes:
+    if "ConditioningSetMask" not in host.nodes or getattr(family, "NO_REGIONAL", False):  # a family of sound has no picture to mask
         return problems
     chains = family.chains(ctx["files"])
     for name, base in ctx["runs"].items():
