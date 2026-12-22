@@ -1,13 +1,14 @@
 //! Tidying a workflow's arrangement: nodes moved to a place or by a step, and a graph or a part of it laid out by
-//! stage: the stages in columns from left to right, the nodes of a stage in rows, ordered to keep links short, a frame
-//! for each named stage. Pure: it reads a document and gives the edit, which the caller sends as one transaction
+//! stage: each stage a band (the stages top to bottom, or side by side), inside it the data flowing left to right in
+//! columns by link depth, each column ordered to keep links short and uncrossed, a frame round each named stage. Pure: it reads a document and gives the edit, which the caller sends as one transaction
 //! ([`LABEL`]). Only layout ops come out of it (node moves, frames, the title of a workflow with no file yet), so links,
 //! inputs, modes, node titles, the interface and subgraphs stay as they are; a move that would put a node into or out
 //! of a bypassed or muted frame is refused, because the frame would change how it runs. The MCP tool
 //! `tidy_workflow`, the assistant and the programs of other vendors (through the assistant's bridge) all send it.
 
 use crate::{
-    EditOp, Frame, FrameMode, GraphDoc, GraphMeta, Input, Node, NodeLayout, Scope, ScopeLayout,
+    EditOp, Frame, FrameMode, GraphDoc, GraphMeta, Input, Node, NodeLayout, Parts, Scope,
+    ScopeLayout,
 };
 use graft_tokens::{self as tk, Size, Space};
 use graft_types::{FrameId, NodeId, NodeSpec, TokenName, Type, WidgetHint, docfile};
@@ -16,13 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The undo step's name when the caller gives none.
 pub const LABEL: &str = "Tidy the workflow";
-/// The canvas grid: places snap to it.
-const GRID: f32 = 25.0;
-const COLUMN_GAP: f32 = 100.0;
-const ROW_GAP: f32 = 50.0;
-/// Room between a frame's edge and the nodes it holds, and above them for its title.
-const FRAME_PAD: f32 = 25.0;
-const FRAME_TITLE: f32 = 50.0;
+/// Rounds of barycentre sweeps (forward and back) that order the columns.
+const SWEEPS: usize = 3;
 /// The colours new frames take in turn.
 const FRAME_COLORS: [&str; 8] = [
     "label1", "label2", "label3", "label4", "label5", "label6", "label7", "label8",
@@ -55,20 +51,23 @@ pub struct Move {
 }
 
 /// A layout by stage, of the whole scope, of the nodes listed (a selection, laid out where it was) or of the stages
-/// given.
+/// given. Inside a stage the data flows left to right: a node stands right of every node of its stage it reads from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Arrange {
     /// Only these nodes; the others stay. Not with `stages`, whose nodes are the ones laid out.
     #[serde(default)]
     pub nodes: Vec<NodeId>,
-    /// The stages from left to right, each with its nodes. Left out, the links decide them: a node's stage is its
-    /// distance from the sources.
+    /// The stages in order, each with its nodes. Left out, the nodes are one stage, in columns by their distance
+    /// from the sources along the links.
     #[serde(default)]
     pub stages: Vec<Stage>,
     /// A frame around each named stage (default on).
     #[serde(default = "yes")]
     pub frames: bool,
+    /// How the stages stand: rows (default), each a band, top to bottom; or columns, side by side left to right.
+    #[serde(default)]
+    pub stages_as: StagesAs,
 }
 
 impl Default for Arrange {
@@ -77,8 +76,22 @@ impl Default for Arrange {
             nodes: Vec::new(),
             stages: Vec::new(),
             frames: true,
+            stages_as: StagesAs::default(),
         }
     }
+}
+
+/// Where each stage stands from the one before it.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum StagesAs {
+    /// Each stage a horizontal band, the next one below it.
+    #[default]
+    Rows,
+    /// Each stage a vertical band, the next one right of it.
+    Columns,
 }
 
 fn yes() -> bool {
@@ -100,7 +113,7 @@ pub struct Tidied {
     pub ops: Vec<EditOp>,
     /// The nodes that change place.
     pub moved: Vec<NodeId>,
-    /// The stages as laid out, left to right.
+    /// The stages as laid out, in order.
     pub stages: Vec<Laid>,
     /// Nodes asked to move that are locked: they stay where they are.
     pub locked: Vec<NodeId>,
@@ -113,7 +126,7 @@ pub struct Tidied {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Laid {
     pub name: String,
-    /// Top to bottom.
+    /// In reading order: column by column from the left, each top to bottom.
     pub nodes: Vec<NodeId>,
     /// Its frame: a new one, or the one that held exactly these nodes.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -189,22 +202,29 @@ pub fn estimate_size(
     let mut height = top + spec.outputs.len() as f32 * row;
     let (mut folded, mut media) = (false, spec.output_node || spec.view.is_some());
     for p in &spec.inputs {
-        // A list input shows each part it holds.
-        let parts: Vec<Option<&Input>> = match &p.variadic {
-            Some(_) => {
-                let prefix = format!("{}.", p.name);
-                let held: Vec<_> = node
+        // A list input shows a row for each part it shows, then the "+" row while another part fits.
+        let parts: Vec<(Option<&Input>, bool)> = match (node, &p.variadic) {
+            (Some(n), Some(_)) => match Parts::of(n, p) {
+                Some(parts) => parts
+                    .shown()
                     .into_iter()
-                    .flat_map(|n| &n.inputs)
-                    .filter(|(k, _)| k.as_str().starts_with(&prefix))
-                    .map(|(_, v)| Some(v))
-                    .collect();
-                if held.is_empty() { vec![None] } else { held }
-            }
-            None => vec![node.and_then(|n| n.inputs.get(&p.name))],
+                    .map(|i| (n.inputs.get(&parts.port(i)), false))
+                    .chain(parts.next().map(|_| (None, true)))
+                    .collect(),
+                None => vec![(None, false)],
+            },
+            (None, Some(_)) => vec![(None, false), (None, true)],
+            (_, None) => vec![(node.and_then(|n| n.inputs.get(&p.name)), false)],
         };
-        for input in parts {
+        for (input, adds) in parts {
             let linked = matches!(input, Some(Input::Link { .. }));
+            if adds {
+                match p.advanced {
+                    true => folded = true,
+                    false => height += row,
+                }
+                continue;
+            }
             if p.advanced && !linked {
                 folded = true;
                 continue;
@@ -340,40 +360,49 @@ pub fn tidy(
             .filter_map(|id| layout.nodes.get(*id).map(|l| l.pos));
         let origin = corner(placed).unwrap_or([0.0, 0.0]);
         let framed = |name: &str| a.frames && !name.is_empty();
-        let any_frame = stages.iter().any(|(name, _)| framed(name));
-        let pad = if any_frame { FRAME_PAD } else { 0.0 };
-        let top = snap(
-            origin[1]
-                + if any_frame {
-                    FRAME_PAD + FRAME_TITLE
-                } else {
-                    0.0
-                },
-        );
-        let mut x = snap(origin[0] + pad);
-        let mut used = BTreeSet::new();
-        let mut colors = (layout.frames.len()..).map(|i| FRAME_COLORS[i % FRAME_COLORS.len()]);
-        for (name, ids) in &stages {
-            let free: Vec<&NodeId> = ids.iter().filter(|id| !is_locked(id)).collect();
+        // Every stage keeps room for a frame when one has it, so the bands line up.
+        let (pad, head) = match stages.iter().any(|(name, _)| framed(name)) {
+            true => (frame_pad(), frame_head()),
+            false => (0.0, 0.0),
+        };
+        for (_, ids) in &stages {
             out.locked
                 .extend(ids.iter().filter(|id| is_locked(id)).cloned());
-            let width = free.iter().map(|id| size(id)[0]).fold(0.0, f32::max);
-            let mut y = top;
-            for id in &free {
-                place.insert((*id).clone(), [x, y]);
-                y = snap_up(y + size(id)[1] + ROW_GAP);
+        }
+        let mut columns = columns_of(doc, scope, &stages, &|id| !is_locked(id));
+        order_columns(doc, scope, &mut columns);
+        let mut at = [snap(origin[0] + pad), snap(origin[1] + head)];
+        let mut used = BTreeSet::new();
+        let mut colors = (layout.frames.len()..).map(|i| FRAME_COLORS[i % FRAME_COLORS.len()]);
+        for ((name, ids), cols) in stages.iter().zip(&columns) {
+            // The band: its columns left to right, each top to bottom.
+            let (mut x, mut bottom) = (at[0], at[1]);
+            for col in cols {
+                let mut y = at[1];
+                for id in col {
+                    place.insert(id.clone(), [x, y]);
+                    bottom = bottom.max(snap_up(y + size(id)[1]));
+                    y = snap_up(y + size(id)[1] + row_gap());
+                }
+                let width = col.iter().map(|id| size(id)[0]).fold(0.0, f32::max);
+                x = snap_up(x + width + column_gap());
             }
+            let right = if cols.is_empty() {
+                at[0]
+            } else {
+                x - column_gap()
+            };
             let mut stage = Laid {
                 name: name.clone(),
-                nodes: free.iter().map(|id| (*id).clone()).collect(),
+                nodes: cols.iter().flatten().cloned().collect(),
                 frame: None,
             };
-            if framed(name) && !free.is_empty() {
+            if framed(name) && !cols.is_empty() {
                 let rect = [
-                    x - FRAME_PAD,
-                    top - FRAME_PAD - FRAME_TITLE,
-                    snap_up(width) + 2.0 * FRAME_PAD,
-                    (y - ROW_GAP) - top + 2.0 * FRAME_PAD + FRAME_TITLE,
+                    at[0] - pad,
+                    at[1] - head,
+                    right - at[0] + 2.0 * pad,
+                    bottom - at[1] + head + pad,
                 ];
                 let all: BTreeSet<&NodeId> = ids.iter().collect();
                 let same = layout
@@ -424,8 +453,12 @@ pub fn tidy(
                 stage.frame = Some(fid);
             }
             out.stages.push(stage);
-            if !free.is_empty() {
-                x = snap_up(x + width + COLUMN_GAP + 2.0 * pad);
+            // The next band, past this one's frame and a gap.
+            if !cols.is_empty() {
+                match a.stages_as {
+                    StagesAs::Rows => at[1] = snap_up(bottom + pad + column_gap() + head),
+                    StagesAs::Columns => at[0] = snap_up(right + pad + column_gap() + pad),
+                }
             }
         }
     }
@@ -476,7 +509,8 @@ pub fn tidy(
     Ok(out)
 }
 
-/// The stages a layout asks for, left to right, each top to bottom.
+/// The stages a layout asks for, in order, each with its nodes in the order that breaks ties: the one given, else
+/// top to bottom by place.
 fn stages_of(
     doc: &GraphDoc,
     scope: &Scope,
@@ -484,7 +518,7 @@ fn stages_of(
     layout: &ScopeLayout,
 ) -> Result<Vec<(String, Vec<NodeId>)>, String> {
     let at = |id: &NodeId| layout.nodes.get(id).map_or([0.0, 0.0], |l| l.pos);
-    let mut stages: Vec<(String, Vec<NodeId>)> = if a.stages.is_empty() {
+    Ok(if a.stages.is_empty() {
         let set: BTreeSet<NodeId> = match a.nodes.is_empty() {
             true => doc
                 .scope_nodes(scope)
@@ -493,18 +527,14 @@ fn stages_of(
                 .collect(),
             false => a.nodes.iter().cloned().collect(),
         };
-        by_links(doc, scope, &set)
-            .into_iter()
-            .map(|mut ids| {
-                ids.sort_by(|x, y| {
-                    let (p, q) = (at(x), at(y));
-                    p[1].total_cmp(&q[1])
-                        .then(p[0].total_cmp(&q[0]))
-                        .then(x.cmp(y))
-                });
-                (String::new(), ids)
-            })
-            .collect()
+        let mut ids: Vec<NodeId> = set.into_iter().collect();
+        ids.sort_by(|x, y| {
+            let (p, q) = (at(x), at(y));
+            p[1].total_cmp(&q[1])
+                .then(p[0].total_cmp(&q[0]))
+                .then(x.cmp(y))
+        });
+        vec![(String::new(), ids)]
     } else {
         if !a.nodes.is_empty() {
             return Err(
@@ -524,9 +554,31 @@ fn stages_of(
             .iter()
             .map(|s| (s.name.trim().to_owned(), s.nodes.clone()))
             .collect()
-    };
-    order_rows(doc, scope, &mut stages);
-    Ok(stages)
+    })
+}
+
+/// The columns of each stage: its nodes that move, by their distance from the stage's sources along the links among
+/// them, so every link inside a stage runs left to right; a node with no link in the stage stands in the first.
+/// Each column keeps the stage's order.
+fn columns_of(
+    doc: &GraphDoc,
+    scope: &Scope,
+    stages: &[(String, Vec<NodeId>)],
+    moves: &dyn Fn(&NodeId) -> bool,
+) -> Vec<Vec<Vec<NodeId>>> {
+    stages
+        .iter()
+        .map(|(_, ids)| {
+            let set: BTreeSet<NodeId> = ids.iter().filter(|id| moves(id)).cloned().collect();
+            let rank: BTreeMap<&NodeId, usize> =
+                ids.iter().enumerate().map(|(i, id)| (id, i)).collect();
+            let mut cols = by_links(doc, scope, &set);
+            for col in &mut cols {
+                col.sort_by_key(|id| rank[id]);
+            }
+            cols
+        })
+        .collect()
 }
 
 /// The nodes of `set` by their distance from the sources along the links among them (the longest way in); a node
@@ -604,27 +656,29 @@ fn neighbours<'a>(
     (preds, succs)
 }
 
-/// Orders the rows of each stage by where the nodes it is linked with stand (sweeps forward, back and forward
-/// again), so links run short and cross little; the order given breaks ties.
-fn order_rows(doc: &GraphDoc, scope: &Scope, stages: &mut [(String, Vec<NodeId>)]) {
-    let set: BTreeSet<NodeId> = stages.iter().flat_map(|(_, s)| s.iter().cloned()).collect();
+/// Orders each column, the columns of all stages taken in turn, by the mean place of the nodes it is linked with in
+/// the columns before it (sweeping forward) or after it (sweeping back), a few sweeps, so links run short and cross
+/// little; the order before breaks ties.
+fn order_columns(doc: &GraphDoc, scope: &Scope, stages: &mut [Vec<Vec<NodeId>>]) {
+    let mut cols: Vec<Vec<NodeId>> = stages.iter().flatten().cloned().collect();
+    let set: BTreeSet<NodeId> = cols.iter().flatten().cloned().collect();
     let (preds, succs) = neighbours(doc, scope, &set);
-    let stage_of: BTreeMap<NodeId, usize> = stages
+    let col_of: BTreeMap<NodeId, usize> = cols
         .iter()
         .enumerate()
-        .flat_map(|(k, (_, s))| s.iter().map(move |id| (id.clone(), k)))
+        .flat_map(|(k, c)| c.iter().map(move |id| (id.clone(), k)))
         .collect();
-    let sweep = |stages: &mut [(String, Vec<NodeId>)], k: usize, forward: bool| {
-        let row: BTreeMap<NodeId, f32> = stages
+    let sweep = |cols: &mut [Vec<NodeId>], k: usize, forward: bool| {
+        let row: BTreeMap<NodeId, f32> = cols
             .iter()
-            .flat_map(|(_, s)| s.iter().enumerate().map(|(i, id)| (id.clone(), i as f32)))
+            .flat_map(|c| c.iter().enumerate().map(|(i, id)| (id.clone(), i as f32)))
             .collect();
-        let side = |s: usize| if forward { s < k } else { s > k };
+        let side = |c: usize| if forward { c < k } else { c > k };
         let key = |i: usize, id: &NodeId| {
             let near = if forward { &preds[id] } else { &succs[id] };
             let rows: Vec<f32> = near
                 .iter()
-                .filter(|n| stage_of.get(**n).is_some_and(|s| side(*s)))
+                .filter(|n| col_of.get(**n).is_some_and(|c| side(*c)))
                 .map(|n| row[*n])
                 .collect();
             match rows.is_empty() {
@@ -632,24 +686,29 @@ fn order_rows(doc: &GraphDoc, scope: &Scope, stages: &mut [(String, Vec<NodeId>)
                 false => rows.iter().sum::<f32>() / rows.len() as f32,
             }
         };
-        let ids = &mut stages[k].1;
-        let mut keyed: Vec<(f32, usize, NodeId)> = ids
+        let mut keyed: Vec<(f32, usize, NodeId)> = cols[k]
             .iter()
             .enumerate()
             .map(|(i, id)| (key(i, id), i, id.clone()))
             .collect();
         keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        *ids = keyed.into_iter().map(|(.., id)| id).collect();
+        cols[k] = keyed.into_iter().map(|(.., id)| id).collect();
     };
-    let n = stages.len();
-    for k in 1..n {
-        sweep(stages, k, true);
+    let n = cols.len();
+    for _ in 0..SWEEPS {
+        for k in 1..n {
+            sweep(&mut cols, k, true);
+        }
+        for k in (0..n.saturating_sub(1)).rev() {
+            sweep(&mut cols, k, false);
+        }
     }
-    for k in (0..n.saturating_sub(1)).rev() {
-        sweep(stages, k, false);
-    }
     for k in 1..n {
-        sweep(stages, k, true);
+        sweep(&mut cols, k, true);
+    }
+    let mut ordered = cols.into_iter();
+    for col in stages.iter_mut().flatten() {
+        *col = ordered.next().unwrap_or_default();
     }
 }
 
@@ -707,10 +766,35 @@ fn corner(places: impl Iterator<Item = [f32; 2]>) -> Option<[f32; 2]> {
     places.reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1])])
 }
 
+/// The canvas grid: places snap to it.
+fn grid() -> f32 {
+    tk::size(Size::NodeGrid)
+}
+
+/// The canvas's gap between columns of nodes, on the grid; stages are kept apart by it too.
+fn column_gap() -> f32 {
+    snap_up(tk::size(Size::NodeColumnGap))
+}
+
+/// The canvas's gap between the nodes of a column, on the grid.
+fn row_gap() -> f32 {
+    snap_up(tk::size(Size::NodeRowGap))
+}
+
+/// Room between a frame's edge and the nodes it holds, as the canvas's Fit to Contents leaves: a grid cell.
+fn frame_pad() -> f32 {
+    grid()
+}
+
+/// Room above a frame's nodes: its title band and a grid cell, on the grid.
+fn frame_head() -> f32 {
+    snap_up(tk::size(Size::NodeTitleBand) + frame_pad())
+}
+
 fn snap(v: f32) -> f32 {
-    (v / GRID).round() * GRID
+    (v / grid()).round() * grid()
 }
 
 fn snap_up(v: f32) -> f32 {
-    (v / GRID).ceil() * GRID
+    (v / grid()).ceil() * grid()
 }

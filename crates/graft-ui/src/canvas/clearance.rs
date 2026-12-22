@@ -180,10 +180,11 @@ mod tests {
     }
 
     /// What the tidy tool lays out (`graft_graph::arrange`, which sizes the cards without the canvas) has no node
-    /// on another once the canvas draws it: every shipped workflow, laid out by the stages of its links.
+    /// on another once the canvas draws it, and reads left to right: every link runs from its source's right edge to a
+    /// node further right. Every shipped workflow, laid out by its links, its stages as rows and as columns.
     #[test]
     fn a_tidied_workflow_has_no_node_on_another() {
-        use graft_graph::arrange::{self, Arrange, Tidy};
+        use graft_graph::arrange::{self, Arrange, StagesAs, Tidy};
         let (files, packs) = shipped();
         let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);
         assert!(problem.is_none(), "{problem:?}");
@@ -193,13 +194,13 @@ mod tests {
             let doc: graft_graph::GraphDoc = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
             let mut scopes = vec![Scope::Root];
             scopes.extend(doc.subgraphs.keys().map(|s| Scope::Subgraph(s.clone())));
-            for scope in scopes {
+            for (scope, how) in scopes.into_iter().flat_map(|s| [(s.clone(), StagesAs::Rows), (s, StagesAs::Columns)]) {
                 let size = |id: &NodeId| {
                     let node = doc.node(&scope, id);
                     let spec = node.and_then(|n| catalog.resolve(&n.ty));
                     arrange::estimate_size(node, doc.scope_layout(&scope).and_then(|l| l.nodes.get(id)), spec.as_deref())
                 };
-                let ask = Tidy { moves: Vec::new(), layout: Some(Arrange::default()), title: None };
+                let ask = Tidy { moves: Vec::new(), layout: Some(Arrange { stages_as: how, ..Arrange::default() }), title: None };
                 // A layout that would change what a bypassed or muted frame holds is refused; nothing to look at.
                 let Ok(tidied) = arrange::tidy(&doc, &scope, &ask, &size) else { continue };
                 let mut editor = Editor::new(doc.clone(), catalog.clone());
@@ -212,13 +213,21 @@ mod tests {
                 for (i, a) in nodes.iter().enumerate() {
                     for b in &nodes[i + 1..] {
                         if geometry::node_bounds(a).intersects(&geometry::node_bounds(b)) {
-                            bad.push(format!("{} {scope:?}: {} on {}", file.display(), a.id, b.id));
+                            bad.push(format!("{} {scope:?} {how:?}: {} on {}", file.display(), a.id, b.id));
                         }
+                    }
+                }
+                let card = |id: &NodeId| nodes.iter().find(|n| n.id.as_ref() == id.as_str());
+                for (to, from) in doc.links(&scope) {
+                    if let (Some(a), Some(b)) = (card(&from.node), card(&to.node))
+                        && a.pos.x + a.width >= b.pos.x
+                    {
+                        bad.push(format!("{} {scope:?} {how:?}: {} -> {} runs right to left", file.display(), a.id, b.id));
                     }
                 }
             }
         }
-        assert!(laid > 200, "laid out only {laid} graphs");
+        assert!(laid > 400, "laid out only {laid} graphs");
         assert!(bad.is_empty(), "{} problems:\n{}", bad.len(), bad.join("\n"));
     }
 

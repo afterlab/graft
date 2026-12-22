@@ -700,27 +700,52 @@ async fn a_client_tidies_the_owners_workflow_into_three_named_stages() {
         })
         .collect();
     assert_eq!(titles, names);
-    // Each frame holds its stage: left to right, every node of a stage in one column.
-    let x = |id: &str| root["nodes"][id]["pos"][0].as_f64().unwrap();
+    // The stages are rows, top to bottom; inside each, every link runs left to right.
+    let pos = |id: &str, k: usize| root["nodes"][id]["pos"][k].as_f64().unwrap();
+    let ids = |s: &Value| -> Vec<String> {
+        s["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n.as_str().unwrap().to_owned())
+            .collect()
+    };
     for pair in laid.windows(2) {
-        let right = |s: &Value| {
-            s["nodes"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|n| x(n.as_str().unwrap()))
-                .fold(f64::MIN, f64::max)
-        };
-        let left = |s: &Value| {
-            s["nodes"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|n| x(n.as_str().unwrap()))
-                .fold(f64::MAX, f64::min)
-        };
-        assert!(right(&pair[0]) < left(&pair[1]));
+        let lowest = ids(&pair[0])
+            .iter()
+            .map(|n| pos(n, 1))
+            .fold(f64::MIN, f64::max);
+        let highest = ids(&pair[1])
+            .iter()
+            .map(|n| pos(n, 1))
+            .fold(f64::MAX, f64::min);
+        assert!(
+            lowest < highest,
+            "{} below {}",
+            pair[1]["name"],
+            pair[0]["name"]
+        );
     }
+    let mut inside = 0;
+    for s in laid {
+        let ids = ids(s);
+        for to in &ids {
+            let inputs = graph["nodes"][to]["inputs"].as_object().unwrap();
+            for input in inputs.values() {
+                let Some(from) = input["from"].as_str().and_then(|f| f.split(':').next()) else {
+                    continue;
+                };
+                if ids.iter().any(|n| n == from) {
+                    inside += 1;
+                    assert!(
+                        pos(from, 0) < pos(to, 0),
+                        "{from} -> {to} runs right to left"
+                    );
+                }
+            }
+        }
+    }
+    assert!(inside > 10, "only {inside} links inside the stages");
     assert_eq!(graph["meta"]["title"], "Regenerate tidied");
 
     // A saved workflow: its file is renamed only with the user's yes. Headless, nobody can say it.
