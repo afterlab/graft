@@ -180,46 +180,6 @@
         }
       },
       {
-        "name": "width",
-        "type": "Int",
-        "label": "Width",
-        "group": "Video",
-        "bind": [
-          "n_edit:width"
-        ],
-        "default": 480,
-        "widget": {
-          "slider": {
-            "log": false
-          }
-        },
-        "constraints": {
-          "min": 64,
-          "max": 2048,
-          "step": 16
-        }
-      },
-      {
-        "name": "height",
-        "type": "Int",
-        "label": "Height",
-        "group": "Video",
-        "bind": [
-          "n_edit:height"
-        ],
-        "default": 832,
-        "widget": {
-          "slider": {
-            "log": false
-          }
-        },
-        "constraints": {
-          "min": 64,
-          "max": 2048,
-          "step": 16
-        }
-      },
-      {
         "name": "max_chunks",
         "type": "Int",
         "label": "Max chunks (0 = whole clip)",
