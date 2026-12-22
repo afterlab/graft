@@ -92,7 +92,7 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 | `loaders` Loaders | `3d` 3D models, `checkpoint` Checkpoint, `clip-vision` CLIP Vision, `diffusion-model` Diffusion Model, `llm` Language Model, `lora` LoRA, `patches` Patches, `restore` Restoration models, `style-model` Style Model, `text-encoders` Text Encoders, `upscale-model` Upscale Model, `vae` VAE |
 | `mask` Mask | `info` Info |
 | `models` Models | `merge` Merge |
-| `music` Music | `ace-flash` ACE Music Flash, `ace-step` ACE-Step, `minimax-music3` MiniMax Music 3, `stable-audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
+| `music` Music | `ace-flash` ACE Music Flash, `ace-step` ACE-Step, `minimax-music3` MiniMax Music 3, `moss-sfx` MOSS-SoundEffect, `stable-audio3` Stable Audio 3, `tools` Tools, `yue2` YuE2 |
 | `preview` Preview and Compare | `compare` Compare |
 | `publish` Publish and Web |  |
 | `restore` Restoration | `faces` Faces, `kandinsky-imagesr` Kandinsky ImageSR, `kandinsky-vsr` Kandinsky VSR, `perspective` Perspective, `prepass` Video pre-pass, `relayvsr` RelayVSR, `seedvr2` SeedVR2 |
