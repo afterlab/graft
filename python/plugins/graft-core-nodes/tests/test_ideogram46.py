@@ -380,6 +380,9 @@ class MagicPromptTest(unittest.TestCase):
         with self.assertRaises(P.PromptError):
             with P.hooked(llm, {"model.layers.0.self_attn.q_proj": (torch.randn(4, 8), b)}, {"model.layers.0.self_attn.q_proj": 1.0}):
                 pass
+        # Without an attached vision tower (a call without pictures) the tower's targets are left out.
+        with P.hooked(llm, {"visual.blocks.0.attn.qkv": (a, b)}, {"visual.blocks.0.attn.qkv": 1.0}):
+            self.assertTrue(torch.equal(lin(x), before))
 
     def test_comfy_lora_file(self):
         import tempfile

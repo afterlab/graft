@@ -214,14 +214,14 @@ def read_lora(path: Path) -> tuple[dict[str, tuple[torch.Tensor, torch.Tensor]],
     return out, scales
 
 
-def _module(llm: Any, target: str) -> torch.nn.Module:
+def _module(llm: Any, target: str) -> torch.nn.Module | None:
+    """The module a target names; None for the vision tower's when no tower is attached (a call without pictures never
+    runs it)."""
     if target.startswith("model."):
         return llm.model.get_submodule(target[len("model."):])
     if target.startswith("visual."):
-        enc = getattr(llm, "_encoder", None)
-        if enc is None or getattr(enc, "visual", None) is None:
-            raise PromptError("the magic prompt LoRA has vision-tower weights and this model has no vision tower attached")
-        return enc.visual.get_submodule(target[len("visual."):])
+        tower = getattr(getattr(llm, "_encoder", None), "visual", None)
+        return None if tower is None else tower.get_submodule(target[len("visual."):])
     raise PromptError(f"unknown LoRA target {target}")
 
 
@@ -229,7 +229,7 @@ def _module(llm: Any, target: str) -> torch.nn.Module:
 def hooked(llm: Any, lora: dict[str, tuple[torch.Tensor, torch.Tensor]], scales: dict[str, float]) -> Iterator[None]:
     """The LoRA on `llm` (the text model and an attached vision tower) through forward hooks while inside: each hooked
     linear adds B(A(x)) * alpha / rank, computed in bf16 as the release's `HookedLora` does. Every target is checked
-    before the first hook."""
+    before the first hook; the vision tower's are left out when no tower is attached (a call without pictures)."""
     targets = []
     for target, (a, b) in lora.items():
         try:
@@ -237,6 +237,8 @@ def hooked(llm: Any, lora: dict[str, tuple[torch.Tensor, torch.Tensor]], scales:
         except AttributeError:
             raise PromptError(f"the magic prompt LoRA targets {target}, which this model does not have: use the Qwen3-VL-8B "
                               "text encoder file") from None
+        if module is None:
+            continue
         out_f, in_f = getattr(module, "out_features", None), getattr(module, "in_features", None)
         if (out_f, in_f) != (b.shape[0], a.shape[1]):
             raise PromptError(f"the magic prompt LoRA has {tuple(b.shape[:1]) + tuple(a.shape[1:])} for {target}, the model "
