@@ -59,7 +59,7 @@ _RESOURCES = {"type_params": {"A": g.arch()}, "device": "gpu", "models": ["model
 
 @g.node(
     id="Sampler",
-    version="1.4",
+    version="1.5",
     title="Sampler",
     category="sampling",
     keywords=["KSampler", "ksampler", "sample", "denoise", "txt2img", "img2img"],
@@ -85,7 +85,7 @@ def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, c
 
 @g.node(
     id="SamplerAdvanced",
-    version="1.4",
+    version="1.5",
     title="Sampler (advanced)",
     category="sampling/advanced",
     keywords=["KSamplerAdvanced", "ksampler advanced", "start at step", "leftover noise"],

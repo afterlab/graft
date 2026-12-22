@@ -1,7 +1,8 @@
 """Read a weights file once and split it by key prefix; write safetensors files tensor by tensor.
 
 `read_header` parses only the header (safetensors JSON or the GGUF tensor table; no tensor data), which
-is what model detection and key-map tracing need. `open_state_dict` reads the tensors in one pass
+is what model detection and key-map tracing need. A Hugging Face folder of safetensors shards (`model-00001-of-00002.safetensors`,
+...) reads as one file: `read_header` and `open_state_dict` merge its top-level shards (`shards`). `open_state_dict` reads the tensors in one pass
 (a memory-mapped `safe_open` handle, or the GGUF reader in `loading.gguf`), optionally casting floating
 tensors and moving them to a device tensor by tensor so the CPU never holds two copies of a large
 checkpoint. GGUF block-quantised tensors stay quantised. `write_safetensors` streams tensors to disk
@@ -41,12 +42,34 @@ class TensorInfo:
     shape: tuple[int, ...]
 
 
+def shards(path: str | Path) -> list[Path]:
+    """The safetensors shards of a model folder (top level, sorted), or the file itself. A folder without any is refused."""
+    path = Path(path)
+    if not path.is_dir():
+        return [path]
+    found = sorted(p for p in path.glob("*.safetensors") if p.is_file())
+    if not found:
+        raise WeightsFormatError(f"{path.name}: a folder without safetensors weights")
+    return found
+
+
 def read_header(path: str | Path) -> tuple[dict[str, TensorInfo], dict[str, object]]:
-    """Tensor names with dtype/shape, and the free-form metadata, of a safetensors or GGUF file.
+    """Tensor names with dtype/shape, and the free-form metadata, of a safetensors or GGUF file, or of a folder of safetensors
+    shards (the metadata of its first shard; a name in two shards is refused).
 
     GGUF dtypes are GGML type names (`Q8_0`, `Q4_K`, `F16`, ...); shapes are in torch order.
     """
     path = Path(path)
+    if path.is_dir():
+        tensors: dict[str, TensorInfo] = {}
+        meta: dict[str, object] | None = None
+        for shard in shards(path):
+            part, part_meta = read_header(shard)
+            if twice := sorted(set(part) & set(tensors))[:1]:
+                raise WeightsFormatError(f"{path.name}: {twice[0]} is in two shards")
+            tensors.update(part)
+            meta = part_meta if meta is None else meta
+        return tensors, meta or {}
     if is_gguf(path):
         from graft_core.loading.gguf import read_gguf_header
 
@@ -81,6 +104,11 @@ def open_state_dict(
     from safetensors import safe_open
 
     path = Path(path)
+    if path.is_dir():
+        merged: dict[str, torch.Tensor] = {}
+        for shard in shards(path):
+            merged.update(open_state_dict(shard, prefixes=prefixes, device=device, dtype=dtype))
+        return merged
     if is_gguf(path):
         from graft_core.loading.gguf import open_gguf
 

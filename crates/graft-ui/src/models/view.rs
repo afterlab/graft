@@ -56,6 +56,8 @@ pub fn arch_label(id: &str) -> String {
         "h3" => "MiniMax H3".to_owned(),
         "h3_image" => "MiniMax H3 Image".to_owned(),
         "ltx2" => "LTX-2.5".to_owned(),
+        "sana_video25" => "SANA-Video 2.5".to_owned(),
+        "sensenova_u16" => "SenseNova U1.6".to_owned(),
         "hunyuan_video15" => "HunyuanVideo 1.5".to_owned(),
         "whisper" => "Whisper".to_owned(),
         other => other.to_uppercase(),
@@ -156,6 +158,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "kandinsky_vsr" => "Kandinsky VSR",
         "kandinsky_vsr_upscaler" => "Kandinsky VSR latent upscaler",
         "kandinsky_vsr_vae" => "Kandinsky VSR VAE",
+        "taomate_refvsr" => "TaoMate-RefVSR",
         "rife" => "RIFE",
         "film" => "FILM",
         // Annotators, by what they find.

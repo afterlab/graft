@@ -242,6 +242,8 @@ fn others(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         "diffusion_model qwen_image21 - a/qwen_image_2.1_turbo.safetensors",
         "diffusion_model ideogram46 - z/ideogram_4.6_int8_convrot.safetensors",
         "diffusion_model ideogram46 - a/ideogram_4.6_bf16.safetensors",
+        "diffusion_model sensenova_u16 - z/sensenova_u1.6_8b_mot_int8_convrot.safetensors",
+        "diffusion_model sensenova_u16 - a/sensenova_u1.6_8b_mot_bf16.safetensors",
         "diffusion_model zimage - z/z_image.safetensors",
         "diffusion_model zimage - a/z_image_turbo.safetensors",
         "diffusion_model flux1.dev - z/flux1-dev.safetensors",
@@ -299,6 +301,8 @@ fn others(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         "lora ideogram46 - z/ideogram-4.6-dev-outpaint.safetensors",
         "lora ideogram46 - z/ID4.6_Up_lora.safetensors",
         "lora qwen3vl_8b - z/qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors",
+        "lora sensenova_u16 - z/sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors",
+        "lora sensenova_u16 - z/SenseNova-U1.6-8B-MoT-LoRA-4step-v1.0-ComfyUI.safetensors",
         "lora zimage - z/z_image_style.safetensors",
         "annotator - depth_anything_v2 z/depth-anything-v2-small/model.safetensors",
         "annotator - - z/annotators/scrfd_10g_bnkps.onnx",
@@ -769,9 +773,15 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "annotator - - z/annotators/vitpose-l-wholebody.onnx",
             "detector - segm z/ultralytics/segm/yolo11m-seg.pt",
             "sam - sam2 a/sams/sam2_hiera_large.safetensors",
+            "diffusion_model sana_video25 - z/sana_video_2.5_fewstep_yebisu_int8.safetensors",
+            "diffusion_model sana_video25 - a/SANA_Video_2.5.safetensors",
         ]
         .map(given),
     );
+    // SANA-Video 2.5's text encoder as released: a Hugging Face folder.
+    let mut sana_te = given("text_encoder - qwen3vl_4b z/text_encoders/sana-video-2.5-qwen3-vl-4b");
+    sana_te.format = FileFormat::Folder;
+    all.push(sana_te);
     // by the media pack's own rules, in a folder below the family's
     for (name, keys) in [
         (
@@ -918,12 +928,14 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         ("lr_encoder.layers.0.weight", &[64, 3, 3, 3]),
         ("residual_projection.weight", &[768, 1024]),
     ];
-    // The Kandinsky ImageSR bundles and the Kandinsky VSR bundle and VAE are folders, installed under the pack's name.
+    // The Kandinsky ImageSR bundles, the Kandinsky VSR bundle and VAE and the TaoMate-RefVSR folder are folders, installed
+    // under the pack's name.
     let bundles = [
         "diffusion_model kandinsky_imagesr flash z/diffusion_models/graft.restore/kandinsky-imagesr-2.0-flash",
         "diffusion_model kandinsky_imagesr base z/diffusion_models/graft.restore/kandinsky-imagesr-2.0",
         "diffusion_model kandinsky_vsr - z/diffusion_models/graft.restore/kandinsky-vsr-2.0",
         "vae kandinsky_vsr_vae - z/vae/graft.restore/kandinsky-vsr-2.0-vae",
+        "diffusion_model taomate_refvsr - z/diffusion_models/graft.restore/taomate-refvsr",
     ]
     .map(|line| {
         let mut e = given(line);
@@ -1130,6 +1142,26 @@ fn a_vae_slot_takes_the_standard_vae_of_its_family() {
     );
     let open = vae("qwen_image.layered", &without(&["layered"]));
     assert_eq!(open.name, "*");
+}
+
+#[test]
+fn a_text_encoder_slot_follows_its_family_input() {
+    let all = vaes_and_encoders(&plugin_rules());
+    // SANA-Video 2.5 reads the Qwen3-VL-4B-Instruct that Krea 2 reads.
+    for family in ["krea2", "sana_video25"] {
+        let slot = serde_json::json!({ "name": "*", "kind": "text_encoder" });
+        let got = fill_one(
+            "graft.core@1.0/LoadTextEncoder",
+            "file",
+            slot,
+            Some(family),
+            &all,
+        );
+        assert_eq!(
+            got.name, "z/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+            "{family}"
+        );
+    }
 }
 
 #[test]
@@ -1573,6 +1605,7 @@ fn every_network_has_the_loader_of_its_family() {
         ("qwen_image.layered", "LoadQwenImageModel"),
         ("qwen_image21", "LoadQwenImage21Model"),
         ("ideogram46", "LoadIdeogram46Model"),
+        ("sensenova_u16", "LoadSenseNovaU16"),
         ("zimage", "LoadZImageModel"),
         ("h3", "LoadMiniMaxH3Model"),
         ("h3_image", "LoadMiniMaxH3ImageModel"),

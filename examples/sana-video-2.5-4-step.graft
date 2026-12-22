@@ -1,0 +1,473 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a2e1-6c3d-7f52-9b1e-5d8a3c7e2f42",
+  "meta": {
+    "title": "SANA-Video 2.5 in 4 steps",
+    "description": "The few-step SANA-Video 2.5 model on its saved 4-step sigmas (no guidance): the fire dancer of the template at 1344x768 for 5 s, half the steps of the 8-step default.",
+    "tags": [
+      "sana",
+      "video",
+      "audio"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.ltx": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.ltx@1.0/LoadSanaVideo25Model",
+      "title": "SANA-Video 2.5 model (few-step)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*fewstep*",
+            "kind": "diffusion_model",
+            "arch": "sana_video25"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.ltx@1.0/LoadSanaVideo25TextEncoder",
+      "title": "SANA's Qwen3-VL-4B text encoder",
+      "inputs": {
+        "encoder": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_4b",
+            "folder": true
+          }
+        },
+        "weight_dtype": {
+          "value": "fp8_e4m3fn"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "LTX-2.5 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*vae*",
+            "kind": "vae",
+            "arch": "ltx2"
+          }
+        },
+        "family": {
+          "value": "sana_video25"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "MiniMax H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "family": {
+          "value": "sana_video25"
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.ltx@1.0/TextEncodeSanaVideo25",
+      "title": "Prompt (picture, sound and speech)",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a medium-wide shot at dusk frames a cobblestone square illuminated by flickering torches casting intense orange flames. A dancer wearing a golden bodysuit performs graceful spins as fire rings trace spiraling arcs in the air.\n\noverall_soundscape: The crackle of torches and rhythmic whoosh of fire rings in the night air.\n\nnon_diegetic_music: N/A"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.ltx@1.0/EmptySanaVideo25Latent",
+      "inputs": {
+        "width": {
+          "value": 1344
+        },
+        "height": {
+          "value": 768
+        },
+        "seconds": {
+          "value": 5
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.5/Sampler",
+      "title": "Sampler (4 steps, no guidance)",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 4
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "lcm"
+        },
+        "scheduler": {
+          "value": "sana_video25_fewstep"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_split": {
+      "type": "graft.core@1.0/SplitAVLatent",
+      "inputs": {
+        "latent": {
+          "from": "n_sample:latent"
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "title": "Decode video",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_split:video"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_adecode": {
+      "type": "graft.media@1.0/VAEDecodeAudio",
+      "title": "Decode audio",
+      "inputs": {
+        "vae": {
+          "from": "n_avae:vae"
+        },
+        "latent": {
+          "from": "n_split:audio"
+        }
+      }
+    },
+    "n_clip": {
+      "type": "graft.core@1.0/VideoFromFrames",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "fps": {
+          "value": 24
+        },
+        "audio": {
+          "from": "n_adecode:audio"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save video",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        },
+        "filename_prefix": {
+          "value": "sana-video-2.5-4-step"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 85
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "integrated_multimodal_description: [Shot 1] Live-action, cinematic, a medium-wide shot at dusk frames a cobblestone square illuminated by flickering torches casting intense orange flames. A dancer wearing a golden bodysuit performs graceful spins as fire rings trace spiraling arcs in the air.\n\noverall_soundscape: The crackle of torches and rhythmic whoosh of fire rings in the night air.\n\nnon_diegetic_music: N/A",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Video",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 1344,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1344,
+          "step": 32
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Video",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 768,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 1344,
+          "step": 32
+        }
+      },
+      {
+        "name": "seconds",
+        "type": "Int",
+        "label": "Seconds (5, 10 or 15)",
+        "group": "Video",
+        "bind": [
+          "n_latent:seconds"
+        ],
+        "default": 5,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 15,
+          "step": 1
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps (8 or 4)",
+        "group": "Sampling",
+        "bind": [
+          "n_sample:steps"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 4,
+          "max": 8,
+          "step": 4
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "SANA-Video 2.5 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "sana_video25"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelDir<text_encoder>",
+        "label": "SANA's Qwen3-VL-4B text encoder",
+        "group": "Models",
+        "bind": [
+          "n_te:encoder"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_save:file",
+        "label": "Video"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_te": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_model": {
+          "pos": [
+            375,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            375,
+            200
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            375,
+            550
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            725
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            750,
+            225
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            1125,
+            150
+          ]
+        },
+        "n_split": {
+          "pos": [
+            1125,
+            400
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            1125,
+            600
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1500,
+            250
+          ]
+        },
+        "n_adecode": {
+          "pos": [
+            1500,
+            500
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            1875,
+            350
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2250,
+            225
+          ]
+        }
+      }
+    }
+  }
+}

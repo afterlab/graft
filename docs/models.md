@@ -29,6 +29,7 @@ LoRAs come with licences of their own.
 | [Krea 2 Turbo](https://huggingface.co/krea/Krea-2-Turbo) and [Raw](https://huggingface.co/krea/Krea-2-Raw) | [Turbo](../assets/templates/krea-2-text-to-image.graft), [Raw](../assets/templates/krea-2-raw-text-to-image.graft) | Krea 2 Community License<sup>R</sup>: commercial use below 1 million USD yearly revenue |
 | [Anima](https://huggingface.co/circlestone-labs/Anima) | [text to image](../assets/templates/anima-text-to-image.graft), [turbo](../examples/anima-turbo.graft) | CircleStone Labs licence<sup>NC</sup>; the pictures may be used commercially |
 | [MOSS-Image SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [text to image](../assets/templates/moss-text-to-image.graft) | Apache 2.0 |
+| [SenseNova U1.6](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) (8B-MoT, one model for text and pictures) | [text to image](../assets/templates/sensenova-u1.6-text-to-image.graft), [8 steps](../examples/sensenova-u1.6-8-step-lora.graft), [4 steps](../examples/sensenova-u1.6-4-step-lora.graft), [self-correction](../examples/sensenova-u1.6-self-correct.graft) | Apache 2.0 |
 | [MiniMax H3-Image](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image) | [text to image](../assets/templates/h3-image-text-to-image.graft) | MiniMax H3-Image Community License<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service |
 
 ### Image editing
@@ -45,6 +46,7 @@ LoRAs come with licences of their own.
 | MOSS-Image SFT with the edit LoRA | [edit a picture](../assets/templates/moss-edit.graft) | as above |
 | Ideogram 4.6 dev | [edit a picture](../assets/templates/ideogram-4.6-edit.graft), [outpaint](../examples/ideogram-4.6-outpaint-lora.graft), [restore and upscale](../examples/ideogram-4.6-upscale-lora.graft) | as above<sup>R</sup> |
 | MiniMax H3-Image | [edit a picture](../examples/h3-image-edit.graft) | as above<sup>R</sup> |
+| SenseNova U1.6 | [edit a picture](../assets/templates/sensenova-u1.6-edit.graft) | as above |
 
 ### Video
 
@@ -63,6 +65,7 @@ LoRAs come with licences of their own.
 |---|---|---|
 | [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (distilled) | [text to video](../assets/templates/ltx-2.5-text-to-video.graft), [image to video](../examples/ltx-2.5-i2v-two-stage.graft), [from a sound](../examples/ltx-2.5-audio-to-video.graft), [sound for a clip](../examples/ltx-2.5-video-to-audio.graft), [control video](../examples/ltx-2.5-ic-lora-control.graft) | LTX-2.x Community License<sup>R</sup>: paid licence from 10 million USD yearly revenue |
 | [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | [text to video](../assets/templates/h3-text-to-video.graft), [first and last frame](../assets/templates/h3-first-last-frame.graft), [from a picture and a voice](../assets/templates/h3-reference-to-video.graft), [continue a clip](../assets/templates/h3-continue-clip.graft) | MiniMax H3 Community License<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue |
+| [SANA-Video 2.5](https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5) (few-step, base) | [text to video](../assets/templates/sana-video-2.5-text-to-video.graft), [4 steps](../examples/sana-video-2.5-4-step.graft), [a 10 s dialogue](../examples/sana-video-2.5-dialogue.graft), [the base model](../examples/sana-video-2.5-base.graft) | few-step files: MiniMax H3 Community License<sup>R</sup> (NVIDIA's card says Apache 2.0; the [family page](families/sana-video-2.5.md) names the disagreement); base: Apache 2.0 |
 
 ### Guided video
 
@@ -123,6 +126,7 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 | [RelayVSR](https://huggingface.co/kopper/RelayVSR) (video, 4x) and [its 2x model](https://huggingface.co/lightx2v/RelayVSR_X2) | [a clip](../assets/templates/relayvsr-video-upscale.graft) | Apache 2.0 |
 | Kandinsky ImageSR [2.0 Flash](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash) and [2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0) (pictures, x1, x2, x4) | [a picture](../assets/templates/kandinsky-imagesr-upscale.graft), [2.0 beside bicubic](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | MIT |
 | [Kandinsky 6.0 VSR 2.0](https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers) (video, x2, x2.25, x4) | [a clip](../assets/templates/kandinsky-vsr-video-upscale.graft), [4x](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | MIT |
+| [TaoMate-RefVSR](https://huggingface.co/TaoLiveAIGC/TaoMate-RefVSR) (video, x2, x3, x4, guided by a prompt, reference pictures and an HD opening frame; runs on MiniMax H3 Ref2VA) | [a clip](../assets/templates/taomate-refvsr-upscale.graft), [3x with two pictures](../python/plugins/graft-restore/examples/taomate-refvsr-x3-two-references.graft) | MiniMax H3 Community License<sup>R</sup> and the release's notice<sup>NC</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue; academic research and demonstration only, no commercial use |
 | [GFPGAN v1.4](https://github.com/TencentARC/GFPGAN) (faces) | [a photo](../assets/templates/face-restore.graft) | Apache 2.0 |
 | [RestoreFormer++](https://github.com/wzhouxiff/RestoreFormerPlusPlus) (faces) | [a photo](../assets/templates/face-restore.graft) (pick it as the face model), [beside GFPGAN](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | Apache 2.0 |
 
@@ -260,6 +264,7 @@ This table says which files the loaders read. It names more variants than the li
 |---|---|
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
+| SenseNova U1.6 | the 8B-MoT as the ComfyUI int8 ConvRot or bf16 single file, the release's bf16 folder or its GGUF files (the bf16 and GGUF files are checked by their headers; the runs used int8), its tokenizer, the 8-step and 4-step LoRAs; text to image, editing with one or more pictures and self-correction in its own nodes; [family page](families/sensenova-u1.6.md) |
 | Ideogram 4.6 dev | the int8 ConvRot or bf16 transformer, the Qwen3-VL-8B text encoder, the FLUX.2 VAE, the step, outpaint and restore LoRAs and the magic prompt LoRA; edits with references; [family page](families/ideogram-4.6.md) |
 | Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
 | Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
@@ -271,6 +276,7 @@ This table says which files the loaders read. It names more variants than the li
 | Stable Diffusion 1.5 | single-file checkpoints and textual-inversion embeddings; [family page](families/sd15.md) |
 | Wan 2.1 and Wan 2.2 | video DiTs (T2V, I2V, first/last frame, TI2V 5B, the A14B experts) as bf16, fp8, quantised formats or GGUF, the umT5-XXL text encoder, the Wan 2.1 or 2.2 VAE and CLIP ViT-H for image conditioning; Fun Control and Camera, SCAIL-2, VACE, S2V, Animate, MAGREF, HuMo and InfiniteTalk on the same network; [Wan](families/wan.md), [control](families/wan-control.md), [S2V and Animate](families/wan-s2v-animate.md), [MAGREF and HuMo](families/wan-magref-humo.md), [InfiniteTalk](families/wan-infinitetalk.md) |
 | LTX-2.5 | the 22B audio-video transformer (distilled or dev, GGUF, fp8 or bf16), the Gemma 4 text encoder, the video and audio VAEs and the latent upscalers; pack `graft-ltx`; [family page](families/ltx-2.5.md) |
+| SANA-Video 2.5 | the few-step and base transformers (bf16 single files or comfy_quant int8, fp8 and w*a8 repacks), SANA's Qwen3-VL-4B-Instruct text encoder folder, the LTX-2.5 video VAE and the MiniMax H3 audio VAE; pack `graft-ltx`; [family page](families/sana-video-2.5.md) |
 | HunyuanVideo 1.5 | 480p and 720p T2V and I2V transformers, the 720p and 1080p super-resolution stage, the Qwen2.5-VL-7B and byT5 text encoders and its VAE; pack `graft-hunyuan-video`; [family page](families/hunyuan-video-15.md) |
 | MiniMax H3 and H3-Image | the video-with-sound DiT and the image DiT, their text encoder and the video, audio and image VAEs; [family page](families/minimax-h3.md) |
 | Frame interpolation | RIFE and FILM files; [family page](families/frame-interpolation.md) |
@@ -292,6 +298,7 @@ This table says which files the loaders read. It names more variants than the li
 | RelayVSR | the reference model and the streaming decoder for 4x and 2x video super-resolution; pack `graft-restore`; [family page](families/relayvsr.md) |
 | Kandinsky ImageSR | the 2.0 and 2.0 Flash bundle folders for one-step picture clean-up and 2x or 4x upscaling, with the FLUX.1 VAE; pack `graft-restore`; [family page](families/kandinsky-imagesr.md) |
 | Kandinsky VSR | the 6.0 VSR 2.0 bundle folder (the pi-Flow distilled SR transformer and the x2 / x4 latent upscalers) and its video VAE folder (KVAE), for x2, x2.25 and x4 video upscaling; pack `graft-restore`; [family page](families/kandinsky-vsr.md) |
+| TaoMate-RefVSR | the release folder (the generator adapter for MiniMax H3 Ref2VA and its latent upsampler), for x2, x3 and x4 video upscaling with reference pictures, on the Ref2VA transformer (Q4_K GGUF ran; int8 and bf16 load as stored); pack `graft-restore`; [family page](families/taomate-refvsr.md) |
 | Face restoration | GFPGAN v1.4 and RestoreFormer++ networks (detection with YuNet, feathered paste-back); pack `graft-restore`; [family page](families/face-restore.md) |
 | SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
 | FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |

@@ -13,12 +13,13 @@ LoRA files name their target modules in several schemes. Every key is split into
 | ai-toolkit | `diffusion_model.layers.0.attention.to_q.lora_A.weight`, `base_model.model.blocks.0...` | dotted |
 | musubi-tuner, kohya sd-scripts on DiTs | `lora_unet_blocks_0_attn_qkv_proj.lora_down.weight` | underscored |
 | DiffSynth-Studio | `blocks.0.attn.qkv_proj.lora_A.default.weight` (no prefix) | dotted; style `diffsynth` |
+| TaoMate-RefVSR (MiniMax H3 names, bare lowercase factors) | `blocks.0.attn.qkv_proj.lora_a` (no prefix) | dotted |
 | LyCORIS native names | `lycoris_blocks_0_attn_to_q.oft_blocks` | underscored |
 | dot-separated trainers | `diffusion_model.layers.0.attention.to_q.lora.down.weight` | dotted |
 
 A PEFT `base_model.model.` wrapper is dropped first; what follows is read as above, a bare module path being the
 model's; so is a dotted key with an adapter suffix and no known prefix (DiffSynth, reference trainers). Suffixes become one vocabulary: `lora_A`/`down` (also PEFT's `lora_A.<adapter>.weight` with the adapter
-name `default`, and bare `lora_A` / `lora_B` without `.weight`) -> `lora_down.weight`, `lora_B`/`up` -> `lora_up.weight`,
+name `default`, and bare `lora_A` / `lora_B` without `.weight`, also lowercase) -> `lora_down.weight`, `lora_B`/`up` -> `lora_up.weight`,
 PEFT's `lora_magnitude_vector` -> `dora_scale`; LyCORIS names (`hada_*`, `lokr_*`, `lora_mid`, `diff`,
 `diff_b`, `alpha`, `dora_scale`, `oft_blocks`, `rescale`, GLoRA's `a1`/`a2`/`b1`/`b2`) stay as they are. `<module>.diff_m`
 (the lightx2v distillation files' offset of a block's `modulation` parameter) is read as `<module>.modulation.diff`.
@@ -50,6 +51,7 @@ _SUFFIXES = {
     "lora_A.weight": "lora_down.weight", "lora_B.weight": "lora_up.weight",
     "lora_A.default.weight": "lora_down.weight", "lora_B.default.weight": "lora_up.weight",
     "lora_A": "lora_down.weight", "lora_B": "lora_up.weight",  # bare PEFT factors without ".weight" (the MOSS edit LoRA)
+    "lora_a": "lora_down.weight", "lora_b": "lora_up.weight",  # bare lowercase factors (TaoMate-RefVSR)
     "lora_magnitude_vector.weight": "dora_scale", "lora_magnitude_vector": "dora_scale",
     "lora.down.weight": "lora_down.weight", "lora.up.weight": "lora_up.weight",
     "down.weight": "lora_down.weight", "up.weight": "lora_up.weight",

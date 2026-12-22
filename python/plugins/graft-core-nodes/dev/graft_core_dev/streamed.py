@@ -218,6 +218,7 @@ BESIDE: dict[str, tuple[str, ...] | str] = {
     "graft-media/src/graft_media/interp/nodes.py": ("frame_interp.rife", "frame_interp.film"),
     "graft-mmaudio/src/graft_mmaudio/nodes.py": ("mmaudio.16k", "mmaudio.44k"),
     "graft-restore/src/graft_restore/faces/network.py": ("restoreformer++", "gfpgan"),
+    "graft_restore.taomate.upsampler": ("taomate.upsampler",),
     "graft-stems/src/graft_stems/nodes.py": ("roformer.bs", "roformer.mel_band", "demucs"),
     "graft-tts/src/graft_tts/chatterbox/nodes.py": ("chatterbox.english", "chatterbox.turbo"),
     "graft-tts/src/graft_tts/kokoro/nodes.py": ("kokoro",), "graft-tts/src/graft_tts/whisper/nodes.py": ("whisper",),
@@ -268,6 +269,7 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
             made = lambda: {k: legacy.resident(host, v) for k, v in legacy.chains(host).items() if k.startswith(name)}  # noqa: E731
         else:
             fam = check_family._load(check_family.find(name), f"graft_family_{name}")
+            check_family.beside(fam)
             host = chain.host_for(check_family.REPO / fam.PLUGIN)
             files = fam.write(Path(tmp) / name, 0, check_family.REPO)
 

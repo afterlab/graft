@@ -245,6 +245,29 @@ _FILES = (
          "ID4.6_Up_lora.safetensors", 99639576,
          "ef9eb42d86ed5645d36a48113b1fa91ad2be775d247617a22453541e9eb9e374"),
     )),
+    # SenseNova U1.6: the ComfyUI single files and step LoRAs, the release's 4-step LoRA under ComfyUI names and its GGUF; each model
+    # file fetches the tokenizer folder it reads (installed beside it). The bf16 and GGUF files are declared from their headers.
+    ("Comfy-Org/SenseNova-U1", "006a21b7559f2659456772358e2418469886132b", _APACHE, (
+        ("sensenova-u1.6-int8", "SenseNova U1.6 8B-MoT (int8)", "diffusion_model", "sensenova_u16",
+         "checkpoints/sensenova_u1.6_8b_mot_int8_convrot.safetensors", 17628895236,
+         "f6e5dc3bfb2023c3d009a8134b8dea8481551afb21b4a03b0e40ce7c651b6f78", {"needs": ["sensenova-u1.6-tokenizer"]}),
+        ("sensenova-u1.6-bf16", "SenseNova U1.6 8B-MoT (bf16)", "diffusion_model", "sensenova_u16",
+         "checkpoints/sensenova_u1.6_8b_mot_bf16.safetensors", 35065860024,
+         "196861c46c63b1461dfb132ec8010d79ac80fe28e729cc5cceab7a282bb6af88", {"needs": ["sensenova-u1.6-tokenizer"]}),
+        ("sensenova-u1.6-8step-lora", "SenseNova U1.6 8-step LoRA", "lora", "sensenova_u16",
+         "loras/sensenova_u1.6_8b_mot_8step_lora_bf16.safetensors", 814855596,
+         "e37315e45125c53b3aeccaf99a58343409a0b7b344454a8978d29d993bb9b2c5"),
+    )),
+    ("sensenova/SenseNova-U1.6-8B-MoT-LoRAs", "2b75cdcdc11f7dc5f78058c47c3725ccebe77936", _APACHE, (
+        ("sensenova-u1.6-4step-lora", "SenseNova U1.6 4-step LoRA", "lora", "sensenova_u16",
+         "SenseNova-U1.6-8B-MoT-LoRA-4step-v1.0-ComfyUI.safetensors", 814855604,
+         "edeaf7a2029be3d9f3fd2a84ca32aa8e761eb54eae6f2ea3358693e059db8249"),
+    )),
+    ("sensenova/SenseNova-U1.6-8B-MoT-GGUF", "2427072366e0ea0688caac703727e02022641ac3", _APACHE, (
+        ("sensenova-u1.6-q4", "SenseNova U1.6 8B-MoT (Q4_0)", "diffusion_model", "sensenova_u16",
+         "SenseNova-U1.6-8B-MoT-Q4_0.gguf", 12281421216,
+         "135ccdde87ebf92f76a6f7a17d604f91df6ba15718f1dd847e0dbb766e8ad28b", {"needs": ["sensenova-u1.6-tokenizer"]}),
+    )),
     ("Comfy-Org/MiniMax-H3", "4b53a35191437de05370da548e59aeabe2a5a09a", _H3, (
         ("h3-fl2va-int8", "MiniMax H3 (int8)", "diffusion_model", "h3",
          "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors", 20970379616,
@@ -445,6 +468,18 @@ _LINKS = (
         ("ideogram-4.6-dev-dmd2-2steps.safetensors", "pytorch_lora_weights.safetensors", 80249680,
          "be7ea57b8dbdf21ef669451fb28c0fa5a6d41babc2696f4c8c7a9537441da6f4"),
     )),
+    # The SenseNova U1.6 tokenizer and config of the release's folder: a single file finds them beside it.
+    (("sensenova-u1.6-tokenizer", "SenseNova U1.6 tokenizer", "diffusion_model", None, True, _APACHE,
+      "https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT/resolve/e90ed88a9645ce5a416f70c1322103db70377dfe/"), tuple(
+        (_f, _f, _size, _sha) for _f, _size, _sha in (
+            ("config.json", 2632, "b5c28b643a4cfc771d1303acd12c94126b7a725a6c9796b3d5ecca07e9a582ef"),
+            ("vocab.json", 3383407, "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d"),
+            ("merges.txt", 1670344, "455e0caaa06abffc663e9282dfe71dde07fd1991eaf24146bf08793c4dba4497"),
+            ("added_tokens.json", 8005, "d0ff3acec259fabfafc1ffa67638aeaf58203e5e604648fb44f072e4efe040c4"),
+            ("special_tokens_map.json", 39951, "529306ff26be5cf190b4d96781e63c7dccd03ef0a39f87c0f1289d2d5a67a02f"),
+            ("tokenizer_config.json", 63546, "7433b95cec590c7d687259e81bca1bc4630ff39773dbf7f30f7df27a99748077"),
+            ("LICENSE", 11357, "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"),
+        ))),
 )
 for (_id, _title, _kind, _arch, _folder, (_name, _url, _note), _base), _files in _LINKS:
     g.declare_model(id=_id, title=_title, kind=_kind, arch=_arch, folder=_folder,

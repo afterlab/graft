@@ -1,0 +1,433 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "019b4f6e-2a71-7c3d-9e45-6b1f0a8d3c53",
+  "meta": {
+    "title": "TaoMate-RefVSR 3x with two pictures and an HD opening frame",
+    "description": "Upscales input/clip.mp4 (33 frames, 384x384) 3x to 1152x1152 with TaoMate-RefVSR on MiniMax H3 Ref2VA. Picture 1 is the drawing the clip pans over (input/source.png), Picture 2 a crop of its face, and the HD opening frame the drawing cropped to the clip's first framing: a sharper version of frame one that the model reads before the clip. Weights: MiniMax H3 Community License and the release's notice (no commercial use).",
+    "tags": [
+      "restore",
+      "upscale",
+      "video",
+      "taomate-refvsr",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.1/LoadMiniMaxH3Model",
+      "title": "MiniMax H3 model (Ref2VA)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*ref2va*",
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_tao": {
+      "type": "graft.restore@1.0/LoadTaoMateRefVSR",
+      "title": "TaoMate-RefVSR",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "folder": {
+          "value": {
+            "name": "*taomate*",
+            "kind": "diffusion_model",
+            "arch": "taomate_refvsr",
+            "folder": true
+          }
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.1/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 video VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*video*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_avae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "H3 audio VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*audio*",
+            "kind": "vae",
+            "arch": "h3"
+          }
+        },
+        "dtype": {
+          "value": "fp32"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.1/LoadVideoClip",
+      "title": "Source clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "force_fps": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_ref1": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Picture 1",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_face": {
+      "type": "graft.core@1.0/ImageCrop",
+      "title": "Picture 2 (the face)",
+      "inputs": {
+        "image": {
+          "from": "n_ref1:image"
+        },
+        "x": {
+          "value": 176
+        },
+        "y": {
+          "value": 240
+        },
+        "width": {
+          "value": 288
+        },
+        "height": {
+          "value": 288
+        },
+        "from_center": {
+          "value": false
+        }
+      }
+    },
+    "n_hd": {
+      "type": "graft.core@1.0/ImageCrop",
+      "title": "HD opening frame (the clip's first framing)",
+      "inputs": {
+        "image": {
+          "from": "n_ref1:image"
+        },
+        "x": {
+          "value": 0
+        },
+        "y": {
+          "value": 150
+        },
+        "width": {
+          "value": 480
+        },
+        "height": {
+          "value": 480
+        },
+        "from_center": {
+          "value": false
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/TaoMateRefVSRUpscaleVideo",
+      "title": "TaoMate RefVSR upscale video",
+      "inputs": {
+        "model": {
+          "from": "n_tao:model"
+        },
+        "taomate": {
+          "from": "n_tao:taomate"
+        },
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "audio_vae": {
+          "from": "n_avae:vae"
+        },
+        "video": {
+          "from": "n_video:video"
+        },
+        "text": {
+          "value": "A cartoon fox with orange fur, a cream face and dark brown ears stands in the snow in front of pine trees and pale mountains under a blue sky; the camera pans slowly. <Picture 1> shows the whole fox in the snow; <Picture 2> shows its face up close: keep the eyes, the nose and the speckled fur as they are drawn."
+        },
+        "picture_1": {
+          "from": "n_ref1:image"
+        },
+        "picture_2": {
+          "from": "n_face:image"
+        },
+        "hd_frame": {
+          "from": "n_hd:image"
+        },
+        "scale": {
+          "value": 3
+        },
+        "size": {
+          "value": ""
+        },
+        "steps": {
+          "value": 2
+        },
+        "sigma": {
+          "value": 0.5
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "picture_size": {
+          "value": "match clip"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "title": "Save video",
+      "inputs": {
+        "video": {
+          "from": "n_up:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "taomate-refvsr-x3"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_up:text"
+        ],
+        "default": "A cartoon fox with orange fur, a cream face and dark brown ears stands in the snow in front of pine trees and pale mountains under a blue sky; the camera pans slowly. <Picture 1> shows the whole fox in the snow; <Picture 2> shows its face up close: keep the eyes, the nose and the speckled fur as they are drawn.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MiniMax H3 model (Ref2VA)",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "h3"
+          }
+        }
+      },
+      {
+        "name": "taomate",
+        "type": "ModelDir<diffusion_model>",
+        "label": "TaoMate-RefVSR folder",
+        "group": "Models",
+        "bind": [
+          "n_tao:folder"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "taomate_refvsr"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Qwen3-VL-32B text encoder",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "video",
+        "from": "n_save:file",
+        "label": "Video"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_video": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_ref1": {
+          "pos": [
+            0,
+            600
+          ]
+        },
+        "n_model": {
+          "pos": [
+            0,
+            1500
+          ]
+        },
+        "n_face": {
+          "pos": [
+            375,
+            600
+          ]
+        },
+        "n_hd": {
+          "pos": [
+            375,
+            1050
+          ]
+        },
+        "n_tao": {
+          "pos": [
+            375,
+            1500
+          ]
+        },
+        "n_te": {
+          "pos": [
+            750,
+            0
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            750,
+            250
+          ]
+        },
+        "n_avae": {
+          "pos": [
+            750,
+            500
+          ]
+        },
+        "n_up": {
+          "pos": [
+            1125,
+            200
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1500,
+            200
+          ]
+        }
+      }
+    }
+  }
+}

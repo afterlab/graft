@@ -104,6 +104,8 @@ class ModelSampling:
 
     space: Space = VE
     table: torch.Tensor  # ascending float32 sigmas
+    seq: int | None = None  # the latent's token count it was built for (video, audio: `family.latent.token_count`), when known
+    lead: ModelSampling | None = None  # a joint latent's other parts: the main part's (a schedule may follow it, `joint.parts_of`)
 
     @property
     def sigma_min(self) -> torch.Tensor:
@@ -369,6 +371,11 @@ class SamplingSpec:
         if self.kind == "discrete":
             return DiscreteSchedule(ztsnr=self.ztsnr, prediction=self.prediction)
         tokens = image_tokens(width, height) if seq is None else int(seq)
+        ms = self._build(tokens, width, height, steps)
+        ms.seq = None if seq is None else int(seq)
+        return ms
+
+    def _build(self, tokens: int, width: int, height: int, steps: int | None) -> ModelSampling:
         mode = self.shift_mode
         if mode == "none":
             return FlowSchedule(None)

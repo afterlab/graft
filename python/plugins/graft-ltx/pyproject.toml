@@ -1,7 +1,7 @@
 [project]
 name = "graft-ltx-nodes"
 version = "0.1.2"
-description = "Graft LTX-2.5 pack: video and audio VAEs, vocoder, latent upscalers."
+description = "Graft LTX-2.5 pack: video and audio VAEs, vocoder, latent upscalers; SANA-Video 2.5."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -28,7 +28,7 @@ title = "Graft LTX"
 license = "Apache-2.0"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .); the VAEs register themselves on import.
-modules = ["graft_ltx.nodes"]
+modules = ["graft_ltx.nodes", "graft_ltx.sana25.nodes"]
 # Shares the core pack's environment group.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }

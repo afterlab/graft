@@ -318,6 +318,56 @@ fn the_families_of_a_plugin_are_among_the_choices() {
     assert_eq!(reads, [ArchId::new("qwen3_4b")]);
 }
 
+/// A family of one of Graft's own packs is offered when it reads its encoder or VAE through the core loaders, and only then.
+#[test]
+fn a_family_of_a_graft_pack_is_offered_when_it_reads_the_core_loaders() {
+    let manifest = json!({"manifest_version": 1, "name": "graft.dreams", "version": "0.1.0", "title": "", "license": "", "sdk": "*",
+        "manifest_hash": "", "nodes": [], "archs": [
+            {"id": "dream", "title": "Dream", "latent": {"channels": 16, "downscale": 8}, "text_encoder": "qwen3_4b", "vae": true},
+            {"id": "own_loaders", "title": "Own loaders", "latent": {"channels": 16, "downscale": 8}}]});
+    let reg = registry(vec![serde_json::from_value(manifest).unwrap()]);
+    for (node, port) in [
+        ("EmptyLatent", "arch"),
+        ("LoadTextEncoder", "family"),
+        ("LoadVAE", "family"),
+    ] {
+        let (_, spec) = reg.latest_nodes().find(|(_, s)| s.id == node).unwrap();
+        let choices = &spec
+            .input_port(&PortName::new(port))
+            .unwrap()
+            .constraints
+            .choices;
+        assert!(choices.contains(&"dream".into()), "{node}: {choices:?}");
+        assert!(
+            !choices.contains(&"own_loaders".into()),
+            "{node}: {choices:?}"
+        );
+    }
+}
+
+/// SANA-Video 2.5 (graft.ltx) is a family of Load text encoder and Load VAE; LTX-2.5, which loads its own, is not.
+#[test]
+fn sana_video_is_offered_by_the_core_loaders() {
+    for (node, port, wanted) in [
+        ("LoadTextEncoder", "family", true),
+        ("LoadVAE", "family", true),
+        ("EmptyLatent", "arch", false),
+    ] {
+        let (_, spec) = REGISTRY.latest_nodes().find(|(_, s)| s.id == node).unwrap();
+        let choices = &spec
+            .input_port(&PortName::new(port))
+            .unwrap()
+            .constraints
+            .choices;
+        assert_eq!(
+            choices.contains(&"sana_video25".into()),
+            wanted,
+            "{node}: {choices:?}"
+        );
+        assert!(!choices.contains(&"ltx2".into()), "{node}: {choices:?}");
+    }
+}
+
 fn found(query: &str) -> Vec<String> {
     let query = NodeQuery {
         query: query.into(),

@@ -3,7 +3,8 @@
 //! Krea 2, Qwen-Image, Qwen-Image 2.1 and Ideogram 4.6 files are told apart by their own module names (the
 //! families' `lora_keys.py`), with or without the `diffusion_model.` / `transformer.` / ai-toolkit prefixes
 //! and in kohya's underscored form. A LoRA of the Qwen3-VL-8B text model (`text_encoders.transformer.`, the
-//! Ideogram 4.6 magic prompt) is a `qwen3vl_8b` LoRA.
+//! Ideogram 4.6 magic prompt) is a `qwen3vl_8b` LoRA. SenseNova U1.6's step LoRAs name its generation weights
+//! (`*_mot_gen`) or, in ComfyUI's files, the decoder layers of its 4096-wide language model (`layers.N.self_attn.q_proj`).
 
 use super::{Detected, Header};
 
@@ -23,6 +24,7 @@ struct Scan {
     qwen_image21: bool,
     qwen_image: bool,
     ideogram46: bool,
+    sensenova_u16: bool,
     qwen3vl_8b: bool,
     cross_attn_in: Option<u64>,
 }
@@ -87,6 +89,32 @@ fn ideogram46_key(seg: &[String], t: &super::TensorMeta) -> bool {
         || (wide && (at(2, "attention") || (at(2, "feed") && at(3, "forward"))))
 }
 
+/// SenseNova U1.6: a generation weight of its mixture of transformers (`self_attn.q_proj_mot_gen`, `mlp_mot_gen.gate_proj`), or in
+/// ComfyUI's names a decoder layer's attention or MLP projection at the root (`layers.N.self_attn.q_proj`, `layers.N.mlp.up_proj`)
+/// 4096 or 12288 wide (a language model LoRA names `model.layers.N`, a text encoder's sits under `text_encoders.`).
+fn sensenova_u16_key(key: &str, seg: &[String], t: &super::TensorMeta) -> bool {
+    if key.contains("_mot_gen.") {
+        return true;
+    }
+    let at = |i: usize, s: &str| seg.get(i).is_some_and(|x| x == s);
+    if !(at(0, "layers") && seg.get(1).is_some_and(|x| is_index(x))) {
+        return false;
+    }
+    let wide = t.shape.iter().any(|&d| d == 4096 || d == 12288);
+    let attn = at(2, "self")
+        && at(3, "attn")
+        && seg
+            .get(4)
+            .is_some_and(|x| matches!(x.as_str(), "q" | "k" | "v" | "o"))
+        && at(5, "proj");
+    let mlp = at(2, "mlp")
+        && seg
+            .get(3)
+            .is_some_and(|x| matches!(x.as_str(), "gate" | "up" | "down"))
+        && at(4, "proj");
+    wide && (attn || mlp)
+}
+
 /// Qwen3-VL 8B's text model or vision tower under ComfyUI's text-encoder prefix (`text_encoders.transformer.model.layers.N.self_attn`
 /// / `mlp`, `text_encoders.transformer.visual.blocks.N`), 4096 wide.
 fn qwen3vl_8b_key(key: &str, t: &super::TensorMeta) -> bool {
@@ -144,6 +172,7 @@ fn scan(h: &Header) -> Scan {
         s.qwen_image21 |= qwen_image21_key(&seg, t, up);
         s.qwen_image |= qwen_image_key(&seg, t);
         s.ideogram46 |= ideogram46_key(&seg, t);
+        s.sensenova_u16 |= sensenova_u16_key(k, &seg, t);
         s.qwen3vl_8b |= qwen3vl_8b_key(k, t);
     }
     s
@@ -180,6 +209,11 @@ pub(super) fn detect_adapter(h: &Header) -> Option<Detected> {
         (
             Some("ideogram46"),
             "Ideogram 4.6 keys (layers.N.attention.o / adaln_modulation, or 4608-wide layers.N attention / feed_forward)",
+        )
+    } else if s.sensenova_u16 {
+        (
+            Some("sensenova_u16"),
+            "SenseNova U1.6 keys (*_mot_gen, or layers.N.self_attn / mlp projections 4096 wide at the root)",
         )
     } else if s.qwen3vl_8b {
         (
@@ -355,6 +389,40 @@ mod tests {
             ),
         ];
         assert_eq!(arch(attention_only).as_deref(), Some("qwen_image"));
+    }
+
+    #[test]
+    fn sensenova_u16_loras() {
+        // ComfyUI's names (the 8-step and 4-step files): the decoder layers at the root.
+        let comfy: &[(&str, &[u64])] = &[
+            (
+                "diffusion_model.layers.0.self_attn.q_proj.lora_down.weight",
+                &[128, 4096],
+            ),
+            (
+                "diffusion_model.layers.0.mlp.down_proj.lora_down.weight",
+                &[128, 12288],
+            ),
+            ("diffusion_model.layers.0.mlp.down_proj.alpha", &[]),
+        ];
+        assert_eq!(arch(comfy).as_deref(), Some("sensenova_u16"));
+        // The release's own names: the generation weights.
+        let release: &[(&str, &[u64])] = &[(
+            "language_model.model.layers.5.self_attn.q_proj_mot_gen.lora_down.weight",
+            &[128, 4096],
+        )];
+        assert_eq!(arch(release).as_deref(), Some("sensenova_u16"));
+        // A language model's LoRA (model.layers) and the Qwen3-VL text encoder's are not SenseNova.
+        let llm: &[(&str, &[u64])] = &[(
+            "base_model.model.model.layers.0.self_attn.q_proj.lora_A.weight",
+            &[16, 4096],
+        )];
+        assert_ne!(arch(llm).as_deref(), Some("sensenova_u16"));
+        let magic: &[(&str, &[u64])] = &[(
+            "text_encoders.transformer.model.layers.0.self_attn.q_proj.lora_A.weight",
+            &[16, 4096],
+        )];
+        assert_eq!(arch(magic).as_deref(), Some("qwen3vl_8b"));
     }
 
     #[test]

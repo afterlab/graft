@@ -520,14 +520,25 @@ def generate_with(ctx: Any, handle: Any, ids: Any, sampling: dict, stop: list[st
         return text
 
 
-def prompt_ids(path: str | Path, prefer: str | None, system: str | None, user: str, pictures: list[Any], thinking: bool | None) -> tuple[list[int], Any]:
+def prompt_ids(path: str | Path, prefer: str | None, system: str | None, user: str, pictures: list[Any], thinking: bool | None,
+               history: Sequence[tuple[str, str]] = ()) -> tuple[list[int], Any]:
     """Token ids of one chat turn (system turn, pictures, user text, generation prompt) and, with pictures, the
-    `(vision tensors, token types)` the LLM needs (`LLM.looking`)."""
+    `(vision tensors, token types)` the LLM needs (`LLM.looking`). `history`: (user, assistant) turns before it (text only)."""
     from graft_core.text.recipe import chat
     from graft_core.text.registry import inspect
     from graft_core.text.tokenize import tokenizer
 
     info = inspect(path, prefer=prefer)
+    if history:
+        if pictures:
+            raise ValueError("earlier turns are text only: show the pictures without them")
+        tok = tokenizer(info.tokenizer)
+        msgs = [{"role": "system", "content": system}] if system is not None else []
+        for asked, answered in history:
+            msgs += [{"role": "user", "content": asked}, {"role": "assistant", "content": answered}]
+        msgs.append({"role": "user", "content": user})
+        text = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, **({} if thinking is None else {"enable_thinking": thinking}))
+        return list(tok(text, add_special_tokens=False)["input_ids"]), None
     rendered = chat(info.tokenizer, system=system, enable_thinking=thinking)(user, pictures)
     if not pictures:
         return list(tokenizer(info.tokenizer)(rendered.text, add_special_tokens=False)["input_ids"]), None
@@ -540,7 +551,7 @@ def prompt_ids(path: str | Path, prefer: str | None, system: str | None, user: s
 def generate_text(ctx: g.Context, llm: g.ModelHandle, *, user: str, system: str | None = None, images: Sequence[Any] = (),
                   thinking: bool | None = None, sampling: dict[str, Any] | None = None, stop: list[str] | None = None,
                   on_token: Callable[[str], None] | None = None, fast: bool = False,
-                  writing: Callable[[LLM], contextlib.AbstractContextManager] | None = None) -> str:
+                  writing: Callable[[LLM], contextlib.AbstractContextManager] | None = None, history: Sequence[tuple[str, str]] = ()) -> str:
     """The answer of a loaded language model (an `Opaque<graft.core.llm>` handle) to one user turn, inside a node. The model's own
     chat template is used; progress and cancel are handled.
 
@@ -549,8 +560,9 @@ def generate_text(ctx: g.Context, llm: g.ModelHandle, *, user: str, system: str 
     - `sampling`: `max_new_tokens`, `temperature`, `top_p`, `top_k`, `min_p`, `repetition_penalty`, `seed`, `greedy`, over the model's own
       defaults; `stop`: strings the text is cut at;
     - `on_token`: gets the text as it grows; `fast`: replays the decode step as a CUDA graph (same text, slow first call);
-    - `writing(llm)`: a context held only while the text is written (`generate_with`)."""
+    - `writing(llm)`: a context held only while the text is written (`generate_with`);
+    - `history`: (user, assistant) turns before this one, such as a worked example (text only)."""
     pictures = list(images)
-    ids, look = prompt_ids(llm.descriptor["path"], llm.descriptor.get("encoder"), system, user, pictures, thinking)
+    ids, look = prompt_ids(llm.descriptor["path"], llm.descriptor.get("encoder"), system, user, pictures, thinking, history)
     ctx.log.info("%s: %d prompt tokens, %d picture(s)%s", llm.descriptor.get("name", "LLM"), len(ids), len(pictures), ", fast decode" if fast else "")
     return generate_with(ctx, llm, ids, sampling or {}, stop, on_token, look=look, fast=fast, writing=writing)

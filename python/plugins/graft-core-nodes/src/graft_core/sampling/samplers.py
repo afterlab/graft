@@ -463,6 +463,33 @@ SAMPLERS.update(EXTRA_SAMPLERS)
 DETERMINISTIC = DETERMINISTIC | EXTRA_DETERMINISTIC
 CALLS_PER_STEP.update(EXTRA_CALLS)
 
+
+@torch.no_grad()
+def sample_flow_renoise(denoise: Denoise, x, sigmas, *, noise: NoiseSource, callback: Callback = None, space: Space = FLOW,
+                        eta: float = 0.6):
+    """The stochastic flow update of SANA-Video 2.5's base sampler (NVlabs/Sana `sana_video25_sampler.py`, Apache-2.0): from sigma s to s',
+    x0 = the model's clean estimate and eps = (x - (1 - s) x0) / s its noise estimate; eps = sqrt(1 - eta^2) eps + eta z with fresh noise z;
+    x' = (1 - s') x0 + s' eps. The last step lands on x0. Flow models only."""
+    if space is not FLOW:
+        raise g.UserError("the sampler flow_renoise is for flow models (SANA-Video, FLUX, Wan, ...): pick another one for this model")
+    n = len(sigmas) - 1
+    keep = math.sqrt(1.0 - eta * eta)
+    for i in range(n):
+        s, s1 = sigmas[i], sigmas[i + 1]
+        x0 = denoise(x, s)
+        if callback:
+            callback(i, x, x0)
+        if i == n - 1:
+            x = x0
+        else:
+            eps = (x - (1.0 - s) * x0) / s
+            x = (1.0 - s1) * x0 + s1 * (keep * eps + eta * noise.ancestral())
+        del x0
+    return x
+
+
+SAMPLERS["flow_renoise"] = sample_flow_renoise
+
 # The samplers of plugins, "<plugin>/<name>": not in SAMPLERS, whose names are Graft's own and the choices its nodes declare.
 _OF_PLUGINS: dict[str, Callable] = {}
 

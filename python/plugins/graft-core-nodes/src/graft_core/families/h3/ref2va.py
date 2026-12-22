@@ -57,6 +57,8 @@ REF_DESCS = (REF_IMAGE, REF_VIDEO, REF_AUDIO, REF_SOUND)
 
 @dataclass(frozen=True)
 class Ref:
+    """One reference of a Ref2VA prompt: a picture, a video (with its sound) or an audio clip."""
+
     kind: str  # image | video | audio
     pixels: torch.Tensor | None = None  # image [1, H, W, 3] / video [F, H, W, 3], float 0..1
     fps: float | None = None  # video only

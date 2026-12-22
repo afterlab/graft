@@ -49,6 +49,7 @@ def target_index(handle: g.ModelHandle, *, clip: bool) -> tuple[TargetIndex, tup
 
 
 def plan(handle: g.ModelHandle, patch: dict[str, Any], *, clip: bool) -> tuple[list[Planned], MappingReport]:
+    """Where each adapter of the patch's file lands on the model (`clip`: on its text encoder), and the report of what did not."""
     index, key, namespaces = target_index(handle, clip=clip)
     file = patch["file"]
     try:
@@ -59,6 +60,7 @@ def plan(handle: g.ModelHandle, patch: dict[str, Any], *, clip: bool) -> tuple[l
 
 
 def require_ok(report: MappingReport, name: str) -> None:
+    """Stop with the report's problems, the file named, unless every key of the file was mapped."""
     if not report.ok:
         raise g.UserError(f"{name}: {report.summary()}\n  " + "\n  ".join(report.problems()))
 
