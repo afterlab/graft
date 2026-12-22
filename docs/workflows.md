@@ -454,6 +454,7 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`seedvr2-upscale-image`](../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | SeedVR2 3B: a picture 2x, beside a plain bicubic 2x |
 | [`seedvr2-upscale-video`](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | SeedVR2 3B: 16 frames of a clip 2x, with its sound |
 | [`relayvsr-upscale-video-x4`](../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | RelayVSR: 16 frames at 320x240 to 1280x960 |
+| [`overtone-restore-video-sound`](../python/plugins/graft-restore/examples/overtone-restore-video-sound.graft) | Overtone: the low-bitrate sound of a 4 s clip restored to 48 kHz stereo and joined back to its pictures |
 | [`kandinsky-imagesr-upscale-2.0`](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | Kandinsky ImageSR 2.0: a picture 2x in 1024 px tiles, beside a plain bicubic 2x |
 | [`kandinsky-vsr-upscale-video-x4`](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | Kandinsky 6.0 VSR 2.0: a 33-frame 384x384 clip 4x, to 1536x1536 |
 | [`sdxl-face-restore`](../python/plugins/graft-restore/examples/sdxl-face-restore.graft) | an SDXL portrait made small and large again, then restored by GFPGAN v1.4 and by RestoreFormer++ |

@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 497 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (175), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (19), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 499 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (175), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (21), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -151,6 +151,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load SeedVR2 VAE | `graft.restore@1.0/LoadSeedVR2VAE` | Read the SeedVR2 causal video VAE (8x spatial, 4x temporal, 16 channels). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load Kandinsky ImageSR | `graft.restore@1.0/LoadKandinskyImageSR` | Read a Kandinsky ImageSR bundle folder (model_index.json and transformer/): 2.0 (4B) or 2.0 Flash (2B), told apart by the transformer's tensors. auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load Kandinsky VSR | `graft.restore@1.0/LoadKandinskyVSR` | Read the Kandinsky 6.0 VSR bundle folder (transformer/, latent_upscaler/, scheduler/) and its video VAE (the KVAE folder; empty: the bundle's own vae/). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+| Load Overtone model | `graft.restore@1.0/LoadOvertoneModel` | Read an Overtone model: base (30.8M) or small (18.7M), told apart by the file. The release's JSON beside the file (overtone-base.json) is read when it is there and must belong to it. auto computes in float32, as the release does. |
 
 ## Sampling
 
@@ -1090,3 +1091,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Kandinsky VSR upscale video | `graft.restore@1.0/KandinskyVSRUpscaleVideo` | Upscale a video clip x2, x2.25 or x4 with Kandinsky 6.0 VSR 2.0: the frame's latent is cut into overlapping tiles, each enlarged by the latent upscaler, refined by the transformer in two steps, decoded and blended back. Long clips run in windows of frames cross-faded into each other. Frame rate and sound are kept. |
+
+### Audio
+
+| Node | Type | What it does |
+|---|---|---|
+| Overtone restore audio | `graft.restore@1.0/OvertoneRestoreAudio` | Restore compressed or band-limited audio (MP3, AAC, Ogg Vorbis, Opus, low-passed) to 48 kHz stereo of the same length: mono is copied to both sides, other rates are resampled first. Steps 1 to 8 (the release's 2 is the default; more is not better by itself). Audio longer than 2.7 s goes through in overlapping chunks. Experimental: the authors warn of audible artefacts. |
