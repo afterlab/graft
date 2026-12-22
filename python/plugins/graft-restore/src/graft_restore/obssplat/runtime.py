@@ -22,6 +22,7 @@ TILE, OVERLAP, HALO = 448, 32, 16
 TILE_CANDIDATES = (448, 384, 320, 256, 192, 128)
 ENCODE_BYTES_PER_FRAME_PIXEL = 5000  # the release's measured peak of its pure-PyTorch CUDA backend over a 20-frame window
 CUT_MIN, CUT_K, CUT_LOOKAHEAD, CUT_PROBE_H = 18.0, 6.0, 6, 64
+HOST_GROUP_BYTES = 2 << 30  # the stitch buffer in host memory, at most (the release's figure)
 
 _BACKENDS = ("global", "cuda.matmul", "cudnn.conv", "cudnn.rnn")
 
@@ -157,14 +158,18 @@ class MemoryPlan:
 
 def memory_plan(h: int, w: int, scale: int, free: int | None, total: int | None, *, tile: int = 0,
                 group_bytes: int = 2 << 30) -> MemoryPlan:
-    """Tile size, render budget and where to stitch, from the free card memory (None: the CPU). The stitch buffer (a group of output
-    frames in float32) is taken out of the free memory before the tile and the render budget are sized from what is left."""
+    """Tile size, render budget and where to stitch, from the free card memory (None: the CPU). As the release does, a group of output
+    frames (float32) is stitched on the card in up to an eighth of the free memory (at most `group_bytes`), else on the host in up to
+    2 GiB; a window with more output frames than a group encodes its tiles again per group. The card's stitch buffer is taken out of
+    the free memory before the tile and the render budget are sized from what is left."""
     frame_bytes = 3 * h * scale * w * scale * 4
-    group = max(1, group_bytes // frame_bytes)
+    host_group = max(1, min(group_bytes, HOST_GROUP_BYTES) // frame_bytes)
     if free is None:
-        return MemoryPlan(tile or TILE, None, False, group, 0)
-    on_card = frame_bytes * 2 <= min(group_bytes, free // 8)
-    stitch_bytes = min(group, 64) * frame_bytes if on_card else 0
+        return MemoryPlan(tile or TILE, None, False, host_group, 0)
+    card_bytes = min(group_bytes, free // 8)
+    on_card = frame_bytes * 2 <= card_bytes
+    group = card_bytes // frame_bytes if on_card else host_group
+    stitch_bytes = group * frame_bytes if on_card else 0
     left = max(512 << 20, free - stitch_bytes)
     size = tile if tile > 0 else auto_tile(h, w, scale, left)
     return MemoryPlan(size, min(total // 4, left // 2), on_card, group, stitch_bytes)

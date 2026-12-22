@@ -21,7 +21,7 @@ from graft_restore.obssplat import loaders, runtime
 MODEL = "Model<obssplat>"
 CATEGORY = "restore/obssplat"
 SCENE_CUTS = ("auto", "on", "off")
-GROUP_BYTES = 2 << 30  # output frames of a window stitched together, at most
+GROUP_BYTES = 8 << 30  # output frames of a window stitched together, at most (the release's figure; on the card an eighth of its free memory)
 
 g.arch_spec(loaders.ARCH, "ObsSplat")
 g.category_label(CATEGORY, "ObsSplat")

@@ -250,6 +250,22 @@ class Clips(unittest.TestCase):
         self.assertEqual(runtime.memory_plan(480, 832, 4, None, None), runtime.MemoryPlan(448, None, False, plan.group, 0))
         self.assertEqual(runtime.memory_plan(480, 832, 4, 22 * gib, 24 * gib, tile=128).tile, 128)
 
+    def test_the_node_stitches_a_window_in_one_group_as_the_release_does(self):
+        gib = 1 << 30
+        frame = 3 * 1920 * 3328 * 4
+        # 832 x 480 at x4, time 2, 22 GiB free of 24: the release stitches up to an eighth of the free memory on the card, so a window's
+        # 32 output frames (16 owned x time 2) are one group and each tile is encoded once per window (a 2 GiB group held 28: every tile
+        # of the first window was encoded twice)
+        plan = runtime.memory_plan(480, 832, 4, 22 * gib, 24 * gib, group_bytes=nodes.GROUP_BYTES)
+        self.assertTrue(plan.stitch_on_card)
+        self.assertEqual((plan.group, plan.stitch_bytes), (22 * gib // 8 // frame, 22 * gib // 8 // frame * frame))
+        self.assertGreaterEqual(plan.group, 32)
+        self.assertEqual(plan.tile, 320)
+        # on the host the group stays within 2 GiB
+        host = runtime.memory_plan(480, 832, 4, 1 * gib, 24 * gib, group_bytes=nodes.GROUP_BYTES)
+        self.assertEqual((host.stitch_on_card, host.group, host.stitch_bytes), (False, 2 * gib // frame, 0))
+        self.assertEqual(runtime.memory_plan(480, 832, 4, None, None, group_bytes=nodes.GROUP_BYTES).group, 2 * gib // frame)
+
     def test_shots_and_holds(self):
         diffs = [0.0, 1.0, 1.2, 0.9, 60.0, 1.1, 0.8, 1.0, 1.3, 0.7, 50.0, 1.0]
         self.assertEqual(runtime.shots(diffs), [(0, 4), (4, 10), (10, 12)])
