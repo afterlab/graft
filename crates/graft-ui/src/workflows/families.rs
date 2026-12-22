@@ -47,6 +47,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("sd15", "SD 1.5"),
     ("sdxl", "SDXL"),
     ("seedvr2", "SeedVR2"),
+    ("sensenova", "SenseNova U1.6"),
     ("stable_audio", "Stable Audio 3"),
     ("stems", "Stem separation"),
     ("trellis2", "TRELLIS.2"),
