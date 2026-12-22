@@ -3,13 +3,12 @@
   "version": 1,
   "id": "019b4f6e-2a71-7c3d-9e45-6b1f0a8d3c53",
   "meta": {
-    "title": "TaoMate-RefVSR: 3x with two pictures and an HD opening frame",
+    "title": "TaoMate-RefVSR 3x with two pictures and an HD opening frame",
     "description": "Upscales input/clip.mp4 (33 frames, 384x384) 3x to 1152x1152 with TaoMate-RefVSR on MiniMax H3 Ref2VA. Picture 1 is the drawing the clip pans over (input/source.png), Picture 2 a crop of its face, and the HD opening frame the drawing cropped to the clip's first framing: a sharper version of frame one that the model reads before the clip. Weights: MiniMax H3 Community License and the release's notice (no commercial use).",
     "tags": [
       "restore",
       "upscale",
       "video",
-      "h3",
       "taomate-refvsr",
       "example"
     ]
@@ -371,31 +370,31 @@
         "n_ref1": {
           "pos": [
             0,
-            300
-          ]
-        },
-        "n_face": {
-          "pos": [
-            375,
-            300
-          ]
-        },
-        "n_hd": {
-          "pos": [
-            375,
-            550
+            600
           ]
         },
         "n_model": {
           "pos": [
             0,
-            800
+            1200
+          ]
+        },
+        "n_face": {
+          "pos": [
+            375,
+            600
+          ]
+        },
+        "n_hd": {
+          "pos": [
+            375,
+            950
           ]
         },
         "n_tao": {
           "pos": [
             375,
-            800
+            1300
           ]
         },
         "n_te": {
@@ -413,19 +412,19 @@
         "n_avae": {
           "pos": [
             750,
-            425
+            500
           ]
         },
         "n_up": {
           "pos": [
             1125,
-            250
+            200
           ]
         },
         "n_save": {
           "pos": [
             1500,
-            250
+            200
           ]
         }
       }

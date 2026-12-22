@@ -158,6 +158,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "kandinsky_vsr" => "Kandinsky VSR",
         "kandinsky_vsr_upscaler" => "Kandinsky VSR latent upscaler",
         "kandinsky_vsr_vae" => "Kandinsky VSR VAE",
+        "taomate_refvsr" => "TaoMate-RefVSR",
         "rife" => "RIFE",
         "film" => "FILM",
         // Annotators, by what they find.

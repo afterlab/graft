@@ -47,7 +47,7 @@ g.declare_model(
     title="Load TaoMate RefVSR",
     category="loaders/restore",
     keywords=["taomate", "refvsr", "video upscale", "video super resolution", "reference", "minimax", "h3", "ref2va", "2k", "lora",
-              "latent upscaler"],
+              "latent upscaler", "load diffusion model", "UNETLoader"],
     description="Read the TaoMate-RefVSR folder (adapter.safetensors, upsampler.safetensors, config.json; both weight files must "
                 "come from one release) and put its generator adapter on a MiniMax H3 Ref2VA model (Load MiniMax H3 model with the "
                 "Ref2VA file; the T2VA / FL2VA file is refused). The adapter runs as a side path on quantised and GGUF weights. "
