@@ -408,6 +408,28 @@ class Nodes(unittest.TestCase):
         self.assertTrue(any("denoising windows of 12 (39 frames)" in line for line in parts.logs), parts.logs[-6:])
         self.assertFalse(any("denoising windows" in line for line in whole.logs))
 
+    def test_progress_counts_every_step_and_cancel_stops_the_transformer(self):
+        from unittest import mock
+
+        self.run_chain(self.steps())
+        done = [(m.step, m.total) for m in self.host._sent if getattr(m, "activity", None) == "TaoMate-RefVSR"]
+        self.assertEqual(done, [(1, 2), (2, 2)])
+        real_run, real_velocity, events, calls = self.host.executor.run, held.velocity, [], []
+
+        def run(msg, cancel):
+            events.append(cancel)
+            return real_run(msg, cancel)
+
+        def velocity(*args):
+            calls.append(1)
+            events[-1].set()  # cancelled while the first step runs
+            return real_velocity(*args)
+
+        with mock.patch.object(self.host.executor, "run", run), mock.patch("graft_core.packs.h3.held_velocity", velocity):
+            with self.assertRaisesRegex(RuntimeError, "Cancelled"):
+                self.run_chain(self.steps(seed=11))
+        self.assertEqual(len(calls), 1)
+
     def test_the_fl2va_file_is_refused(self):
         with self.assertRaisesRegex(RuntimeError, "T2VA / FL2VA file; TaoMate-RefVSR was trained on Ref2VA"):
             self.run_chain(self.steps(model="model")[:2])
