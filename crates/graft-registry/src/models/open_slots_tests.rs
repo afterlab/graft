@@ -989,7 +989,7 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     files
 }
 
-/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1, later Apple Sharp) and the face restoration pickles, as the registry names them
+/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1, later Apple Sharp and Apple FLiTo) and the face restoration pickles, as the registry names them
 /// once downloaded or placed by hand: the kinds and architectures the open slots of the templates ask for.
 fn mesh_and_face_files() -> Vec<ModelEntry> {
     let files = [
@@ -1022,6 +1022,7 @@ fn mesh_and_face_files() -> Vec<ModelEntry> {
         "image_encoder dinov3 - z/image_encoders/dinov3-vitl16",
         "image_encoder dinov2 - z/image_encoders/dinov2-giant",
         "mesh_model hunyuan3d_paint - z/mesh_models/hunyuan3d-paintpbr-v2-1",
+        "mesh_model flito - z/mesh_models/flito_1step_diffusers",
     ];
     let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();
     for line in folders {

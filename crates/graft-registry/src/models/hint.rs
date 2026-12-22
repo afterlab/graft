@@ -120,7 +120,8 @@ fn kind_folder(folder: &str, next: Option<&str>, relative: &Path) -> Option<Fold
             "mesh_model",
             hunyuan3d_release(relative)
                 .then_some("hunyuan3d")
-                .or_else(|| sharp_release(relative).then_some("sharp")),
+                .or_else(|| sharp_release(relative).then_some("sharp"))
+                .or_else(|| flito_release(relative).then_some("flito")),
         ),
         "segmenters" => ("segmenter", None),
         "matting" => ("matting", None),
@@ -168,6 +169,15 @@ fn sharp_release(relative: &Path) -> bool {
     let file = path.rsplit(['/', '\\']).next().unwrap_or(&path);
     file.strip_suffix(".pt")
         .is_some_and(|stem| stem.split(['-', '_', ' ', '.']).any(|word| word == "sharp"))
+}
+
+/// Apple's own FLiTo release (apple/FLiTo): Lightning checkpoints named `flito_*.ckpt` (the generators) and `lito_*.ckpt` (the
+/// tokenizer and its heads). Graft does not open them; it reads FLiTo from the diffusers folder.
+fn flito_release(relative: &Path) -> bool {
+    let path = relative.to_string_lossy().to_ascii_lowercase();
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(&path);
+    file.strip_suffix(".ckpt")
+        .is_some_and(|stem| stem.starts_with("flito_") || stem.starts_with("lito_"))
 }
 
 /// Annotator files that are never parsed take their subtype from their name (a generic name such as
