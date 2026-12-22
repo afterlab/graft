@@ -269,6 +269,7 @@ def problems(name: str, *, only: str | None = None, seen: list[str] | None = Non
             made = lambda: {k: legacy.resident(host, v) for k, v in legacy.chains(host).items() if k.startswith(name)}  # noqa: E731
         else:
             fam = check_family._load(check_family.find(name), f"graft_family_{name}")
+            check_family.beside(fam)
             host = chain.host_for(check_family.REPO / fam.PLUGIN)
             files = fam.write(Path(tmp) / name, 0, check_family.REPO)
 

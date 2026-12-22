@@ -85,10 +85,28 @@ def _finite(value: Any) -> bool:
     return all(bool(torch.isfinite(t.float()).all()) for _, t in _tensors(value) if t.is_floating_point())
 
 
+# The packs loaded beside a pack's own, by its folder: a harness whose chains use another pack's nodes names them (`WITH`),
+# and every host made for that pack afterwards (check_family's and the cross-family checks') has them.
+BESIDE: dict[Path, tuple[Path, ...]] = {}
+
+
 def host_for(plugin_dir: Path):
     from graft_core_dev.tools.node_harness import NodeHost
 
-    return NodeHost(Path(plugin_dir))
+    host = NodeHost(Path(plugin_dir))
+    for other in BESIDE.get(Path(plugin_dir).resolve(), ()):
+        _load_beside(host, other)
+    return host
+
+
+def _load_beside(host: Any, plugin_dir: Path) -> None:
+    """Load a second pack into a `NodeHost`, as the worker does, from what its code declares now (other harnesses or tests in
+    this process may have added declarations, so the manifest's hash need not match)."""
+    import graft.manifest
+    from graft_worker import _protocol as p
+
+    built = graft.manifest.collect(plugin_dir)
+    host.plugins.load(p.PluginLoad(name=built["name"], version=built["version"], root=str(plugin_dir), manifest_hash=built["manifest_hash"]))
 
 
 def run(host: Any, steps: list[dict[str, Any]]) -> ChainRun:
