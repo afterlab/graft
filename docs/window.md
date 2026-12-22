@@ -10,14 +10,23 @@ The canvas is in the middle. Around it are three areas that stay closed until yo
   <img src="images/canvas.jpg" alt="The whole window: Workflows on the left, the canvas with a finished workflow and the Run widget, Outputs on the right, the Queue below">
 </p>
 
-| Where | Tabs | Open or close |
+| Where | Tabs at first | Open or close |
 |---|---|---|
-| Left | Workflows, Templates | Ctrl+B |
-| Right | Outputs, Models, Assistant | Ctrl+Alt+B |
-| Bottom | Queue, Log | Ctrl+J |
+| Left Sidebar | Workflows, Templates | Ctrl+B |
+| Right Sidebar | Outputs, Models, Assistant | Ctrl+Alt+B |
+| Bottom Panel | Queue, Log | Ctrl+J |
 
-The buttons at both ends of the status bar open the same tabs. Drag the line between two areas to resize them. Graft remembers
-the sizes and what was open; Window > Reset Layout brings the first layout back.
+Every tab can go to any of the three, in any order: drag it by its tab to a place in another header (a line shows where it
+lands) or onto an area (it goes after the last tab). While you drag, a closed area shows a drop place at its edge of the window.
+Without a mouse: Tab to an area's header, choose a tab with the arrow keys, and the menu key (or F10) opens its menu with Move to
+Left Sidebar, Right Sidebar or Bottom Panel, Move Left and Move Right; a right click on a tab opens the same menu. An area left
+with no tab closes. The graph stays in the middle.
+
+Whatever shows a panel finds it where it is: the Window menu and its shortcuts, Ctrl+I for the Assistant, the buttons of the
+status bar (those of the left area at its left end, those of the bottom and right areas at its right end), and Outputs opening
+by itself at the first output. The buttons at both ends of the status bar open the same tabs. Drag the line between two areas to
+resize them. Graft remembers where each tab is (the same for a wide, medium and narrow window), the sizes and what was open (for
+each of those widths); Window > Reset Layout brings the first layout back.
 
 ## Canvas
 
