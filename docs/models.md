@@ -29,6 +29,7 @@ LoRAs come with licences of their own.
 | [Krea 2 Turbo](https://huggingface.co/krea/Krea-2-Turbo) and [Raw](https://huggingface.co/krea/Krea-2-Raw) | [Turbo](../assets/templates/krea-2-text-to-image.graft), [Raw](../assets/templates/krea-2-raw-text-to-image.graft) | Krea 2 Community License<sup>R</sup>: commercial use below 1 million USD yearly revenue |
 | [Anima](https://huggingface.co/circlestone-labs/Anima) | [text to image](../assets/templates/anima-text-to-image.graft), [turbo](../examples/anima-turbo.graft) | CircleStone Labs licence<sup>NC</sup>; the pictures may be used commercially |
 | [MOSS-Image SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [text to image](../assets/templates/moss-text-to-image.graft) | Apache 2.0 |
+| [SenseNova U1.6](https://huggingface.co/sensenova/SenseNova-U1.6-8B-MoT) (8B-MoT, one model for text and pictures) | [text to image](../assets/templates/sensenova-u1.6-text-to-image.graft), [8 steps](../examples/sensenova-u1.6-8-step-lora.graft), [4 steps](../examples/sensenova-u1.6-4-step-lora.graft), [self-correction](../examples/sensenova-u1.6-self-correct.graft) | Apache 2.0 |
 | [MiniMax H3-Image](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image) | [text to image](../assets/templates/h3-image-text-to-image.graft) | MiniMax H3-Image Community License<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue or to offer it as a service |
 
 ### Image editing
@@ -45,6 +46,7 @@ LoRAs come with licences of their own.
 | MOSS-Image SFT with the edit LoRA | [edit a picture](../assets/templates/moss-edit.graft) | as above |
 | Ideogram 4.6 dev | [edit a picture](../assets/templates/ideogram-4.6-edit.graft), [outpaint](../examples/ideogram-4.6-outpaint-lora.graft), [restore and upscale](../examples/ideogram-4.6-upscale-lora.graft) | as above<sup>R</sup> |
 | MiniMax H3-Image | [edit a picture](../examples/h3-image-edit.graft) | as above<sup>R</sup> |
+| SenseNova U1.6 | [edit a picture](../assets/templates/sensenova-u1.6-edit.graft) | as above |
 
 ### Video
 
@@ -261,6 +263,7 @@ This table says which files the loaders read. It names more variants than the li
 |---|---|
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
+| SenseNova U1.6 | the 8B-MoT as the ComfyUI int8 ConvRot or bf16 single file, the release's bf16 folder or its GGUF files (the bf16 and GGUF files are checked by their headers; the runs used int8), its tokenizer, the 8-step and 4-step LoRAs; text to image, editing with one or more pictures and self-correction in its own nodes; [family page](families/sensenova-u1.6.md) |
 | Ideogram 4.6 dev | the int8 ConvRot or bf16 transformer, the Qwen3-VL-8B text encoder, the FLUX.2 VAE, the step, outpaint and restore LoRAs and the magic prompt LoRA; edits with references; [family page](families/ideogram-4.6.md) |
 | Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
 | Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
