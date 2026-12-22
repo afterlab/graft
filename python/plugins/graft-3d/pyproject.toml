@@ -1,7 +1,7 @@
 [project]
 name = "graft-3d-nodes"
 version = "0.1.3"
-description = "Graft 3D nodes: the mesh value with GLB/OBJ export and previews, and TRELLIS.2 image-to-3D stages."
+description = "Graft 3D nodes: the mesh value with GLB/OBJ export and previews, 3D Gaussian splats with PLY/SPZ files and a rasteriser, and TRELLIS.2 image-to-3D stages."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -59,11 +59,14 @@ opaque_types = [
     { kind = "graft.mesh3d.ovoxel", title = "O-Voxel", description = "Decoded TRELLIS.2 voxels: dual-grid surface cells and, once textured, PBR attributes per cell." },
     # Pixal3D (graft_3d/pixal3d; its archs, model rules and downloads are declared in pixal3d/nodes.py).
     { kind = "graft.mesh3d.pixal3d_prompt", title = "Pixal3D prompt", description = "Prepared object views and the cameras Pixal3D projects through." },
+    # 3D Gaussian splats (graft_3d/splat).
+    { kind = "graft.mesh3d.splat", title = "Splat", description = "3D Gaussians: centres, log scales, unit rotations, logit opacities and spherical harmonics up to degree 3, with their axis convention (OpenCV or OpenGL) and up vector." },
 ]
 
 [tool.graft.category_labels]
 "3d" = "3D"
 "3d/mesh" = "Mesh"
+"3d/splat" = "Splats"
 "3d/trellis2" = "TRELLIS.2"
 "3d/hunyuan3d" = "Hunyuan3D"
 "loaders/3d" = "3D models"

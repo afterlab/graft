@@ -7,6 +7,10 @@ Built-in pack for 3D outputs and image-to-3D models.
 - **Save mesh**: GLB (glTF 2.0 binary, embedded PNG textures, PBR material) or OBJ (with .mtl and PNG textures), plus a
   PNG poster beside it. The mesh viewer opens both.
 - **Render mesh preview**: a poster or a turntable as an image batch (CPU or GPU, no graphics API).
+- **Splat value** `Opaque<graft.mesh3d.splat>` (`src/graft_3d/splat`): 3D Gaussians with their axis convention and up vector;
+  **Load splat** and **Save splat** read and write the standard 3DGS binary PLY and SPZ, **Preview splat** shows one in the splat
+  viewer, **Render splat** draws pictures and orbit videos with a pure PyTorch rasteriser (adapted from gsplat, Apache-2.0; CPU or
+  GPU). See [docs/gaussian-splats.md](../../../docs/gaussian-splats.md).
 - **Voxels to mesh**: the blocky surface of a voxel set (`Opaque<graft.mesh3d.voxels>`).
 - **Clean up mesh**: remove degenerate, duplicate and non-manifold faces and floating parts, wind faces outwards, fill
   small holes and simplify to a face budget (quadric edge collapses), in plain PyTorch.

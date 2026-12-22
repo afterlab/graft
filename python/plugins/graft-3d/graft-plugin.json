@@ -145,6 +145,11 @@
       "kind": "graft.mesh3d.pixal3d_prompt",
       "title": "Pixal3D prompt",
       "description": "Prepared object views and the cameras Pixal3D projects through."
+    },
+    {
+      "kind": "graft.mesh3d.splat",
+      "title": "Splat",
+      "description": "3D Gaussians: centres, log scales, unit rotations, logit opacities and spherical harmonics up to degree 3, with their axis convention (OpenCV or OpenGL) and up vector."
     }
   ],
   "nodes": [
@@ -1757,6 +1762,73 @@
       }
     },
     {
+      "id": "LoadSplat",
+      "version": "1.0",
+      "title": "Load splat",
+      "category": "3d/splat",
+      "description": "Read 3D Gaussians from a standard 3DGS binary PLY (the INRIA layout) or an SPZ file. A PLY is read in OpenCV axes (as 3DGS training writes them) unless Graft's own comment in it says otherwise; an SPZ is read in OpenGL axes, as the format stores them. A mesh or point-cloud PLY, or a damaged file, is refused with the reason.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<model/x-gaussian-splat>",
+          "constraints": {
+            "extensions": [
+              "ply",
+              "spz"
+            ]
+          },
+          "widget": {
+            "file": {
+              "extensions": [
+                "ply",
+                "spz"
+              ]
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:load_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "gaussian splat",
+        "import splat",
+        "open splat",
+        "ply",
+        "spz"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "LoadTrellis2Model",
       "version": "1.0",
       "title": "Load TRELLIS.2 model",
@@ -2671,6 +2743,50 @@
       }
     },
     {
+      "id": "PreviewSplat",
+      "version": "1.0",
+      "title": "Preview splat",
+      "category": "preview",
+      "description": "Show the Gaussians in the splat viewer (the node's picture and the Outputs panel, where it orbits, pans and zooms) without saving them: a temporary PLY.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<model/x-gaussian-splat>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:preview_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "gaussian splat",
+        "show splat",
+        "view splat"
+      ]
+    },
+    {
       "id": "RenderMesh",
       "version": "1.0",
       "title": "Render mesh preview",
@@ -2799,6 +2915,173 @@
       }
     },
     {
+      "id": "RenderSplat",
+      "version": "1.0",
+      "title": "Render splat",
+      "category": "3d/splat",
+      "description": "Pictures of the Gaussians from orbit cameras around their centre: one (`frames` 1) or an orbit of `frames` views turning `turn` degrees about the up axis, as an image batch, the coverage mask and a video. A pure PyTorch rasteriser (CPU or CUDA) that draws by the splat viewer's rules.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "1 = a single picture; more = evenly spaced orbit views.",
+          "constraints": {
+            "min": 1,
+            "max": 720
+          },
+          "default": 1
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 16,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 16,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "yaw",
+          "ty": "Float",
+          "description": "Start angle about the up axis, degrees; 0 looks along the scene's forward axis (where a photo's camera was).",
+          "constraints": {
+            "min": -360.0,
+            "max": 360.0,
+            "step": 1.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "pitch",
+          "ty": "Float",
+          "description": "Camera elevation, degrees.",
+          "constraints": {
+            "min": -89.0,
+            "max": 89.0,
+            "step": 1.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "turn",
+          "ty": "Float",
+          "description": "Degrees the orbit turns over its frames.",
+          "constraints": {
+            "min": -1080.0,
+            "max": 1080.0,
+            "step": 5.0
+          },
+          "default": 360.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "FOV",
+          "description": "Across the shorter side, degrees.",
+          "constraints": {
+            "min": 5.0,
+            "max": 150.0,
+            "step": 1.0
+          },
+          "default": 40.0
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "1 frames the whole scene; more comes closer.",
+          "constraints": {
+            "min": 0.05,
+            "max": 50.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "widget": {
+            "color": {
+              "alpha": false
+            }
+          },
+          "constraints": {},
+          "default": "#212124"
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate of the video output.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 24.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:render_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs render",
+        "gaussian splat render",
+        "novel view",
+        "splat orbit",
+        "splat video",
+        "turntable"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "SaveMesh",
       "version": "1.0",
       "title": "Save mesh",
@@ -2884,6 +3167,94 @@
       "category_labels": {
         "3d": "3D",
         "3d/mesh": "Mesh"
+      }
+    },
+    {
+      "id": "SaveSplat",
+      "version": "1.0",
+      "title": "Save splat",
+      "category": "3d/splat",
+      "description": "Write the Gaussians to `<prefix>_NNNNN.ply` (the standard 3DGS binary PLY that splat viewers and editors read) or `.spz` (Niantic's compressed format, about a tenth of the size, in OpenGL axes) in the output folder. With `poster`, a PNG preview is written beside it.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "ply",
+              "spz"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "ply"
+        },
+        {
+          "name": "poster",
+          "ty": "Bool",
+          "description": "Also write `<file>.png`, a 512 px preview from the front.",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<model/x-gaussian-splat>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:save_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "export splat",
+        "gaussian splat",
+        "ply",
+        "save 3d",
+        "spz"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
       }
     },
     {
@@ -3897,6 +4268,7 @@
     "3d/hunyuan3d": "Hunyuan3D",
     "3d/mesh": "Mesh",
     "3d/pixal3d": "Pixal3D",
+    "3d/splat": "Splats",
     "3d/trellis2": "TRELLIS.2",
     "loaders/3d": "3D models"
   },
@@ -4869,6 +5241,6 @@
       }
     }
   ],
-  "manifest_hash": "7531be606572f0ddb7ed9d96a646b7f1ac08577a59d76882c4cf2c62db90af89",
-  "code_hash": "c00e0acb6b6bfa3556fedf650a8b55340f91f9ff82a9d2508165b12645698a3f"
+  "manifest_hash": "8413171588c73de44093f7ce3b8c2f1aabd161aaa6afe1ca7da2c170c3a0e80e",
+  "code_hash": "09334753edb235b148b28d668546d52a854f66e9824ca13d4677b2dade8365a0"
 }
