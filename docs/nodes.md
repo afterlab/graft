@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 485 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (169), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (19), `graft.std` (43), `graft.stems` (3), `graft.tts` (8), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 491 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (175), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (12), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (19), `graft.std` (43), `graft.stems` (3), `graft.tts` (8), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -70,6 +70,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load Wan model | `graft.core@1.2/LoadWanModel` | Load a Wan 2.1 or Wan 2.2 video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored): T2V 1.3B / 14B, I2V 14B, FLF2V 14B, the Wan 2.2 A14B high- and low-noise experts (T2V and I2V) and TI2V 5B. The variant and its schedule (sigma shift, steps, guidance) come from the file's shapes; expert tells Wan 2.1 14B from a Wan 2.2 A14B expert when the file name does not. Wire the high-noise expert to the Sampler's model and the low-noise one to model_2. A 14B model larger than the card streams block by block; a VRAM budget keeps that much of it on the card and streams the rest. |
 | Load Wan S2V model | `graft.core@1.1/LoadWanS2VModel` | Load the Wan 2.2 S2V 14B speech-to-video DiT from a single file (bf16, fp16, scaled fp8, the other quantised formats and GGUF stay as stored). Its defaults: shift 3, 40 steps, CFG 4.5, 16 fps. |
 | Load Wan VACE model | `graft.core@1.1/LoadWanVaceModel` | Load a Wan VACE file: Wan 2.1 VACE 1.3B or 14B, or a Wan 2.2 VACE Fun A14B expert (wire the high-noise one to the Sampler's model and the low-noise one to model_2). The Wan network and its VACE branch come from the same file. Quantised files and GGUF stay as stored. Condition it with Wan VACE (reference pictures, a control video). |
+| Load Ideogram 4.6 model | `graft.core@1.0/LoadIdeogram46Model` | Load the Ideogram 4.6 dev transformer from its single file: the int8 ConvRot file stays int8, the bf16 file bf16 (or fp8 by weight_dtype). variant sets the Sampler: dev 12 steps, 2step / 3step for the step LoRAs (the same schedule at 2 or 3 steps). Use with Load text encoder (a Qwen3-VL-8B file, family ideogram46) and Load VAE (the FLUX.2 VAE, family ideogram46). Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License. |
 
 ### LLM
 
@@ -256,6 +257,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Qwen-Image-Layered input | `graft.core@1.0/QwenImageLayeredInput` | Prepare a picture for Qwen-Image-Layered: it is resized to the release's bucket (about 640x640 or 1024x1024 in its aspect), encoded with the Layered RGBA VAE and attached to both prompts as the picture to split; the latent holds the recomposed picture and the layers to sample (one batch row each). Caption the picture in the positive prompt (the release captions it itself when the prompt is empty; here write the caption, or generate one with a describe node). |
+| Fit Ideogram 4.6 reference | `graft.core@1.0/FitIdeogram46Reference` | Size a reference picture as the release does (at most 4096 x 4096 pixels, sides down to multiples of 32, bicubic) and give the output latent its size, or width x height when they are set. Encode the picture with VAE encode and add it with Reference latent; the first reference sets the output size. Sides of 256 to 8192 pixels and an aspect ratio of at most 6:1. |
 
 ### IP-Adapter
 
@@ -296,6 +298,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Text encode with keyframes (MiniMax H3 FL2VA) | `graft.core@1.0/TextEncodeMiniMaxH3Keyframes` | Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (cover-cropped when its shape differs), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in the prompt if you like; describe the motion and the sound. |
 | Text encode with pictures (MiniMax H3-Image edit) | `graft.core@1.1/TextEncodeMiniMaxH3ImageEdit` | Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refers to them as Picture 1, Picture 2 and Picture 3. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, sides a multiple of 32). The output size is the canvas's, not the pictures'. |
 | Text encode with references (MiniMax H3 Ref2VA) | `graft.core@1.0/TextEncodeMiniMaxH3References` | Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do). |
+| Text encode (Ideogram 4.6) | `graft.core@1.0/TextEncodeIdeogram46` | Encode a prompt for Ideogram 4.6 with its Qwen3-VL-8B text encoder (the release's template, 13 layers). The model was trained on JSON captions (Ideogram 4.6 magic prompt or Ideogram 4.6 caption write them); plain text works too. At most 2048 tokens. It samples without guidance: a negative prompt is only read with CFG above 1. |
 
 ### Video
 
@@ -421,6 +424,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Paste image | `graft.core@1.0/ImageComposite` | Paste a source image onto a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). The source may reach past the edges. To mix two whole images, use Blend images. |
 | Premultiply alpha | `graft.core@1.0/Premultiply` | Multiply the colour by the alpha mask. Images in Graft are straight (not premultiplied) by default; use this before an operation that expects premultiplied colour. |
 | Unpremultiply alpha | `graft.core@1.0/Unpremultiply` | Divide the colour by the alpha mask where alpha is above zero (the inverse of Premultiply). |
+| Ideogram 4.6 snapback | `graft.core@1.0/Ideogram46Snapback` | Bring an edit back to the reference picture's size (bicubic) and, where the edit changed nothing, back to the reference's own pixels: the change against the reference (blurred) above threshold, or the mask, marks what changed; feather blends it in, after the edit's colours are matched to the reference around it. As the release's pipeline does for an edit. Off: only the resize. |
 
 ### Effects
 
@@ -798,6 +802,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | String concat | `graft.std@1.0/StringConcat` | Joins the parts with a separator. |
 | String template | `graft.std@1.0/StringTemplate` | Fills {0}, {1}… (or the names listed in `names`) of a template with the values; {{ and }} write braces. |
+| Ideogram 4.6 caption | `graft.core@1.0/Ideogram46Caption` | Write the JSON caption Ideogram 4.6 reads from fields, in the release's key order. Elements: one per line, 'text: <the words> \| <how they look> \| #RRGGBB, ...' for lettering, '<description> \| #RRGGBB, ...' for anything else (colours optional, at most 5 an element and 16 for the style). |
 
 ### LLM
 
@@ -851,6 +856,12 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | Character | `graft.utils@1.0/Character` | Read a character card: pick its character.json (a card is a folder with that file and its reference images). Gives the name, description, trigger words, the reference images (a list, and the first one on its own) and the card's LoRA file name with its strength. `prompt` is your own prompt (optional) with the trigger words and the description put in front, ready for a text encoder. Make cards with Save Character or by hand. |
 | Save character | `graft.utils@1.0/SaveCharacter` | Write a character card: a folder named after the character inside `folder`, holding character.json and the reference images as PNG files. Saving again under the same name replaces its card and images (in a folder set here, only those Graft wrote). Pick the resulting character.json in a Character node. |
+
+### Language Model
+
+| Node | Type | What it does |
+|---|---|---|
+| Ideogram 4.6 magic prompt | `graft.core@1.0/Ideogram46MagicPrompt` | Rewrite a short prompt into the JSON caption Ideogram 4.6 was trained on, as the release does: its LoRA on the Qwen3-VL-8B (Load LLM of the text encoder file), applied only while the text is written. Without pictures two calls (a brief, then the caption) for the width x height aspect ratio; with pictures one call that writes the edit instruction. The system prompts come with the release: system_prompts.json beside the LoRA file. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License. |
 
 ## Preview and Compare
 
