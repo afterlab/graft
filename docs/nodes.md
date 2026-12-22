@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 502 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (179), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (19), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 504 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (179), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (31), `graft.restore` (21), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -154,6 +154,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Load SeedVR2 VAE | `graft.restore@1.0/LoadSeedVR2VAE` | Read the SeedVR2 causal video VAE (8x spatial, 4x temporal, 16 channels). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load Kandinsky ImageSR | `graft.restore@1.0/LoadKandinskyImageSR` | Read a Kandinsky ImageSR bundle folder (model_index.json and transformer/): 2.0 (4B) or 2.0 Flash (2B), told apart by the transformer's tensors. auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
 | Load Kandinsky VSR | `graft.restore@1.0/LoadKandinskyVSR` | Read the Kandinsky 6.0 VSR bundle folder (transformer/, latent_upscaler/, scheduler/) and its video VAE (the KVAE folder; empty: the bundle's own vae/). auto computes in bf16 on a GPU (the release's precision) and fp32 on a CPU-only machine. |
+| Load TaoMate RefVSR | `graft.restore@1.0/LoadTaoMateRefVSR` | Read the TaoMate-RefVSR folder (adapter.safetensors, upsampler.safetensors, config.json; both weight files must come from one release) and put its generator adapter on a MiniMax H3 Ref2VA model (Load MiniMax H3 model with the Ref2VA file; the T2VA / FL2VA file is refused). The adapter runs as a side path on quantised and GGUF weights. Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use. |
 
 ## Sampling
 
@@ -1095,3 +1096,9 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Kandinsky VSR upscale video | `graft.restore@1.0/KandinskyVSRUpscaleVideo` | Upscale a video clip x2, x2.25 or x4 with Kandinsky 6.0 VSR 2.0: the frame's latent is cut into overlapping tiles, each enlarged by the latent upscaler, refined by the transformer in two steps, decoded and blended back. Long clips run in windows of frames cross-faded into each other. Frame rate and sound are kept. |
+
+### TaoMate-RefVSR
+
+| Node | Type | What it does |
+|---|---|---|
+| TaoMate RefVSR upscale video | `graft.restore@1.0/TaoMateRefVSRUpscaleVideo` | Upscale a clip x2, x3 or x4 with TaoMate-RefVSR: the clip goes to 24 fps, its H3 latent is enlarged by the paired upsampler, noised to sigma 0.5 and denoised in two Euler steps on the Ref2VA model with the prompt, up to four reference pictures (Picture 1 to 4, in the prompt's order) and an optional HD opening frame (a sharp version of the first frame, with the same framing). Describe the clip and what each picture shows; the clip's sound is kept. A clip the card cannot take at once runs in overlapping windows (the release denoises the whole clip). Weights: MiniMax H3 Community License (not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue) and the release's notice: for academic research and demonstration, no commercial use. |
