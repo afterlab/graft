@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000004614",
   "meta": {
     "title": "Ideogram 4.6 restore and upscale, fixed seed",
-    "description": "Ideogram 4.6 dev with the restore LoRA (Mayradai/ID4.6_Upscale_lora, made from Ideogram 4.6 dev), as its card says: input/speaker-low-res.jpg (640x360) scaled to one megapixel as the reference, the trigger prompt, an output of about 4 megapixels (2656x1488), 12 steps, no guidance, no snapback. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: non-commercial use only.",
+    "description": "Ideogram 4.6 dev with the restore LoRA (Mayradai/ID4.6_Upscale_lora, made from Ideogram 4.6 dev), as its card says: input/speaker-low-res.jpg (640x360) scaled to one megapixel as the reference, the trigger prompt, an output of about 4 megapixels (2656x1488), 12 steps, no guidance, no snapback. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram.",
     "tags": [
       "ideogram-4.6",
       "example"

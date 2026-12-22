@@ -60,6 +60,9 @@
       "h3_image": {
         "latent": {"channels": 24, "downscale": 16, "size_step": 32}
       },
+      "ideogram46": {
+        "latent": {"channels": 128, "downscale": 16, "size_step": 16}
+      },
       "krea2": {
         "latent": {"channels": 16, "downscale": 8, "size_step": 16}
       },
@@ -250,7 +253,8 @@
       {"kind": "text_encoder", "subtype": "qwen35_27b", "prefixes": ["model."], "tensors": [{"name": "language_model.embed_tokens.weight", "shape": [248320, 5120]}, {"name": "language_model.layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "language_model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
       {"kind": "text_encoder", "subtype": "qwen35_27b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 5120]}, {"name": "model.layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
       {"kind": "text_encoder", "subtype": "qwen35_27b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 5120]}, {"name": "model.layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "model.visual.patch_embed.proj.weight"}]},
-      {"kind": "text_encoder", "subtype": "qwen35_27b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [248320, 5120]}, {"name": "layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "layers.0.linear_attn.A_log"}]}
+      {"kind": "text_encoder", "subtype": "qwen35_27b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [248320, 5120]}, {"name": "layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "layers.0.linear_attn.A_log"}]},
+      {"kind": "diffusion_model", "arch": "ideogram46", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "llm_cond_proj.weight", "shape": [null, null]}, {"name": "reference_latent_indicator.weight", "shape": [2, null]}, {"name": "layers.0.attention.qkv.weight"}]}
     ],
     "downloads": {
       "sd15": {"kind": "checkpoint", "arch": "sd15", "files": "06f71fade9172284"},
@@ -297,6 +301,13 @@
       "kromoss-int8": {"kind": "diffusion_model", "arch": "moss", "files": "bed8553768b4bce7"},
       "kromoss-dmd2-lora": {"kind": "lora", "arch": "moss", "files": "c67752591fe3869c"},
       "flux2-vae": {"kind": "vae", "arch": "flux2", "files": "09ecd598fa8da792"},
+      "ideogram-4.6-dev-int8": {"kind": "diffusion_model", "arch": "ideogram46", "files": "5e90943a90be4c3d"},
+      "ideogram-4.6-dev-bf16": {"kind": "diffusion_model", "arch": "ideogram46", "files": "115800013e1e6c3b"},
+      "ideogram-4.6-magic-prompt-lora": {"kind": "lora", "arch": "qwen3vl_8b", "files": "45417f59ee3a740f"},
+      "ideogram-4.6-magic-prompt-system-prompts": {"kind": "lora", "arch": "qwen3vl_8b", "files": "bddd65b5098dbf87"},
+      "ideogram-4.6-edmd-3step-lora": {"kind": "lora", "arch": "ideogram46", "files": "3557f726a989962b"},
+      "ideogram-4.6-outpaint-lora": {"kind": "lora", "arch": "ideogram46", "files": "53c1ff906a30ebf6"},
+      "ideogram-4.6-upscale-lora": {"kind": "lora", "arch": "ideogram46", "files": "2631988af228d70e"},
       "h3-fl2va-int8": {"kind": "diffusion_model", "arch": "h3", "files": "640f6c8e6f8a5647"},
       "h3-ref2va-int8": {"kind": "diffusion_model", "arch": "h3", "files": "d3e7141fc87a38a3"},
       "h3-text-encoder-int8": {"kind": "text_encoder", "arch": "qwen3vl_32b_h3", "files": "6197bc1dbdbb7ccb"},
@@ -346,6 +357,7 @@
       "yolov10m": {"kind": "annotator", "arch": "dwpose_det", "files": "e5a6a935f4a7aaa1"},
       "sam2-hiera-large": {"kind": "sam", "files": "649eec19fc07cb39"},
       "wav2vec2-base-chinese": {"kind": "audio_encoder", "arch": "wav2vec2_base", "files": "616eecdaf36248c9"},
+      "ideogram-4.6-dmd2-2step-lora": {"kind": "lora", "arch": "ideogram46", "files": "221a8856df8c7380"},
       "qwen3vl-8b-int8": {"kind": "text_encoder", "arch": "qwen3vl_8b", "files": "3ae28b7988d11330"},
       "qwen3vl-4b-int8": {"kind": "text_encoder", "arch": "qwen3vl_4b", "files": "aef0eca733c30fab"},
       "qwen3-4b": {"kind": "text_encoder", "arch": "qwen3_4b", "files": "cf4baf4ea83a5b0d"}
@@ -705,6 +717,7 @@
       "chatterbox_turbo": {},
       "cohere_stt": {},
       "kokoro": {},
+      "omnivoice": {},
       "perth": {},
       "qwen3_tts": {},
       "spacy_en": {},
@@ -723,7 +736,8 @@
       {"kind": "tts", "arch": "qwen3_tts", "folder": true, "config": {"model_type": "qwen3_tts"}, "files": ["config.json", "model.safetensors", "vocab.json", "merges.txt", "speech_tokenizer/model.safetensors"]},
       {"kind": "stt", "arch": "whisper_stt", "folder": true, "config": {"model_type": "whisper"}, "files": ["config.json", "model.safetensors", "preprocessor_config.json", "tokenizer.json"]},
       {"kind": "stt", "arch": "cohere_stt", "folder": true, "config": {"model_type": "cohere_asr_v2"}, "files": ["config.json", "model.safetensors", "processor_config.json", "tokenizer.json", "alignment_tokenizer/tokenizer.json"]},
-      {"kind": "tts", "arch": "voxcpm2", "folder": true, "config": {"architecture": "voxcpm2"}, "files": ["config.json", "model.safetensors", "tokenizer.json"]}
+      {"kind": "tts", "arch": "voxcpm2", "folder": true, "config": {"architecture": "voxcpm2"}, "files": ["config.json", "model.safetensors", "tokenizer.json"]},
+      {"kind": "tts", "arch": "omnivoice", "folder": true, "config": {"model_type": "omnivoice"}, "files": ["config.json", "model.safetensors", "tokenizer.json", "audio_tokenizer/config.json", "audio_tokenizer/model.safetensors"]}
     ],
     "downloads": {
       "kokoro-82m": {"kind": "tts", "arch": "kokoro", "folder": true, "files": "139ad01e8ea93a6e"},
@@ -732,6 +746,7 @@
       "cohere-transcribe-2.0": {"kind": "stt", "arch": "cohere_stt", "folder": true, "files": "3611d09e290a2045"},
       "cohere-transcribe-2.0-nano": {"kind": "stt", "arch": "cohere_stt", "folder": true, "files": "1ed156f4989ada92"},
       "voxcpm2": {"kind": "tts", "arch": "voxcpm2", "folder": true, "files": "4e089b387d2fe9c3"},
+      "omnivoice": {"kind": "tts", "arch": "omnivoice", "folder": true, "files": "72ffc4c2dc8a5831"},
       "chatterbox-english": {"kind": "tts", "arch": "chatterbox", "folder": true, "files": "c245339bb4b3caeb"},
       "chatterbox-turbo": {"kind": "tts", "arch": "chatterbox_turbo", "folder": true, "files": "81fcfa71aceaed32"},
       "chatterbox-multilingual": {"kind": "tts", "arch": "chatterbox_multilingual", "folder": true, "files": "0bcf2cf763a63470"},

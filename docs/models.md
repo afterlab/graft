@@ -25,7 +25,7 @@ LoRAs come with licences of their own.
 | [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) | [text to image](../assets/templates/zimage-turbo.graft) | Apache 2.0 |
 | [Qwen-Image 2512](https://huggingface.co/Qwen/Qwen-Image-2512) | [text to image](../assets/templates/qwen-image-text-to-image.graft), [8 steps](../examples/qwen-image-lightning.graft) | Apache 2.0 |
 | [Qwen-Image 2.1 and 2.1 Turbo](https://huggingface.co/Qwen/Qwen-Image-2.1) | [Turbo](../assets/templates/qwen-image-21-text-to-image.graft), [2.1 with a Turbo LoRA](../examples/qwen-image-21-turbo-lora.graft) | Qwen Research License<sup>NC</sup> |
-| [Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) | [text to image](../assets/templates/ideogram-4.6-text-to-image.graft), [2 steps](../examples/ideogram-4.6-2-step-lora.graft), [3 steps](../examples/ideogram-4.6-3-step-lora.graft), [magic prompt](../examples/ideogram-4.6-magic-prompt.graft) | Ideogram 4.6 Non-Commercial License<sup>NC</sup>; gated: accept its terms on Hugging Face and save a token |
+| [Ideogram 4.6 dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) | [text to image](../assets/templates/ideogram-4.6-text-to-image.graft), [2 steps](../examples/ideogram-4.6-2-step-lora.graft), [3 steps](../examples/ideogram-4.6-3-step-lora.graft), [magic prompt](../examples/ideogram-4.6-magic-prompt.graft) | Ideogram 4.6 Non-Commercial License<sup>R</sup>: free to use below 1 million USD yearly revenue, a licence from Ideogram above it, never as a hosted service; [gated](#gated-models) |
 | [Krea 2 Turbo](https://huggingface.co/krea/Krea-2-Turbo) and [Raw](https://huggingface.co/krea/Krea-2-Raw) | [Turbo](../assets/templates/krea-2-text-to-image.graft), [Raw](../assets/templates/krea-2-raw-text-to-image.graft) | Krea 2 Community License<sup>R</sup>: commercial use below 1 million USD yearly revenue |
 | [Anima](https://huggingface.co/circlestone-labs/Anima) | [text to image](../assets/templates/anima-text-to-image.graft), [turbo](../examples/anima-turbo.graft) | CircleStone Labs licence<sup>NC</sup>; the pictures may be used commercially |
 | [MOSS-Image SFT](https://huggingface.co/OpenMOSS-Team/MOSS-Image-SFT) | [text to image](../assets/templates/moss-text-to-image.graft) | Apache 2.0 |
@@ -39,11 +39,11 @@ LoRAs come with licences of their own.
 | [Qwen-Image-Edit 2511](https://huggingface.co/Qwen/Qwen-Image-Edit-2511) | [edit a picture](../assets/templates/qwen-image-edit.graft), [two pictures](../examples/qwen-image-edit-two-images.graft) | Apache 2.0 |
 | [Qwen-Image-Layered](https://huggingface.co/Qwen/Qwen-Image-Layered) | [split a picture into layers](../assets/templates/qwen-image-layered.graft) | Apache 2.0 |
 | FLUX.2 klein 4B | [two pictures](../examples/flux2-klein-edit.graft) | as above |
-| FLUX 3 Image Klein | [two pictures and a layout box](../examples/flux3-klein-edit.graft) | as above<sup>NC</sup> |
-| Qwen-Image 2.1 Turbo | [three pictures](../examples/qwen-image-21-edit.graft) | as above<sup>NC</sup> |
+| FLUX 3 Image Klein | [two pictures and a layout box](../examples/flux3-klein-edit.graft) | as above<sup>R</sup> |
+| Qwen-Image 2.1 Turbo | [three pictures](../examples/qwen-image-21-edit.graft) | as above<sup>R</sup> |
 | Krea 2 Turbo with an edit LoRA | [edit a picture](../assets/templates/krea-2-edit.graft) | as above<sup>R</sup> |
 | MOSS-Image SFT with the edit LoRA | [edit a picture](../assets/templates/moss-edit.graft) | as above |
-| Ideogram 4.6 dev | [edit a picture](../assets/templates/ideogram-4.6-edit.graft), [outpaint](../examples/ideogram-4.6-outpaint-lora.graft), [restore and upscale](../examples/ideogram-4.6-upscale-lora.graft) | as above<sup>NC</sup> |
+| Ideogram 4.6 dev | [edit a picture](../assets/templates/ideogram-4.6-edit.graft), [outpaint](../examples/ideogram-4.6-outpaint-lora.graft), [restore and upscale](../examples/ideogram-4.6-upscale-lora.graft) | as above<sup>R</sup> |
 | MiniMax H3-Image | [edit a picture](../examples/h3-image-edit.graft) | as above<sup>R</sup> |
 
 ### Video
@@ -240,7 +240,7 @@ download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea de
 each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 191 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+for 200 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
@@ -401,7 +401,20 @@ hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder:
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain (`graft models token remove` takes it out); it is sent to huggingface.co only. The built-in
-packs declare 191 models this way; `graft models declared` lists them.
+packs declare 200 models this way; `graft models declared` lists them.
+
+## Gated models
+
+Some models on Hugging Face (Ideogram 4.6 dev is one) can only be downloaded by someone who has accepted the owner's terms. Graft
+cannot accept them for you and ships no token of its own. To download one:
+
+1. Open the model's page on Hugging Face with your own account and accept its terms there.
+2. Make a **read** token in your Hugging Face account settings (Access Tokens).
+3. Paste it in Preferences > Models, or run `graft models token set`. It is kept in the OS keychain.
+
+Each user uses their own token, and Graft sends it to huggingface.co only, and only for models that are gated. The download
+question marks a gated model and names its licence. If a download is refused, see
+[Troubleshooting](troubleshooting.md#common-problems).
 
 ## Memory
 

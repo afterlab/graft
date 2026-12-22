@@ -19,9 +19,17 @@ and versions follow [Semantic Versioning](https://semver.org/).
   known text (lyrics) against audio (speech pack, template "Cohere Transcribe subtitles").
 - **VoxCPM2:** text to speech in 30 languages at 48 kHz, a voice designed from a description, cloning from a clip with style control, and
   the closest clone from a clip with its transcript; the sound streams while it is made (speech pack, template "VoxCPM2 voice design").
+- **Ideogram 4.6 dev:** text to image with text that reads, and picture editing from reference pictures, with its step LoRAs (2 and 3
+  steps), outpaint and restore LoRAs, a magic prompt that writes the JSON caption, a caption node and snapback that puts the
+  untouched pixels back (core pack, templates "Ideogram 4.6 text to image" and "Ideogram 4.6 edit a picture"). The weights are free to
+  use below 1 million USD yearly revenue and need a licence from Ideogram above it, and they are gated: accept the terms on Hugging Face and save
+  your token ([Gated models](docs/models.md#gated-models)).
+- **OmniVoice:** text to speech in more than 600 languages at 24 kHz, a voice designed from attributes, cloning from a clip with its
+  transcript, laughter and other sounds and pronunciation hints in the text (speech pack, template "OmniVoice clone a voice"). The
+  weights are for non-commercial use (CC-BY-NC); the audio tokenizer in the download is under Boson's Higgs Audio 2 Community License.
 - **Qwen4 35B-A3B** is in the Assistant's model list. It was scored with the Assistant's 20 tasks: as many solved as Qwen3.8 27B but
   slower, so it is not suggested for a card ([The Assistant](docs/assistant.md)).
-- Graft now offers downloads for 191 models instead of 180.
+- Graft now offers downloads for 200 models instead of 180.
 
 ### Changed
 

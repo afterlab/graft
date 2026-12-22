@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000004602",
   "meta": {
     "title": "Ideogram 4.6 edit a picture",
-    "description": "Edit a picture from an instruction with Ideogram 4.6 dev: the picture is fitted to the model's grid (at most 4096x4096, sides multiples of 32), encoded and added as a reference; the output is drawn at that size in 12 steps, brought back to the picture's own size, and snapback restores the picture's pixels where the edit changed nothing. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: non-commercial use only.",
+    "description": "Edit a picture from an instruction with Ideogram 4.6 dev: the picture is fitted to the model's grid (at most 4096x4096, sides multiples of 32), encoded and added as a reference; the output is drawn at that size in 12 steps, brought back to the picture's own size, and snapback restores the picture's pixels where the edit changed nothing. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram.",
     "tags": [
       "ideogram-4.6",
       "edit"

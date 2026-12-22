@@ -28,7 +28,7 @@ from graft_core.text.schedule import schedulable
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 _BYTES = {"bf16": 2, "fp16": 2, "fp32": 4, "fp8_e4m3fn": 1, "fp8_e5m2": 1, "int8": 1}
-_NC = "Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License."
+_NC = "Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram."
 
 
 @g.node(
