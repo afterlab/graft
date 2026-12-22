@@ -18,6 +18,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("ace_flash", "ACE Music V1 Flash"),
     ("ace_step", "ACE-Step 1.5"),
     ("anima", "Anima"),
+    ("flito", "Apple FLiTo"),
     ("sharp", "Apple Sharp"),
     ("chatterbox", "Chatterbox"),
     ("cohere", "Cohere Transcribe"),

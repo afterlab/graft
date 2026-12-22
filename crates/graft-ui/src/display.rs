@@ -118,6 +118,7 @@ const TAGS: &[(&str, &str)] = &[
     ("z-image", "Z-Image"),
     ("krea-2", "Krea 2"),
     ("krea2", "Krea 2"),
+    ("flito", "Apple FLiTo"),
     ("flux1", "FLUX.1"),
     ("xy-grid", "XY Grid"),
     ("xy grid", "XY Grid"),
