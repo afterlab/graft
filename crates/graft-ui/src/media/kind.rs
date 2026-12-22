@@ -15,6 +15,8 @@ pub enum MediaKind {
     Audio,
     /// A 3-D mesh (GLB, glTF, OBJ).
     Mesh,
+    /// 3-D Gaussians (3DGS PLY, SPZ).
+    Splat,
     Text,
     Json,
     Value,
@@ -31,6 +33,7 @@ impl MediaKind {
             MediaKind::Video => "Video",
             MediaKind::Audio => "Audio",
             MediaKind::Mesh => "3D",
+            MediaKind::Splat => "Splat",
             MediaKind::Text => "Text",
             MediaKind::Json => "JSON",
             MediaKind::Value => "Value",
@@ -66,6 +69,7 @@ pub fn kind_for(mime: &str, meta: &serde_json::Value) -> MediaKind {
         m if m.starts_with("video/") => MediaKind::Video,
         m if m.starts_with("audio/") => MediaKind::Audio,
         m if crate::media::mesh::MIMES.contains(&m) => MediaKind::Mesh,
+        crate::media::splat::MIME => MediaKind::Splat,
         VALUE_MIME => MediaKind::Value,
         "application/json" | "text/json" => MediaKind::Json,
         m if m.ends_with("+json") => MediaKind::Json,
@@ -91,10 +95,11 @@ impl MediaSource {
         }
     }
 
-    /// A source whose mime comes from the file extension (dropped and picked files).
+    /// A source whose mime comes from the file extension (dropped and picked files); a `.ply` or `.spz` whose header is a
+    /// splat's is a splat.
     pub fn from_path(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
-        let mime = mime_for_extension(&path).to_owned();
+        let mime = crate::media::splat::mime_of(&path).unwrap_or_else(|| mime_for_extension(&path)).to_owned();
         Self {
             path,
             mime,

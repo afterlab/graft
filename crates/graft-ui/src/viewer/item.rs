@@ -91,7 +91,11 @@ pub struct Loaded {
     pub rgba: Arc<RgbaImage>,
 }
 
+/// The mime of the file at `path` by its extension; a `.ply` or `.spz` is a splat only when its header is one (it is read).
 pub fn mime_for(path: &Path) -> &'static str {
+    if let Some(mime) = crate::media::splat::mime_of(path) {
+        return mime;
+    }
     match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
@@ -125,7 +129,7 @@ pub fn sidecar_of(path: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The preview Save Mesh writes beside a mesh: `cup.glb.png`.
+/// The preview Save Mesh writes beside a mesh, and Save splat beside a splat: `cup.glb.png`, `scan.ply.png`.
 fn poster_of(mesh: &Path) -> PathBuf {
     let mut name = mesh.as_os_str().to_owned();
     name.push(".png");
@@ -135,10 +139,16 @@ fn poster_of(mesh: &Path) -> PathBuf {
 /// The texture maps Save Mesh writes beside an OBJ, as `cup_base_color.png`.
 const MESH_MAPS: [&str; 5] = ["base_color", "metallic_roughness", "normal", "occlusion", "emissive"];
 
-/// The files Save Mesh writes beside a mesh: its poster, and the material and the maps of an OBJ. None for other outputs.
+/// Whether files of this mime get a poster beside them (meshes and splats).
+fn has_poster(mime: &str) -> bool {
+    crate::media::mesh::MIMES.contains(&mime) || mime == crate::media::splat::MIME
+}
+
+/// The files Save Mesh writes beside a mesh (its poster, and the material and the maps of an OBJ) and Save splat beside a
+/// splat (its poster). None for other outputs.
 pub fn mesh_files(path: &Path) -> Vec<PathBuf> {
     let mime = mime_for(path);
-    if !crate::media::mesh::MIMES.contains(&mime) {
+    if !has_poster(mime) {
         return Vec::new();
     }
     let mut files = vec![poster_of(path)];
@@ -154,7 +164,10 @@ pub fn mesh_files(path: &Path) -> Vec<PathBuf> {
 fn belongs_to_mesh(path: &Path) -> bool {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let Some(stem) = name.strip_suffix(".png") else { return false };
-    let mesh = |name: &str| crate::media::mesh::MIMES.contains(&mime_for(Path::new(name))) && path.with_file_name(name).exists();
+    let mesh = |name: &str| {
+        let beside = path.with_file_name(name);
+        beside.exists() && has_poster(mime_for(&beside))
+    };
     mesh(stem)
         || MESH_MAPS
             .iter()
@@ -295,7 +308,7 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     if item.media() == super::route::MediaKind::Video {
         video_poster(&mut item);
     }
-    if item.media() == super::route::MediaKind::Mesh {
+    if matches!(item.media(), super::route::MediaKind::Mesh | super::route::MediaKind::Splat) {
         item.thumb = decode_rgba(&poster_of(&item.path)).ok().map(|rgba| thumbnail(&rgba));
     }
     if item.media().readable() {
@@ -325,7 +338,11 @@ pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let media = matches!(
                 super::route::MediaKind::for_mime(mime_for(p)),
-                super::route::MediaKind::Image | super::route::MediaKind::Video | super::route::MediaKind::Audio | super::route::MediaKind::Mesh
+                super::route::MediaKind::Image
+                    | super::route::MediaKind::Video
+                    | super::route::MediaKind::Audio
+                    | super::route::MediaKind::Mesh
+                    | super::route::MediaKind::Splat
             );
             !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours && !belongs_to_mesh(p)) || sidecar_of(p).exists())
         })
@@ -390,6 +407,23 @@ mod tests {
             assert_eq!(Group::of(item.media()), Group::Mesh, "{name} is under 3D");
             assert_eq!(item.thumb.is_some(), poster, "{name}");
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A saved splat is one output under 3D with its poster as the thumbnail; a mesh PLY beside it is no output (no sidecar).
+    #[test]
+    fn a_splat_is_listed_once_with_its_poster() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-splat-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("scan.ply"), include_bytes!("../media/splat/fixtures/scene.ply")).unwrap();
+        fs::write(dir.join("bunny.ply"), "ply\nformat binary_little_endian 1.0\nelement vertex 0\nproperty float x\nend_header\n").unwrap();
+        image::RgbImage::new(8, 8).save(dir.join("scan.ply.png")).unwrap();
+        let names: Vec<_> = scan_dirs(&[(dir.clone(), false)]).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["scan.ply"]);
+        let item = load_item(1, dir.join("scan.ply"), None);
+        assert_eq!((item.mime.as_str(), Group::of(item.media())), (crate::media::splat::MIME, Group::Mesh));
+        assert!(item.thumb.is_some());
+        assert_eq!(super::mesh_files(&dir.join("scan.ply")), [dir.join("scan.ply.png")]);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

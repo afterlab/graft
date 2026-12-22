@@ -9,6 +9,7 @@ use crate::media::{
     CompareView, MediaKind, MediaSource, StillViewer,
     audio::AudioPlayer,
     mesh::MeshViewer,
+    splat::SplatViewer,
     video::{VideoPlayer, VideoSource},
 };
 use graft_tokens as tk;
@@ -20,6 +21,7 @@ pub(super) enum Body {
     Audio(Entity<AudioPlayer>),
     Compare(Entity<CompareView>),
     Mesh(Entity<MeshViewer>),
+    Splat(Entity<SplatViewer>),
     /// What the node streams while it runs.
     Live(super::live::Live),
 }
@@ -30,6 +32,7 @@ enum Family {
     Video,
     Audio,
     Mesh,
+    Splat,
 }
 
 fn family(kind: MediaKind) -> Family {
@@ -37,6 +40,7 @@ fn family(kind: MediaKind) -> Family {
         MediaKind::Video => Family::Video,
         MediaKind::Audio => Family::Audio,
         MediaKind::Mesh => Family::Mesh,
+        MediaKind::Splat => Family::Splat,
         _ => Family::Still,
     }
 }
@@ -136,6 +140,18 @@ pub(super) fn rebuild(host: &mut MediaHost, cx: &mut Context<MediaHost>) {
             });
             host.body = Body::Mesh(viewer);
         }
+        Family::Splat => {
+            let viewer = match &host.body {
+                Body::Splat(v) => v.clone(),
+                _ => cx.new(|cx| SplatViewer::new(size.mesh(), cx)),
+            };
+            let extra = host.row_extra.clone();
+            viewer.update(cx, |v, cx| {
+                v.set_source(Some(current), cx);
+                v.set_row_extra(extra, cx);
+            });
+            host.body = Body::Splat(viewer);
+        }
     }
 }
 
@@ -148,6 +164,7 @@ impl MediaHost {
             Body::Audio(p) => p.read(cx).preferred_height(),
             Body::Compare(v) => v.read(cx).preferred_height(width),
             Body::Mesh(v) => v.read(cx).preferred_height(width),
+            Body::Splat(v) => v.read(cx).preferred_height(width),
             Body::Live(l) => l.height(self.size, width, cx),
             Body::Empty => match self.body_fill() {
                 Some(fill) => fill.max(tk::size(tk::Size::NodeControl)),
@@ -160,7 +177,7 @@ impl MediaHost {
     /// The row of numbers under a list of clips or sounds.
     pub(super) fn strip_height(&self) -> f32 {
         match (&self.body, self.sources.len()) {
-            (Body::Video(_) | Body::Audio(_) | Body::Mesh(_), n) if n > 1 => {
+            (Body::Video(_) | Body::Audio(_) | Body::Mesh(_) | Body::Splat(_), n) if n > 1 => {
                 tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0
             }
             _ => 0.0,

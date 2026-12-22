@@ -128,6 +128,7 @@ impl MediaHost {
             Body::Audio(p) => p.update(cx, |p, cx| p.set_row_extra(extra, cx)),
             Body::Compare(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
             Body::Mesh(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
+            Body::Splat(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
             _ => {}
         }
     }
@@ -136,7 +137,7 @@ impl MediaHost {
     /// before the stage was measured, and for bodies that keep their own height.
     fn dock_stage(&self) -> Option<f32> {
         let (_, height) = self.dock_fit?;
-        matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Mesh(_)).then(|| (height - self.strip_height()).max(1.0))
+        matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Mesh(_) | Body::Splat(_)).then(|| (height - self.strip_height()).max(1.0))
     }
 
     /// Draw `overlay` over the picture whenever this host shows a single video (None removes it).
@@ -155,7 +156,7 @@ impl MediaHost {
             return;
         }
         // Players and pictures reach the panel's edges as stills do; text keeps a margin.
-        let edge = matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Compare(_) | Body::Mesh(_));
+        let edge = matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Compare(_) | Body::Mesh(_) | Body::Splat(_));
         let inset = if edge { 0.0 } else { tk::space(tk::Space::M) * 2.0 };
         let w = (width - inset).max(1.0);
         self.frame.0 = w;
@@ -179,6 +180,7 @@ impl MediaHost {
             }, cx)),
             Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
             Body::Mesh(v) => v.update(cx, |v, cx| v.set_layout(MeshLayout { width: w, max_height: stage, dock: true, fill: None }, cx)),
+            Body::Splat(v) => v.update(cx, |v, cx| v.set_layout(MeshLayout { width: w, max_height: stage, dock: true, fill: None }, cx)),
             Body::Live(_) | Body::Empty => return,
         }
         self.dock_fit = Some((width, height));
@@ -219,6 +221,7 @@ impl MediaHost {
             Body::Audio(p) => p.read(cx).overhead(),
             Body::Compare(v) => v.read(cx).overhead(),
             Body::Mesh(v) => v.read(cx).overhead(),
+            Body::Splat(v) => v.read(cx).overhead(),
             Body::Live(_) | Body::Empty => 0.0,
         };
         self.chrome_height() + self.strip_height() + body
@@ -242,6 +245,7 @@ impl MediaHost {
             Body::Audio(p) => p.update(cx, |p, cx| p.set_frame(width, fill, cx)),
             Body::Compare(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Mesh(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
+            Body::Splat(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Live(l) => {
                 if let Some(p) = &l.player {
                     p.update(cx, |p, cx| p.set_frame(width, None, cx));
@@ -445,7 +449,7 @@ impl MediaHost {
             // The strip of a still list has a selection of its own, which a press on it moves.
             Body::Still(v) => v.update(cx, |v, cx| v.select(index, cx)),
             _ if same => return,
-            Body::Video(_) | Body::Audio(_) | Body::Mesh(_) => self.rebuild(cx),
+            Body::Video(_) | Body::Audio(_) | Body::Mesh(_) | Body::Splat(_) => self.rebuild(cx),
             _ => {}
         }
         cx.notify();
@@ -514,6 +518,7 @@ impl MediaHost {
             }
             Body::Compare(v) => v.read(cx).held_textures(),
             Body::Mesh(v) => v.read(cx).held_textures(),
+            Body::Splat(v) => v.read(cx).held_textures(),
             _ => 0,
         }
     }
@@ -552,6 +557,10 @@ impl MediaHost {
                 v.set_lod(lod, cx);
                 v.set_visible(visible, cx);
             }),
+            Body::Splat(v) => v.update(cx, |v, cx| {
+                v.set_lod(lod, cx);
+                v.set_visible(visible, cx);
+            }),
             Body::Live(l) => {
                 if let Some(p) = &l.player {
                     p.update(cx, |p, cx| p.set_visible(live, cx));
@@ -584,12 +593,15 @@ mod tests {
         });
         let cx = cx.add_empty_window();
         let mut bottoms = Vec::new();
-        for (file, controls, content, inner) in [("sound.wav", "audio-controls", "audio-sound", "audio-wave"), ("clip.mp4", "video-controls", "video-picture", "video-frame"), ("model.glb", "mesh-controls", "mesh-picture", "mesh-picture")] {
+        for (file, controls, content, inner) in [("sound.wav", "audio-controls", "audio-sound", "audio-wave"), ("clip.mp4", "video-controls", "video-picture", "video-frame"), ("model.glb", "mesh-controls", "mesh-picture", "mesh-picture"), ("scan.ply", "splat-controls", "splat-picture", "splat-picture")] {
             for (w, h) in [(300.0, 240.0), (300.0, 480.0), (300.0, 900.0), (900.0, 480.0), (900.0, 1000.0)] {
                 let host = cx.update(|_, cx| cx.new(|_| MediaHost::dock()));
                 cx.update(|_, cx| {
                     host.update(cx, |m, cx| {
-                        m.set_sources(vec![MediaSource::from_path(std::env::temp_dir().join("graft-u1-missing").join(file))], cx);
+                        let path = std::env::temp_dir().join("graft-u1-missing").join(file);
+                        // A missing .ply has no header to tell: the record's mime says it is a splat.
+                        let source = if file.ends_with(".ply") { MediaSource::new(path, crate::media::splat::MIME, serde_json::Value::Null) } else { MediaSource::from_path(path) };
+                        m.set_sources(vec![source], cx);
                         m.fit_dock(w, h, cx);
                     })
                 });
@@ -607,7 +619,7 @@ mod tests {
                 bottoms.push((w, h, f32::from(rows.bottom() - frame.bottom())));
             }
         }
-        let kinds: Vec<_> = bottoms.chunks(bottoms.len() / 3).collect();
-        assert!(kinds.iter().all(|k| *k == kinds[0]), "the controls sit in the same place for a sound, a clip and a mesh: {kinds:?}");
+        let kinds: Vec<_> = bottoms.chunks(bottoms.len() / 4).collect();
+        assert!(kinds.iter().all(|k| *k == kinds[0]), "the controls sit in the same place for a sound, a clip, a mesh and a splat: {kinds:?}");
     }
 }

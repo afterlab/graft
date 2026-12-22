@@ -19,6 +19,8 @@ pub enum MediaKind {
     Audio,
     /// A 3-D mesh (GLB, glTF, OBJ): the mesh viewer.
     Mesh,
+    /// 3-D Gaussians (3DGS PLY, SPZ): the splat viewer.
+    Splat,
     Text,
     Json,
     /// `application/vnd.graft.value+json`: a typed value a node produced.
@@ -32,6 +34,7 @@ impl MediaKind {
         match mime {
             "application/vnd.graft.value+json" => Self::Value,
             m if crate::media::mesh::MIMES.contains(&m) => Self::Mesh,
+            crate::media::splat::MIME => Self::Splat,
             "application/json" => Self::Json,
             m if m.starts_with("image/") => Self::Image,
             m if m.starts_with("video/") => Self::Video,
@@ -47,6 +50,7 @@ impl MediaKind {
             Self::Video => "video",
             Self::Audio => "audio",
             Self::Mesh => "3D model",
+            Self::Splat => "splat",
             Self::Text => "text",
             Self::Json => "JSON",
             Self::Value => "value",
@@ -78,7 +82,7 @@ impl Group {
             MediaKind::Image => Group::Images,
             MediaKind::Video => Group::Video,
             MediaKind::Audio => Group::Audio,
-            MediaKind::Mesh => Group::Mesh,
+            MediaKind::Mesh | MediaKind::Splat => Group::Mesh,
             _ => Group::Other,
         }
     }
