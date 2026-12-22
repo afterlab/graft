@@ -1,0 +1,291 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f0a5-2c71-7d3e-9a40-0b2d00000a51",
+  "meta": {
+    "title": "ObsSplat video upscale and frame interpolation",
+    "description": "Upscales a video clip 4x and doubles its frame rate with ObsSplat in one pass: every output frame is splatted from the observed frames around its instant, so the in-between frames are real interpolations, not blends. Scale 2, 4, 6 or 8 and time 1 to 8 are on the node; a hard cut between shots holds the frames on both sides. Long clips go through in windows, large frames in tiles sized from the free card memory. The sound is kept.",
+    "tags": [
+      "restore",
+      "upscale",
+      "video",
+      "frame interpolation",
+      "obssplat"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.restore@1.0/LoadObsSplatModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*obssplat*",
+            "kind": "diffusion_model",
+            "arch": "obssplat"
+          }
+        },
+        "residency": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "title": "Source clip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/driving.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/ObsSplatUpscaleVideo",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "video": {
+          "from": "n_video:video"
+        },
+        "scale": {
+          "value": 4
+        },
+        "time": {
+          "value": 2
+        },
+        "scene_cuts": {
+          "value": "auto"
+        },
+        "tile": {
+          "value": 0
+        },
+        "roi": {
+          "value": ""
+        },
+        "lora_strength": {
+          "value": 1
+        },
+        "exposure": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_up:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "obssplat"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "source",
+        "type": "File<video/*>",
+        "label": "Source clip",
+        "group": "Input",
+        "bind": [
+          "n_video:file"
+        ],
+        "widget": {
+          "video": {}
+        }
+      },
+      {
+        "name": "frames",
+        "type": "Int",
+        "label": "Frames (0 = all)",
+        "group": "Input",
+        "bind": [
+          "n_video:frame_count"
+        ],
+        "default": 0,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2000,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "ObsSplat model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "obssplat"
+          }
+        }
+      },
+      {
+        "name": "scale",
+        "type": "Int",
+        "label": "Scale",
+        "group": "Upscale",
+        "bind": [
+          "n_up:scale"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 2,
+          "max": 8,
+          "step": 2
+        }
+      },
+      {
+        "name": "time",
+        "type": "Int",
+        "label": "Time (frames per input frame)",
+        "group": "Upscale",
+        "bind": [
+          "n_up:time"
+        ],
+        "default": 2,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 8,
+          "step": 1
+        }
+      },
+      {
+        "name": "scene_cuts",
+        "type": "String",
+        "label": "Scene cuts",
+        "group": "Upscale",
+        "bind": [
+          "n_up:scene_cuts"
+        ],
+        "default": "auto",
+        "widget": {
+          "select": {}
+        },
+        "constraints": {
+          "choices": [
+            "auto",
+            "on",
+            "off"
+          ]
+        },
+        "advanced": true
+      },
+      {
+        "name": "tile",
+        "type": "Int",
+        "label": "Tile (0 = from free memory)",
+        "group": "Upscale",
+        "bind": [
+          "n_up:tile"
+        ],
+        "default": 0,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 1024,
+          "step": 16
+        },
+        "advanced": true
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_video": {
+          "pos": [
+            0,
+            200
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

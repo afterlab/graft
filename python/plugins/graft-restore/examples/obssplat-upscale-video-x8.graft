@@ -1,0 +1,157 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f0a5-2c71-7d3e-9a40-0b2d00000a52",
+  "meta": {
+    "title": "ObsSplat upscales a GoPro clip 8x",
+    "description": "Upscales a 2-second 240x136 street clip (60 frames at 30 fps, from the GoPro test set, CC BY 4.0) 8x to 1920x1088 with ObsSplat: the licence plate of the parked car, a few pixels tall in the input, becomes readable from what the frames around it saw. The clip path is a placeholder: pick a file on the Load video node.",
+    "tags": [
+      "restore",
+      "upscale",
+      "video",
+      "obssplat",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.restore": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.restore@1.0/LoadObsSplatModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*obssplat*",
+            "kind": "diffusion_model",
+            "arch": "obssplat"
+          }
+        },
+        "residency": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_video": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/gopro-plate.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.restore@1.0/ObsSplatUpscaleVideo",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "video": {
+          "from": "n_video:video"
+        },
+        "scale": {
+          "value": 8
+        },
+        "time": {
+          "value": 1
+        },
+        "scene_cuts": {
+          "value": "auto"
+        },
+        "tile": {
+          "value": 0
+        },
+        "roi": {
+          "value": ""
+        },
+        "lora_strength": {
+          "value": 1
+        },
+        "exposure": {
+          "value": 0
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_up:video"
+        },
+        "fps": {
+          "value": 0
+        },
+        "filename_prefix": {
+          "value": "obssplat-x8"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_video": {
+          "pos": [
+            0,
+            200
+          ],
+          "width": 300
+        },
+        "n_up": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
