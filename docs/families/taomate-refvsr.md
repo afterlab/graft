@@ -78,6 +78,9 @@ encoder unloaded once it was done), the worker at most 12.6 GB of RAM. The x3 ex
 22.0 GB on the card. The template's clip (81 frames, 640 x 384 to 1280 x 768) did not fit at once and ran in four windows of
 12 latent frames: at most 18.8 GB on the card, and no seam to be seen where the windows meet.
 
+Not run with the real files: x4, clips of more than 81 frames or at 2K, decoding in parts, `picture_size: release (2048)`, and the int8
+and bf16 Ref2VA files with the adapter.
+
 Without weights: `python -m graft_core_dev.check_family taomate_refvsr` runs both nodes on tiny random files (also with every
 block streamed, in `test_streamed_families.py`), and `test_taomate.py` covers the adapter's names, the upsampler, the pipeline's
 grid, windows and packed call.

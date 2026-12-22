@@ -209,6 +209,17 @@
       "confidence": {"type": "Float"}
     }
   },
+  "EmptyMossSfxLatent@1": {
+    "version": "1.0",
+    "inputs": {
+      "seconds": {"type": "Float", "default": 10.0, "min": 0.1, "max": 30.0},
+      "batch": {"type": "Int", "default": 1, "min": 1.0, "max": 8.0}
+    },
+    "outputs": {
+      "latent": {"type": "Latent<moss_sfx>"},
+      "seconds": {"type": "Float"}
+    }
+  },
   "FormatLyrics@1": {
     "version": "1.0",
     "inputs": {
@@ -332,6 +343,44 @@
       "text_encoder": {"type": "Clip<minimax_music3>"},
       "dit": {"type": "Model<minimax_music3>"},
       "vae": {"type": "Vae<minimax_music3>", "caps_from": "vae"}
+    }
+  },
+  "LoadMossSfxModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<A>"}
+    },
+    "type_params": {
+      "A": {
+        "bind": {"from_model_file": "file"}
+      }
+    }
+  },
+  "LoadMossSfxTextEncoder@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<text_encoder>"},
+      "weight_dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp8_e4m3fn"]},
+      "device": {"type": "String", "default": "auto", "choices": ["auto", "gpu", "stream", "cpu"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "clip": {"type": "Clip<moss_sfx>"}
+    }
+  },
+  "LoadMossSfxVAE@1": {
+    "version": "1.0",
+    "inputs": {
+      "vae": {"type": "ModelFile<vae>"},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "vae": {"type": "Vae<moss_sfx>"}
     }
   },
   "LoadStableAudio3Model@1": {
@@ -468,6 +517,20 @@
     },
     "type_params": {
       "A": {"bound": "stable_audio"}
+    }
+  },
+  "TextEncodeMossSfx@1": {
+    "version": "1.0",
+    "inputs": {
+      "clip": {"type": "Clip<A>"},
+      "text": {"type": "String", "default": ""},
+      "seconds": {"type": "Float", "default": 0.0, "min": 0.0, "max": 30.0}
+    },
+    "outputs": {
+      "conditioning": {"type": "Conditioning<A>"}
+    },
+    "type_params": {
+      "A": {"bound": "moss_sfx"}
     }
   },
   "TimeStretch@1": {

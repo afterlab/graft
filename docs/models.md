@@ -65,7 +65,7 @@ LoRAs come with licences of their own.
 |---|---|---|
 | [LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) (distilled) | [text to video](../assets/templates/ltx-2.5-text-to-video.graft), [image to video](../examples/ltx-2.5-i2v-two-stage.graft), [from a sound](../examples/ltx-2.5-audio-to-video.graft), [sound for a clip](../examples/ltx-2.5-video-to-audio.graft), [control video](../examples/ltx-2.5-ic-lora-control.graft) | LTX-2.x Community License<sup>R</sup>: paid licence from 10 million USD yearly revenue |
 | [MiniMax H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | [text to video](../assets/templates/h3-text-to-video.graft), [first and last frame](../assets/templates/h3-first-last-frame.graft), [from a picture and a voice](../assets/templates/h3-reference-to-video.graft), [continue a clip](../assets/templates/h3-continue-clip.graft) | MiniMax H3 Community License<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue |
-| [SANA-Video 2.5](https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5) (few-step, base) | [text to video](../assets/templates/sana-video-2.5-text-to-video.graft), [4 steps](../examples/sana-video-2.5-4-step.graft), [a 10 s dialogue](../examples/sana-video-2.5-dialogue.graft), [the base model](../examples/sana-video-2.5-base.graft) | few-step files: MiniMax H3 Community License<sup>R</sup> (NVIDIA's card says Apache 2.0; the [family page](families/sana-video-2.5.md) names the disagreement); base: Apache 2.0 |
+| [SANA-Video 2.5](https://huggingface.co/Efficient-Large-Model/SANA-Video_2.5) (few-step, base) | [text to video](../assets/templates/sana-video-2.5-text-to-video.graft), [4 steps](../examples/sana-video-2.5-4-step.graft), [a 10 s dialogue](../examples/sana-video-2.5-dialogue.graft), [the base model](../examples/sana-video-2.5-base.graft) (not run with the real file) | few-step files: MiniMax H3 Community License<sup>R</sup> (NVIDIA's card says Apache 2.0; the [family page](families/sana-video-2.5.md) names the disagreement); base: Apache 2.0 |
 
 ### Guided video
 
@@ -128,7 +128,7 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 | [RelayVSR](https://huggingface.co/kopper/RelayVSR) (video, 4x) and [its 2x model](https://huggingface.co/lightx2v/RelayVSR_X2) | [a clip](../assets/templates/relayvsr-video-upscale.graft) | Apache 2.0 |
 | Kandinsky ImageSR [2.0 Flash](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash) and [2.0](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0) (pictures, x1, x2, x4) | [a picture](../assets/templates/kandinsky-imagesr-upscale.graft), [2.0 beside bicubic](../python/plugins/graft-restore/examples/kandinsky-imagesr-upscale-2.0.graft) | MIT |
 | [Kandinsky 6.0 VSR 2.0](https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers) (video, x2, x2.25, x4) | [a clip](../assets/templates/kandinsky-vsr-video-upscale.graft), [4x](../python/plugins/graft-restore/examples/kandinsky-vsr-upscale-video-x4.graft) | MIT |
-| [TaoMate-RefVSR](https://huggingface.co/TaoLiveAIGC/TaoMate-RefVSR) (video, x2, x3, x4, guided by a prompt, reference pictures and an HD opening frame; runs on MiniMax H3 Ref2VA) | [a clip](../assets/templates/taomate-refvsr-upscale.graft), [3x with two pictures](../python/plugins/graft-restore/examples/taomate-refvsr-x3-two-references.graft) | MiniMax H3 Community License<sup>R</sup> and the release's notice<sup>NC</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue; academic research and demonstration only, no commercial use |
+| [TaoMate-RefVSR](https://huggingface.co/TaoLiveAIGC/TaoMate-RefVSR) (video, x2, x3, x4, guided by a prompt, reference pictures and an HD opening frame; runs on MiniMax H3 Ref2VA) | [a clip](../assets/templates/taomate-refvsr-upscale.graft) (2x; 4x was not run), [3x with two pictures](../python/plugins/graft-restore/examples/taomate-refvsr-x3-two-references.graft) | MiniMax H3 Community License<sup>R</sup> and the release's notice<sup>NC</sup>: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue; academic research and demonstration only, no commercial use |
 | [ObsSplat](https://huggingface.co/LatrixLabs/obs-splat) (video, x2 to x8, and frames between frames, x1 to x8) | [a clip](../assets/templates/obssplat-upscale-video.graft), [a GoPro clip 8x](../python/plugins/graft-restore/examples/obssplat-upscale-video-x8.graft) | Apache 2.0 |
 | [Overtone](https://huggingface.co/mrfakename/overtone) (audio: compressed or band-limited sound back to 48 kHz stereo; base and small) | [a song or a recording](../assets/templates/overtone-restore-audio.graft), [the sound of a video](../python/plugins/graft-restore/examples/overtone-restore-video-sound.graft) | Apache 2.0 |
 | [GFPGAN v1.4](https://github.com/TencentARC/GFPGAN) (faces) | [a photo](../assets/templates/face-restore.graft) | Apache 2.0 |
@@ -248,7 +248,7 @@ download. Graft has starter sets for SD 1.5, SDXL, Z-Image Turbo, FLUX.1 Krea de
 each with its size and licence. It also takes a Hugging Face repository, a Civitai page or a link.
 
 When a workflow needs a file you do not have, its node says so in the field ("needs Qwen3-VL-8B text encoder"). Open the list there:
-for 200 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
+for 218 files, among them those of nearly all workflows Graft ships with, it has a **Download** with
 the size and the licence. Where a model comes in several sizes, it is the largest that fits your graphics card. The Models tab offers the
 same one. The node takes the file as soon as it has arrived. For the other models,
 download the files from the model's page; its page in [families](families/) says which ones and where they go.
@@ -281,7 +281,7 @@ This table says which files the loaders read. It names more variants than the li
 | Wan 2.1 and Wan 2.2 | video DiTs (T2V, I2V, first/last frame, TI2V 5B, the A14B experts) as bf16, fp8, quantised formats or GGUF, the umT5-XXL text encoder, the Wan 2.1 or 2.2 VAE and CLIP ViT-H for image conditioning; Fun Control and Camera, SCAIL-2, VACE, S2V, Animate, MAGREF, HuMo and InfiniteTalk on the same network; [Wan](families/wan.md), [control](families/wan-control.md), [S2V and Animate](families/wan-s2v-animate.md), [MAGREF and HuMo](families/wan-magref-humo.md), [InfiniteTalk](families/wan-infinitetalk.md) |
 | Loxi-Edit | the release's folder: two Wan 2.1 T2V 1.3B experts (bf16 as released, or the storages the Wan loader reads) and the text context `replace.npz`, with the Wan 2.1 VAE; character replacement in a video, four steps per chunk; [family page](families/loxi-edit.md) |
 | LTX-2.5 | the 22B audio-video transformer (distilled or dev, GGUF, fp8 or bf16), the Gemma 4 text encoder, the video and audio VAEs and the latent upscalers; pack `graft-ltx`; [family page](families/ltx-2.5.md) |
-| SANA-Video 2.5 | the few-step and base transformers (bf16 single files or comfy_quant int8, fp8 and w*a8 repacks), SANA's Qwen3-VL-4B-Instruct text encoder folder, the LTX-2.5 video VAE and the MiniMax H3 audio VAE; pack `graft-ltx`; [family page](families/sana-video-2.5.md) |
+| SANA-Video 2.5 | the few-step and base transformers (bf16 single files or comfy_quant int8, fp8 and w*a8 repacks), SANA's Qwen3-VL-4B-Instruct text encoder folder, the LTX-2.5 video VAE and the MiniMax H3 audio VAE (the runs used the int8 few-step repack); pack `graft-ltx`; [family page](families/sana-video-2.5.md) |
 | HunyuanVideo 1.5 | 480p and 720p T2V and I2V transformers, the 720p and 1080p super-resolution stage, the Qwen2.5-VL-7B and byT5 text encoders and its VAE; pack `graft-hunyuan-video`; [family page](families/hunyuan-video-15.md) |
 | MiniMax H3 and H3-Image | the video-with-sound DiT and the image DiT, their text encoder and the video, audio and image VAEs; [family page](families/minimax-h3.md) |
 | Frame interpolation | RIFE and FILM files; [family page](families/frame-interpolation.md) |
@@ -416,7 +416,7 @@ hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder:
 folder, Change… beside "Downloads to" in the Models panel, or `download_dir` under `[models]`; a folder set in the app is used
 and searched at once, and the models in the one before it stay listed). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain (`graft models token remove` takes it out); it is sent to huggingface.co only. The built-in
-packs declare 200 models this way; `graft models declared` lists them.
+packs declare 218 models this way; `graft models declared` lists them.
 
 ## Gated models
 

@@ -20,6 +20,10 @@ It is one native app: no browser tab, no server to start, no Python to install, 
 **0.1.0 is the first release that promises to stay compatible:** your workflows, plugins and scripts keep working in every 0.1.x
 ([the promise](#what-you-can-build-on)).
 
+**New in 0.1.3:** video with sound and speech from SANA-Video 2.5, pictures made, edited and self-corrected by SenseNova U1.6, video
+upscaling with TaoMate-RefVSR and ObsSplat, replacing the person in a video with Loxi-Edit, sound effects from text with MOSS-SoundEffect,
+and repair of compressed audio with Overtone ([changelog](CHANGELOG.md)).
+
 **New in 0.1.2:** picture and video upscaling with Kandinsky ImageSR and Kandinsky VSR, Direct3D-V3 for detailed 3D models from a photo,
 speech to text with word timestamps (Cohere Transcribe 2.0), text to speech in 30 languages at 48 kHz (VoxCPM2) and in more than 600
 languages (OmniVoice), Ideogram 4.6 for text to image and picture editing, and Qwen4 35B-A3B in the Assistant's model list ([changelog](CHANGELOG.md)).
@@ -31,8 +35,8 @@ Code or Codex you already have. Ask it to install what a workflow needs, and it 
 
 | In the box | |
 |---|---|
-| **127 templates** | ready workflows, grouped by 40 model families; with the examples there are 302 |
-| **[492 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
+| **135 templates** | ready workflows, grouped by 47 model families; with the examples there are 326 |
+| **[515 nodes](docs/nodes.md)** in 16 packs | from loading a model to cutting a clip, and [plugins](#plugins) add more from any git repository |
 | **[31 tools for AI agents](docs/mcp.md)** | an agent builds and runs workflows with you, over MCP |
 | **[34 commands](docs/ui-coverage.md#command-line)** | run, check, convert and share workflows without the window |
 
@@ -103,19 +107,19 @@ These work out of the box: each one was run with a workflow that ships with Graf
 
 | Makes | Models |
 |---|---|
-| **Images** | Stable Diffusion 1.5 · SDXL 1.0 and checkpoints built on it · FLUX.1 schnell · FLUX.1 dev<sup>NC</sup> · FLUX.1 Krea dev<sup>NC</sup> · FLUX.2 klein 4B · FLUX.2 klein 9B<sup>NC</sup> · FLUX.2 dev<sup>NC</sup> · FLUX 3 Image Klein and Klein Base<sup>NC</sup> · Z-Image Turbo · Qwen-Image 2512 · Qwen-Image 2.1 and 2.1 Turbo<sup>NC</sup> · Krea 2 Turbo and Raw<sup>R</sup> · Anima<sup>NC</sup> · Ideogram 4.6 dev<sup>R</sup> · MOSS-Image SFT · MiniMax H3-Image<sup>R</sup> |
-| **Image editing** | FLUX.1 Kontext dev<sup>NC</sup> · Qwen-Image-Edit 2511 · Qwen-Image-Layered · and from the row above Ideogram 4.6 dev, FLUX.2 klein 4B, FLUX 3 Image Klein, Qwen-Image 2.1 Turbo, Krea 2 Turbo, MOSS-Image SFT, MiniMax H3-Image |
+| **Images** | Stable Diffusion 1.5 · SDXL 1.0 and checkpoints built on it · FLUX.1 schnell · FLUX.1 dev<sup>NC</sup> · FLUX.1 Krea dev<sup>NC</sup> · FLUX.2 klein 4B · FLUX.2 klein 9B<sup>NC</sup> · FLUX.2 dev<sup>NC</sup> · FLUX 3 Image Klein and Klein Base<sup>NC</sup> · Z-Image Turbo · Qwen-Image 2512 · Qwen-Image 2.1 and 2.1 Turbo<sup>NC</sup> · Krea 2 Turbo and Raw<sup>R</sup> · Anima<sup>NC</sup> · Ideogram 4.6 dev<sup>R</sup> · MOSS-Image SFT · SenseNova U1.6 · MiniMax H3-Image<sup>R</sup> |
+| **Image editing** | FLUX.1 Kontext dev<sup>NC</sup> · Qwen-Image-Edit 2511 · Qwen-Image-Layered · and from the row above Ideogram 4.6 dev, FLUX.2 klein 4B, FLUX 3 Image Klein, Qwen-Image 2.1 Turbo, Krea 2 Turbo, MOSS-Image SFT, SenseNova U1.6, MiniMax H3-Image |
 | **Video** | Wan 2.1 T2V 1.3B, I2V 14B and FLF2V 14B · Wan 2.2 TI2V 5B and I2V A14B · HunyuanVideo 1.5<sup>R</sup> |
-| **Video with sound** | LTX-2.5<sup>R</sup> · MiniMax H3<sup>R</sup> |
-| **Guided video** | Wan 2.1 VACE 1.3B · Wan 2.2 VACE Fun A14B · Wan 2.2 Fun Control 5B · Wan 2.2 Animate 14B · SCAIL-2 · MAGREF 14B |
+| **Video with sound** | LTX-2.5<sup>R</sup> · MiniMax H3<sup>R</sup> · SANA-Video 2.5 few-step<sup>R</sup> |
+| **Guided video** | Wan 2.1 VACE 1.3B · Wan 2.2 VACE Fun A14B · Wan 2.2 Fun Control 5B · Wan 2.2 Animate 14B · SCAIL-2 · MAGREF 14B · Loxi-Edit (replace a person) |
 | **Talking people** | Wan 2.2 S2V 14B · HuMo 1.7B and 17B · InfiniteTalk |
 | **Speech** | Kokoro v1.0 · Chatterbox, Chatterbox Turbo and Chatterbox Multilingual (23 languages) · Qwen3-TTS 12Hz 0.6B Base, 1.7B CustomVoice and 1.7B VoiceDesign · VoxCPM2 (30 languages, 48 kHz, voice design and cloning) · OmniVoice (600+ languages, 24 kHz, voice design and cloning)<sup>NC</sup> |
 | **Speech to text** | Whisper large-v3 turbo, with subtitles · Cohere Transcribe 2.0 and Nano (14 languages, word timestamps, timing of a known text) |
 | **Music** | ACE-Step 1.5 (turbo and base) · ACE Music V1 Flash<sup>R</sup> · Stable Audio 3 (small music, small sfx, medium)<sup>R</sup> · MiniMax Music 3<sup>R</sup> · YuE2<sup>NC</sup> |
 | **Stems** | BS-RoFormer · Mel-Band RoFormer · Demucs htdemucs, htdemucs_ft and htdemucs_6s |
-| **Sound for video** | MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
+| **Sound effects and sound for video** | MOSS-SoundEffect v2.0 (from text, up to 30 s at 48 kHz) · MMAudio small 16 kHz and large 44.1 kHz<sup>NC</sup> |
 | **3D from a picture** | TRELLIS.2 · Pixal3D, from one picture or several views · Direct3D-V3, fine detail on a coarse mesh · Hunyuan3D 2.1, shape and textures<sup>R</sup> |
-| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Pictures: Kandinsky ImageSR 2.0 and 2.0 Flash (x1, x2, x4) · Video: RelayVSR (2x, 4x) and Kandinsky VSR (2x, 2.25x, 4x) · Faces: GFPGAN v1.4 and RestoreFormer++ |
+| **Restoration** | Pictures and video: SeedVR2 3B and 7B · Pictures: Kandinsky ImageSR 2.0 and 2.0 Flash (x1, x2, x4) · Video: RelayVSR (2x, 4x) and Kandinsky VSR (2x, 2.25x, 4x), ObsSplat (2x to 8x, more frames) and TaoMate-RefVSR (2x, 3x; guided by reference pictures)<sup>NC R</sup> · Audio: Overtone · Faces: GFPGAN v1.4 and RestoreFormer++ |
 
 And around them:
 
@@ -133,7 +137,8 @@ And around them:
 - **Your own checkpoints:** merge two, or bake LoRAs into one. The new file is in the model list as soon as the run ends.
 
 <sub><b>NC</b>: the model's licence is for non-commercial use. <b>R</b>: the licence has limits by region or company
-revenue, or other conditions; those of MiniMax H3 and H3-Image do not cover the EU, the UK, South Korea or the US, and that of
+revenue, or other conditions; those of MiniMax H3 and H3-Image, and so of the SANA-Video 2.5 few-step files and TaoMate-RefVSR, do not
+cover the EU, the UK, South Korea or the US, and that of
 Hunyuan3D 2.1 does not cover the EU, the UK or South Korea.
 [Models](docs/models.md) has the licence, the link and a first workflow for each.</sub>
 

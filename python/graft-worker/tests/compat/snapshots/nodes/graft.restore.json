@@ -112,6 +112,27 @@
       "vae": {"type": "Model<kandinsky_vsr_vae>"}
     }
   },
+  "LoadObsSplatModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<obssplat>"}
+    }
+  },
+  "LoadOvertoneModel@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<diffusion_model>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "fp32", "bf16"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<overtone>"}
+    }
+  },
   "LoadRelayVSRDecoder@1": {
     "version": "1.0",
     "inputs": {
@@ -154,6 +175,48 @@
     },
     "outputs": {
       "vae": {"type": "Model<seedvr2_vae>"}
+    }
+  },
+  "LoadTaoMateRefVSR@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<h3>"},
+      "folder": {"type": "ModelDir<diffusion_model>"},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<h3>"},
+      "taomate": {"type": "Model<taomate_refvsr>"}
+    }
+  },
+  "ObsSplatUpscaleVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<obssplat>"},
+      "video": {"type": "Video"},
+      "scale": {"type": "Int", "default": 4, "min": 2.0, "max": 8.0},
+      "time": {"type": "Int", "default": 1, "min": 1.0, "max": 8.0},
+      "scene_cuts": {"type": "String", "default": "auto", "choices": ["auto", "on", "off"]},
+      "tile": {"type": "Int", "default": 0, "min": 0.0, "max": 1024.0},
+      "roi": {"type": "String", "default": ""},
+      "lora": {"type": "ModelFile<lora>", "optional": true},
+      "lora_strength": {"type": "Float", "default": 1.0, "min": -4.0, "max": 4.0},
+      "exposure": {"type": "Float", "default": 0.0, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
+    }
+  },
+  "OvertoneRestoreAudio@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<overtone>"},
+      "audio": {"type": "Audio"},
+      "steps": {"type": "Int", "default": 2, "min": 1.0, "max": 8.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}}
+    },
+    "outputs": {
+      "audio": {"type": "Audio"}
     }
   },
   "PerspectiveCorrect@1": {
@@ -259,6 +322,32 @@
     },
     "outputs": {
       "frames": {"type": "Image"}
+    }
+  },
+  "TaoMateRefVSRUpscaleVideo@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<h3>"},
+      "taomate": {"type": "Model<taomate_refvsr>"},
+      "clip": {"type": "Clip<h3>"},
+      "vae": {"type": "Vae<h3>", "requires": ["encoder"]},
+      "audio_vae": {"type": "Vae<h3>", "requires": ["encoder"]},
+      "video": {"type": "Video"},
+      "text": {"type": "String", "default": ""},
+      "picture_1": {"type": "Image", "optional": true},
+      "picture_2": {"type": "Image", "optional": true},
+      "picture_3": {"type": "Image", "optional": true},
+      "picture_4": {"type": "Image", "optional": true},
+      "hd_frame": {"type": "Image", "optional": true},
+      "scale": {"type": "Int", "default": 2, "min": 2.0, "max": 4.0},
+      "size": {"type": "String", "default": ""},
+      "steps": {"type": "Int", "default": 2, "min": 1.0, "max": 4.0},
+      "sigma": {"type": "Float", "default": 0.5, "min": 0.05, "max": 1.0},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "picture_size": {"type": "String", "default": "match clip", "choices": ["match clip", "release (2048)"]}
+    },
+    "outputs": {
+      "video": {"type": "Video"}
     }
   },
   "TemporalDenoise@1": {

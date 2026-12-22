@@ -5,6 +5,40 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-22
+
+### Added
+
+- **SANA-Video 2.5:** video with synchronised stereo sound and speech from one prompt, 5 to 15 s at 768p, with nodes that write the
+  three-part prompt (LTX pack, template "SANA-Video 2.5 text to video with sound"). The few-step files (NVIDIA's bf16 file or an int8 repack)
+  are labelled with the MiniMax H3 Community License, the base model with Apache-2.0. The runs used the int8 few-step file; the base model and
+  the prompt writer were not run with real weights. Core has the new schedulers `uniform` and `sana_video25_fewstep` and the sampler
+  `flow_renoise`.
+- **SenseNova U1.6:** one 8B model for text to image, editing with one or more pictures and self-correction (a first picture, the model's
+  critique, a revision), with 8-step and 4-step LoRAs (core pack, templates "SenseNova U1.6 text to image" and "SenseNova U1.6 edit a
+  picture", Apache-2.0). It reads int8 ConvRot or bf16 single files, the release folder or GGUF; the runs used the int8 file.
+- **TaoMate-RefVSR:** video upscaling x2, x3 and x4 on MiniMax H3 Ref2VA with a prompt, up to four reference pictures and an HD opening
+  frame (restoration pack, template "TaoMate-RefVSR video upscale"). MiniMax H3 licence, no commercial use. It was run at x2 and x3 on clips of
+  up to 81 frames; x4, longer clips, 2K output and the int8 and bf16 bases were not run.
+- **Loxi-Edit:** replace the person in a video with the character of one picture, streamed in chunks with the clip's sound kept (core pack,
+  template "Loxi-Edit character replacement", 1.3B, four steps, Apache-2.0).
+- **ObsSplat:** video upscaling x2 to x8 and up to x8 the frames, with scene cuts, tiles, a region and LoRA adapters (restoration pack, template
+  "ObsSplat video upscale and frame interpolation", Apache-2.0).
+- **MOSS-SoundEffect v2.0:** sound effects and ambience from English or Chinese text, up to 30 s at 48 kHz (music pack, template
+  "MOSS-SoundEffect sound effect", Apache-2.0).
+- **Overtone:** compressed or band-limited audio (MP3, AAC, Ogg, Opus, low-passed) restored to 48 kHz stereo in two flow steps, base and
+  small models (restoration pack, template "Overtone restore audio", Apache-2.0).
+- Graft now offers downloads for 218 models instead of 200.
+
+### Changed
+
+- The 0.1.x freeze has the new nodes, model rules and downloads added; nothing that 0.1.2 promised changed.
+
+### Fixed
+
+- An Assistant answer that went on after a stop, and ended between two looks of the panel, now shows its end.
+- With Work offline on, the sizes of a setup are estimated instead of asked for from the package servers.
+
 ## [0.1.2] - 2026-12-22
 
 ### Added
@@ -1000,7 +1034,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/afterlab/graft/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/afterlab/graft/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/afterlab/graft/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.7...v0.1.0

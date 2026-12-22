@@ -66,6 +66,7 @@
       "krea2": {
         "latent": {"channels": 16, "downscale": 8, "size_step": 16}
       },
+      "loxi_edit": {},
       "moss": {
         "latent": {"channels": 128, "downscale": 16}
       },
@@ -85,6 +86,7 @@
       "sdxl": {
         "latent": {"channels": 4, "downscale": 8}
       },
+      "sensenova_u16": {},
       "wan21": {
         "latent": {"channels": 16, "downscale": 8, "size_step": 16, "kind": "video", "temporal": 4, "frames_rule": "4n+1"}
       },
@@ -254,7 +256,11 @@
       {"kind": "text_encoder", "subtype": "qwen35_27b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 5120]}, {"name": "model.layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "visual.patch_embed.proj.weight"}]},
       {"kind": "text_encoder", "subtype": "qwen35_27b", "prefixes": [""], "tensors": [{"name": "model.embed_tokens.weight", "shape": [248320, 5120]}, {"name": "model.layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "model.layers.0.linear_attn.A_log"}, {"name": "model.visual.patch_embed.proj.weight"}]},
       {"kind": "text_encoder", "subtype": "qwen35_27b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [248320, 5120]}, {"name": "layers.63.input_layernorm.weight", "shape": [5120]}, {"name": "layers.0.linear_attn.A_log"}]},
-      {"kind": "diffusion_model", "arch": "ideogram46", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "llm_cond_proj.weight", "shape": [null, null]}, {"name": "reference_latent_indicator.weight", "shape": [2, null]}, {"name": "layers.0.attention.qkv.weight"}]}
+      {"kind": "diffusion_model", "arch": "ideogram46", "prefixes": ["", "model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "llm_cond_proj.weight", "shape": [null, null]}, {"name": "reference_latent_indicator.weight", "shape": [2, null]}, {"name": "layers.0.attention.qkv.weight"}]},
+      {"kind": "diffusion_model", "arch": "sensenova_u16", "prefixes": ["", "diffusion_model.", "model.diffusion_model."], "tensors": [{"name": "language_model.model.layers.0.self_attn.q_proj_mot_gen.weight", "shape": [null, null]}, {"name": "language_model.model.norm_mot_gen.weight", "shape": [null]}, {"name": "fm_modules.fm_head.conv1.weight", "shape": [null, null, 3, 3]}, {"name": "vision_model.embeddings.patch_embedding.weight", "shape": [null, 3, 16, 16]}]},
+      {"kind": "diffusion_model", "arch": "sensenova_u16", "tensors": [{"name": "language_model.model.layers.0.self_attn.q_proj_mot_gen.weight", "shape": [null, null]}, {"name": "language_model.model.norm_mot_gen.weight", "shape": [null]}, {"name": "fm_modules.fm_head.conv1.weight", "shape": [null, null, 3, 3]}, {"name": "vision_model.embeddings.patch_embedding.weight", "shape": [null, 3, 16, 16]}], "folder": true, "config": {"model_type": "neo_chat"}, "files": ["config.json", "vocab.json"]},
+      {"kind": "diffusion_model", "arch": "loxi_edit", "tensors": [{"name": "high_noise_model/patch_embedding.weight", "shape": [null, 16, 1, 2, 2]}, {"name": "low_noise_model/patch_embedding.weight", "shape": [null, 16, 1, 2, 2]}, {"name": "high_noise_model/blocks.29.ffn.2.weight"}, {"name": "low_noise_model/blocks.29.ffn.2.weight"}], "folder": true, "files": ["high_noise_model/*", "low_noise_model/*", "replace.npz"]},
+      {"kind": "text_encoder", "subtype": "qwen3_1.7b", "prefixes": ["model.", "model.language_model.", ""], "tensors": [{"name": "embed_tokens.weight", "shape": [151936, 2048]}, {"name": "layers.27.input_layernorm.weight", "shape": [2048]}, {"name": "layers.0.self_attn.q_norm.weight"}]}
     ],
     "downloads": {
       "sd15": {"kind": "checkpoint", "arch": "sd15", "files": "06f71fade9172284"},
@@ -308,6 +314,11 @@
       "ideogram-4.6-edmd-3step-lora": {"kind": "lora", "arch": "ideogram46", "files": "3557f726a989962b"},
       "ideogram-4.6-outpaint-lora": {"kind": "lora", "arch": "ideogram46", "files": "53c1ff906a30ebf6"},
       "ideogram-4.6-upscale-lora": {"kind": "lora", "arch": "ideogram46", "files": "2631988af228d70e"},
+      "sensenova-u1.6-int8": {"kind": "diffusion_model", "arch": "sensenova_u16", "files": "c74cae353a0cc40f"},
+      "sensenova-u1.6-bf16": {"kind": "diffusion_model", "arch": "sensenova_u16", "files": "1fe8dac22f1e3557"},
+      "sensenova-u1.6-8step-lora": {"kind": "lora", "arch": "sensenova_u16", "files": "37bc833ba5d50dff"},
+      "sensenova-u1.6-4step-lora": {"kind": "lora", "arch": "sensenova_u16", "files": "522fdcc259116bd5"},
+      "sensenova-u1.6-q4": {"kind": "diffusion_model", "arch": "sensenova_u16", "files": "3b01a4b095849cd8"},
       "h3-fl2va-int8": {"kind": "diffusion_model", "arch": "h3", "files": "640f6c8e6f8a5647"},
       "h3-ref2va-int8": {"kind": "diffusion_model", "arch": "h3", "files": "d3e7141fc87a38a3"},
       "h3-text-encoder-int8": {"kind": "text_encoder", "arch": "qwen3vl_32b_h3", "files": "6197bc1dbdbb7ccb"},
@@ -356,8 +367,10 @@
       "wan22-i2v-4step-low-lora": {"kind": "lora", "arch": "wan21", "files": "4967bde9ac3fb8ef"},
       "yolov10m": {"kind": "annotator", "arch": "dwpose_det", "files": "e5a6a935f4a7aaa1"},
       "sam2-hiera-large": {"kind": "sam", "files": "649eec19fc07cb39"},
+      "loxi-edit": {"kind": "diffusion_model", "arch": "loxi_edit", "folder": true, "files": "093603623b43532c"},
       "wav2vec2-base-chinese": {"kind": "audio_encoder", "arch": "wav2vec2_base", "files": "616eecdaf36248c9"},
       "ideogram-4.6-dmd2-2step-lora": {"kind": "lora", "arch": "ideogram46", "files": "221a8856df8c7380"},
+      "sensenova-u1.6-tokenizer": {"kind": "diffusion_model", "folder": true, "files": "f0f171e395a55f3a"},
       "qwen3vl-8b-int8": {"kind": "text_encoder", "arch": "qwen3vl_8b", "files": "3ae28b7988d11330"},
       "qwen3vl-4b-int8": {"kind": "text_encoder", "arch": "qwen3vl_4b", "files": "aef0eca733c30fab"},
       "qwen3-4b": {"kind": "text_encoder", "arch": "qwen3_4b", "files": "cf4baf4ea83a5b0d"}
@@ -460,10 +473,26 @@
             "video": {"channels": 128, "downscale": 32, "kind": "video", "temporal": 8, "frames_rule": "8n+1"}
           }
         }
+      },
+      "sana_video25": {
+        "latent": {
+          "channels": 128,
+          "downscale": 32,
+          "size_step": 32,
+          "kind": "av",
+          "temporal": 8,
+          "frames_rule": "8n+1",
+          "audio_rate": 40.0,
+          "sample_rate": 32000,
+          "parts": {
+            "audio": {"channels": 64, "downscale": 1, "kind": "audio", "audio_rate": 40.0, "sample_rate": 32000},
+            "video": {"channels": 128, "downscale": 32, "kind": "video", "temporal": 8, "frames_rule": "8n+1"}
+          }
+        }
       }
     },
     "model_kinds": ["diffusion_model", "latent_upscaler", "lora", "model_patch", "text_encoder", "vae"],
-    "types": ["graft.core.frame_guides", "graft.ltx.dfr_keyframes"],
+    "types": ["graft.core.frame_guides", "graft.ltx.dfr_keyframes", "graft.core.llm"],
     "model_rules": [
       {"kind": "vae", "arch": "ltx2", "capabilities": ["encoder"], "tensors": [{"name": "encoder.conv_in.conv.weight", "shape": [null, 48, 3, 3, 3]}, {"name": "decoder.conv_in.conv.weight", "shape": [null, 128, 3, 3, 3]}, {"name": "per_channel_statistics.mean-of-means", "shape": [128]}]},
       {"kind": "vae", "arch": "ltx2", "subtype": "diffusion_decoder", "capabilities": ["encoder"], "tensors": [{"name": "encoder.conv_in.conv.weight", "shape": [null, 48, 3, 3, 3]}, {"name": "decoder.det_stages.0.0.attn.qkv.weight", "shape": [null, null]}, {"name": "decoder.diff_blocks.0.attn.qkv.weight", "shape": [null, null]}]},
@@ -473,7 +502,9 @@
       {"kind": "diffusion_model", "arch": "ltx2", "prefixes": ["model.diffusion_model.", "diffusion_model."], "tensors": [{"name": "audio_patchify_proj.weight", "shape": [null, 128]}, {"name": "patchify_proj.weight", "shape": [null, 128]}]},
       {"kind": "lora", "arch": "ltx2", "prefixes": ["diffusion_model.", "transformer.", "base_model.model."], "tensors": [{"name": "transformer_blocks.0.attn1.to_q.lora_A.weight", "shape": [null, 4096]}]},
       {"kind": "lora", "arch": "ltx2", "prefixes": ["diffusion_model.", "transformer.", "base_model.model."], "tensors": [{"name": "transformer_blocks.0.attn1.to_q.lora_down.weight", "shape": [null, 4096]}]},
-      {"kind": "lora", "arch": "ltx2", "tensors": [{"name": "lora_unet_transformer_blocks_0_attn1_to_q.lora_down.weight", "shape": [null, 4096]}]}
+      {"kind": "lora", "arch": "ltx2", "tensors": [{"name": "lora_unet_transformer_blocks_0_attn1_to_q.lora_down.weight", "shape": [null, 4096]}]},
+      {"kind": "diffusion_model", "arch": "sana_video25", "tensors": [{"name": "video.x_embedder.proj.weight", "shape": [null, 128, 1, 1, 1]}, {"name": "audio.x_embedder.weight", "shape": [null, 64]}, {"name": "video.attn_res.final_proj.weight", "shape": [1, null]}]},
+      {"kind": "text_encoder", "subtype": "qwen3vl_4b", "tensors": [{"name": "model.language_model.embed_tokens.weight", "shape": [151936, 2560]}, {"name": "model.language_model.layers.35.mlp.down_proj.weight", "shape": [2560, 9728]}], "folder": true, "files": ["config.json", "tokenizer.json"]}
     ],
     "downloads": {
       "ltx-25-distilled-q8": {"kind": "diffusion_model", "arch": "ltx2", "files": "066c36eb4ae38557"},
@@ -481,7 +512,11 @@
       "ltx-25-distilled-q3": {"kind": "diffusion_model", "arch": "ltx2", "files": "efc5b9e96ce8c5f7"},
       "ltx-25-text-encoder": {"kind": "text_encoder", "arch": "gemma4u_12b", "files": "e9fd176af8545848"},
       "ltx-25-video-vae": {"kind": "vae", "arch": "ltx2", "files": "5b8b29e5be5568ef"},
-      "ltx-25-audio-vae": {"kind": "vae", "arch": "ltx2", "files": "67f2d3ff27a07430"}
+      "ltx-25-audio-vae": {"kind": "vae", "arch": "ltx2", "files": "67f2d3ff27a07430"},
+      "sana-video-25-fewstep-int8": {"kind": "diffusion_model", "arch": "sana_video25", "files": "891acbcf703db672"},
+      "sana-video-25-fewstep": {"kind": "diffusion_model", "arch": "sana_video25", "files": "41bc24bedb3a42f7"},
+      "sana-video-25-base": {"kind": "diffusion_model", "arch": "sana_video25", "files": "b1c8431e832ee302"},
+      "sana-video-25-text-encoder": {"kind": "text_encoder", "arch": "qwen3vl_4b", "folder": true, "files": "541a46034e3b3d37"}
     }
   },
   "graft.media": {
@@ -596,6 +631,9 @@
       "minimax_music3": {
         "latent": {"channels": 128, "downscale": 1, "kind": "audio", "audio_rate": 86.1328125, "sample_rate": 44100}
       },
+      "moss_sfx": {
+        "latent": {"channels": 128, "downscale": 1, "kind": "audio", "audio_rate": 50.0, "sample_rate": 48000}
+      },
       "stable_audio": {
         "latent": {"channels": 256, "downscale": 1, "kind": "audio", "audio_rate": 10.7666015625, "sample_rate": 44100}
       },
@@ -622,7 +660,8 @@
       {"kind": "vae", "arch": "stable_audio", "capabilities": ["encoder"], "prefixes": ["pretransform.model.", ""], "tensors": [{"name": "bottleneck.running_std", "shape": [1]}, {"name": "encoder.layers.0.transformers.0.self_attn.to_qkv.weight", "shape": [null, null]}, {"name": "decoder.layers.3.transformers.0.self_attn.to_qkv.weight", "shape": [null, null]}]},
       {"kind": "music_model", "arch": "yue2", "tensors": [{"name": "model.layers.0.nar_self_attn.q_proj.weight", "shape": [null, null]}, {"name": "llm2vae.weight", "shape": [null, null]}], "folder": true, "config": {"model_type": "yue2"}, "files": ["qwen.tiktoken"]},
       {"kind": "vae", "arch": "yue2", "capabilities": ["encoder"], "tensors": [{"name": "decoder.layers.0.weight_v", "shape": [null, 64, 7]}, {"name": "decoder.layers.1.layers.1.weight_v", "shape": [null, null, 12]}, {"name": "decoder.layers.6.layers.1.weight_v", "shape": [null, null, 4]}, {"name": "encoder.layers.0.weight_v", "shape": [null, 2, 7]}]},
-      {"kind": "vae", "arch": "yue2", "tensors": [{"name": "decoder.layers.0.weight_v", "shape": [null, 64, 7]}, {"name": "decoder.layers.1.layers.1.weight_v", "shape": [null, null, 12]}, {"name": "decoder.layers.6.layers.1.weight_v", "shape": [null, null, 4]}]}
+      {"kind": "vae", "arch": "yue2", "tensors": [{"name": "decoder.layers.0.weight_v", "shape": [null, 64, 7]}, {"name": "decoder.layers.1.layers.1.weight_v", "shape": [null, null, 12]}, {"name": "decoder.layers.6.layers.1.weight_v", "shape": [null, null, 4]}]},
+      {"kind": "diffusion_model", "arch": "moss_sfx", "prefixes": ["", "transformer.", "model.diffusion_model."], "tensors": [{"name": "patch_embedding.weight", "shape": [null, 128, 1]}, {"name": "condition_embedder.time_proj.weight"}, {"name": "blocks.0.attn2.to_q.weight"}, {"name": "scale_shift_table", "shape": [1, 2, null]}]}
     ],
     "downloads": {
       "ace-step-15-turbo": {"kind": "diffusion_model", "arch": "ace_step", "files": "44422c25f237c48b"},
@@ -637,6 +676,9 @@
       "ace-flash-dit": {"kind": "diffusion_model", "arch": "ace_flash", "folder": true, "files": "db8c77b2b46d155c"},
       "ace-flash-lm": {"kind": "llm", "arch": "ace_flash_lm", "folder": true, "files": "afb8ff8b5393d8ed"},
       "ace-flash-decoder": {"kind": "vae", "arch": "ace_flash", "files": "db53e3495217a0ce"},
+      "moss-soundeffect-v2-dit": {"kind": "diffusion_model", "arch": "moss_sfx", "files": "66555dd2ec95ffd0"},
+      "moss-soundeffect-v2-text-encoder": {"kind": "text_encoder", "arch": "qwen3_1.7b", "files": "f55ac2d5122ab0e3"},
+      "moss-soundeffect-v2-vae": {"kind": "vae", "arch": "moss_sfx", "files": "b7af4c8fa68c652b"},
       "yue2-3b": {"kind": "music_model", "arch": "yue2", "folder": true, "files": "294b35b93ac31505"},
       "yue2-vae": {"kind": "vae", "arch": "yue2", "files": "d0e8463f6499ba63"}
     }
@@ -651,6 +693,8 @@
       },
       "kandinsky_vsr_upscaler": {},
       "kandinsky_vsr_vae": {},
+      "obssplat": {},
+      "overtone": {},
       "relayvsr": {},
       "relayvsr_decoder": {},
       "seedvr2": {
@@ -659,9 +703,10 @@
       "seedvr2_vae": {
         "latent": {"channels": 16, "downscale": 8}
       },
+      "taomate_refvsr": {},
       "wan22.relayvsr": {"parent": "wan22"}
     },
-    "model_kinds": ["annotator", "diffusion_model", "face_restore", "vae"],
+    "model_kinds": ["annotator", "diffusion_model", "face_restore", "vae", "lora"],
     "types": [],
     "model_rules": [
       {"kind": "diffusion_model", "arch": "wan22.relayvsr", "subtype": "x4", "tensors": [{"name": "lq_proj_in.conv1.weight", "shape": [null, 768, 1, 1]}, {"name": "patch_embedding.weight", "shape": [null, 48, 1, 2, 2]}]},
@@ -675,7 +720,13 @@
       {"kind": "diffusion_model", "arch": "kandinsky_imagesr", "subtype": "flash", "tensors": [{"name": "transformer/bridge.weight"}, {"name": "transformer/time_embed_table"}, {"name": "transformer/visual_transformer_blocks.0.self_attention.qkv.weight"}], "folder": true, "files": ["transformer/diffusion_pytorch_model.safetensors"]},
       {"kind": "diffusion_model", "arch": "kandinsky_imagesr", "subtype": "base", "tensors": [{"name": "transformer/time_embed_table"}, {"name": "transformer/visual_transformer_blocks.0.visual_modulation_table"}, {"name": "transformer/visual_transformer_blocks.0.self_attention.to_query.weight"}], "folder": true, "files": ["transformer/diffusion_pytorch_model.safetensors"]},
       {"kind": "diffusion_model", "arch": "kandinsky_vsr", "tensors": [{"name": "transformer/pooled_bias"}, {"name": "transformer/visual_transformer_blocks.0.self_attention.to_query.weight"}, {"name": "latent_upscaler/_models.*"}], "folder": true, "files": ["transformer/diffusion_pytorch_model.safetensors", "latent_upscaler/diffusion_pytorch_model.safetensors"]},
-      {"kind": "vae", "arch": "kandinsky_vsr_vae", "tensors": [{"name": "vae/decoder.conv_in.conv.weight", "shape": [null, 64, 3, 3, 3]}, {"name": "vae/encoder.down.1.downsample.temporal_conv.0.conv.weight"}, {"name": "vae/decoder.norm_out.conv_y.weight"}], "folder": true, "files": ["vae/diffusion_pytorch_model.safetensors"]}
+      {"kind": "vae", "arch": "kandinsky_vsr_vae", "tensors": [{"name": "vae/decoder.conv_in.conv.weight", "shape": [null, 64, 3, 3, 3]}, {"name": "vae/encoder.down.1.downsample.temporal_conv.0.conv.weight"}, {"name": "vae/decoder.norm_out.conv_y.weight"}], "folder": true, "files": ["vae/diffusion_pytorch_model.safetensors"]},
+      {"kind": "diffusion_model", "arch": "obssplat", "tensors": [{"name": "flow.raft.feature_encoder.convnormrelu.0.weight"}, {"name": "encoder.rvrt.deform_align.backward_1.implicit.q.weight"}, {"name": "fusion.embed.0.weight"}, {"name": "decoder.inp.weight"}]},
+      {"kind": "lora", "arch": "obssplat", "tensors": [{"name": "decoder.inp.lora_A"}]},
+      {"kind": "lora", "arch": "obssplat", "tensors": [{"name": "encoder.rvrt.deform_align.backward_1.proj_q.lora_A"}]},
+      {"kind": "diffusion_model", "arch": "overtone", "subtype": "base", "tensors": [{"name": "down_low.weight"}, {"name": "freq_pos", "shape": [1, 68, 1, null]}, {"name": "blocks.0.attn_f.qkv.weight"}, {"name": "t_embedder.mlp.0.weight"}]},
+      {"kind": "diffusion_model", "arch": "overtone", "subtype": "small", "tensors": [{"name": "down3.weight"}, {"name": "freq_pos", "shape": [1, 32, 1, null]}, {"name": "blocks.0.attn_f.qkv.weight"}, {"name": "t_embedder.mlp.0.weight"}]},
+      {"kind": "diffusion_model", "arch": "taomate_refvsr", "tensors": [{"name": "blocks.0.attn.qkv_proj.lora_a", "shape": [null, null]}, {"name": "spatial_residual.depthwise.weight", "shape": [null, 1, 1, 3, 3]}], "folder": true, "config": {"model_type": "taomate_refvsr"}, "files": ["config.json", "adapter.safetensors", "upsampler.safetensors"]}
     ],
     "downloads": {
       "gfpgan-v1-4": {"kind": "face_restore", "files": "2e09c3c99eb17bd5"},
@@ -685,6 +736,9 @@
       "kandinsky-imagesr-2.0": {"kind": "diffusion_model", "arch": "kandinsky_imagesr", "folder": true, "files": "7f44e325009012fa"},
       "kandinsky-vsr-2.0": {"kind": "diffusion_model", "arch": "kandinsky_vsr", "folder": true, "files": "501e524667dc8d7d"},
       "kandinsky-vsr-2.0-vae": {"kind": "vae", "arch": "kandinsky_vsr_vae", "folder": true, "files": "ee418340f14dde46"},
+      "obssplat": {"kind": "diffusion_model", "arch": "obssplat", "files": "3a63961e3577ac30"},
+      "overtone-base": {"kind": "diffusion_model", "arch": "overtone", "files": "77ee18aed9c08960"},
+      "overtone-small": {"kind": "diffusion_model", "arch": "overtone", "files": "d6d365e05061e9bf"},
       "relayvsr-x4-int8": {"kind": "diffusion_model", "arch": "wan22.relayvsr", "files": "37867ac860108290"},
       "relayvsr-x4-decoder": {"kind": "vae", "arch": "relayvsr_decoder", "files": "d7a407bd3764f1b6"},
       "relayvsr-x2-int8": {"kind": "diffusion_model", "arch": "wan22.relayvsr", "files": "80d4a4f911ae570b"},
@@ -693,7 +747,8 @@
       "seedvr2-3b-fp16": {"kind": "diffusion_model", "arch": "seedvr2", "files": "8ac19f4e970d25ba"},
       "seedvr2-7b-fp8": {"kind": "diffusion_model", "arch": "seedvr2", "files": "680f3887df4cf852"},
       "seedvr2-7b-sharp-fp8": {"kind": "diffusion_model", "arch": "seedvr2", "files": "f78b1a52cda465cb"},
-      "seedvr2-vae": {"kind": "vae", "arch": "seedvr2", "files": "36e7fc349e85cac8"}
+      "seedvr2-vae": {"kind": "vae", "arch": "seedvr2", "files": "36e7fc349e85cac8"},
+      "taomate-refvsr": {"kind": "diffusion_model", "arch": "taomate_refvsr", "folder": true, "files": "b807b0b2d4654dfe"}
     }
   },
   "graft.std": {"archs": {}, "model_kinds": [], "types": ["graft.secret"]},

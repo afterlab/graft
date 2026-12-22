@@ -1,6 +1,6 @@
 [project]
 name = "graft-restore-nodes"
-version = "0.1.2"
+version = "0.1.3"
 description = "Graft restoration nodes: video pre-pass, perspective correction, face restoration, SeedVR2 image and video upscaling, Kandinsky ImageSR picture upscaling, Kandinsky VSR video upscaling, RelayVSR streaming video upscaling, ObsSplat space-time video upscaling and Overtone audio restoration."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
