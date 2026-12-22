@@ -68,7 +68,7 @@ On a 24 GB card, with the int8 few-step repack, the text encoder in fp8 and unlo
 The 5 s fire dancer of the repack's card (seed 42) shows the same courtyard, the dancer and the ring of fire as the repack's
 published bf16 and int8 clips, with the crackle of fire under it; the noise generator differs, so the frames do not match pixel for
 pixel. Whisper reads the 10 s kitchen dialogue back as the two lines of the prompt ("almost there" heard as "analyst there"). The base
-model was not run.
+model, the Write SANA-Video prompt node with a real instruct model, and the fp8, mxfp8, nvfp4 and w*a8 repacks were not run.
 
 ## Limits
 

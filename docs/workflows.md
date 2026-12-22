@@ -436,10 +436,10 @@ Each image family also ships text to image, image to image, hires fix and tiled 
 tab, or the start screen). Image to image and tiled upscale start from your picture: pick it in Load Image. Family pages with files, nodes, defaults and limits are in [families](families/).
 
 The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio). The audio packs
-bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song` and `stable-audio-3-proof`
+bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-proof` and `moss-sfx-chinese-and-ambience`
 (`graft-music`), `stems-vocals` and `stems-demucs-karaoke` (`graft-stems`), `mmaudio-sound-for-video` (`graft-mmaudio`), and
 `kokoro-voices`, `chatterbox-clone`, `qwen3-tts-voices`, `voxcpm2-clone`, `omnivoice-languages`, `whisper-subtitles` and `cohere-align-lyrics` (`graft-tts`). Templates for the audio families
-(`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `stems-vocals`, `stems-demucs-karaoke`,
+(`ace-step-song`, `ace-flash-song`, `yue2-song`, `minimax-music3-song`, `stable-audio-3-music`, `moss-sound-effect`, `stems-vocals`, `stems-demucs-karaoke`,
 `mmaudio-sound-for-video`, `kokoro-speech`, `chatterbox-clone`, `qwen3-tts-clone`, `voxcpm2-voice-design`, `omnivoice-clone`, `whisper-subtitles`, `cohere-transcribe-subtitles`) are in Library sidebar > Templates.
 
 ### 3D and restoration
@@ -470,7 +470,7 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`perspective-correct`](../python/plugins/graft-restore/examples/perspective-correct.graft) | a page photographed at an angle made flat, and a leaning building straightened; no model needed |
 
 Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`,
-`kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale`, `taomate-refvsr-upscale`, `obssplat-upscale-video` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
+`kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale`, `taomate-refvsr-upscale`, `obssplat-upscale-video`, `overtone-restore-audio` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
 background is already transparent.
 
 <p align="center">
