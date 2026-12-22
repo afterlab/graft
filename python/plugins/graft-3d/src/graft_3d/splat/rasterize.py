@@ -1,0 +1,258 @@
+"""A pure-PyTorch Gaussian splat rasteriser (forward and backward through autograd; no compiled extension), CPU or CUDA.
+
+Adapted from gsplat's reference implementation (nerfstudio-project/gsplat, gsplat/cuda/_torch_impl.py, Apache-2.0; see SOURCE.md):
+the projection of each Gaussian through a pinhole camera (EWA: the 3D covariance through the Jacobian of the projection, with the
+camera-space position clamped to 1.3 x the field of view, plus a 0.3 px low-pass), the 3-sigma footprint, spherical harmonics up to
+degree 3 evaluated per Gaussian from the camera's direction, and front-to-back alpha compositing per pixel with gsplat's rules
+(alpha capped at 0.999, contributions under 1/255 skipped, a pixel done once its transmittance would fall to 1e-4). One rule is
+Graft's: a pixel takes a Gaussian only inside its 3-sigma box (gsplat lets every pixel of a tile the box touches take it), so the
+picture does not depend on the tiling.
+
+Compositing works on (pixel, Gaussian) pairs, a band of picture rows at a time so memory stays bounded for millions of Gaussians:
+the pairs sorted by pixel and depth, each pixel's transmittance a running product (see `composite`). The Rust viewer
+(crates/graft-ui/src/media/splat/raster.rs) draws by the same rules with 16 x 16 px tiles; a test holds the two equal on a small
+scene.
+
+Cameras are world-to-camera matrices in OpenCV's convention (x right, y down, z forward) with intrinsics `fx, fy, cx, cy`.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+
+import torch
+
+from graft_3d.splat.value import Splat
+
+EPS2D = 0.3
+ALPHA_MIN = 1.0 / 255.0
+ALPHA_MAX = 0.999
+T_MIN = 1e-4
+SH_C0 = 0.28209479177387814
+SH_C1 = 0.4886025119029199
+SH_C2 = (1.0925484305920792, -1.0925484305920792, 0.31539156525252005, -1.0925484305920792, 0.5462742152960396)
+SH_C3 = (-0.5900435899266435, 2.890611442640554, -0.4570457994644658, 0.3731763325901154, -0.4570457994644658, 1.445305721320277,
+         -0.5900435899266435)
+# Viewer field of view (radians, across the shorter side) and the margin the bounding sphere is framed with.
+FRAME_MARGIN = 1.05
+
+
+@dataclass
+class Camera:
+    """A pinhole camera: `viewmat` [4, 4] world to camera (OpenCV axes), focal lengths and principal point in pixels."""
+
+    viewmat: torch.Tensor
+    fx: float
+    fy: float
+    cx: float
+    cy: float
+    width: int
+    height: int
+    near: float = 0.01
+
+    @property
+    def position(self) -> torch.Tensor:
+        r, t = self.viewmat[:3, :3], self.viewmat[:3, 3]
+        return -r.T @ t
+
+
+def up_rotation(up: tuple[float, float, float] | torch.Tensor) -> torch.Tensor:
+    """The rotation that turns `up` to +y (a scene's own frame to the viewer's y-up one): the shortest turn, or a half turn about x
+    when `up` is -y."""
+    u = torch.as_tensor(up, dtype=torch.float64)
+    u = u / u.norm()
+    y = torch.tensor([0.0, 1.0, 0.0], dtype=torch.float64)
+    c = float(u @ y)
+    if c > 1 - 1e-9:
+        return torch.eye(3)
+    if c < -1 + 1e-9:
+        return torch.diag(torch.tensor([1.0, -1.0, -1.0]))
+    v = torch.linalg.cross(u, y)
+    k = torch.tensor([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]], dtype=torch.float64)
+    return (torch.eye(3, dtype=torch.float64) + k + k @ k / (1 + c)).float()
+
+
+def orbit_camera(splat: Splat, *, yaw: float, pitch: float, fov: float, width: int, height: int, zoom: float = 1.0,
+                 pan: tuple[float, float] = (0.0, 0.0), up: tuple[float, float, float] | None = None) -> Camera:
+    """The viewer's orbit camera: around the splat's framed centre (Splat.frame), `yaw` and `pitch` in radians about the up axis
+    (yaw 0, pitch 0 looks along the scene's forward axis, as the photo of a Sharp splat was taken), `fov` radians across the
+    shorter side, `zoom` 1 framing the whole radius, `pan` in radii along the view's right and up."""
+    centre, radius = splat.frame()
+    c = up_rotation(up if up is not None else splat.up)
+    sy, cy, sp, cp = math.sin(yaw), math.cos(yaw), math.sin(pitch), math.cos(pitch)
+    back = torch.tensor([cp * sy, sp, cp * cy])
+    right = torch.nn.functional.normalize(torch.linalg.cross(torch.tensor([0.0, 1.0, 0.0]), back), dim=0)
+    upv = torch.linalg.cross(back, right)
+    target = c @ centre + (right * pan[0] + upv * pan[1]) * radius
+    distance = radius / math.sin(fov / 2) * FRAME_MARGIN / zoom
+    eye = target + back * distance
+    rcc = torch.stack([right, -upv, -back])
+    viewmat = torch.eye(4)
+    viewmat[:3, :3] = rcc @ c
+    viewmat[:3, 3] = -(rcc @ eye)
+    focal = min(width, height) / 2 / math.tan(fov / 2)
+    return Camera(viewmat, focal, focal, width / 2, height / 2, int(width), int(height), near=radius * 1e-3)
+
+
+def quat_to_rotmat(q: torch.Tensor) -> torch.Tensor:
+    q = torch.nn.functional.normalize(q, dim=-1)
+    w, x, y, z = q.unbind(-1)
+    return torch.stack([1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+                        2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+                        2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)], dim=-1).reshape(q.shape[:-1] + (3, 3))
+
+
+def covariances(quats: torch.Tensor, log_scales: torch.Tensor) -> torch.Tensor:
+    m = quat_to_rotmat(quats) * torch.exp(log_scales)[..., None, :]
+    return m @ m.transpose(-1, -2)
+
+
+def sh_colors(sh0: torch.Tensor, shN: torch.Tensor, dirs: torch.Tensor) -> torch.Tensor:
+    """RGB per Gaussian from its spherical harmonics seen along `dirs` (from the camera to the Gaussian), plus 0.5, at least 0."""
+    out = SH_C0 * sh0
+    k = shN.shape[1]
+    if k:
+        d = torch.nn.functional.normalize(dirs, dim=-1)
+        x, y, z = d[:, :1], d[:, 1:2], d[:, 2:3]
+        out = out - SH_C1 * y * shN[:, 0] + SH_C1 * z * shN[:, 1] - SH_C1 * x * shN[:, 2]
+        if k > 3:
+            xx, yy, zz, xy, yz, xz = x * x, y * y, z * z, x * y, y * z, x * z
+            out = (out + SH_C2[0] * xy * shN[:, 3] + SH_C2[1] * yz * shN[:, 4] + SH_C2[2] * (2 * zz - xx - yy) * shN[:, 5]
+                   + SH_C2[3] * xz * shN[:, 6] + SH_C2[4] * (xx - yy) * shN[:, 7])
+            if k > 8:
+                out = (out + SH_C3[0] * y * (3 * xx - yy) * shN[:, 8] + SH_C3[1] * xy * z * shN[:, 9]
+                       + SH_C3[2] * y * (4 * zz - xx - yy) * shN[:, 10] + SH_C3[3] * z * (2 * zz - 3 * xx - 3 * yy) * shN[:, 11]
+                       + SH_C3[4] * x * (4 * zz - xx - yy) * shN[:, 12] + SH_C3[5] * z * (xx - yy) * shN[:, 13]
+                       + SH_C3[6] * x * (xx - 3 * yy) * shN[:, 14])
+    return (out + 0.5).clamp_min(0.0)
+
+
+@dataclass
+class Projected:
+    means2d: torch.Tensor  # [N, 2] px
+    conics: torch.Tensor  # [N, 3] inverse 2D covariance a, b, c
+    depths: torch.Tensor  # [N]
+    radii: torch.Tensor  # [N] int, 0 = not drawn
+    opacities: torch.Tensor  # [N] after the sigmoid (and the antialiasing compensation)
+    colors: torch.Tensor  # [N, 3]
+
+
+def project(means: torch.Tensor, quats: torch.Tensor, scales: torch.Tensor, opacities: torch.Tensor, sh0: torch.Tensor, shN: torch.Tensor,
+            cam: Camera, antialiased: bool = False) -> Projected:
+    """gsplat's fully fused projection (_torch_impl._fully_fused_projection with _persp_proj) for one camera."""
+    vm = cam.viewmat.to(means)
+    r, t = vm[:3, :3], vm[:3, 3]
+    mc = means @ r.T + t
+    cov = r @ covariances(quats, scales) @ r.T
+    tx, ty, tz = mc.unbind(-1)
+    tz_safe = torch.where(tz.abs() < 1e-12, torch.full_like(tz, 1e-12), tz)
+    tan_x, tan_y = 0.5 * cam.width / cam.fx, 0.5 * cam.height / cam.fy
+    lim_xp, lim_xn = (cam.width - cam.cx) / cam.fx + 0.3 * tan_x, cam.cx / cam.fx + 0.3 * tan_x
+    lim_yp, lim_yn = (cam.height - cam.cy) / cam.fy + 0.3 * tan_y, cam.cy / cam.fy + 0.3 * tan_y
+    cx_ = tz_safe * torch.clamp(tx / tz_safe, min=-lim_xn, max=lim_xp)
+    cy_ = tz_safe * torch.clamp(ty / tz_safe, min=-lim_yn, max=lim_yp)
+    zero = torch.zeros_like(tz)
+    j = torch.stack([cam.fx / tz_safe, zero, -cam.fx * cx_ / tz_safe ** 2, zero, cam.fy / tz_safe, -cam.fy * cy_ / tz_safe ** 2],
+                    dim=-1).reshape(-1, 2, 3)
+    cov2 = j @ cov @ j.transpose(-1, -2)
+    means2d = torch.stack([cam.fx * tx / tz_safe + cam.cx, cam.fy * ty / tz_safe + cam.cy], dim=-1)
+    a, b, c = cov2[:, 0, 0], 0.5 * (cov2[:, 0, 1] + cov2[:, 1, 0]), cov2[:, 1, 1]
+    det_orig = a * c - b * b
+    a, c = a + EPS2D, c + EPS2D
+    det = (a * c - b * b).clamp_min(1e-10)
+    conics = torch.stack([c / det, -b / det, a / det], dim=-1)
+    half = (a + c) / 2
+    v1 = half + torch.sqrt((half * half - det).clamp_min(0.01))
+    radius = torch.ceil(3.0 * torch.sqrt(v1))
+    valid = (det > 1e-10) & (tz > cam.near) & torch.isfinite(means2d).all(-1) & torch.isfinite(radius)
+    inside = ((means2d[:, 0] + radius > 0) & (means2d[:, 0] - radius < cam.width) & (means2d[:, 1] + radius > 0)
+              & (means2d[:, 1] - radius < cam.height))
+    radii = torch.where(valid & inside, radius, torch.zeros_like(radius)).detach().to(torch.int64)
+    opac = torch.sigmoid(opacities)
+    if antialiased:
+        opac = opac * torch.sqrt((det_orig / det).clamp_min(0.0))
+    colors = sh_colors(sh0, shN, means - cam.position.to(means))
+    return Projected(means2d, conics, tz, radii, opac, colors)
+
+
+def _pairs(p: Projected, rows: tuple[int, int], width: int, height: int, rank: torch.Tensor):
+    """Every (pixel, Gaussian) pair of the picture rows `rows` whose pixel lies inside the Gaussian's 3-sigma box, sorted by pixel,
+    then front to back (depth, then index): the pixels, the Gaussians."""
+    dev = p.means2d.device
+    m, r = p.means2d.detach(), p.radii.to(p.means2d.dtype)
+    x0 = torch.ceil(m[:, 0] - r - 0.5).clamp(0, width).to(torch.int64)
+    x1 = (torch.floor(m[:, 0] + r - 0.5) + 1).clamp(0, width).to(torch.int64)
+    y0 = torch.ceil(m[:, 1] - r - 0.5).clamp(rows[0], rows[1]).to(torch.int64)
+    y1 = (torch.floor(m[:, 1] + r - 0.5) + 1).clamp(rows[0], rows[1]).to(torch.int64)
+    w, h = (x1 - x0).clamp_min(0), (y1 - y0).clamp_min(0)
+    counts = torch.where(p.radii > 0, w * h, torch.zeros_like(w))
+    gauss = torch.repeat_interleave(torch.arange(len(counts), device=dev), counts)
+    start = torch.cumsum(counts, 0) - counts
+    local = torch.arange(len(gauss), device=dev) - start[gauss]
+    pixel = (y0[gauss] + local // w[gauss]) * width + x0[gauss] + local % w[gauss]
+    order = torch.argsort(pixel * len(rank) + rank[gauss])
+    return pixel[order], gauss[order]
+
+
+def composite(p: Projected, width: int, height: int, background: torch.Tensor, *, max_pairs: int = 8_000_000,
+              check: Callable[[], None] | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+    """Front-to-back alpha compositing of the projected Gaussians: RGB [H, W, 3] over `background` and alpha [H, W].
+
+    The picture is done in bands of rows sized so a band holds about `max_pairs` (pixel, Gaussian) pairs. In a band the pairs are
+    sorted by pixel and depth, and each pixel's transmittance before a Gaussian is the product of (1 - alpha) of the ones in front
+    of it (a sum of logarithms in float64 per pixel); a Gaussian counts while the transmittance after it stays above 1e-4, which
+    is gsplat's sequential rule."""
+    dev, dtype = p.means2d.device, p.means2d.dtype
+    n = len(p.depths)
+    order = torch.sort(p.depths.detach(), stable=True).indices
+    rank = torch.empty(n, dtype=torch.int64, device=dev)
+    rank[order] = torch.arange(n, device=dev)
+    rgb = torch.zeros(height * width, 3, device=dev, dtype=dtype)
+    logt = torch.zeros(height * width, device=dev, dtype=torch.float64)
+    # Rows per band from the pairs a row holds on average.
+    r = p.radii[p.radii > 0].to(torch.float64)
+    per_row = float(((2 * r + 1) ** 2).sum()) / max(height, 1)
+    band = max(1, min(height, int(max_pairs / max(per_row, 1.0))))
+    for top in range(0, height, band):
+        if check is not None:
+            check()
+        pixel, gauss = _pairs(p, (top, min(height, top + band)), width, height, rank)
+        if len(pixel) == 0:
+            continue
+        px = torch.stack([pixel % width, pixel // width], -1).to(dtype) + 0.5
+        d = p.means2d[gauss] - px
+        con = p.conics[gauss]
+        sigma = 0.5 * (con[:, 0] * d[:, 0] ** 2 + con[:, 2] * d[:, 1] ** 2) + con[:, 1] * d[:, 0] * d[:, 1]
+        alpha = (p.opacities[gauss] * torch.exp(-sigma)).clamp_max(ALPHA_MAX)
+        keep = (sigma >= 0) & (alpha >= ALPHA_MIN)
+        pixel, gauss, alpha = pixel[keep], gauss[keep], alpha[keep]
+        if len(pixel) == 0:
+            continue
+        logs = torch.log1p(-alpha.to(torch.float64))
+        total = torch.cumsum(logs, 0)
+        before = total - logs
+        first = torch.ones(len(pixel), dtype=torch.bool, device=dev)
+        first[1:] = pixel[1:] != pixel[:-1]
+        segment = torch.cumsum(first.to(torch.int64), 0) - 1
+        before = before - before[first][segment]
+        counted = (before + logs) > math.log(T_MIN)
+        t_before = torch.exp(before).to(dtype)
+        weight = torch.where(counted, t_before * alpha, torch.zeros_like(alpha))
+        rgb = rgb.index_add(0, pixel, weight[:, None] * p.colors[gauss])
+        logt = logt.index_add(0, pixel, torch.where(counted, logs, torch.zeros_like(logs)))
+    trans = torch.exp(logt).to(dtype)
+    rgb = rgb + trans[:, None] * background.to(device=dev, dtype=dtype)
+    return rgb.reshape(height, width, 3), (1 - trans).reshape(height, width)
+
+
+def render(splat: Splat, cam: Camera, background: tuple[float, float, float] = (0.0, 0.0, 0.0), *, device: torch.device | str = "cpu",
+           check: Callable[[], None] | None = None) -> tuple[torch.Tensor, torch.Tensor]:
+    """One picture of `splat` from `cam`: RGB [H, W, 3] 0..1 and the coverage alpha [H, W], on CPU, back from any device."""
+    dev = torch.device(device)
+    with torch.no_grad():
+        p = project(splat.means.to(dev), splat.quats.to(dev), splat.scales.to(dev), splat.opacities.to(dev), splat.sh0.to(dev),
+                    splat.shN.to(dev), cam, splat.antialiased)
+        rgb, alpha = composite(p, cam.width, cam.height, torch.tensor(background), check=check)
+    return rgb.clamp(0, 1).cpu(), alpha.clamp(0, 1).cpu()
