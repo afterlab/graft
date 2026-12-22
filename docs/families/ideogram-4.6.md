@@ -6,7 +6,7 @@ draws text well and edits from reference pictures. Ported from diffusers (Apache
 (ideogram-oss, Apache-2.0); [SOURCE.md](../../python/plugins/graft-core-nodes/src/graft_core/families/ideogram46/SOURCE.md) lists what came from where.
 
 **Licence.** The weights are under the [Ideogram 4.6 Non-Commercial License](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL)<sup>R</sup>:
-the weights are free to use below a revenue limit, and above it you need a licence from Ideogram (the licence has the limit and the exact terms). The community LoRAs below are made from it and carry the same licence. The files are gated: accept
+the weights are free to use below 1 million USD yearly revenue, and above it you need a licence from Ideogram (not to offer it as a service for others; the licence has the exact terms). The community LoRAs below are made from it and carry the same licence. The files are gated: accept
 the terms on the model's Hugging Face page, then save a Hugging Face token in Preferences > Models. The download question
 names the gate and the licence. Ideogram 4.6 is in no starter set; it downloads only when a workflow asks for it.
 

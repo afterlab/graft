@@ -22,7 +22,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - **Ideogram 4.6 dev:** text to image with text that reads, and picture editing from reference pictures, with its step LoRAs (2 and 3
   steps), outpaint and restore LoRAs, a magic prompt that writes the JSON caption, a caption node and snapback that puts the
   untouched pixels back (core pack, templates "Ideogram 4.6 text to image" and "Ideogram 4.6 edit a picture"). The weights are free to
-  use below a revenue limit and need a licence from Ideogram above it, and they are gated: accept the terms on Hugging Face and save
+  use below 1 million USD yearly revenue and need a licence from Ideogram above it, and they are gated: accept the terms on Hugging Face and save
   your token ([Gated models](docs/models.md#gated-models)).
 - **OmniVoice:** text to speech in more than 600 languages at 24 kHz, a voice designed from attributes, cloning from a clip with its
   transcript, laughter and other sounds and pronunciation hints in the text (speech pack, template "OmniVoice clone a voice"). The

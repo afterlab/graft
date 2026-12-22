@@ -27,10 +27,10 @@ _MAGREF = ("apache-2.0", "https://github.com/MAGREF-Video/MAGREF", "")
 _MIT = ("mit", "", "")
 _IDEOGRAM46 = ("ideogram-4-6-non-commercial",
                "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-               "free below a revenue limit, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token")
+               "free below 1 million USD yearly revenue, a licence from Ideogram above it; gated: accept its terms on Hugging Face and save a token")
 _IDEOGRAM46_LORA = ("ideogram-4-6-non-commercial",
                     "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL",
-                    "free below a revenue limit, a licence from Ideogram above it (made from Ideogram 4.6 dev)")
+                    "free below 1 million USD yearly revenue, a licence from Ideogram above it (made from Ideogram 4.6 dev)")
 _YOLO10 = ("agpl-3.0", "https://huggingface.co/jameslahm/yolov10m",
            "software you offer with it has to be open source under the same licence")
 

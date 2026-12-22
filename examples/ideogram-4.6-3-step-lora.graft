@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000004612",
   "meta": {
     "title": "Ideogram 4.6 in 3 steps, fixed seed",
-    "description": "Ideogram 4.6 dev with the 3-step eDMD LoRA (lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA, its ComfyUI file, made from Ideogram 4.6 dev): the model's own schedule at 3 steps, no guidance, 1824x1024. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below a revenue limit; above it you need a licence from Ideogram.",
+    "description": "Ideogram 4.6 dev with the 3-step eDMD LoRA (lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA, its ComfyUI file, made from Ideogram 4.6 dev): the model's own schedule at 3 steps, no guidance, 1824x1024. Ideogram 4.6 dev is under the Ideogram 4.6 Non-Commercial License: free to use below 1 million USD yearly revenue; above it you need a licence from Ideogram.",
     "tags": [
       "ideogram-4.6",
       "example"
