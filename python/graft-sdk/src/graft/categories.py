@@ -47,6 +47,7 @@ CATEGORIES: dict[str, str] = {
     "image/effects": "Effects",
     "image/info": "Info",
     "image/io": "Load and Save",
+    "image/sensenova": "SenseNova U1.6",
     "image/size": "Size",
     "image/transform": "Transform",
     "image/upscale": "Upscale",

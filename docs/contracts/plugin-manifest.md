@@ -87,7 +87,7 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 | `detail` Detail and Restore | `crop-stitch` Crop and Stitch, `detect` Detect and Segment |
 | `diagnostics` Diagnostics | `faults` Faults and Timing, `models` Fake Models, `probes` Probes |
 | `examples` Examples | `image` Image, `toy` Toy denoiser, `video` Video |
-| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `size` Size, `transform` Transform, `upscale` Upscale |
+| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `sensenova` SenseNova U1.6, `size` Size, `transform` Transform, `upscale` Upscale |
 | `latent` Latent | `av` Audio and Video, `batch` Batch, `empty` Empty Latent, `info` Info, `inpaint` Inpaint, `upscale` Upscale, `vae` VAE Encode and Decode, `video` Video |
 | `loaders` Loaders | `3d` 3D models, `checkpoint` Checkpoint, `clip-vision` CLIP Vision, `diffusion-model` Diffusion Model, `llm` Language Model, `lora` LoRA, `patches` Patches, `restore` Restoration models, `style-model` Style Model, `text-encoders` Text Encoders, `upscale-model` Upscale Model, `vae` VAE |
 | `mask` Mask | `info` Info |
