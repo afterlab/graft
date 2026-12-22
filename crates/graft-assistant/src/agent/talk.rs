@@ -550,10 +550,13 @@ pub(super) struct About {
 pub(super) fn about(shared: &Shared, doc: &DocId) -> Option<About> {
     shared.engine.with_session(doc, |s| {
         let graph = s.snapshot();
+        let path = s.path().cloned();
+        // As its tab says it: a saved workflow by its file's name.
+        let named = path.as_deref().and_then(graft_core::types::docfile::stem);
         About {
             graph: graph.id.clone(),
-            title: graph.meta.title.clone(),
-            path: s.path().cloned(),
+            title: named.unwrap_or_else(|| graph.meta.title.clone()),
+            path,
         }
     })
 }

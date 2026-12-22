@@ -1251,6 +1251,10 @@ async fn a_chat_of_a_workflow_that_is_not_open_is_read_only_until_it_goes_on_her
     assert!(!s.read_only);
     assert_eq!(s.chat.head.graph, mine.id);
     assert_eq!(s.chat.head.path.as_deref(), Some(file.as_path()));
+    assert_eq!(
+        s.chat.head.workflow, "mine",
+        "named as its tab: by its file"
+    );
     let stored = &app.assistant.chats(&mine.id)[0];
     assert_eq!(
         (stored.id.as_str(), stored.graph.as_str()),
