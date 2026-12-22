@@ -1,0 +1,279 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "019d2a20-5e16-7a16-9a2c-5e05e0001601",
+  "meta": {
+    "title": "SenseNova U1.6 text to image",
+    "description": "A picture from a prompt with SenseNova U1.6, one model for text and pictures: the release's chat template and generation system message, 50 steps, CFG 4, timestep shift 3, a 4-megapixel 4:3 picture (2336x1760). The prompt is the model card's quick start. The int8 file needs the SenseNova U1.6 tokenizer download beside it. SenseNova U1.6 and its LoRAs are under Apache-2.0.",
+    "tags": [
+      "sensenova"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadSenseNovaU16",
+      "title": "SenseNova U1.6 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*int8*",
+            "kind": "diffusion_model",
+            "arch": "sensenova_u16"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_t2i": {
+      "type": "graft.core@1.0/SenseNovaTextToImage",
+      "title": "SenseNova text to image",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "prompt": {
+          "value": "A horizontal fashion editorial from an extremely close, low, wide-angle viewpoint, with a pronounced diagonal tilt. A woman with freckles and a broad, toothy smile fills the upper center; dark curls stream left across a red-orange building with rows of slanted windows. Small bright earrings and a necklace catch the light. She wears a lime-green plaid suit with wide lapels, one bent knee visible at lower left. The sleeve on the right extends toward the lens, its enlarged checks and seams heightening the foreshortening. Across her chest on the left, she supports a cone of crumpled brown paper packed with golden baked goods and long green leaves. Another glossy pastry is magnified and cropped in the extreme lower-right foreground. Deep clear blue sky frames the upper right, contrasting with the orange facade, green tailoring and golden food. The color is punchy, with direct light and a candid, energetic quality. No readable text or chart."
+        },
+        "negative": {
+          "value": ""
+        },
+        "bucket": {
+          "value": "4m"
+        },
+        "aspect_ratio": {
+          "value": "4:3"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "steps": {
+          "value": 50
+        },
+        "cfg": {
+          "value": 4
+        },
+        "shift": {
+          "value": 3
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.2/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_t2i:image"
+        },
+        "filename_prefix": {
+          "value": "sensenova-u1.6"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_t2i:prompt"
+        ],
+        "default": "A horizontal fashion editorial from an extremely close, low, wide-angle viewpoint, with a pronounced diagonal tilt. A woman with freckles and a broad, toothy smile fills the upper center; dark curls stream left across a red-orange building with rows of slanted windows. Small bright earrings and a necklace catch the light. She wears a lime-green plaid suit with wide lapels, one bent knee visible at lower left. The sleeve on the right extends toward the lens, its enlarged checks and seams heightening the foreshortening. Across her chest on the left, she supports a cone of crumpled brown paper packed with golden baked goods and long green leaves. Another glossy pastry is magnified and cropped in the extreme lower-right foreground. Deep clear blue sky frames the upper right, contrasting with the orange facade, green tailoring and golden food. The color is punchy, with direct light and a candid, energetic quality. No readable text or chart.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "bucket",
+        "type": "String",
+        "label": "Pixels",
+        "group": "Image",
+        "bind": [
+          "n_t2i:bucket"
+        ],
+        "default": "4m",
+        "widget": {
+          "select": {}
+        },
+        "constraints": {
+          "choices": [
+            "1m",
+            "2m",
+            "4m",
+            "8m",
+            "12m",
+            "16m"
+          ]
+        }
+      },
+      {
+        "name": "aspect_ratio",
+        "type": "String",
+        "label": "Aspect ratio",
+        "group": "Image",
+        "bind": [
+          "n_t2i:aspect_ratio"
+        ],
+        "default": "4:3",
+        "widget": {
+          "select": {}
+        },
+        "constraints": {
+          "choices": [
+            "1:1",
+            "4:3",
+            "3:4",
+            "3:2",
+            "2:3",
+            "16:9",
+            "9:16",
+            "21:9",
+            "9:21",
+            "3:1",
+            "1:3"
+          ]
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_t2i:steps"
+        ],
+        "default": 50,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "cfg",
+        "type": "Float",
+        "label": "CFG",
+        "group": "Sampling",
+        "bind": [
+          "n_t2i:cfg"
+        ],
+        "default": 4,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "SenseNova U1.6 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "sensenova_u16"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_t2i:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_seed": {
+          "pos": [
+            0,
+            250
+          ],
+          "width": 300
+        },
+        "n_t2i": {
+          "pos": [
+            0,
+            500
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            400,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,229 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "019d2a20-5e16-7a16-9a2c-5e05e0001602",
+  "meta": {
+    "title": "SenseNova U1.6 edit a picture",
+    "description": "Edit a picture from an instruction with SenseNova U1.6, as the release does: the picture is read by the model itself (at most 2048x2048 pixels), the instruction is guided at CFG 4 over 50 steps, and the output keeps the picture's aspect ratio at about 4 megapixels. More pictures go into image 2 to 4 of the edit node (Image-1, Image-2, ... in the instruction). SenseNova U1.6 and its LoRAs are under Apache-2.0.",
+    "tags": [
+      "sensenova",
+      "edit"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.1/LoadImage",
+      "inputs": {}
+    },
+    "n_model": {
+      "type": "graft.core@1.0/LoadSenseNovaU16",
+      "title": "SenseNova U1.6 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*int8*",
+            "kind": "diffusion_model",
+            "arch": "sensenova_u16"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_edit": {
+      "type": "graft.core@1.0/SenseNovaEdit",
+      "title": "SenseNova edit",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "instruction": {
+          "value": "put a red knitted scarf on the fox, keep everything else the same"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "steps": {
+          "value": 50
+        },
+        "cfg": {
+          "value": 4
+        },
+        "image_cfg": {
+          "value": 1
+        },
+        "shift": {
+          "value": 3
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.2/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_edit:image"
+        },
+        "filename_prefix": {
+          "value": "sensenova-u1.6-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Image",
+        "group": "Input",
+        "bind": [
+          "n_load:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "instruction",
+        "type": "String",
+        "label": "Instruction",
+        "group": "Prompt",
+        "bind": [
+          "n_edit:instruction"
+        ],
+        "default": "put a red knitted scarf on the fox, keep everything else the same",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_edit:steps"
+        ],
+        "default": 50,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "SenseNova U1.6 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "sensenova_u16"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_edit:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_model": {
+          "pos": [
+            0,
+            250
+          ],
+          "width": 300
+        },
+        "n_seed": {
+          "pos": [
+            0,
+            500
+          ],
+          "width": 300
+        },
+        "n_edit": {
+          "pos": [
+            400,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            400,
+            250
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
