@@ -132,7 +132,7 @@
     "doc": {"type": "string"},
     "scope": {"type": "string"},
     "moves": {"type": "list<{ids: list<string>, to?: [number, number], by?: [number, number]}>"},
-    "layout": {"type": "{nodes?: list<string>, stages?: list<{name?: string, nodes: list<string>}>, frames?: boolean}"},
+    "layout": {"type": "{nodes?: list<string>, stages?: list<{name?: string, nodes: list<string>}>, frames?: boolean, stages_as?: \"rows\" | \"columns\"}"},
     "name": {"type": "string"},
     "label": {"type": "string"},
     "base_revision": {"type": "integer", "min": 0}

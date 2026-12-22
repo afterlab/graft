@@ -341,7 +341,7 @@ impl Tools<'_> {
     /// Graft's own tidy: the layout when the model asks for stages, nodes or nothing else, the moves and the tab's name.
     async fn tidy(&self, args: &Value) -> Result<Answer, String> {
         let mut asked = only(args, &["moves", "name", "scope"]);
-        let laid = only(args, &["stages", "nodes"]);
+        let laid = only(args, &["stages", "nodes", "stages_as"]);
         let nothing_else = asked.get("moves").is_none() && asked.get("name").is_none();
         if laid.as_object().is_some_and(|l| !l.is_empty()) || nothing_else {
             asked["layout"] = laid;

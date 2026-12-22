@@ -57,7 +57,8 @@ sampled at the next larger size it can and cropped ([exact sizes](workflows.md#e
 fix, not protocol errors.
 
 `tidy_workflow` changes only the arrangement, as one undoable step: it moves nodes (to a place or by a step), lays out the
-graph, a selection or the stages the agent names (columns left to right, a frame titled with each stage's name) and names the tab.
+graph, a selection or the stages the agent names (each stage a band whose nodes read left to right in columns by their links, the
+stages as rows top to bottom or, with `stages_as: "columns"`, side by side; a frame titled with each stage's name) and names the tab.
 Links, inputs, modes, node titles, the interface and subgraphs are never touched; locked nodes and frames stay and the answer names
 them. For a saved workflow the name renames its file in its folder, as the tab's Rename does, after the approval in the app (the
 "Agent actions" row decides it like any agent request; headless it is denied unless that row allows it). A shipped example keeps its file.
