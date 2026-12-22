@@ -98,6 +98,10 @@
         "channels": 1024,
         "downscale": 16
       }
+    },
+    {
+      "id": "sharp",
+      "title": "Apple Sharp"
     }
   ],
   "opaque_types": [
@@ -1113,6 +1117,107 @@
       }
     },
     {
+      "id": "ImageToSplatSharp",
+      "version": "1.0",
+      "title": "Image to splat (Sharp)",
+      "category": "3d/splat",
+      "description": "Turn one photo into about 1.2 million 3D Gaussians in one pass of Apple Sharp: the photo is stretched to 1536 x 1536 as the release does, Sharp predicts a two-layer metric depth and two layers of Gaussians on a 768 x 768 grid, and they are placed in metres through the photo's own camera. The splat is in OpenCV axes (x right, y down, z forward) with the photo's camera at the origin looking along +z, so a camera can move from there by real distances (Render splat camera move; fov, width and height are the photo's camera for it). The camera comes from focal_mm (35 mm equivalent, as Load photo and focal length reads it from the photo) or, when above 0, fov. Views near the photo's look best: what the photo does not show is guessed.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<sharp>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "focal_mm",
+          "ty": "Float",
+          "label": "Focal length (mm)",
+          "description": "35 mm equivalent focal length of the photo's camera; 30 when unknown, as the release assumes.",
+          "constraints": {
+            "min": 1.0,
+            "max": 2000.0,
+            "step": 0.5
+          },
+          "default": 30.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "FOV",
+          "description": "Field of view across the photo's width, degrees; 0 = from the focal length.",
+          "constraints": {
+            "min": 0.0,
+            "max": 170.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "fov",
+          "ty": "Float"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.sharp.nodes:image_to_splat_sharp",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "apple sharp",
+        "depth",
+        "gaussian splat",
+        "metric",
+        "novel view",
+        "photo to splat",
+        "sharp",
+        "view synthesis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "LoadDINOv3",
       "version": "1.1",
       "title": "Load DINOv3 encoder",
@@ -1556,6 +1661,72 @@
       }
     },
     {
+      "id": "LoadPhotoFocalLength",
+      "version": "1.0",
+      "title": "Load photo and focal length",
+      "category": "3d/splat",
+      "description": "Read a photo and the focal length its camera wrote in it (EXIF), for nodes that need the camera, such as Image to splat (Sharp). The focal length is the 35 mm equivalent: FocalLengthIn35mmFilm, else FocalLength (a value below 10 mm is a phone's real focal length and is multiplied by 8.4), else 30 mm, as Apple's Sharp reads it; from_exif says whether the photo had one. fov is the matching angle across the photo's width. The picture is read as Load image reads it (turned upright by its EXIF orientation).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/*>",
+          "widget": {
+            "image": {}
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "focal_mm",
+          "ty": "Float"
+        },
+        {
+          "name": "fov",
+          "ty": "Float"
+        },
+        {
+          "name": "from_exif",
+          "ty": "Bool"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.sharp.nodes:load_photo_focal_length",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera",
+        "exif",
+        "field of view",
+        "focal length",
+        "load image",
+        "photo",
+        "sharp"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "LoadPixal3DEncoder",
       "version": "1.1",
       "title": "Load Pixal3D encoder",
@@ -1755,6 +1926,83 @@
         "sparse structure",
         "structured latent",
         "UNETLoader"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadSharp",
+      "version": "1.0",
+      "title": "Load Apple Sharp",
+      "category": "loaders/3d",
+      "description": "Read Apple Sharp from the release's checkpoint (sharp_2572gikvuh.pt, 2.8 GB). The file is a PyTorch pickle and is opened only with the weights-only reader: tensors alone, no code runs; anything else, or another model's file, is refused with the reason. Sharp computes in fp32, as the release does. The weights are under Apple's Machine Learning Research Model licence: research only, not for commercial use.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<mesh_model>",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "sharp"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<sharp>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.sharp.nodes:load_sharp",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "apple sharp",
+        "gaussian splat",
+        "load model",
+        "ml-sharp",
+        "monocular",
+        "photo to 3d",
+        "sharp",
+        "view synthesis"
       ],
       "category_labels": {
         "3d": "3D",
@@ -3075,6 +3323,168 @@
         "splat orbit",
         "splat video",
         "turntable"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "RenderSplatCameraMove",
+      "version": "1.0",
+      "title": "Render splat camera move",
+      "category": "3d/splat",
+      "description": "Move a camera by real distances from where a photo was taken and film the Gaussians, as Apple Sharp's release renders its videos: rotate forward (side to side while moving in and out), rotate (a circle facing the scene), swipe (left to right) or shake (side to side, then up and down). The camera starts at the origin looking along +z (OpenCV axes, as Image to splat (Sharp) gives the splat) and keeps looking at a point at the scene's near depth (its 10th percentile, at least 2 m). How far it moves follows the nearest part of the scene: sideways disparity times the view's diagonal times that depth, forward zoom times that depth. Pictures, coverage mask and video; CPU or CUDA.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "move",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "rotate forward",
+              "rotate",
+              "swipe",
+              "shake"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "rotate forward"
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "constraints": {
+            "min": 2,
+            "max": 720
+          },
+          "default": 60
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 16,
+            "max": 4096
+          },
+          "default": 768
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 16,
+            "max": 4096
+          },
+          "default": 512
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "FOV",
+          "description": "Across the width, degrees: the photo's own (Image to splat (Sharp) gives it) keeps the first frame as the photo.",
+          "constraints": {
+            "min": 5.0,
+            "max": 170.0,
+            "step": 0.5
+          },
+          "default": 60.0
+        },
+        {
+          "name": "disparity",
+          "ty": "Float",
+          "description": "Sideways reach, as the release's max_disparity.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.08
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Forward reach, as the release's max_zoom.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.15
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "widget": {
+            "color": {
+              "alpha": false
+            }
+          },
+          "constraints": {},
+          "default": "#000000"
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 30.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.sharp.nodes:render_splat_camera_move",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera move",
+        "dolly",
+        "gaussian splat render",
+        "novel view",
+        "parallax",
+        "shake",
+        "sharp",
+        "splat video",
+        "swipe"
       ],
       "category_labels": {
         "3d": "3D",
@@ -5239,8 +5649,34 @@
         "name": "DINOv3 License (NAF: Apache-2.0)",
         "url": "https://huggingface.co/Comfy-Org/Pixal3D"
       }
+    },
+    {
+      "id": "apple-sharp",
+      "title": "Apple Sharp (photo to 3D Gaussians)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "apple/Sharp",
+        "revision": "50753d96c1f7ad0bae4184ddfb6aa98bca975f29",
+        "patterns": [
+          "sharp_2572gikvuh.pt"
+        ]
+      },
+      "files": [
+        {
+          "path": "sharp_2572gikvuh.pt",
+          "size": 2809738232,
+          "sha256": "94211a75198c47f61fca7d739ba08a215418d8d398d48fddf023baccc24f073d"
+        }
+      ],
+      "arch": "sharp",
+      "license": {
+        "name": "Apple Machine Learning Research Model License",
+        "url": "https://huggingface.co/apple/Sharp/blob/main/LICENSE",
+        "note": "research only, non-commercial use"
+      }
     }
   ],
-  "manifest_hash": "8413171588c73de44093f7ce3b8c2f1aabd161aaa6afe1ca7da2c170c3a0e80e",
-  "code_hash": "c6b1394cc3192851fb96a0322de492917153329328f857354d5adc7270fca48f"
+  "manifest_hash": "5af64dd64f4ef717b2fe449b3edb85cc83eb07677edcbc6cd9125667cc404886",
+  "code_hash": "9caf609cc0bfef53fa9e7ff19f104f42a306099d81fb6e72af64ca90bd269c1b"
 }
