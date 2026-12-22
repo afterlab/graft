@@ -9,5 +9,5 @@ from graft_core.loading.vae import encode as vae_encode
 
 __all__ = ["FamilySpec", "LatentLayout", "NetworkAdapter", "SamplingDefaults", "TextSlot", "VaeEntry", "find_family", "register_family", "register_vae",
            "vae_encode", "vae_for"]
-PROVISIONAL = ("FamilySpec.activation", "FamilySpec.lora", "FamilySpec.lora_component", "FamilySpec.patch_points", "FamilySpec.preview",
+PROVISIONAL = ("FamilySpec.activation", "FamilySpec.vaes", "FamilySpec.lora", "FamilySpec.lora_component", "FamilySpec.patch_points", "FamilySpec.preview",
                "FamilySpec.reference_nodes", "FamilySpec.references", "FamilySpec.tiny", "FamilySpec.token_extras", "fitting", "fitting_variant")

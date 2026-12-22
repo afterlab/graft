@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from typing import Any
 
 import graft as g
 from graft import In, Out
@@ -108,6 +109,20 @@ def _shapes(path) -> dict[str, tuple[int, ...]]:
     return {k: v.shape for k, v in tensors.items()}
 
 
+def _served(spec: Any, family: str, entry: Any, found: dict, what: str) -> Any:
+    """The VAE of `spec` (its `vae`, then each of its `vaes`, in its own layout) that a file detected as `entry` serves: the same
+    weights, or the family's own latent space on them (Ideogram 4.6 on the FLUX.2 VAE, SANA-Video 2.5 on the LTX-2.5 and H3 audio
+    VAEs). None fits: a refusal naming what the family takes."""
+    offered = []
+    for i, vid in enumerate((spec.vae, *spec.vaes)):
+        served = vae_registry.vae_for({"vae": vid})
+        want = spec.layout(family).channels if i == 0 or served.layout is None else served.layout(family).channels
+        if entry.id in (served.id, served.reads) and want == found.get("latent_channels"):
+            return served
+        offered.append(f"the {served.reads or vid} VAE with {want} latent channels")
+    raise g.UserError(f"{what}; {spec.title} takes {' or '.join(offered)}")
+
+
 @g.node(
     id="LoadVAE",
     version="1.1",
@@ -151,13 +166,8 @@ def load_vae_file(ctx: g.Context, *, vae: g.ModelFileRef, dtype: str, family: st
     elif family != "auto" and arch != "flux1" and found.get("latent_channels") == 4:
         arch = family  # SD 1.x and SDXL autoencoders are the same network with a different latent scale
     elif family not in ("auto", arch) and (spec := find_family(family)) is not None and spec.vae:
-        want = spec.layout(family).channels
-        served = vae_registry.vae_for({"vae": spec.vae})
-        if entry.id not in (served.id, served.reads) or want != found.get("latent_channels"):
-            raise g.UserError(f"{vae.name or path.name} is a {found.get('latent_channels')}-channel {label} VAE; {spec.title} takes "
-                              f"the {served.reads or spec.vae} VAE with {want} latent channels")
+        entry = _served(spec, family, entry, found, f"{vae.name or path.name} is a {found.get('latent_channels')}-channel {label} VAE")
         arch = family  # a shared autoencoder serving another family (same weights and latent scale)
-        entry = served  # or the family's own latent space on the same weights (Ideogram 4.6 on the FLUX.2 VAE)
     if arch == "sd15":
         found["scaling_factor"] = sd15_scale.SCALING_FACTOR
     if entry.id != vae_registry.DEFAULT:

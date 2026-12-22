@@ -112,6 +112,7 @@ class FamilySpec:
     load_network: Callable[[dict], Any] | None = None  # descriptor -> CPU or meta module (the @g.model_loader target)
     text: tuple[TextSlot, ...] = ()
     vae: str | None = None  # VAE component id in graft_core.components.vae.registry ("kl")
+    vaes: tuple[str, ...] = ()  # more VAE ids the family takes, each in its own latent layout (the audio VAE of video with sound)
     lora: Callable[[str, Path | None], dict[str, Any]] | None = None  # (arch, base file) -> {"model": index}; base None -> text towers
     lora_component: str = "unet"  # the live module name LoRA targets and patch sync use for the network
     preview: str | None = None  # path of the family's preview_matrices.json
