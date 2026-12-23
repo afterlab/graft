@@ -105,9 +105,19 @@ def _card_is_full(err: Exception) -> bool:
     return g.is_out_of_memory(err) and not isinstance(err, MemoryError) and "can't allocate memory" not in str(err)
 
 
+def keep_detail(frames: torch.Tensor, out: torch.Tensor, detail: float) -> torch.Tensor:
+    """The bicubic upscale of every frame plus `detail` times what the decoder added to it (the decoder's own base, ComfyUI's VSRDecode
+    detail), eight frames at a time."""
+    th, tw = out.shape[1:3]
+    for i in range(0, out.shape[0], 8):
+        base = F.interpolate(frames[i:i + 8].to(out.device, out.dtype).permute(0, 3, 1, 2), size=(th, tw), mode="bicubic", align_corners=False).permute(0, 2, 3, 1)
+        out[i:i + 8] = (base + detail * (out[i:i + 8] - base)).clamp(0, 1)
+    return out
+
+
 @g.node(
     id="RelayVSRUpscaleVideo",
-    version="1.1",
+    version="1.2",
     title="RelayVSR upscale video",
     category="restore/relayvsr",
     keywords=["relayvsr", "video upscale", "video super resolution", "4x", "2x", "flicker", "temporal", "streaming"],
@@ -125,12 +135,14 @@ def _card_is_full(err: Exception) -> bool:
         In("seed", "Seed", default=g.seed("fixed", 42), widget=g.w.seed()),
         In("scale", "Float", default=0.0, min=0.0, max=4.0, step=0.05, advanced=True,
            description="Output size as a multiple of the input, at most the model's native factor (0 = native: 4 or 2)."),
+        In("detail", "Float", default=1.0, min=0.0, max=1.0, step=0.01, advanced=True,
+           description="How much of the detail the decoder adds to the bicubic upscale of each frame is kept (1 = all, as the release)."),
     ],
     outputs=[Out("video", "Video")],
     device="gpu", models=["model", "decoder"], chain=True,
     cache="disk",
 )
-def relayvsr_upscale_video(ctx: g.Context, *, model, decoder, video, window, blend_frames, seed, scale) -> dict:
+def relayvsr_upscale_video(ctx: g.Context, *, model, decoder, video, window, blend_frames, seed, scale, detail=1.0) -> dict:
     unread_settings(ctx, model, decoder)
     if video.frames is None:
         raise g.UserError("this video is not loaded into memory; load its frames first (Load video)")
@@ -173,6 +185,8 @@ def relayvsr_upscale_video(ctx: g.Context, *, model, decoder, video, window, ble
             if n == len(tries) or not _card_is_full(err):
                 raise
         ctx.check_cancelled()  # out here the failed try's tensors are gone
+    if float(detail) < 1.0:
+        out = keep_detail(frames, out, float(detail))
     if float(scale) and float(scale) != native:
         th, tw = max(1, round(frames.shape[1] * float(scale))), max(1, round(frames.shape[2] * float(scale)))
         out = torch.cat([F.interpolate(c.permute(0, 3, 1, 2), size=(th, tw), mode="bicubic", antialias=True, align_corners=False).clamp(0, 1)
