@@ -102,8 +102,7 @@ pub struct Shell {
     pub(crate) outputs_waiting: bool,
     /// A panel tab is being dragged: the closed regions show their drop places.
     panel_drag: bool,
-    /// The keyboard of the region headers, for the tests.
-    #[cfg(test)]
+    /// The keys and the drop line of the region headers.
     pub(crate) header_keys: std::rc::Rc<crate::frame::HeaderKeys>,
     _picker_subscription: Option<Subscription>,
     /// The rows editor of an HTTP request's fields, while it is open.
@@ -129,10 +128,14 @@ impl Shell {
             let set = panels.clone();
             register_panel(cx, kind.name(), move |_, _, _| set.handle(kind));
         }
-        let keys = std::rc::Rc::new(crate::frame::HeaderKeys::default());
-        #[cfg(test)]
-        let header_keys = keys.clone();
-        let area = crate::frame::dock_area(panels.clone(), cx.weak_entity(), keys, window, cx);
+        let header_keys = std::rc::Rc::new(crate::frame::HeaderKeys::default());
+        let area = crate::frame::dock_area(
+            panels.clone(),
+            cx.weak_entity(),
+            header_keys.clone(),
+            window,
+            cx,
+        );
 
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
         let setup = cx.new(|cx| SetupScreen::new(bridge.clone(), cx));
@@ -295,7 +298,6 @@ impl Shell {
             picker: None,
             bottom_waiting: None,
             panel_drag: false,
-            #[cfg(test)]
             header_keys,
             _picker_subscription: None,
             fields_editor: None,
@@ -727,9 +729,10 @@ impl Render for Shell {
                 this.set_breakpoint(bp, window, cx)
             });
         }
-        // A drag that ended anywhere (or was given up) leaves no drop places behind.
+        // A drag that ended anywhere (or was given up) leaves no drop places or lines behind.
         if !cx.has_active_drag() {
             self.panel_drag = false;
+            self.header_keys.drag_ended();
         }
         let content = div()
             .flex_1()
@@ -775,6 +778,7 @@ impl Render for Shell {
                 }),
             )
             .capture_any_mouse_up(cx.listener(|this, _, _, cx| {
+                this.header_keys.drag_ended();
                 if std::mem::take(&mut this.panel_drag) {
                     cx.notify();
                 }

@@ -131,13 +131,55 @@ impl Render for PanelGhost {
 /// tabs, Enter shows the tab under it and the menu key opens that tab's menu.
 #[derive(Default)]
 pub struct HeaderKeys {
+    /// Where a dragged tab would land now.
+    landing: Cell<Option<Landing>>,
     focus: RefCell<HashMap<DockPlacement, FocusHandle>>,
     cursor: RefCell<HashMap<DockPlacement, PanelKind>>,
     /// Where each header was drawn, for the menu the keyboard opens.
     places: RefCell<HashMap<DockPlacement, Bounds<Pixels>>>,
 }
 
+/// The place under a dragged panel tab: a tab (it goes before it), the room after a header's tabs, or a region's
+/// content (both of these: after the last tab).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Landing {
+    Tab(PanelKind),
+    End(DockPlacement),
+    Content(DockPlacement),
+}
+
 impl HeaderKeys {
+    /// A drag is over: no line is left behind.
+    pub fn drag_ended(&self) {
+        self.landing.set(None);
+    }
+
+    /// Follows the dragged tab over the place `me`: the line shows while it is there.
+    fn track(
+        self: &Rc<Self>,
+        me: Landing,
+    ) -> impl Fn(&DragMoveEvent<PanelDrag>, &mut Window, &mut App) + 'static {
+        let keys = self.clone();
+        move |e, window, _| {
+            let (over, now) = (e.bounds.contains(&e.event.position), keys.landing.get());
+            if over && now != Some(me) {
+                keys.landing.set(Some(me));
+                window.refresh();
+            } else if !over && now == Some(me) {
+                keys.landing.set(None);
+                window.refresh();
+            }
+        }
+    }
+
+    /// Whether the line of a place shows.
+    fn lands(&self, at: Landing) -> bool {
+        match (self.landing.get(), at) {
+            (Some(Landing::Content(r)), Landing::End(e)) => r == e,
+            (now, at) => now == Some(at),
+        }
+    }
+
     /// The keyboard goes to a region's header, the ring on the tab it shows.
     #[cfg(test)]
     pub fn focus_header(&self, region: DockPlacement, window: &mut Window, cx: &mut App) {
@@ -171,6 +213,7 @@ fn move_panel(
     window: &mut Window,
     cx: &mut App,
 ) {
+    keys.drag_ended();
     let moved = shell.update(cx, |shell, cx| {
         shell.move_panel(kind, to, window, cx);
         shell.region_of(kind)
@@ -417,11 +460,6 @@ fn kinds(group: &TabGroupContext, cx: &App) -> Vec<PanelKind> {
         .collect()
 }
 
-/// The group of a region's content, where a dropped tab joins the end of its tabs.
-fn content_group(region: DockPlacement) -> SharedString {
-    SharedString::from(format!("region-content-{}", region as usize))
-}
-
 impl RegionFrame {
     /// The region a group of panels is in; `None` for the workspace.
     fn region(&self, group: &TabGroupContext, cx: &App) -> Option<DockPlacement> {
@@ -544,7 +582,6 @@ impl RegionFrame {
         } else {
             tk::ColorRole::Muted
         };
-        let over = SharedString::from(format!("panel-tab-{}", kind as usize));
         let (shell, keys) = (self.shell.clone(), self.keys.clone());
         let first = kinds.first() == Some(&kind);
         let (menu_shell, menu_keys, kinds) =
@@ -552,7 +589,6 @@ impl RegionFrame {
         div()
             .id(("panel-tab", kind as usize))
             .debug_selector(move || format!("panel-tab {}", kind.name()))
-            .group(over.clone())
             .role(Role::Tab)
             .aria_label(kind.title())
             .aria_selected(active)
@@ -584,14 +620,15 @@ impl RegionFrame {
             .on_drag(PanelDrag(kind), move |_, _, _, cx| {
                 cx.new(|_| PanelGhost(kind.title()))
             })
+            .on_drag_move(self.keys.track(Landing::Tab(kind)))
             .on_drop(move |drag: &PanelDrag, window, cx| {
                 let to = PanelMove::To(region, Some(kind));
                 move_panel(&shell, &keys, drag.0, to, false, window, cx);
             })
             .child(kind.title())
-            .child(landing(first).group_drag_over::<PanelDrag>(over, |s| {
-                s.bg(theme::color(tk::ColorRole::Foreground))
-            }))
+            .when(self.keys.lands(Landing::Tab(kind)), |d| {
+                d.child(landing(first))
+            })
             .when(active && !alone, |d| {
                 d.child(
                     div()
@@ -616,16 +653,15 @@ impl RegionFrame {
 
     /// The rest of a header's left part: a tab dropped there, or on the region under it, goes after the last tab.
     fn end_place(&self, region: DockPlacement) -> Stateful<Div> {
-        let over = SharedString::from(format!("panel-end-{}", region as usize));
         let (shell, keys) = (self.shell.clone(), self.keys.clone());
         div()
             .id(("panel-end", region as usize))
             .debug_selector(move || format!("panel-end {}", region_name(region)))
-            .group(over.clone())
             .flex_1()
             .min_w(theme::px_space(tk::Space::L))
             .h_full()
             .relative()
+            .on_drag_move(self.keys.track(Landing::End(region)))
             .on_drop(move |drag: &PanelDrag, window, cx| {
                 move_panel(
                     &shell,
@@ -637,15 +673,9 @@ impl RegionFrame {
                     cx,
                 );
             })
-            .child(
-                landing(false)
-                    .group_drag_over::<PanelDrag>(over, |s| {
-                        s.bg(theme::color(tk::ColorRole::Foreground))
-                    })
-                    .group_drag_over::<PanelDrag>(content_group(region), |s| {
-                        s.bg(theme::color(tk::ColorRole::Foreground))
-                    }),
-            )
+            .when(self.keys.lands(Landing::End(region)), |d| {
+                d.child(landing(false))
+            })
     }
 }
 
@@ -659,8 +689,7 @@ struct Tab {
     ring: bool,
 }
 
-/// The line that shows where a dragged tab lands: before a tab, or after the last one. It takes no room and
-/// shows only while a tab is dragged over its place.
+/// The line that shows where a dragged tab lands: before a tab, or after the last one. It takes no room.
 fn landing(first: bool) -> Div {
     let width = theme::px_size(tk::Size::SelectionEdge);
     // In the middle of the gap before its place; the first tab has none before it.
@@ -670,11 +699,13 @@ fn landing(first: bool) -> Div {
         theme::px_space(tk::Space::L) / 2.0
     };
     div()
+        .debug_selector(|| "panel-landing".into())
         .absolute()
         .top_0()
         .bottom_0()
         .left(-(gap + width / 2.0))
         .w(width)
+        .bg(theme::color(tk::ColorRole::Foreground))
 }
 
 /// A tab's menu: to another region (at the end of its tabs) or one place along its own.
@@ -810,7 +841,7 @@ impl TabGroupRenderer for RegionFrame {
             // A tab dropped on a region joins the end of its tabs.
             .when_some(region, |d, region| {
                 d.debug_selector(move || format!("region-content {}", region_name(region)))
-                    .group(content_group(region))
+                    .on_drag_move(self.keys.track(Landing::Content(region)))
                     .on_drop(move |drag: &PanelDrag, window, cx| {
                         let to = PanelMove::To(region, None);
                         move_panel(&shell, &keys, drag.0, to, false, window, cx);

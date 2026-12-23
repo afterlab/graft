@@ -292,6 +292,64 @@ fn header_focused(
     cx.update(|window, cx| keys.header_focused(region, window, cx))
 }
 
+/// Press a tab and hold it over `to`, as a hand does before letting go.
+fn hold(cx: &mut VisualTestContext, kind: PanelKind, to: Point<Pixels>) {
+    let from = found(cx, &tab(kind)).center();
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    for at in [from + point(px(12.0), px(4.0)), to, to] {
+        cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
+    }
+    draw(cx);
+}
+
+fn let_go(cx: &mut VisualTestContext, at: Point<Pixels>) {
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    draw(cx);
+}
+
+#[gpui_kit::test]
+fn a_line_shows_where_a_dragged_tab_lands(cx: &mut TestAppContext) {
+    let dir = Dir::new("dock-line");
+    let (shell, _events, cx) = wide(&dir, cx);
+    show(&shell, Workflows, cx);
+    show(&shell, Outputs, cx);
+    assert!(
+        drawn(cx, "panel-landing").is_none(),
+        "no line without a drag"
+    );
+    // Over a tab: in the gap before it.
+    let (models, outputs) = (found(cx, &tab(Models)), found(cx, &tab(Outputs)));
+    hold(cx, Assistant, models.center());
+    let line = found(cx, "panel-landing");
+    assert!(
+        line.left() > outputs.right() && line.right() < models.left(),
+        "{line:?} between {outputs:?} and {models:?}"
+    );
+    // Over another region's content: after its last tab.
+    let content = found(cx, &format!("region-content {}", region_name(Left)));
+    let templates = found(cx, &tab(Templates));
+    cx.simulate_mouse_move(content.center(), MouseButton::Left, Modifiers::default());
+    draw(cx);
+    let line = found(cx, "panel-landing");
+    assert!(
+        line.left() > templates.right() && line.top() < templates.bottom(),
+        "{line:?} after {templates:?}"
+    );
+    // Over the canvas: no line, and none after the drop.
+    cx.simulate_mouse_move(
+        point(px(800.0), px(500.0)),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    draw(cx);
+    assert!(drawn(cx, "panel-landing").is_none());
+    cx.simulate_mouse_move(content.center(), MouseButton::Left, Modifiers::default());
+    let_go(cx, content.center());
+    assert!(drawn(cx, "panel-landing").is_none());
+    assert_eq!(tabs(&shell, cx)[0], [Workflows, Templates, Assistant]);
+}
+
 #[gpui_kit::test]
 fn the_tab_menu_moves_a_panel_from_the_keyboard_or_the_pointer(cx: &mut TestAppContext) {
     let dir = Dir::new("dock-menu");
