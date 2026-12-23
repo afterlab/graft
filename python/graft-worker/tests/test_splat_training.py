@@ -13,6 +13,7 @@ import unittest
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).parents[3]
 PLUGINS = ROOT / "python" / "plugins"
@@ -315,6 +316,32 @@ class Training(unittest.TestCase):
         self.assertGreater(len(R.bands(R.project(gt.means, gt.quats, gt.scales, gt.opacities, gt.sh0, gt.shN, CM.camera(cams, 1)), 24, 300)), 2)
         for k in grads[0]:
             self.assertLess(float((grads[0][k] - grads[1][k]).abs().max()), 1e-6 + 1e-5 * float(grads[0][k].abs().max()), k)
+        # bands no Gaussian reaches (the lower half of the picture here) are passed over
+        low = CM.camera(cams, 1)
+        low = R.Camera(low.viewmat, low.fx, low.fy, low.cx, low.cy - 14, low.width, low.height)
+        for p in params.values():
+            p.grad = None
+        T.draw(params, low, 0, True, lambda rgb, a: ((rgb - imgs[0]) ** 2).mean() + a.mean(), 300)
+        self.assertGreater(float(params["means"].grad.abs().sum()), 0)
+
+    def test_boxes_cut_to_where_alpha_shows_give_the_same_picture(self):
+        gen = torch.Generator().manual_seed(4)
+        n = 300
+        s = Splat(torch.randn(n, 3, generator=gen) * 0.4, torch.randn(n, 3, generator=gen) * 0.6 - 2.5, torch.randn(n, 4, generator=gen),
+                  torch.randn(n, generator=gen) * 3 - 2, torch.rand(n, 3, generator=gen), None)
+        _, cams, _, _ = scene(n=10, frames=2, size=40)
+        cam = CM.camera(cams, 0)
+        p = R.project(s.means, s.quats, s.scales, s.opacities, s.sh0, s.shN, cam, True)
+        tight = R._extents(p)
+        square = (torch.where(p.radii > 0, p.radii.float(), 0.0),) * 2
+        with mock.patch.object(R, "_extents", lambda q: square):  # the 3-sigma squares alone
+            want = R.composite(p, 40, 40, torch.zeros(3))
+            many = len(R._pairs(p, (0, 40), 40, 40, R.depth_rank(p))[0])
+        got = R.composite(p, 40, 40, torch.zeros(3))
+        few = len(R._pairs(p, (0, 40), 40, 40, R.depth_rank(p))[0])
+        self.assertTrue(torch.equal(want[0], got[0]) and torch.equal(want[1], got[1]))
+        self.assertLess(few, 0.7 * many)
+        self.assertTrue(bool((tight[0] <= p.radii).all()))
 
     def test_the_frames_are_read_from_disk_one_at_a_time(self):
         _, _, imgs, alphas = scene(n=30, frames=3, size=16)
@@ -338,7 +365,7 @@ class Training(unittest.TestCase):
         a, b = (T.train(T.FrameStore(self.dir / n, imgs, alphas), cams, short, device=torch.device("cpu")).splat for n in "gh")
         other = T.train(T.FrameStore(self.dir / "i", imgs, alphas), cams, T.Settings(steps=20, cap_max=800, pose_refine=False, seed=1),
                         device=torch.device("cpu")).splat
-        self.assertLess(float((a.means - b.means).abs().max()), 1e-4)  # the seed decides the run (up to float summation order)
+        self.assertTrue(all(torch.equal(getattr(a, k), getattr(b, k)) for k in ("means", "scales", "quats", "opacities", "sh0", "shN")))
         self.assertGreater(float((a.quats - other.quats).abs().max()), 1e-2)
 
     def test_the_upright_splat_and_cameras_see_what_the_trained_ones_saw(self):
@@ -366,6 +393,21 @@ class Training(unittest.TestCase):
             before = torch.einsum("mk,nkc->nmc", T.sh_basis(d, degree), shn)
             after = torch.einsum("mk,nkc->nmc", T.sh_basis(d @ r.T, degree), torch.einsum("ij,njc->nic", m, shn))
             self.assertLess(float((before - after).abs().max()), 1e-4, degree)
+
+    def test_a_frame_that_sees_no_gaussian_is_passed_over(self):
+        _, cams, imgs, alphas = scene(n=50, frames=5, size=16)
+        away = cams.viewmats.clone()
+        away[2, :3, 3] += torch.tensor([0.0, 0.0, -50.0])  # everything behind this camera
+        cams = Cameras(away, cams.intrinsics, 16, 16, points=cams.points, colors=cams.colors)
+        T.train(T.FrameStore(self.dir / "f", imgs, alphas), cams, T.Settings(steps=20, pose_refine=False), device=torch.device("cpu"))
+
+    def test_training_runs_in_the_workers_inference_mode(self):
+        _, cams, imgs, alphas = scene(n=50, frames=5, size=16)
+        with torch.inference_mode():  # as the worker runs every node, its inputs inference tensors
+            cams = Cameras(cams.viewmats.clone(), cams.intrinsics.clone(), 16, 16, points=cams.points.clone(), colors=cams.colors.clone())
+            res = T.train(T.FrameStore(self.dir / "f", imgs, alphas), cams, T.Settings(steps=5), device=torch.device("cpu"))
+            ft = T.train(T.FrameStore(self.dir / "g", imgs, alphas), cams, T.Settings(steps=5), device=torch.device("cpu"), init=res.splat)
+        self.assertGreater(ft.splat.count, 0)
 
     def test_cancelling_stops_the_run(self):
         _, cams, imgs, alphas = scene(n=50, frames=5, size=16)

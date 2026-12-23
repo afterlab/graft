@@ -166,7 +166,8 @@ def draw(params: dict[str, torch.Tensor], cam: Camera, sh_degree: int, antialias
     if len(rows_list) == 1:
         rgb, alpha = full(p, rank, rows_list)
         loss = image_loss(rgb, alpha)
-        loss.backward()
+        if loss.requires_grad:  # else no Gaussian is in the picture: nothing to learn from it
+            loss.backward()
         return rgb.detach(), alpha.detach(), loss.detach()
     with torch.no_grad():
         rgb, alpha = full(p, rank, rows_list)
@@ -174,11 +175,11 @@ def draw(params: dict[str, torch.Tensor], cam: Camera, sh_degree: int, antialias
     loss = image_loss(rgb_d, alpha_d)
     g_rgb, g_alpha = torch.autograd.grad(loss, [rgb_d, alpha_d])
     g_rgb, g_alpha = g_rgb.reshape(-1, 3), g_alpha.reshape(-1)
-    for j, rows in enumerate(rows_list):
+    for rows in rows_list:
         band_rgb, band_logt, _ = composite_band(p, rank, rows, w, h)
         s = slice(rows[0] * w, rows[1] * w)
-        torch.autograd.backward([band_rgb, (1 - torch.exp(band_logt)).to(band_rgb.dtype)], [g_rgb[s], g_alpha[s]],
-                                retain_graph=j < len(rows_list) - 1)
+        if band_rgb.requires_grad:  # else no Gaussian reaches these rows
+            torch.autograd.backward([band_rgb, (1 - torch.exp(band_logt)).to(band_rgb.dtype)], [g_rgb[s], g_alpha[s]], retain_graph=True)
     return rgb, alpha, loss.detach()
 
 
@@ -309,14 +310,29 @@ def train(store: FrameStore, cams: Cameras, s: Settings, *, device: torch.device
     if not trained:
         raise ValueError("no frame is left to train on")
     dev = device
-    with torch.random.fork_rng(devices=[dev] if dev.type == "cuda" else []):
+    # The worker runs nodes in inference mode; training needs gradients (and tensors made outside inference mode).
+    with torch.inference_mode(False), torch.enable_grad(), torch.random.fork_rng(devices=[dev] if dev.type == "cuda" else []):
+        cams = Cameras(cams.viewmats.clone(), cams.intrinsics.clone(), cams.width, cams.height, groups=cams.groups, solved=cams.solved.clone(),
+                       depth=None if cams.depth is None else cams.depth.clone(),
+                       confidence=None if cams.confidence is None else cams.confidence.clone(),
+                       points=None if cams.points is None else cams.points.clone(), colors=None if cams.colors is None else cams.colors.clone(),
+                       name=cams.name)
+        if init is not None:
+            init = Splat(init.means.clone(), init.scales.clone(), init.quats.clone(), init.opacities.clone(), init.sh0.clone(), init.shN.clone(),
+                         axes=init.axes, up=init.up, antialiased=init.antialiased, name=init.name)
         torch.manual_seed(s.seed)
         np_state = np.random.get_state()
         np.random.seed(s.seed)
+        # On the CPU the gradients of the gathers are summed in the threads' order unless asked otherwise: the same seed then gives
+        # the same splat. (A graphics card's sums stay in the order its atomics give, which keeps it fast.)
+        determined = torch.are_deterministic_algorithms_enabled()
+        if dev.type == "cpu":
+            torch.use_deterministic_algorithms(True)
         try:
             return _train(store, cams, s, dev, init, held, trained, check, progress, log)
         finally:
             np.random.set_state(np_state)
+            torch.use_deterministic_algorithms(determined)
 
 
 def _train(store, cams, s, dev, init, held, trained, check, progress, log) -> Result:

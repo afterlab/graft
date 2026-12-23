@@ -177,17 +177,33 @@ def project(means: torch.Tensor, quats: torch.Tensor, scales: torch.Tensor, opac
     return Projected(means2d, conics, tz, radii, opac, colors)
 
 
+def _extents(p: Projected) -> tuple[torch.Tensor, torch.Tensor]:
+    """Half the width and height of the box of pixels a Gaussian can reach: its 3-sigma square, cut to the axis-aligned box of the
+    ellipse outside which its alpha is below 1/255 (those pairs are skipped anyway, so the pictures are the same; a faint or long
+    Gaussian makes far fewer pairs). 0 for a Gaussian that is culled or too faint to show anywhere."""
+    r = p.radii.to(p.means2d.dtype)
+    con = p.conics.detach()
+    det = (con[:, 0] * con[:, 2] - con[:, 1] ** 2).clamp_min(1e-30)
+    level = torch.log(p.opacities.detach().clamp_min(1e-30) / ALPHA_MIN).clamp_min(0.0)  # alpha >= 1/255 inside sigma <= level
+    rx = torch.sqrt(2.0 * level * con[:, 2] / det) * (1 + 1e-4) + 1e-3
+    ry = torch.sqrt(2.0 * level * con[:, 0] / det) * (1 + 1e-4) + 1e-3
+    shows = (p.radii > 0) & (level > 0)
+    zero = torch.zeros_like(r)
+    return torch.where(shows, torch.minimum(r, rx), zero), torch.where(shows, torch.minimum(r, ry), zero)
+
+
 def _pairs(p: Projected, rows: tuple[int, int], width: int, height: int, rank: torch.Tensor):
-    """Every (pixel, Gaussian) pair of the picture rows `rows` whose pixel lies inside the Gaussian's 3-sigma box, sorted by pixel,
-    then front to back (depth, then index): the pixels, the Gaussians."""
+    """Every (pixel, Gaussian) pair of the picture rows `rows` whose pixel lies inside the Gaussian's box (`_extents`), sorted by
+    pixel, then front to back (depth, then index): the pixels, the Gaussians."""
     dev = p.means2d.device
-    m, r = p.means2d.detach(), p.radii.to(p.means2d.dtype)
-    x0 = torch.ceil(m[:, 0] - r - 0.5).clamp(0, width).to(torch.int64)
-    x1 = (torch.floor(m[:, 0] + r - 0.5) + 1).clamp(0, width).to(torch.int64)
-    y0 = torch.ceil(m[:, 1] - r - 0.5).clamp(rows[0], rows[1]).to(torch.int64)
-    y1 = (torch.floor(m[:, 1] + r - 0.5) + 1).clamp(rows[0], rows[1]).to(torch.int64)
+    m = p.means2d.detach()
+    rx, ry = _extents(p)
+    x0 = torch.ceil(m[:, 0] - rx - 0.5).clamp(0, width).to(torch.int64)
+    x1 = (torch.floor(m[:, 0] + rx - 0.5) + 1).clamp(0, width).to(torch.int64)
+    y0 = torch.ceil(m[:, 1] - ry - 0.5).clamp(rows[0], rows[1]).to(torch.int64)
+    y1 = (torch.floor(m[:, 1] + ry - 0.5) + 1).clamp(rows[0], rows[1]).to(torch.int64)
     w, h = (x1 - x0).clamp_min(0), (y1 - y0).clamp_min(0)
-    counts = torch.where(p.radii > 0, w * h, torch.zeros_like(w))
+    counts = torch.where((rx > 0) & (ry > 0), w * h, torch.zeros_like(w))
     gauss = torch.repeat_interleave(torch.arange(len(counts), device=dev), counts)
     start = torch.cumsum(counts, 0) - counts
     local = torch.arange(len(gauss), device=dev) - start[gauss]
@@ -208,8 +224,8 @@ def depth_rank(p: Projected) -> torch.Tensor:
 def bands(p: Projected, height: int, max_pairs: int) -> list[tuple[int, int]]:
     """Row bands `(top, bottom)` sized so a band holds about `max_pairs` (pixel, Gaussian) pairs, from the pairs a row holds on
     average."""
-    r = p.radii[p.radii > 0].to(torch.float64)
-    per_row = float(((2 * r + 1) ** 2).sum()) / max(height, 1)
+    rx, ry = (e.to(torch.float64) for e in _extents(p))
+    per_row = float(((2 * rx + 1) * (2 * ry + 1))[rx > 0].sum()) / max(height, 1)
     band = max(1, min(height, int(max_pairs / max(per_row, 1.0))))
     return [(top, min(height, top + band)) for top in range(0, height, band)]
 
