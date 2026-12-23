@@ -27,6 +27,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("flux", "FLUX.1"),
     ("flux2", "FLUX.2"),
     ("flux3", "FLUX 3"),
+    ("h3_image_to_splat", "H3 Image to Splat"),
     ("hunyuan3d", "Hunyuan3D 2.1"),
     ("hunyuan", "HunyuanVideo 1.5"),
     ("ideogram-4.6", "Ideogram 4.6"),

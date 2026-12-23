@@ -12,6 +12,8 @@
 *.pth
 *.bin
 *.onnx
+# The cameras files of the examples (Save cameras) hold camera poses, not weights.
+!/examples/input/*.cameras.safetensors
 
 # Stray run output and scratch outside .graft-dev/ (evidence lives outside the repo).
 /outputs/
