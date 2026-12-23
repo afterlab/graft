@@ -152,10 +152,7 @@
           "value": false
         },
         "seed": {
-          "value": {
-            "mode": "fixed",
-            "value": 0
-          }
+          "value": 0
         }
       }
     },
