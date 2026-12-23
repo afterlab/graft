@@ -627,6 +627,11 @@
       "kind": "graft.core.llm",
       "title": "Language model",
       "handle": true
+    },
+    {
+      "kind": "graft.core.unlimited_svg",
+      "title": "Unlimited-SVG model",
+      "handle": true
     }
   ],
   "nodes": [
@@ -9643,6 +9648,85 @@
       }
     },
     {
+      "id": "LoadUnlimitedSVG",
+      "version": "1.0",
+      "title": "Load Unlimited-SVG",
+      "category": "image/unlimited-svg",
+      "description": "Load Baidu's Unlimited-SVG (MIT): the release's folder, its bf16 file with the index, config.json and tokenizer. The GGUF, MLX and fp8 copies made for other programs are refused. On a GPU it runs in bf16 (about 7 GB of card memory), on the processor in float32.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<captioner>",
+          "description": "The Unlimited-SVG folder.",
+          "widget": {
+            "model": {
+              "kind": "captioner",
+              "arch": "unlimited_svg"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Opaque<graft.core.unlimited_svg>",
+          "label": "Unlimited-SVG"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.unlimited_svg.nodes:load_unlimited_svg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "baidu",
+        "deepseek-ocr",
+        "image to svg",
+        "svg model",
+        "trace",
+        "unlimited svg",
+        "unlimited-svg",
+        "vectorise",
+        "vectorize"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/unlimited-svg": "Unlimited-SVG"
+      }
+    },
+    {
       "id": "LoadUpscaleModel",
       "version": "1.0",
       "title": "Load upscale model",
@@ -18469,6 +18553,116 @@
       }
     },
     {
+      "id": "UnlimitedSVGImageToSVG",
+      "version": "1.0",
+      "title": "Image to SVG (Unlimited-SVG)",
+      "category": "image/unlimited-svg",
+      "description": "Redraw a picture as an editable SVG with Unlimited-SVG. The picture is padded to a 2048 x 2048 square on grey (transparent parts, from the mask, become white) and the model writes the SVG, shown on the node as it grows; the first <svg>…</svg> comes out as text and as a file. Temperature 0 (the default) always writes the same SVG; the authors advise 0 to 0.3 for diagrams, charts and drawings that need exact detail, 0.5 to 0.8 for photos (it avoids repeating loops). An answer without a complete SVG (max_new_tokens reached) is an error; its text is saved in the outputs folder.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Opaque<graft.core.unlimited_svg>",
+          "label": "Unlimited-SVG",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha of the picture (1 = opaque): what is transparent becomes white, as the release does.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "description": "0: the most likely token every time (greedy, the release's default). Higher: sampled, from the 50 most likely.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Used when temperature is above 0.",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "The longest answer, in tokens (the release allows 30,000).",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 30000
+          },
+          "default": 30000
+        }
+      ],
+      "outputs": [
+        {
+          "name": "svg",
+          "ty": "String",
+          "label": "SVG text"
+        },
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>",
+          "label": "SVG"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.unlimited_svg.nodes:image_to_svg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diagram to svg",
+        "editable svg",
+        "image to svg",
+        "raster to vector",
+        "svg",
+        "trace",
+        "unlimited-svg",
+        "vectorise",
+        "vectorize"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/unlimited-svg": "Unlimited-SVG"
+      }
+    },
+    {
       "id": "Unpremultiply",
       "version": "1.0",
       "title": "Unpremultiply alpha",
@@ -22383,6 +22577,7 @@
     "image/io": "Load and Save",
     "image/sensenova": "SenseNova U1.6",
     "image/transform": "Transform",
+    "image/unlimited-svg": "Unlimited-SVG",
     "image/upscale": "Upscale",
     "latent": "Latent",
     "latent/av": "Audio and Video",
@@ -24850,6 +25045,45 @@
         }
       ],
       "description": "Z-Image LoRA (kohya, fused qkv)"
+    },
+    {
+      "kind": "captioner",
+      "arch": "unlimited_svg",
+      "tensors": [
+        {
+          "name": "model.sam_model.blocks.0.attn.rel_pos_h"
+        },
+        {
+          "name": "model.sam_model.net_3.weight"
+        },
+        {
+          "name": "model.vision_model.embeddings.class_embedding"
+        },
+        {
+          "name": "model.projector.layers.weight"
+        },
+        {
+          "name": "model.image_newline"
+        },
+        {
+          "name": "model.view_seperator"
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.weight"
+        },
+        {
+          "name": "lm_head.weight"
+        }
+      ],
+      "description": "Unlimited-SVG folder (bf16 safetensors with its index, config.json, tokenizer and processor files)",
+      "folder": true,
+      "config": {
+        "architectures": "UnlimitedSVGForCausalLM"
+      },
+      "files": [
+        "config.json",
+        "tokenizer.json"
+      ]
     },
     {
       "kind": "audio_encoder",
@@ -29567,6 +29801,70 @@
       }
     },
     {
+      "id": "unlimited-svg",
+      "title": "Unlimited-SVG (bf16)",
+      "kind": "captioner",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "model-00001-of-000001.safetensors",
+          "size": 6672547088,
+          "sha256": "d37b9687838eebfd01cb672ef35257e4aa8cddb3b43418545e4f3499b82f8282",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/model-00001-of-000001.safetensors"
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "size": 257611,
+          "sha256": "7176cc8c588a0f1e0bd4736f6dc0f507520adf197f0380d13a2aea3e4fcd2695",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/model.safetensors.index.json"
+        },
+        {
+          "path": "config.json",
+          "size": 2898,
+          "sha256": "3e2add1fd92fdb163f02be3af1ae9b765f3e1bf3cd018ea0b6fbce9207ca3f7f",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/config.json"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 10350376,
+          "sha256": "1c48b414abc79b697aeda45882188988393557ac349850e684fa1cd5c47304ad",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/tokenizer.json"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 760325,
+          "sha256": "6c0effa3f079bc97fb363e3813c0d272adde38d6c8645a06e0e1d554fef87f94",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/tokenizer_config.json"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 801,
+          "sha256": "ab4bd57ce17d62e39e0a39e739de1e407484f090f0b2c7e391312bca7a5b061a",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/special_tokens_map.json"
+        },
+        {
+          "path": "processor_config.json",
+          "size": 460,
+          "sha256": "0fe7ba9aa6b967a90e4af40d43c8030cbdd3dbcfbb387b8907625d5e54f0dbbe",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/processor_config.json"
+        },
+        {
+          "path": "LICENSE",
+          "size": 1060,
+          "sha256": "574897fbc28338fab9e68c92e2ee17b5a011e0e7dca3dab94974a1db80863c56",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/LICENSE"
+        }
+      ],
+      "arch": "unlimited_svg",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/baidu/Unlimited-SVG"
+      }
+    },
+    {
       "id": "qwen3vl-8b-int8",
       "title": "Qwen3-VL-8B text encoder (int8)",
       "kind": "text_encoder",
@@ -29647,6 +29945,6 @@
       }
     }
   ],
-  "manifest_hash": "54287f003574ef570a183ac18bd5d9af7a64bcb9888ba3ff1b9199738be77f5d",
-  "code_hash": "2ab72e0d59476eb46a93953846469a1f7367208178da5e77ae8ff90eccc70484"
+  "manifest_hash": "8dab0ad566a5c9ba26d1c18347b7996770020a10e9fc0b71f248e910476fdcd0",
+  "code_hash": "2a33453ce00ca291183e2c6ca3827546e5faae71919b0d522785ff1231af9318"
 }

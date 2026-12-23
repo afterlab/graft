@@ -52,6 +52,7 @@ opaque_types = [
     { kind = "graft.core.frame_guides", title = "Frame guides" },
     { kind = "graft.core.h3_references", title = "MiniMax H3 references" },
     { kind = "graft.core.llm", title = "Language model", handle = true },
+    { kind = "graft.core.unlimited_svg", title = "Unlimited-SVG model", handle = true },
 ]
 
 [tool.graft.category_labels]

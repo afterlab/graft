@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 520 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (181), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (68), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 522 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (183), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (68), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -521,6 +521,13 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | SenseNova edit | `graft.core@1.0/SenseNovaEdit` | Edit one picture, or make one from several, with an instruction, as the release does: each picture to at most 2048 x 2048 pixels (more than two share twice that), read through the model's vision embedding; the instruction may place them with <image> (else they come first, labelled Image-1:, Image-2:, ... when there are several). Guidance as released: cfg on the instruction and image_cfg on the pictures (4 and 1). The output keeps the first picture's aspect ratio at 2048 x 2048 pixels unless width and height are set. |
 | SenseNova self-correct | `graft.core@1.0/SenseNovaSelfCorrect` | The release's self-correction: the model makes a first picture from the prompt (or takes the one given), writes a critique of it with its language head (thinking off, greedy), then makes the revision from the prompt and the first picture. Returns both pictures and the critique. Without a picture the size comes from the bucket and the aspect ratio (4m at 9:16 as released); with one, from that picture (about 2 megapixels). |
 | SenseNova text to image | `graft.core@1.0/SenseNovaTextToImage` | A picture from a prompt with SenseNova U1.6, as the release makes it: its chat template and generation system message, thinking off, CFG against the empty prompt, the timestep shift and the noise scale of the picture's size, euler on the model's clean-picture prediction. Size by a pixel budget and an aspect ratio (4m at 9:16 as released) or exactly, 256x256 to 4096x4096 pixels in sides of 32. With a step LoRA (Load LoRA): its steps (8 or 4) and CFG 1. |
+
+### Unlimited-SVG
+
+| Node | Type | What it does |
+|---|---|---|
+| Image to SVG (Unlimited-SVG) | `graft.core@1.0/UnlimitedSVGImageToSVG` | Redraw a picture as an editable SVG with Unlimited-SVG. The picture is padded to a 2048 x 2048 square on grey (transparent parts, from the mask, become white) and the model writes the SVG, shown on the node as it grows; the first <svg>…</svg> comes out as text and as a file. Temperature 0 (the default) always writes the same SVG; the authors advise 0 to 0.3 for diagrams, charts and drawings that need exact detail, 0.5 to 0.8 for photos (it avoids repeating loops). An answer without a complete SVG (max_new_tokens reached) is an error; its text is saved in the outputs folder. |
+| Load Unlimited-SVG | `graft.core@1.0/LoadUnlimitedSVG` | Load Baidu's Unlimited-SVG (MIT): the release's folder, its bf16 file with the index, config.json and tokenizer. The GGUF, MLX and fp8 copies made for other programs are refused. On a GPU it runs in bf16 (about 7 GB of card memory), on the processor in float32. |
 
 ## Mask
 

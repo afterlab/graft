@@ -480,6 +480,20 @@ _LINKS = (
             ("tokenizer_config.json", 63546, "7433b95cec590c7d687259e81bca1bc4630ff39773dbf7f30f7df27a99748077"),
             ("LICENSE", 11357, "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"),
         ))),
+    # Unlimited-SVG: the release's folder (its bf16 file with the index, config, tokenizer and processor files, licence); its .py
+    # files are not fetched (Graft runs its own port).
+    (("unlimited-svg", "Unlimited-SVG (bf16)", "captioner", "unlimited_svg", True, _MIT,
+      "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/"), tuple(
+        (_f, _f, _size, _sha) for _f, _size, _sha in (
+            ("model-00001-of-000001.safetensors", 6672547088, "d37b9687838eebfd01cb672ef35257e4aa8cddb3b43418545e4f3499b82f8282"),
+            ("model.safetensors.index.json", 257611, "7176cc8c588a0f1e0bd4736f6dc0f507520adf197f0380d13a2aea3e4fcd2695"),
+            ("config.json", 2898, "3e2add1fd92fdb163f02be3af1ae9b765f3e1bf3cd018ea0b6fbce9207ca3f7f"),
+            ("tokenizer.json", 10350376, "1c48b414abc79b697aeda45882188988393557ac349850e684fa1cd5c47304ad"),
+            ("tokenizer_config.json", 760325, "6c0effa3f079bc97fb363e3813c0d272adde38d6c8645a06e0e1d554fef87f94"),
+            ("special_tokens_map.json", 801, "ab4bd57ce17d62e39e0a39e739de1e407484f090f0b2c7e391312bca7a5b061a"),
+            ("processor_config.json", 460, "0fe7ba9aa6b967a90e4af40d43c8030cbdd3dbcfbb387b8907625d5e54f0dbbe"),
+            ("LICENSE", 1060, "574897fbc28338fab9e68c92e2ee17b5a011e0e7dca3dab94974a1db80863c56"),
+        ))),
 )
 # Loxi-Edit: the release's folder layout (its two experts from Hugging Face, the text context from its code repository).
 _LOXI_HF = "https://huggingface.co/Soul-AILab/Loxi-Edit/resolve/e1b108f9da487a4a7cc8cf5b11abf4964e7c7825/"
