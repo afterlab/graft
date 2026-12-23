@@ -1080,6 +1080,14 @@ async fn a_turn_tidies_the_owners_workflow_into_three_named_stages() {
     let mut titles: Vec<&str> = frames.values().map(|f| f.title.as_str()).collect();
     titles.sort_unstable();
     assert_eq!(titles, ["First pass", "Refine and save", "Upscale"]);
+    // Not asked for rows, the stages stand side by side, left to right, in the order named.
+    let rect = |title: &str| frames.values().find(|f| f.title == title).unwrap().rect;
+    let order = [rect("First pass"), rect("Upscale"), rect("Refine and save")];
+    for pair in order.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        assert!(a[0] + a[2] < b[0], "columns: {a:?} then {b:?}");
+        assert_eq!(a[1], b[1], "the stages start at one top");
+    }
     assert_eq!(after.meta.title, "Regenerate tidied");
     talk.undo(&last(&s).id);
     let (_, back) = app.engine.get_graph(s.doc.clone()).await.unwrap();

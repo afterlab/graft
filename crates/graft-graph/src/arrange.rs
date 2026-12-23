@@ -65,7 +65,7 @@ pub struct Arrange {
     /// A frame around each named stage (default on).
     #[serde(default = "yes")]
     pub frames: bool,
-    /// How the stages stand: rows (default), each a band, top to bottom; or columns, side by side left to right.
+    /// How the stages stand: columns (default), side by side left to right; or rows, each a band, top to bottom.
     #[serde(default)]
     pub stages_as: StagesAs,
 }
@@ -88,9 +88,9 @@ impl Default for Arrange {
 #[serde(rename_all = "snake_case")]
 pub enum StagesAs {
     /// Each stage a horizontal band, the next one below it.
-    #[default]
     Rows,
     /// Each stage a vertical band, the next one right of it.
+    #[default]
     Columns,
 }
 

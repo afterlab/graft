@@ -123,7 +123,7 @@ A wide picture, a size no preset has:
 {"ops":[{"op":"set_input","to":"n_latent:preset","value":"custom"},{"op":"set_input","to":"n_latent:width","value":1400},{"op":"set_input","to":"n_latent:height","value":600}]}
 A model file input: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, with the file name list_models gives, without its quotes, and its kind."#;
 
-const TIDY: &str = "Arrange the workflow neatly, one undo step: each stage a band read left to right, the stages as rows (default) or columns, a frame round each named stage, and the name its tab shows. Only places change, never links or settings.";
+const TIDY: &str = "Arrange the workflow neatly, one undo step: each stage a band read left to right, the stages as columns side by side (default) or rows, a frame round each named stage, and the name its tab shows. Only places change, never links or settings.";
 
 fn tidy() -> Value {
     let point = json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2});

@@ -700,7 +700,23 @@ async fn a_client_tidies_the_owners_workflow_into_three_named_stages() {
         })
         .collect();
     assert_eq!(titles, names);
-    // The stages are rows, top to bottom; inside each, every link runs left to right.
+    // By default the stages stand side by side, left to right; inside each, every link runs left to right.
+    let rects = |root: &Value| -> Vec<[f64; 4]> {
+        laid.iter()
+            .map(|s| {
+                let r = &root["frames"][s["frame"].as_str().unwrap()]["rect"];
+                [0, 1, 2, 3].map(|k| r[k].as_f64().unwrap())
+            })
+            .collect()
+    };
+    for pair in rects(root).windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        assert!(
+            a[0] + a[2] < b[0],
+            "the next stage right of the one before: {a:?} {b:?}"
+        );
+        assert_eq!(a[1], b[1], "the stages start at one top");
+    }
     let pos = |id: &str, k: usize| root["nodes"][id]["pos"][k].as_f64().unwrap();
     let ids = |s: &Value| -> Vec<String> {
         s["nodes"]
@@ -710,22 +726,6 @@ async fn a_client_tidies_the_owners_workflow_into_three_named_stages() {
             .map(|n| n.as_str().unwrap().to_owned())
             .collect()
     };
-    for pair in laid.windows(2) {
-        let lowest = ids(&pair[0])
-            .iter()
-            .map(|n| pos(n, 1))
-            .fold(f64::MIN, f64::max);
-        let highest = ids(&pair[1])
-            .iter()
-            .map(|n| pos(n, 1))
-            .fold(f64::MAX, f64::min);
-        assert!(
-            lowest < highest,
-            "{} below {}",
-            pair[1]["name"],
-            pair[0]["name"]
-        );
-    }
     let mut inside = 0;
     for s in laid {
         let ids = ids(s);
@@ -747,6 +747,22 @@ async fn a_client_tidies_the_owners_workflow_into_three_named_stages() {
     }
     assert!(inside > 10, "only {inside} links inside the stages");
     assert_eq!(graph["meta"]["title"], "Regenerate tidied");
+    // Asked for rows, the stages stand top to bottom, each frame moved with its stage.
+    agent
+        .ok(
+            "tidy_workflow",
+            json!({"layout": {"stages": stages, "stages_as": "rows"}}),
+        )
+        .await;
+    let rows = agent.ok("get_graph", json!({"include_layout": true})).await;
+    for pair in rects(&rows["graph"]["layout"]["root"]).windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        assert!(
+            a[1] + a[3] < b[1],
+            "the next stage below the one before: {a:?} {b:?}"
+        );
+        assert_eq!(a[0], b[0], "the stages start at one edge");
+    }
 
     // A saved workflow: its file is renamed only with the user's yes. Headless, nobody can say it.
     let saved = agent.dir.join("mine.graft");

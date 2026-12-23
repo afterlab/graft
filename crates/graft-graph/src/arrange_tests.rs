@@ -646,7 +646,9 @@ fn inside_a_stage_the_data_flows_left_to_right_and_stages_are_rows_or_columns() 
     let parsed: Arrange = serde_json::from_value(json!({"stages_as": "columns"})).unwrap();
     assert_eq!(parsed.stages_as, StagesAs::Columns);
     let plain: Arrange = serde_json::from_value(json!({})).unwrap();
-    assert_eq!(plain.stages_as, StagesAs::Rows, "rows unless asked");
+    assert_eq!(plain.stages_as, StagesAs::Columns, "columns unless asked");
+    let rows: Arrange = serde_json::from_value(json!({"stages_as": "rows"})).unwrap();
+    assert_eq!(rows.stages_as, StagesAs::Rows, "rows when asked");
 }
 
 #[test]

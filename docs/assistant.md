@@ -45,7 +45,7 @@ new empty one. Chats written by Graft 0.1.1 to 0.1.3 are listed and go on as bef
 ## Tidy a workflow
 
 Ask "tidy this workflow into three stages" or "lay it out and call it Portrait". The Assistant moves the nodes, puts each stage in a
-band of its own, the stages one below the other (or side by side, if you ask for columns), lays out each stage's nodes so they read left
+band of its own, the stages side by side from left to right (or one below the other, if you ask for rows), lays out each stage's nodes so they read left
 to right, every node right of the nodes it takes from, kept close to its links, puts a frame titled with the stage's name round each named
 stage, and names the tab. Links, settings, modes and node titles stay as they are; locked nodes and locked frames stay where they are, and
 the step says which. The whole tidy is one Undo. A workflow that is not saved yet gets the name as its title in the same Undo; a saved

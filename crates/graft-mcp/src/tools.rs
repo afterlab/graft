@@ -53,7 +53,7 @@ Examples:
 
 const TIDY_WORKFLOW: &str = r#"Tidy a document's arrangement in one undoable step; links, inputs, modes, titles, interface and subgraphs never change. Locked nodes and frames stay (the answer names them).
 moves: {"ids": [...], "to": [x, y]} puts the group's top-left corner there; "by": [dx, dy] moves each by a step.
-layout: each stage a band, inside it the data flows left to right (a node right of every node of its stage it reads from, columns ordered to keep links short). stages: ordered {"name", "nodes"}; without them all is one stage. stages_as: "rows" (default, stages top to bottom) or "columns" (side by side). nodes: only these, laid out where they were. Each named stage gets a frame with its title (one holding exactly that stage is moved instead); frames: false for none.
+layout: each stage a band, inside it the data flows left to right (a node right of every node of its stage it reads from, columns ordered to keep links short). stages: ordered {"name", "nodes"}; without them all is one stage. stages_as: "columns" (default, stages side by side) or "rows" (top to bottom). nodes: only these, laid out where they were. Each named stage gets a frame with its title (one holding exactly that stage is moved instead); frames: false for none.
 name: what the tab shows. No file yet: the title, in the same step. Saved: the file is renamed in its folder after the user is asked (not in Undo); shipped examples keep theirs.
 Example: {"layout": {"stages": [{"name": "Models", "nodes": ["ckpt"]}, {"name": "Sampling", "nodes": ["pos", "sampler"]}, {"name": "Output", "nodes": ["decode", "save"]}]}, "name": "Portrait"}
 Returns revision, moved, stages (name, nodes, frame), locked, locked_frames, title or renamed or not_renamed (why)."#;
@@ -71,7 +71,7 @@ fn tidy_schema() -> Value {
                     "nodes": ids,
                     "stages": {"type": "array", "items": object(json!({"name": {"type": "string"}, "nodes": ids}), &["nodes"])},
                     "frames": {"type": "boolean", "default": true},
-                    "stages_as": {"type": "string", "enum": ["rows", "columns"], "default": "rows"},
+                    "stages_as": {"type": "string", "enum": ["rows", "columns"], "default": "columns"},
                 }),
                 &[],
             ),
