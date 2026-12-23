@@ -24,7 +24,7 @@ REFERENCE_SHORT_EDGE = (1024, 2048)
 VISION_SHORT_EDGE = (1024, 1024)
 REFERENCE_T = 0.999  # the t (1 = clean) reference rows are noised to and held at for every step
 MAX_TOKENS = 4096  # tokens kept of the prompt and of each reference label
-MAX_PICTURES = 3  # picture inputs of the edit node
+MAX_PICTURES = 4  # picture inputs of the edit node
 
 
 def sampling_block(sigmas: tuple[float, ...] = SIGMAS) -> dict:

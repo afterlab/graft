@@ -105,12 +105,12 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
 
 @g.node(
     id="TextEncodeMiniMaxH3ImageEdit",
-    version="1.1",
+    version="1.2",
     title="Text encode with pictures (MiniMax H3-Image edit)",
     category="conditioning/text-encode",
     keywords=["TextEncodeQwenImageEditPlus", "edit", "image edit", "reference", "picture", "minimax", "h3-image", "qwen3-vl"],
-    description="Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refers to them as Picture 1, Picture 2 "
-                "and Picture 3. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', "
+    description="Encode an edit for MiniMax H3-Image: up to four pictures and a prompt that refers to them as Picture 1, Picture 2 "
+                "... Picture 4. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', "
                 "short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, "
                 "sides a multiple of 32). The output size is the canvas's, not the pictures'.",
     inputs=[
@@ -120,6 +120,7 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
         In("image_1", "Image", was=["picture_1"]),
         In("image_2", "Image", optional=True, was=["picture_2"]),
         In("image_3", "Image", optional=True, was=["picture_3"]),
+        In("image_4", "Image", optional=True),
     ],
     outputs=[Out("conditioning", "Conditioning<h3_image>")],
     device="gpu",
@@ -129,13 +130,14 @@ def text_encode_minimax_h3_image(ctx: g.Context, *, clip: g.ModelHandle, text: s
 )
 @schedulable("text", literal=True)
 def text_encode_minimax_h3_image_edit(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, text: str, image_1: g.ImageValue,
-                                      image_2: g.ImageValue | None = None, image_3: g.ImageValue | None = None) -> dict:
+                                      image_2: g.ImageValue | None = None, image_3: g.ImageValue | None = None,
+                                      image_4: g.ImageValue | None = None) -> dict:
     from graft_core.components.vae.registry import vae_for
     from graft_core.families.h3_image.text import encode_edit, sized
 
     if not text.strip():
         raise g.UserError("the prompt is empty: say what to do with the pictures (refer to them as Picture 1, Picture 2 ...)")
-    pictures = [p.tensor[0] for p in (image_1, image_2, image_3) if p is not None]
+    pictures = [p.tensor[0] for p in (image_1, image_2, image_3, image_4) if p is not None]
     refs, vision = sized(pictures)
     emb, tags = encode_edit(ctx, clip, text, vision)
     entry = ctx.models.materialize(vae)

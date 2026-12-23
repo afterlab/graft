@@ -12368,6 +12368,183 @@
       }
     },
     {
+      "id": "MiniMaxH3RelayHires",
+      "version": "1.0",
+      "title": "Relay hires (MiniMax H3)",
+      "category": "latent/upscale",
+      "description": "Redraw a MiniMax H3 take at a larger size: its frames are upscaled to width x height (with an upscale model at its own scale, then resized; Lanczos without one), encoded by the video VAE, and the transformer redraws their detail in a few euler steps from sigma_start down to 0 on the take's conditioning (one pass), its sound kept as it is. 0.60 keeps a 0.5 MP take, higher redraws more. A window over 0 lets each video frame see only the latent frames near it and every anchor_stride-th one (faster at 2 MP; keep the anchors, or still lines boil). Keyframes made for the take's size are dropped: the frames already show them. Decode the result with Split audio-video latent and VAE decode.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<h3>",
+          "description": "The take's model (Ref2VA or FL2VA), usually with a few-step LoRA.",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<h3>",
+          "description": "The take's conditioning.",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<h3>",
+          "description": "The take's latent (Empty MiniMax H3 latent or the sampled one): its frame count, and the sound that is kept.",
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "description": "The take's frames (decoded, or rendered).",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<h3>",
+          "label": "Video VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 8192,
+            "step": 32
+          },
+          "default": 1920
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 8192,
+            "step": 32
+          },
+          "default": 1088
+        },
+        {
+          "name": "upscale_model",
+          "ty": "Opaque<graft.core.upscale_model>",
+          "description": "An upscale model (Load upscale model); none: Lanczos.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "sigma_start",
+          "ty": "Float",
+          "description": "Where the redraw starts: 0.60 for a 0.5 MP take keeps it, 0.45 from 1 MP; higher redraws more.",
+          "constraints": {
+            "min": 0.05,
+            "max": 0.95,
+            "step": 0.01
+          },
+          "default": 0.6
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 8
+          },
+          "default": 1
+        },
+        {
+          "name": "window",
+          "ty": "Int",
+          "description": "Latent frames on either side a video frame attends to (0 = all).",
+          "constraints": {
+            "min": 0,
+            "max": 16
+          },
+          "default": 0
+        },
+        {
+          "name": "anchor_stride",
+          "ty": "Int",
+          "description": "With a window: every n-th latent frame is seen by all.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 8
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "tiled",
+          "ty": "Bool",
+          "description": "Encode the frames in spatial tiles.",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<h3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.relay:minimax_h3_relay_hires",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae",
+          "upscale_model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2 mp",
+        "detail pass",
+        "h3",
+        "h3 relay hires",
+        "hires fix video",
+        "minimax",
+        "relay hires",
+        "upscale and redraw"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/upscale": "Upscale"
+      }
+    },
+    {
       "id": "ModelAttention",
       "version": "1.0",
       "title": "Model attention",
@@ -16939,10 +17116,10 @@
     },
     {
       "id": "TextEncodeMiniMaxH3ImageEdit",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Text encode with pictures (MiniMax H3-Image edit)",
       "category": "conditioning/text-encode",
-      "description": "Encode an edit for MiniMax H3-Image: up to three pictures and a prompt that refers to them as Picture 1, Picture 2 and Picture 3. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, sides a multiple of 32). The output size is the canvas's, not the pictures'.",
+      "description": "Encode an edit for MiniMax H3-Image: up to four pictures and a prompt that refers to them as Picture 1, Picture 2 ... Picture 4. Every picture is read twice: by the Qwen3-VL encoder (a vision block after its label 'Picture i:', short edge 1024) and by the VAE as a reference latent that keeps the picture's own size (short edge 1024-2048, sides a multiple of 32). The output size is the canvas's, not the pictures'.",
       "inputs": [
         {
           "name": "clip",
@@ -16994,6 +17171,12 @@
           "aliases": [
             "picture_3"
           ],
+          "constraints": {}
+        },
+        {
+          "name": "image_4",
+          "ty": "Image",
+          "optional": true,
           "constraints": {}
         }
       ],
@@ -17134,10 +17317,10 @@
     },
     {
       "id": "TextEncodeMiniMaxH3References",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Text encode with references (MiniMax H3 Ref2VA)",
       "category": "conditioning/text-encode",
-      "description": "Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do).",
+      "description": "Encode a MiniMax H3 Ref2VA request (use the Ref2VA transformer file): the prompt and an ordered list of references from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The latent sets the canvas and length (references never do). Frame guides (role keyframe, at frame 0 and/or -1) pin the clip's first and last frame besides: each is put on the canvas (cover-cropped), encoded by the video VAE and held at its frame, as MiniMax H3 guides are; the prompt does not see them.",
       "inputs": [
         {
           "name": "clip",
@@ -17185,6 +17368,14 @@
             "prompt": {}
           },
           "default": ""
+        },
+        {
+          "name": "guides",
+          "ty": "Opaque<graft.core.frame_guides>",
+          "label": "Frame guides",
+          "description": "Keyframe guides at frame 0 (first) and/or -1 (last) from Frame guide nodes: the clip starts and/or ends on them.",
+          "optional": true,
+          "constraints": {}
         },
         {
           "name": "picture_size",
@@ -29652,6 +29843,6 @@
       }
     }
   ],
-  "manifest_hash": "54287f003574ef570a183ac18bd5d9af7a64bcb9888ba3ff1b9199738be77f5d",
-  "code_hash": "2665302694f2d7004ddd6bad37b6ad2bf3d2ffac9d113ffdee1cc0082fd73ddf"
+  "manifest_hash": "aad458c51e1ea4fa7fbbcd24fd5e19d068864bf0398dda1258569808e79be0c9",
+  "code_hash": "dd924855cdd344cf8ef1513b396b24ae461255d19f5d4d8933a6d319f434c456"
 }

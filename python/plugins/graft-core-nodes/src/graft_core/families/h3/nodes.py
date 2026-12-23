@@ -1,7 +1,7 @@
 """MiniMax H3 (video with sound) nodes: LoadMiniMaxH3Model (the transformer), TextEncodeMiniMaxH3 (T2VA prompt),
 TextEncodeMiniMaxH3Keyframes (FL2VA: first and/or last keyframe from Frame guide nodes), MiniMaxH3Reference and
-TextEncodeMiniMaxH3References (Ref2VA: an ordered list of pictures, videos and sound) and EmptyMiniMaxH3Latent (the joint
-latent). The text encoder is LoadTextEncoder (family h3), the VAEs LoadVAE (the H3 video VAE and the audio VAE); sampling,
+TextEncodeMiniMaxH3References (Ref2VA: an ordered list of pictures, videos and sound, and keyframe guides), EmptyMiniMaxH3Latent
+(the joint latent) and, in relay.py, MiniMaxH3RelayHires (a take redrawn at a larger size). The text encoder is LoadTextEncoder (family h3), the VAEs LoadVAE (the H3 video VAE and the audio VAE); sampling,
 LoRA and the decodes are the shared nodes (Sampler, Load LoRA, Split audio-video latent, VAE decode, VAE decode audio)."""
 
 from __future__ import annotations
@@ -183,7 +183,7 @@ def keyframes_of(guides: Any, frames: int) -> list[tuple[str, Any]]:
     found: dict[str, Any] = {}
     for n, m in enumerate(resolve(guides, frames, _layout(ARCH))):
         if m.role != "keyframe":
-            raise g.UserError(f"frame guide {n + 1} is a {m.role} guide; MiniMax H3 FL2VA takes keyframes (references are Ref2VA's)")
+            raise g.UserError(f"frame guide {n + 1} is a {m.role} guide; MiniMax H3 takes keyframe guides (pictures to show are Ref2VA references)")
         anchor = "first" if m.frame == 0 else "last" if m.frame == frames - 1 else None
         if anchor is None:
             raise g.UserError(f"frame guide {n + 1} is at frame {m.frame}; MiniMax H3 keyframes are the first (0) or the last (-1) frame")
@@ -306,7 +306,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
 
 @g.node(
     id="TextEncodeMiniMaxH3References",
-    version="1.0",
+    version="1.1",
     title="Text encode with references (MiniMax H3 Ref2VA)",
     category="conditioning/text-encode",
     keywords=["ref2va", "reference to video", "subject to video", "identity", "omni reference", "voice clone video", "minimax", "h3"],
@@ -314,7 +314,9 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
                 "from MiniMax H3 reference nodes. The Qwen3-VL encoder reads each reference's label and vision blocks before the "
                 "prompt (a video at 2 frames per second); the video VAE encodes the pictures and videos and the audio VAE the sound, "
                 "all held as anchors of the whole run. Refer to the references as Picture 1, Video 1, Audio 1 in the prompt. The "
-                "latent sets the canvas and length (references never do).",
+                "latent sets the canvas and length (references never do). Frame guides (role keyframe, at frame 0 and/or -1) "
+                "pin the clip's first and last frame besides: each is put on the canvas (cover-cropped), encoded by the video VAE "
+                "and held at its frame, as MiniMax H3 guides are; the prompt does not see them.",
     inputs=[
         In("clip", "Clip<h3>", label="Text encoder"),
         In("vae", "Vae<h3>", label="Video VAE", requires=["encoder"]),
@@ -322,6 +324,8 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
         In("latent", "Latent<h3>", description="The latent to sample (Empty MiniMax H3 latent): canvas and frame count."),
         In("references", REFS_TY),
         In("text", "String", default="", multiline=True, widget=g.w.prompt()),
+        In("guides", GUIDES_TY, optional=True, label="Frame guides",
+           description="Keyframe guides at frame 0 (first) and/or -1 (last) from Frame guide nodes: the clip starts and/or ends on them."),
         In("picture_size", "String", default="match clip", choices=["match clip", "release (2048)"], advanced=True,
            description="The size picture references are encoded at. match clip shrinks them to the clip's pixel area (never enlarges); "
                        "release uses a 2048 short edge as MiniMax does: more detail for clips at 768 and up, slower, and on small "
@@ -335,7 +339,7 @@ def minimax_h3_reference(ctx: g.Context, *, references: Any = None, image: g.Ima
 )
 @schedulable("text", switches=False, literal=True)
 def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, vae: g.ModelHandle, audio_vae: g.ModelHandle, latent: g.LatentValue,
-                                      references: Any, text: str, picture_size: str = "match clip") -> dict:
+                                      references: Any, text: str, guides: Any = None, picture_size: str = "match clip") -> dict:
     from graft_core.families.h3 import audio_vae as avae
     from graft_core.families.h3 import ref2va as R
     from graft_core.families.h3 import video_vae
@@ -355,10 +359,18 @@ def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, va
     refs = R.normalize(references, frames, ctx.log, area)
     if any(r.has_audio for r in refs) and audio_vae.descriptor.get("vae") != avae.VAE_ID:
         raise g.UserError("the audio VAE input takes the MiniMax H3 audio VAE (a reference carries sound)")
+    keys = [] if guides is None else keyframes_of(guides, frames)
     emb, tags = encode_references(ctx, clip, text, refs)
-    visual, sound = [], []
+    visual, sound, held = [], [], []
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):
+        if keys:
+            from graft_core.text.vision.resize import h3_keyframes
+
+            canvas, _h, _w = h3_keyframes([pic for _a, pic in keys], int(video.shape[-2]) * C.SPATIAL, int(video.shape[-1]) * C.SPATIAL)
+            for pic in canvas:
+                pixels = torch.from_numpy(np.asarray(pic, dtype=np.float32) / 255.0).permute(2, 0, 1)[None, :, None]
+                held.append(video_vae.encode_condition(entry.module, pixels, check=ctx.check_cancelled).float().cpu())
         for r in refs:
             if r.kind == "image":
                 pixels = torch.from_numpy(np.asarray(r.image, dtype=np.float32) / 255.0).permute(2, 0, 1)[None, :, None]
@@ -385,7 +397,12 @@ def text_encode_minimax_h3_references(ctx: g.Context, *, clip: g.ModelHandle, va
         if snd is not None:
             cond = conditioning_refs.add(cond, snd, desc=R.REF_SOUND)
         cond = conditioning_refs.add(cond, lat, desc=R.REF_IMAGE if r.kind == "image" else R.REF_VIDEO)
-    kinds = [r.kind + ("+sound" if r.kind == "video" and r.has_audio else "") for r in refs]
+    for (anchor, _pic), lat in zip(keys, held):
+        cond = conditioning_refs.add(cond, lat, desc=f"keyframe {anchor}")
+    kinds = [r.kind + ("+sound" if r.kind == "video" and r.has_audio else "") for r in refs] + [f"{a} keyframe" for a, _ in keys]
     ctx.log.info("MiniMax H3 Ref2VA: %s on %dx%d, %d frames; %d tokens (%d in vision blocks)", ", ".join(kinds), int(video.shape[-1]) * C.SPATIAL,
                  int(video.shape[-2]) * C.SPATIAL, frames, emb.shape[0], int((tags == 0).sum()))
     return {"conditioning": cond}
+
+
+from graft_core.families.h3 import relay  # noqa: E402,F401  (registers MiniMaxH3RelayHires)

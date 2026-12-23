@@ -346,10 +346,13 @@ def _video_positions(frames: int, h: int, w: int, origin: float) -> torch.Tensor
     return p.reshape(-1, 3)
 
 
-def positions(text_len: int, blocks: list[Block], frames: int, h: int, w: int, n_audio: int) -> tuple[torch.Tensor, int, int]:
-    """[S, 3] float64 positions in Graft's order [text | reference video rows | reference audio rows | 2 x n_audio
-    target audio rows | target video rows], and the reference video and audio row counts."""
-    from graft_core.families.h3.adapter import frame_grid
+def positions(text_len: int, blocks: list[Block], frames: int, h: int, w: int, n_audio: int,
+              anchors: tuple[str, ...] = ()) -> tuple[torch.Tensor, int, int]:
+    """[S, 3] float64 positions in Graft's order [text | keyframe rows | reference video rows | reference audio rows | 2 x n_audio
+    target audio rows | target video rows], and the condition video rows (keyframes and references) and reference audio row
+    counts. A keyframe (`anchors`: "first" / "last", frame guides) is one latent frame on the target's grid at the target clip's
+    rotary time of its frame (the origin after the references, + 5/3 per pixel frame), as MiniMax H3's guides are placed."""
+    from graft_core.families.h3.adapter import ANCHORS, frame_grid, last_anchor_time
 
     _, target_width = frame_grid(h, w)
     text = torch.zeros(text_len, 3, dtype=torch.float64)
@@ -377,9 +380,18 @@ def positions(text_len: int, blocks: list[Block], frames: int, h: int, w: int, n
             span = sum(C.ROPE_FRAME_RESCALE * C.ROPE_FRAMES_PER_LATENT[i % len(C.ROPE_FRAMES_PER_LATENT)] for i in range(b.frames))
             clock += max(float(pending), span)  # summed sequentially in float64, as the release
             pending = 0
-    n_vis = sum(p.shape[0] for p in vis)
+    keys = []
+    for anchor in anchors:
+        if anchor not in ANCHORS:
+            raise ValueError(f"a MiniMax H3 keyframe is anchored 'first' or 'last', got {anchor!r}")
+        grid, _ = frame_grid(h, w)
+        p = torch.empty(grid.shape[0], 3, dtype=torch.float64)
+        p[:, 0] = clock if anchor == "first" else clock + last_anchor_time(frames, 0)
+        p[:, 1:] = grid
+        keys.append(p)
+    n_vis = sum(p.shape[0] for p in (*keys, *vis))
     n_snd = sum(p.shape[0] for p in snd)
-    out = torch.cat([text, *vis, *snd, _audio_positions(n_audio, clock, target_width), _video_positions(frames, h, w, clock)])
+    out = torch.cat([text, *keys, *vis, *snd, _audio_positions(n_audio, clock, target_width), _video_positions(frames, h, w, clock)])
     return out, n_vis, n_snd
 
 
