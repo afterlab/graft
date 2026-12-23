@@ -2,8 +2,8 @@
 
 A Gaussian splat is a 3D scene made of many small, soft, coloured blobs (3D Gaussians), each with a position, a size along its own three
 axes, a rotation, an opacity and a colour that can change with the direction it is seen from (spherical harmonics). Graft reads, shows,
-renders and writes them: models that make splats ([Apple Sharp](families/sharp.md), [Apple FLiTo](families/flito.md), the H3 Image to Splat workflow) end in a splat, and splats
-from other tools open in the same viewer.
+renders and writes them: models that make splats ([Apple Sharp](families/sharp.md), [Apple FLiTo](families/flito.md), the H3 Image to Splat workflow) end in a splat,
+[Train splat](families/splat-training.md) fits one to the frames of an orbit video, and splats from other tools open in the same viewer.
 
 ## Files
 
@@ -43,6 +43,12 @@ It draws on the CPU. While you drag it draws a smaller picture, and from a splat
 | [Preview splat](../python/plugins/graft-3d/docs/nodes/PreviewSplat.md) | shows a splat in the viewer without saving it |
 | [Render splat](../python/plugins/graft-3d/docs/nodes/RenderSplat.md) | pictures, the coverage mask and an orbit video from cameras around the splat (yaw, pitch, turn, field of view, zoom, size, background), on the CPU or the graphics card |
 | [Render splat camera move](../python/plugins/graft-3d/docs/nodes/RenderSplatCameraMove.md) | pictures, mask and video from a photo's camera moving by real distances (Apple Sharp's rotate forward, rotate, swipe and shake), for a splat in metres made from that photo |
+| [Solve cameras (Depth Anything 3)](../python/plugins/graft-control/docs/nodes/SolveCamerasDA3.md) | the cameras, depth and seed points of the frames of one or more videos of one subject, in one frame of reference |
+| [Train splat](../python/plugins/graft-3d/docs/nodes/TrainSplat.md) | Gaussians fitted to frames with their cameras (MCMC 3DGS), with a held-out PSNR; [splat training](families/splat-training.md) |
+| [Fine-tune splat](../python/plugins/graft-3d/docs/nodes/FinetuneSplat.md) | a splat trained on more on new frames with their cameras |
+| [Render splat camera rings](../python/plugins/graft-3d/docs/nodes/RenderSplatRings.md) | the splat along its cameras, a ring per video, and a close orbit of the head, with their cameras |
+| [Render splat camera guides](../python/plugins/graft-3d/docs/nodes/RenderSplatGuides.md) | depth-clay or colour guide videos high, overhead and low around the splat, and their first frames |
+| [Splat reference views](../python/plugins/graft-3d/docs/nodes/SplatReferenceViews.md) | front, right, back and left frames, a face crop, a head grid and a body sheet |
 
 Render splat draws with a pure PyTorch rasteriser, by the same rules as the viewer (a test holds the two equal on a small scene). To
 make an orbit clip, give it `frames` (say 120) and connect its `video` output to Save video.

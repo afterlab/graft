@@ -33,6 +33,12 @@ a file it is `File<model/x-gaussian-splat>`, one mime for both formats: the stan
 endian, with Graft's `comment graft axes=… up=… antialiased=…` line) and SPZ (OpenGL axes); the format is told by the header. The
 splat viewer takes that mime, and a dropped or opened `.ply` or `.spz` whose header is a splat's (control-media.md §10).
 
+**Cameras** (`graft.core`, since 0.1.4). `Opaque<graft.core.cameras>` holds the pinhole cameras of F frames in one frame of reference,
+float32: `viewmats [F,4,4]` (world to camera, OpenCV axes), `intrinsics [F,3,3]` (pixels of the frames' `width` x `height`), which
+frames were solved (`solved [F]`; the others lie between) and how many frames each video has (`groups`), and optionally the solved
+depth and confidence `[F,h,w]` and seed points `[N,3]` with their colours `[N,3]`. Solve cameras (`graft.control`) makes it; the
+splat nodes of `graft.mesh3d` read and give it. Packs reach it through `graft_core.toolkit.cameras` (provisional).
+
 **An Image that is not quite one.** The worker looks at the shape of every `Image` a node returns. One with another number of channels is
 passed on as it is, because workflows with such nodes ran before 0.1.0, and the node gets a warning that names the output; `graft_core.toolkit.images.rgb_of`
 takes the colour of any of them. One without four dimensions fails the node with the output's name. Values a little outside 0..1 are fine (a VAE

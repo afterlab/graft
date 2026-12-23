@@ -17,6 +17,10 @@ Built-in pack for 3D outputs and image-to-3D models.
 - **Apple FLiTo** (`src/graft_3d/flito`, code adapted from OzzyGT's FLiTo blocks and NVIDIA's FlexiCubes, both Apache-2.0; weights
   for research only): one cut-out picture to about 850,000 view-dependent Gaussians, or to a mesh coloured from them, in one step,
   from the diffusers folder `flito_1step_diffusers`. See [docs/flito.md](docs/flito.md).
+- **Splat training** (`src/graft_3d/splat`: `train.py`, `mcmc.py`, `renders.py`; gsplat's MCMC strategy adapted, Apache-2.0, and
+  ComfyUI-H3-Splat's recipe, MIT): **Train splat** fits MCMC Gaussians to frames with the cameras of Solve cameras (graft.control,
+  Depth Anything 3), **Fine-tune splat** goes on with new frames, and **Render splat camera rings**, **Render splat camera guides**
+  and **Splat reference views** give the pictures of the next stage. See [docs/splat-training.md](docs/splat-training.md).
 - **Voxels to mesh**: the blocky surface of a voxel set (`Opaque<graft.mesh3d.voxels>`).
 - **Clean up mesh**: remove degenerate, duplicate and non-manifold faces and floating parts, wind faces outwards, fill
   small holes and simplify to a face budget (quadric edge collapses), in plain PyTorch.
