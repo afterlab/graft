@@ -4,8 +4,8 @@
 //! two-light shading. In the Outputs dock it orbits, pans and zooms; in a node body it shows a still
 //! poster from the default three-quarter view.
 
-mod load;
-mod raster;
+pub(crate) mod load;
+pub(crate) mod raster;
 mod view;
 
 pub use view::{MeshLayout, MeshViewer};

@@ -122,15 +122,7 @@ struct View {
 
 impl View {
     fn new(mesh: &Mesh, camera: &Camera, width: u32, height: u32) -> Self {
-        let (sy, cy, sp, cp) = (
-            camera.yaw.sin(),
-            camera.yaw.cos(),
-            camera.pitch.sin(),
-            camera.pitch.cos(),
-        );
-        let back = [cp * sy, sp, cp * cy];
-        let right = normalize(cross([0.0, 1.0, 0.0], back));
-        let up = cross(back, right);
+        let [right, up, back] = view_basis(camera);
         let r = mesh.radius;
         let target: [f32; 3] = std::array::from_fn(|k| {
             mesh.center[k] + (right[k] * camera.pan[0] + up[k] * camera.pan[1]) * r
@@ -172,6 +164,29 @@ impl View {
     }
 }
 
+/// The camera's right, up and back (towards the eye) in the mesh's space: a direction's view-space
+/// coordinates are its dot products with them.
+pub fn view_basis(camera: &Camera) -> [[f32; 3]; 3] {
+    let (sy, cy, sp, cp) = (
+        camera.yaw.sin(),
+        camera.yaw.cos(),
+        camera.pitch.sin(),
+        camera.pitch.cos(),
+    );
+    let back = [cp * sy, sp, cp * cy];
+    let right = normalize(cross([0.0, 1.0, 0.0], back));
+    [right, cross(back, right), back]
+}
+
+/// One visible pixel, for a shader: its triangle, the corners' weights, and the surface's normal and
+/// position in view space (the normal turned to the side the camera sees).
+pub struct Fragment {
+    pub triangle: usize,
+    pub weights: [f32; 3],
+    pub normal: [f32; 3],
+    pub position: [f32; 3],
+}
+
 /// What the visibility pass leaves per pixel.
 #[derive(Clone, Copy)]
 struct Hit {
@@ -196,6 +211,20 @@ pub fn render(
     width: u32,
     height: u32,
     background: [f32; 3],
+) -> Frame {
+    render_with(mesh, camera, width, height, background, &|fragment| {
+        surface(mesh, fragment)
+    })
+}
+
+/// As [`render`], with `paint` giving each visible pixel its linear RGB.
+pub fn render_with<P: Fn(&Fragment) -> [f32; 3] + Sync>(
+    mesh: &Mesh,
+    camera: &Camera,
+    width: u32,
+    height: u32,
+    background: [f32; 3],
+    paint: &P,
 ) -> Frame {
     let started = Instant::now();
     let (width, height) = (width.max(1), height.max(1));
@@ -274,6 +303,7 @@ pub fn render(
                         rows,
                         &mut hits,
                         bg,
+                        paint,
                     );
                 }
             });
@@ -288,7 +318,7 @@ pub fn render(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_band<'a>(
+fn draw_band<'a, P: Fn(&Fragment) -> [f32; 3]>(
     mesh: &Mesh,
     projected: &[Projected],
     triangles: impl Iterator<Item = &'a u32>,
@@ -297,6 +327,7 @@ fn draw_band<'a>(
     out: &mut [u8],
     hits: &mut Vec<Hit>,
     bg: [u8; 3],
+    paint: &P,
 ) {
     let rows = out.len() / (width * 4);
     hits.clear();
@@ -338,16 +369,25 @@ fn draw_band<'a>(
             }
         }
     }
-    shade(mesh, projected, hits, out, bg);
+    shade(mesh, projected, hits, out, bg, paint);
 }
 
 /// Light directions in view space (towards the light): a key light above left, and the head light.
-const KEY: [f32; 3] = [-0.45, 0.6, 0.66];
-const HEAD: [f32; 3] = [0.0, 0.0, 1.0];
+pub const KEY: [f32; 3] = [-0.45, 0.6, 0.66];
+pub const HEAD: [f32; 3] = [0.0, 0.0, 1.0];
+/// How bright the ambient light and the two lights are, against a base colour.
+pub const AMBIENT: f32 = 0.2;
+pub const KEY_LIGHT: f32 = 0.62;
+pub const HEAD_LIGHT: f32 = 0.3;
 
-fn shade(mesh: &Mesh, projected: &[Projected], hits: &[Hit], out: &mut [u8], bg: [u8; 3]) {
-    let lut = decode_lut();
-    let key = normalize(KEY);
+fn shade<P: Fn(&Fragment) -> [f32; 3]>(
+    mesh: &Mesh,
+    projected: &[Projected],
+    hits: &[Hit],
+    out: &mut [u8],
+    bg: [u8; 3],
+    paint: &P,
+) {
     for (hit, px) in hits.iter().zip(out.as_chunks_mut::<4>().0) {
         if hit.triangle == u32::MAX {
             *px = [bg[0], bg[1], bg[2], 255];
@@ -367,34 +407,47 @@ fn shade(mesh: &Mesh, projected: &[Projected], hits: &[Hit], out: &mut [u8], bg:
         if facing != (dot(n, face) >= 0.0) {
             n = n.map(|e| -e);
         }
-        let material = &mesh.materials[mesh.tri_material[t] as usize];
-        let mut colour = material.base;
-        if let Some(texture) = material.texture.and_then(|i| mesh.textures.get(i))
-            && !mesh.uvs.is_empty()
-        {
-            let (u0, u1, u2) = (mesh.uvs[i0], mesh.uvs[i1], mesh.uvs[i2]);
-            let texel = texture.sample(
-                u0[0] * w0 + u1[0] * w1 + u2[0] * w2,
-                u0[1] * w0 + u1[1] * w1 + u2[1] * w2,
-            );
-            for k in 0..3 {
-                colour[k] *= lut[texel[k] as usize];
-            }
-        }
-        if !mesh.colors.is_empty() {
-            let (c0, c1, c2) = (mesh.colors[i0], mesh.colors[i1], mesh.colors[i2]);
-            for k in 0..3 {
-                colour[k] *= c0[k] * w0 + c1[k] * w1 + c2[k] * w2;
-            }
-        }
-        let light = 0.2 + 0.62 * dot(n, key).max(0.0) + 0.3 * dot(n, HEAD).max(0.0);
-        *px = [
-            encode(colour[2] * light),
-            encode(colour[1] * light),
-            encode(colour[0] * light),
-            255,
-        ];
+        let colour = paint(&Fragment {
+            triangle: t,
+            weights: [w0, w1, w2],
+            normal: n,
+            position: std::array::from_fn(|k| a.view[k] * w0 + b.view[k] * w1 + c.view[k] * w2),
+        });
+        *px = [encode(colour[2]), encode(colour[1]), encode(colour[0]), 255];
     }
+}
+
+/// The mesh viewer's colour of a pixel: the material's base colour (factor, texture, vertex colour)
+/// under the two lights.
+fn surface(mesh: &Mesh, fragment: &Fragment) -> [f32; 3] {
+    let lut = decode_lut();
+    let key = normalize(KEY);
+    let t = fragment.triangle;
+    let [i0, i1, i2] = mesh.triangles[t].map(|i| i as usize);
+    let [w0, w1, w2] = fragment.weights;
+    let n = fragment.normal;
+    let material = &mesh.materials[mesh.tri_material[t] as usize];
+    let mut colour = material.base;
+    if let Some(texture) = material.texture.and_then(|i| mesh.textures.get(i))
+        && !mesh.uvs.is_empty()
+    {
+        let (u0, u1, u2) = (mesh.uvs[i0], mesh.uvs[i1], mesh.uvs[i2]);
+        let texel = texture.sample(
+            u0[0] * w0 + u1[0] * w1 + u2[0] * w2,
+            u0[1] * w0 + u1[1] * w1 + u2[1] * w2,
+        );
+        for k in 0..3 {
+            colour[k] *= lut[texel[k] as usize];
+        }
+    }
+    if !mesh.colors.is_empty() {
+        let (c0, c1, c2) = (mesh.colors[i0], mesh.colors[i1], mesh.colors[i2]);
+        for k in 0..3 {
+            colour[k] *= c0[k] * w0 + c1[k] * w1 + c2[k] * w2;
+        }
+    }
+    let light = AMBIENT + KEY_LIGHT * dot(n, key).max(0.0) + HEAD_LIGHT * dot(n, HEAD).max(0.0);
+    [colour[0] * light, colour[1] * light, colour[2] * light]
 }
 
 #[cfg(test)]
