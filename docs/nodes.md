@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 527 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (185), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (68), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 532 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (185), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (73), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -475,6 +475,10 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Save SVG | `graft.media@1.0/SaveSVG` | Write an SVG to `<prefix>_NNNNN.svg` in the output folder; a file that is not valid SVG is refused. |
 | SVG from text | `graft.media@1.0/SVGFromText` | Make an SVG file of the first <svg>…</svg> in a text, as a language model writes it (code fences and prose around it are left out; the SVG namespace is added when it is missing). |
 | SVG to PNG | `graft.std@1.0/SvgToPng` | Draws an SVG file into a PNG picture for the picture nodes. Width and height 0 take the drawing's size; give one and the other keeps its shape; give both and the drawing is centred in the picture. The background fills what the drawing leaves; empty keeps it transparent. Scripts are not run and nothing outside the file is loaded. |
+| Load material | `graft.media@1.0/LoadMaterial` | Open a saved material: its `material.json`, with the maps beside it. |
+| Make material | `graft.media@1.0/MakeMaterial` | Put a PBR material together from its maps. Only the base colour is needed: a map that is not given is flat, half rough (0.5), unoccluded, at the middle height and not metal. The other maps are resized to the base colour's size; a grey map is the mean of the picture's channels. |
+| Save material | `graft.media@1.0/SaveMaterial` | Write a material to a folder `<prefix>_NNNNN` in the output folder: `_basecolor.png`, `_normal.png`, `_height.png` (16-bit), `_roughness.png`, `_ao.png`, `_metallic.png` when it has one, and `material.json` naming them and their conventions. |
+| Split material | `graft.media@1.0/SplitMaterial` | The maps of a material as pictures (grey maps in all three channels; metallic is black where the material has none), its normal convention and its tiling. |
 
 ### Size
 
@@ -924,6 +928,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Preview value | `graft.std@1.0/PreviewAny` | Shows any value inline and in Outputs: constants as JSON, worker values (images, models, …) by their metadata, never their bytes. |
 | Preview video | `graft.media@1.0/PreviewVideoClip` | Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it. |
 | Preview SVG | `graft.media@1.0/PreviewSVG` | Show an SVG in the viewer: zoom, pan, its source, and Save as SVG or PNG. Nothing is written to the output folder. |
+| Preview material | `graft.media@1.0/PreviewMaterial` | Show a material in the viewer: on a sphere, a plane or a cube, with the light and the object turned, tiled 1 to 3 times, or one map alone, and save its maps. Nothing is written to the output folder. |
 
 ### Compare
 

@@ -23,7 +23,13 @@
     }
   },
   "archs": [],
-  "opaque_types": [],
+  "opaque_types": [
+    {
+      "kind": "graft.media.material",
+      "title": "Material",
+      "description": "A PBR material: base colour, normal, height, roughness, ambient occlusion and, optionally, metallic maps, its normal convention and tiling."
+    }
+  ],
   "nodes": [
     {
       "id": "AddLowerThird",
@@ -2975,6 +2981,58 @@
       }
     },
     {
+      "id": "LoadMaterial",
+      "version": "1.0",
+      "title": "Load material",
+      "category": "image/io",
+      "description": "Open a saved material: its `material.json`, with the maps beside it.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<application/vnd.graft.material+json>",
+          "constraints": {
+            "extensions": [
+              "json"
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "material",
+          "ty": "Opaque<graft.media.material>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.material.nodes:load_material",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "import pbr",
+        "material.json",
+        "open material",
+        "texture set"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
       "id": "LoadSVG",
       "version": "1.0",
       "title": "Load SVG",
@@ -3552,6 +3610,116 @@
       ],
       "category_labels": {
         "video": "Video"
+      }
+    },
+    {
+      "id": "MakeMaterial",
+      "version": "1.0",
+      "title": "Make material",
+      "category": "image/io",
+      "description": "Put a PBR material together from its maps. Only the base colour is needed: a map that is not given is flat, half rough (0.5), unoccluded, at the middle height and not metal. The other maps are resized to the base colour's size; a grey map is the mean of the picture's channels.",
+      "inputs": [
+        {
+          "name": "base_color",
+          "ty": "Image",
+          "label": "Base colour",
+          "constraints": {}
+        },
+        {
+          "name": "normal",
+          "ty": "Image",
+          "description": "Tangent-space normal map.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "height",
+          "ty": "Image",
+          "description": "Height (saved as 16-bit).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "roughness",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "ao",
+          "ty": "Image",
+          "label": "AO",
+          "description": "Ambient occlusion.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "metallic",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "normal_convention",
+          "ty": "String",
+          "description": "Which way the normal map's green points: up the picture (OpenGL, glTF, Blender) or down (DirectX, Unreal).",
+          "constraints": {
+            "choices": [
+              "opengl",
+              "directx"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "opengl"
+        },
+        {
+          "name": "tiling",
+          "ty": "Int",
+          "description": "How often the material repeats across a surface.",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "material",
+          "ty": "Opaque<graft.media.material>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.material.nodes:make_material",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "combine maps",
+        "maps to material",
+        "normal map",
+        "pbr",
+        "roughness",
+        "texture set"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
       }
     },
     {
@@ -4488,6 +4656,53 @@
       }
     },
     {
+      "id": "PreviewMaterial",
+      "version": "1.0",
+      "title": "Preview material",
+      "category": "preview",
+      "description": "Show a material in the viewer: on a sphere, a plane or a cube, with the light and the object turned, tiled 1 to 3 times, or one map alone, and save its maps. Nothing is written to the output folder.",
+      "inputs": [
+        {
+          "name": "material",
+          "ty": "Opaque<graft.media.material>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<application/vnd.graft.material+json>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.material.nodes:preview_material",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "material ball",
+        "pbr viewer",
+        "show material",
+        "tiling"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
+    },
+    {
       "id": "PreviewSVG",
       "version": "1.0",
       "title": "Preview SVG",
@@ -5412,6 +5627,71 @@
         "png sequence",
         "render frames",
         "tiff sequence"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
+      "id": "SaveMaterial",
+      "version": "1.0",
+      "title": "Save material",
+      "category": "image/io",
+      "description": "Write a material to a folder `<prefix>_NNNNN` in the output folder: `_basecolor.png`, `_normal.png`, `_height.png` (16-bit), `_roughness.png`, `_ao.png`, `_metallic.png` when it has one, and `material.json` naming them and their conventions.",
+      "inputs": [
+        {
+          "name": "material",
+          "ty": "Opaque<graft.media.material>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<application/vnd.graft.material+json>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.material.nodes:save_material",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "export material",
+        "material.json",
+        "save pbr",
+        "write texture set"
       ],
       "category_labels": {
         "image": "Image",
@@ -6382,6 +6662,85 @@
       }
     },
     {
+      "id": "SplitMaterial",
+      "version": "1.0",
+      "title": "Split material",
+      "category": "image/io",
+      "description": "The maps of a material as pictures (grey maps in all three channels; metallic is black where the material has none), its normal convention and its tiling.",
+      "inputs": [
+        {
+          "name": "material",
+          "ty": "Opaque<graft.media.material>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "base_color",
+          "ty": "Image",
+          "label": "Base colour"
+        },
+        {
+          "name": "normal",
+          "ty": "Image"
+        },
+        {
+          "name": "height",
+          "ty": "Image"
+        },
+        {
+          "name": "roughness",
+          "ty": "Image"
+        },
+        {
+          "name": "ao",
+          "ty": "Image",
+          "label": "AO"
+        },
+        {
+          "name": "metallic",
+          "ty": "Image"
+        },
+        {
+          "name": "normal_convention",
+          "ty": "String"
+        },
+        {
+          "name": "tiling",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.material.nodes:split_material",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "extract maps",
+        "material to maps",
+        "normal map",
+        "pbr",
+        "roughness"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
       "id": "SplitScenes",
       "version": "1.0",
       "title": "Split scenes",
@@ -7318,6 +7677,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "4bd743575213def9fba56f62bc4e6cf6a30a8036974cad0d91da6dc9f306be71",
-  "code_hash": "07caeed6a3e5fefdab1d6b42d6f7d76aec80003001835d781646f3924973661a"
+  "manifest_hash": "94ef0d6a878e4a02cb334e27fc2ea1c84a1674b68190abb3502b86d8ab8792b8",
+  "code_hash": "d7579335b85d794fbe035e131857f3c440b9db923bb4a60f986ed7fe335dc861"
 }
