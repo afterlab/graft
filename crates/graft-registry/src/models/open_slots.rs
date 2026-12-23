@@ -96,6 +96,8 @@ const VARIANT_WORDS: &[&str] = &[
     "refiner",
     "pe",
     "pup",
+    // Sandflow's Dust, a Qwen3.5-9B fine-tune that writes Sand3D programs: never MOSS-Image's text encoder when the release is there
+    "dust",
     "small",
     "tiny",
     "lite",

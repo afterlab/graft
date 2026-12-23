@@ -216,6 +216,8 @@ fn vaes_and_encoders(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
         "text_encoder - qwen35_9b z/text_encoders/qwen3.5_9b.safetensors",
         "text_encoder - qwen35_9b a/text_encoders/qwen3.5_9b_qwen_image_2.1_pe_t2i.safetensors",
         "text_encoder - qwen35_9b a/text_encoders/flux-3-image-klein-pup-Q4_K_M.gguf",
+        // Dust (a Qwen3.5-9B fine-tune): only the slots that name it take it, never MOSS-Image's
+        "text_encoder - qwen35_9b a/text_encoders/dust-research-v1-9b_int8_convrot.safetensors",
         "text_encoder - qwen35_9b_mmproj z/text_encoders/mmproj-BF16.gguf",
         "text_encoder - mistral3_24b z/text_encoders/mistral_3_small_flux2.safetensors",
         "text_encoder - gemma3_12b a/text_encoders/gemma_3_12b.safetensors",
