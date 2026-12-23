@@ -21,6 +21,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("chatterbox", "Chatterbox"),
     ("cohere", "Cohere Transcribe"),
     ("direct3d-v3", "Direct3D-V3"),
+    ("dust", "Dust"),
     ("face_restore", "Face restoration"),
     ("flux", "FLUX.1"),
     ("flux2", "FLUX.2"),

@@ -896,6 +896,55 @@ async fn python_parts_are_a_row_of_their_own() {
     engine.shutdown().await;
 }
 
+/// Dust's programs run in graft.sand3d (its environment and its confinement): a Dust workflow on a fresh data dir lists the build of that
+/// environment, with the question that names bpy, beside the Dust file it downloads.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dust_workflow_lists_the_sand3d_environment_and_its_bpy_question() {
+    let home = Home::new("dust");
+    std::fs::write(home.dir.join("data/network.toml"), "offline = true\n").expect("settings");
+    let mut config = home.config();
+    config.plugin_dirs = crate::builtin_pack_roots();
+    let engine = LocalEngine::start(config, true).expect("an engine");
+    let envs = engine.environments();
+    let sand3d = envs
+        .iter()
+        .find(|e| e.plugins.iter().any(|p| p.name == "graft.sand3d"))
+        .expect("graft.sand3d's environment");
+    let torch = envs
+        .iter()
+        .find(|e| e.plugins.iter().any(|p| p.name == "graft.core"))
+        .expect("graft.core's environment");
+    let names = ["dust-image-to-3d", "dust-views-to-3d", "dust-text-to-3d"];
+    let templates = crate::templates::templates();
+    for name in names {
+        let t = templates.iter().find(|t| t.name == name).expect(name);
+        let doc = opened(&engine, t.new_document());
+        let plan = engine.prepare_plan(request(&doc)).await.expect("a plan");
+        engine.close_document(&doc).expect("closed");
+        let python = plan.python.as_ref().expect("the Python parts");
+        assert!(
+            python.envs.contains(&sand3d.id.0) && python.envs.contains(&torch.id.0),
+            "{name}: {:?}",
+            python.envs
+        );
+        assert!(
+            python
+                .notices
+                .iter()
+                .any(|n| n.starts_with("graft.sand3d needs bpy 5.2.5 (") && n.contains("GPL-3.0")),
+            "{name}: {:?}",
+            python.notices
+        );
+        assert!(
+            plan.downloads.iter().any(|d| d.model == "dust-9b-int8"),
+            "{name}: {:?}",
+            plan.downloads
+        );
+        assert!(!plan.ready, "{name}");
+    }
+    engine.shutdown().await;
+}
+
 /// Every shipped workflow on a PC without models: each missing file has a row, or a sentence that names it.
 #[tokio::test(flavor = "multi_thread")]
 async fn every_shipped_workflow_gets_a_whole_list() {

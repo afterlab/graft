@@ -147,6 +147,7 @@ const TAGS: &[(&str, &str)] = &[
     ("overtone", "Overtone"),
     ("pixal3d", "Pixal3D"),
     ("direct3d-v3", "Direct3D-V3"),
+    ("dust", "Dust"),
     ("qwen3_tts", "Qwen3-TTS"),
     ("relayvsr", "RelayVSR"),
     ("sam3", "SAM 3"),
