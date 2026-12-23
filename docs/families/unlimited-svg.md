@@ -47,14 +47,15 @@ On a 24 GB card, through the template's nodes:
 
 | Run | Answer | Peak memory of the node | Card limited to 12 GB | Card limited to 8 GB |
 |---|---|---|---|---|
-| The template's diagram, temperature 0 | 968 tokens, 15 paths and 9 texts | 7.3 GB | – | – |
-| A portrait photo (`examples/input/speaker.jpg`), temperature 0.6 | 6,060 tokens, 84 paths | 7.3 GB | – | – |
+| The template's diagram, temperature 0 | 968 tokens, 15 paths and 9 texts | 7.3 GB | – | 7.3 GB, the same SVG |
+| A portrait photo (`examples/input/speaker.jpg`), temperature 0.6 | 6,060 tokens, 84 paths | 7.3 GB | 7.3 GB, the same SVG | 7.3 GB, the same SVG |
 
 The peak is the reading of the picture; the answer's cache adds about 60 KB a token (1.8 GB at 30,000). The diagram comes back with
 every part in place: the title, the three labelled boxes and arrows, the four bars with their letters and the pie's four slices in their
 colours, as text and paths. The photo comes back as a flat vector drawing of the woman at the desk: the bob, the green top, the folded
 arms, the bookshelf behind, the mug and the books, in the style of the release's case studies (their animated picture), not traced
-pixel for pixel. 
+pixel for pixel. On the cards limited to 12 and 8 GB (the same card with torch and Graft's model manager held to that much) the whole model stayed on
+the card and the SVGs were byte for byte the ones of the full card.
 
 ## Limits
 
