@@ -424,6 +424,10 @@
       }
     },
     {
+      "id": "unlimited_svg",
+      "title": "Unlimited-SVG"
+    },
+    {
       "id": "wan21.animate",
       "title": "Wan 2.2 Animate 14B",
       "parent": "wan21",
@@ -29946,5 +29950,5 @@
     }
   ],
   "manifest_hash": "8dab0ad566a5c9ba26d1c18347b7996770020a10e9fc0b71f248e910476fdcd0",
-  "code_hash": "9dbeb290f8eed0b24465894f4a420e6cae9d0f820fb28586026730b6d3ad66d4"
+  "code_hash": "68cc3871bbdaca0866bb635252d5a388d04745244330f5b47e2356ae0cb0e643"
 }

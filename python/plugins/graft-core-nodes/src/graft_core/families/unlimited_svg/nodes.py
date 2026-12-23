@@ -20,6 +20,7 @@ MAX_TOKENS = 30000  # the release's max_new_tokens
 TOP_K = 50  # what transformers samples with when the release's README says do_sample=True and a temperature
 STREAM_EVERY = 16  # tokens between the pieces of text shown on the node
 
+g.arch_spec(L.ARCH, L.TITLE)
 g.category_label(CATEGORY, L.TITLE)
 g.model_rule("captioner", folder=True, arch=L.ARCH, config={"architectures": L.ARCHITECTURE}, files=list(L.FILES),
              tensors=[{"name": m} for m in L.MARKERS],
