@@ -1,0 +1,356 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194b2c7-3f1a-7a52-8c6e-2d9b4e7f1a32",
+  "meta": {
+    "title": "Splat training polish on camera rings",
+    "description": "Stage 2 of the H3 splat workflow, wired end to end: a splat trained on an orbit video is rendered along its cameras (one ring per video and a close, waving orbit of the head), the rings are matted again and the splat is fine-tuned on them with their cameras. In the real workflow the rings are redrawn sharper by a video model before the fine-tune; put that between Camera rings and Re-matte rings.",
+    "tags": [
+      "splat_training",
+      "3d",
+      "splat",
+      "fine-tune"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.control": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_video": {
+      "type": "graft.media@1.1/LoadVideoClip",
+      "title": "Orbit video",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/turntable.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 0
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        },
+        "width": {
+          "value": 0
+        },
+        "height": {
+          "value": 0
+        },
+        "mode": {
+          "value": "memory"
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "title": "Frames",
+      "inputs": {
+        "video": {
+          "from": "n_video:video"
+        }
+      }
+    },
+    "n_cut": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Mattes",
+      "inputs": {
+        "image": {
+          "from": "n_frames:images"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_solve": {
+      "type": "graft.control@1.0/SolveCamerasDA3",
+      "title": "Solve cameras",
+      "inputs": {
+        "frames": {
+          "from": "n_frames:images"
+        },
+        "matte": {
+          "from": "n_cut:mask"
+        },
+        "model": {
+          "value": {
+            "name": "*da3*",
+            "kind": "annotator",
+            "arch": "depth_anything_3"
+          }
+        },
+        "max_frames": {
+          "value": 170
+        },
+        "resolution": {
+          "value": 504
+        }
+      }
+    },
+    "n_train": {
+      "type": "graft.mesh3d@1.0/TrainSplat",
+      "title": "Train splat",
+      "inputs": {
+        "cameras": {
+          "from": "n_solve:cameras"
+        },
+        "frames": {
+          "from": "n_solve:frames"
+        },
+        "mattes": {
+          "from": "n_solve:mattes"
+        },
+        "steps": {
+          "value": 6000
+        },
+        "sh_degree": {
+          "value": 1
+        },
+        "cap_max": {
+          "value": 450000
+        },
+        "alpha_weight": {
+          "value": 0.15
+        },
+        "pose_refine": {
+          "value": true
+        },
+        "antialiased": {
+          "value": true
+        },
+        "all_frames": {
+          "value": false
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_rings": {
+      "type": "graft.mesh3d@1.0/RenderSplatRings",
+      "title": "Camera rings",
+      "inputs": {
+        "splat": {
+          "from": "n_train:splat"
+        },
+        "cameras": {
+          "from": "n_train:cameras"
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 768
+        },
+        "ring_length": {
+          "value": 124
+        },
+        "head_ring": {
+          "value": true
+        }
+      }
+    },
+    "n_cut2": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Re-matte rings",
+      "inputs": {
+        "image": {
+          "from": "n_rings:frames"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_polish": {
+      "type": "graft.mesh3d@1.0/FinetuneSplat",
+      "title": "Fine-tune splat",
+      "inputs": {
+        "splat": {
+          "from": "n_train:splat"
+        },
+        "cameras": {
+          "from": "n_rings:cameras"
+        },
+        "frames": {
+          "from": "n_rings:frames"
+        },
+        "mattes": {
+          "from": "n_cut2:mask"
+        },
+        "steps": {
+          "value": 3000
+        },
+        "sh_degree": {
+          "value": 1
+        },
+        "cap_max": {
+          "value": 650000
+        },
+        "alpha_weight": {
+          "value": 0.2
+        },
+        "pose_refine": {
+          "value": false
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_save_splat": {
+      "type": "graft.mesh3d@1.0/SaveSplat",
+      "title": "Save splat",
+      "inputs": {
+        "splat": {
+          "from": "n_polish:splat"
+        },
+        "filename_prefix": {
+          "value": "splat/polished"
+        },
+        "format": {
+          "value": "ply"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "video",
+        "type": "File<video/*>",
+        "label": "Orbit video",
+        "group": "Input",
+        "bind": [
+          "n_video:file"
+        ],
+        "widget": {
+          "video": {}
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_video": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_frames": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_cut": {
+          "pos": [
+            375,
+            330
+          ],
+          "width": 300
+        },
+        "n_solve": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_train": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_rings": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_cut2": {
+          "pos": [
+            1875,
+            0
+          ],
+          "width": 300
+        },
+        "n_polish": {
+          "pos": [
+            2250,
+            0
+          ],
+          "width": 300
+        },
+        "n_save_splat": {
+          "pos": [
+            2625,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
