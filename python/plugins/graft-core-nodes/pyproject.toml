@@ -51,6 +51,7 @@ opaque_types = [
     { kind = "graft.core.crop", title = "Crop region" },
     { kind = "graft.core.frame_guides", title = "Frame guides" },
     { kind = "graft.core.h3_references", title = "MiniMax H3 references" },
+    { kind = "graft.core.cameras", title = "Cameras", description = "Pinhole cameras of a set of frames in one frame of reference: world-to-camera matrices (OpenCV axes), intrinsics, the videos they came from, and optional depth and seed points." },
     { kind = "graft.core.llm", title = "Language model", handle = true },
 ]
 

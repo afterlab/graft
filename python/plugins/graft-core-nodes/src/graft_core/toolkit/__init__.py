@@ -19,5 +19,6 @@ A plugin names `graft.core` as a dependency and imports the module it needs; imp
 - `video`: frame guides, a latent made from another, tiled and chunked VAE runs, the ffmpeg program
 - `references`: reference images and videos a conditioning carries
 - `onnx`: ONNX graphs as models of the model manager
+- `cameras`: the pinhole cameras of a set of frames, as Solve cameras and the splat nodes pass them
 
 `docs/contracts/README.md` has the promise."""
