@@ -20,7 +20,7 @@ from graft_core import packs
 from graft_core.toolkit import audio, lora, video
 
 REPO = Path(__file__).resolve().parents[4]
-MODULES = ("attention", "audio", "descriptors", "family", "images", "lora", "onnx", "references", "sampling", "saving", "text", "video", "weights")
+MODULES = ("attention", "audio", "cameras", "descriptors", "family", "images", "lora", "onnx", "references", "sampling", "saving", "text", "video", "weights")
 
 
 def public_api():
