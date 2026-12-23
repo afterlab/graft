@@ -1021,6 +1021,8 @@ fn mesh_and_face_files() -> Vec<ModelEntry> {
         "image_encoder dinov3 - z/image_encoders/dinov3-vitl16",
         "image_encoder dinov2 - z/image_encoders/dinov2-giant",
         "mesh_model hunyuan3d_paint - z/mesh_models/hunyuan3d-paintpbr-v2-1",
+        // where the download Unlimited-SVG (bf16) puts the release's folder
+        "captioner unlimited_svg - z/captioner/graft.core/unlimited-svg",
     ];
     let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();
     for line in folders {

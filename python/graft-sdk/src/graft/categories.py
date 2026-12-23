@@ -50,6 +50,7 @@ CATEGORIES: dict[str, str] = {
     "image/sensenova": "SenseNova U1.6",
     "image/size": "Size",
     "image/transform": "Transform",
+    "image/unlimited-svg": "Unlimited-SVG",
     "image/upscale": "Upscale",
     "latent": "Latent",
     "latent/av": "Audio and Video",
