@@ -2968,7 +2968,70 @@
         "png sequence",
         "shot.0101.png",
         "tiff sequence"
-      ]
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
+      "id": "LoadSVG",
+      "version": "1.0",
+      "title": "Load SVG",
+      "category": "image/io",
+      "description": "Open an SVG file. It is checked to be well-formed SVG (entity declarations are refused); scripts are never run and nothing outside the file is loaded.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>",
+          "constraints": {
+            "extensions": [
+              "svg"
+            ]
+          },
+          "widget": {
+            "file": {
+              "extensions": [
+                ".svg"
+              ]
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.svg.nodes:load_svg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "import svg",
+        "open svg",
+        "svg file",
+        "vector"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
     },
     {
       "id": "LoadSubtitles",
@@ -4425,6 +4488,52 @@
       }
     },
     {
+      "id": "PreviewSVG",
+      "version": "1.0",
+      "title": "Preview SVG",
+      "category": "preview",
+      "description": "Show an SVG in the viewer: zoom, pan, its source, and Save as SVG or PNG. Nothing is written to the output folder.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.svg.nodes:preview_svg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "show svg",
+        "vector viewer",
+        "view svg"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
+    },
+    {
       "id": "PreviewVideo",
       "version": "1.0",
       "title": "Preview video (file)",
@@ -4819,6 +4928,57 @@
       ],
       "category_labels": {
         "video": "Video"
+      }
+    },
+    {
+      "id": "SVGFromText",
+      "version": "1.0",
+      "title": "SVG from text",
+      "category": "image/io",
+      "description": "Make an SVG file of the first <svg>…</svg> in a text, as a language model writes it (code fences and prose around it are left out; the SVG namespace is added when it is missing).",
+      "inputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "Text holding an <svg>…</svg>.",
+          "constraints": {
+            "multiline": true
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.svg.nodes:svg_from_text",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "model svg",
+        "string to svg",
+        "text to svg",
+        "vector"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
       }
     },
     {
@@ -5252,7 +5412,75 @@
         "png sequence",
         "render frames",
         "tiff sequence"
-      ]
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
+    },
+    {
+      "id": "SaveSVG",
+      "version": "1.0",
+      "title": "Save SVG",
+      "category": "image/io",
+      "description": "Write an SVG to `<prefix>_NNNNN.svg` in the output folder; a file that is not valid SVG is refused.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.svg.nodes:save_svg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "export svg",
+        "save vector",
+        "write svg"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
+      }
     },
     {
       "id": "SaveSubtitles",
@@ -7049,6 +7277,8 @@
     "audio": "Audio",
     "audio/edit": "Edit",
     "audio/latent": "Latent time",
+    "image": "Image",
+    "image/io": "Load and Save",
     "preview": "Preview and Compare",
     "preview/compare": "Compare",
     "text": "Text and Prompts",
@@ -7088,6 +7318,6 @@
       "description": "FILM frame interpolation"
     }
   ],
-  "manifest_hash": "1a8fbe077847083d362b08f2957f8d8f505f467281f8dbb622b1710943d2d432",
-  "code_hash": "084099d78a3e2fb8d95fccfb15521088a88c7e76ead1ff2b5ca9a9e10cad4298"
+  "manifest_hash": "4bd743575213def9fba56f62bc4e6cf6a30a8036974cad0d91da6dc9f306be71",
+  "code_hash": "07caeed6a3e5fefdab1d6b42d6f7d76aec80003001835d781646f3924973661a"
 }

@@ -42,6 +42,8 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 "audio" = "Audio"
 "audio/edit" = "Edit"
 "audio/latent" = "Latent time"
+"image" = "Image"
+"image/io" = "Load and Save"
 "preview" = "Preview and Compare"
 "preview/compare" = "Compare"
 "text" = "Text and Prompts"
