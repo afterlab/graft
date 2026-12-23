@@ -204,6 +204,11 @@ workflows and are hidden from Add Node.
 | media/PreviewSVG (Preview SVG) | `file` | `file` | output node: a copy in the session folder |
 | media/SaveSVG (Save SVG) | `file`, `filename_prefix`, `folder` | `file` | output node: `<prefix>_NNNNN.svg`; an invalid file is refused |
 | std/SvgToPng (SVG to PNG) | `file`, `width: Int`, `height: Int` (0 = from the drawing), `background: String` | `image: File<image/png>` | Rust, resvg; [std-nodes.md](std-nodes.md) |
+| media/MakeMaterial (Make material) | `base_color: Image`, `normal`, `height`, `roughness`, `ao`, `metallic: Image` (optional), `normal_convention: opengl\|directx`, `tiling: Int = 1` (1-16) | `material: Opaque<graft.media.material>` | a map not given is flat, roughness 0.5, AO 1, height 0.5, no metal; maps are resized to the base colour's size; grey maps are the mean of the channels |
+| media/SplitMaterial (Split material) | `material` | `base_color`, `normal`, `height`, `roughness`, `ao`, `metallic: Image`, `normal_convention: String`, `tiling: Int` | metallic is black where the material has none |
+| media/SaveMaterial (Save material) | `material`, `filename_prefix`, `folder` | `file: File<application/vnd.graft.material+json>` | output node: a folder `<prefix>_NNNNN/` with the maps and `material.json` |
+| media/LoadMaterial (Load material) | `file: File<application/vnd.graft.material+json>` | `material` | the `material.json` and the maps beside it (plain file names only) |
+| media/PreviewMaterial (Preview material) | `material` | `file` | output node: the folder in the session folder |
 | media/PreviewMask | `mask: Mask`, `image: Image` (optional), `mode: mask\|overlay`, `color: String = "#FF3B30AA"` (color widget) | `files: List<File<image/png>>` | mask = 8-bit grayscale (white = 1); overlay = the image with the mask tinted on top |
 | media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch preview map (`preview_matrices.json`: linear, or the convolution map for SDXL), bilinear ×8 to pixel size; no VAE |
 | std/PreviewText | `text: String` | `file: File<text/plain>` | Rust, in-process: graphs of primitives never start Python |
@@ -494,6 +499,19 @@ the size, element count and file size, and saves as SVG or as PNG (the drawing's
 black when that background is chosen, else transparent). A node body shows the whole drawing as a still. Scripts never run; only
 raster data inside the file is drawn (no file or URL is read, nested SVG data is not drawn) and the viewer says when a file names
 something outside it. Limits: 16 MB, 100,000 elements, 128 levels, 64 megapixels for an embedded or saved picture.
+
+Material (`application/vnd.graft.material+json`, `media/material/`): a saved material's `material.json` (also a dropped or opened
+`.json` file whose start says `"format": "graft.material"`; other JSON stays a text file). Its viewer draws the material on a
+sphere, a plane or a cube with the mesh viewer's rasteriser and two lights plus a GGX highlight: the normal map (its green read by
+the recorded convention), roughness, ambient occlusion and metallic; a flat, fully rough, non-metal material looks as the same
+texture does in the mesh viewer. Drag turns the object, right-drag or Shift+drag the key light, the wheel zooms; 1×, 2× or 3×
+tiling; one map alone; **Save…** copies all maps with a new `material.json`, or one map, byte for byte. A node body shows the
+material on the sphere as a still. Outputs lists a material's folder once, under Images, and deleting it deletes its maps.
+
+**A material on disk** (`material.json`, version 1): `format: "graft.material"` (first in the file), `version`, `name`,
+`normal_convention: "opengl" | "directx"`, `tiling` (how often it repeats across a surface), `color_space: {"basecolor": "srgb"}`
+and `maps`: `basecolor`, `normal`, `height` (16-bit grey), `roughness`, `ao` and, optionally, `metallic`, each a PNG file name
+beside it (`<name>_<map>.png`); the grey maps and the normal map are linear.
 
 ## 11. Security
 

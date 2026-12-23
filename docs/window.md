@@ -69,6 +69,8 @@ for both: play, time and loop, with the three-dot menu at the right end of the s
 - An SVG drawing is drawn sharp at every zoom: drag to move, the wheel to zoom (double click or the fit button fits it, 1:1 shows
   its own size). The background button changes what lies under it (checkerboard, white, black), **Source** shows its text,
   and **Save…** writes it as SVG or as PNG at a chosen size. Nothing outside the file is loaded.
+- A material (a `material.json` with its maps) is shown on a sphere, a plane or a cube: drag turns it, right-drag or Shift+drag moves the
+  light, the wheel zooms, **1×**, **2×** and **3×** tile it so seams show, the **Lit** button shows one map alone, and **Save…** copies the maps.
 - A 3D model (GLB, glTF or OBJ) turns when you drag, moves with a right-drag or Shift+drag, and comes closer with the wheel; the
   button at the left end of the row below it puts it back. That row also has the number of triangles. The panel's ⋮ menu filters the
   list to 3D.
