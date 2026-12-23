@@ -12,6 +12,7 @@ mod fold;
 mod manifest;
 mod nodes;
 mod rng;
+pub mod svg;
 mod value;
 mod wildcard;
 

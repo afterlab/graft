@@ -12,6 +12,8 @@ pub(super) const LABELS: &[(&str, &str)] = &[
     ("text/select", "Select and Random"),
     ("text/transform", "Transform"),
     ("preview", "Preview and Compare"),
+    ("image", "Image"),
+    ("image/io", "Load and Save"),
     ("utils", "Utilities"),
     ("utils/primitives", "Primitives"),
     ("utils/math", "Math"),
@@ -100,6 +102,15 @@ const KEYWORDS: &[(&str, &[&str])] = &[
     ("ListIndex", &["get item", "list item", "index"]),
     ("ListLength", &["count", "length", "size"]),
     ("PreviewText", &["ShowText", "show text", "display text"]),
+    (
+        "SvgToPng",
+        &[
+            "rasterize svg",
+            "svg to image",
+            "render svg",
+            "vector to picture",
+        ],
+    ),
     (
         "PreviewAny",
         &["PreviewAny", "show anything", "debug", "inspect value"],
