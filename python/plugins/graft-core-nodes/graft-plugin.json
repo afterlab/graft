@@ -624,6 +624,11 @@
       "title": "MiniMax H3 references"
     },
     {
+      "kind": "graft.core.cameras",
+      "title": "Cameras",
+      "description": "Pinhole cameras of a set of frames in one frame of reference: world-to-camera matrices (OpenCV axes), intrinsics, the videos they came from, and optional depth and seed points."
+    },
+    {
       "kind": "graft.core.llm",
       "title": "Language model",
       "handle": true
@@ -29648,5 +29653,5 @@
     }
   ],
   "manifest_hash": "54287f003574ef570a183ac18bd5d9af7a64bcb9888ba3ff1b9199738be77f5d",
-  "code_hash": "31cb73377975bc6fdaa6a311f94240aceb10429aa0b766ac5af123a0e16e9f60"
+  "code_hash": "ab355f30921fb20a8e82240db7fb34c469e6817b36624b5b6e165940ad1994ce"
 }

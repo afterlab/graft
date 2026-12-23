@@ -506,6 +506,147 @@
       }
     },
     {
+      "id": "FinetuneSplat",
+      "version": "1.0",
+      "title": "Fine-tune splat",
+      "category": "3d/splat",
+      "description": "Go on training a splat on new frames with their cameras, such as camera rings redrawn sharper and re-matted (the second stage of the H3 splat workflow): every frame is used, MCMC grows the Gaussians up to the cap, the centres start at 0.35 of the first run's rate, and the cameras stay as given unless pose_refine is on.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The frames' cameras (Solve cameras, or a render's cameras).",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "description": "The frames the cameras belong to, in their order (Solve cameras' frames output).",
+          "constraints": {}
+        },
+        {
+          "name": "mattes",
+          "ty": "Mask",
+          "description": "The subject's matte per frame (BiRefNet); trained against, and the PSNR is measured in it.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 10,
+            "max": 200000,
+            "step": 100
+          },
+          "default": 30000
+        },
+        {
+          "name": "sh_degree",
+          "ty": "Int",
+          "label": "SH degree",
+          "constraints": {
+            "min": 0,
+            "max": 3
+          },
+          "default": 1
+        },
+        {
+          "name": "cap_max",
+          "ty": "Int",
+          "constraints": {
+            "min": 1000,
+            "max": 5000000,
+            "step": 1000
+          },
+          "default": 650000
+        },
+        {
+          "name": "alpha_weight",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.2
+        },
+        {
+          "name": "pose_refine",
+          "ty": "Bool",
+          "description": "Gently refine the cameras (rate 5e-5 from step 1,000), for a newly generated ring.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 2147483647
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>"
+        },
+        {
+          "name": "views",
+          "ty": "Image"
+        },
+        {
+          "name": "held_psnr",
+          "ty": "Float",
+          "label": "held-out PSNR"
+        },
+        {
+          "name": "info",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:finetune_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "gaussian splat fine-tune",
+        "h3 splat",
+        "polish splat",
+        "refine splat",
+        "stage 2"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "Hunyuan3DBakeTexture",
       "version": "1.0",
       "title": "Hunyuan3D bake texture",
@@ -3806,6 +3947,277 @@
       }
     },
     {
+      "id": "RenderSplatGuides",
+      "version": "1.0",
+      "title": "Render splat camera guides",
+      "category": "3d/splat",
+      "description": "Guide videos of a (coarse) splat for orbits a video model cannot find by itself: high (45 degrees), overhead (65 up to 84 and back) and low (-42, under a floorless subject), in depth clay (shape without colour, so unseen sides do not bleed) or colour, 480 px high, and each orbit's first frame as a colour still 1152 px high to anchor it.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The splat's cameras (their first video sets the up, the front and the distance).",
+          "constraints": {}
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Frames per orbit.",
+          "constraints": {
+            "min": 2,
+            "max": 720
+          },
+          "default": 124
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "depth_clay",
+              "rgb"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "depth_clay"
+        },
+        {
+          "name": "high_elevation",
+          "ty": "Float",
+          "constraints": {
+            "min": 15.0,
+            "max": 70.0,
+            "step": 1.0
+          },
+          "default": 45.0
+        },
+        {
+          "name": "overhead_peak",
+          "ty": "Float",
+          "constraints": {
+            "min": 65.0,
+            "max": 88.0,
+            "step": 1.0
+          },
+          "default": 84.0
+        },
+        {
+          "name": "low_elevation",
+          "ty": "Float",
+          "description": "-42 under a floorless subject, -22 over a floor.",
+          "constraints": {
+            "min": -65.0,
+            "max": -10.0,
+            "step": 1.0
+          },
+          "default": -42.0
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 24.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "high_guide",
+          "ty": "Video"
+        },
+        {
+          "name": "high_f0",
+          "ty": "Image"
+        },
+        {
+          "name": "overhead_guide",
+          "ty": "Video"
+        },
+        {
+          "name": "overhead_f0",
+          "ty": "Image"
+        },
+        {
+          "name": "low_guide",
+          "ty": "Video"
+        },
+        {
+          "name": "low_f0",
+          "ty": "Image"
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The three orbits' cameras."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:render_splat_guides",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera control",
+        "camera guide",
+        "depth clay",
+        "guide video",
+        "h3 splat",
+        "overhead orbit",
+        "under orbit"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "RenderSplatRings",
+      "version": "1.0",
+      "title": "Render splat camera rings",
+      "category": "3d/splat",
+      "description": "Pictures of a trained splat along its cameras: one ring per video the cameras came from (resampled to ring_length frames), and a close orbit of the head and upper body that waves from -15 to +25 degrees, for redrawing sharper and fine-tuning on. Rings past the last are its first frame. The rings' cameras come out for Fine-tune splat.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The trained splat's cameras (Train splat's cameras output).",
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 768
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 1152
+        },
+        {
+          "name": "ring_length",
+          "ty": "Int",
+          "description": "Frames per ring.",
+          "constraints": {
+            "min": 2,
+            "max": 720
+          },
+          "default": 124
+        },
+        {
+          "name": "head_ring",
+          "ty": "Bool",
+          "description": "Add the close, waving orbit of the head and upper body.",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ring_1",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_2",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_3",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_4",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_5",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_6",
+          "ty": "Image"
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "description": "Every ring, in order."
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The rings' cameras, one group per ring."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:render_splat_rings",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera rings",
+        "consistency polish",
+        "h3 splat",
+        "polish rings",
+        "redraw rings",
+        "splat orbit"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "SaveMesh",
       "version": "1.0",
       "title": "Save mesh",
@@ -3975,6 +4387,287 @@
         "ply",
         "save 3d",
         "spz"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "SplatReferenceViews",
+      "version": "1.0",
+      "title": "Splat reference views",
+      "category": "3d/splat",
+      "description": "From the first video of solved or trained cameras: the frames nearest the front, right, back and left, the face of a clean picture cut where the front frame's head is, a grid of six head crops (front, front-right, right, back, left, front-left) and a sheet of the picture with the right, back and left frames, on neutral grey.",
+      "inputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mattes",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "picture",
+          "ty": "Image",
+          "description": "The clean opening picture (background removed): the sharpest front and face.",
+          "constraints": {}
+        },
+        {
+          "name": "head_size",
+          "ty": "Float",
+          "description": "The head's share of the matte's height.",
+          "constraints": {
+            "min": 0.15,
+            "max": 0.6,
+            "step": 0.01
+          },
+          "default": 0.34
+        }
+      ],
+      "outputs": [
+        {
+          "name": "front",
+          "ty": "Image"
+        },
+        {
+          "name": "right",
+          "ty": "Image"
+        },
+        {
+          "name": "back",
+          "ty": "Image"
+        },
+        {
+          "name": "left",
+          "ty": "Image"
+        },
+        {
+          "name": "face_front",
+          "ty": "Image"
+        },
+        {
+          "name": "face_grid",
+          "ty": "Image"
+        },
+        {
+          "name": "body_sheet",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:splat_reference_views",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character sheet",
+        "face crop",
+        "h3 splat",
+        "head grid",
+        "reference views",
+        "turnaround"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "TrainSplat",
+      "version": "1.0",
+      "title": "Train splat",
+      "category": "3d/splat",
+      "description": "3D Gaussians fitted to frames with known cameras: MCMC 3DGS (Gaussians relocated and added up to a cap, positions nudged by noise) with antialiasing, a silhouette loss against the mattes, opacity and scale regularisation and pose refinement, started from Solve cameras' seed points; every 12th frame is held out for a PSNR. The result stands upright with the first camera in front, and the refined cameras come out in the same frame. A pure-PyTorch rasteriser; the frames are read from disk one at a time.",
+      "inputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The frames' cameras (Solve cameras, or a render's cameras).",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "description": "The frames the cameras belong to, in their order (Solve cameras' frames output).",
+          "constraints": {}
+        },
+        {
+          "name": "mattes",
+          "ty": "Mask",
+          "description": "The subject's matte per frame (BiRefNet); trained against, and the PSNR is measured in it.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "6,000 for a coarse proxy, 30,000 for a full run.",
+          "constraints": {
+            "min": 10,
+            "max": 200000,
+            "step": 100
+          },
+          "default": 30000
+        },
+        {
+          "name": "sh_degree",
+          "ty": "Int",
+          "label": "SH degree",
+          "description": "Spherical-harmonic degree; 1 keeps generated videos' small view inconsistencies from turning into blotches.",
+          "constraints": {
+            "min": 0,
+            "max": 3
+          },
+          "default": 1
+        },
+        {
+          "name": "cap_max",
+          "ty": "Int",
+          "description": "Gaussians at most.",
+          "constraints": {
+            "min": 1000,
+            "max": 5000000,
+            "step": 1000
+          },
+          "default": 450000
+        },
+        {
+          "name": "alpha_weight",
+          "ty": "Float",
+          "description": "Weight of the silhouette loss.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.15
+        },
+        {
+          "name": "pose_refine",
+          "ty": "Bool",
+          "description": "Refine the cameras while training (from step 500).",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "antialiased",
+          "ty": "Bool",
+          "description": "Mip-Splatting's 2D filter with its opacity compensation.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "all_frames",
+          "ty": "Bool",
+          "description": "Also train on the frames between the solved ones (their cameras placed between).",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 2147483647
+          },
+          "default": 0
+        },
+        {
+          "name": "opacity_reg",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.001
+          },
+          "default": 0.01
+        },
+        {
+          "name": "scale_reg",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.001
+          },
+          "default": 0.01
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The refined cameras in the splat's upright frame."
+        },
+        {
+          "name": "views",
+          "ty": "Image",
+          "description": "Six azimuths by five elevations."
+        },
+        {
+          "name": "held_psnr",
+          "ty": "Float",
+          "label": "held-out PSNR"
+        },
+        {
+          "name": "info",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:train_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "gaussian splat training",
+        "h3 splat",
+        "mcmc",
+        "orbit to splat",
+        "train gaussians",
+        "video to splat"
       ],
       "category_labels": {
         "3d": "3D",
@@ -6148,6 +6841,6 @@
       }
     }
   ],
-  "manifest_hash": "f0a671684fcf82cb9e0fd84405fd6216b0956aca4bd0c9f58322d33ffb2a2150",
-  "code_hash": "525ff1e4684c2ed5a200333cdc9bd7fec38c60075115c1718d1b8296b785d936"
+  "manifest_hash": "d8dab6939d5864547daa57b57518bc7f246405532f43fa30c0bfdf33c3a81559",
+  "code_hash": "c1d7a828e9f49f6a7cfe0c8aaf66cc37044a655289ed76d5ae752134fc6e41a4"
 }
