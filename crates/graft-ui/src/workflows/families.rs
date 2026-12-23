@@ -55,6 +55,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("sdxl", "SDXL"),
     ("seedvr2", "SeedVR2"),
     ("sensenova", "SenseNova U1.6"),
+    ("splat_training", "Splat training"),
     ("stable_audio", "Stable Audio 3"),
     ("stems", "Stem separation"),
     ("taomate-refvsr", "TaoMate-RefVSR"),
