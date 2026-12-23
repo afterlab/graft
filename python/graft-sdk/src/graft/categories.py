@@ -6,6 +6,7 @@ from __future__ import annotations
 CATEGORIES: dict[str, str] = {
     "3d": "3D",
     "3d/direct3d": "Direct3D-V3",
+    "3d/dust": "Dust",
     "3d/hunyuan3d": "Hunyuan3D",
     "3d/mesh": "Mesh",
     "3d/pixal3d": "Pixal3D",

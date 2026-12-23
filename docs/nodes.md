@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 524 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (183), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (68), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (2), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 527 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (185), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (68), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -1084,6 +1084,14 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 |---|---|---|
 | Run Sand3D program | `graft.sand3d@1.0/RunSand3DProgram` | Run a Sand3D program (Sandflow's 3D modelling in Python over Blender's bpy) and get its object as a GLB, for the mesh viewer, with its named parts, colours, materials and joints, and as the OpenUSD layer (.usda) Sand3D writes, with the same part tree and joints, for other 3D tools. A 'parts' program defines its object in a function: the first function is called (Dust's programs end without the call). A 'flat' program builds at the top. The program runs in a throwaway process of its own: no network, a time and a memory limit, only sand3d, math, random, numpy and a few other computing modules may be imported, files and processes are refused, and it writes only into its job folder. A refusal or a failure names the line of the program. |
 | Save Sand3D model | `graft.sand3d@1.0/SaveSand3DModel` | Write what Run Sand3D program made to the output folder under one name: `<prefix>_NNNNN.glb`, the OpenUSD layer beside it as `.usda` and, when it is connected, the program as `.py`, so the model can be edited and run again. |
+| Check Sand3D program | `graft.sand3d@1.0/CheckSand3DProgram` | Run a Sand3D program as Run Sand3D program does (the same confined process and limits) and say whether it builds its object, without failing the run when it does not: 'runs' is true for a program that builds and exports, false otherwise, and 'message' says what it built or why it failed (its line first). Wire 'runs' into a Retry node's accept to try another program until one runs, as the Dust templates do. |
+
+### Dust
+
+| Node | Type | What it does |
+|---|---|---|
+| Dust prompt | `graft.core@1.0/DustPrompt` | Lay out a prompt for Sandflow's Dust as its model card does: a one-line header (form, joints, and the size as a bounding box or the largest dimension, in millimetres, z up), then up to four pictures of one object or a text. Pictures are flattened on white (their alpha, when connected) and fitted to at most 512 x 512 pixels, sides multiples of 32. One photo: the whole object on a plain light background, seen from three-quarters above. Four views of a mesh: views A to D at azimuth 45, 225, 135 and 315 degrees, elevation +35.26, +35.26, -35.26 and -35.26. Text: what the object is, then what it looks like. Pictures or a text, not both. |
+| Write Sand3D program | `graft.core@1.0/WriteSand3DProgram` | Let Sandflow's Dust (loaded with Load LLM) write the Sand3D program for a Dust prompt; it shows on the node while it is written. The first attempt is greedy (the same program every run); attempt 1, 2 and 3 sample at temperature 0.2, 0.4 and 0.6 with the seed, as the card advises when a program does not run, and later ones stay at 0.6. In the templates a Retry node passes the attempt and keeps the first program that runs (Check Sand3D program); each attempt is in the run's log. Run the program with Run Sand3D program (graft.sand3d, confined). |
 
 ## Restoration
 
