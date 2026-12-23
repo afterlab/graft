@@ -707,6 +707,10 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     scan("z/loras/minimax_h3_fl2v_turbo_8step.safetensors", h3);
     scan("z/loras/minimax_h3_ref2v_turbo_4step.safetensors", h3);
     scan("z/loras/minimax_h3_regenerate_2k.safetensors", h3);
+    scan(
+        "z/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+        h3,
+    );
     let speech = |width: u64| {
         [
             (
@@ -747,6 +751,7 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "text_encoder - gemma4u_12b z/text_encoders/gemma4-12b-ltx-2.5.safetensors",
             "diffusion_model h3 - z/minimax_h3_t2va.safetensors",
             "diffusion_model h3 - z/minimax_h3_ref2va.safetensors",
+            "diffusion_model h3 - z/minimax_h3_fl2va_pruned-Q4_K.gguf",
             "diffusion_model h3_image - z/minimax_h3_image.safetensors",
             "vae h3_image - z/vae/minimax_h3_image_vae.safetensors",
             "vae h3 - z/vae/minimax_h3_video_vae.safetensors",
@@ -1016,6 +1021,7 @@ fn mesh_and_face_files() -> Vec<ModelEntry> {
         "face_restore - - z/facerestore_models/RestoreFormer++.ckpt",
         "annotator - - z/annotators/face_detection_yunet_2023mar.onnx",
         "upscale - - z/upscale_models/RealESRGAN_x4plus.pth",
+        "upscale - - z/upscale_models/RealESRGAN_x2plus.pth",
         "matting birefnet - z/matting/BiRefNet.safetensors",
     ];
     let folders = [
