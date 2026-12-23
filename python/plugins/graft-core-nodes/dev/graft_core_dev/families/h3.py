@@ -53,15 +53,19 @@ _AV = {"split.video": (1, 24, 7, 4, 4), "split.audio": (1, 64, 37), "decode.imag
 SHAPES = {"image": {"enc.latent": (1, 24, 4, 4), "dec.image": (1, SIZE, SIZE, 3)},
           "video": {"enc.latent": (1, 24, 1, 4, 4)}, "video_blocks": {"enc.latent": (1, 24, 1, 4, 4)},
           **{name: _AV for name in ("t2va", "lora0", "lora1", "gguf", "fl2va", "fl2va_first", "lora_kijai", "lora_lightx2v", "ref2va",
-                                    "ref2va_image")}}
+                                    "ref2va_image", "ref2va_guides")},
+          **{name: {**_AV, "split2.video": (1, 24, 7, 6, 6), "split2.audio": (1, 64, 37), "decode2.image": (FRAMES, 96, 96, 3)}
+             for name in ("relay", "relay_dense", "relay_wide")}}
 EQUAL = [("video", "enc.latent", "video_blocks", "enc.latent"), ("t2va", "split.video", "lora0", "split.video"),
-         ("t2va", "split.audio", "lora0", "split.audio")]
+         ("t2va", "split.audio", "lora0", "split.audio"), ("relay_dense", "split2.video", "relay_wide", "split2.video"),
+         ("relay", "split2.audio", "relay_dense", "split2.audio"), ("relay", "split2.audio", "relay", "split.audio")]
 DIFFERENT = [("t2va", "split.video", "lora1", "split.video"), ("t2va", "split.audio", "lora1", "split.audio"),
              ("t2va", "split.video", "gguf", "split.video"), ("t2va", "split.video", "fl2va", "split.video"),
              ("fl2va", "split.video", "fl2va_first", "split.video"), ("t2va", "split.video", "lora_kijai", "split.video"),
              ("t2va", "split.audio", "lora_kijai", "split.audio"), ("t2va", "split.video", "lora_lightx2v", "split.video"),
              ("t2va", "split.audio", "lora_lightx2v", "split.audio"), ("t2va", "split.video", "ref2va_image", "split.video"),
-             ("ref2va_image", "split.video", "ref2va", "split.video"), ("ref2va_image", "split.audio", "ref2va", "split.audio")]
+             ("ref2va_image", "split.video", "ref2va", "split.video"), ("ref2va_image", "split.audio", "ref2va", "split.audio"),
+             ("ref2va_image", "split.video", "ref2va_guides", "split.video"), ("relay", "split2.video", "relay_dense", "split2.video")]
 # The transformer: widths of 256, 128-wide heads, a 96-wide video row and a 32-wide audio row, one output head.
 TINY = dict(layers=2, hidden=256, heads=2, head_dim=128, mlp_hidden=256, refiner_layers=2, patch_dim=96, text_dim=64, out_heads=1,
             rope_freq_dim=16, audio_dim=32)
@@ -304,6 +308,27 @@ def av_chains(files: dict[str, Path]) -> dict[str, list[dict]]:
                                  "guides": {"$from": "g2.guides" if both else "g1.guides"}, "text": "the fox from Picture 1 walks into Picture 2"}})
         return steps
 
+    def guided() -> list[dict]:
+        """Ref2VA with a picture and keyframe guides at the first and the last frame (H3 Image to Splat's guided orbits)."""
+        steps = refs(False)
+        cond = steps[-1]
+        return [*steps[:-1],
+                {"id": "pic2", "node": "LoadImage", "inputs": {"file": {"path": str(INPUT["picture2"])}}},
+                {"id": "g1", "node": "FrameGuide", "inputs": {"image": {"$from": "pic2.image"}, "frame_index": 0, "strength": 1.0, "role": "keyframe"}},
+                {"id": "g2", "node": "FrameGuide", "inputs": {"guides": {"$from": "g1.guides"}, "image": {"$from": "pic2.image"}, "frame_index": -1,
+                                                              "strength": 1.0, "role": "keyframe"}},
+                {**cond, "inputs": {**cond["inputs"], "guides": {"$from": "g2.guides"}}}]
+
+    def relay(window: int) -> list[dict]:
+        """The T2VA take redrawn at 96 x 96 (relay hires: Lanczos, two steps from 0.6), in temporal windows of `window`."""
+        return [{"id": "relay", "node": "MiniMaxH3RelayHires", "inputs": {"model": {"$from": "load.model"}, "positive": {"$from": "cond.conditioning"},
+                                                                         "latent": {"$from": "sample.latent"}, "images": {"$from": "decode.image"},
+                                                                         "vae": {"$from": "vae.vae"}, "width": 96, "height": 96, "sigma_start": 0.6,
+                                                                         "steps": 2, "window": window, "anchor_stride": 3, "seed": 5, "tiled": False}},
+                {"id": "split2", "node": "SplitAVLatent", "inputs": {"latent": {"$from": "relay.latent"}}},
+                {"id": "decode2", "node": "VAEDecode", "inputs": {"vae": {"$from": "vae.vae"}, "latent": {"$from": "split2.video"}, "tiled": False,
+                                                                  "tile_size": 512, "overlap": 64}}]
+
     return {
         "t2va": [*load(), t2va, *rest()],
         "lora0": [*load(), t2va, lora(0.0), *rest("lora.model")],
@@ -315,6 +340,10 @@ def av_chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "lora_lightx2v": [*load(), t2va, lora(1.0, "lora_lightx2v"), *rest("lora.model")],
         "ref2va": [*load(), *refs(True), *rest()],
         "ref2va_image": [*load(), *refs(False), *rest()],
+        "ref2va_guides": [*load(), *guided(), *rest()],
+        "relay": [*load(), t2va, *rest(), *relay(2)],
+        "relay_dense": [*load(), t2va, *rest(), *relay(0)],
+        "relay_wide": [*load(), t2va, *rest(), *relay(8)],
     }
 
 
