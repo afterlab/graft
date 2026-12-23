@@ -196,55 +196,98 @@ def _pairs(p: Projected, rows: tuple[int, int], width: int, height: int, rank: t
     return pixel[order], gauss[order]
 
 
+def depth_rank(p: Projected) -> torch.Tensor:
+    """Every Gaussian's place front to back (depth, then index)."""
+    n = len(p.depths)
+    order = torch.sort(p.depths.detach(), stable=True).indices
+    rank = torch.empty(n, dtype=torch.int64, device=p.depths.device)
+    rank[order] = torch.arange(n, device=p.depths.device)
+    return rank
+
+
+def bands(p: Projected, height: int, max_pairs: int) -> list[tuple[int, int]]:
+    """Row bands `(top, bottom)` sized so a band holds about `max_pairs` (pixel, Gaussian) pairs, from the pairs a row holds on
+    average."""
+    r = p.radii[p.radii > 0].to(torch.float64)
+    per_row = float(((2 * r + 1) ** 2).sum()) / max(height, 1)
+    band = max(1, min(height, int(max_pairs / max(per_row, 1.0))))
+    return [(top, min(height, top + band)) for top in range(0, height, band)]
+
+
+def composite_band(p: Projected, rank: torch.Tensor, rows: tuple[int, int], width: int, height: int, *, depth: bool = False
+                   ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+    """The rows `rows` of the picture: the composited colour `[n, 3]` (without the background), the log of the transmittance left
+    `[n]` (float64) and, with `depth`, the composited camera depth `[n]`, n = the band's pixels."""
+    dev, dtype = p.means2d.device, p.means2d.dtype
+    top, bottom = rows
+    count = (bottom - top) * width
+    rgb = torch.zeros(count, 3, device=dev, dtype=dtype)
+    logt = torch.zeros(count, device=dev, dtype=torch.float64)
+    dsum = torch.zeros(count, device=dev, dtype=dtype) if depth else None
+    pixel, gauss = _pairs(p, rows, width, height, rank)
+    if len(pixel) == 0:
+        return rgb, logt, dsum
+    px = torch.stack([pixel % width, pixel // width], -1).to(dtype) + 0.5
+    d = p.means2d[gauss] - px
+    con = p.conics[gauss]
+    sigma = 0.5 * (con[:, 0] * d[:, 0] ** 2 + con[:, 2] * d[:, 1] ** 2) + con[:, 1] * d[:, 0] * d[:, 1]
+    alpha = (p.opacities[gauss] * torch.exp(-sigma)).clamp_max(ALPHA_MAX)
+    keep = (sigma >= 0) & (alpha >= ALPHA_MIN)
+    pixel, gauss, alpha = pixel[keep], gauss[keep], alpha[keep]
+    if len(pixel) == 0:
+        return rgb, logt, dsum
+    logs = torch.log1p(-alpha.to(torch.float64))
+    total = torch.cumsum(logs, 0)
+    before = total - logs
+    first = torch.ones(len(pixel), dtype=torch.bool, device=dev)
+    first[1:] = pixel[1:] != pixel[:-1]
+    segment = torch.cumsum(first.to(torch.int64), 0) - 1
+    before = before - before[first][segment]
+    counted = (before + logs) > math.log(T_MIN)
+    t_before = torch.exp(before).to(dtype)
+    weight = torch.where(counted, t_before * alpha, torch.zeros_like(alpha))
+    local = pixel - top * width
+    rgb = rgb.index_add(0, local, weight[:, None] * p.colors[gauss])
+    logt = logt.index_add(0, local, torch.where(counted, logs, torch.zeros_like(logs)))
+    if depth:
+        dsum = dsum.index_add(0, local, weight * p.depths[gauss])
+    return rgb, logt, dsum
+
+
 def composite(p: Projected, width: int, height: int, background: torch.Tensor, *, max_pairs: int = 8_000_000,
-              check: Callable[[], None] | None = None) -> tuple[torch.Tensor, torch.Tensor]:
-    """Front-to-back alpha compositing of the projected Gaussians: RGB [H, W, 3] over `background` and alpha [H, W].
+              check: Callable[[], None] | None = None, depth: bool = False):
+    """Front-to-back alpha compositing of the projected Gaussians: RGB [H, W, 3] over `background` and alpha [H, W] (and, with
+    `depth`, the composited camera depth [H, W], to be divided by alpha for the expected depth).
 
     The picture is done in bands of rows sized so a band holds about `max_pairs` (pixel, Gaussian) pairs. In a band the pairs are
     sorted by pixel and depth, and each pixel's transmittance before a Gaussian is the product of (1 - alpha) of the ones in front
     of it (a sum of logarithms in float64 per pixel); a Gaussian counts while the transmittance after it stays above 1e-4, which
     is gsplat's sequential rule."""
     dev, dtype = p.means2d.device, p.means2d.dtype
-    n = len(p.depths)
-    order = torch.sort(p.depths.detach(), stable=True).indices
-    rank = torch.empty(n, dtype=torch.int64, device=dev)
-    rank[order] = torch.arange(n, device=dev)
-    rgb = torch.zeros(height * width, 3, device=dev, dtype=dtype)
-    logt = torch.zeros(height * width, device=dev, dtype=torch.float64)
-    # Rows per band from the pairs a row holds on average.
-    r = p.radii[p.radii > 0].to(torch.float64)
-    per_row = float(((2 * r + 1) ** 2).sum()) / max(height, 1)
-    band = max(1, min(height, int(max_pairs / max(per_row, 1.0))))
-    for top in range(0, height, band):
+    rank = depth_rank(p)
+    parts = []
+    for rows in bands(p, height, max_pairs):
         if check is not None:
             check()
-        pixel, gauss = _pairs(p, (top, min(height, top + band)), width, height, rank)
-        if len(pixel) == 0:
-            continue
-        px = torch.stack([pixel % width, pixel // width], -1).to(dtype) + 0.5
-        d = p.means2d[gauss] - px
-        con = p.conics[gauss]
-        sigma = 0.5 * (con[:, 0] * d[:, 0] ** 2 + con[:, 2] * d[:, 1] ** 2) + con[:, 1] * d[:, 0] * d[:, 1]
-        alpha = (p.opacities[gauss] * torch.exp(-sigma)).clamp_max(ALPHA_MAX)
-        keep = (sigma >= 0) & (alpha >= ALPHA_MIN)
-        pixel, gauss, alpha = pixel[keep], gauss[keep], alpha[keep]
-        if len(pixel) == 0:
-            continue
-        logs = torch.log1p(-alpha.to(torch.float64))
-        total = torch.cumsum(logs, 0)
-        before = total - logs
-        first = torch.ones(len(pixel), dtype=torch.bool, device=dev)
-        first[1:] = pixel[1:] != pixel[:-1]
-        segment = torch.cumsum(first.to(torch.int64), 0) - 1
-        before = before - before[first][segment]
-        counted = (before + logs) > math.log(T_MIN)
-        t_before = torch.exp(before).to(dtype)
-        weight = torch.where(counted, t_before * alpha, torch.zeros_like(alpha))
-        rgb = rgb.index_add(0, pixel, weight[:, None] * p.colors[gauss])
-        logt = logt.index_add(0, pixel, torch.where(counted, logs, torch.zeros_like(logs)))
-    trans = torch.exp(logt).to(dtype)
+        parts.append(composite_band(p, rank, rows, width, height, depth=depth))
+    rgb = torch.cat([a for a, _, _ in parts])
+    trans = torch.exp(torch.cat([b for _, b, _ in parts])).to(dtype)
     rgb = rgb + trans[:, None] * background.to(device=dev, dtype=dtype)
-    return rgb.reshape(height, width, 3), (1 - trans).reshape(height, width)
+    out = rgb.reshape(height, width, 3), (1 - trans).reshape(height, width)
+    if depth:
+        return (*out, torch.cat([d for _, _, d in parts]).reshape(height, width))
+    return out
+
+
+def expected_depth(splat: Splat, cam: Camera, *, device: torch.device | str = "cpu", check: Callable[[], None] | None = None
+                   ) -> tuple[torch.Tensor, torch.Tensor]:
+    """The expected camera depth [H, W] (composited depth over coverage, gsplat's "ED") and the coverage alpha [H, W], on CPU."""
+    dev = torch.device(device)
+    with torch.no_grad():
+        p = project(splat.means.to(dev), splat.quats.to(dev), splat.scales.to(dev), splat.opacities.to(dev), splat.sh0.to(dev),
+                    splat.shN.to(dev), cam, splat.antialiased)
+        _, alpha, dsum = composite(p, cam.width, cam.height, torch.zeros(3), check=check, depth=True)
+    return (dsum / alpha.clamp_min(1e-10)).cpu(), alpha.clamp(0, 1).cpu()
 
 
 def render(splat: Splat, cam: Camera, background: tuple[float, float, float] = (0.0, 0.0, 0.0), *, device: torch.device | str = "cpu",

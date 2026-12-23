@@ -1,22 +1,32 @@
-"""Load splat, Save splat, Preview splat and Render splat: 3D Gaussian splats in and out of a workflow."""
+"""Load splat, Save splat, Preview splat and Render splat: 3D Gaussian splats in and out of a workflow. Train splat and Fine-tune splat:
+Gaussians from frames with known cameras (Solve cameras, graft.control). Render splat camera rings, Render splat camera guides and
+Splat reference views: the pictures a splat's next stage is drawn from (the ComfyUI-H3-Splat workflow)."""
 
 from __future__ import annotations
 
 import math
+import shutil
 from pathlib import Path
 
 import graft as g
+import numpy as np
 import torch
 from graft import In, Out
 
 from graft_3d.splat import rasterize
+from graft_3d.splat import renders as RD
+from graft_3d.splat import train as T
 from graft_3d.splat.ply import PlyError, read_ply, write_ply
 from graft_3d.splat.spz import SpzError, read_spz, write_spz
 from graft_3d.splat.value import KIND, MIME, Splat
+from graft_core.toolkit.cameras import CAMERAS, Cameras
 from graft_core.toolkit.saving import SAVE_FOLDER, next_path, safe_prefix
 
 SPLAT = f"Opaque<{KIND}>"
 SPLAT_FILE = f"File<{MIME}>"
+CAMERAS_TY = f"Opaque<{CAMERAS}>"
+GUIDE_MODES = ("depth_clay", "rgb")
+RINGS = 6
 FORMATS = ("ply", "spz")
 
 
@@ -195,3 +205,241 @@ def render_splat(ctx: g.Context, *, splat: Splat, frames, width, height, yaw, pi
         ctx.progress(i + 1, frames, "render")
     image = torch.stack(images)
     return {"image": g.ImageValue(image), "mask": g.MaskValue(torch.stack(masks)), "video": g.VideoValue(frames=image, fps=float(fps))}
+
+
+def _frames_for(cams: Cameras, frames, mattes) -> tuple[torch.Tensor, torch.Tensor]:
+    """The frames `[N, H, W, 3]` and mattes `[N, H, W]` for the cameras, checked against them (no matte: all foreground)."""
+    img = frames.tensor[..., :3].detach().float().cpu()
+    if img.shape[0] != cams.count or img.shape[1:3] != (cams.height, cams.width):
+        raise g.UserError(f"the frames are {img.shape[0]} of {img.shape[2]} x {img.shape[1]}, the cameras {cams.count} of {cams.width} x "
+                          f"{cams.height}; give the frames the cameras were solved or rendered for")
+    if mattes is None:
+        return img, torch.ones(img.shape[:3])
+    m = mattes.tensor.detach().float().cpu()
+    if m.shape != img.shape[:3]:
+        raise g.UserError(f"the mattes are {tuple(m.shape)}, the frames {tuple(img.shape[:3])}")
+    return img, m
+
+
+def _training(ctx: g.Context, cams: Cameras, frames, mattes, settings: T.Settings, init: Splat | None) -> dict:
+    img, m = _frames_for(cams, frames, mattes)
+    folder = ctx.temp_path(".frames")
+    dev = _device(ctx)
+    try:
+        store = T.FrameStore(folder, img, m)
+        del img, m
+        res = T.train(store, cams, settings, device=dev, init=init, check=ctx.check_cancelled,
+                      progress=lambda i, n: ctx.progress(i, n, "training"), log=lambda msg: ctx.log.info("%s", msg))
+    except ValueError as e:
+        raise g.UserError(str(e)) from e
+    finally:
+        store = None
+        shutil.rmtree(folder, ignore_errors=True)
+    grid = RD.views_grid(res.splat, res.cameras, dev, ctx.check_cancelled)
+    held = f"held-out PSNR {res.held_psnr:.2f} dB over {len(res.held)} frames" if res.held_psnr is not None else "no held-out frames"
+    info = (f"{res.splat.count} Gaussians after pruning {res.pruned}, {settings.steps} steps on {len(res.trained)} frames, {held}, "
+            f"train PSNR {res.train_psnr:.2f} dB")
+    ctx.log.info("%s", info)
+    return {"splat": res.splat, "cameras": res.cameras, "views": g.ImageValue(torch.from_numpy(grid).float().div_(255.0)[None]),
+            "held_psnr": float(res.held_psnr) if res.held_psnr is not None else 0.0, "info": info}
+
+
+TRAINING_INPUTS = [
+    In("cameras", CAMERAS_TY, description="The frames' cameras (Solve cameras, or a render's cameras)."),
+    In("frames", "Image", description="The frames the cameras belong to, in their order (Solve cameras' frames output)."),
+    In("mattes", "Mask", optional=True, description="The subject's matte per frame (BiRefNet); trained against, and the PSNR is measured in it."),
+]
+
+
+@g.node(
+    id="TrainSplat",
+    version="1.0",
+    title="Train splat",
+    category="3d/splat",
+    keywords=["gaussian splat training", "3dgs", "mcmc", "train gaussians", "orbit to splat", "video to splat", "h3 splat"],
+    description="3D Gaussians fitted to frames with known cameras: MCMC 3DGS (Gaussians relocated and added up to a cap, positions "
+                "nudged by noise) with antialiasing, a silhouette loss against the mattes, opacity and scale regularisation and pose "
+                "refinement, started from Solve cameras' seed points; every 12th frame is held out for a PSNR. The result stands "
+                "upright with the first camera in front, and the refined cameras come out in the same frame. A pure-PyTorch "
+                "rasteriser; the frames are read from disk one at a time.",
+    inputs=[
+        *TRAINING_INPUTS,
+        In("steps", "Int", default=30000, min=10, max=200000, step=100, description="6,000 for a coarse proxy, 30,000 for a full run."),
+        In("sh_degree", "Int", default=1, min=0, max=3, label="SH degree",
+           description="Spherical-harmonic degree; 1 keeps generated videos' small view inconsistencies from turning into blotches."),
+        In("cap_max", "Int", default=450000, min=1000, max=5000000, step=1000, description="Gaussians at most."),
+        In("alpha_weight", "Float", default=0.15, min=0.0, max=1.0, step=0.01, description="Weight of the silhouette loss."),
+        In("pose_refine", "Bool", default=True, description="Refine the cameras while training (from step 500)."),
+        In("antialiased", "Bool", default=True, description="Mip-Splatting's 2D filter with its opacity compensation."),
+        In("all_frames", "Bool", default=False, description="Also train on the frames between the solved ones (their cameras placed between)."),
+        In("seed", "Int", default=0, min=0, max=2**31 - 1),
+        In("opacity_reg", "Float", default=0.01, min=0.0, max=1.0, step=0.001, advanced=True),
+        In("scale_reg", "Float", default=0.01, min=0.0, max=1.0, step=0.001, advanced=True),
+    ],
+    outputs=[Out("splat", SPLAT), Out("cameras", CAMERAS_TY, description="The refined cameras in the splat's upright frame."),
+             Out("views", "Image", description="Six azimuths by five elevations."), Out("held_psnr", "Float", label="held-out PSNR"),
+             Out("info", "String")],
+    device="any",
+    cache="memory",
+)
+def train_splat(ctx: g.Context, *, cameras: Cameras, frames, mattes=None, steps: int = 30000, sh_degree: int = 1, cap_max: int = 450000,
+                alpha_weight: float = 0.15, pose_refine: bool = True, antialiased: bool = True, all_frames: bool = False, seed: int = 0,
+                opacity_reg: float = 0.01, scale_reg: float = 0.01) -> dict:
+    s = T.Settings(steps=int(steps), sh_degree=int(sh_degree), cap_max=int(cap_max), alpha_weight=float(alpha_weight),
+                   pose_refine=bool(pose_refine), antialiased=bool(antialiased), all_frames=bool(all_frames), seed=int(seed),
+                   opacity_reg=float(opacity_reg), scale_reg=float(scale_reg))
+    return _training(ctx, cameras, frames, mattes, s, None)
+
+
+@g.node(
+    id="FinetuneSplat",
+    version="1.0",
+    title="Fine-tune splat",
+    category="3d/splat",
+    keywords=["polish splat", "refine splat", "gaussian splat fine-tune", "stage 2", "h3 splat"],
+    description="Go on training a splat on new frames with their cameras, such as camera rings redrawn sharper and re-matted (the "
+                "second stage of the H3 splat workflow): every frame is used, MCMC grows the Gaussians up to the cap, the centres "
+                "start at 0.35 of the first run's rate, and the cameras stay as given unless pose_refine is on.",
+    inputs=[
+        In("splat", SPLAT),
+        *TRAINING_INPUTS,
+        In("steps", "Int", default=30000, min=10, max=200000, step=100),
+        In("sh_degree", "Int", default=1, min=0, max=3, label="SH degree"),
+        In("cap_max", "Int", default=650000, min=1000, max=5000000, step=1000),
+        In("alpha_weight", "Float", default=0.20, min=0.0, max=1.0, step=0.01),
+        In("pose_refine", "Bool", default=False, description="Gently refine the cameras (rate 5e-5 from step 1,000), for a newly generated ring."),
+        In("seed", "Int", default=0, min=0, max=2**31 - 1),
+    ],
+    outputs=[Out("splat", SPLAT), Out("cameras", CAMERAS_TY), Out("views", "Image"), Out("held_psnr", "Float", label="held-out PSNR"),
+             Out("info", "String")],
+    device="any",
+    cache="memory",
+)
+def finetune_splat(ctx: g.Context, *, splat: Splat, cameras: Cameras, frames, mattes=None, steps: int = 30000, sh_degree: int = 1,
+                   cap_max: int = 650000, alpha_weight: float = 0.20, pose_refine: bool = False, seed: int = 0) -> dict:
+    if splat.count == 0:
+        raise g.UserError("the splat has no Gaussians to fine-tune")
+    s = T.Settings(steps=int(steps), sh_degree=int(sh_degree), cap_max=int(cap_max), alpha_weight=float(alpha_weight),
+                   pose_refine=bool(pose_refine), pose_lr=5e-5, pose_start=1000, all_frames=True, seed=int(seed), lr_mult=0.35,
+                   refine_start=200)
+    return _training(ctx, cameras, frames, mattes, s, splat)
+
+
+def _video(frames: np.ndarray, fps: float = 24.0) -> g.VideoValue:
+    return g.VideoValue(frames=torch.from_numpy(frames).float().div_(255.0), fps=fps)
+
+
+@g.node(
+    id="RenderSplatRings",
+    version="1.0",
+    title="Render splat camera rings",
+    category="3d/splat",
+    keywords=["splat orbit", "camera rings", "polish rings", "redraw rings", "h3 splat", "consistency polish"],
+    description="Pictures of a trained splat along its cameras: one ring per video the cameras came from (resampled to ring_length "
+                "frames), and a close orbit of the head and upper body that waves from -15 to +25 degrees, for redrawing sharper "
+                "and fine-tuning on. Rings past the last are its first frame. The rings' cameras come out for Fine-tune splat.",
+    inputs=[
+        In("splat", SPLAT),
+        In("cameras", CAMERAS_TY, description="The trained splat's cameras (Train splat's cameras output)."),
+        In("width", "Int", default=768, min=64, max=4096, step=32),
+        In("height", "Int", default=1152, min=64, max=4096, step=32),
+        In("ring_length", "Int", default=124, min=2, max=720, description="Frames per ring."),
+        In("head_ring", "Bool", default=True, description="Add the close, waving orbit of the head and upper body."),
+    ],
+    outputs=[*[Out(f"ring_{i}", "Image") for i in range(1, RINGS + 1)], Out("frames", "Image", description="Every ring, in order."),
+             Out("cameras", CAMERAS_TY, description="The rings' cameras, one group per ring.")],
+    device="any",
+    cache="memory",
+)
+def render_splat_rings(ctx: g.Context, *, splat: Splat, cameras: Cameras, width: int = 768, height: int = 1152, ring_length: int = 124,
+                       head_ring: bool = True) -> dict:
+    if splat.count == 0:
+        raise g.UserError("the splat has no Gaussians to render")
+    if len(cameras.groups) + bool(head_ring) > RINGS:
+        raise g.UserError(f"at most {RINGS} rings: the cameras have {len(cameras.groups)} videos")
+    try:
+        rings, cams = RD.rings(splat, cameras, length=int(ring_length), width=int(width), height=int(height), head_ring=bool(head_ring),
+                               device=_device(ctx), check=ctx.check_cancelled, progress=lambda i, n: ctx.progress(i, n, "render"))
+    except ValueError as e:
+        raise g.UserError(str(e)) from e
+    imgs = [torch.from_numpy(r).float().div_(255.0) for r in rings]
+    out = {f"ring_{i + 1}": g.ImageValue(imgs[i] if i < len(imgs) else imgs[0][:1]) for i in range(RINGS)}
+    return {**out, "frames": g.ImageValue(torch.cat(imgs)), "cameras": cams}
+
+
+@g.node(
+    id="RenderSplatGuides",
+    version="1.0",
+    title="Render splat camera guides",
+    category="3d/splat",
+    keywords=["camera guide", "depth clay", "guide video", "overhead orbit", "under orbit", "h3 splat", "camera control"],
+    description="Guide videos of a (coarse) splat for orbits a video model cannot find by itself: high (45 degrees), overhead (65 "
+                "up to 84 and back) and low (-42, under a floorless subject), in depth clay (shape without colour, so unseen sides do "
+                "not bleed) or colour, 480 px high, and each orbit's first frame as a colour still 1152 px high to anchor it.",
+    inputs=[
+        In("splat", SPLAT),
+        In("cameras", CAMERAS_TY, description="The splat's cameras (their first video sets the up, the front and the distance)."),
+        In("length", "Int", default=124, min=2, max=720, description="Frames per orbit."),
+        In("mode", "String", default="depth_clay", choices=list(GUIDE_MODES)),
+        In("high_elevation", "Float", default=45.0, min=15.0, max=70.0, step=1.0),
+        In("overhead_peak", "Float", default=84.0, min=65.0, max=88.0, step=1.0),
+        In("low_elevation", "Float", default=-42.0, min=-65.0, max=-10.0, step=1.0, description="-42 under a floorless subject, -22 over a floor."),
+        In("fps", "Float", default=24.0, min=1.0, max=120.0, step=1.0, advanced=True),
+    ],
+    outputs=[Out("high_guide", "Video"), Out("high_f0", "Image"), Out("overhead_guide", "Video"), Out("overhead_f0", "Image"),
+             Out("low_guide", "Video"), Out("low_f0", "Image"), Out("cameras", CAMERAS_TY, description="The three orbits' cameras.")],
+    device="any",
+    cache="memory",
+)
+def render_splat_guides(ctx: g.Context, *, splat: Splat, cameras: Cameras, length: int = 124, mode: str = "depth_clay",
+                        high_elevation: float = 45.0, overhead_peak: float = 84.0, low_elevation: float = -42.0, fps: float = 24.0) -> dict:
+    if mode not in GUIDE_MODES:
+        raise g.UserError(f"mode must be one of {list(GUIDE_MODES)}, got {mode!r}")
+    if splat.count == 0:
+        raise g.UserError("the splat has no Gaussians to render")
+    try:
+        out, cams = RD.guides(splat, cameras, length=int(length), mode=mode, high=float(high_elevation), overhead_peak=float(overhead_peak),
+                              low=float(low_elevation), device=_device(ctx), check=ctx.check_cancelled,
+                              progress=lambda i, n: ctx.progress(i, n, "render"))
+    except ValueError as e:
+        raise g.UserError(str(e)) from e
+    res = {"cameras": cams}
+    for name, (frames, still) in out.items():
+        res[f"{name}_guide"] = _video(frames, float(fps))
+        res[f"{name}_f0"] = g.ImageValue(torch.from_numpy(still).float().div_(255.0)[None])
+    return res
+
+
+@g.node(
+    id="SplatReferenceViews",
+    version="1.0",
+    title="Splat reference views",
+    category="3d/splat",
+    keywords=["reference views", "turnaround", "character sheet", "face crop", "head grid", "h3 splat"],
+    description="From the first video of solved or trained cameras: the frames nearest the front, right, back and left, the face of "
+                "a clean picture cut where the front frame's head is, a grid of six head crops (front, front-right, right, back, "
+                "left, front-left) and a sheet of the picture with the right, back and left frames, on neutral grey.",
+    inputs=[
+        In("cameras", CAMERAS_TY),
+        In("frames", "Image"),
+        In("mattes", "Mask"),
+        In("picture", "Image", description="The clean opening picture (background removed): the sharpest front and face."),
+        In("head_size", "Float", default=0.34, min=0.15, max=0.6, step=0.01, description="The head's share of the matte's height."),
+    ],
+    outputs=[Out("front", "Image"), Out("right", "Image"), Out("back", "Image"), Out("left", "Image"), Out("face_front", "Image"),
+             Out("face_grid", "Image"), Out("body_sheet", "Image")],
+    device="cpu",
+    cache="memory",
+)
+def splat_reference_views(ctx: g.Context, *, cameras: Cameras, frames, mattes, picture, head_size: float = 0.34) -> dict:
+    img, m = _frames_for(cameras, frames, mattes)
+    ring = cameras.groups[0]
+    u8 = (img[:ring] * 255).round().to(torch.uint8).numpy()
+    mk = (m[:ring] * 255).round().to(torch.uint8).numpy()
+    pic = (picture.tensor[0, ..., :3].detach().float().cpu().clamp(0, 1) * 255).round().to(torch.uint8).numpy()
+    centre = cameras.points.median(dim=0).values if cameras.points is not None else torch.zeros(3)
+    try:
+        out = RD.reference_views(cameras, u8, mk, pic, float(head_size), centre)
+    except ValueError as e:
+        raise g.UserError(str(e)) from e
+    return {k: g.ImageValue(torch.from_numpy(np.ascontiguousarray(v)).float().div_(255.0)[None]) for k, v in out.items()}
