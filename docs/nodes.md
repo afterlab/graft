@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 522 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (183), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (68), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 524 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (183), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (68), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (2), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -1077,6 +1077,13 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Direct3D-V3 refine mesh | `graft.mesh3d@1.0/Direct3DV3Refine` | Resample a coarse mesh at high detail, guided by a picture of the same object from the same view: the mesh is voxelised into occupied 8^3 patches, the sparse DiT predicts their SDF from noise in a few steps (x0 prediction with guidance), sparse marching cubes and hole filling give the surface, and each stage of the cascade (512, 1024, 1536 cells per side) refines the last one's surface. The coarse mesh (TRELLIS.2's, or any mesh aligned with the picture: y up, its front towards the viewer) sets the shape; the picture sets the detail, and a white clay render or a normal map of it gives more relief than the photo. The mesh comes out y-up in the unit cube. |
+
+### Sand3D
+
+| Node | Type | What it does |
+|---|---|---|
+| Run Sand3D program | `graft.sand3d@1.0/RunSand3DProgram` | Run a Sand3D program (Sandflow's 3D modelling in Python over Blender's bpy) and get its object as a GLB, for the mesh viewer, with its named parts, colours, materials and joints, and as the OpenUSD layer (.usda) Sand3D writes, with the same part tree and joints, for other 3D tools. A 'parts' program defines its object in a function: the first function is called (Dust's programs end without the call). A 'flat' program builds at the top. The program runs in a throwaway process of its own: no network, a time and a memory limit, only sand3d, math, random, numpy and a few other computing modules may be imported, files and processes are refused, and it writes only into its job folder. A refusal or a failure names the line of the program. |
+| Save Sand3D model | `graft.sand3d@1.0/SaveSand3DModel` | Write what Run Sand3D program made to the output folder under one name: `<prefix>_NNNNN.glb`, the OpenUSD layer beside it as `.usda` and, when it is connected, the program as `.py`, so the model can be edited and run again. |
 
 ## Restoration
 

@@ -9,6 +9,7 @@ CATEGORIES: dict[str, str] = {
     "3d/hunyuan3d": "Hunyuan3D",
     "3d/mesh": "Mesh",
     "3d/pixal3d": "Pixal3D",
+    "3d/sand3d": "Sand3D",
     "3d/trellis2": "TRELLIS.2",
     "audio": "Audio",
     "audio/edit": "Edit",
