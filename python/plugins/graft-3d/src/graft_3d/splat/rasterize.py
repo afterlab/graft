@@ -244,10 +244,12 @@ def composite_band(p: Projected, rank: torch.Tensor, rows: tuple[int, int], widt
     if len(pixel) == 0:
         return rgb, logt, dsum
     px = torch.stack([pixel % width, pixel // width], -1).to(dtype) + 0.5
-    d = p.means2d[gauss] - px
-    con = p.conics[gauss]
+    # index_select, not indexing: its gradient is an index_add, which sums in the same order on every run, where an indexed
+    # read's (an index_put that accumulates) sums in the order the CPU's threads give.
+    d = p.means2d.index_select(0, gauss) - px
+    con = p.conics.index_select(0, gauss)
     sigma = 0.5 * (con[:, 0] * d[:, 0] ** 2 + con[:, 2] * d[:, 1] ** 2) + con[:, 1] * d[:, 0] * d[:, 1]
-    alpha = (p.opacities[gauss] * torch.exp(-sigma)).clamp_max(ALPHA_MAX)
+    alpha = (p.opacities.index_select(0, gauss) * torch.exp(-sigma)).clamp_max(ALPHA_MAX)
     keep = (sigma >= 0) & (alpha >= ALPHA_MIN)
     pixel, gauss, alpha = pixel[keep], gauss[keep], alpha[keep]
     if len(pixel) == 0:
@@ -258,15 +260,15 @@ def composite_band(p: Projected, rank: torch.Tensor, rows: tuple[int, int], widt
     first = torch.ones(len(pixel), dtype=torch.bool, device=dev)
     first[1:] = pixel[1:] != pixel[:-1]
     segment = torch.cumsum(first.to(torch.int64), 0) - 1
-    before = before - before[first][segment]
+    before = before - before[first].index_select(0, segment)
     counted = (before + logs) > math.log(T_MIN)
     t_before = torch.exp(before).to(dtype)
     weight = torch.where(counted, t_before * alpha, torch.zeros_like(alpha))
     local = pixel - top * width
-    rgb = rgb.index_add(0, local, weight[:, None] * p.colors[gauss])
+    rgb = rgb.index_add(0, local, weight[:, None] * p.colors.index_select(0, gauss))
     logt = logt.index_add(0, local, torch.where(counted, logs, torch.zeros_like(logs)))
     if depth:
-        dsum = dsum.index_add(0, local, weight * p.depths[gauss])
+        dsum = dsum.index_add(0, local, weight * p.depths.index_select(0, gauss))
     return rgb, logt, dsum
 
 

@@ -323,16 +323,10 @@ def train(store: FrameStore, cams: Cameras, s: Settings, *, device: torch.device
         torch.manual_seed(s.seed)
         np_state = np.random.get_state()
         np.random.seed(s.seed)
-        # On the CPU the gradients of the gathers are summed in the threads' order unless asked otherwise: the same seed then gives
-        # the same splat. (A graphics card's sums stay in the order its atomics give, which keeps it fast.)
-        determined = torch.are_deterministic_algorithms_enabled()
-        if dev.type == "cpu":
-            torch.use_deterministic_algorithms(True)
         try:
             return _train(store, cams, s, dev, init, held, trained, check, progress, log)
         finally:
             np.random.set_state(np_state)
-            torch.use_deterministic_algorithms(determined)
 
 
 def _train(store, cams, s, dev, init, held, trained, check, progress, log) -> Result:
