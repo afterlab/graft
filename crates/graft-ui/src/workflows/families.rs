@@ -57,6 +57,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("stems", "Stem separation"),
     ("taomate-refvsr", "TaoMate-RefVSR"),
     ("trellis2", "TRELLIS.2"),
+    ("unlimited-svg", "Unlimited-SVG"),
     ("voxcpm2", "VoxCPM2"),
     ("wan", "Wan"),
     ("whisper", "Whisper"),
