@@ -81,7 +81,7 @@ def relay_model(model: g.ModelHandle, window: int, anchor_stride: int) -> g.Mode
     descriptor["sampling"] = {**sampling, "per_part": per_part}
     if window > 0:
         descriptor[WINDOW_KEY] = {"window": int(window), "anchor_stride": int(anchor_stride)}
-        descriptor = settings.note(descriptor, "relay_hires.window", "Relay hires", descriptor[WINDOW_KEY])
+        descriptor = settings.note(descriptor, "relay_hires.window", "Relay hires (MiniMax H3)", descriptor[WINDOW_KEY])
     return g.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)
 
 
