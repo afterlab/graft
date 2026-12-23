@@ -81,6 +81,21 @@ impl Item {
         self
     }
 
+    #[cfg(test)]
+    pub(crate) fn label(&self) -> &str {
+        &self.label
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_checked(&self) -> bool {
+        self.check == Some(true)
+    }
+
     fn spec(&self) -> Spec {
         if self.run.is_none() {
             return Spec::separator();

@@ -26,4 +26,6 @@ pub fn install_keys(cx: &mut App) {
         KeyBinding::new("]", BrushLarger, at),
         KeyBinding::new("e", ToggleErase, at),
     ]);
+    // The 3D viewer's own keys, while it has the keyboard inside the panel.
+    crate::media::mesh::install_keys(cx);
 }
