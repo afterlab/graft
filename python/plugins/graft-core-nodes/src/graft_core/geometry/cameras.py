@@ -31,6 +31,10 @@ def _tensor(t: Any, shape: tuple[int | None, ...], what: str) -> torch.Tensor:
 
 @g.opaque(KIND)
 class Cameras:
+    """The cameras of F frames in one frame of reference: world-to-camera `viewmats [F, 4, 4]` (OpenCV axes) and `intrinsics [F, 3, 3]`
+    in pixels of `width` x `height`, the videos' frame counts (`groups`), the solved frames, and optional depth, confidence and seed
+    points (see the module)."""
+
     def __init__(self, viewmats: Any, intrinsics: Any, width: int, height: int, *, groups: list[int] | None = None,
                  solved: Any = None, depth: Any = None, confidence: Any = None, points: Any = None, colors: Any = None,
                  name: str = "cameras"):
