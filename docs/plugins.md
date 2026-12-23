@@ -4,7 +4,7 @@ A Graft plugin is a folder with a Python package and a generated manifest. The m
 (ports, types, defaults, widgets), so the app, the CLI and MCP can list, search, type-check and draw them without
 starting Python. The node bodies run in a worker process Graft starts in the plugin's environment. Plugins never
 ship UI code: they choose from the app's widget kinds and viewers. The built-in node packs
-(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`, `graft-ltx`, `graft-hunyuan-video`, `graft-music`, `graft-stems`, `graft-mmaudio`, `graft-tts`, `graft-3d`, `graft-restore`) are ordinary plugins written
+(`python/plugins/graft-core-nodes`, `graft-flux2`, `graft-utils`, `graft-detect`, `graft-control`, `graft-media`, `graft-ltx`, `graft-hunyuan-video`, `graft-music`, `graft-stems`, `graft-mmaudio`, `graft-tts`, `graft-3d`, `graft-sand3d`, `graft-restore`) are ordinary plugins written
 with the same SDK and are the best reference.
 
 **The plugin SDK is stable in 0.1.x.** A plugin that uses only the promised names of `graft` and `graft_core.toolkit` (see
