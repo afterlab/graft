@@ -198,8 +198,9 @@ impl SetupScreen {
         }
         self.stage = Stage::Planning;
         cx.notify();
+        let extra = self.on_demand_asked(&engine);
         cx.spawn(async move |this, cx| {
-            let plan = engine.env_setup_plan().await;
+            let plan = engine.env_setup_plan_with(extra).await;
             this.update(cx, |s, cx| {
                 if s.stage == Stage::Planning {
                     // A run still waiting for an environment is offered Set up even when the plan looks ready.
@@ -265,6 +266,8 @@ impl SetupScreen {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             return;
         };
+        // The environments built on demand that the waiting runs asked for: the plan showed their questions.
+        let extra = self.on_demand_asked(&engine);
         for req in self.requests.drain(..) {
             engine.resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
         }
@@ -285,7 +288,7 @@ impl SetupScreen {
                 }
             }
         }));
-        let job = engine.start_env_setup();
+        let job = engine.start_env_setup_with(extra);
         cx.spawn(async move |this, cx| {
             let result = job.await;
             this.update(cx, |s, cx| {
@@ -299,7 +302,11 @@ impl SetupScreen {
                         s.bridge.update(cx, |b, cx| {
                             b.note(Severity::Info, "setup", "Python setup finished", cx)
                         });
-                        if s.open && s.auto_opened {
+                        if !s.requests.is_empty() {
+                            // A run asked meanwhile for an environment built on demand: its question comes now.
+                            s.refresh_plan(cx);
+                            s.open = true;
+                        } else if s.open && s.auto_opened {
                             s.close_after_success(cx);
                         }
                     }
@@ -338,6 +345,17 @@ impl SetupScreen {
         self.open = false;
         cx.emit(SetupClosed);
         cx.notify();
+    }
+
+    /// The environments built on demand that the waiting runs ask for.
+    fn on_demand_asked(&self, engine: &graft_core::LocalEngine) -> Vec<EnvId> {
+        let mut out: Vec<EnvId> = Vec::new();
+        for id in self.requests.iter().flat_map(|r| on_demand_of(engine, r)) {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        out
     }
 
     /// One line per environment for Details: Python version, the PyTorch build once built, plugins.
@@ -420,13 +438,19 @@ impl SetupScreen {
                                 s.requests.push(req);
                             }
                             if s.stage == Stage::Running {
-                                // Already setting up: the run may go ahead and wait for it.
-                                for req in s.requests.drain(..) {
+                                // Already setting up: the run may go ahead and wait for it, unless it needs an
+                                // environment built on demand, whose question comes when this setup is done.
+                                let (asks, goes): (Vec<_>, Vec<_>) = s
+                                    .requests
+                                    .drain(..)
+                                    .partition(|r| !on_demand_of(&engine, r).is_empty());
+                                for req in goes {
                                     engine.resolve_approval(
                                         &req.id,
                                         ApprovalDecision::Approved { remember: false },
                                     );
                                 }
+                                s.requests = asks;
                             } else {
                                 s.show_auto(cx);
                             }
@@ -596,6 +620,14 @@ fn share(steps: &[(StepView, u64)]) -> f32 {
 
 /// The screen was closed (focus goes back to the canvas).
 pub struct SetupClosed;
+
+/// The environments built on demand that an approval request asks to build.
+fn on_demand_of(engine: &graft_core::LocalEngine, req: &ApprovalRequest) -> Vec<EnvId> {
+    match &req.kind {
+        ApprovalKind::SyncEnvironment { env } => engine.on_demand_envs(env),
+        _ => Vec::new(),
+    }
+}
 
 impl EventEmitter<SetupClosed> for SetupScreen {}
 

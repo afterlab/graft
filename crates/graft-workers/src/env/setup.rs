@@ -229,8 +229,8 @@ impl EnvManager {
     }
 
     /// What a setup of every environment that is not ready (or of `only` those) would download, with
-    /// sizes and the disk check. `probe` measures wheels the locks list without a size (one HEAD
-    /// request each).
+    /// sizes and the disk check. `None` leaves out the environments built on demand; one that `only` names has its question
+    /// among the warnings. `probe` measures wheels the locks list without a size (one HEAD request each).
     pub async fn setup_plan(&self, probe: bool, only: Option<&[EnvId]>) -> SetupPlan {
         let mut plan = self.plan_downloads(probe, only).await;
         if let crate::host::Driver::Found { version, .. } = crate::host::driver_async().await
@@ -265,17 +265,31 @@ impl EnvManager {
     }
 
     async fn plan_downloads(&self, probe: bool, only: Option<&[EnvId]>) -> SetupPlan {
-        let envs: Vec<EnvInfo> = self
-            .unbuilt()
-            .into_iter()
-            .filter(|e| only.is_none_or(|ids| ids.contains(&e.id)))
-            .collect();
+        let envs: Vec<EnvInfo> = match only {
+            Some(ids) => (self.unbuilt().into_iter())
+                .filter(|e| ids.contains(&e.id))
+                .collect(),
+            None => self.first_run(),
+        };
         let mut steps = Vec::new();
         let off = self.turned_off().into_iter();
         let mut notes: Vec<String> = off
             .map(|(name, why)| format!("plugin {name} is turned off: {why}"))
             .collect();
-        let mut warnings: Vec<String> = Vec::new();
+        if only.is_none() {
+            for e in self.unbuilt().iter().filter(|e| e.on_demand.is_some()) {
+                let plugins: Vec<&str> = e.plugins.iter().map(|p| p.name.as_str()).collect();
+                notes.push(format!(
+                    "{} is set up when a workflow uses it, or by `graft env sync {}`",
+                    plugins.join(", "),
+                    plugins.first().copied().unwrap_or_default()
+                ));
+            }
+        }
+        // The question an environment built on demand is built after: above the button.
+        let mut warnings: Vec<String> = (envs.iter())
+            .filter_map(|e| self.on_demand_question(&e.id))
+            .collect();
         let uv_needed = self.find_uv().is_none() && !envs.is_empty();
         let archive = uv_pin::this_platform();
         steps.push(PlanStep {
@@ -507,7 +521,69 @@ impl EnvManager {
         }
     }
 
-    /// Build every environment that is not ready (or `only` those): disk check, uv, then each
+    /// [`Self::setup_plan`] of the first-run environments and also `extra` (environments built on demand that runs asked for).
+    pub async fn setup_plan_with(&self, probe: bool, extra: &[EnvId]) -> SetupPlan {
+        match self.with_first_run(extra) {
+            None => self.setup_plan(probe, None).await,
+            Some(ids) => self.setup_plan(probe, Some(&ids)).await,
+        }
+    }
+
+    /// [`Self::setup`] of the first-run environments and also `extra` (environments built on demand that runs asked for).
+    pub async fn setup_with(&self, extra: &[EnvId]) -> Result<Vec<EnvInfo>, SetupFailure> {
+        match self.with_first_run(extra) {
+            None => self.setup(None).await,
+            Some(ids) => self.setup(Some(&ids)).await,
+        }
+    }
+
+    fn with_first_run(&self, extra: &[EnvId]) -> Option<Vec<EnvId>> {
+        if extra.is_empty() {
+            return None;
+        }
+        let mut ids: Vec<EnvId> = self.first_run().into_iter().map(|e| e.id).collect();
+        ids.extend(
+            extra
+                .iter()
+                .filter(|e| !ids.contains(e))
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+        Some(ids)
+    }
+
+    /// The question an environment built on demand ([`EnvInfo::on_demand`]) is built after: the package with its version and
+    /// size on this machine (from the plugins' locks), what it is, its licence, and that it comes only for the workflows that
+    /// use the plugin. `None` for every other environment.
+    pub fn on_demand_question(&self, env: &EnvId) -> Option<String> {
+        let info = self.info(env)?;
+        let wanted = info.on_demand.as_ref()?;
+        let found = (info.plugins.iter())
+            .flat_map(|p| sizes::lock_packages(&p.lock, &info.python_version))
+            .find(|p| p.name == wanted.package);
+        let version = found.as_ref().map(|p| format!(" {}", p.version));
+        let size = found
+            .and_then(|p| p.bytes)
+            .map(|b| format!(", {} to download", size_label(b)));
+        let plugins: Vec<&str> = info.plugins.iter().map(|p| p.name.as_str()).collect();
+        let plugins = plugins.join(", ");
+        Some(format!(
+            "{plugins} needs {}{} ({}{}, licence {}). It is downloaded only for the workflows that use {plugins}, into an \
+             environment of its own.",
+            wanted.package,
+            version.unwrap_or_default(),
+            wanted.why,
+            size.unwrap_or_default(),
+            wanted.license
+        ))
+    }
+
+    /// Built only on demand ([`EnvInfo::on_demand`]).
+    pub fn is_on_demand(&self, env: &EnvId) -> bool {
+        self.info(env).is_some_and(|e| e.on_demand.is_some())
+    }
+
+    /// Build every environment that is not ready but those built on demand (or `only` those): disk check, uv, then each
     /// environment. Downloads are allowed while it runs; network failures are retried by the steps.
     pub async fn setup(&self, only: Option<&[EnvId]>) -> Result<Vec<EnvInfo>, SetupFailure> {
         self.setup_active.fetch_add(1, Ordering::SeqCst);
@@ -563,12 +639,19 @@ impl EnvManager {
                 // A plugin did not fit and is turned off: the setup of everything goes on with the new plan.
                 Err(EnvError::Replanned(what)) if only.is_none() => {
                     tracing::warn!(target: "graft_workers::setup", "{what}");
-                    queue = self.unbuilt().into_iter().map(|e| e.id).collect();
+                    queue = self.first_run().into_iter().map(|e| e.id).collect();
                 }
                 result => built.push(result.map_err(|e| self.to_failure(e))?),
             }
         }
         Ok(built)
+    }
+
+    /// The environments a setup of everything builds: those that are not ready, except the ones built on demand.
+    fn first_run(&self) -> Vec<EnvInfo> {
+        let mut envs = self.unbuilt();
+        envs.retain(|e| e.on_demand.is_none());
+        envs
     }
 
     /// The Python environments that are not ready.

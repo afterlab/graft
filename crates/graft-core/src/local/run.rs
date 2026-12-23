@@ -359,9 +359,12 @@ impl LocalEngine {
             match info.state {
                 EnvState::Ready | EnvState::Syncing | EnvState::Disabled => {}
                 _ => {
-                    let summary = format!(
+                    let mut summary = format!(
                         "Environment {env} must be built or updated (Python packages are downloaded)"
                     );
+                    if let Some(question) = self.runtime.workers.envs.on_demand_question(&id) {
+                        summary = format!("{summary}. {question}");
+                    }
                     self.ask(
                         req,
                         consent,

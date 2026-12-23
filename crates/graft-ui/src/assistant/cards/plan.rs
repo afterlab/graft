@@ -248,7 +248,9 @@ pub(super) fn plan(
                             size(p.disk_bytes)
                         ),
                         tk::ColorRole::Muted,
-                    )),
+                    ))
+                    // What an environment built on demand downloads, and its licence (bpy for Sand3D).
+                    .children((p.notices.iter()).map(|n| small(n.clone(), tk::ColorRole::Warn))),
             )
     });
     let here: Vec<String> = plan.found.iter().map(|f| f.name.clone()).collect();

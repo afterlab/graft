@@ -273,11 +273,15 @@ pub enum EnvCmd {
     /// Build or update the Python environments (this command is the consent for their downloads):
     /// uv when none is found, the managed Python, PyTorch and the plugins' packages.
     Sync {
-        /// Only the environment of this plugin (default: every environment).
+        /// Only the environment of this plugin (default: every environment but those built on demand, which only a
+        /// workflow that uses them or their plugin's name here builds).
         plugin: Option<String>,
         /// Also print every line uv prints.
         #[arg(long, short)]
         verbose: bool,
+        /// Do not ask before building an environment that is built on demand (the command line is the consent).
+        #[arg(long, short)]
+        yes: bool,
     },
     /// Delete environments nothing uses any more, from an earlier version of Graft or another set of plugins: lists
     /// them with their size, then asks. Going back to the older version builds its environment again.

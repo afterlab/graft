@@ -533,6 +533,10 @@ impl LocalEngine {
             return None;
         }
         let (only, probe) = (ids.clone(), !self.network().offline);
+        let notices = ids
+            .iter()
+            .filter_map(|id| envs.on_demand_question(id))
+            .collect();
         let plan = self
             .handle
             .spawn(async move { envs.setup_plan(probe, Some(&only)).await });
@@ -543,6 +547,7 @@ impl LocalEngine {
             disk_bytes: plan.disk_needed,
             folder: plan.disk_path,
             free_bytes: plan.disk_free,
+            notices,
         })
     }
 

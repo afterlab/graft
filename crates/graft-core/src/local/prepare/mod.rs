@@ -231,6 +231,11 @@ fn changes(req: &PrepareRequest) -> Changes {
 
 /// "Download 4 files (33.1 GB) for H3 text to video, and set up Graft's Python parts".
 fn summary(plan: &PreparePlan) -> String {
+    let notices = (plan.python.iter()).flat_map(|p| p.notices.iter().map(|n| format!(" {n}")));
+    format!("{}{}", first_line(plan), notices.collect::<String>())
+}
+
+fn first_line(plan: &PreparePlan) -> String {
     let files = plan.downloads.iter().filter(|d| d.chosen).count();
     let size = graft_types::fs_util::size_label(plan.download_bytes);
     let title = &plan.title;

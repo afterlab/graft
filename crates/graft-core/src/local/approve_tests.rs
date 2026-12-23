@@ -85,3 +85,52 @@ async fn only_the_user_allows_what_an_outside_program_does() {
     drop((app, headless));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Building the Sand3D environment (bpy, GPL-3.0) is always a question, whatever the settings allow or an answer remembered,
+/// and the first-run setup leaves it out until a run asks for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_environment_built_on_demand_is_always_asked_and_not_set_up_first() {
+    let dir = std::env::temp_dir().join(format!("graft-on-demand-{}", std::process::id()));
+    let app = engine(&dir.join("app"), false);
+    let envs = app.environments();
+    let Some(sand3d) = envs
+        .iter()
+        .find(|e| e.plugins.iter().any(|p| p.name == "graft.sand3d"))
+    else {
+        panic!("the checkout's packs are planned: {envs:?}");
+    };
+    let other = envs
+        .iter()
+        .find(|e| e.on_demand.is_none())
+        .expect("graft.core's environment");
+    assert_eq!(app.on_demand_envs(&sand3d.id.0), [sand3d.id.clone()]);
+    assert_eq!(
+        app.on_demand_envs(&format!("{}, {}", other.id, sand3d.id)),
+        [sand3d.id.clone()]
+    );
+    assert!(app.on_demand_envs(&other.id.0).is_empty());
+
+    let first = app.env_setup_plan().await;
+    assert!(!first.envs.contains(&sand3d.id) && first.envs.contains(&other.id));
+    let asked = app.env_setup_plan_with(vec![sand3d.id.clone()]).await;
+    assert!(asked.envs.contains(&sand3d.id) && asked.envs.contains(&other.id));
+    assert!(
+        asked
+            .warnings
+            .iter()
+            .any(|w| w.starts_with("graft.sand3d needs bpy 5.2.5 (") && w.contains("GPL-3.0"))
+    );
+
+    // Every setting allows everything here: the Sand3D environment is asked all the same, also after "remember", and so is
+    // a question that names it beside another environment. The other environment follows the settings.
+    let kind = |env: String| ApprovalKind::SyncEnvironment { env };
+    assert!(decide(&app, kind(sand3d.id.0.clone())).await.0);
+    assert!(decide(&app, kind(sand3d.id.0.clone())).await.0);
+    assert!(
+        decide(&app, kind(format!("{}, {}", other.id, sand3d.id)))
+            .await
+            .0
+    );
+    assert!(!decide(&app, kind(other.id.0.clone())).await.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -158,6 +158,9 @@ pub struct PreparePython {
     pub folder: PathBuf,
     #[serde(default)]
     pub free_bytes: Option<u64>,
+    /// The question of each environment built on demand among them (what it downloads and its licence). Added in 0.1.4.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

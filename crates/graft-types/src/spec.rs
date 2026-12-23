@@ -95,6 +95,22 @@ pub struct EnvironmentSpec {
     /// Native exe / WSL distro hints (product scope).
     #[serde(default)]
     pub launch: Option<serde_json::Value>,
+    /// Built only for a user who wants it: not by the first-run setup nor by `graft env sync` without a name, but when a
+    /// workflow with the plugin's nodes is prepared or run, or by `graft env sync <plugin>`, and always after a question that
+    /// names this package, its size and its licence (no rule or remembered answer skips it). Added in 0.1.4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_demand: Option<OnDemand>,
+}
+
+/// Why an environment is built only on demand ([`EnvironmentSpec::on_demand`]): the package the question names.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OnDemand {
+    /// The package of the plugin's lock that the question names, with its version and size (`bpy`).
+    pub package: String,
+    /// Its licence (`GPL-3.0`).
+    pub license: String,
+    /// What it is, in a few words (`Blender as a Python module, which Sand3D programs run on`).
+    pub why: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

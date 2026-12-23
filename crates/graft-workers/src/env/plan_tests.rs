@@ -371,9 +371,8 @@ fn a_plugin_on_two_others_brings_them_together_or_is_turned_off() {
     );
 }
 
-/// The packs of this checkout and both sample plugins share one environment, whose name is made of theirs as before.
-#[test]
-fn the_packs_and_the_samples_share_one_environment() {
+/// The packs of this checkout and both sample plugins.
+fn checkout_plugins() -> Vec<(PluginManifest, PathBuf)> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut plugins = Vec::new();
     for dir in ["python/plugins", "examples/plugins"] {
@@ -385,16 +384,111 @@ fn the_packs_and_the_samples_share_one_environment() {
         }
     }
     assert!(plugins.len() > 10);
-    let plan = group(&plugins, Path::new("data"), &Fits::new());
+    plugins
+}
+
+/// The packs of this checkout and both sample plugins share one environment, whose name is made of theirs as before; only
+/// graft.sand3d has one of its own (bpy and no torch), built on demand.
+#[test]
+fn the_packs_and_the_samples_share_one_environment() {
+    let plan = group(&checkout_plugins(), Path::new("data"), &Fits::new());
     assert_eq!(plan.off, []);
-    assert_eq!(plan.envs.len(), 1, "{:?}", shared(&plan));
-    let env = &plan.envs[0];
+    assert_eq!(plan.envs.len(), 2, "{:?}", shared(&plan));
+    let (sand3d, torch): (Vec<&EnvInfo>, Vec<&EnvInfo>) =
+        plan.envs.iter().partition(|e| e.group == "sand3d");
+    let names: Vec<&str> = sand3d[0].plugins.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["graft.sand3d"]);
+    assert_eq!(
+        sand3d[0].on_demand.as_ref().map(|d| d.package.as_str()),
+        Some("bpy")
+    );
+    assert!(sand3d[0].pins.list.iter().any(|p| p.name == "bpy"));
+    assert!(!sand3d[0].pins.list.iter().any(|p| p.name == "torch"));
+    let env = torch[0];
+    assert!(env.on_demand.is_none());
+    assert!(
+        !env.pins
+            .list
+            .iter()
+            .any(|p| p.name == "bpy" || p.name == "sand3d")
+    );
     let names: Vec<&str> = env.plugins.iter().map(|p| p.name.as_str()).collect();
     let mut sorted = names.clone();
     sorted.sort_by_key(|n| (!n.starts_with("graft."), n.to_string()));
     assert_eq!(names, sorted);
     let key = format!("Python|torch|3.13|{}", names.join(","));
     assert_eq!(env.id.0, blake3::hash(key.as_bytes()).to_hex()[..8]);
+}
+
+/// bpy is downloaded only for a user who wants Sand3D: the first-run setup (and `graft env sync` without a name) never lists
+/// graft.sand3d's environment, and building that one names bpy, its size and its licence first.
+#[tokio::test]
+async fn the_first_run_setup_never_lists_bpy_and_the_sand3d_environment_asks_first() {
+    let data = std::env::temp_dir().join(format!("graft-on-demand-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let manager = crate::env::EnvManager::new(crate::env::UvLocator::default(), data.clone());
+    let envs = manager.plan(&checkout_plugins());
+    let has = |e: &&EnvInfo| e.plugins.iter().any(|p| p.name == "graft.sand3d");
+    let sand3d = envs.iter().find(has).expect("planned").id.clone();
+    assert!(manager.is_on_demand(&sand3d));
+    for env in envs.iter().filter(|e| e.id != sand3d) {
+        assert!(!manager.is_on_demand(&env.id));
+        assert!(
+            !env.pins
+                .list
+                .iter()
+                .any(|p| p.name == "bpy" || p.name == "sand3d")
+        );
+    }
+    let first = manager.setup_plan(false, None).await;
+    assert!(!first.envs.contains(&sand3d), "{:?}", first.envs);
+    assert!(!first.envs.is_empty());
+    assert!(
+        !first.warnings.iter().any(|w| w.contains("bpy")),
+        "{:?}",
+        first.warnings
+    );
+    let packages = first
+        .steps
+        .iter()
+        .find(|s| s.key == crate::env::StepKey::Packages)
+        .unwrap();
+    assert!(
+        !packages.detail.contains("graft.sand3d"),
+        "{}",
+        packages.detail
+    );
+    assert!(first.notes.iter().any(|n| n
+        == "graft.sand3d is set up when a workflow uses it, or by `graft env sync graft.sand3d`"));
+    let question = manager.on_demand_question(&sand3d).unwrap();
+    // The bpy wheel of this platform, as the pack's lock lists it.
+    let bytes: u64 = if cfg!(windows) {
+        339_474_748
+    } else if cfg!(target_os = "macos") {
+        245_209_962
+    } else {
+        402_861_846
+    };
+    let size = graft_types::fs_util::size_label(bytes);
+    assert_eq!(
+        question,
+        format!(
+            "graft.sand3d needs bpy 5.2.5 (Blender as a Python module, which Sand3D programs run on, {size} to download, \
+             licence GPL-3.0). It is downloaded only for the workflows that use graft.sand3d, into an environment of its own."
+        )
+    );
+    let asked = manager
+        .setup_plan(false, Some(std::slice::from_ref(&sand3d)))
+        .await;
+    assert_eq!(asked.envs, [sand3d.clone()]);
+    assert_eq!(asked.warnings, [question.clone()]);
+    // A run that waits for it: the first-run environments and it, with its question.
+    let with = manager
+        .setup_plan_with(false, std::slice::from_ref(&sand3d))
+        .await;
+    assert_eq!(with.envs.len(), first.envs.len() + 1);
+    assert!(with.warnings.contains(&question));
+    let _ = std::fs::remove_dir_all(&data);
 }
 
 #[test]

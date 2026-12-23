@@ -81,6 +81,11 @@ echo "PyTorch CPU build in the plan: $torch_mb MB"
 
 step "graft env sync"
 graft env sync 2>&1 | tee "$scratch/sync.txt"
+# bpy (Blender as a Python module, for graft.sand3d) comes only for a user who wants Sand3D: never in the first-run setup.
+if grep -qi "bpy" "$scratch/plan.txt" "$scratch/sync.txt"; then
+  echo "the first-run setup lists bpy"
+  exit 1
+fi
 
 step "graft env status"
 graft env status | tee "$scratch/status.txt"
@@ -91,7 +96,9 @@ if [ -n "$cuda_dirs" ]; then
   echo "the CPU environment has CUDA library wheels installed: $cuda_dirs"
   exit 1
 fi
-if grep -qv "Ready" "$scratch/status.txt"; then
+# graft.sand3d's environment is built on demand: it stays Missing until a workflow uses it.
+grep -q "Missing.*graft.sand3d" "$scratch/status.txt"
+if grep -v "graft.sand3d" "$scratch/status.txt" | grep -qv "Ready"; then
   echo "an environment is not ready after the sync"
   exit 1
 fi

@@ -25,8 +25,9 @@ pub(crate) fn headless_decision(
         ),
         // Building environments has its own command, and running it is the consent.
         (crate::ApprovalKind::SyncEnvironment { .. }, _) => format!(
-            "{}: not approved. Build it with `graft env sync`, or set it up in the Graft app",
-            req.summary
+            "{}: not approved. Build it with `graft env sync` (one built on demand with `graft env sync <its plugin>`), or set it \
+             up in the Graft app",
+            req.summary.trim_end_matches('.')
         ),
         _ => format!(
             "{}: not approved. Approve it in the Graft app (\"remember\" keeps the answer)",

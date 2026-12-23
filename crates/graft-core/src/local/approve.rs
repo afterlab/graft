@@ -29,7 +29,15 @@ impl LocalEngine {
 
     /// Whether a remembered answer or a rule of Preferences > Agents and Approvals allows it without a question.
     pub(super) fn settled(&self, kind: &crate::ApprovalKind, origin: &graft_graph::Origin) -> bool {
-        self.remembered.is_remembered(kind) || lock(&self.policy).allows(kind.tag(), origin)
+        !self.always_asked(kind)
+            && (self.remembered.is_remembered(kind)
+                || lock(&self.policy).allows(kind.tag(), origin))
+    }
+
+    /// Building an environment that is built on demand is always a question, whatever was remembered or allowed: the
+    /// question names what it downloads and its licence.
+    fn always_asked(&self, kind: &crate::ApprovalKind) -> bool {
+        matches!(kind, crate::ApprovalKind::SyncEnvironment { env } if !self.on_demand_envs(env).is_empty())
     }
 
     async fn decide_inner(
@@ -37,11 +45,12 @@ impl LocalEngine {
         req: &ApprovalRequest,
         consent: Option<RunConsent>,
     ) -> ApprovalDecision {
-        if self.remembers(&req.kind) {
+        let asked = self.always_asked(&req.kind);
+        if !asked && self.remembers(&req.kind) {
             tracing::info!("approval {}: remembered ({})", req.kind.tag(), req.summary);
             return ApprovalDecision::Approved { remember: false };
         }
-        if lock(&self.policy).allows(req.kind.tag(), &req.origin) {
+        if !asked && lock(&self.policy).allows(req.kind.tag(), &req.origin) {
             tracing::info!(
                 "approval {}: allowed in Preferences > Agents and Approvals ({})",
                 req.kind.tag(),

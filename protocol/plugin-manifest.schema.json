@@ -584,6 +584,17 @@
           ],
           "default": null
         },
+        "on_demand": {
+          "description": "Built only for a user who wants it: not by the first-run setup nor by `graft env sync` without a name, but when a\nworkflow with the plugin's nodes is prepared or run, or by `graft env sync <plugin>`, and always after a question that\nnames this package, its size and its licence (no rule or remembered answer skips it). Added in 0.1.4.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OnDemand"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "python": {
           "description": "`\"3.13\"`.",
           "type": [
@@ -1264,6 +1275,29 @@
             "stems"
           ]
         }
+      ]
+    },
+    "OnDemand": {
+      "description": "Why an environment is built only on demand ([`EnvironmentSpec::on_demand`]): the package the question names.",
+      "type": "object",
+      "properties": {
+        "license": {
+          "description": "Its licence (`GPL-3.0`).",
+          "type": "string"
+        },
+        "package": {
+          "description": "The package of the plugin's lock that the question names, with its version and size (`bpy`).",
+          "type": "string"
+        },
+        "why": {
+          "description": "What it is, in a few words (`Blender as a Python module, which Sand3D programs run on`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "package",
+        "license",
+        "why"
       ]
     },
     "OpaqueTypeSpec": {
