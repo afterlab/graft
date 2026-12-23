@@ -80,7 +80,7 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 
 | Path and label | Below it |
 |---|---|
-| `3d` 3D | `direct3d` Direct3D-V3, `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `sand3d` Sand3D, `trellis2` TRELLIS.2 |
+| `3d` 3D | `direct3d` Direct3D-V3, `dust` Dust, `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `sand3d` Sand3D, `trellis2` TRELLIS.2 |
 | `audio` Audio | `edit` Edit, `latent` Latent time, `speech` Speech, `stems` Stems, `video` Sound for video |
 | `conditioning` Conditioning | `combine` Combine and Concat, `controlnet` ControlNet, `guidance` Guidance, `identity` Identity, `image` Image, `ip-adapter` IP-Adapter, `style` Style, `text-encode` Text Encode, `video` Video |
 | `control` Control | `pose` Pose, `preprocessors` Preprocessors |
