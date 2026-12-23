@@ -401,99 +401,99 @@
         },
         "n_cut": {
           "pos": [
-            375,
-            330
-          ],
-          "width": 300
-        },
-        "n_solve": {
-          "pos": [
             750,
             0
           ],
           "width": 300
         },
-        "n_train": {
+        "n_solve": {
           "pos": [
             1125,
             0
           ],
           "width": 300
         },
-        "n_guides": {
+        "n_train": {
           "pos": [
             1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_guides": {
+          "pos": [
+            1875,
             0
           ],
           "width": 300
         },
         "n_save_high": {
           "pos": [
-            1875,
+            2250,
             0
           ],
           "width": 300
         },
         "n_still_high": {
           "pos": [
-            2250,
+            2625,
             0
           ],
           "width": 300
         },
         "n_save_overhead": {
           "pos": [
-            1875,
-            330
+            2250,
+            600
           ],
           "width": 300
         },
         "n_still_overhead": {
           "pos": [
-            2250,
-            330
+            2625,
+            600
           ],
           "width": 300
         },
         "n_save_low": {
           "pos": [
-            1875,
-            660
+            2250,
+            1200
           ],
           "width": 300
         },
         "n_still_low": {
           "pos": [
-            2250,
-            660
+            2625,
+            1200
           ],
           "width": 300
         },
         "n_refs": {
           "pos": [
-            1500,
-            330
+            3000,
+            0
           ],
           "width": 300
         },
         "n_save_face_grid": {
           "pos": [
-            1875,
-            990
+            3375,
+            0
           ],
           "width": 300
         },
         "n_save_body_sheet": {
           "pos": [
-            1875,
-            1320
+            3375,
+            600
           ],
           "width": 300
         },
         "n_save_face_front": {
           "pos": [
-            1875,
-            1650
+            3375,
+            1200
           ],
           "width": 300
         }
