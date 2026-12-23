@@ -37,6 +37,10 @@ joints a pivot node per joint named after it, with the joint's type, axis and li
 joints as `PhysicsRevoluteJoint`, `PhysicsPrismaticJoint` and so on with their axis, bodies, frames and limits, for other tools such as
 Isaac Sim or Omniverse), `parts` and `joints` (the names), and `log` (what the program printed, and a summary).
 
+**Check Sand3D program** `CheckSand3DProgram` runs a program the same way, in the same confined process with the same limits, and gives
+`runs` (true when it builds) and `message` (what it built, or the line it failed on) instead of failing the run: wired into a Retry
+node's accept it tries another program until one runs, as the [Dust](dust.md) templates do.
+
 **Save Sand3D model** `SaveSand3DModel` saves the GLB, the USD and the program beside each other with one number
 (`gate_00001.glb`, `gate_00001.usda`, `gate_00001.py`) in the outputs folder or the `folder` given. The ordinary Save file node
 saves either file too.

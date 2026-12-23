@@ -79,6 +79,55 @@ def run_sand3d_program(ctx: g.Context, *, program, form, timeout_s, memory_mb) -
             "parts": list(result.parts), "joints": list(result.joints), "log": log}
 
 
+@g.node(
+    id="CheckSand3DProgram",
+    version="1.0",
+    title="Check Sand3D program",
+    category="3d/sand3d",
+    keywords=["sand3d", "check program", "does it run", "dust", "retry", "accept"],
+    description="Run a Sand3D program as Run Sand3D program does (the same confined process and limits) and say whether it builds its "
+                "object, without failing the run when it does not: 'runs' is true for a program that builds and exports, false "
+                "otherwise, and 'message' says what it built or why it failed (its line first). Wire 'runs' into a Retry node's "
+                "accept to try another program until one runs, as the Dust templates do.",
+    inputs=[
+        In("program", "String", multiline=True, description="The Sand3D program (Python). A Markdown code fence around it is left out."),
+        In("form", "String", default="auto", choices=list(run.FORMS),
+           description="parts: the first function builds the object and is called; flat: the program builds at the top; auto: "
+                       "told from the program."),
+        In("timeout_s", "Int", default=run.DEFAULT_TIMEOUT_S, min=5, max=3600, label="time limit (s)", advanced=True,
+           description="Wall-clock seconds the program may run; CPU time is limited to 4 times that plus 10 s."),
+        In("memory_mb", "Int", default=run.DEFAULT_MEMORY_MB, min=1024, max=65536, label="memory limit (MB)", advanced=True,
+           description="Memory the program's process may reserve."),
+    ],
+    outputs=[
+        Out("runs", "Bool", description="True when the program builds its object and exports it."),
+        Out("message", "String", description="What it built, or why it did not (its line first), with the end of its log."),
+    ],
+    device="cpu",
+)
+def check_sand3d_program(ctx: g.Context, *, program, form, timeout_s, memory_mb) -> dict:
+    if not str(program or "").strip():
+        message = "the program is empty"
+        ctx.log.warning("Sand3D check: %s", message)
+        return {"runs": False, "message": message}
+    job = ctx.temp_path(".sand3d-check")
+    try:
+        result = run.execute(program, job, form=form, timeout=float(timeout_s), memory_mb=int(memory_mb),
+                             interrupted=lambda: ctx.cancelled)
+    finally:
+        shutil.rmtree(job, ignore_errors=True)
+    ctx.check_cancelled()
+    if result.ok:
+        message = (f"runs: {result.details.get('root', 'the object')} ({result.details.get('form', form)} program), "
+                   f"{len(result.parts)} parts, {len(result.joints)} joints, {result.seconds:.1f} s")
+        ctx.log.info("Sand3D check: %s", message)
+        return {"runs": True, "message": message}
+    tail = "\n".join(result.log.strip().splitlines()[-LOG_LINES:])
+    message = f"the program {failed(result.status)}: {result.message()}" + (f"\n{tail}" if tail else "")
+    ctx.log.warning("Sand3D check: %s", message.splitlines()[0])
+    return {"runs": False, "message": message}
+
+
 def failed(status: str) -> str:
     return {"ERR_POLICY": "was refused", "ERR_TIMEOUT": "ran out of time", "ERR_LIMIT": "reached a limit",
             "ERR_INTERRUPTED": "was cancelled", "ERR_EXPORT": "could not be exported",

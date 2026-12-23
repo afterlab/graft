@@ -55,7 +55,7 @@ class Context:
 
     def __init__(self, folder: Path) -> None:
         self.folder, self.count, self.cancelled = folder, 0, False
-        self.log = SimpleNamespace(info=lambda *a: None)
+        self.log = SimpleNamespace(info=lambda *a: None, warning=lambda *a: None)
 
     def temp_path(self, suffix: str) -> Path:
         self.count += 1
@@ -218,6 +218,15 @@ class Nodes(Temp):
             (self.dir / "b.glb").write_bytes(b"nope")
             nodes.save_sand3d_model(ctx, glb=SimpleNamespace(path=str(self.dir / "b.glb")), filename_prefix="x")
 
+    def test_the_check_says_no_without_failing_the_run(self):
+        ctx = Context(self.dir)
+        empty = nodes.check_sand3d_program(ctx, program=" \n", form="auto", timeout_s=30, memory_mb=2048)
+        self.assertEqual(empty, {"runs": False, "message": "the program is empty"})
+        refused = nodes.check_sand3d_program(ctx, program="x = 1\nimport socket\n", form="auto", timeout_s=30, memory_mb=2048)
+        self.assertFalse(refused["runs"])
+        self.assertRegex(refused["message"], r"(?s)^the program was refused: .*line 2: import of 'socket'")
+        self.assertFalse(any(p.name.endswith(".sand3d-check") for p in self.dir.iterdir()), "the job folder is removed")
+
     def test_a_prefix_never_leaves_the_output_folder(self):
         self.assertEqual(nodes.safe_prefix("../../etc/x", "sand3d"), ("etc", "x"))
         self.assertEqual(nodes.safe_prefix("C:\\a\\con", "sand3d"), ("C_/a", "_con"))
@@ -303,6 +312,17 @@ class Programs(Temp):
         result = run.execute(program, self.dir / "job", memory_mb=1536)
         self.assertIn(result.status, ("ERR_LIMIT", "ERR_EXEC"))
         self.assertIn("memory", result.error.lower())
+
+    def test_the_check_says_yes_for_a_program_that_builds_and_names_the_line_of_one_that_fails(self):
+        ctx = Context(self.dir)
+        ok = nodes.check_sand3d_program(ctx, program=DOOR, form="auto", timeout_s=120, memory_mb=4096)
+        self.assertTrue(ok["runs"], ok["message"])
+        self.assertRegex(ok["message"], r"^runs: door \(parts program\), 3 parts, 1 joints, ")
+        bad = "import sand3d as s3d\n\ndef thing():\n    b = s3d.box('b', 10, 10, 10)\n    return 1 / 0\n"
+        failed = nodes.check_sand3d_program(ctx, program=bad, form="auto", timeout_s=120, memory_mb=4096)
+        self.assertFalse(failed["runs"])
+        self.assertTrue(failed["message"].startswith("the program failed: line 5: ZeroDivisionError"), failed["message"])
+        self.assertFalse(any(p.name.endswith(".sand3d-check") for p in self.dir.iterdir()), "the job folder is removed")
 
     def test_the_node_gives_both_files_and_saves_them(self):
         ctx = Context(self.dir)

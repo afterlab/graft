@@ -22,6 +22,105 @@
   "opaque_types": [],
   "nodes": [
     {
+      "id": "CheckSand3DProgram",
+      "version": "1.0",
+      "title": "Check Sand3D program",
+      "category": "3d/sand3d",
+      "description": "Run a Sand3D program as Run Sand3D program does (the same confined process and limits) and say whether it builds its object, without failing the run when it does not: 'runs' is true for a program that builds and exports, false otherwise, and 'message' says what it built or why it failed (its line first). Wire 'runs' into a Retry node's accept to try another program until one runs, as the Dust templates do.",
+      "inputs": [
+        {
+          "name": "program",
+          "ty": "String",
+          "description": "The Sand3D program (Python). A Markdown code fence around it is left out.",
+          "constraints": {
+            "multiline": true
+          }
+        },
+        {
+          "name": "form",
+          "ty": "String",
+          "description": "parts: the first function builds the object and is called; flat: the program builds at the top; auto: told from the program.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "parts",
+              "flat"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "timeout_s",
+          "ty": "Int",
+          "label": "time limit (s)",
+          "description": "Wall-clock seconds the program may run; CPU time is limited to 4 times that plus 10 s.",
+          "advanced": true,
+          "constraints": {
+            "min": 5,
+            "max": 3600
+          },
+          "default": 240
+        },
+        {
+          "name": "memory_mb",
+          "ty": "Int",
+          "label": "memory limit (MB)",
+          "description": "Memory the program's process may reserve.",
+          "advanced": true,
+          "constraints": {
+            "min": 1024,
+            "max": 65536
+          },
+          "default": 6144
+        }
+      ],
+      "outputs": [
+        {
+          "name": "runs",
+          "ty": "Bool",
+          "description": "True when the program builds its object and exports it."
+        },
+        {
+          "name": "message",
+          "ty": "String",
+          "description": "What it built, or why it did not (its line first), with the end of its log."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_sand3d.nodes:check_sand3d_program",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "accept",
+        "check program",
+        "does it run",
+        "dust",
+        "retry",
+        "sand3d"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/sand3d": "Sand3D"
+      }
+    },
+    {
       "id": "RunSand3DProgram",
       "version": "1.0",
       "title": "Run Sand3D program",
@@ -227,6 +326,6 @@
     "3d": "3D",
     "3d/sand3d": "Sand3D"
   },
-  "manifest_hash": "de8f216de407ee20505cfc2ddf3eade7f5008730ef2bcb444facc8918bade4d7",
-  "code_hash": "2da41b56345792482556dde1ae7d711e3778a0dfdc2afcbb4acd24f7b205cb82"
+  "manifest_hash": "02396952baba96867599ffa8879ae46c8eedcbd86d0522d51e8cb872aaed8900",
+  "code_hash": "cfaf51d7770ffccd7fbf6b820a53d4224e780973d8542676b10e760be6bf3f29"
 }
