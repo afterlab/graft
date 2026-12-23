@@ -1,6 +1,7 @@
 """Load splat, Save splat, Preview splat and Render splat: 3D Gaussian splats in and out of a workflow. Train splat and Fine-tune splat:
 Gaussians from frames with known cameras (Solve cameras, graft.control). Render splat camera rings, Render splat camera guides and
-Splat reference views: the pictures a splat's next stage is drawn from (the ComfyUI-H3-Splat workflow)."""
+Splat reference views: the pictures a splat's next stage is drawn from (the ComfyUI-H3-Splat workflow). Save cameras and Load
+cameras: the cameras of a splat in a file, for its next stage in another workflow."""
 
 from __future__ import annotations
 
@@ -443,3 +444,107 @@ def splat_reference_views(ctx: g.Context, *, cameras: Cameras, frames, mattes, p
     except ValueError as e:
         raise g.UserError(str(e)) from e
     return {k: g.ImageValue(torch.from_numpy(np.ascontiguousarray(v)).float().div_(255.0)[None]) for k, v in out.items()}
+
+
+
+# -- camera files and the H3 splat workflow's downloads -----------------------------------------------------------------------
+
+CAMERAS_MIME = "application/vnd.graft.cameras+safetensors"
+CAMERAS_FILE = f"File<{CAMERAS_MIME}>"
+_CAMERAS_TAG = "graft.core.cameras"
+
+
+def write_cameras(cams: Cameras, path: Path) -> Path:
+    """Cameras as one safetensors file: their tensors, and their sizes and groups as JSON in the header (no pickle). What renders and
+    fine-tuning from a splat need: the cameras, their size, groups and solved frames; the solve's depth, confidence and seed points (some
+    100 MB for 72 frames, used to start training) stay out."""
+    import json
+
+    from safetensors.torch import save_file
+
+    tensors, meta = Cameras(cams.viewmats, cams.intrinsics, cams.width, cams.height, groups=cams.groups, solved=cams.solved,
+                            name=cams.name).to_bundle()
+    save_file({k: v.contiguous() for k, v in tensors.items()}, str(path), metadata={"format": _CAMERAS_TAG, "cameras": json.dumps(meta)})
+    return path
+
+
+def read_cameras(path: Path) -> Cameras:
+    import json
+
+    from safetensors import safe_open
+
+    try:
+        with safe_open(str(path), framework="pt") as f:
+            head = f.metadata() or {}
+            if head.get("format") != _CAMERAS_TAG:
+                raise g.UserError(f"{Path(path).name} is not a cameras file written by Save cameras")
+            tensors = {k: f.get_tensor(k) for k in f.keys()}
+        return Cameras.from_bundle(tensors, json.loads(head["cameras"]))
+    except (OSError, ValueError, KeyError) as e:
+        raise g.UserError(f"{Path(path).name}: {e}") from e
+
+
+@g.node(
+    id="SaveCameras",
+    version="1.0",
+    title="Save cameras",
+    category="3d/splat",
+    keywords=["save cameras", "camera poses", "poses file", "h3 splat", "export cameras"],
+    description="Write cameras (Solve cameras, Train splat's refined cameras) to `<prefix>_NNNNN.cameras.safetensors` in the output "
+                "folder: every frame's pose and intrinsics, the frame size, the videos they came from and the solved frames, so that a "
+                "later workflow can render and fine-tune the splat they belong to (Load cameras). A solve's depth and seed points are "
+                "not kept.",
+    inputs=[
+        In("cameras", CAMERAS_TY),
+        In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
+        SAVE_FOLDER,
+    ],
+    outputs=[Out("file", CAMERAS_FILE)],
+    device="cpu",
+    cache="none",
+    output_node=True,
+)
+def save_cameras(ctx: g.Context, *, cameras: Cameras, filename_prefix, folder="") -> dict:
+    sink = ctx.sink()
+    if sink is None:
+        raise g.UserError("Save cameras is an output node; the host gave it no output folder")
+    sub, stem = safe_prefix(filename_prefix, sink.filename_prefix or "graft")
+    out = Path(sink.output_dir)
+    path = next_path(out / sub if sub else out, stem, "cameras.safetensors")
+    write_cameras(cameras, path)
+    ctx.log.info("%s: %s", path.name, cameras.summary())
+    return {"file": ctx.emit_file(path, CAMERAS_MIME, meta={"mime": CAMERAS_MIME, "count": cameras.count, "bytes": path.stat().st_size})}
+
+
+@g.node(
+    id="LoadCameras",
+    version="1.0",
+    title="Load cameras",
+    category="3d/splat",
+    keywords=["load cameras", "camera poses", "poses file", "h3 splat", "import cameras"],
+    description="Read cameras written by Save cameras (a .cameras.safetensors file).",
+    inputs=[In("file", CAMERAS_FILE, widget=g.w.file("safetensors"), extensions=["safetensors"])],
+    outputs=[Out("cameras", CAMERAS_TY), Out("count", "Int")],
+    device="cpu",
+    cache="memory",
+)
+def load_cameras(ctx: g.Context, *, file) -> dict:
+    cams = read_cameras(Path(file.path))
+    ctx.log.info("%s: %s", Path(file.path).name, cams.summary())
+    return {"cameras": cams, "count": cams.count}
+
+
+# The H3 Image to Splat workflow's stage 2 (docs/families/h3-image-to-splat.md): the few-step LoRA its relay-hires rings run with,
+# and the x2 upscaler they are enlarged with first.
+_H3 = {"name": "minimax-h3-community-license", "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+       "note": "the repository states no licence; made from MiniMax H3, whose licence applies: not for the EU, the UK, South Korea or "
+               "the US; permission needed above 20 million USD yearly revenue"}
+_DMAD = "loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors"
+g.declare_model(id="minimax-h3-dmad-4step-lora", title="MiniMax H3 DMAD 4-step LoRA (Kijai, relay hires)", kind="lora", arch="h3",
+                license=_H3, huggingface={"repo": "Kijai/MiniMax-H3-experimental", "revision": "43680538b2fc75274b1852b41b1e9cc7956b5dfb",
+                                          "patterns": [_DMAD]},
+                files=[{"path": _DMAD, "size": 366647000, "sha256": "ddfdd94f4c9a0f32bf3649bb8e98ca20db572e4db6bcd9cca546a5b33ea32d11"}])
+g.declare_model(id="realesrgan-x2plus", title="Real-ESRGAN x2plus (upscaler for the relay-hires rings)", kind="upscale",
+                license={"name": "bsd-3-clause", "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE"},
+                files=[{"path": "RealESRGAN_x2plus.pth", "size": 67061725, "sha256": "c830d067d54fc767b9543a8432f36d91bc2de313584e8bbfe4ac26a47339e899",
+                        "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth"}])

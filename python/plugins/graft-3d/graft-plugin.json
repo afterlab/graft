@@ -1578,6 +1578,70 @@
       }
     },
     {
+      "id": "LoadCameras",
+      "version": "1.0",
+      "title": "Load cameras",
+      "category": "3d/splat",
+      "description": "Read cameras written by Save cameras (a .cameras.safetensors file).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<application/vnd.graft.cameras+safetensors>",
+          "constraints": {
+            "extensions": [
+              "safetensors"
+            ]
+          },
+          "widget": {
+            "file": {
+              "extensions": [
+                "safetensors"
+              ]
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:load_cameras",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera poses",
+        "h3 splat",
+        "import cameras",
+        "load cameras",
+        "poses file"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "LoadDINOv3",
       "version": "1.1",
       "title": "Load DINOv3 encoder",
@@ -4218,6 +4282,72 @@
       }
     },
     {
+      "id": "SaveCameras",
+      "version": "1.0",
+      "title": "Save cameras",
+      "category": "3d/splat",
+      "description": "Write cameras (Solve cameras, Train splat's refined cameras) to `<prefix>_NNNNN.cameras.safetensors` in the output folder: every frame's pose and intrinsics, the frame size, the videos they came from and the solved frames, so that a later workflow can render and fine-tune the splat they belong to (Load cameras). A solve's depth and seed points are not kept.",
+      "inputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<application/vnd.graft.cameras+safetensors>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:save_cameras",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera poses",
+        "export cameras",
+        "h3 splat",
+        "poses file",
+        "save cameras"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "SaveMesh",
       "version": "1.0",
       "title": "Save mesh",
@@ -6486,6 +6616,52 @@
       }
     },
     {
+      "id": "minimax-h3-dmad-4step-lora",
+      "title": "MiniMax H3 DMAD 4-step LoRA (Kijai, relay hires)",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Kijai/MiniMax-H3-experimental",
+        "revision": "43680538b2fc75274b1852b41b1e9cc7956b5dfb",
+        "patterns": [
+          "loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+          "size": 366647000,
+          "sha256": "ddfdd94f4c9a0f32bf3649bb8e98ca20db572e4db6bcd9cca546a5b33ea32d11"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "the repository states no licence; made from MiniMax H3, whose licence applies: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "realesrgan-x2plus",
+      "title": "Real-ESRGAN x2plus (upscaler for the relay-hires rings)",
+      "kind": "upscale",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "RealESRGAN_x2plus.pth",
+          "size": 67061725,
+          "sha256": "c830d067d54fc767b9543a8432f36d91bc2de313584e8bbfe4ac26a47339e899",
+          "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth"
+        }
+      ],
+      "license": {
+        "name": "bsd-3-clause",
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE"
+      }
+    },
+    {
       "id": "flito_1step_diffusers",
       "title": "Apple FLiTo 1-step (picture to 3D Gaussians and mesh)",
       "kind": "mesh_model",
@@ -6841,6 +7017,6 @@
       }
     }
   ],
-  "manifest_hash": "d8dab6939d5864547daa57b57518bc7f246405532f43fa30c0bfdf33c3a81559",
-  "code_hash": "3a1241e08a05689d31c91022283f0fd003ba10c5e95c0874cb740e20ac27d151"
+  "manifest_hash": "d07682bc469b7bb308436a70f8730d22352e179dc962361a67512cc0d9a5c9c1",
+  "code_hash": "c20de40feb8dcb367102161f2367a1a080283adc584b4f93b0b00c71835318bb"
 }

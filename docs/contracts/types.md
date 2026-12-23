@@ -37,7 +37,10 @@ splat viewer takes that mime, and a dropped or opened `.ply` or `.spz` whose hea
 float32: `viewmats [F,4,4]` (world to camera, OpenCV axes), `intrinsics [F,3,3]` (pixels of the frames' `width` x `height`), which
 frames were solved (`solved [F]`; the others lie between) and how many frames each video has (`groups`), and optionally the solved
 depth and confidence `[F,h,w]` and seed points `[N,3]` with their colours `[N,3]`. Solve cameras (`graft.control`) makes it; the
-splat nodes of `graft.mesh3d` read and give it. Packs reach it through `graft_core.toolkit.cameras` (provisional).
+splat nodes of `graft.mesh3d` read and give it. Packs reach it through `graft_core.toolkit.cameras` (provisional). As a file (Save cameras
+and Load cameras, `graft.mesh3d`, since 0.1.4) it is `File<application/vnd.graft.cameras+safetensors>`: a safetensors file with `viewmats`,
+`intrinsics` and `solved` (uint8), and the size, groups and name as JSON in the header entry `cameras`, beside `format` =
+`graft.core.cameras`; the depth, confidence and seed points are not written.
 
 **An Image that is not quite one.** The worker looks at the shape of every `Image` a node returns. One with another number of channels is
 passed on as it is, because workflows with such nodes ran before 0.1.0, and the node gets a warning that names the output; `graft_core.toolkit.images.rgb_of`
