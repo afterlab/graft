@@ -349,9 +349,9 @@ mod tests {
         assert_eq!(top(pixel(&one, 80, 40)), 1, "green at the top right");
         assert_eq!(top(pixel(&one, 40, 80)), 2, "blue at the bottom left");
         let three = draw(&m, Look { tiling: 3, ..look(ShapeKind::Plane) });
-        // Across the middle row of the plane's upper tiles: red, green, red, green, red, green.
+        // Across the upper half of the plane's top tiles: red, green, red, green, red, green.
         let row: Vec<usize> = (0..120)
-            .map(|x| pixel(&three, x, 30))
+            .map(|x| pixel(&three, x, 18))
             .filter(|p| p.iter().any(|&c| c > 40))
             .map(top)
             .collect();
