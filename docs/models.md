@@ -192,6 +192,7 @@ model is listed here; the [family pages](families/) have the others and say whic
 | [TRELLIS.2 photo to textured 3D model](../assets/templates/trellis2-image-to-3d.graft) | GLB | 13 s (4.6 s) | 12.4 GB | 13 s, 9.9 GB | 19 s, 5.9 GB |
 | [Hunyuan3D 2.1 photo to textured 3D model](../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 62 s (26 s) | 16.3 GB | 62 s, 8.0 GB | – |
 | [Pixal3D photo to textured 3D model](../assets/templates/pixal3d-image-to-3d.graft) | GLB | 24 s (7.5 s) | 17.9 GB | 24 s, 8.7 GB | – |
+| [Splat training from an orbit video](../assets/templates/splat-orbit-video-to-splat.graft) | 177,000 Gaussians after 3,000 steps | – | 14.6 GB | – | – |
 | [Apple Sharp photo to 3D splat](../assets/templates/sharp-image-to-splat.graft) | 1.2 million Gaussians | – | 6.9 GB | 6.9 GB | 6.9 GB |
 | [Apple FLiTo photo to 3D splat](../assets/templates/flito-image-to-splat.graft) | 850,000 Gaussians | – | 5.6 GB | 5.6 GB | 5.6 GB |
 | [Apple FLiTo photo to 3D model](../assets/templates/flito-image-to-mesh.graft) | GLB, 940,000 faces | – | 8.2 GB | 8.2 GB | 6.8 GB |

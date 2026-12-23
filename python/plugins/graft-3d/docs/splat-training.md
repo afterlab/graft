@@ -18,7 +18,7 @@ the giant and nested checkpoints are not Apache. Training needs no model file.
 
 | Node | What it does | Defaults (H3-Splat's) |
 |---|---|---|
-| Solve cameras (Depth Anything 3) | one to six videos (each with its matte) to the cameras of every frame, the frames and mattes joined in order, seed points and a depth picture per solved frame | at most 170 frames (every n-th of each video), 504 px, the camera head, the reference view by `saddle_balanced`, seed points above the 55th percentile of the confidence, at most 150,000 |
+| Solve cameras (Depth Anything 3) | one to six videos (each with its matte) to the cameras of every frame, the frames and mattes joined in order, seed points and a depth picture per solved frame | at most 170 frames (every n-th of each video), 504 px, the cameras from the rays (the camera head is the other choice), the reference view by `saddle_balanced`, seed points above the 55th percentile of the confidence, at most 150,000 |
 | Train splat | frames, cameras and mattes to a splat, its refined cameras, a sheet of views from six sides at five heights and the PSNR of the held-out frames | 30,000 steps, SH degree 1, at most 450,000 Gaussians, silhouette weight 0.15, pose refinement on, antialiasing on, seed 0 |
 | Fine-tune splat | a splat and new frames with their cameras to a splat | 30,000 steps, all frames, at most 650,000 Gaussians, silhouette weight 0.20, the centres at 0.35 of the first run's rate, pose refinement off |
 | Render splat camera rings | the splat along its cameras, one ring per video (resampled to `ring_length` frames), and a close orbit of the head and upper body waving from -15 to +25 degrees, with the rings' cameras | 768 x 1152, 124 frames a ring |
@@ -52,21 +52,41 @@ same splat; on a graphics card the gradient sums come in another order each run.
 - `python/plugins/graft-3d/examples/splat-polish-from-rings.graft`: the splat's camera rings matted again and the splat fine-tuned on
   them (in H3-Splat a video model redraws the rings sharper first).
 
-The example video `examples/input/turntable.mp4` is a turntable of a toy figure of our own on a checkered floor.
+The example video `examples/input/turntable.mp4` is a turntable of a toy figure of our own on a floor of random colours. Run through
+the first template with 3,000 steps instead of 30,000, its splat showed the figure and its floor from every side, a little soft
+(17.7 dB held out).
 
 ## Memory
 
-On a 24 GB card: Solve cameras on 72 frames at 504 px (DA3-LARGE-1.1, bf16) used at most 9.4 GB (torch's peak; every solved frame goes
-through the network at once, so the peak grows with `max_frames`); Train splat at 512 x 768 with 450,000 Gaussians at most 4.8 GB, the
-renders of the rings and guides less. The worker's memory stayed under 5.4 GB.
+On a 24 GB card the first template (72 frames at 512 x 768, 3,000 steps) held at most 14.6 GB on the card. Solve cameras on 72 frames
+at 504 px (DA3-LARGE-1.1, bf16) is the largest step, 9.8 GB at its peak in the worker: every solved frame goes through the network at
+once, so the peak grows with `max_frames`. Train splat at 512 x 768 with 450,000 Gaussians needed at most 4.8 GB in the proof's runs and
+6.5 GB in the worker beside the two models it keeps loaded; the renders of the rings and guides less. The worker's memory stayed under
+10.5 GB, and frames and mattes are read from disk one at a time.
+
+With PyTorch limited to 12 GB the whole chain ran (solve, 1,000 training steps, renders, fine-tune; solve 9.4 GB at its peak). Limited
+to 8 GB, Solve cameras on 72 frames ran out of memory; with `max_frames` 36 it took 7.3 GB and the rest ran (training at most 1.8 GB in
+that short run, and 4.6 GB at the full 450,000 Gaussians, measured without a limit).
+
+## Proof
+
+A turntable of a toy figure of our own (a mesh on a checkered disc with striped stones, rendered at 512 x 768, 72 frames, a 15 degree
+look down) went through Solve cameras, Train splat (10,000 steps), the rings, guides and reference views and Fine-tune splat on its own
+re-matted rings, and was looked at beside the source frames. With the ray pose the solved cameras were within 12.4 degrees of the
+true ones (median 6.9) after alignment; the camera head mistook the back for the front in 8 of the 72 frames, which is why the rays
+are the default. The splat reached 32.2 dB on the trained frames and 17.5 dB on the held-out ones (camera errors show there as
+shifted pictures); the fine-tune on the rings, whose cameras are the splat's own, gave 22.2 dB held out. The figure is recognisable
+and upright from every side, the face in front.
 
 ## Limits
 
 - One subject, filmed or generated all around. Depth Anything 3 solves the cameras without features or bundle adjustment; on a
   plain background with repeated patterns its cameras can be off by several degrees, which training's pose refinement only partly
-  mends. Frames with a still background behind a turning subject (a turntable shot) are not an orbit: the background must turn with it.
+  mends, and the result can change with small changes of the frames: the proof's turntable on a checkered floor, encoded as an mp4,
+  had a third of its cameras off by more than 20 degrees (none from the raw frames). The reference rule `first` solved it. Frames with a still background behind a turning subject (a turntable shot) are not an orbit: the background must turn with it.
 - No CUDA kernels: a full run is slow. Fewer steps or a lower cap shorten it.
-- The cameras are pinhole cameras with the principal point in the middle, one focal length for all frames.
+- The cameras are pinhole cameras with the principal point in the middle, one focal length for all frames. Depth Anything 3
+  overestimates it on a narrow view (1,860 px for a true 1,220 on the proof's turntable); the scene is solved in its own scale anyway.
 
 ## Checked against the releases
 
