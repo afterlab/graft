@@ -31,6 +31,12 @@ _LINKS = (
         ("depth_anything_v2_small.safetensors", "model.safetensors", 99173660,
          "3152477ce0d8d6978d76b995120de97cb5b928701fd0f817769f59e249a16b70"),
     )),
+    # The multi-view checkpoint Solve cameras reads (the splat training templates).
+    (("depth-anything-3-large-1.1", "Depth Anything 3 Large 1.1", "annotator", "depth_anything_3", False, _APACHE,
+      "https://huggingface.co/depth-anything/DA3-LARGE-1.1/resolve/0e109ae307c5982f319a67cf6f9f99ccdc0ec97c/"), (
+        ("da3_large_1.1.safetensors", "model.safetensors", 1643843860,
+         "739905c423cf0d6ccaf9e61a8401d82ba1ac32d7f4d3ee6dca8f92b377633f64"),
+    )),
 )
 for (_id, _title, _kind, _arch, _folder, (_name, _url, _note), _base), _files in _LINKS:
     g.declare_model(id=_id, title=_title, kind=_kind, arch=_arch, folder=_folder,
