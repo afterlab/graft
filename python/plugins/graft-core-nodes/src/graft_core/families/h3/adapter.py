@@ -36,7 +36,7 @@ import torch
 from graft_core import patches
 from graft_core.conditioning import references
 from graft_core.families.h3 import config as C
-from graft_core.families.minimax_dit.network import AUDIO_TAG, IMAGE_TAG, TEXT_TAG
+from graft_core.families.minimax_dit.network import AUDIO_TAG, IMAGE_TAG, TEXT_TAG, in_pieces
 from graft_core.sampling.models import compute_dtype
 
 LOG = logging.getLogger(__name__)
@@ -148,6 +148,7 @@ def keyframe_noise(latent: torch.Tensor, index: int) -> torch.Tensor:
 
 
 WINDOW_KEY = "h3_window_attention"  # descriptor block {window, anchor_stride} (MiniMax H3 relay hires)
+PIECES_KEY = "h3_in_pieces"  # descriptor flag: the wide layers run in pieces at any length (MiniMax H3 relay hires)
 
 
 def window_plan(frames: int, window: int, anchor_stride: int) -> list[tuple[int, int, list[tuple[int, int]]]]:
@@ -222,6 +223,7 @@ class H3Adapter:
         self.variant = str(descriptor.get("variant") or "")
         self._warned = False
         self.window = dict(descriptor.get(WINDOW_KEY) or {})
+        self.pieces = bool(descriptor.get(PIECES_KEY))
 
     def _noised(self, src: torch.Tensor, i: int) -> torch.Tensor:
         """A visual condition latent ([1, 24, h, w] or [1, 24, T, h, w]) as 5-D, noised to t = 0.999 with the fixed noise of
@@ -313,7 +315,7 @@ class H3Adapter:
                                   torch.full((sound.shape[1],), AUDIO_TAG, dtype=torch.long),
                                   torch.full((target.shape[1],), IMAGE_TAG, dtype=torch.long)])
             pctx = patches.PatchContext(t=t, entries=[entry], extras={"latent_shape": (b, c, frames, h, w), "audio_shape": tuple(audio.shape)})
-            with windowed(self.window, frames, (h // C.PATCH) * (w // C.PATCH)):
+            with in_pieces(self.pieces), windowed(self.window, frames, (h // C.PATCH) * (w // C.PATCH)):
                 v, a = self.module(rows.to(dev), text, uniq.to(dev), index.to(dev), tags_all.to(dev), pos.to(dev), out_rows=target.shape[1],
                                    patch_ctx=pctx, audio=sound.to(dev), condition_rows=n_cond)
             outs_v.append(-unpatchify(v.float(), frames, h, w))

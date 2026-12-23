@@ -21,7 +21,7 @@ from graft import In, Out
 
 from graft_core.conditioning import references
 from graft_core.families.h3 import config as C
-from graft_core.families.h3.adapter import REF2VA_DESCS, WINDOW_KEY
+from graft_core.families.h3.adapter import PIECES_KEY, REF2VA_DESCS, WINDOW_KEY
 from graft_core.sampling import settings
 
 ARCH = "h3"
@@ -73,12 +73,13 @@ def fitting_keyframes(cond: g.ConditioningValue, h: int, w: int) -> tuple[g.Cond
 
 
 def relay_model(model: g.ModelHandle, window: int, anchor_stride: int) -> g.ModelHandle:
-    """The model with the sound part kept (denoise 0) and, with a window, the windowed video attention."""
+    """The model with the sound part kept (denoise 0), its wide layers in pieces and, with a window, the windowed video attention."""
     descriptor = dict(model.descriptor)
     sampling = dict(descriptor.get("sampling") or {})
     per_part = {k: dict(v) for k, v in (sampling.get("per_part") or {}).items()}
     per_part["audio"] = {**per_part.get("audio", {}), "denoise": 0.0}
     descriptor["sampling"] = {**sampling, "per_part": per_part}
+    descriptor[PIECES_KEY] = True
     if window > 0:
         descriptor[WINDOW_KEY] = {"window": int(window), "anchor_stride": int(anchor_stride)}
         descriptor = settings.note(descriptor, "relay_hires.window", "Relay hires (MiniMax H3)", descriptor[WINDOW_KEY])

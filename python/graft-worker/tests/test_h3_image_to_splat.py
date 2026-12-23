@@ -150,6 +150,37 @@ class RelayHires(unittest.TestCase):
         self.assertNotIn("audio", model.descriptor["sampling"]["per_part"])
         torch.testing.assert_close(torch.tensor(sigmas_of(0.82, 3)), torch.tensor([0.82, 0.82 * 2 / 3, 0.82 / 3, 0.0]))
 
+    def test_a_2_mp_take_runs_the_wide_layers_in_pieces(self):
+        """124 frames at 1056 x 1888 with a LoRA beside the layers ran out of memory on 24 GB: 77,000 rows are under the length
+        from which the network runs in pieces by itself."""
+        from graft_core.families.h3.adapter import H3Adapter
+        from graft_core.families.h3.relay import relay_model
+        from graft_core.families.minimax_dit import network
+        from graft_core.family.registry import find_family
+
+        family, shape = find_family("h3"), (1, 24, 37, 118, 66)
+        model = g.ModelHandle(descriptor={"arch": "h3"}, key="k", arch="h3")
+        relay = relay_model(model, 0, 8).descriptor
+        self.assertLess(family.activation(shape, 1, relay), family.activation(shape, 1, model.descriptor) / 2)
+
+        torch.manual_seed(0)
+        cfg = network.NetConfig(layers=1, hidden=32, heads=2, head_dim=128, mlp_hidden=48, refiner_layers=1, text_dim=8, table_points=5, audio_dim=32)
+        net = network.MiniMaxDiT(cfg).eval()
+        for p in net.parameters():
+            torch.nn.init.normal_(p, std=0.1)
+        net.to(torch.bfloat16)
+        x = {"video": torch.randn(1, 24, 7, 4, 4), "audio": torch.randn(1, 64, 37)}
+        entry = g.CondEntry(cross_attn=torch.randn(1, 3, 8), extras={})
+        t = {"video": torch.tensor([0.5]), "audio": torch.tensor([0.5])}
+        seen: list[int] = []
+        net.blocks[0].mlp.fc1.register_forward_hook(lambda _m, a, _o: seen.append(a[0].shape[1]))
+        with torch.inference_mode(), mock.patch.object(network, "PIECE_ROWS", 50):
+            whole = H3Adapter(net, torch.device("cpu"), dict(model.descriptor))(x, t, [entry])
+            parts = H3Adapter(net, torch.device("cpu"), dict(relay))(x, t, [entry])
+        self.assertEqual(seen[0], sum(seen[1:]))
+        self.assertGreater(len(seen), 2)
+        torch.testing.assert_close(parts["video"], whole["video"], rtol=0, atol=1e-2)  # bf16 on small random weights
+
     def test_frames_go_through_the_upscale_model_then_to_the_size(self):
         from graft_core.families.h3 import relay
 

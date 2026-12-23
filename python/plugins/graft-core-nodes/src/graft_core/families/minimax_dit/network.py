@@ -26,7 +26,9 @@ their LoRAs use): `video_patch_proj`, `condition_proj`, `token_refiner.blocks.N`
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
@@ -101,10 +103,21 @@ def config_from(shapes: dict[str, tuple[int, ...]]) -> NetConfig:
 # itself sees every row. The length alone decides, never the free memory, so a result does not depend on the card: in pieces it differs by rounding.
 LONG_ROWS = 102400
 PIECE_ROWS = 16384
+_ANY_LENGTH: ContextVar[bool] = ContextVar("minimax_dit_pieces", default=False)
+
+
+@contextmanager
+def in_pieces(on: bool = True) -> Iterator[None]:
+    """Sequences of any length go through the wide layers in pieces (relay hires: 77,000 rows with a LoRA beside the layers)."""
+    token = _ANY_LENGTH.set(on)
+    try:
+        yield
+    finally:
+        _ANY_LENGTH.reset(token)
 
 
 def pieces(rows: int) -> list[tuple[int, int]]:
-    return [(0, rows)] if rows <= LONG_ROWS else [(a, min(a + PIECE_ROWS, rows)) for a in range(0, rows, PIECE_ROWS)]
+    return [(0, rows)] if rows <= (PIECE_ROWS if _ANY_LENGTH.get() else LONG_ROWS) else [(a, min(a + PIECE_ROWS, rows)) for a in range(0, rows, PIECE_ROWS)]
 
 
 def by_rows(fn: Callable[..., tuple[torch.Tensor, ...]], rows: int) -> tuple[torch.Tensor, ...]:
