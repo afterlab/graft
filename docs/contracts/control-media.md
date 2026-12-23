@@ -199,6 +199,11 @@ workflows and are hidden from Add Node.
 | media/SaveAudio, deprecated | `audio: File<audio/*>`, `filename_prefix: String`, `format: flac\|wav\|mp3\|opus`, `quality: Int = 80` | `file: File<audio/*>` | output node |
 | media/PreviewAudio, deprecated | `audio: File<audio/*>` | `file: File<audio/*>` | temp copy (wav, flac, mp3, ogg vorbis kept; anything else to FLAC so the app can decode it) |
 | media/LoadText | `file: File<text/*>` (optional, widget `text_file`, extensions txt md json csv), `text: String` (optional, multiline: pasted text), `skip_empty: Bool = true`, `comment_prefix: String = "#"`, `encoding: auto\|utf-8\|utf-16\|latin-1` (advanced) | `text: String`, `lines: List<String>` | file text, then pasted text after a newline; at least one must be set (`input.required` names both); `lines` drops empty lines and comment lines per the options |
+| media/LoadSVG (Load SVG) | `file: File<image/svg+xml>` | `file` | checked to be well-formed SVG; entity declarations, over 16 MB or 100,000 elements are refused |
+| media/SVGFromText (SVG from text) | `text: String` | `file` | the first `<svg>…</svg>` of the text (as a model writes it), with the SVG namespaces added when missing |
+| media/PreviewSVG (Preview SVG) | `file` | `file` | output node: a copy in the session folder |
+| media/SaveSVG (Save SVG) | `file`, `filename_prefix`, `folder` | `file` | output node: `<prefix>_NNNNN.svg`; an invalid file is refused |
+| std/SvgToPng (SVG to PNG) | `file`, `width: Int`, `height: Int` (0 = from the drawing), `background: String` | `image: File<image/png>` | Rust, resvg; [std-nodes.md](std-nodes.md) |
 | media/PreviewMask | `mask: Mask`, `image: Image` (optional), `mode: mask\|overlay`, `color: String = "#FF3B30AA"` (color widget) | `files: List<File<image/png>>` | mask = 8-bit grayscale (white = 1); overlay = the image with the mask tinted on top |
 | media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch preview map (`preview_matrices.json`: linear, or the convolution map for SDXL), bilinear ×8 to pixel size; no VAE |
 | std/PreviewText | `text: String` | `file: File<text/plain>` | Rust, in-process: graphs of primitives never start Python |
@@ -461,7 +466,7 @@ def register_hook(hook_id: str, factory: Callable[[SampleInfo, dict[str, Any]], 
 ## 9. UI media module (`crates/graft-ui/src/media/`)
 
 ```rust
-pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Text, Json, Value, Unknown }
+pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Mesh, Svg, Text, Json, Value, Unknown }
 pub fn kind_for(mime: &str, meta: &serde_json::Value) -> MediaKind;
 pub struct MediaSource { pub path: PathBuf, pub mime: String, pub meta: serde_json::Value }
 pub enum CompareMedia { Image, Video }
@@ -482,6 +487,13 @@ hidden; at most four decoders run at once (others show posters); frames are deco
 shown as `RenderImage`s and released with `drop_image`; audio output goes to the default device, or
 to a null sink when `GRAFT_AUDIO_OUT=null` (evidence runs never play sound); no raw design values
 (`cargo xtask check-tokens`).
+
+SVG (`image/svg+xml`, dropped `.svg` files, `media/svg/`): its own viewer (`graft_std::svg`, resvg), never the picture decoder. It
+renders at the screen's resolution at every zoom (wheel, drag, fit, 1:1), over a checkerboard, white or black, shows the source and
+the size, element count and file size, and saves as SVG or as PNG (the drawing's size, 2×, 4×, 2048 or 4096 wide; over white or
+black when that background is chosen, else transparent). A node body shows the whole drawing as a still. Scripts never run; only
+raster data inside the file is drawn (no file or URL is read, nested SVG data is not drawn) and the viewer says when a file names
+something outside it. Limits: 16 MB, 100,000 elements, 128 levels, 64 megapixels for an embedded or saved picture.
 
 ## 11. Security
 

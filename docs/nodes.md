@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 515 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (181), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (64), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (43), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 520 nodes in 16 built-in packs: `graft.control` (24), `graft.core` (181), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (68), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -471,6 +471,10 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Save image | `graft.core@1.2/SaveImage` | Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it. png and tiff can be written with 16 bits per channel (bit_depth 16); dpi sets the print resolution (not webp or avif); icc_profile srgb tags the file with an sRGB profile; tiff and avif are also available (avif needs a Pillow build with AVIF). |
 | Save image sequence | `graft.media@1.0/SaveImageSequence` | Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as start_number). Existing files are never replaced unless overwrite is on (in a folder set here, only files Graft wrote). png and tiff can hold 16 bits per channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video instead of images to write its frames. |
 | Save layers as PSD | `graft.utils@1.1/SaveLayersPSD` | Write a list of RGBA layers (for example from Qwen-Image-Layered decode) to a .psd file, one pixel layer each, top layer first, with the names you give. Pass the layers' alphas when the images carry only RGB. Offsets place layers of different sizes on the canvas; without them every layer sits at the top left. The canvas is the largest extent unless you set a size. Opens in Photoshop, Krita, GIMP, Affinity and Photopea. |
+| Load SVG | `graft.media@1.0/LoadSVG` | Open an SVG file. It is checked to be well-formed SVG (entity declarations are refused); scripts are never run and nothing outside the file is loaded. |
+| Save SVG | `graft.media@1.0/SaveSVG` | Write an SVG to `<prefix>_NNNNN.svg` in the output folder; a file that is not valid SVG is refused. |
+| SVG from text | `graft.media@1.0/SVGFromText` | Make an SVG file of the first <svg>…</svg> in a text, as a language model writes it (code fences and prose around it are left out; the SVG namespace is added when it is missing). |
+| SVG to PNG | `graft.std@1.0/SvgToPng` | Draws an SVG file into a PNG picture for the picture nodes. Width and height 0 take the drawing's size; give one and the other keeps its shape; give both and the drawing is centred in the picture. The background fills what the drawing leaves; empty keeps it transparent. Scripts are not run and nothing outside the file is loaded. |
 
 ### Size
 
@@ -912,6 +916,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Preview text | `graft.std@1.0/PreviewText` | Shows the text inline and in Outputs (a session-temp text file). |
 | Preview value | `graft.std@1.0/PreviewAny` | Shows any value inline and in Outputs: constants as JSON, worker values (images, models, …) by their metadata, never their bytes. |
 | Preview video | `graft.media@1.0/PreviewVideoClip` | Encode a Video value to a temporary mp4 (or webm) with its audio and a poster frame so the viewer can play it, without saving it. |
+| Preview SVG | `graft.media@1.0/PreviewSVG` | Show an SVG in the viewer: zoom, pan, its source, and Save as SVG or PNG. Nothing is written to the output folder. |
 
 ### Compare
 
