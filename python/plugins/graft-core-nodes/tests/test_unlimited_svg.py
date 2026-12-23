@@ -319,11 +319,17 @@ class Ctx:
     def resolve_model(self, ref):
         return Path(ref.path)
 
+    cancel_after: int | None = None  # check_cancelled raises from this call on
+    checks = 0
+    progressed: list[tuple] = []
+
     def check_cancelled(self):
-        pass
+        self.checks += 1
+        if self.cancel_after is not None and self.checks > self.cancel_after:
+            raise g.Cancelled()
 
     def progress(self, *a):
-        pass
+        self.progressed.append(a)
 
     def stream(self, port, text):
         self.streamed.append(text)
@@ -347,13 +353,14 @@ class Nodes(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.dir, ignore_errors=True)
 
-    def run_nodes(self, **inputs):
+    def run_nodes(self, cancel_after=None, **inputs):
         from contextlib import contextmanager
         from unittest import mock
 
         from graft_core.families.unlimited_svg import nodes as N
 
         ctx = Ctx(self.dir)
+        ctx.cancel_after = cancel_after
         ref_ = SimpleNamespace(path=str(self.folder), name="unlimited-svg", sha256="")
         with mock.patch.object(g, "lookup_loader", lambda name: L.load_network):
             model = N.load_unlimited_svg(ctx, model=ref_)["model"]
@@ -372,6 +379,13 @@ class Nodes(unittest.TestCase):
         self.assertEqual(Path(out["file"].path).read_text(encoding="utf-8"), want)
         self.assertEqual(out["file"].meta["width"], 8)
         self.assertTrue("".join(ctx.streamed).startswith(H.PIECES[1][:5]))
+
+    def test_cancel_stops_the_answer_and_progress_counts_tokens(self):
+        with self.assertRaises(g.Cancelled):
+            self.run_nodes(cancel_after=3)
+        ctx, _ = self.run_nodes()
+        self.assertTrue(ctx.progressed)
+        self.assertEqual(ctx.progressed[-1][1], 30000)  # out of the longest answer
 
     def test_an_unfinished_svg_is_an_error_that_keeps_the_text(self):
         with self.assertRaises(g.UserError) as caught:
