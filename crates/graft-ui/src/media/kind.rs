@@ -15,6 +15,8 @@ pub enum MediaKind {
     Audio,
     /// A 3-D mesh (GLB, glTF, OBJ).
     Mesh,
+    /// A vector drawing.
+    Svg,
     Text,
     Json,
     Value,
@@ -31,6 +33,7 @@ impl MediaKind {
             MediaKind::Video => "Video",
             MediaKind::Audio => "Audio",
             MediaKind::Mesh => "3D",
+            MediaKind::Svg => "SVG",
             MediaKind::Text => "Text",
             MediaKind::Json => "JSON",
             MediaKind::Value => "Value",
@@ -58,6 +61,7 @@ pub fn kind_for(mime: &str, meta: &serde_json::Value) -> MediaKind {
         .to_ascii_lowercase();
     let role = meta.get("role").and_then(|r| r.as_str()).unwrap_or("");
     match mime.as_str() {
+        crate::media::svg::MIME => MediaKind::Svg,
         m if m.starts_with("image/") => match role {
             "mask" => MediaKind::Mask,
             "latent_preview" => MediaKind::LatentPreview,
@@ -139,6 +143,7 @@ pub fn mime_for_extension(path: &Path) -> &'static str {
         "mp3" => "audio/mpeg",
         "ogg" => "audio/ogg",
         "opus" => "audio/opus",
+        "svg" => "image/svg+xml",
         "glb" => "model/gltf-binary",
         "gltf" => "model/gltf+json",
         "obj" => "model/obj",

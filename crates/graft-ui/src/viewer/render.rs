@@ -298,13 +298,13 @@ impl OutputsPanel {
     fn controls(&self, cx: &mut Context<Self>) -> Option<Div> {
         let item = self.selected(self.a)?;
         let id = item.id;
-        let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio | MediaKind::Mesh) && !item.viewable();
+        let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio | MediaKind::Mesh | MediaKind::Svg) && !item.viewable();
         // A player (or a pair of players) carries the menu button at the end of its own control row.
         let same_b = self.selected(self.b).is_some_and(|b| b.media() == item.media() && !b.viewable());
         let shown = match self.b {
             None => self.mode == ViewMode::Single,
-            // Two meshes have no view of their own to compare in.
-            Some(_) => same_b && self.mode.needs_b() && item.media() != MediaKind::Mesh,
+            // Two meshes, or two drawings, have no view of their own to compare in.
+            Some(_) => same_b && self.mode.needs_b() && !matches!(item.media(), MediaKind::Mesh | MediaKind::Svg),
         };
         if player && shown && item.problem.is_none() {
             return None;

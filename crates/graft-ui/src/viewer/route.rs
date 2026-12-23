@@ -19,6 +19,8 @@ pub enum MediaKind {
     Audio,
     /// A 3-D mesh (GLB, glTF, OBJ): the mesh viewer.
     Mesh,
+    /// A vector drawing: the SVG viewer.
+    Svg,
     Text,
     Json,
     /// `application/vnd.graft.value+json`: a typed value a node produced.
@@ -33,6 +35,7 @@ impl MediaKind {
             "application/vnd.graft.value+json" => Self::Value,
             m if crate::media::mesh::MIMES.contains(&m) => Self::Mesh,
             "application/json" => Self::Json,
+            crate::media::svg::MIME => Self::Svg,
             m if m.starts_with("image/") => Self::Image,
             m if m.starts_with("video/") => Self::Video,
             m if m.starts_with("audio/") => Self::Audio,
@@ -47,6 +50,7 @@ impl MediaKind {
             Self::Video => "video",
             Self::Audio => "audio",
             Self::Mesh => "3D model",
+            Self::Svg => "SVG",
             Self::Text => "text",
             Self::Json => "JSON",
             Self::Value => "value",
@@ -75,7 +79,7 @@ impl Group {
 
     pub fn of(kind: MediaKind) -> Group {
         match kind {
-            MediaKind::Image => Group::Images,
+            MediaKind::Image | MediaKind::Svg => Group::Images,
             MediaKind::Video => Group::Video,
             MediaKind::Audio => Group::Audio,
             MediaKind::Mesh => Group::Mesh,
@@ -130,4 +134,48 @@ pub fn facts(meta: &Value, width: Option<u32>, height: Option<u32>, duration_ms:
         out.push(codec.to_owned());
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MediaKind as Output;
+    use crate::media::kind::{MediaKind, kind_for, mime_for_extension};
+    use crate::viewer::item::mime_for;
+    use serde_json::{Value, json};
+    use std::path::Path;
+
+    /// SVG goes to its own viewer; every other mime goes where it did before.
+    #[test]
+    fn svg_has_a_viewer_of_its_own_and_nothing_else_moves() {
+        use MediaKind::{Audio, Image, Json, Mesh, Svg, Text, Unknown, Video};
+        for (mime, kind, output) in [
+            ("image/svg+xml", Svg, Output::Svg),
+            ("image/png", Image, Output::Image),
+            ("image/jpeg", Image, Output::Image),
+            ("image/webp", Image, Output::Image),
+            ("image/gif", Image, Output::Image),
+            ("video/mp4", Video, Output::Video),
+            ("video/webm", Video, Output::Video),
+            ("audio/flac", Audio, Output::Audio),
+            ("audio/mpeg", Audio, Output::Audio),
+            ("model/gltf-binary", Mesh, Output::Mesh),
+            ("model/gltf+json", Mesh, Output::Mesh),
+            ("model/obj", Mesh, Output::Mesh),
+            ("application/json", Json, Output::Json),
+            ("application/vnd.graft.value+json", MediaKind::Value, Output::Value),
+            ("text/plain", Text, Output::Text),
+            ("text/markdown", Text, Output::Text),
+            ("text/vnd.abc", Text, Output::Text),
+            ("application/octet-stream", Unknown, Output::Other),
+        ] {
+            assert_eq!(kind_for(mime, &Value::Null), kind, "{mime}");
+            assert_eq!(Output::for_mime(mime), output, "{mime}");
+        }
+        assert_eq!(kind_for("image/png", &json!({"role": "mask"})), MediaKind::Mask);
+        for name in ["a.svg", "a.SVG"] {
+            assert_eq!(mime_for_extension(Path::new(name)), "image/svg+xml");
+            assert_eq!(mime_for(Path::new(name)), "image/svg+xml");
+        }
+        assert!(!MediaKind::Svg.is_picture(), "no texture is decoded for it");
+    }
 }

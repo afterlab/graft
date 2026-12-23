@@ -103,6 +103,7 @@ fn media_kind(kind: FileKind) -> MediaKind {
         FileKind::Audio => MediaKind::Audio,
         FileKind::Text => MediaKind::Text,
         FileKind::Image => MediaKind::Image,
+        FileKind::Svg => MediaKind::Svg,
         FileKind::Any => MediaKind::Unknown,
     }
 }

@@ -99,6 +99,7 @@ pub fn mime_for(path: &Path) -> &'static str {
         Some("gif") => "image/gif",
         Some("bmp") => "image/bmp",
         Some("tif" | "tiff") => "image/tiff",
+        Some("svg") => "image/svg+xml",
         Some("wav") => "audio/wav",
         Some("mp3") => "audio/mpeg",
         Some("flac") => "audio/flac",
@@ -292,6 +293,9 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         item.has_alpha = rgba.pixels().any(|p| p.0[3] < 255);
         item.thumb = Some(thumbnail(&rgba));
     }
+    if item.media() == super::route::MediaKind::Svg {
+        svg_thumb(&mut item);
+    }
     if item.media() == super::route::MediaKind::Video {
         video_poster(&mut item);
     }
@@ -305,6 +309,32 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     item.graph = meta.graph.map(Arc::from).or_else(|| item.manifest().and_then(|m| serde_json::to_string(&m.graph).ok()).map(Arc::from));
     item
 }
+
+/// A drawing's size and thumbnail, drawn small. A file that cannot be read keeps neither; the viewer says why.
+fn svg_thumb(item: &mut OutputItem) {
+    let Ok(svg) = graft_std::svg::Svg::load(&item.path) else {
+        return;
+    };
+    item.width = Some(svg.width.round() as u32);
+    item.height = Some(svg.height.round() as u32);
+    let side = SVG_THUMB as f32;
+    let scale = side / svg.width.max(svg.height);
+    let size = ((svg.width * scale).round().max(1.0) as u32, (svg.height * scale).round().max(1.0) as u32);
+    let Some(drawn) = svg.render(size, scale, (0.0, 0.0)) else {
+        return;
+    };
+    let pixels = drawn.pixels().iter().flat_map(|p| {
+        let c = p.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    });
+    if let Some(rgba) = image::RgbaImage::from_raw(size.0, size.1, pixels.collect()) {
+        item.has_alpha = true;
+        item.thumb = Some(thumbnail(&crate::media::still::image::over_checkerboard(&rgba)));
+    }
+}
+
+/// The long side a drawing is drawn at for its thumbnail.
+const SVG_THUMB: u32 = 256;
 
 /// The thumbnail of the file at `path`, or none (a sound, a file that is gone). Call it off the UI thread.
 pub fn thumb_of(path: PathBuf) -> Option<Arc<RenderImage>> {
@@ -325,7 +355,7 @@ pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let media = matches!(
                 super::route::MediaKind::for_mime(mime_for(p)),
-                super::route::MediaKind::Image | super::route::MediaKind::Video | super::route::MediaKind::Audio | super::route::MediaKind::Mesh
+                super::route::MediaKind::Image | super::route::MediaKind::Svg | super::route::MediaKind::Video | super::route::MediaKind::Audio | super::route::MediaKind::Mesh
             );
             !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours && !belongs_to_mesh(p)) || sidecar_of(p).exists())
         })
@@ -364,6 +394,22 @@ mod tests {
             assert!(item.duration_ms.is_some_and(|ms| (900..=1100).contains(&ms)));
             assert!(item.modified.is_some());
         }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A drawing is listed with the pictures, with its size and a thumbnail; a broken one is listed too.
+    #[test]
+    fn a_drawing_is_listed_with_its_size_and_a_thumbnail() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-svg-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("mark.svg"), r##"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="20" height="20" fill="#f00"/></svg>"##).unwrap();
+        fs::write(dir.join("broken.svg"), "<p>").unwrap();
+        assert_eq!(scan_dirs(&[(dir.clone(), false)]).len(), 2);
+        let item = load_item(1, dir.join("mark.svg"), None);
+        assert_eq!(Group::of(item.media()), Group::Images);
+        assert_eq!((item.width, item.height), (Some(40), Some(20)));
+        assert!(item.thumb.is_some() && item.problem.is_none() && !item.viewable());
+        assert!(load_item(2, dir.join("broken.svg"), None).thumb.is_none());
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -99,6 +99,7 @@ fn noun(kind: MediaKind) -> &'static str {
         MediaKind::Image | MediaKind::Mask => "an image",
         MediaKind::Video => "a video",
         MediaKind::Audio => "an audio file",
+        MediaKind::Svg => "an SVG file",
         MediaKind::Text | MediaKind::Json => "a text file",
         _ => "a file",
     }
