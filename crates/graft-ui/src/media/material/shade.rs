@@ -82,7 +82,8 @@ impl Shape {
         mesh.center = [0.0; 3];
         mesh.radius = match kind {
             ShapeKind::Sphere => 1.0,
-            ShapeKind::Plane => std::f32::consts::SQRT_2,
+            // Under its true radius (1.41), so that it fills the picture.
+            ShapeKind::Plane => 1.05,
             ShapeKind::Cube => 3f32.sqrt(),
         };
         shape
