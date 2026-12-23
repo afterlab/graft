@@ -72,8 +72,17 @@ for both: play, time and loop, with the three-dot menu at the right end of the s
 - A material (a `material.json` with its maps) is shown on a sphere, a plane or a cube: drag turns it, right-drag or Shift+drag moves the
   light, the wheel zooms, **1×**, **2×** and **3×** tile it so seams show, the **Lit** button shows one map alone, and **Save…** copies the maps.
 - A 3D model (GLB, glTF or OBJ) turns when you drag, moves with a right-drag or Shift+drag, and comes closer with the wheel; the
-  button at the left end of the row below it puts it back. That row also has the number of triangles. The panel's ⋮ menu filters the
-  list to 3D.
+  button at the left end of the row below it (or F, or a double click) puts it back. The **mode** button beside it draws the model
+  **Textured** (its own colours and textures), **Solid** (plain clay), as a **Wireframe** (every edge, seen through), **Solid + wireframe**,
+  in its **Colours** without textures, its **Normals** as colours, its **Parts** each in a colour of its own (point at one for its
+  name), or with a **UV checker** through its texture coordinates (greyed, with the reason, when it has none); keys 1 to 8 pick them
+  and Z goes to the next. **Display** has flat shading (S), back faces shown, culled or tinted red (C), the ground grid (G), the axes
+  (X), the bounding box with its size (B), studio or flat lights (L), a dark, light or checker background (K), and Reset display
+  (Shift+R). The keys work after a click on the model. The choice holds for the next model and the next start; a model with
+  neither textures nor colours opens in Solid until you choose. Quads of an OBJ show as quads in the wireframe; on a very dense
+  model the wireframe draws an even share of the edges and says so. The line under the buttons counts vertices, triangles (and
+  polygons), parts, materials and textures and gives the model's size. Node bodies always show the textured still. The panel's ⋮
+  menu filters the list to 3D.
 - To compare two pictures, clips or sounds, select one, then Ctrl+click the other (or right-click it and choose Compare with This). Sounds and clips
   switch between A and B on the same clock.
 - Right-click a result for what you can do with it, such as compare, delete, or a **recipe** that starts from it: upscale, vary,

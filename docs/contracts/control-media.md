@@ -493,6 +493,15 @@ shown as `RenderImage`s and released with `drop_image`; audio output goes to the
 to a null sink when `GRAFT_AUDIO_OUT=null` (evidence runs never play sound); no raw design values
 (`cargo xtask check-tokens`).
 
+Mesh (`model/gltf-binary`, `model/gltf+json`, `model/obj`, `media/mesh/`): one triangle list (scene transforms applied), drawn on
+the CPU. Parts are the glTF nodes that hold a mesh (named by the node, else the mesh, else "Part N") and the OBJ `o` / `g` groups;
+an OBJ face of more than three corners keeps its own edges, so the wireframe draws polygons, not their triangulation. The dock draws
+in a display mode (textured, solid, wireframe, solid + wireframe, colours, normals in the model's space as a normal map stores them,
+parts, UV checker) with toggles (flat shading; back faces shown, culled or tinted; ground grid; axes; bounding box and its size, metres
+for glTF; studio or flat lights; dark, light or checker background), picked from its toolbar or by keys while it has the keyboard, and
+kept in `<data dir>/ui/mesh-view.json` (unknown or damaged: the defaults). The wireframe draws at most 2,000,000 edges (400,000 while
+dragging) and says when it shows an even share. Node-body stills stay textured; textured pictures are those of 0.1.3, byte for byte.
+
 SVG (`image/svg+xml`, dropped `.svg` files, `media/svg/`): its own viewer (`graft_std::svg`, resvg), never the picture decoder. It
 renders at the screen's resolution at every zoom (wheel, drag, fit, 1:1), over a checkerboard, white or black, shows the source and
 the size, element count and file size, and saves as SVG or as PNG (the drawing's size, 2×, 4×, 2048 or 4096 wide; over white or
