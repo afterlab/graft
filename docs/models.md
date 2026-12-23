@@ -151,6 +151,7 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 | Merge and bake | two checkpoints of one family, LoRAs | [merge two and bake a LoRA](../examples/model-merge.graft) |
 | Smoother video | RIFE, FILM | [interpolate](../python/plugins/graft-media/examples/video-interpolate.graft) |
 | Captions and prompts | Florence-2, WD tagger, Qwen language and vision models | [describe and tag](../examples/image-captions.graft) |
+| Picture to editable SVG | [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) (MIT, not gated): drawings, diagrams, charts and photos redrawn as SVG code | [picture to SVG](../assets/templates/unlimited-svg-image-to-svg.graft) |
 
 ## Times and memory
 
@@ -269,6 +270,7 @@ This table says which files the loaders read. It names more variants than the li
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
 | SenseNova U1.6 | the 8B-MoT as the ComfyUI int8 ConvRot or bf16 single file, the release's bf16 folder or its GGUF files (the bf16 and GGUF files are checked by their headers; the runs used int8), its tokenizer, the 8-step and 4-step LoRAs; text to image, editing with one or more pictures and self-correction in its own nodes; [family page](families/sensenova-u1.6.md) |
+| Unlimited-SVG | the release's folder (its bf16 file with the index, config and tokenizer), read by its header; GGUF, MLX and fp8 copies are refused; a picture to an SVG in its own nodes; [family page](families/unlimited-svg.md) |
 | Ideogram 4.6 dev | the int8 ConvRot or bf16 transformer, the Qwen3-VL-8B text encoder, the FLUX.2 VAE, the step, outpaint and restore LoRAs and the magic prompt LoRA; edits with references; [family page](families/ideogram-4.6.md) |
 | Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
 | Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
