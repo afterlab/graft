@@ -17,6 +17,8 @@ pub enum MediaKind {
     Mesh,
     /// A vector drawing.
     Svg,
+    /// A saved material: `material.json` and its maps.
+    Material,
     Text,
     Json,
     Value,
@@ -34,6 +36,7 @@ impl MediaKind {
             MediaKind::Audio => "Audio",
             MediaKind::Mesh => "3D",
             MediaKind::Svg => "SVG",
+            MediaKind::Material => "Material",
             MediaKind::Text => "Text",
             MediaKind::Json => "JSON",
             MediaKind::Value => "Value",
@@ -62,6 +65,7 @@ pub fn kind_for(mime: &str, meta: &serde_json::Value) -> MediaKind {
     let role = meta.get("role").and_then(|r| r.as_str()).unwrap_or("");
     match mime.as_str() {
         crate::media::svg::MIME => MediaKind::Svg,
+        crate::media::material::MIME => MediaKind::Material,
         m if m.starts_with("image/") => match role {
             "mask" => MediaKind::Mask,
             "latent_preview" => MediaKind::LatentPreview,
@@ -98,7 +102,7 @@ impl MediaSource {
     /// A source whose mime comes from the file extension (dropped and picked files).
     pub fn from_path(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
-        let mime = mime_for_extension(&path).to_owned();
+        let mime = mime_for_file(&path).to_owned();
         Self {
             path,
             mime,
@@ -120,6 +124,16 @@ impl MediaSource {
         self.path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+    }
+}
+
+/// The mime of a file on disk: by its extension, except that a `.json` file that says it is a material
+/// is one.
+pub fn mime_for_file(path: &Path) -> &'static str {
+    if crate::media::material::load::is_material(path) {
+        crate::media::material::MIME
+    } else {
+        mime_for_extension(path)
     }
 }
 

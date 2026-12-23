@@ -104,6 +104,7 @@ fn media_kind(kind: FileKind) -> MediaKind {
         FileKind::Text => MediaKind::Text,
         FileKind::Image => MediaKind::Image,
         FileKind::Svg => MediaKind::Svg,
+        FileKind::Material => MediaKind::Material,
         FileKind::Any => MediaKind::Unknown,
     }
 }

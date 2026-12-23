@@ -92,6 +92,9 @@ pub struct Loaded {
 }
 
 pub fn mime_for(path: &Path) -> &'static str {
+    if crate::media::material::load::is_material(path) {
+        return crate::media::material::MIME;
+    }
     match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
@@ -149,6 +152,15 @@ pub fn mesh_files(path: &Path) -> Vec<PathBuf> {
         files.extend(MESH_MAPS.iter().map(|map| path.with_file_name(format!("{stem}_{map}.png"))));
     }
     files
+}
+
+/// The files that go with an output when it is deleted: what Save Mesh or Save material wrote beside it.
+pub fn output_files(path: &Path) -> Vec<PathBuf> {
+    if crate::media::material::load::is_material(path) {
+        crate::media::material::load::map_files(path)
+    } else {
+        mesh_files(path)
+    }
 }
 
 /// Whether the picture `path` belongs to a mesh beside it, so it is no output of its own.
@@ -296,6 +308,9 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     if item.media() == super::route::MediaKind::Svg {
         svg_thumb(&mut item);
     }
+    if item.media() == super::route::MediaKind::Material {
+        material_thumb(&mut item);
+    }
     if item.media() == super::route::MediaKind::Video {
         video_poster(&mut item);
     }
@@ -308,6 +323,23 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
     item.manifest = read_manifest(&item.path, meta.manifest.as_deref());
     item.graph = meta.graph.map(Arc::from).or_else(|| item.manifest().and_then(|m| serde_json::to_string(&m.graph).ok()).map(Arc::from));
     item
+}
+
+/// A material's size and thumbnail, the sphere wearing it; it is named with its folder, as they are all
+/// `material.json`.
+fn material_thumb(item: &mut OutputItem) {
+    if let Some(folder) = item.path.parent().and_then(Path::file_name)
+        && item.name == "material.json"
+    {
+        item.name = format!("{}/material.json", folder.to_string_lossy());
+    }
+    let Ok(material) = crate::media::material::load::load(&item.path) else {
+        return;
+    };
+    let base = material.map(crate::media::material::load::Map::BaseColor);
+    item.width = base.map(|t| t.width);
+    item.height = base.map(|t| t.height);
+    item.thumb = Some(render_image(&crate::media::material::still(&material, THUMB_SIDE)));
 }
 
 /// A drawing's size and thumbnail, drawn small. A file that cannot be read keeps neither; the viewer says why.
@@ -341,21 +373,30 @@ pub fn thumb_of(path: PathBuf) -> Option<Arc<RenderImage>> {
     load_item(0, path, None).thumb
 }
 
-/// The output files in `dir` (not below it), newest first: every image, clip, sound and mesh, and any other file
-/// that has a sidecar manifest. Sidecars themselves, a mesh's poster and textures, and mask folders are skipped.
+/// The output files in `dir` (not below it, but for a material's folder), newest first: every image, clip, sound and
+/// mesh, and any other file that has a sidecar manifest. Sidecars themselves, a mesh's poster and textures, and mask
+/// folders are skipped.
 pub fn scan_dirs(dirs: &[(PathBuf, bool)]) -> Vec<PathBuf> {
     let mut found: Vec<(std::time::SystemTime, PathBuf)> = dirs
         .iter()
         .filter_map(|(dir, ours)| Some((fs::read_dir(dir).ok()?, *ours)))
         .flat_map(|(files, ours)| files.map(move |f| (f, ours)))
         .filter_map(|(f, ours)| Some((f.ok()?, ours)))
-        .filter(|(e, _)| e.file_type().is_ok_and(|t| t.is_file()))
-        .map(|(e, ours)| (e.path(), ours))
+        .filter_map(|(e, ours)| {
+            let kind = e.file_type().ok()?;
+            if kind.is_file() {
+                Some((e.path(), ours))
+            } else {
+                // Save material writes a folder; its `material.json` is the output.
+                let json = e.path().join("material.json");
+                (kind.is_dir() && json.is_file()).then_some((json, ours))
+            }
+        })
         .filter(|(p, ours)| {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let media = matches!(
                 super::route::MediaKind::for_mime(mime_for(p)),
-                super::route::MediaKind::Image | super::route::MediaKind::Svg | super::route::MediaKind::Video | super::route::MediaKind::Audio | super::route::MediaKind::Mesh
+                super::route::MediaKind::Image | super::route::MediaKind::Svg | super::route::MediaKind::Video | super::route::MediaKind::Audio | super::route::MediaKind::Mesh | super::route::MediaKind::Material
             );
             !name.ends_with(SIDECAR_SUFFIX) && ((media && !ours && !belongs_to_mesh(p)) || sidecar_of(p).exists())
         })
@@ -410,6 +451,22 @@ mod tests {
         assert_eq!((item.width, item.height), (Some(40), Some(20)));
         assert!(item.thumb.is_some() && item.problem.is_none() && !item.viewable());
         assert!(load_item(2, dir.join("broken.svg"), None).thumb.is_none());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A saved material's folder is one output, named with its folder, with its size and the sphere as thumbnail;
+    /// its maps are not outputs, and deleting it takes them and the folder.
+    #[test]
+    fn a_material_folder_is_listed_once() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-material-{}", std::process::id()));
+        let json = crate::media::material::load::tests::material(&dir.join("brick_00001"), "opengl", &[("normal", [128, 128, 255])]);
+        assert_eq!(scan_dirs(&[(dir.clone(), false)]), [json.clone()]);
+        let item = load_item(1, json.clone(), None);
+        assert_eq!(item.name, "brick_00001/material.json");
+        assert_eq!(Group::of(item.media()), Group::Images);
+        assert_eq!((item.width, item.height), (Some(4), Some(4)));
+        assert!(item.thumb.is_some() && !item.viewable());
+        assert_eq!(super::output_files(&json).len(), 2);
         fs::remove_dir_all(&dir).unwrap();
     }
 

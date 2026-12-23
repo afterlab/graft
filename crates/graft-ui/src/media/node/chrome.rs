@@ -85,6 +85,7 @@ impl MediaHost {
             Body::Compare(v) => v.clone().into_any_element(),
             Body::Mesh(v) => v.clone().into_any_element(),
             Body::Svg(v) => v.clone().into_any_element(),
+            Body::Material(v) => v.clone().into_any_element(),
             Body::Video(p) if live => p.clone().into_any_element(),
             Body::Video(_) => self.video_still(width, cx),
             Body::Audio(p) if live => p.clone().into_any_element(),

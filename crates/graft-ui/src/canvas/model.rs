@@ -87,6 +87,8 @@ pub enum FileKind {
     Text,
     /// A vector drawing (`image/svg+xml`): its own preview.
     Svg,
+    /// A saved material (`material.json`): its own preview.
+    Material,
 }
 
 impl FileKind {
@@ -94,6 +96,9 @@ impl FileKind {
     pub fn of_mime(mime: &str) -> Self {
         if mime == crate::media::svg::MIME {
             return FileKind::Svg;
+        }
+        if mime == crate::media::material::MIME {
+            return FileKind::Material;
         }
         match mime.split('/').next().unwrap_or_default() {
             "image" => FileKind::Image,

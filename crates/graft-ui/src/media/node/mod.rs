@@ -26,6 +26,7 @@ use crate::canvas::viewport::Lod;
 use graft_tokens as tk;
 use crate::media::still::StillLayout;
 use crate::media::mesh::MeshLayout;
+use crate::media::material::MaterialLayout;
 use crate::media::svg::SvgLayout;
 
 /// Which size the host lays out at.
@@ -61,6 +62,13 @@ impl HostSize {
         match self {
             HostSize::Node => MeshLayout::node_body(),
             HostSize::Dock => MeshLayout::dock(),
+        }
+    }
+
+    pub(crate) fn material(self) -> MaterialLayout {
+        match self {
+            HostSize::Node => MaterialLayout::node_body(),
+            HostSize::Dock => MaterialLayout::dock(),
         }
     }
 
@@ -137,6 +145,7 @@ impl MediaHost {
             Body::Compare(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
             Body::Mesh(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
             Body::Svg(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
+            Body::Material(v) => v.update(cx, |v, cx| v.set_row_extra(extra, cx)),
             _ => {}
         }
     }
@@ -145,7 +154,7 @@ impl MediaHost {
     /// before the stage was measured, and for bodies that keep their own height.
     fn dock_stage(&self) -> Option<f32> {
         let (_, height) = self.dock_fit?;
-        matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Mesh(_) | Body::Svg(_)).then(|| (height - self.strip_height()).max(1.0))
+        matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Mesh(_) | Body::Svg(_) | Body::Material(_)).then(|| (height - self.strip_height()).max(1.0))
     }
 
     /// Draw `overlay` over the picture whenever this host shows a single video (None removes it).
@@ -164,7 +173,7 @@ impl MediaHost {
             return;
         }
         // Players and pictures reach the panel's edges as stills do; text keeps a margin.
-        let edge = matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Compare(_) | Body::Mesh(_) | Body::Svg(_));
+        let edge = matches!(self.body, Body::Video(_) | Body::Audio(_) | Body::Compare(_) | Body::Mesh(_) | Body::Svg(_) | Body::Material(_));
         let inset = if edge { 0.0 } else { tk::space(tk::Space::M) * 2.0 };
         let w = (width - inset).max(1.0);
         self.frame.0 = w;
@@ -189,6 +198,7 @@ impl MediaHost {
             Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
             Body::Mesh(v) => v.update(cx, |v, cx| v.set_layout(MeshLayout { width: w, max_height: stage, dock: true, fill: None }, cx)),
             Body::Svg(v) => v.update(cx, |v, cx| v.set_layout(SvgLayout { width: w, max_height: stage, dock: true, fill: None }, cx)),
+            Body::Material(v) => v.update(cx, |v, cx| v.set_layout(MaterialLayout { width: w, max_height: stage, dock: true, fill: None }, cx)),
             Body::Live(_) | Body::Empty => return,
         }
         self.dock_fit = Some((width, height));
@@ -230,6 +240,7 @@ impl MediaHost {
             Body::Compare(v) => v.read(cx).overhead(),
             Body::Mesh(v) => v.read(cx).overhead(),
             Body::Svg(v) => v.read(cx).overhead(),
+            Body::Material(v) => v.read(cx).overhead(),
             Body::Live(_) | Body::Empty => 0.0,
         };
         self.chrome_height() + self.strip_height() + body
@@ -254,6 +265,7 @@ impl MediaHost {
             Body::Compare(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Mesh(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Svg(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
+            Body::Material(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Live(l) => {
                 if let Some(p) = &l.player {
                     p.update(cx, |p, cx| p.set_frame(width, None, cx));
@@ -457,7 +469,7 @@ impl MediaHost {
             // The strip of a still list has a selection of its own, which a press on it moves.
             Body::Still(v) => v.update(cx, |v, cx| v.select(index, cx)),
             _ if same => return,
-            Body::Video(_) | Body::Audio(_) | Body::Mesh(_) | Body::Svg(_) => self.rebuild(cx),
+            Body::Video(_) | Body::Audio(_) | Body::Mesh(_) | Body::Svg(_) | Body::Material(_) => self.rebuild(cx),
             _ => {}
         }
         cx.notify();
@@ -527,6 +539,7 @@ impl MediaHost {
             Body::Compare(v) => v.read(cx).held_textures(),
             Body::Mesh(v) => v.read(cx).held_textures(),
             Body::Svg(v) => v.read(cx).held_textures(),
+            Body::Material(v) => v.read(cx).held_textures(),
             _ => 0,
         }
     }
@@ -566,6 +579,10 @@ impl MediaHost {
                 v.set_visible(visible, cx);
             }),
             Body::Svg(v) => v.update(cx, |v, cx| {
+                v.set_lod(lod, cx);
+                v.set_visible(visible, cx);
+            }),
+            Body::Material(v) => v.update(cx, |v, cx| {
                 v.set_lod(lod, cx);
                 v.set_visible(visible, cx);
             }),

@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::media::kind::{MediaKind, kind_for, mime_for_extension};
+use crate::media::kind::{MediaKind, kind_for, mime_for_file};
 
 /// The sibling inputs of a `video` widget that cut the clip (`frame_count` 0 = to the end).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,9 +66,10 @@ impl Loader {
 
     /// Whether the widget takes this file: its family by extension, and the widget's extension list.
     pub fn accepts(&self, path: &Path) -> Result<(), String> {
-        let mime = mime_for_extension(path);
+        let mime = mime_for_file(path);
         let kind = kind_for(mime, &serde_json::Value::Null);
-        let family = |k: MediaKind| matches!(k, MediaKind::Text | MediaKind::Json);
+        // A material's `.json` is still a text file to a text input.
+        let family = |k: MediaKind| matches!(k, MediaKind::Text | MediaKind::Json | MediaKind::Material);
         let ok = match self.kind {
             MediaKind::Text | MediaKind::Json => family(kind),
             wanted => kind == wanted,
@@ -100,7 +101,25 @@ fn noun(kind: MediaKind) -> &'static str {
         MediaKind::Video => "a video",
         MediaKind::Audio => "an audio file",
         MediaKind::Svg => "an SVG file",
+        MediaKind::Material => "a material (material.json)",
         MediaKind::Text | MediaKind::Json => "a text file",
         _ => "a file",
+    }
+}
+
+#[cfg(test)]
+mod material_tests {
+    use super::{Loader, MediaKind};
+
+    /// Load material takes a material's `.json` and refuses other JSON; a text input still takes a material's file.
+    #[test]
+    fn a_material_loader_takes_materials_only() {
+        let dir = std::env::temp_dir().join(format!("graft-loader-material-{}", std::process::id()));
+        let json = crate::media::material::load::tests::material(&dir, "opengl", &[]);
+        std::fs::write(dir.join("other.json"), "{}").unwrap();
+        let loader = Loader::new(MediaKind::Material, Vec::new());
+        assert!(loader.accepts(&json).is_ok() && loader.accepts(&dir.join("other.json")).is_err());
+        assert!(Loader::new(MediaKind::Text, Vec::new()).accepts(&json).is_ok());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

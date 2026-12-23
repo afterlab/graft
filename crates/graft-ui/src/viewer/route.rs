@@ -21,6 +21,8 @@ pub enum MediaKind {
     Mesh,
     /// A vector drawing: the SVG viewer.
     Svg,
+    /// A saved material: the material viewer.
+    Material,
     Text,
     Json,
     /// `application/vnd.graft.value+json`: a typed value a node produced.
@@ -35,6 +37,7 @@ impl MediaKind {
             "application/vnd.graft.value+json" => Self::Value,
             m if crate::media::mesh::MIMES.contains(&m) => Self::Mesh,
             "application/json" => Self::Json,
+            crate::media::material::MIME => Self::Material,
             crate::media::svg::MIME => Self::Svg,
             m if m.starts_with("image/") => Self::Image,
             m if m.starts_with("video/") => Self::Video,
@@ -51,6 +54,7 @@ impl MediaKind {
             Self::Audio => "audio",
             Self::Mesh => "3D model",
             Self::Svg => "SVG",
+            Self::Material => "material",
             Self::Text => "text",
             Self::Json => "JSON",
             Self::Value => "value",
@@ -79,7 +83,7 @@ impl Group {
 
     pub fn of(kind: MediaKind) -> Group {
         match kind {
-            MediaKind::Image | MediaKind::Svg => Group::Images,
+            MediaKind::Image | MediaKind::Svg | MediaKind::Material => Group::Images,
             MediaKind::Video => Group::Video,
             MediaKind::Audio => Group::Audio,
             MediaKind::Mesh => Group::Mesh,
@@ -143,6 +147,23 @@ mod tests {
     use crate::viewer::item::mime_for;
     use serde_json::{Value, json};
     use std::path::Path;
+
+    /// A saved material goes to its own viewer, told by what its `.json` file says; other JSON stays JSON.
+    #[test]
+    fn a_material_has_a_viewer_of_its_own_and_other_json_stays() {
+        let mime = crate::media::material::MIME;
+        assert_eq!(kind_for(mime, &Value::Null), MediaKind::Material);
+        assert_eq!(Output::for_mime(mime), Output::Material);
+        assert_eq!(kind_for("application/vnd.other+json", &Value::Null), MediaKind::Json);
+        let dir = std::env::temp_dir().join(format!("graft-route-material-{}", std::process::id()));
+        let json = crate::media::material::load::tests::material(&dir, "opengl", &[]);
+        std::fs::write(dir.join("other.json"), "{\"maps\": {}}").unwrap();
+        assert_eq!(mime_for(&json), mime);
+        assert_eq!(crate::media::MediaSource::from_path(&json).kind(), MediaKind::Material);
+        assert_eq!(mime_for(&dir.join("other.json")), "application/json");
+        assert_eq!(mime_for_extension(&json), "application/json");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// SVG goes to its own viewer; every other mime goes where it did before.
     #[test]
