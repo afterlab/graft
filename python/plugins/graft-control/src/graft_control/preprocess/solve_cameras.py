@@ -36,6 +36,7 @@ TAKES = 6  # videos one node takes, as H3TrainGaussianSplat
 POSES = ["camera", "rays"]
 ERODE = 5  # px on the network's grid: the matte's 2 px erosion before unprojecting (H3-Splat)
 SEED_POINTS = 0  # the generator seed of the point pick
+RANSAC_SEED = 0
 CAMERAS_TY = f"Opaque<{CAMERAS}>"
 
 
@@ -172,8 +173,9 @@ def erode(mask: np.ndarray, k: int) -> np.ndarray:
            description="Frames solved at most (every n-th of each video); all views go through the network at once."),
         In("resolution", "Int", default=504, min=56, max=1022, step=14,
            description="Side of the square the network sees (the release's 504)."),
-        In("pose", "String", default="camera", choices=POSES, advanced=True,
-           description="camera reads the camera head (the release's default); rays solves the cameras from the ray maps."),
+        In("pose", "String", default="rays", choices=POSES, advanced=True,
+           description="rays solves the cameras from the ray maps (steadier all round a subject); camera reads the camera head (the "
+                       "release's default, faster, but it can take the back of a subject for its front)."),
         In("reference", "String", default="saddle_balanced", choices=list(da3.REF_STRATEGIES), advanced=True,
            description="How the view the world frame is taken from is chosen (from three views on), by the release's rules."),
         In("confidence", "Float", default=55.0, min=0.0, max=99.0, step=1.0, advanced=True,
@@ -187,7 +189,7 @@ def erode(mask: np.ndarray, k: int) -> np.ndarray:
              Out("depth", "Image", description="The solved frames' depth (near = white)."), Out("info", "String")],
     device="gpu", models=["model"],
 )
-def solve_cameras_da3(ctx: g.Context, *, frames, matte=None, model, max_frames: int = 170, resolution: int = 504, pose: str = "camera",
+def solve_cameras_da3(ctx: g.Context, *, frames, matte=None, model, max_frames: int = 170, resolution: int = 504, pose: str = "rays",
                       reference: str = "saddle_balanced", confidence: float = 55.0, max_points: int = 150000, device: str = "auto",
                       residency: str = "auto", **more) -> dict:
     if pose not in POSES or reference not in da3.REF_STRATEGIES:
@@ -214,7 +216,10 @@ def solve_cameras_da3(ctx: g.Context, *, frames, matte=None, model, max_frames: 
     with ctx.models.use(entry, device=dev), torch.inference_mode():
         t = torch.from_numpy(np.ascontiguousarray(x.transpose(0, 3, 1, 2)))[None].to(dev)
         half = torch.bfloat16 if dev.type == "cuda" and torch.cuda.is_bf16_supported() else None
-        out = entry.module.views(t, reference=reference, pose=pose, autocast=half, check=ctx.check_cancelled)
+        # The ray pose's RANSAC draws its samples from torch's generator, as the release does: a fixed seed makes a run repeatable.
+        with torch.random.fork_rng(devices=[dev] if dev.type == "cuda" else []):
+            torch.manual_seed(RANSAC_SEED)
+            out = entry.module.views(t, reference=reference, pose=pose, autocast=half, check=ctx.check_cancelled)
         out = {k: v[0].float().cpu() for k, v in out.items() if k in ("depth", "confidence", "extrinsics", "intrinsics")}
     ctx.progress(1, 1, "solving cameras")
     side, r = max(h, w), resolution

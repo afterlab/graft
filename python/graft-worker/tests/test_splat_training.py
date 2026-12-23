@@ -201,6 +201,11 @@ class SolveCameras(unittest.TestCase):
         self.assertTrue(bool((cams.depth[1] == 0).all()) and bool((cams.depth[0] > 0).all()))
         self.assertIn("5 of 14 frames solved (2 videos)", out["info"])
 
+    def test_the_ray_pose_is_the_same_each_run(self):
+        frames = g.ImageValue(torch.rand(4, 28, 28, 3, generator=torch.Generator().manual_seed(1)))
+        a, b = (SC.solve_cameras_da3(self.ctx, frames=frames, model=self.model, resolution=56, pose="rays")["cameras"] for _ in range(2))
+        self.assertTrue(torch.equal(a.viewmats, b.viewmats) and torch.equal(a.intrinsics, b.intrinsics))
+
     def test_frames_are_padded_with_the_h3_grey(self):
         sq = SC.square(np.zeros((20, 10, 3), np.uint8), 20)
         self.assertTrue(bool((sq[:, :5] == SC.PAD_GREY).all()) and bool((sq[:, 5:15] == 0).all()) and bool((sq[:, 15:] == SC.PAD_GREY).all()))
