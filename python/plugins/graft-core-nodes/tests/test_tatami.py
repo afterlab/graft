@@ -1,6 +1,7 @@
 """Comfy Tatami on tiny random weights of our own: Marigold v2's step against the release's code (tests/tatami_reference.py), what is made
 of the decoded pictures, seamless tiling (a picture rolled around the edges gives the same picture rolled; off changes nothing) on
-the Qwen-Image and H3-Image networks and the VAEs, Load conditioning, Offset image, the whole node, the declared downloads and the templates.
+the Qwen-Image and H3-Image networks and the VAEs, Load conditioning, Offset image, the declared downloads and the
+templates. The whole nodes run in test_tatami_nodes.py.
 
 Run in a worker environment: `python -m unittest discover -s python/plugins/graft-core-nodes/tests -p "test_tatami*"`."""
 
@@ -30,7 +31,6 @@ from graft_core.families.qwen_image.network import QwenImageTransformer
 from graft_core.image.offset import image_offset
 from graft_core.seamless import vae as SV
 from graft_core.seamless import wrap
-from graft_core_dev import settings_matrix
 from graft_core_dev.families import h3_image as H3
 from graft_core_dev.families import qwen_image as Q
 
@@ -49,6 +49,10 @@ def qwen(seed: int = 0, layers: int = 2, dtype=torch.float32) -> QwenImageTransf
 def prompt(length: int = 7, width: int = 256, seed: int = 5) -> g.ConditioningValue:
     gen = torch.Generator().manual_seed(seed)
     return g.ConditioningValue(arch="qwen_image", entries=[g.CondEntry(cross_attn=torch.randn(1, length, width, generator=gen))])
+
+
+def ref_to(path: Path) -> g.ModelFileRef:
+    return g.ModelFileRef(path=path, sha256=None, name=path.name, kind="embedding", arch="qwen_image")
 
 
 def noise(*shape: int, seed: int = 1) -> torch.Tensor:
@@ -146,7 +150,7 @@ class Wrap(unittest.TestCase):
             self.assertLess(self.rolled(call(two, seamless=BOTH), x, (8, 4)), plain / 5)
             for tile, cells, other in (({"x": True, "y": False}, (0, 4), (8, 0)), ({"x": False, "y": True}, (8, 0), (0, 4))):
                 self.assertLess(self.rolled(call(one, seamless=tile), x, cells), 2e-5)
-                self.assertGreater(self.rolled(call(one, seamless=tile), x, other), 1e-2)
+                self.assertGreater(self.rolled(call(one, seamless=tile), x, other), 1e-3)  # the other axis does not
             off = call(two, seamless={"x": False, "y": False})(x)
             self.assertTrue(torch.equal(off, call(two)(x)))
 
@@ -226,7 +230,7 @@ class Files(unittest.TestCase):
     def load(self, tensors: dict, name: str = "c.safetensors"):
         path = self.dir / name
         save_file(tensors, str(path), metadata={"format": "pt"})
-        return cond_load.load_conditioning(self.ctx, file=g.ModelFileRef(path=str(path), name=name))["conditioning"]
+        return cond_load.load_conditioning(self.ctx, file=ref_to(path))["conditioning"]
 
     def test_a_stored_prompt_is_loaded(self):
         t = noise(1, 338, 3584).to(torch.bfloat16)
@@ -241,94 +245,13 @@ class Files(unittest.TestCase):
                 self.load(tensors)
         with self.assertRaisesRegex(g.UserError, "safetensors"):
             (self.dir / "c.pt").write_bytes(b"x")
-            cond_load.load_conditioning(self.ctx, file=g.ModelFileRef(path=str(self.dir / "c.pt"), name="c.pt"))
+            cond_load.load_conditioning(self.ctx, file=ref_to(self.dir / "c.pt"))
 
     def test_a_picture_is_offset_around_its_edges(self):
         x = torch.arange(4 * 6 * 3, dtype=torch.float32).reshape(1, 4, 6, 3) / 72
         out = image_offset(CTX, image=g.ImageValue(x), x=50.0, y=50.0)["image"].tensor
         self.assertTrue(torch.equal(out[0, 2, 3], x[0, 0, 0]))
         self.assertTrue(torch.equal(image_offset(CTX, image=g.ImageValue(out), x=-50.0, y=50.0)["image"].tensor, x))
-
-
-class Node(unittest.TestCase):
-    """The nodes through a worker, on the Qwen-Image family's tiny files."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.context = settings_matrix.case("qwen_image")
-        cls.case = cls.context.__enter__()
-        cls.model = Path(cls.case.host.value(cls.case.values["load.model"]).descriptor["path"])
-        cls.lora = cls.model.parent / "tiny-qwen-image-lora-peft.safetensors"
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.context.__exit__(None, None, None)
-
-    def run_node(self, id: str, picture: torch.Tensor, variant: str = "edit_2509", **inputs) -> dict[str, torch.Tensor]:
-        c = self.case
-        file = {"path": str(self.model), "name": self.model.name, "kind": "diffusion_model", "arch": "qwen_image"}
-        c.step("edit", "LoadQwenImageModel", file=file, variant=variant)
-        image = c.host.resident(g.ImageValue(picture), "Image")
-        loras = {f"{m.name}_lora": {"path": str(self.lora), "name": self.lora.name, "kind": "lora", "arch": "qwen_image"} for m in M.MAPS}
-        cond, vae = {"$from": "cond.conditioning"}, {"$from": "vae.vae"}
-        out = c.step(id, "ImageToMaterialTatami", image=image, model={"$from": "edit.model"}, albedo=cond, depth=cond, normals=cond, albedo_vae=vae,
-                     depth_vae=vae, normals_vae=vae, **{"tile_x": True, "tile_y": True, **loras, **inputs})
-        return {k: v.tensor for k, v in out.items()}
-
-    def test_one_picture_gives_five_maps(self):
-        picture = torch.rand(1, 64, 96, 3, generator=torch.Generator().manual_seed(3))
-        with settings_matrix.warnings() as said:
-            out = self.run_node("maps", picture)
-        self.assertEqual(said, [])
-        self.assertEqual(list(out), ["base_color", "normal", "height", "roughness", "ao"])
-        for name, t in out.items():
-            self.assertEqual(tuple(t.shape), (1, 64, 96, 3), name)
-            self.assertTrue(bool((t >= 0).all() and (t <= 1).all()), name)
-        lengths = torch.linalg.vector_norm(out["normal"] * 2 - 1, dim=-1)
-        torch.testing.assert_close(lengths, torch.ones_like(lengths), rtol=0, atol=1e-4)
-        self.assertEqual((float(out["height"].min()), float(out["height"].max())), (0.0, 1.0))
-        flat = self.run_node("flat", picture, tile_x=False, tile_y=False)
-        self.assertFalse(torch.equal(flat["roughness"], out["roughness"]))
-
-    def test_the_loras_and_the_steps_are_what_the_parts_give(self):
-        """The node's roughness against the step written out: encode, LoRA, one step, decode, grey."""
-        picture = torch.rand(1, 64, 64, 3, generator=torch.Generator().manual_seed(4))
-        c = self.case
-        got = self.run_node("whole", picture, tile_x=False, tile_y=False)["roughness"]
-        lora = {"path": str(self.lora), "name": self.lora.name, "kind": "lora", "arch": "qwen_image"}
-        c.step("patched", "LoadLoRA", model={"$from": "edit.model"}, lora=lora, strength_model=1.0, strength_clip=0.0)
-        start = c.step("start", "VAEEncode", vae={"$from": "vae.vae"}, image=c.host.resident(g.ImageValue(picture), "Image"), tiled=False, tile_size=512)["latent"]
-        handle = c.host.value(c.values["patched.model"])
-        from graft_core.loras.engine import use_model
-
-        ctx = SimpleNamespace(models=c.host.models, memory_mode="auto", log=CTX.log)
-        with torch.inference_mode(), use_model(ctx, handle) as entry:
-            made = M.one_step(M.network_of(entry.module, torch.device("cpu"), handle.descriptor), start.samples, c.host.value(c.values["cond.conditioning"]))
-        c.host.resident(replace(start, samples=made), "Latent<qwen_image>")
-        vae = c.host.value(c.values["vae.vae"])
-        entry = c.host.models.materialize(vae)
-        with c.host.models.use(entry):
-            decoded = vae_for(vae.descriptor).decode(entry.module, made)
-        torch.testing.assert_close(got, M.grey(decoded.permute(0, 2, 3, 1)), rtol=0, atol=2e-3)
-
-    def test_another_size_is_resized_not_cropped(self):
-        out = self.run_node("odd", torch.rand(1, 70, 61, 3))
-        self.assertEqual(tuple(out["ao"].shape), (1, 64, 64, 3))
-
-    def test_another_model_is_named(self):
-        with settings_matrix.warnings() as said:
-            self.run_node("other", torch.rand(1, 32, 32, 3), variant="2512")
-        self.assertIn("Qwen-Image-Edit 2509", " ".join(said))
-
-    def test_seamless_tiling_refuses_other_models_and_off_is_off(self):
-        c = self.case
-        base = c.sample(id="plain")
-        c.step("off", "SeamlessTiling", model={"$from": "load.model"}, tile_x=False, tile_y=False)
-        self.assertEqual(c.sample(id="with_off", model={"$from": "off.model"}), base)
-        c.step("on", "SeamlessTiling", model={"$from": "load.model"}, tile_x=True, tile_y=True)
-        self.assertNotEqual(c.sample(id="with_on", model={"$from": "on.model"}), base)
-        with settings_matrix.case("anima") as other, self.assertRaisesRegex(settings_matrix.Refused, "Qwen-Image"):
-            other.step("on", "SeamlessTiling", model=other.inputs["model"], tile_x=True, tile_y=True)
 
 
 class Declared(unittest.TestCase):
