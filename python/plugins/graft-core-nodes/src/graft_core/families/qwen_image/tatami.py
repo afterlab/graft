@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import graft as g
@@ -19,6 +20,7 @@ from graft_core.seamless.nodes import tiling
 from graft_core.seamless.wrap import tiled_axes
 
 STEP = 16  # the picture's sides
+WRAPPED = 2.2  # what a call of the wrapping network takes, against the family's estimate (measured at 1024 and 2048 pixels, rounded up)
 LABELS = {"base_color": "Base colour", "normal": "Normal", "height": "Height", "roughness": "Roughness", "ao": "AO"}
 
 
@@ -131,8 +133,11 @@ def _run(ctx: g.Context, model: g.ModelHandle, latent: torch.Tensor, prompt: g.C
     family, device = find_family(ARCH), ctx.device
     shape = (1, *latent.shape[1:])
     planned = {**model.descriptor, "variant": "base"}  # the estimate of an edit model counts two reference pictures; there are none here
+    # Beside a quantised model the LoRA stays on the card for the call, and these are large (rank 128, 1.7 GB).
+    need = call_bytes(family, shape, planned)
+    need = int(need * (WRAPPED if tiled_axes(model.descriptor) else 1)) + sum(Path(p["file"]["path"]).stat().st_size for p in model.descriptor["patches"])
     out = []
-    with attention.using(model.descriptor.get("attention")), torch.inference_mode(), use_model(ctx, model, activation=call_bytes(family, shape, planned)) as entry:
+    with attention.using(model.descriptor.get("attention")), torch.inference_mode(), use_model(ctx, model, activation=need) as entry:
         idle_models_leave(ctx, family, shape, planned, device)
         network = M.network_of(entry.module, device, model.descriptor)
         for n, x in enumerate(latent.split(1)):
