@@ -341,9 +341,14 @@ impl EnvManager {
             std::collections::BTreeSet::new();
         let mut installs: Vec<(String, String, bool)> = Vec::new();
         let cache = self.cache_dir.clone();
-        let cached = tokio::task::spawn_blocking(move || sizes::cached(&cache))
-            .await
-            .unwrap_or_default();
+        let pythons = versions.iter().cloned().collect::<Vec<_>>();
+        let cached = tokio::task::spawn_blocking(move || {
+            (pythons.into_iter())
+                .map(|v| (v.clone(), sizes::cached(&cache, &v)))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        })
+        .await
+        .unwrap_or_default();
         let machine = project::Machine::probe().await;
         for env in &envs {
             let set = project::choose_torch_index(&env.torch_indexes, &machine);
@@ -359,7 +364,7 @@ impl EnvManager {
             }
             cuda |= env_cuda;
             wants_gpu |= env_wants_gpu;
-            let installed = sizes::installed(&env.dir, &env.python_version);
+            let installed = sizes::installed(&env.dir, &env.python_version, &py_dir);
             let mut seen = std::collections::BTreeSet::new();
             let locks = env.plugins.iter().map(|p| p.lock.clone()).chain(
                 ["graft-sdk", "graft-worker"]
@@ -397,9 +402,10 @@ impl EnvManager {
                         }
                     }
                     installs.push((p.name.clone(), p.version.clone(), p.torch_index));
-                    if cached.contains(&(p.name.clone(), p.version.clone()))
-                        || !downloading.insert((p.name.clone(), p.version.clone()))
-                    {
+                    let held = (cached.get(&env.python_version)).is_some_and(|c| {
+                        c.contains(&(p.name.clone(), p.version.clone(), p.torch_index))
+                    });
+                    if held || !downloading.insert((p.name.clone(), p.version.clone())) {
                         continue;
                     }
                     if sizes::is_torch(&p.name) {
@@ -562,9 +568,17 @@ impl EnvManager {
             .flat_map(|p| sizes::lock_packages(&p.lock, &info.python_version))
             .find(|p| p.name == wanted.package);
         let version = found.as_ref().map(|p| format!(" {}", p.version));
-        let size = found
-            .and_then(|p| p.bytes)
-            .map(|b| format!(", {} to download", size_label(b)));
+        let size = found.and_then(|p| {
+            let held = sizes::cached(&self.cache_dir, &info.python_version).contains(&(
+                p.name.clone(),
+                p.version.clone(),
+                p.torch_index,
+            ));
+            if held {
+                return Some(", already downloaded".into());
+            }
+            p.bytes.map(|b| format!(", {} to download", size_label(b)))
+        });
         let plugins: Vec<&str> = info.plugins.iter().map(|p| p.name.as_str()).collect();
         let plugins = plugins.join(", ");
         Some(format!(

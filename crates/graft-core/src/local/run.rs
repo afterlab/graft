@@ -362,9 +362,21 @@ impl LocalEngine {
             match info.state {
                 EnvState::Ready | EnvState::Syncing | EnvState::Disabled => {}
                 _ => {
-                    let mut summary = format!(
-                        "Environment {env} must be built or updated (Python packages are downloaded)"
-                    );
+                    // What it will really fetch: what uv's cache or the environment holds is not downloaded again.
+                    let plan = (self.runtime.workers.envs)
+                        .setup_plan(false, Some(std::slice::from_ref(&id)))
+                        .await;
+                    let exact = plan.steps.iter().filter(|s| s.needed).all(|s| s.exact);
+                    let about = if exact { "" } else { "about " };
+                    let download = match plan.download_bytes {
+                        0 => "everything it needs is already downloaded".into(),
+                        n => format!(
+                            "{about}{} of Python packages to download",
+                            graft_types::fs_util::size_label(n)
+                        ),
+                    };
+                    let mut summary =
+                        format!("Environment {env} must be built or updated ({download})");
                     if let Some(question) = self.runtime.workers.envs.on_demand_question(&id) {
                         summary = format!("{summary}. {question}");
                     }

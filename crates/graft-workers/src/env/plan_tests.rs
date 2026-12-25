@@ -491,6 +491,89 @@ async fn the_first_run_setup_never_lists_bpy_and_the_sand3d_environment_asks_fir
     let _ = std::fs::remove_dir_all(&data);
 }
 
+/// The plan names what will really be fetched: everything with an empty cache; less by exactly what uv's cache holds
+/// unpacked for this system and Python, or the environment's own working `.venv` holds. Nothing else counts.
+#[tokio::test]
+async fn the_plan_counts_what_will_really_be_downloaded() {
+    let data = std::env::temp_dir().join(format!("graft-plan-sizes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let manager = crate::env::EnvManager::new(crate::env::UvLocator::default(), data.clone());
+    let envs = manager.plan(&checkout_plugins());
+    let torch = envs
+        .iter()
+        .find(|e| e.plugins.iter().any(|p| p.name == "graft.core"))
+        .expect("planned")
+        .clone();
+    let only = std::slice::from_ref(&torch.id);
+    let download = || async { manager.setup_plan(false, Some(only)).await.download_bytes };
+    let empty = download().await;
+
+    let core = (torch.plugins.iter())
+        .find(|p| p.name == "graft.core")
+        .unwrap();
+    let locked = crate::env::sizes::lock_packages(&core.lock, &torch.python_version);
+    let named = |n: &str| locked.iter().find(|p| p.name == n).unwrap().clone();
+    let (st, np) = (named("safetensors"), named("numpy"));
+    let (st_bytes, np_bytes) = (st.bytes.unwrap(), np.bytes.unwrap());
+    // An unpacked wheel as uv keeps it: `wheels-vN/pypi/<name>/<version>-<hash>/<name>.dist-info/WHEEL`.
+    let unpacked = |bucket: &str, name: &str, version: &str, tag: &str| {
+        let dir = data
+            .join("uvc")
+            .join(bucket)
+            .join("pypi")
+            .join(name)
+            .join(format!("{version}-0123456789abcdef"));
+        let info = dir.join(format!("{name}-{version}.dist-info"));
+        std::fs::create_dir_all(&info).unwrap();
+        std::fs::write(
+            info.join("WHEEL"),
+            format!("Wheel-Version: 1.0\nTag: {tag}\n"),
+        )
+        .unwrap();
+    };
+    // What uv will not use: an older uv's folder, another Python's wheel, metadata alone, an emptied archive.
+    unpacked("wheels-v1", "numpy", &np.version, "py3-none-any");
+    unpacked("wheels-v8", "numpy", &np.version, "cp310-cp310-any");
+    let pkg = data.join("uvc/wheels-v8/pypi/numpy");
+    std::fs::write(pkg.join(format!("{}-x.msgpack", np.version)), "m").unwrap();
+    std::fs::create_dir_all(pkg.join(format!("{}-emptied", np.version))).unwrap();
+    assert_eq!(download().await, empty);
+    // Partly filled: one wheel is there.
+    unpacked("wheels-v8", "safetensors", &st.version, "py3-none-any");
+    assert_eq!(download().await, empty - st_bytes);
+    unpacked("wheels-v8", "numpy", &np.version, "py3-none-any");
+    assert_eq!(download().await, empty - st_bytes - np_bytes);
+
+    // Installed in the environment: counts only while uv keeps the `.venv`, which needs one of Graft's own Pythons.
+    std::fs::remove_dir_all(data.join("uvc")).unwrap();
+    let site = if cfg!(windows) {
+        torch.dir.join(".venv/Lib/site-packages")
+    } else {
+        torch.dir.join(format!(
+            ".venv/lib/python{}/site-packages",
+            torch.python_version
+        ))
+    };
+    std::fs::create_dir_all(site.join(format!("numpy-{}.dist-info", np.version))).unwrap();
+    assert_eq!(download().await, empty);
+    std::fs::create_dir_all(torch.python.parent().unwrap()).unwrap();
+    std::fs::write(&torch.python, "").unwrap();
+    // As `graft-env` writes it, with `home` the folder of the interpreter the `.venv` was made from.
+    let home = |dir: std::path::PathBuf| {
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = format!("home = {}\nimplementation = CPython\n", dir.display());
+        std::fs::write(torch.dir.join(".venv/pyvenv.cfg"), cfg).unwrap();
+    };
+    // A copied or moved data folder: the interpreter is another folder's, and uv makes the `.venv` anew.
+    std::fs::create_dir_all(data.join("py")).unwrap();
+    home(data.with_extension("elsewhere").join("py/cpython/bin"));
+    assert_eq!(download().await, empty);
+    home(data.join("py/cpython/bin"));
+    assert_eq!(download().await, empty - np_bytes);
+    let _ = std::fs::remove_dir_all(data.with_extension("elsewhere"));
+    let _ = std::fs::remove_dir_all(&data);
+}
+
 #[test]
 fn what_a_build_found_out_counts_until_something_changes() {
     let mut dir = Folders::with_core("fits").add(
