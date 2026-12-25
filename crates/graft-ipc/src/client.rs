@@ -15,7 +15,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -47,6 +47,8 @@ struct Inner {
     wants_events: AtomicBool,
     /// The MCP client `graft mcp` serves, sent again on every reconnect.
     identity: Mutex<Option<(String, String)>>,
+    /// The protocol minor of the engine connected to: an older one is not sent what it cannot read.
+    server_minor: AtomicU16,
 }
 
 /// `EngineApi` over the socket.
@@ -73,7 +75,7 @@ pub(crate) async fn raw_handshake(
     data_dir: &Path,
     client: &str,
     token: Option<&str>,
-) -> io::Result<Option<(Conn, bool)>> {
+) -> io::Result<Option<(Conn, bool, u16)>> {
     handshake_at(
         &crate::endpoint::endpoint(data_dir),
         data_dir,
@@ -88,7 +90,7 @@ pub(crate) async fn handshake_at(
     data_dir: &Path,
     client: &str,
     token: Option<&str>,
-) -> io::Result<Option<(Conn, bool)>> {
+) -> io::Result<Option<(Conn, bool, u16)>> {
     check_endpoint_len(endpoint)?;
     let stream = match Stream::connect(socket_name(endpoint)?).await {
         Ok(s) => s,
@@ -128,7 +130,9 @@ pub(crate) async fn handshake_at(
     )
     .await;
     match welcome {
-        Ok(Ok(Some(ServerMsg::Welcome { headless, .. }))) => Ok(Some((stream.clone(), headless))),
+        Ok(Ok(Some(ServerMsg::Welcome { headless, version }))) => {
+            Ok(Some((stream.clone(), headless, version.1)))
+        }
         Ok(Ok(Some(ServerMsg::Refused { reason }))) => {
             Err(io::Error::new(io::ErrorKind::PermissionDenied, reason))
         }
@@ -168,7 +172,7 @@ impl IpcEngine {
         client: &str,
         token: Option<&str>,
     ) -> io::Result<Option<Self>> {
-        let Some((conn, headless)) = raw_handshake(data_dir, client, token).await? else {
+        let Some((conn, headless, minor)) = raw_handshake(data_dir, client, token).await? else {
             return Ok(None);
         };
         let (link, _) = watch::channel(Link::Reconnecting);
@@ -181,6 +185,7 @@ impl IpcEngine {
             subscribers: Mutex::new(Vec::new()),
             wants_events: AtomicBool::new(false),
             identity: Mutex::new(None),
+            server_minor: AtomicU16::new(minor),
         });
         let supervisor = tokio::spawn(supervise(inner.clone(), conn, token.map(str::to_string)));
         Ok(Some(Self {
@@ -213,7 +218,7 @@ impl IpcEngine {
             .lock()
             .expect("pending")
             .insert(id, reply);
-        // A cancelled call (dropped future) must not leave its slot behind.
+        // A cancelled call (dropped future) must not leave its slot behind, and the engine is told.
         let _slot = PendingSlot {
             inner: &self.inner,
             id,
@@ -237,7 +242,13 @@ struct PendingSlot<'a> {
 
 impl Drop for PendingSlot<'_> {
     fn drop(&mut self) {
-        self.inner.pending.lock().expect("pending").remove(&self.id);
+        let unanswered = self.inner.pending.lock().expect("pending").remove(&self.id);
+        if unanswered.is_some()
+            && self.inner.server_minor.load(Ordering::SeqCst) >= 1
+            && let Link::Up(tx) = &*self.inner.link.borrow()
+        {
+            let _ = tx.send(ClientMsg::Cancel { id: self.id });
+        }
     }
 }
 
@@ -312,7 +323,10 @@ async fn reconnect(inner: &Inner, first_pause: Duration, token: Option<&str>) ->
     let deadline = tokio::time::Instant::now() + RECONNECT_WINDOW;
     while tokio::time::Instant::now() < deadline {
         match raw_handshake(&inner.data_dir, &inner.client, token).await {
-            Ok(Some((stream, _))) => return Some(stream),
+            Ok(Some((stream, _, minor))) => {
+                inner.server_minor.store(minor, Ordering::SeqCst);
+                return Some(stream);
+            }
             Ok(None) | Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
         }
     }

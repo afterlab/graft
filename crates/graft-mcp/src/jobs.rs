@@ -53,10 +53,19 @@ pub(crate) fn mcp_request(
     }
 }
 
+/// Queues the request's jobs, unless the caller gives the call up first: a run still waiting for an approval (the
+/// Python setup) is then dropped, and its question goes away.
+pub(crate) async fn start(c: &Call<'_>, req: RunRequest) -> Result<Vec<JobId>, Reply> {
+    tokio::select! {
+        jobs = c.engine.run(req) => Ok(jobs?),
+        () = c.caller.cancelled() => Err(Reply::error("cancelled before the run started")),
+    }
+}
+
 /// Queues the request; with `wait` waits for the jobs and returns the final report.
 pub(crate) async fn queue_and_report(c: &Call<'_>, req: RunRequest, wait: bool) -> ToolResult {
     let events = c.engine.subscribe();
-    let jobs = c.engine.run(req).await?;
+    let jobs = start(c, req).await?;
     if !wait {
         return Ok(Reply::json(&RunAnswer {
             job_ids: jobs,

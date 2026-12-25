@@ -40,6 +40,9 @@ mod recovery_tests;
 mod rename_tests;
 mod status;
 #[cfg(test)]
+#[path = "shell/stop_tests.rs"]
+mod stop_tests;
+#[cfg(test)]
 mod tab_tests;
 mod tabs;
 
@@ -67,6 +70,8 @@ pub struct Shell {
     /// Run requests sent and not answered yet, and a count Cancel Run bumps: a request answered after a
     /// cancel has its jobs cancelled at once (a Stop pressed right after Run still stops it).
     pub(crate) pending_runs: usize,
+    /// Told by Stop: the Run requests still waiting for the engine are given up.
+    pub(crate) stop_requests: tokio::sync::watch::Sender<()>,
     pub(crate) run_epoch: u64,
     /// The last Run the engine refused: one status-bar line (a click pans to the node).
     pub(crate) blocked: Option<crate::canvas::RunBlock>,
@@ -280,6 +285,7 @@ impl Shell {
             jobs: Vec::new(),
             until: None,
             pending_runs: 0,
+            stop_requests: tokio::sync::watch::channel(()).0,
             run_epoch: 0,
             blocked: None,
             interface: None,

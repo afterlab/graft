@@ -123,7 +123,9 @@ not protocol errors.
   1. **Remembered approvals** (`<data>/approvals.json`, keyed by kind and the hash of the subject: URL or
      repo, plugin, environment, `node:effect`) are honoured by every engine, attached or
      headless. Only the app writes them, when the user ticks "remember".
-  2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied).
+  2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied). A run waiting
+     here has no job yet and is stopped by giving up the call: Stop in the app (which also refuses other clients' waiting
+     runs), Ctrl-C in `graft run`, or cancelling the MCP request. The run ends at once and the question goes away.
   3. **Headless `graft run`**: the user's own invocation may grant consent with
      `--approve sync_environment[=<environment>]`. Any other kind is refused with the reason: `side_effect` and
      `load_unsafe_model` need no approval, and `download` and `install_plugin` are asked for by their own commands (`graft models

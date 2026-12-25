@@ -282,7 +282,15 @@ fn targets(names: &[String]) -> RunTargets {
 async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliResult {
     let api = session.api.clone();
     let events = api.subscribe();
-    let ids = api.run(request).await?;
+    // Ctrl-C before the jobs exist (the run waits for the Python setup in the app) stops it: dropping the call
+    // takes the question back.
+    let ids = tokio::select! {
+        ids = api.run(request) => ids?,
+        _ = tokio::signal::ctrl_c() => {
+            eprintln!("cancelled");
+            return Ok(exit::CANCELLED);
+        }
+    };
     let mut pending: HashSet<JobId> = ids.iter().cloned().collect();
     let mut printer = Printer {
         ids: ids.clone(),

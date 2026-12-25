@@ -76,9 +76,35 @@ impl LocalEngine {
                 answer,
             },
         );
-        wait.await.unwrap_or(ApprovalDecision::Denied {
+        // A caller that stops waiting (Stop, Ctrl-C, a cancelled request) drops this future: its question goes too.
+        let asked_for = Withdraw {
+            engine: self,
+            id: Some(req.id.clone()),
+        };
+        let answered = wait.await;
+        asked_for.answered();
+        answered.unwrap_or(ApprovalDecision::Denied {
             reason: Some("the approval was withdrawn before it was answered".into()),
         })
+    }
+
+    /// Stop in the app: every run still waiting at an approval ends now, whoever asked for it.
+    pub fn stop_waiting_runs(&self) {
+        for req in self.pending_approvals() {
+            if is_waiting_run(&req) {
+                self.resolve_approval(
+                    &req.id,
+                    ApprovalDecision::Denied {
+                        reason: Some("stopped in the app before it started".into()),
+                    },
+                );
+            }
+        }
+    }
+
+    /// Whether a run is waiting at an approval ([`Self::stop_waiting_runs`] would end it).
+    pub fn has_waiting_runs(&self) -> bool {
+        lock(&self.pending).values().any(|p| is_waiting_run(&p.req))
     }
 
     /// The app's answer to a queued request (`true` when it was still waiting). "Remember" is written
@@ -119,6 +145,39 @@ impl LocalEngine {
         self.remembered
             .forget(kind, subject_hash)
             .map_err(|e| crate::util::io_err("approvals.json", e))
+    }
+}
+
+/// The key of an approval's details that marks it as raised by a run that has no job yet.
+pub(super) const WAITING_RUN: &str = "waiting_run";
+
+fn is_waiting_run(req: &ApprovalRequest) -> bool {
+    req.details.get(WAITING_RUN).is_some()
+}
+
+/// Takes a question back when nobody waits for its answer any more.
+struct Withdraw<'a> {
+    engine: &'a LocalEngine,
+    id: Option<String>,
+}
+
+impl Withdraw<'_> {
+    fn answered(mut self) {
+        self.id = None;
+    }
+}
+
+impl Drop for Withdraw<'_> {
+    fn drop(&mut self) {
+        let Some(id) = self.id.take() else { return };
+        if lock(&self.engine.pending).remove(&id).is_some() {
+            self.engine.hub.publish(EngineEvent::ApprovalResolved {
+                id,
+                decision: ApprovalDecision::Denied {
+                    reason: Some("stopped before it was answered".into()),
+                },
+            });
+        }
     }
 }
 

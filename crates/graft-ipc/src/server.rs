@@ -322,13 +322,25 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
         }
     });
     let mut tasks = JoinSet::new();
+    // The run requests being answered, which their caller may give up.
+    let mut runs = std::collections::HashMap::new();
     let mut subscribed = false;
     let mut handover_rx = shared.handover_tx.subscribe();
     loop {
         tokio::select! {
             msg = read_frame_async::<_, ClientMsg>(&mut rx, MAX_FRAME) => match msg {
                 Ok(Some(ClientMsg::Request { id, call })) => {
-                    tasks.spawn(answer(shared.clone(), out.clone(), id, *call));
+                    let is_run = matches!(*call, ApiCall::Run { .. });
+                    let task = tasks.spawn(answer(shared.clone(), out.clone(), id, *call));
+                    if is_run {
+                        runs.retain(|_, t: &mut tokio::task::AbortHandle| !t.is_finished());
+                        runs.insert(id, task);
+                    }
+                }
+                Ok(Some(ClientMsg::Cancel { id })) => {
+                    if let Some(task) = runs.remove(&id) {
+                        task.abort();
+                    }
                 }
                 Ok(Some(ClientMsg::Subscribe)) if !subscribed => {
                     subscribed = true;

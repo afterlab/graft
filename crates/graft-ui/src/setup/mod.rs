@@ -462,7 +462,17 @@ impl SetupScreen {
                 .detach();
             }
             EngineEvent::ApprovalResolved { id, .. } => {
+                let waiting = self.requests.len();
                 self.requests.retain(|r| r.id != *id);
+                // The screen opened for a run that was stopped meanwhile: it has nothing left to ask.
+                if waiting > self.requests.len()
+                    && self.requests.is_empty()
+                    && self.open
+                    && self.auto_opened
+                    && self.stage != Stage::Running
+                {
+                    self.close(cx);
+                }
                 cx.notify();
             }
             EngineEvent::PluginsChanged if !matches!(self.stage, Stage::Running) => {

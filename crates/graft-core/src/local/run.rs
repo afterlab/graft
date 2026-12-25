@@ -308,6 +308,9 @@ impl LocalEngine {
         Ok(ids)
     }
 
+    /// A caller stops a run waiting here by dropping the future of [`EngineApi::run`](crate::EngineApi::run): nothing
+    /// was queued yet, and the question is taken back.
+    ///
     /// Asks for what the plan needs. Side-effect nodes run on your own runs (the app, your command
     /// line); a run an agent asked for over MCP (or any other origin) asks first, which the agents row
     /// of Preferences > Agents and Approvals answers. Environment builds ask on every origin; an approved build
@@ -390,7 +393,7 @@ impl LocalEngine {
             id: short_id('a'),
             kind,
             summary,
-            details: serde_json::json!({}),
+            details: serde_json::json!({ super::approve::WAITING_RUN: true }),
             origin: run.origin.clone(),
         };
         match self
