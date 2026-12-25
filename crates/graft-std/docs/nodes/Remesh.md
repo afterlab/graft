@@ -13,6 +13,9 @@ Makes a new mesh of even quads or triangles that follow the shape of the old one
 - **crease_angle** (`Float`, default 0.0): Edges that turn by more than this many degrees stay sharp; 30 suits hard surfaces. 0: off.
 - **align_to_boundaries** (`Bool`, default false): On an open mesh, the faces run along its open edges.
 - **carry_colours** (`Bool`, default false): Colours the new vertices with the base colour of the old mesh's texture, vertex colours or material.
+- **save** (`Bool`, default true): Save the new mesh as a GLB and an OBJ in the output folder. Off: both are kept for this session only.
+- **filename_prefix** (`String`, default remesh): May name sub-folders (a/b/name); only plain names are used.
+- **folder** (`String`, default "", advanced): Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files that are there are never replaced.
 - **smoothness** (`String`, default extrinsic, advanced): extrinsic: the faces line up with the shape's features. intrinsic: they only follow the surface, more evenly.
 - **Smoothing steps** (`Int`, default 2, advanced): How often the vertices are evened out and put back on the old surface.
 - **Smallest piece** (`Float`, default 1e-05, advanced): Loose pieces with a smaller area are dropped, as a share of the squared bounding-box diagonal; 0 = keep all.

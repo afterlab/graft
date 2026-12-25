@@ -135,7 +135,8 @@ file, no graphics card and no Python.
 4. For machines, furniture and other hard surfaces set **Crease angle** to about 30, so edges stay sharp. For an open sheet turn on
    **Align to boundaries**.
 
-You see the result on the node and in Outputs, where the wireframe draws the quads. The OBJ keeps quads as quads for modelling programs; so
+It saves a GLB and an OBJ (turn **Save** off when the mesh only goes on to another node). You see the result on the node and in Outputs, where the
+wireframe draws the quads. The OBJ keeps quads as quads for modelling programs; so
 does Save mesh with the format `obj`. The GLB holds triangles, as every GLB does, with a mark that Blender's glTF add-on and Graft read to
 put the quads together again.
 

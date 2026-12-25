@@ -204,7 +204,7 @@ async fn execute(
             pick::run(inst, n, inputs, path, ident).await?
         }
         ExecTarget::Rust { entry } if entry == graft_std::REMESH => {
-            remesh::run(inst, inputs, path, ident).await?
+            remesh::run(inst, n, inputs, path, ident).await?
         }
         ExecTarget::Rust { entry } => rust::run(inst, n, entry, inputs, path, ident).await?,
         ExecTarget::Worker { env, entry, .. } => {

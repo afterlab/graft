@@ -287,6 +287,11 @@ async fn remesh_runs_without_python() {
     files.sort_by(|a, b| a.path.cmp(&b.path));
     let mimes: Vec<&str> = files.iter().map(|f| f.mime.as_str()).collect();
     assert_eq!(mimes, ["model/gltf-binary", "model/obj"]);
+    assert_eq!(
+        Path::new(&files[0].path),
+        dir.join("outputs/remesh_00001.glb")
+    );
+    assert!(files.iter().all(|f| f.kind == crate::OutputKind::Saved));
     for f in &files {
         let mesh = graft_mesh::load::load(Path::new(&f.path), &f.mime).unwrap();
         assert!(mesh.polygons.abs_diff(800) < 80, "{}", mesh.polygons);

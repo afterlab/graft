@@ -1,18 +1,24 @@
 //! The Remesh node (`graft.std` Remesh, entry [`graft_std::REMESH`]): Instant Meshes in Rust (`graft-mesh`) on the
 //! blocking pool, with progress and Cancel. The mesh is a file, or a `graft.mesh3d.mesh` value read from the worker that
-//! made it; the new one is such a value on the host, plus a GLB and an OBJ in the job's folder.
+//! made it; the new one is such a value on the host, plus a GLB and an OBJ in the outputs folder or the job's own.
 
 use super::{Fail, Instance, Outs, pick, rust};
 use crate::{
     jobs::NodeRunState,
     value::{Ident, Val, Value, sub_ident},
 };
+use graft_compile::PlanNode;
 use graft_mesh::{Output, PolyMesh, Settings, Stop, Target, Watch, load, vec::V3, write};
 use graft_protocol::ValueMeta;
 use graft_types::{ConstValue, FileRef, OpaqueKind, PortName, Type};
 use graft_workers::{HostData, HostTensor, HostValue, TensorBundle};
 use serde_json::json;
-use std::{collections::BTreeMap, path::Path, sync::Arc, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+    sync::Mutex,
+};
 
 /// The mesh value of the 3D packs (`graft_3d.mesh.mesh.Mesh`).
 const KIND: &str = "graft.mesh3d.mesh";
@@ -309,14 +315,78 @@ fn report(source: &Source, out: &graft_mesh::Remeshed) -> String {
 
 struct Done {
     value: HostValue,
+    files: [PathBuf; 2],
     faces: usize,
     vertices: usize,
     report: String,
     colourless: bool,
 }
 
+/// Where the two files go: beside each other under one name.
+enum Files {
+    /// `<stem>_NNNNN` in a folder, the first number neither file has.
+    Numbered(PathBuf, String),
+    /// This path with the extension of each.
+    At(PathBuf),
+}
+
+impl Files {
+    fn write(self, glb: &[u8], obj: &[u8]) -> std::io::Result<[PathBuf; 2]> {
+        let both = |stem: &Path| ["glb", "obj"].map(|ext| stem.with_added_extension(ext));
+        let files = match self {
+            Self::At(stem) => {
+                std::fs::create_dir_all(stem.parent().unwrap_or(Path::new(".")))?;
+                both(&stem)
+            }
+            Self::Numbered(dir, stem) => {
+                let mut n = 1;
+                loop {
+                    let files = both(&dir.join(format!("{stem}_{n:05}")));
+                    n += 1;
+                    if files[1].exists() {
+                        continue;
+                    }
+                    // Made at once, so that nobody else takes the name.
+                    match std::fs::File::create_new(&files[0]) {
+                        Ok(_) => break files,
+                        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                        Err(e) => return Err(e),
+                    }
+                }
+            }
+        };
+        std::fs::write(&files[0], glb)?;
+        std::fs::write(&files[1], obj)?;
+        Ok(files)
+    }
+}
+
+/// The folder and the plain file name of a prefix such as `robots/red`: nothing in it leads out of `dir`.
+fn safe_prefix(dir: &Path, prefix: &str) -> (PathBuf, String) {
+    let plain = |c: char| {
+        if c.is_control() || "<>:\"|?*".contains(c) {
+            '_'
+        } else {
+            c
+        }
+    };
+    let mut parts: Vec<String> = (prefix.split(['/', '\\']))
+        .map(|p| {
+            p.chars()
+                .map(plain)
+                .collect::<String>()
+                .trim_matches([' ', '.'])
+                .to_owned()
+        })
+        .filter(|p| !p.is_empty())
+        .collect();
+    let stem = parts.pop().unwrap_or_else(|| "remesh".into());
+    (dir.join(parts.iter().collect::<PathBuf>()), stem)
+}
+
 pub(crate) async fn run(
     inst: &Arc<Instance>,
+    n: &PlanNode,
     inputs: BTreeMap<PortName, Value>,
     path: &str,
     ident: Ident,
@@ -337,10 +407,26 @@ pub(crate) async fn run(
         Some(ConstValue::File(f)) => Some(f.path.clone()),
         _ => None,
     };
-    let dir = job.temp_dir();
-    let safe = pick::file_name(path);
-    let [glb, obj] = ["glb", "obj"].map(|ext| dir.join(format!("remesh-{safe}.{ext}")));
-    let (job2, path2, files) = (job.clone(), path.to_owned(), [glb.clone(), obj.clone()]);
+    let save = !matches!(
+        given("save").as_ref().and_then(Value::as_const),
+        Some(ConstValue::Bool(false))
+    );
+    let files = if save {
+        let dir = job.save_folder(n, &inputs).map_err(invalid)?;
+        let prefix = match given("filename_prefix").as_ref().and_then(Value::as_const) {
+            Some(ConstValue::String(s)) => s.clone(),
+            _ => String::new(),
+        };
+        let (dir, stem) = safe_prefix(&dir, &prefix);
+        graft_types::folder::ready(&dir).map_err(invalid)?;
+        Files::Numbered(dir, stem)
+    } else {
+        Files::At(
+            job.temp_dir()
+                .join(format!("remesh-{}", pick::file_name(path))),
+        )
+    };
+    let (job2, path2) = (job.clone(), path.to_owned());
     let work = move || -> Result<Done, Stop> {
         let failed =
             |e: std::io::Error| Stop::Invalid(format!("the new mesh could not be saved: {e}"));
@@ -389,12 +475,14 @@ pub(crate) async fn run(
                 *v = V3(v.0, v.2, -v.1);
             }
         }
-        let [glb, obj] = files;
-        std::fs::create_dir_all(glb.parent().unwrap_or(Path::new("."))).map_err(failed)?;
-        std::fs::write(glb, write::glb(&mesh, &source.name)).map_err(failed)?;
-        std::fs::write(obj, write::obj(&mesh, &source.name)).map_err(failed)?;
+        let saved = files.write(
+            &write::glb(&mesh, &source.name),
+            write::obj(&mesh, &source.name).as_bytes(),
+        );
+        let files = saved.map_err(failed)?;
         Ok(Done {
             value,
+            files,
             faces: mesh.faces.len(),
             vertices: mesh.vertices.len(),
             report,
@@ -423,8 +511,8 @@ pub(crate) async fn run(
     };
     let outs = [
         ("mesh", Val::Host(Arc::new(done.value))),
-        ("glb", file(&glb)),
-        ("obj", file(&obj)),
+        ("glb", file(&done.files[0])),
+        ("obj", file(&done.files[1])),
         (
             "vertices",
             Val::Const(ConstValue::Int(done.vertices as i64)),
@@ -536,6 +624,29 @@ mod tests {
         assert!(
             report(&source, &out).contains("81 vertices and 128 triangles in 1 piece remeshed to")
         );
+    }
+
+    #[test]
+    fn files_get_a_free_number_inside_the_folder() {
+        let dir = std::env::temp_dir().join(format!("graft-remesh-files-{}", std::process::id()));
+        let at = |prefix: &str| safe_prefix(&dir, prefix);
+        assert_eq!(at("robots/red"), (dir.join("robots"), "red".into()));
+        assert_eq!(at("../../a:b"), (dir.clone(), "a_b".into()));
+        assert_eq!(at(" / "), (dir.clone(), "remesh".into()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("red_00002.obj"), "mine").unwrap();
+        let save = || {
+            Files::Numbered(dir.clone(), "red".into())
+                .write(b"g", b"o")
+                .unwrap()
+        };
+        assert_eq!(
+            save(),
+            ["glb", "obj"].map(|x| dir.join(format!("red_00001.{x}")))
+        );
+        assert_eq!(save()[0], dir.join("red_00003.glb"));
+        assert_eq!(std::fs::read(dir.join("red_00002.obj")).unwrap(), b"mine");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

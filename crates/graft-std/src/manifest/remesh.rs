@@ -80,6 +80,24 @@ pub(super) fn nodes() -> Vec<Value> {
                 }),
             ),
             with(
+                input("save", "Bool"),
+                json!({
+                    "default": true,
+                    "description": "Save the new mesh as a GLB and an OBJ in the output folder. Off: both are kept for this session only."
+                }),
+            ),
+            with(
+                input("filename_prefix", "String"),
+                json!({"default": "remesh", "description": "May name sub-folders (a/b/name); only plain names are used."}),
+            ),
+            with(
+                input("folder", "String"),
+                json!({
+                    "default": "", "widget": {"folder": {}}, "advanced": true,
+                    "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. Files that are there are never replaced."
+                }),
+            ),
+            with(
                 input("smoothness", "String"),
                 json!({
                     "default": "extrinsic", "constraints": {"choices": ["extrinsic", "intrinsic"]}, "advanced": true,
@@ -124,11 +142,11 @@ pub(super) fn nodes() -> Vec<Value> {
             ),
             with(
                 output("glb", "File<model/gltf-binary>"),
-                json!({"label": "GLB", "description": "The new mesh to look at (a session file)."}),
+                json!({"label": "GLB", "description": "The new mesh to look at."}),
             ),
             with(
                 output("obj", "File<model/obj>"),
-                json!({"label": "OBJ", "description": "The same with quads as quads, for modelling programs (a session file)."}),
+                json!({"label": "OBJ", "description": "The same with quads as quads, for modelling programs."}),
             ),
             output("vertices", "Int"),
             output("faces", "Int"),
