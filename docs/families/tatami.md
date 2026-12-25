@@ -59,7 +59,27 @@ Graft offers all of them when they are missing, and the base that fits the card.
   seam check shows it moved by half, and the same five steps make the material. Keep the frame of the prompt: "Seamless tileable
   texture, flat top-down orthographic view of …, even soft lighting, no vignette, no perspective".
 
-<!-- what ran -->
+## What ran
+
+On a 24 GB card, both templates through their nodes. The peak is that of Image to material:
+
+| Run | Base | Peak memory | Card limited to 12 GB |
+|---|---|---|---|
+| Pebbles, stratified sandstone and rusty metal of the Comfy Tatami page, 1024 x 1024 | int8 ConvRot (part of it streamed) | 19.0 GB | 10.2 GB (pebbles) |
+| The same three | Q4_K_M GGUF | 17.8 GB | 11.3 GB (pebbles), the same five maps |
+| The text template: river pebbles, 2048 x 2048 | int8 ConvRot (part of it streamed) | 18.7 GB | – |
+| The same | Q4_K_M GGUF | 18.7 GB | – |
+
+Cards of 8 GB were not tried. The 12 GB column is the same card with torch and Graft's model manager held to that much.
+
+Beside the maps on the Comfy Tatami page, the pebbles and the sandstone have the same shapes, stones and layers in every map; the grey level of
+the roughness differs a little. On the rusty metal the base colour, the roughness and the cracks agree, but the corrugation comes out flatter
+in the normal map and with other contrast in the height: from a front view the model cannot tell well whether such a wave goes in or out, and it
+answers differently for the two bases and with tiling on or off. The pictures were cut out of the page's sheets and scaled to 1024, so they are not
+the exact files the authors ran.
+
+With the tile switches on, the step across the edges stayed close to or under the largest step between neighbouring rows or columns inside the
+map; on the metal's height map it was 6 and 14 times larger with the switches off (Q4_K_M runs). The texture the text template drew showed no seam in the seam check, nor did its five maps.
 
 ## Limits
 
