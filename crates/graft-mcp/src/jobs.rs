@@ -8,7 +8,7 @@ use crate::{
     wait::{WaitOutcome, is_terminal, wait_for},
 };
 use graft_core::types::PortName;
-use graft_core::{CacheMode, GraphSource, JobId, JobStatus, RunRequest, RunTargets};
+use graft_core::{CacheMode, EngineEvent, GraphSource, JobId, JobStatus, RunRequest, RunTargets};
 use serde_json::{Map, Value};
 use std::time::Duration;
 
@@ -53,12 +53,41 @@ pub(crate) fn mcp_request(
     }
 }
 
-/// Queues the request's jobs, unless the caller gives the call up first: a run still waiting for an approval (the
-/// Python setup) is then dropped, and its question goes away.
+/// Queues the request's jobs. A caller that gives the call up while the run waits for an approval (the Python setup)
+/// stops it at once: the run is dropped and its question goes away. Given up otherwise, the jobs it queues are
+/// cancelled, so none is left behind.
 pub(crate) async fn start(c: &Call<'_>, req: RunRequest) -> Result<Vec<JobId>, Reply> {
-    tokio::select! {
-        jobs = c.engine.run(req) => Ok(jobs?),
-        () = c.caller.cancelled() => Err(Reply::error("cancelled before the run started")),
+    let events = c.engine.subscribe();
+    let origin = req.origin.clone();
+    let run = c.engine.run(req);
+    let cancelled = c.caller.cancelled();
+    tokio::pin!(run, cancelled);
+    let (mut asked, mut given_up, mut listening) = (None, false, true);
+    loop {
+        tokio::select! {
+            jobs = &mut run => {
+                let jobs = jobs?;
+                if !given_up {
+                    return Ok(jobs);
+                }
+                for job in jobs {
+                    if let Err(e) = c.engine.cancel(job).await {
+                        tracing::debug!("cancel after client cancellation: {e}");
+                    }
+                }
+                return Err(Reply::error("cancelled: the runs it queued were stopped"));
+            }
+            event = events.recv(), if listening => match event {
+                Ok(EngineEvent::ApprovalRequested { req }) if req.origin == origin => asked = Some(req.id),
+                Ok(EngineEvent::ApprovalResolved { id, .. }) if asked.as_ref() == Some(&id) => asked = None,
+                Ok(_) => {}
+                Err(_) => listening = false,
+            },
+            () = &mut cancelled, if !given_up => given_up = true,
+        }
+        if given_up && asked.is_some() {
+            return Err(Reply::error("cancelled before the run started"));
+        }
     }
 }
 
