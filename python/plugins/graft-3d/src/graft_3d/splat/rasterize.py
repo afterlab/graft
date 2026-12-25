@@ -9,7 +9,7 @@ Graft's: a pixel takes a Gaussian only inside its 3-sigma box (gsplat lets every
 picture does not depend on the tiling.
 
 Compositing works on (pixel, Gaussian) pairs, a band of picture rows at a time so memory stays bounded for millions of Gaussians:
-the pairs sorted by pixel and depth, each pixel's transmittance a running product (see `composite`). The Rust viewer
+the pairs made front to back and sorted by pixel, each pixel's transmittance a running product (see `composite`). The Rust viewer
 (crates/graft-ui/src/media/splat/raster.rs) draws by the same rules with 16 x 16 px tiles; a test holds the two equal on a small
 scene.
 
@@ -192,33 +192,71 @@ def _extents(p: Projected) -> tuple[torch.Tensor, torch.Tensor]:
     return torch.where(shows, torch.minimum(r, rx), zero), torch.where(shows, torch.minimum(r, ry), zero)
 
 
-def _pairs(p: Projected, rows: tuple[int, int], width: int, height: int, rank: torch.Tensor):
-    """Every (pixel, Gaussian) pair of the picture rows `rows` whose pixel lies inside the Gaussian's box (`_extents`), sorted by
-    pixel, then front to back (depth, then index): the pixels, the Gaussians."""
-    dev = p.means2d.device
-    m = p.means2d.detach()
-    rx, ry = _extents(p)
-    x0 = torch.ceil(m[:, 0] - rx - 0.5).clamp(0, width).to(torch.int64)
-    x1 = (torch.floor(m[:, 0] + rx - 0.5) + 1).clamp(0, width).to(torch.int64)
-    y0 = torch.ceil(m[:, 1] - ry - 0.5).clamp(rows[0], rows[1]).to(torch.int64)
-    y1 = (torch.floor(m[:, 1] + ry - 0.5) + 1).clamp(rows[0], rows[1]).to(torch.int64)
+def front_to_back(p: Projected) -> torch.Tensor:
+    """The Gaussians front to back (depth, then index)."""
+    return torch.sort(p.depths.detach(), stable=True).indices
+
+
+def _pairs(p: Projected, order: torch.Tensor, rows: tuple[int, int], width: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """Every (pixel, Gaussian) pair of the picture rows `rows` whose pixel lies inside the Gaussian's box (`_extents`), one Gaussian
+    after another in the order `order`: the pixels, counted from the first row's first, and the Gaussians (both int32)."""
+    m = p.means2d.detach()[order]
+    rx, ry = (e[order] for e in _extents(p))
+    x0 = torch.ceil(m[:, 0] - rx - 0.5).clamp(0, width).to(torch.int32)
+    x1 = (torch.floor(m[:, 0] + rx - 0.5) + 1).clamp(0, width).to(torch.int32)
+    y0 = torch.ceil(m[:, 1] - ry - 0.5).clamp(rows[0], rows[1]).to(torch.int32)
+    y1 = (torch.floor(m[:, 1] + ry - 0.5) + 1).clamp(rows[0], rows[1]).to(torch.int32)
     w, h = (x1 - x0).clamp_min(0), (y1 - y0).clamp_min(0)
     counts = torch.where((rx > 0) & (ry > 0), w * h, torch.zeros_like(w))
-    gauss = torch.repeat_interleave(torch.arange(len(counts), device=dev), counts)
-    start = torch.cumsum(counts, 0) - counts
-    local = torch.arange(len(gauss), device=dev) - start[gauss]
-    pixel = (y0[gauss] + local // w[gauss]) * width + x0[gauss] + local % w[gauss]
-    order = torch.argsort(pixel * len(rank) + rank[gauss])
-    return pixel[order], gauss[order]
+    here = counts.nonzero().flatten()
+    counts, w = counts[here], w[here]
+    corner = (y0[here] - rows[0]) * width + x0[here]
+    box = torch.repeat_interleave(torch.arange(len(here), device=m.device, dtype=torch.int32), counts)
+    start = (torch.cumsum(counts, 0) - counts).to(torch.int32)
+    local = torch.arange(len(box), device=m.device, dtype=torch.int32) - start.index_select(0, box)
+    across = w.index_select(0, box)
+    pixel = corner.index_select(0, box) + local // across * width + local % across
+    return pixel, order[here].to(torch.int32).index_select(0, box)
 
 
-def depth_rank(p: Projected) -> torch.Tensor:
-    """Every Gaussian's place front to back (depth, then index)."""
-    n = len(p.depths)
-    order = torch.sort(p.depths.detach(), stable=True).indices
-    rank = torch.empty(n, dtype=torch.int64, device=p.depths.device)
-    rank[order] = torch.arange(n, device=p.depths.device)
-    return rank
+@dataclass
+class BandPairs:
+    """The (pixel, Gaussian) pairs of a band of rows, sorted by pixel, then front to back: the Gaussians, and how many each pixel has
+    (4 bytes a pair to keep)."""
+
+    rows: tuple[int, int]
+    gauss: torch.Tensor  # [M] int32
+    per_pixel: torch.Tensor  # [n] the band's pixels
+
+    def pixels(self) -> torch.Tensor:
+        return torch.repeat_interleave(torch.arange(len(self.per_pixel), device=self.gauss.device, dtype=torch.int32), self.per_pixel)
+
+    def only(self, mask: torch.Tensor) -> BandPairs:
+        return BandPairs(self.rows, self.gauss[mask], torch.bincount(self.pixels()[mask], minlength=len(self.per_pixel)))
+
+
+def _alpha(p: Projected, pixel: torch.Tensor, gauss: torch.Tensor, top: int, width: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """Every pair's sigma (half the squared Mahalanobis distance) and alpha."""
+    # index_select, not indexing: its gradient is an index_add, which sums in the same order on every run, where an indexed
+    # read's (an index_put that accumulates) sums in the order the CPU's threads give.
+    d = p.means2d.index_select(0, gauss) - (torch.stack([pixel % width, pixel // width + top], -1).to(p.means2d.dtype) + 0.5)
+    con = p.conics.index_select(0, gauss)
+    sigma = 0.5 * (con[:, 0] * d[:, 0] ** 2 + con[:, 2] * d[:, 1] ** 2) + con[:, 1] * d[:, 0] * d[:, 1]
+    return sigma, (p.opacities.index_select(0, gauss) * torch.exp(-sigma)).clamp_max(ALPHA_MAX)
+
+
+def band_pairs(p: Projected, order: torch.Tensor, rows: tuple[int, int], width: int) -> tuple[BandPairs, torch.Tensor]:
+    """The pairs of the rows `rows` that show (alpha of at least 1/255), and their alphas, without gradients. The pairs are made front
+    to back, so a stable sort by pixel is all the sorting they need, and only the ones that show are sorted."""
+    with torch.no_grad():
+        pixel, gauss = _pairs(p, order, rows, width)
+        sigma, alpha = _alpha(p, pixel, gauss, rows[0], width)
+        shows = (sigma >= 0) & (alpha >= ALPHA_MIN)
+        del sigma
+        pixel, gauss, alpha = pixel[shows], gauss[shows], alpha[shows]
+        pixel, by_pixel = torch.sort(pixel, stable=True)
+        per_pixel = torch.bincount(pixel, minlength=(rows[1] - rows[0]) * width)
+        return BandPairs(rows, gauss.index_select(0, by_pixel), per_pixel), alpha.index_select(0, by_pixel)
 
 
 def bands(p: Projected, height: int, max_pairs: int) -> list[tuple[int, int]]:
@@ -230,46 +268,38 @@ def bands(p: Projected, height: int, max_pairs: int) -> list[tuple[int, int]]:
     return [(top, min(height, top + band)) for top in range(0, height, band)]
 
 
-def composite_band(p: Projected, rank: torch.Tensor, rows: tuple[int, int], width: int, height: int, *, depth: bool = False
-                   ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-    """The rows `rows` of the picture: the composited colour `[n, 3]` (without the background), the log of the transmittance left
-    `[n]` (float64) and, with `depth`, the composited camera depth `[n]`, n = the band's pixels."""
+def composite_pairs(p: Projected, pairs: BandPairs, width: int, *, alpha: torch.Tensor | None = None, depth: bool = False
+                    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None, torch.Tensor]:
+    """`composite_band` from the band's pairs (with their alphas when they are at hand), and which of the pairs counted (the picture
+    and its gradients are the same from those alone)."""
     dev, dtype = p.means2d.device, p.means2d.dtype
-    top, bottom = rows
-    count = (bottom - top) * width
+    count, gauss, pixel = len(pairs.per_pixel), pairs.gauss, pairs.pixels()
     rgb = torch.zeros(count, 3, device=dev, dtype=dtype)
     logt = torch.zeros(count, device=dev, dtype=torch.float64)
     dsum = torch.zeros(count, device=dev, dtype=dtype) if depth else None
-    pixel, gauss = _pairs(p, rows, width, height, rank)
-    if len(pixel) == 0:
-        return rgb, logt, dsum
-    px = torch.stack([pixel % width, pixel // width], -1).to(dtype) + 0.5
-    # index_select, not indexing: its gradient is an index_add, which sums in the same order on every run, where an indexed
-    # read's (an index_put that accumulates) sums in the order the CPU's threads give.
-    d = p.means2d.index_select(0, gauss) - px
-    con = p.conics.index_select(0, gauss)
-    sigma = 0.5 * (con[:, 0] * d[:, 0] ** 2 + con[:, 2] * d[:, 1] ** 2) + con[:, 1] * d[:, 0] * d[:, 1]
-    alpha = (p.opacities.index_select(0, gauss) * torch.exp(-sigma)).clamp_max(ALPHA_MAX)
-    keep = (sigma >= 0) & (alpha >= ALPHA_MIN)
-    pixel, gauss, alpha = pixel[keep], gauss[keep], alpha[keep]
-    if len(pixel) == 0:
-        return rgb, logt, dsum
+    if len(gauss) == 0:
+        return rgb, logt, dsum, torch.zeros(0, dtype=torch.bool, device=dev)
+    if alpha is None:
+        _, alpha = _alpha(p, pixel, gauss, pairs.rows[0], width)
     logs = torch.log1p(-alpha.to(torch.float64))
-    total = torch.cumsum(logs, 0)
-    before = total - logs
-    first = torch.ones(len(pixel), dtype=torch.bool, device=dev)
-    first[1:] = pixel[1:] != pixel[:-1]
-    segment = torch.cumsum(first.to(torch.int64), 0) - 1
-    before = before - before[first].index_select(0, segment)
+    before = torch.cumsum(logs, 0) - logs
+    first = (torch.cumsum(pairs.per_pixel, 0) - pairs.per_pixel).clamp_max(len(gauss) - 1)
+    before = before - before.index_select(0, first).index_select(0, pixel)
     counted = (before + logs) > math.log(T_MIN)
-    t_before = torch.exp(before).to(dtype)
-    weight = torch.where(counted, t_before * alpha, torch.zeros_like(alpha))
-    local = pixel - top * width
-    rgb = rgb.index_add(0, local, weight[:, None] * p.colors.index_select(0, gauss))
-    logt = logt.index_add(0, local, torch.where(counted, logs, torch.zeros_like(logs)))
+    weight = torch.where(counted, torch.exp(before).to(dtype) * alpha, torch.zeros_like(alpha))
+    rgb = rgb.index_add(0, pixel, weight[:, None] * p.colors.index_select(0, gauss))
+    logt = logt.index_add(0, pixel, torch.where(counted, logs, torch.zeros_like(logs)))
     if depth:
-        dsum = dsum.index_add(0, local, weight * p.depths.index_select(0, gauss))
-    return rgb, logt, dsum
+        dsum = dsum.index_add(0, pixel, weight * p.depths.index_select(0, gauss))
+    return rgb, logt, dsum, counted
+
+
+def composite_band(p: Projected, order: torch.Tensor, rows: tuple[int, int], width: int, *, depth: bool = False
+                   ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+    """The rows `rows` of the picture: the composited colour `[n, 3]` (without the background), the log of the transmittance left
+    `[n]` (float64) and, with `depth`, the composited camera depth `[n]`, n = the band's pixels."""
+    pairs, alpha = band_pairs(p, order, rows, width)
+    return composite_pairs(p, pairs, width, alpha=None if torch.is_grad_enabled() else alpha, depth=depth)[:3]
 
 
 def composite(p: Projected, width: int, height: int, background: torch.Tensor, *, max_pairs: int = 8_000_000,
@@ -282,12 +312,12 @@ def composite(p: Projected, width: int, height: int, background: torch.Tensor, *
     of it (a sum of logarithms in float64 per pixel); a Gaussian counts while the transmittance after it stays above 1e-4, which
     is gsplat's sequential rule."""
     dev, dtype = p.means2d.device, p.means2d.dtype
-    rank = depth_rank(p)
+    order = front_to_back(p)
     parts = []
     for rows in bands(p, height, max_pairs):
         if check is not None:
             check()
-        parts.append(composite_band(p, rank, rows, width, height, depth=depth))
+        parts.append(composite_band(p, order, rows, width, depth=depth))
     rgb = torch.cat([a for a, _, _ in parts])
     trans = torch.exp(torch.cat([b for _, b, _ in parts])).to(dtype)
     rgb = rgb + trans[:, None] * background.to(device=dev, dtype=dtype)

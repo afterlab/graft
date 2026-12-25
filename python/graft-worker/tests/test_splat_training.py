@@ -345,6 +345,74 @@ class Training(unittest.TestCase):
             T.draw(params, CM.camera(cams, 1), 0, True, lambda rgb, a: ((rgb - imgs[0]) ** 2).mean() + a.mean(), 300)
         self.assertEqual(len(passes), 1)
 
+    def crowd(self, n=150, size=24):
+        """Overlapping Gaussians, many of them nearly opaque, so pixels fill up and stop counting: parameters and a camera."""
+        gen = torch.Generator().manual_seed(5)
+        _, cams, imgs, _ = scene(n=10, frames=2, size=size)
+        v = {"means": torch.randn(n, 3, generator=gen) * 0.4, "scales": torch.randn(n, 3, generator=gen) * 0.5 - 1.8,
+             "quats": torch.randn(n, 4, generator=gen), "opacities": torch.randn(n, generator=gen) * 3 + 1,
+             "sh0": torch.rand(n, 3, generator=gen), "shN": torch.randn(n, 3, 3, generator=gen) * 0.1}
+        return {k: torch.nn.Parameter(x) for k, x in v.items()}, CM.camera(cams, 1), lambda rgb, a: ((rgb - imgs[0]) ** 2).mean() + a.mean()
+
+    def drawn(self, params, cam, loss, max_pairs):
+        for p in params.values():
+            p.grad = None
+        rgb, alpha, value = T.draw(params, cam, 1, True, loss, max_pairs)
+        return rgb, alpha, value, {k: p.grad.clone() for k, p in params.items()}
+
+    def test_the_picture_and_gradients_are_the_plain_rules(self):
+        """Against the rules written out pixel by pixel: every Gaussian at every pixel, front to back, a running product."""
+        params, cam, loss = self.crowd()
+        p = R.project(*(params[k].double() for k in ("means", "quats", "scales", "opacities", "sh0", "shN")), cam, True)
+        order = torch.sort(p.depths.detach(), stable=True).indices
+        order = order[p.radii[order] > 0]
+        ys, xs = torch.meshgrid(torch.arange(24) + 0.5, torch.arange(24) + 0.5, indexing="ij")
+        rgb, left, full = torch.zeros(24, 24, 3).double(), torch.ones(24, 24).double(), torch.zeros(24, 24, dtype=torch.bool)
+        for i in order.tolist():
+            dx, dy = p.means2d[i, 0] - xs, p.means2d[i, 1] - ys
+            a = p.opacities[i] * torch.exp(-0.5 * (p.conics[i, 0] * dx ** 2 + p.conics[i, 2] * dy ** 2) - p.conics[i, 1] * dx * dy)
+            a = a.clamp_max(R.ALPHA_MAX)
+            a = torch.where((dx.abs() <= p.radii[i]) & (dy.abs() <= p.radii[i]) & (a >= R.ALPHA_MIN) & ~full, a, torch.zeros_like(a))
+            full = full | ((a > 0) & (left * (1 - a) <= R.T_MIN))
+            a = torch.where(full, torch.zeros_like(a), a)
+            rgb, left = rgb + (left * a)[..., None] * p.colors[i], left * (1 - a)
+        self.assertTrue(bool(full.any()))
+        want_loss = loss(rgb, 1 - left)
+        want = dict(zip(params, torch.autograd.grad(want_loss, list(params.values()))))
+        for max_pairs in (10 ** 9, 2000):
+            got_rgb, got_alpha, _, grads = self.drawn(params, cam, loss, max_pairs)
+            self.assertLess(float((got_rgb - rgb).abs().max()), 1e-5)
+            self.assertLess(float((got_alpha - (1 - left)).abs().max()), 1e-5)
+            for k in params:
+                self.assertLess(float((grads[k] - want[k]).norm() / want[k].norm()), 1e-4, k)
+
+    def test_a_step_sorts_its_pairs_once(self):
+        """The pairs were made and sorted for the picture, and again for its gradients."""
+        params, cam, loss = self.crowd()
+        with torch.no_grad():
+            p = R.project(*(params[k] for k in ("means", "quats", "scales", "opacities", "sh0", "shN")), cam, True)
+        count = len(R.bands(p, cam.height, 2000))
+        self.assertGreater(count, 2)
+        with mock.patch.object(R, "_pairs", wraps=R._pairs) as made:
+            self.drawn(params, cam, loss, 2000)
+        self.assertEqual(made.call_count, count)
+
+    def test_pairs_beyond_the_room_for_them_are_sorted_again(self):
+        """A step keeps a set number of sorted pairs, so its memory does not grow with the splat; the gradients do not change."""
+        params, cam, loss = self.crowd()
+        want = self.drawn(params, cam, loss, 2000)
+        with mock.patch.object(R, "_pairs", wraps=R._pairs) as made:
+            self.drawn(params, cam, loss, 2000)
+            once = made.call_count
+            for room, times in ((0, 2 * once), (1, None)):
+                made.reset_mock()
+                with mock.patch.object(T, "KEPT_BANDS", room):
+                    got = self.drawn(params, cam, loss, 2000)
+                self.assertEqual(made.call_count, times) if times else self.assertIn(made.call_count, range(once + 1, 2 * once))
+                self.assertTrue(torch.equal(got[0], want[0]) and torch.equal(got[1], want[1]))
+                for k in params:
+                    self.assertLess(float((got[3][k] - want[3][k]).norm() / want[3][k].norm()), 1e-5, k)
+
     def test_boxes_cut_to_where_alpha_shows_give_the_same_picture(self):
         gen = torch.Generator().manual_seed(4)
         n = 300
@@ -357,9 +425,9 @@ class Training(unittest.TestCase):
         square = (torch.where(p.radii > 0, p.radii.float(), 0.0),) * 2
         with mock.patch.object(R, "_extents", lambda q: square):  # the 3-sigma squares alone
             want = R.composite(p, 40, 40, torch.zeros(3))
-            many = len(R._pairs(p, (0, 40), 40, 40, R.depth_rank(p))[0])
+            many = len(R._pairs(p, R.front_to_back(p), (0, 40), 40)[0])
         got = R.composite(p, 40, 40, torch.zeros(3))
-        few = len(R._pairs(p, (0, 40), 40, 40, R.depth_rank(p))[0])
+        few = len(R._pairs(p, R.front_to_back(p), (0, 40), 40)[0])
         self.assertTrue(torch.equal(want[0], got[0]) and torch.equal(want[1], got[1]))
         self.assertLess(few, 0.7 * many)
         self.assertTrue(bool((tight[0] <= p.radii).all()))

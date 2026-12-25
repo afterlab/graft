@@ -10,8 +10,9 @@ held out for the PSNR inside the matte. At the end the splat is turned upright: 
 video's camera up, the first camera in front (-z), so the 3D pack's viewers and renders see it standing.
 
 Memory: the frames are written once as bytes to a file in the job's folder and read one at a time; a picture is composited in bands
-of rows, and when it needs more than one band the bands are differentiated one after another (the picture is composited once without
-gradients for the loss, then each band again with them), so the run holds the Gaussians' projection and one band at a time.
+of rows and the bands are differentiated one after another (the picture is composited once without gradients for the loss, then each
+band again with them, from the pairs sorted for the first pass), so the run holds the Gaussians' projection, one band at a time and
+the sorted pairs, of which it keeps a set number at 4 bytes each.
 """
 
 from __future__ import annotations
@@ -26,13 +27,14 @@ import torch.nn.functional as F
 
 from graft_3d.splat import cameras as C
 from graft_3d.splat.mcmc import MCMC
-from graft_3d.splat.rasterize import SH_C0, Camera, bands, composite_band, depth_rank, project
+from graft_3d.splat.rasterize import SH_C0, BandPairs, Camera, band_pairs, bands, composite_band, composite_pairs, front_to_back, project
 from graft_3d.splat.value import Splat
 from graft_core.toolkit.cameras import Cameras
 
 HELD_EVERY = 12  # every 12th frame from frame 1 is held out (H3-Splat)
 EVAL_GREY = 0.59
 MAX_PAIRS = 6_000_000  # (pixel, Gaussian) pairs per band while training
+KEPT_BANDS = 50  # bands' worth of sorted pairs a step keeps at most for its gradients (4 bytes each); the rest are sorted again
 
 
 @dataclass
@@ -141,6 +143,12 @@ def psnr(a: torch.Tensor, b: torch.Tensor) -> float:
     return float(-10 * torch.log10(((a - b) ** 2).mean().clamp_min(1e-12)))
 
 
+def picture(parts: list[tuple[torch.Tensor, torch.Tensor]], w: int, h: int) -> tuple[torch.Tensor, torch.Tensor]:
+    """The colour `[H, W, 3]` and alpha `[H, W]` of a picture from its bands' colours and log transmittances."""
+    rgb = torch.cat([rgb for rgb, _ in parts])
+    return rgb.reshape(h, w, 3), (1 - torch.exp(torch.cat([logt for _, logt in parts]))).to(rgb.dtype).reshape(h, w)
+
+
 def draw(params: dict[str, torch.Tensor], cam: Camera, sh_degree: int, antialiased: bool, image_loss: Callable | None = None,
          max_pairs: int = MAX_PAIRS) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
     """The colour (without background) `[H, W, 3]` and alpha `[H, W]` of the Gaussians from `cam`. With `image_loss(rgb, alpha)`
@@ -149,28 +157,26 @@ def draw(params: dict[str, torch.Tensor], cam: Camera, sh_degree: int, antialias
     shn = params["shN"][:, :k]
     w, h = cam.width, cam.height
 
-    def full(p, rank, rows_list):
-        parts = [composite_band(p, rank, rows, w, h) for rows in rows_list]
-        rgb = torch.cat([a for a, _, _ in parts]).reshape(h, w, 3)
-        alpha = (1 - torch.exp(torch.cat([b for _, b, _ in parts]))).to(rgb.dtype).reshape(h, w)
-        return rgb, alpha
-
     if image_loss is None:
         with torch.no_grad():
             p = project(params["means"], params["quats"], params["scales"], params["opacities"], params["sh0"], shn, cam, antialiased)
-            rgb, alpha = full(p, depth_rank(p), bands(p, h, max_pairs))
-        return rgb, alpha, None
+            order = front_to_back(p)
+            parts = [composite_band(p, order, rows, w)[:2] for rows in bands(p, h, max_pairs)]
+        return *picture(parts, w, h), None
     p = project(params["means"], params["quats"], params["scales"], params["opacities"], params["sh0"], shn, cam, antialiased)
-    rank = depth_rank(p)
-    rows_list = bands(p, h, max_pairs)
-    if len(rows_list) == 1:
-        rgb, alpha = full(p, rank, rows_list)
-        loss = image_loss(rgb, alpha)
-        if loss.requires_grad:  # else no Gaussian is in the picture: nothing to learn from it
-            loss.backward()
-        return rgb.detach(), alpha.detach(), loss.detach()
+    # The pairs are sorted once: those the picture counts are kept for the gradients, as far as the room for them goes.
+    kept: list[tuple[tuple[int, int], BandPairs | None] | None] = []
+    parts, room = [], KEPT_BANDS * max_pairs
     with torch.no_grad():
-        rgb, alpha = full(p, rank, rows_list)
+        order = front_to_back(p)
+        for rows in bands(p, h, max_pairs):
+            pairs, a = band_pairs(p, order, rows, w)
+            rgb, logt, _, counted = composite_pairs(p, pairs, w, alpha=a)
+            parts.append((rgb, logt))
+            room -= int(counted.sum())
+            kept.append((rows, pairs.only(counted) if room >= 0 else None))
+            del pairs, a, counted  # before the next band's are made
+        rgb, alpha = picture(parts, w, h)
     rgb_d, alpha_d = rgb.clone().requires_grad_(True), alpha.clone().requires_grad_(True)
     loss = image_loss(rgb_d, alpha_d)
     g_rgb, g_alpha = torch.autograd.grad(loss, [rgb_d, alpha_d])
@@ -179,8 +185,11 @@ def draw(params: dict[str, torch.Tensor], cam: Camera, sh_degree: int, antialias
     # cost bands x Gaussians, and both grow with the splat.
     learned = ("means2d", "conics", "opacities", "colors")
     held = replace(p, **{k: getattr(p, k).detach().requires_grad_(True) for k in learned})
-    for rows in rows_list:
-        band_rgb, band_logt, _ = composite_band(held, rank, rows, w, h)
+    for i, (rows, pairs) in enumerate(kept):
+        kept[i] = None  # a band's pairs go once it is done, so the bands sorted again have their room
+        if pairs is None:
+            pairs, _ = band_pairs(p, order, rows, w)
+        band_rgb, band_logt, _, _ = composite_pairs(held, pairs, w)
         s = slice(rows[0] * w, rows[1] * w)
         if band_rgb.requires_grad:  # else no Gaussian reaches these rows
             torch.autograd.backward([band_rgb, (1 - torch.exp(band_logt)).to(band_rgb.dtype)], [g_rgb[s], g_alpha[s]])
