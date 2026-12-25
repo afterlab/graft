@@ -548,6 +548,43 @@ async fn one_file_fails_the_others_arrive_and_retry_gets_it() {
     engine.shutdown().await;
 }
 
+/// Progress is told from the download's own threads while Pause and Resume are told from the caller's: listeners must
+/// hear the changes in the order they were made, or a late "Downloading" follows "Paused".
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_are_told_in_the_order_they_were_made() {
+    let mut home = Home::new("order");
+    two_files(&mut home);
+    let engine = home.engine().await;
+    let doc = opened(&engine, graph(json!({})));
+    let p = engine.prepare(clicked(&doc)).await.expect("it begins");
+    over(&engine, &p.id).await;
+    let events = engine.stream();
+    std::thread::scope(|s| {
+        for _ in 0..8 {
+            let (engine, id) = (&engine, &p.id);
+            s.spawn(move || {
+                for _ in 0..2000 {
+                    // The number of the change, as the speed.
+                    engine.change(id, false, |k| k.shown.bytes_per_sec += 1);
+                }
+            });
+        }
+    });
+    let mut last = 0;
+    while let Ok(e) = events.try_recv() {
+        if let EngineEvent::Preparation { preparation } = e {
+            assert!(
+                preparation.bytes_per_sec > last,
+                "{last} then {}",
+                preparation.bytes_per_sec
+            );
+            last = preparation.bytes_per_sec;
+        }
+    }
+    assert!(last > 0);
+    engine.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn pause_keeps_what_is_here_and_resume_goes_on_from_there() {
     let mut home = Home::new("pause");

@@ -137,6 +137,7 @@ impl LocalEngine {
         save: bool,
         f: impl FnOnce(&mut Kept),
     ) -> Option<Preparation> {
+        let _in_order = lock(&self.preparing.told);
         let shown = {
             let mut jobs = lock(&self.preparing.jobs);
             let kept = &mut jobs.iter_mut().find(|j| j.kept.shown.id == id)?.kept;
