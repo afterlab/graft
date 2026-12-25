@@ -152,6 +152,8 @@ const TAGS: &[(&str, &str)] = &[
     ("relayvsr", "RelayVSR"),
     ("sam3", "SAM 3"),
     ("sand3d", "Sand3D"),
+    ("tatami", "Comfy Tatami"),
+    ("pbr", "PBR"),
     ("seedvr2", "SeedVR2"),
     ("trellis2", "TRELLIS.2"),
     ("vace", "VACE"),

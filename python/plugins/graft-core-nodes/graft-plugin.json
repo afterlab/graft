@@ -5985,6 +5985,83 @@
       }
     },
     {
+      "id": "ImageOffset",
+      "version": "1.0",
+      "title": "Offset image",
+      "category": "image/transform",
+      "description": "Move a picture sideways and down; what leaves at one edge comes back at the other. At 50 % the edges meet in the middle, where a seam of a texture that should tile is easy to see.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Float",
+          "label": "Right (%)",
+          "description": "Per cent of the width; below 0 moves left.",
+          "constraints": {
+            "min": -100.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        },
+        {
+          "name": "y",
+          "ty": "Float",
+          "label": "Down (%)",
+          "description": "Per cent of the height; below 0 moves up.",
+          "constraints": {
+            "min": -100.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.offset:image_offset",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ImageOffset",
+        "make tileable check",
+        "offset",
+        "roll",
+        "seam",
+        "seamless",
+        "shift",
+        "tileable",
+        "wrap"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
       "id": "ImageScale",
       "version": "1.0",
       "title": "Scale image",
@@ -6249,6 +6326,258 @@
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "ImageToMaterialTatami",
+      "version": "1.0",
+      "title": "Image to material (Tatami)",
+      "category": "image/io",
+      "description": "Make the five maps of a PBR material from one picture of a surface, seen straight from above: base colour (without light and shadow), normal, height, roughness and ambient occlusion. Comfy Tatami's five LoRAs run on Qwen-Image-Edit 2509, one step each, at the picture's own size (made for 1024 to 2048 pixels). Tile keeps the maps seamless when the picture is; turn it off for a picture whose edges do not join. Put the maps together with Make material: the normal map is OpenGL (green points up).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One picture of a surface.",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "description": "Qwen-Image-Edit 2509.",
+          "constraints": {}
+        },
+        {
+          "name": "base_color_lora",
+          "ty": "ModelFile<lora>",
+          "label": "Base colour LoRA",
+          "description": "comfy_tatami_basecolor.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "normal_lora",
+          "ty": "ModelFile<lora>",
+          "label": "Normal LoRA",
+          "description": "comfy_tatami_normal.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "height_lora",
+          "ty": "ModelFile<lora>",
+          "label": "Height LoRA",
+          "description": "comfy_tatami_height.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "roughness_lora",
+          "ty": "ModelFile<lora>",
+          "label": "Roughness LoRA",
+          "description": "comfy_tatami_roughness.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "ao_lora",
+          "ty": "ModelFile<lora>",
+          "label": "AO LoRA",
+          "description": "comfy_tatami_ao.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "albedo",
+          "ty": "Conditioning<A>",
+          "label": "Albedo conditioning",
+          "description": "marigold_v2_albedo_conditioning.safetensors",
+          "constraints": {}
+        },
+        {
+          "name": "depth",
+          "ty": "Conditioning<A>",
+          "label": "Depth conditioning",
+          "description": "marigold_v2_depth_conditioning.safetensors",
+          "constraints": {}
+        },
+        {
+          "name": "normals",
+          "ty": "Conditioning<A>",
+          "label": "Normals conditioning",
+          "description": "marigold_v2_normals_conditioning.safetensors",
+          "constraints": {}
+        },
+        {
+          "name": "albedo_vae",
+          "ty": "Vae<A>",
+          "label": "Albedo VAE",
+          "description": "marigold_v2_albedo_vae.safetensors",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "depth_vae",
+          "ty": "Vae<A>",
+          "label": "Depth VAE",
+          "description": "marigold_v2_depth_log_stage2_vae.safetensors",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "normals_vae",
+          "ty": "Vae<A>",
+          "label": "Normals VAE",
+          "description": "marigold_v2_normals_vae.safetensors",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "tile_x",
+          "ty": "Bool",
+          "label": "Tile left to right",
+          "description": "The picture's left and right edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "tile_y",
+          "ty": "Bool",
+          "label": "Tile top to bottom",
+          "description": "The picture's top and bottom edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "base_color",
+          "ty": "Image",
+          "label": "Base colour",
+          "description": "sRGB."
+        },
+        {
+          "name": "normal",
+          "ty": "Image",
+          "description": "Unit vectors, OpenGL (green points up)."
+        },
+        {
+          "name": "height",
+          "ty": "Image",
+          "description": "White is the highest point, black the lowest."
+        },
+        {
+          "name": "roughness",
+          "ty": "Image"
+        },
+        {
+          "name": "ao",
+          "ty": "Image",
+          "label": "AO"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.tatami:image_to_material",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "albedo_vae",
+          "depth_vae",
+          "normals_vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "albedo",
+        "comfy tatami",
+        "delight",
+        "height map",
+        "maps",
+        "marigold",
+        "normal map",
+        "pbr",
+        "roughness",
+        "svbrdf",
+        "texture"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
       }
     },
     {
@@ -7347,6 +7676,76 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/checkpoint": "Checkpoint"
+      }
+    },
+    {
+      "id": "LoadConditioning",
+      "version": "1.0",
+      "title": "Load conditioning",
+      "category": "conditioning",
+      "description": "Load an encoded prompt from a safetensors file that holds one tensor named `conditioning` (1 x tokens x width), such as the Marigold v2 prompts for Qwen-Image-Edit 2509. The width says which model family it is for.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<embedding>",
+          "widget": {
+            "model": {
+              "kind": "embedding",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.conditioning.load:load_conditioning",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "conditioning file",
+        "embedding",
+        "marigold",
+        "prompt embedding",
+        "stored prompt",
+        "text embeds"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
       }
     },
     {
@@ -15099,6 +15498,182 @@
       "category_labels": {
         "sampling": "Sampling",
         "sampling/sigmas": "Sigmas"
+      }
+    },
+    {
+      "id": "SeamlessTiling",
+      "version": "1.0",
+      "title": "Seamless tiling",
+      "category": "sampling/advanced",
+      "description": "Make a model's pictures tile: the left and right edges, the top and bottom edges, or both join without a seam. For Qwen-Image (also Edit and Layered) and MiniMax H3-Image. Use Seamless tiling (VAE) on the VAE too. A picture given as a reference wraps when it has the size of the result. A ControlNet patch beside the model does not wrap.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "tile_x",
+          "ty": "Bool",
+          "label": "Tile left to right",
+          "description": "The left and right edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "tile_y",
+          "ty": "Bool",
+          "label": "Tile top to bottom",
+          "description": "The top and bottom edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.seamless.nodes:seamless_tiling",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "circular",
+        "pattern",
+        "repeat",
+        "seamless",
+        "texture",
+        "tileable",
+        "torus",
+        "wrap"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
+    },
+    {
+      "id": "SeamlessTilingVAE",
+      "version": "1.0",
+      "title": "Seamless tiling (VAE)",
+      "category": "latent/vae",
+      "description": "Make a VAE treat pictures as tiles: at each edge it sees what lies on the other side, so a picture encoded or decoded with it joins without a seam. For the picture and video VAEs. The picture's sides should be multiples of the model's step: what is cropped off is missing at the join.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "tile_x",
+          "ty": "Bool",
+          "label": "Tile left to right",
+          "description": "The left and right edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "tile_y",
+          "ty": "Bool",
+          "label": "Tile top to bottom",
+          "description": "The top and bottom edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "caps_from": "vae"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.seamless.nodes:seamless_tiling_vae",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "circular",
+        "pattern",
+        "repeat",
+        "seamless",
+        "texture",
+        "tileable",
+        "wrap"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
       }
     },
     {
@@ -23299,6 +23874,21 @@
       "description": "Wan 2.2 VAE (decoder only)"
     },
     {
+      "kind": "embedding",
+      "arch": "qwen_image",
+      "tensors": [
+        {
+          "name": "conditioning",
+          "shape": [
+            1,
+            null,
+            3584
+          ]
+        }
+      ],
+      "description": "Stored conditioning (one encoded prompt)"
+    },
+    {
       "kind": "diffusion_model",
       "arch": "anima",
       "prefixes": [
@@ -28113,6 +28703,331 @@
       }
     },
     {
+      "id": "qwen-image-edit-2509-int8",
+      "title": "Qwen-Image-Edit 2509 (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "diffusion_models/qwen_image_edit_2509_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/qwen_image_edit_2509_int8_convrot.safetensors",
+          "size": 20499083752,
+          "sha256": "638402843782296122f42f2ff557a63a9535c4fbc3f6978308042c8d0f4012b4"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-basecolor-lora",
+      "title": "Comfy Tatami base colour LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_basecolor.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_basecolor.safetensors",
+          "size": 1703764632,
+          "sha256": "fb97e312b490a2e073da00caaa06e5d188870d07ca9525c8b793ffd75b84696b"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-normal-lora",
+      "title": "Comfy Tatami normal LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_normal.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_normal.safetensors",
+          "size": 1703764632,
+          "sha256": "abf70eb210157341aa0fb68da64f84e589fa51c8a7b2e23bab519998f5e60a67"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-height-lora",
+      "title": "Comfy Tatami height LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_height.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_height.safetensors",
+          "size": 1703764632,
+          "sha256": "f609663cd0172cd1a3afdaa8298edde8880d8eaad81603a9cf468bc917a3005d"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-roughness-lora",
+      "title": "Comfy Tatami roughness LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_roughness.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_roughness.safetensors",
+          "size": 1703764632,
+          "sha256": "f77284ce4e47e8c75f8514667d76ff1974cde3435673188e3930834587c0beaa"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-ao-lora",
+      "title": "Comfy Tatami AO LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_ao.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_ao.safetensors",
+          "size": 1703764632,
+          "sha256": "42da1fdc5b1a8532a60c9558a0e2276f78362e2576257588ea64e30f27b98b5c"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-albedo-vae",
+      "title": "Marigold v2 albedo VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "vae/marigold_v2_albedo_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/marigold_v2_albedo_vae.safetensors",
+          "size": 253806278,
+          "sha256": "91524d3ecafcbb25ceea3d7a76b09581eb27664fb1ba09996db3da2b1f91563f"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-depth-vae",
+      "title": "Marigold v2 depth VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "vae/marigold_v2_depth_log_stage2_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/marigold_v2_depth_log_stage2_vae.safetensors",
+          "size": 253806278,
+          "sha256": "0c1a95f7410678a93b59ba42b3a069f50b54ff9f6e35525699eb8fcd63ce332c"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-normals-vae",
+      "title": "Marigold v2 normals VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "vae/marigold_v2_normals_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/marigold_v2_normals_vae.safetensors",
+          "size": 253806278,
+          "sha256": "66db6213a47b53e8835df48c9977f06cd74c9a973c6f0ac4d65a725de03add71"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-albedo-conditioning",
+      "title": "Marigold v2 albedo conditioning",
+      "kind": "embedding",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "embeddings/marigold_v2_albedo_conditioning.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "embeddings/marigold_v2_albedo_conditioning.safetensors",
+          "size": 2573432,
+          "sha256": "f3d70cc7d4d37743e3f4da197b97a2d2847a8a172a50f86112642ecfa99834fd"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-depth-conditioning",
+      "title": "Marigold v2 depth conditioning",
+      "kind": "embedding",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "embeddings/marigold_v2_depth_conditioning.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "embeddings/marigold_v2_depth_conditioning.safetensors",
+          "size": 2422904,
+          "sha256": "9f5c00a2df993136c541cdbc37bcfb81ab1ba81adaec25bfb9cbfff81edd7c9c"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-normals-conditioning",
+      "title": "Marigold v2 normals conditioning",
+      "kind": "embedding",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "embeddings/marigold_v2_normals_conditioning.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "embeddings/marigold_v2_normals_conditioning.safetensors",
+          "size": 2537592,
+          "sha256": "a0f82526b471482dfb2c2403aa63582f7732241d706f1f5b0daeda88762eeb5f"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-edit-2509-q4",
+      "title": "Qwen-Image-Edit 2509 (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/Qwen-Image-Edit-2509-GGUF",
+        "revision": "84a3006979126011422eeeefe0c9485ddf431ef5",
+        "patterns": [
+          "Qwen-Image-Edit-2509-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "Qwen-Image-Edit-2509-Q4_K_M.gguf",
+          "size": 13065746976,
+          "sha256": "08f27cdf3e760edef5136ab0afdb9d3ed7a2799bd730b8d5cd9ecb291d808425"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
       "id": "qwen-image-layered-fp8",
       "title": "Qwen-Image-Layered (fp8)",
       "kind": "diffusion_model",
@@ -30398,6 +31313,6 @@
       }
     }
   ],
-  "manifest_hash": "7bc0995754fa92df412cd1a6498e73bacaa926e0bc4b17eb1d0faa9c99448138",
-  "code_hash": "792f4ac47545527d1791e73af8717128366298163da4323cb275c22685a03738"
+  "manifest_hash": "73eef0f88f4a148ece3ed3b0275fae090083bfb330a80baab255df450e718fe7",
+  "code_hash": "7d2fabc3718303dc7ae76f9ef417175435ffd7eb32b505c4db1ae0fa368bf55e"
 }

@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 533 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (185), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (73), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (45), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 538 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (190), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (73), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (45), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -178,6 +178,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Sampler (advanced) | `graft.core@1.5/SamplerAdvanced` | Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers. |
 | Step cache | `graft.core@1.0/StepCache` | Faster sampling by reusing the network's recent work on steps where its input barely changed. fbcache (First Block Cache) runs the first transformer block every step and skips the rest when that block's change is under the threshold; teacache skips the whole network call while the estimated change of the network's output (its input change times the rate measured between computed calls) stays under it and also works for the SD 1.5 and SDXL UNets; auto picks fbcache for transformer models and teacache otherwise. Higher thresholds skip more and change the picture more (fbcache about 0.08 to 0.15, teacache on a UNet about 0.1 to 0.2); 0 never skips and gives the same picture as without this node. The first step, the last step and steps outside start to end percent (progress 0 to 1) always run: the defaults keep the first 20 % (where the composition forms) and the last 10 % (fine detail) uncached; max consecutive skips (0: no limit) forces a full step after that many skips. The log says how many network calls were skipped. |
 | Variation seed | `graft.core@1.0/VariationSeed` | Small changes to a picture you like: the sampler's starting noise is blended (spherical interpolation) from its own seed towards the noise of the variation seed. Strength 0 gives exactly the sampler's seed, 1 the variation seed's noise; about 0.05 to 0.3 keeps the composition. Noise added during sampling by ancestral and SDE samplers still comes from the sampler's seed. |
+| Seamless tiling | `graft.core@1.0/SeamlessTiling` | Make a model's pictures tile: the left and right edges, the top and bottom edges, or both join without a seam. For Qwen-Image (also Edit and Layered) and MiniMax H3-Image. Use Seamless tiling (VAE) on the VAE too. A picture given as a reference wraps when it has the size of the result. A ControlNet patch beside the model does not wrap. |
 
 ### Guidance
 
@@ -225,6 +226,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Conditioning set area | `graft.core@1.0/ConditioningSetArea` | Limit a conditioning to a rectangle in pixels (x, y from the top left), with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture. |
 | Conditioning set area (percent) | `graft.core@1.0/ConditioningSetAreaPercent` | Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size, with a soft edge. On SD 1.x, SDXL, FLUX.1 and Z-Image that part of the one picture reads this prompt in attention; on other models the model runs on that part and the result is pasted back. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture. |
 | Conditioning set mask | `graft.core@1.0/ConditioningSetMask` | Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. On SD 1.x, SDXL, FLUX.1 and Z-Image the regions share one picture (each region's part reads its own prompt in attention). mask_bounds runs the model on the mask's bounding box only on other models (more detail for small regions); default lets it see the whole picture. |
+| Load conditioning | `graft.core@1.0/LoadConditioning` | Load an encoded prompt from a safetensors file that holds one tensor named `conditioning` (1 x tokens x width), such as the Marigold v2 prompts for Qwen-Image-Edit 2509. The width says which model family it is for. |
 
 ### Combine and Concat
 
@@ -387,6 +389,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Wan Animate decode | `graft.core@1.0/WanAnimateDecode` | Decode a Wan Animate or Animate-2 segment: the reference latent frame is dropped, a continuing segment drops its overlap frames, and the result is appended to the video so far. max_frames (0 = all) cuts the video to the driving clip's length; optional audio is fitted to it. |
 | Wan InfiniteTalk decode | `graft.core@1.0/WanInfiniteTalkDecode` | Decode an InfiniteTalk / MultiTalk clip: a clip that continues the video drops its motion frames, the rest is appended to the video so far. With the speech wired the video is cut to the speech's length (the last clip runs past it) and the speech is muxed in. |
 | Wan S2V decode | `graft.core@1.0/WanS2VDecode` | Decode a Wan S2V clip the way the release does: behind its motion frames (or, for the first clip, its reference latent, then the first 3 frames dropped), and append it to the previous video. Optional audio is fitted to the whole video. |
+| Seamless tiling (VAE) | `graft.core@1.0/SeamlessTilingVAE` | Make a VAE treat pictures as tiles: at each edge it sees what lies on the other side, so a picture encoded or decoded with it joins without a seam. For the picture and video VAEs. The picture's sides should be multiples of the model's step: what is cropped off is missing at the join. |
 
 ### Audio-Video
 
@@ -479,6 +482,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Make material | `graft.media@1.0/MakeMaterial` | Put a PBR material together from its maps. Only the base colour is needed: a map that is not given is flat, half rough (0.5), unoccluded, at the middle height and not metal. The other maps are resized to the base colour's size; a grey map is the mean of the picture's channels. |
 | Save material | `graft.media@1.0/SaveMaterial` | Write a material to a folder `<prefix>_NNNNN` in the output folder: `_basecolor.png`, `_normal.png`, `_height.png` (16-bit), `_roughness.png`, `_ao.png`, `_metallic.png` when it has one, and `material.json` naming them and their conventions. |
 | Split material | `graft.media@1.0/SplitMaterial` | The maps of a material as pictures (grey maps in all three channels; metallic is black where the material has none), its normal convention and its tiling. |
+| Image to material (Tatami) | `graft.core@1.0/ImageToMaterialTatami` | Make the five maps of a PBR material from one picture of a surface, seen straight from above: base colour (without light and shadow), normal, height, roughness and ambient occlusion. Comfy Tatami's five LoRAs run on Qwen-Image-Edit 2509, one step each, at the picture's own size (made for 1024 to 2048 pixels). Tile keeps the maps seamless when the picture is; turn it off for a picture whose edges do not join. Put the maps together with Make material: the normal map is OpenGL (green points up). |
 
 ### Size
 
@@ -510,6 +514,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Transform | `graft.utils@1.0/Transform` | Scale about the image size (Lanczos), rotate around the centre (bicubic, same canvas) and translate on a same-size black canvas, in that order. |
 | Move image | `graft.utils@1.0/Translate` | Move the image by (x_offset, y_offset) pixels on a same-size black canvas; what moves off the edge is cut. |
 | XY grid | `graft.utils@1.1/XYGrid` | An image grid with a label above every column and beside every row, for comparing a sweep. `images` are read row by row; the column count is `columns`, or the number of x labels when `columns` is 0. With no y labels there is one label row only. An optional title sits on top. |
+| Offset image | `graft.core@1.0/ImageOffset` | Move a picture sideways and down; what leaves at one edge comes back at the other. At 50 % the edges meet in the middle, where a seam of a texture that should tile is easy to see. |
 
 ### Upscale
 

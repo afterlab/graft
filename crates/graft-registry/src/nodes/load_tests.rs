@@ -619,6 +619,7 @@ const PROPER_NAMES: &[&str] = &[
     "Qwen",
     "Redux",
     "Stable",
+    "Tatami",
     "Wan",
 ];
 

@@ -20,6 +20,7 @@ const FAMILIES: &[(&str, &str)] = &[
     ("anima", "Anima"),
     ("chatterbox", "Chatterbox"),
     ("cohere", "Cohere Transcribe"),
+    ("tatami", "Comfy Tatami"),
     ("direct3d-v3", "Direct3D-V3"),
     ("dust", "Dust"),
     ("face_restore", "Face restoration"),
