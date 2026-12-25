@@ -43,6 +43,20 @@ pub(crate) fn glob(pattern: &str, text: &str) -> bool {
     rest.ends_with(parts[parts.len() - 1])
 }
 
+/// Files made for one workflow in the layout of a family's own: Marigold v2's autoencoders decode maps of a surface, not pictures, and
+/// Comfy Tatami's LoRAs make them. Only a pattern that names them takes one.
+const NAMED_ONLY: &[&str] = &["marigold", "tatami"];
+
+/// [`glob`] for the file of a slot.
+pub(super) fn name_fits(pattern: &str, name: &str) -> bool {
+    let (p, n) = (pattern.to_lowercase(), name.to_lowercase());
+    let file = n.rsplit('/').next().unwrap_or(&n);
+    glob(&p, &n)
+        && NAMED_ONLY
+            .iter()
+            .all(|w| p.contains(w) || !file.contains(w))
+}
+
 /// The architecture a reference asks for, as an installed file has it: a prefix of its architecture
 /// (`flux1` finds `flux1.dev`), its sub-type (`clip_l`, `t5xxl`), or both (`wan21.i2v14b`).
 pub(super) fn arch_fits(wanted: &str, e: &ModelEntry) -> bool {
@@ -116,16 +130,19 @@ const VARIANT_WORDS: &[&str] = &[
     "skyreels",
 ];
 
-/// 0 for a standard release, 1 for a variant: a special autoencoder by its header (a sub-type such as
+/// Words of a release that a newer one of the same model replaced: it stands behind it, though a slot takes it when it is the only one.
+const EARLIER_WORDS: &[&str] = &["2509"]; // Qwen-Image-Edit, before 2511
+
+/// 0 for a standard release, 1 for a variant, one more for an earlier release: a special autoencoder by its header (a sub-type such as
 /// `small_decoder`, or a file that cannot encode), or a variant by its name.
 fn variant(e: &ModelEntry) -> u8 {
     let d = &e.detected;
     let name = e.name.to_lowercase();
     let file = name.rsplit('/').next().unwrap_or(&name);
     // A shard or a `model.safetensors` has its release's name on the folder.
-    let words = |s: &str| {
+    let words = |s: &str, of: &[&str]| {
         s.split(|c: char| !c.is_ascii_alphanumeric())
-            .any(|w| VARIANT_WORDS.contains(&w))
+            .any(|w| of.contains(&w))
     };
     let generic = ["model.", "diffusion_pytorch_model.", "pytorch_model."]
         .iter()
@@ -138,7 +155,9 @@ fn variant(e: &ModelEntry) -> u8 {
         .as_ref()
         .is_some_and(|a| a.as_str().starts_with("flux2.klein"))
         && file.contains("base");
-    u8::from(special_vae || klein_base || words(if generic { &name } else { file }))
+    let said = if generic { &name } else { file };
+    u8::from(special_vae || klein_base || words(said, VARIANT_WORDS))
+        + u8::from(words(said, EARLIER_WORDS))
 }
 
 /// 0 when an autoencoder's name is the wanted family's, 1 when it only shares the layout (the Wan 2.1
@@ -506,7 +525,7 @@ impl<'a> Ask<'a> {
             && self.family.is_none_or(|n| n.met(m))
             && expert_fits(self.node, m, self.arch().contains("a14b"))
             && self.wish.base.is_none_or(|b| lora_fits(m, b))
-            && glob(&want.name, &m.name)
+            && name_fits(&want.name, &m.name)
     }
 
     fn installed<'m>(&self, models: &'m [ModelEntry], used: &[PathBuf]) -> Option<&'m ModelEntry> {

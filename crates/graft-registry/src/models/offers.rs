@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use super::{
     DeclaredEntry, Detected, FileFormat, ModelEntry, ModelRegistry,
-    open_slots::{self, Distance, arch_fits, glob, is_pattern, plain_distance},
+    open_slots::{self, Distance, arch_fits, is_pattern, name_fits, plain_distance},
 };
 
 /// What the machine can hold, for the choice between files of one model.
@@ -225,7 +225,7 @@ impl ModelRegistry {
                     (Some(want), _) => arch_fits(want.as_str(), &e.role),
                     (None, arch) => arch.is_none() || unnamed,
                 }
-                && glob(&m.name, &e.role.name)
+                && name_fits(&m.name, &e.role.name)
         };
         let fitting = expected.iter().filter(fits);
         let fitting = fitting.map(|e| (plain_distance(&e.role, m), e)).collect();
