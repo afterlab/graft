@@ -4,7 +4,7 @@
   "id": "0194a5e1-6c2f-7d31-9b47-3a1f5c8e2d02",
   "meta": {
     "title": "H3 Image to Splat polish on redrawn rings",
-    "description": "Stage 2 of the H3 Image to Splat workflow (tazmannner, MIT): a base splat and its cameras from stage 1 are rendered along the four orbits and a close, waving ring of the head and upper body; MiniMax H3 Ref2VA with the DMAD 4-step LoRA redraws every ring at 2 MP (Relay hires: Real-ESRGAN x2, then three steps from sigma 0.82, 0.85 for the head ring, in temporal windows), BiRefNet re-mattes the redrawn rings and Fine-tune splat trains the splat on them (30,000 steps, up to 650,000 Gaussians). The example inputs are a small splat of the example turntable figure; connect stage 1's saved splat, cameras, clean picture, face crop, head grid and body sheet.",
+    "description": "Stage 2 of the H3 Image to Splat workflow (tazmannner, MIT): a base splat and its cameras from stage 1 are rendered along the four orbits and a close, waving ring of the head and upper body; MiniMax H3 Ref2VA with the DMAD 4-step LoRA redraws every ring at 2 MP (Relay hires: Real-ESRGAN x2, then three steps from sigma 0.82, 0.85 for the head ring, in temporal windows), BiRefNet re-mattes the redrawn rings and Fine-tune splat trains the splat on them (30,000 steps, up to 650,000 Gaussians). The example inputs are a small splat of the example turntable figure; connect stage 1's saved splat, cameras, clean picture, face crop, head grid and body sheet. Long: on a 24 GB card the redrawn rings take about 45 minutes and the 30,000 fine-tune steps an estimated 17 hours on the pure PyTorch rasteriser; lower Fine-tune steps for a softer splat sooner.",
     "tags": [
       "h3_image_to_splat",
       "3d",

@@ -4,7 +4,7 @@
   "id": "0194a5e1-6c2f-7d31-9b47-3a1f5c8e2d03",
   "meta": {
     "title": "H3 Image to Splat in one click, base and polish",
-    "description": "The H3 Image to Splat workflow in one run (tazmannner's 1-click workflow, MIT): stage 1 (a floorless redraw, an eye-level orbit, a coarse splat, three guided orbits, RelayVSR, full-sphere training on 124 solved frames; on a 12 GB card lower Solve cameras' max_frames to 72, on 8 GB to 36) and stage 2 (five relay-hires rings at 2 MP and a fine-tune to 650,000 Gaussians) share the models; the base and the polished splat are both shown and saved. See the two stage templates for each part. Long: the H3 runs take minutes each and the two trainings on the pure PyTorch rasteriser take hours.",
+    "description": "The H3 Image to Splat workflow in one run (tazmannner's 1-click workflow, MIT): stage 1 (a floorless redraw, an eye-level orbit, a coarse splat, three guided orbits, RelayVSR, full-sphere training on 124 solved frames; on a 12 GB card lower Solve cameras' max_frames to 72, on 8 GB to 36) and stage 2 (five relay-hires rings at 2 MP and a fine-tune to 650,000 Gaussians) share the models; the base and the polished splat are both shown and saved. See the two stage templates for each part. Long: with 30,000 steps in both trainings it takes an estimated day and a half on a 24 GB card, nearly all of it training on the pure PyTorch rasteriser; about 13 hours with 10,000 steps in both, about 5 with 3,000 (softer).",
     "tags": [
       "h3_image_to_splat",
       "3d",

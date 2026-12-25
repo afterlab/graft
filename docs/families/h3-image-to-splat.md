@@ -54,22 +54,68 @@ The authors' beta57 schedule (beta, a = 0.5, b = 0.7, 20 steps) is given to the 
   one run, as the authors' 1-click workflow.
 
 Solve cameras joins the orbits at the first one's size, as the authors' solver does, so the templates scale the RelayVSR orbits to
-the eye orbit's size before they are matted: the same frames reach training, and the worker holds half the memory.
+the eye orbit's size before they are matted; the mattes are then made at that size too.
+
+The authors solve 170 frames of the four orbits. Graft's templates solve 124 (`max_frames` on Solve cameras), because 170 do not
+fit a 24 GB card in Graft's solver; training only uses the solved frames.
 
 ## Memory
 
-Measured in the proof run below.
+The H3 models stream from their files, so the largest single step on the card is Solve cameras: every solved frame goes through the
+network at once. On the four orbits (736 x 1344):
+
+| `max_frames` | Peak on the card | Fits a card of |
+|---|---|---|
+| 170 (the authors') | ran out of memory on 24 GB | - |
+| 124 (the templates') | 16.1 GB | 16 GB (limited to 16 GB, tested), 24 GB |
+| 72 | 10.5 GB | 12 GB (limited, tested) |
+| 36 | 7.8 GB | 8 GB (limited, tested) |
+
+At 124 frames a card limited to 12 GB ran out of memory. Only the solve was run at these limits, on a 24 GB card with PyTorch held to
+the smaller size; the H3 and RelayVSR steps and the trainings were not run on less than 24 GB. Training on fewer frames gives a less
+sharp splat. Solve cameras also needs up to 22 GB of system memory, for it holds the four orbits' frames twice.
+
+Relay hires at 1056 x 1888 with 124 frames is some 77,000 rows with the DMAD LoRA beside the layers. It sends the wide layers of the
+transformer through in pieces, and took 17.8 GB at its peak with half of the blocks streamed. The second training took 12.2 GB.
+
+## Time
+
+The templates ask for the authors' 30,000 steps in both trainings, and Graft's rasteriser is pure PyTorch where the authors' has CUDA
+kernels: as shipped, the one-click template takes about a day and a half on a 24 GB card. Nearly all of it is training:
+
+| Part | Time | How it is known |
+|---|---|---|
+| Pictures, orbits, RelayVSR, rings and mattes | 2.1 hours | measured |
+| Coarse splat, 6,000 steps | about 1.3 hours | estimated from a run of all 6,000 steps before training was made faster |
+| Train splat, 30,000 steps | 11 to 16 hours | estimated from a 3,000-step run |
+| Fine-tune splat, 30,000 steps | about 17 hours | estimated from steps timed up to step 4,500 of the 30,000 |
+
+A step's time follows the (pixel, Gaussian) pairs in its picture, about 4 seconds for a billion. The fine-tune starts at 123,000
+Gaussians and 0.8 to 1.1 seconds a step, reaches its 650,000 at step 3,700, and then takes about 2.1 seconds a step.
+
+**Training steps** and **Fine-tune steps** are inputs of the templates. With 10,000 steps in both, the one-click template takes about 13
+hours by the same estimate, with 3,000 (the proof below) about 5.
 
 ## Proof
 
-See below.
+The authors' example picture (`frieren`) through the one-click workflow on a 24 GB card, with both trainings cut to 3,000 of their
+30,000 steps; the orbits were filmed in one run, and the rest was run from its saved orbits.
+
+- The clean picture and the four orbits show the same character from every side, from below and from straight above. H3-Image left out
+  the staff and the halo of the input picture, which the authors' result keeps.
+- The base splat is whole from all sides and from above, and soft: 16.5 dB PSNR on the 41 frames held out from its training (21.4 dB on
+  the trained ones), 123,000 Gaussians.
+- The polished splat is clearly sharper: the face has eyes, and the collar, the striped shirt and the gold hems are drawn. It has 25.8 dB on
+  the 52 frames held out from the redrawn rings, where the base splat has 21.5 dB, and 177,000 Gaussians.
+- Beside the authors' published turn it is softer, in the hair, the hands and the hems most, at a tenth of their steps. Seen from
+  straight below, outside the filmed orbits, it is murky.
+- A run with all 30,000 steps was not made.
 
 ## Limits
 
 - One subject, drawn in a style H3 keeps from every side; the views it invents for the back and the top are guesses, guided by the
   coarse splat's depth.
-- Long: many minutes of video sampling, and two trainings of 30,000 steps on Graft's pure PyTorch rasteriser (no CUDA kernels).
-  Fewer steps or a lower cap shorten them.
+- Long: see [Time](#time). Fewer steps or a lower cap shorten the trainings.
 - The authors' tiny assist VAE and TAE latent decoder are not used: Relay hires encodes with the H3 video VAE.
 
 ## Checked
