@@ -10,6 +10,7 @@ mod memory;
 mod node;
 mod pick;
 mod regions;
+mod remesh;
 mod rust;
 pub(crate) mod saved;
 mod store;

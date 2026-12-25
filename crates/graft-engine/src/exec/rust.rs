@@ -14,7 +14,7 @@ use std::{collections::BTreeMap, sync::Arc};
 /// A `File` input as a host node reads it: a path relative to the document's folder made absolute, and a
 /// file a worker wrote (an inline `{path, sha256}` descriptor) as a plain `File` constant. Only on ports that
 /// declare a `File` type, so routing nodes (`T`) keep passing worker values on untouched.
-fn host_file(v: Value, input_dir: Option<&std::path::Path>) -> Value {
+pub(super) fn host_file(v: Value, input_dir: Option<&std::path::Path>) -> Value {
     use graft_types::{ConstValue, FileRef};
     let id = v.id;
     match v.v {

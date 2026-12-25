@@ -23,6 +23,8 @@ pub(super) const LABELS: &[(&str, &str)] = &[
     ("utils/flow", "Flow"),
     ("utils/memory", "Memory"),
     ("publish", "Publish and Web"),
+    ("3d", "3D"),
+    ("3d/mesh", "Mesh"),
 ];
 
 /// Search keywords: synonyms and the names other tools use for the node.
@@ -150,6 +152,19 @@ const KEYWORDS: &[(&str, &[&str])] = &[
     (
         "UploadObjectStorage",
         &["s3", "r2", "bucket", "upload", "minio", "seaweedfs"],
+    ),
+    (
+        "Remesh",
+        &[
+            "instant meshes",
+            "retopology",
+            "retopo",
+            "quad remesh",
+            "quads",
+            "QuadriFlow",
+            "simplify mesh",
+            "topology",
+        ],
     ),
 ];
 

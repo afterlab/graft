@@ -173,3 +173,164 @@ async fn a_warning_is_said_again_for_a_disk_cache_hit_of_the_next_session() {
     drop(second);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A bumpy ball of about 2 x `n` x `n` triangles as OBJ text.
+fn ball(n: usize) -> String {
+    let mut text = String::new();
+    for i in 0..=n {
+        for j in 0..n {
+            let (a, b) = (
+                std::f64::consts::PI * i as f64 / n as f64,
+                std::f64::consts::TAU * j as f64 / n as f64,
+            );
+            let r = 1.0 + 0.1 * (3.0 * a).sin() * (2.0 * b).cos();
+            text += &format!(
+                "v {} {} {}\n",
+                r * a.sin() * b.cos(),
+                r * a.cos(),
+                r * a.sin() * b.sin()
+            );
+        }
+    }
+    let at = |i: usize, j: usize| i * n + j % n + 1;
+    for i in 0..n {
+        for j in 0..n {
+            let [a, b, c, d] = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+            text += &format!("f {a} {b} {c}\nf {a} {c} {d}\n");
+        }
+    }
+    text
+}
+
+fn remesh_job(dir: &Path, inputs: serde_json::Value) -> JobSpec {
+    use graft_compile::*;
+    let folder = dir.to_path_buf();
+    let doc: graft_graph::GraphDoc = serde_json::from_value(serde_json::json!({
+        "format": "graft.graph", "version": 1, "id": "t",
+        "nodes": {"n_remesh": {"type": "graft.std@1.0/Remesh", "inputs": inputs}},
+    }))
+    .unwrap();
+    struct NoModels;
+    impl ModelResolver for NoModels {
+        fn resolve(&self, _: &graft_types::ModelRef) -> Option<ResolvedModel> {
+            None
+        }
+    }
+    let compile = move || {
+        let registry = NodeRegistry::load(vec![graft_std::std_manifest()], &[]).unwrap();
+        let hashes = registry
+            .plugins()
+            .map(|p| (p.manifest.name.clone(), p.impl_hash.clone()))
+            .collect();
+        let opts = CompileOptions {
+            targets: Targets::AllOutputs,
+            inputs: Default::default(),
+            set: Vec::new(),
+            seeds: &JsonSeedState::in_memory(),
+            run_index: 0,
+            models: &NoModels,
+            files: &InputDir::new(folder),
+            folder: &graft_std::StdFolder::new(graft_std::BankSource::empty()),
+            impl_hashes: &hashes,
+            environments: &Default::default(),
+        };
+        graft_compile::compile(&doc, &registry, &opts)
+    };
+    JobSpec {
+        job: JobId::fresh(),
+        title: String::new(),
+        compile: Box::new(compile),
+        priority: 0,
+        cache: CacheMode::Use,
+        input_dir: Some(dir.to_path_buf()),
+        outputs_dir: None,
+        batch: None,
+    }
+}
+
+/// Remesh reads a file, shows how far it is and records both files, on a computer that has no Python: this runtime has
+/// no uv, no environment and no worker.
+#[tokio::test(flavor = "multi_thread")]
+async fn remesh_runs_without_python() {
+    let dir = std::env::temp_dir().join(format!("graft-remesh-node-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ball.obj"), ball(60)).unwrap();
+    let rt = runtime(&dir, 0);
+    let mut events = rt.subscribe();
+    let set = |v: serde_json::Value| serde_json::json!({"value": v});
+    let inputs = serde_json::json!({"file": set(serde_json::json!({"path": "ball.obj"})), "target": set("faces".into()), "count": set(800.into())});
+    let job = rt.enqueue(remesh_job(&dir, inputs));
+    let end = rt.wait(&job).await.unwrap();
+    assert_eq!(end.status, JobStatus::Succeeded, "{end:?}");
+    let (mut steps, mut files, mut said) = (Vec::new(), Vec::new(), String::new());
+    while let Ok(e) = events.try_recv() {
+        match e {
+            RunEvent::NodeState {
+                state:
+                    NodeRunState::Running {
+                        step,
+                        total,
+                        activity,
+                    },
+                ..
+            } => steps.push((step, total, activity)),
+            RunEvent::NodeOutputs { outputs, .. } => files.extend(outputs),
+            RunEvent::Log { message, .. } => said += &message,
+            _ => {}
+        }
+    }
+    assert!(steps.is_sorted_by_key(|s| s.0) && steps.iter().all(|s| s.1 == 100));
+    for what in ["reading", "directions", "positions", "faces"] {
+        assert!(steps.iter().any(|s| s.2 == what), "{what}: {steps:?}");
+    }
+    assert!(said.contains("in 1 piece remeshed to"), "{said}");
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    let mimes: Vec<&str> = files.iter().map(|f| f.mime.as_str()).collect();
+    assert_eq!(mimes, ["model/gltf-binary", "model/obj"]);
+    for f in &files {
+        let mesh = graft_mesh::load::load(Path::new(&f.path), &f.mime).unwrap();
+        assert!(mesh.polygons.abs_diff(800) < 80, "{}", mesh.polygons);
+        assert_eq!(mesh.triangles.len(), 2 * mesh.polygons, "quads only");
+    }
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn remesh_stops_and_says_what_is_wrong() {
+    let dir = std::env::temp_dir().join(format!("graft-remesh-stop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("ball.obj"), ball(500)).unwrap();
+    std::fs::write(dir.join("broken.glb"), b"no mesh").unwrap();
+    let rt = runtime(&dir, 0);
+    let set = |v: serde_json::Value| serde_json::json!({"value": v});
+    let mut events = rt.subscribe();
+    let inputs = serde_json::json!({"file": set(serde_json::json!({"path": "ball.obj"})), "count": set(400_000.into())});
+    let job = rt.enqueue(remesh_job(&dir, inputs));
+    let begun = async {
+        while let Some(e) = events.recv().await {
+            if matches!(&e, RunEvent::NodeState { state: NodeRunState::Running { activity, .. }, .. } if activity == "directions")
+            {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), begun)
+        .await
+        .expect("it begins");
+    rt.cancel(&job);
+    let end = tokio::time::timeout(Duration::from_secs(20), rt.wait(&job)).await;
+    assert_eq!(end.expect("it stops").unwrap().status, JobStatus::Cancelled);
+    let broken = serde_json::json!({"file": set(serde_json::json!({"path": "broken.glb"}))});
+    let edge = serde_json::json!({"file": set(serde_json::json!({"path": "ball.obj"})), "target": set("edge length".into())});
+    for (inputs, says) in [(broken, "broken.glb"), (edge, "set Edge length")] {
+        let end = rt
+            .wait(&rt.enqueue(remesh_job(&dir, inputs)))
+            .await
+            .unwrap();
+        assert_eq!(end.status, JobStatus::Failed);
+        assert!(format!("{:?}", end).contains(says), "{end:?}");
+    }
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&dir);
+}
