@@ -269,7 +269,8 @@ Graft is licensed under the [Apache License 2.0](LICENSE). Models keep their own
 
 Parts of the `graft.utils` nodes come from [isekai-comfy-node](https://github.com/isekai-sh/isekai-comfy-node) (MIT,
 [notice](python/plugins/graft-utils/NOTICE)), and the sampler rules follow
-[k-diffusion](https://github.com/crowsonkb/k-diffusion) (MIT). The window is built with GPUI through
+[k-diffusion](https://github.com/crowsonkb/k-diffusion) (MIT). Remesh is adapted from
+[Instant Meshes](https://github.com/wjakob/instant-meshes) (BSD-style, [notice](crates/graft-mesh/src/instant/SOURCE.md)). The window is built with GPUI through
 [gpui-kit](https://crates.io/crates/gpui-kit), and upscalers load through
 [spandrel](https://github.com/chaiNNer-org/spandrel). Fonts and icons: [Inter](https://rsms.me/inter/),
 [Geist Mono](https://github.com/vercel/geist-font), [Phosphor](https://phosphoricons.com) and, in the banner,

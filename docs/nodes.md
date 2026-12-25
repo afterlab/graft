@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 532 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (185), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (73), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (44), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 533 nodes in 17 built-in packs: `graft.control` (24), `graft.core` (185), `graft.detect` (7), `graft.flow` (4), `graft.flux2` (15), `graft.hunyuan_video` (8), `graft.ltx` (18), `graft.media` (73), `graft.mesh3d` (31), `graft.mmaudio` (1), `graft.music` (36), `graft.restore` (25), `graft.sand3d` (3), `graft.std` (45), `graft.stems` (3), `graft.tts` (9), `graft.utils` (46). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`), with titles as the app shows them, and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -1042,6 +1042,7 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Render mesh preview | `graft.mesh3d@1.0/RenderMesh` | Render a quick preview of a mesh: one poster (`frames` 1) or a turntable of `frames` views around the up axis, as an image batch plus the coverage mask. Two-sided Lambert shading over the base colour texture, vertex colours or material colour; a preview, not a physically based render. |
 | Save mesh | `graft.mesh3d@1.0/SaveMesh` | Write a mesh to `<prefix>_NNNNN.glb` (glTF binary with embedded PNG textures and a PBR material) or `.obj` (with a .mtl and one PNG per texture) in the output folder. With `poster`, a PNG preview of the mesh is written beside it. A z-up mesh (TRELLIS) is turned to y-up, as glTF expects. |
 | Voxels to mesh | `graft.mesh3d@1.0/VoxelsToMesh` | The blocky surface of a voxel set: one quad per exposed cell face, flat normals, cell colours when the voxels carry them. Useful to look at a sparse structure before decoding a full mesh. |
+| Remesh (Instant Meshes) | `graft.std@1.0/Remesh` | Makes a new mesh of even quads or triangles that follow the shape of the old one. Meshes made by models work as they are: doubled vertices are welded, broken faces dropped, and every separate piece is remeshed. Wire a mesh, or pick a GLB, glTF, OBJ or PLY file. The new mesh has no UVs or textures; Carry colours puts the old colours on its vertices. Runs on the processor. |
 
 ### Hunyuan3D
 

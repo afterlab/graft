@@ -122,6 +122,27 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 | [Dust](https://huggingface.co/Sandflow/dust-research-v1-9b) (Sandflow: a photo, four views or a text to an editable Sand3D program, run in Sand3D) | [photo to 3D program](../assets/templates/dust-image-to-3d.graft), [four views](../assets/templates/dust-views-to-3d.graft), [text](../assets/templates/dust-text-to-3d.graft) | CC BY-NC 4.0<sup>NC</sup>, not gated; its programs run on bpy (GPL-3.0) in Sand3D's environment, downloaded after a question |
 | [Hunyuan3D 2.1](https://huggingface.co/tencent/Hunyuan3D-2.1) (shape and textures) | [photo to 3D](../assets/templates/hunyuan3d-image-to-3d.graft), [the shape alone](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Tencent Hunyuan 3D 2.1 Community License<sup>R</sup>: not for the EU, the UK or South Korea; permission needed above 1 million monthly users; its output may not be used to improve other AI models |
 
+#### Even quads or triangles (remeshing)
+
+The meshes of these models are hundreds of thousands of uneven triangles. **Remesh (Instant Meshes)** makes a new, light mesh of
+the same shape from quads or triangles of one size that follow its features: better to edit, sculpt or animate. It needs no model
+file, no graphics card and no Python.
+
+1. Wire the `mesh` of any 3D node into it, or pick a GLB, glTF, OBJ or PLY file. Doubled vertices, broken faces, edges
+   with too many faces and loose specks are taken care of; each piece is remeshed on its own.
+2. Choose **Faces**: `quads` (nothing else), `quad-dominant` (a few triangles and pentagons, closer to even squares) or `triangles`.
+3. Set the size: **Count** in vertices or faces, or an **Edge length**. With 0 it makes a sixteenth of the vertices.
+4. For machines, furniture and other hard surfaces set **Crease angle** to about 30, so edges stay sharp. For an open sheet turn on
+   **Align to boundaries**.
+
+You see the result on the node and in Outputs, where the wireframe draws the quads. The OBJ keeps quads as quads for modelling programs; so
+does Save mesh with the format `obj`. The GLB holds triangles, as every GLB does, with a mark that Blender's glTF add-on and Graft read to
+put the quads together again.
+
+The new mesh has no UVs, so it cannot keep a texture. **Carry colours** puts the texture's base colour on the vertices instead: the more vertices,
+the finer the picture. Very thin parts can lose detail or get small holes at a low count; ask for more faces then. Turn on
+**Deterministic** (under Advanced) when the same input must give the very same mesh again, on any computer.
+
 ### Restoration
 
 | Model | Workflows to start with | Licence |
@@ -322,6 +343,7 @@ This table says which files the loaders read. It names more variants than the li
 | Upscalers | ESRGAN, SwinIR and the other architectures [spandrel](https://github.com/chaiNNer-org/spandrel) reads |
 | Detection | ultralytics box and segmentation detectors, Segment Anything, SAM 3 (text prompts, exemplars, video tracking) and BiRefNet background removal |
 | Language and caption models | GGUF or safetensors LLM and vision-language models for prompt enhancing, Describe, Florence-2 captions and the WD tagger; see [Captions and prompt enhancers](captioning.md) |
+| Remeshing | no model files: Instant Meshes (field-aligned quads and triangles), adapted to Rust from [wjakob/instant-meshes](https://github.com/wjakob/instant-meshes) under its BSD-style licence ([notice](../crates/graft-mesh/src/instant/SOURCE.md)); [how to use it](#even-quads-or-triangles-remeshing) |
 | Colour | `.cube` LUTs |
 
 Other families (for example other diffusion transformers saved as checkpoints) are indexed and listed as

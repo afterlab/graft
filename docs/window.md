@@ -79,7 +79,7 @@ for both: play, time and loop, with the three-dot menu at the right end of the s
   and Z goes to the next. **Display** has flat shading (S), back faces shown, culled or tinted red (C), the ground grid (G), the axes
   (X), the bounding box with its size (B), studio or flat lights (L), a dark, light or checker background (K), and Reset display
   (Shift+R). The keys work after a click on the model. The choice holds for the next model and the next start; a model with
-  neither textures nor colours opens in Solid until you choose. Quads of an OBJ show as quads in the wireframe; on a very dense
+  neither textures nor colours opens in Solid until you choose. Quads of an OBJ, or of a GLB from [Remesh](models.md#even-quads-or-triangles-remeshing), show as quads in the wireframe; on a very dense
   model the wireframe draws an even share of the edges and says so. The line under the buttons counts vertices, triangles (and
   polygons), parts, materials and textures and gives the model's size. Node bodies always show the textured still. The panel's ⋮
   menu filters the list to 3D.
