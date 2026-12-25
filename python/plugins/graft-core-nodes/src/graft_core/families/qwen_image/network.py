@@ -27,6 +27,7 @@ from diffusers.models.transformers.transformer_qwenimage import (QwenImageTransf
 from graft_core.components.attention import attention
 from graft_core.families.qwen_image import config as C
 from graft_core.patches import PatchContext, point, run_blocks
+from graft_core.seamless import wrap
 
 PRE, BLOCKS, POST = "qwen_image.pre_blocks", "qwen_image.blocks", "qwen_image.post_blocks"
 PATCH_POINTS = (PRE, BLOCKS, POST)
@@ -103,6 +104,10 @@ class QwenAttnProcessor:
             tq = attn.norm_added_q(tq)
         if attn.norm_added_k is not None:
             tk = attn.norm_added_k(tk)
+        if image_rotary_emb is not None and len(image_rotary_emb) == 3:  # a picture that tiles (`wrapped_rope`)
+            joint = wrap.attend(torch.cat([tq, q], dim=1), torch.cat([tk, k], dim=1), torch.cat([tv, v], dim=1), *image_rotary_emb, _rotate,
+                                mask=mask).flatten(2, 3)
+            return self._out(attn, joint, seq_txt)
         if image_rotary_emb is not None:
             img_freqs, txt_freqs = image_rotary_emb
             q = apply_rotary_emb_qwen(q, img_freqs, use_real=False)
@@ -110,12 +115,42 @@ class QwenAttnProcessor:
             tq = apply_rotary_emb_qwen(tq, txt_freqs, use_real=False)
             tk = apply_rotary_emb_qwen(tk, txt_freqs, use_real=False)
         joint_q, joint_k, joint_v = torch.cat([tq, q], dim=1), torch.cat([tk, k], dim=1), torch.cat([tv, v], dim=1)
-        joint = attention(joint_q, joint_k, joint_v, mask=mask, layout="bshd").flatten(2, 3).to(joint_q.dtype)
+        return self._out(attn, attention(joint_q, joint_k, joint_v, mask=mask, layout="bshd").flatten(2, 3).to(joint_q.dtype), seq_txt)
+
+    @staticmethod
+    def _out(attn, joint: torch.Tensor, seq_txt: int) -> tuple[torch.Tensor, torch.Tensor]:
         txt_out, img_out = joint[:, :seq_txt], joint[:, seq_txt:]
         img_out = attn.to_out[0](img_out.contiguous())
         if len(attn.to_out) > 1:
             img_out = attn.to_out[1](img_out)
         return img_out, attn.to_add_out(txt_out.contiguous())
+
+
+def _rotate(x: torch.Tensor, freqs: torch.Tensor) -> torch.Tensor:
+    return apply_rotary_emb_qwen(x, freqs, use_real=False)
+
+
+def picture_grids(text: int, shapes: list[tuple[int, int, int]], tile: tuple[bool, bool]) -> wrap.Grids:
+    """The sequence [text | pictures] of one call; the first picture is the one being made (references and layers after it)."""
+    grids, at = [], text
+    for _frames, h, w in shapes:
+        grids.append((at, h, w))
+        at += h * w
+    return wrap.Grids(total=at, text=(0, text), grids=tuple(grids), made=0, tile=tile)
+
+
+def wrapped_rope(rotary: tuple[torch.Tensor, torch.Tensor], grids: wrap.Grids, layer: int, axes: tuple[int, int, int],
+                 theta: float = 10000.0) -> tuple[Any, ...]:
+    """The rotations of block `layer` for a picture that tiles, as `wrap.attend` takes them, over the sequence [text | pictures]."""
+    img_freqs, txt_freqs = rotary
+    plain = torch.cat([txt_freqs, img_freqs])
+    dev = plain.device
+    rates = [theta ** (-torch.arange(0, dim, 2, dtype=torch.float64, device=dev) / dim) for dim in axes[1:]]
+    blocks = []
+    for index, move in grids.blocks(layer, dev):
+        angles = torch.cat([move.new_zeros(grids.total, axes[0] // 2), *(move[:, i:i + 1] * rate for i, rate in enumerate(rates))], dim=1)
+        blocks.append((index, (plain * torch.polar(torch.ones_like(angles), angles).to(plain.dtype),)))
+    return (plain,), grids.rest(dev), blocks
 
 
 class QwenImageTransformer(QwenImageTransformer2DModel):
@@ -132,9 +167,10 @@ class QwenImageTransformer(QwenImageTransformer2DModel):
                 encoder_hidden_states_mask: torch.Tensor | None = None, timestep: torch.Tensor | None = None,
                 img_shapes: list | None = None, guidance: torch.Tensor | None = None, attention_kwargs: dict | None = None,
                 controlnet_block_samples=None, additional_t_cond=None, return_dict: bool = False, *,
-                patch_ctx: PatchContext | None = None, **_unused: Any):
+                patch_ctx: PatchContext | None = None, tile: tuple[bool, bool] | None = None, **_unused: Any):
         """diffusers' forward (same arguments; `timestep` is the flow time in [0, 1]); returns `(sample,)` unless
-        `return_dict`. Extra keyword arguments the sampler's extensions pass are ignored."""
+        `return_dict`. Extra keyword arguments the sampler's extensions pass are ignored. `tile`: the picture
+        tiles along x and y (`seamless.wrap`)."""
         hidden_states = self.img_in(hidden_states)
         timestep = timestep.to(hidden_states.dtype)
         if self.zero_cond_t:
@@ -158,9 +194,12 @@ class QwenImageTransformer(QwenImageTransformer2DModel):
         blocks = self.transformer_blocks
         interval = int(np.ceil(len(blocks) / len(controlnet_block_samples))) if controlnet_block_samples is not None else 0
 
+        grids = None if tile is None else picture_grids(encoder_hidden_states.shape[1], img_shapes[0], tile)
+
         def run(block, state, i):
+            rope = rotary if grids is None else wrapped_rope(rotary, grids, i, self.net_config.axes_dims_rope)
             enc, hid = block(hidden_states=state[1], encoder_hidden_states=state[0], encoder_hidden_states_mask=encoder_hidden_states_mask,
-                             temb=temb, image_rotary_emb=rotary, joint_attention_kwargs=attention_kwargs, modulate_index=modulate_index)
+                             temb=temb, image_rotary_emb=rope, joint_attention_kwargs=attention_kwargs, modulate_index=modulate_index)
             if controlnet_block_samples is not None:
                 hid = hid + controlnet_block_samples[i // interval]
             return enc, hid

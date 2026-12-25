@@ -60,7 +60,7 @@ MODEL: dict[str, dict[str, Any]] = {
     "DetailDaemon": dict(detail_amount=0.5, start_percent=0.0, end_percent=1.0, bias=0.5), "DeepShrink": dict(block=1, factor=2.0, start_percent=0.0, end_percent=1.0),
     "DyPE": dict(method="yarn", base_size=256), "HyperTile": dict(tile_size=32, max_depth=3), "ContextWindows": dict(window_frames=5, overlap_frames=1),
     "AVPartSampling": dict(part="audio", denoise=0.0), "ModelAttention": dict(backend="sdpa"), "CompileModel": dict(mode="off"),
-    "LTXGuidance": {},
+    "LTXGuidance": {}, "SeamlessTiling": dict(tile_x=True, tile_y=True),
 }
 CONDITIONING = ("ConditioningCombine", "ConditioningConcat", "ConditioningSetArea", "ConditioningSetAreaPercent", "ConditioningSetMask", "ReferenceLatent",
                 "NormalizedAttentionGuidance", "PerpNegGuidance")  # `Case.conditioning`
