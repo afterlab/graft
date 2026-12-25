@@ -5,7 +5,7 @@
 //! with the toggles chosen from its toolbar or by keys (`look`); in a node body it shows a still
 //! textured poster from the default three-quarter view.
 
-pub(crate) mod load;
+pub(crate) use graft_mesh::load;
 pub(crate) mod look;
 pub(crate) mod raster;
 mod shade;

@@ -1,9 +1,9 @@
-//! Reading a mesh file into one flat triangle list the rasteriser draws: GLB and glTF through the
+//! Reading a mesh file into one flat triangle list the viewer draws and the remesher reads: GLB and glTF through the
 //! `gltf` crate (scene transforms applied, base colour factors, base colour textures and vertex
 //! colours), OBJ through a small reader here (positions, normals, texture coordinates, vertex
 //! colours, `usemtl` with the `Kd` colour and `map_Kd` texture of its `.mtl` file). Sizes are bounded.
-//! Each glTF node with a mesh, and each OBJ `o` or `g` group, is a named part; an OBJ face with more
-//! than three corners keeps which of its triangles' edges are the polygon's own, so the wireframe draws
+//! PLY is read by `ply`. Each glTF node with a mesh, and each OBJ `o` or `g` group, is a named part; an OBJ face with more
+//! than three corners (and a glTF polygon in the `FB_ngon_encoding`) keeps which of its triangles' edges are the polygon's own, so the wireframe draws
 //! a quad as a quad.
 
 use std::{collections::HashMap, path::Path, sync::OnceLock};
@@ -32,7 +32,7 @@ impl Texture {
         self.rgba[(wrap(v, self.height) * self.width + wrap(u, self.width)) as usize]
     }
 
-    pub(crate) fn from_image(image: image::DynamicImage) -> Self {
+    pub fn from_image(image: image::DynamicImage) -> Self {
         let image = if image.width().max(image.height()) > MAX_TEXTURE_SIDE {
             image.resize(
                 MAX_TEXTURE_SIDE,
@@ -118,7 +118,9 @@ impl Mesh {
     /// The stats line under the dock picture: vertices, triangles (and polygons), parts, materials,
     /// textures and the bounding box's size.
     pub fn stats(&self) -> String {
-        let count = |n: usize, one: &str, many: &str| format!("{} {}", group(n), if n == 1 { one } else { many });
+        let count = |n: usize, one: &str, many: &str| {
+            format!("{} {}", group(n), if n == 1 { one } else { many })
+        };
         let mut used: Vec<u32> = self
             .tri_material
             .iter()
@@ -145,7 +147,13 @@ impl Mesh {
     pub fn size_label(&self) -> String {
         let [lo, hi] = self.bounds;
         let side = |k: usize| length_label(hi[k] - lo[k]);
-        format!("{} \u{d7} {} \u{d7} {} {}", side(0), side(1), side(2), self.units)
+        format!(
+            "{} \u{d7} {} \u{d7} {} {}",
+            side(0),
+            side(1),
+            side(2),
+            self.units
+        )
     }
 
     /// Whether the model brings its own look: a texture, vertex colours or a material colour other
@@ -189,7 +197,10 @@ impl Mesh {
                 if mask & (1 << k) == 0 {
                     continue;
                 }
-                let (a, b) = (ids[tri[k as usize] as usize], ids[tri[(k as usize + 1) % 3] as usize]);
+                let (a, b) = (
+                    ids[tri[k as usize] as usize],
+                    ids[tri[(k as usize + 1) % 3] as usize],
+                );
                 if a == b {
                     continue;
                 }
@@ -290,7 +301,7 @@ fn length_label(x: f32) -> String {
 }
 
 /// `12345` as `12,345`.
-pub(crate) fn group(n: usize) -> String {
+pub fn group(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -302,11 +313,11 @@ pub(crate) fn group(n: usize) -> String {
     out
 }
 
-pub(crate) fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+pub fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-pub(crate) fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+pub fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     [
         a[1] * b[2] - a[2] * b[1],
         a[2] * b[0] - a[0] * b[2],
@@ -318,7 +329,7 @@ fn length(a: [f32; 3]) -> f32 {
     (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt()
 }
 
-pub(crate) fn normalize(a: [f32; 3]) -> [f32; 3] {
+pub fn normalize(a: [f32; 3]) -> [f32; 3] {
     let l = length(a);
     if l > 1e-20 {
         [a[0] / l, a[1] / l, a[2] / l]
@@ -336,15 +347,12 @@ pub fn srgb_to_linear(c: f32) -> f32 {
     }
 }
 
-/// Which reader a file takes, by its mime (`model/obj`, `model/gltf-binary`, `model/gltf+json`) or,
-/// failing that, its extension.
-fn is_obj(path: &Path, mime: &str) -> bool {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    mime == "model/obj" || (!mime.starts_with("model/gltf") && ext == "obj")
+/// Whether a file is of the type `mime`: by its own mime (`model/obj`, `model/gltf-binary`,
+/// `model/gltf+json`) or, failing that, its extension `ext`.
+fn is(path: &Path, own: &str, mime: &str, ext: &str) -> bool {
+    let has = path.extension().and_then(|e| e.to_str());
+    own == mime
+        || (!own.starts_with("model/gltf") && has.is_some_and(|e| e.eq_ignore_ascii_case(ext)))
 }
 
 /// Read the mesh file at `path` (`mime` as the record gives it, empty when unknown).
@@ -360,8 +368,10 @@ fn read(path: &Path, mime: &str) -> Result<Mesh, String> {
     if length > MAX_FILE_BYTES {
         return Err("the file is larger than the mesh viewer accepts".into());
     }
-    if is_obj(path, mime) {
+    if is(path, mime, "model/obj", "obj") {
         load_obj(path)
+    } else if is(path, mime, "model/ply", "ply") {
+        crate::ply::load(path)?.finish()
     } else {
         load_gltf(path)
     }
@@ -405,15 +415,15 @@ fn transform_normal(n: &[[f32; 3]; 3], v: [f32; 3]) -> [f32; 3] {
 }
 
 /// What one load is building: the mesh and which vertices came with a normal.
-struct Builder {
-    mesh: Mesh,
+pub(crate) struct Builder {
+    pub(crate) mesh: Mesh,
     had_normals: Vec<bool>,
     any_uv: bool,
     any_color: bool,
 }
 
 impl Builder {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             mesh: Mesh::default(),
             had_normals: Vec::new(),
@@ -433,11 +443,48 @@ impl Builder {
     }
 
     /// Start a part named `name` (or "Part N" when it has none) and return its index.
-    fn part(&mut self, name: Option<&str>) -> u32 {
+    pub(crate) fn part(&mut self, name: Option<&str>) -> u32 {
         let n = self.mesh.parts.len();
         let name = name.map(str::trim).filter(|s| !s.is_empty());
-        self.mesh.parts.push(name.map_or_else(|| format!("Part {}", n + 1), str::to_owned));
+        self.mesh
+            .parts
+            .push(name.map_or_else(|| format!("Part {}", n + 1), str::to_owned));
         n as u32
+    }
+
+    /// A vertex with only a position.
+    pub(crate) fn vertex(&mut self, position: [f32; 3]) {
+        self.mesh.positions.push(position);
+        self.mesh.normals.push([0.0, 0.0, 1.0]);
+        self.had_normals.push(false);
+    }
+
+    /// The linear colour of the last vertex.
+    pub(crate) fn colour(&mut self, colour: [f32; 4]) {
+        self.any_color = true;
+        self.mesh
+            .colors
+            .resize(self.mesh.positions.len() - 1, [1.0; 4]);
+        self.mesh.colors.push(colour);
+    }
+
+    /// A face of three or more corners, as a fan of triangles: the first has the polygon's first edge, the
+    /// last its closing one, and each the edge opposite the first corner.
+    pub(crate) fn polygon(&mut self, face: &[u32], material: u32, part: u32) -> Result<(), String> {
+        let n = face.len();
+        self.check_size(n - 2)?;
+        if n > 3 {
+            self.mesh.polygons += 1;
+        }
+        for i in 2..n {
+            self.mesh.triangles.push([face[0], face[i - 1], face[i]]);
+            self.mesh.tri_material.push(material);
+            self.mesh.tri_part.push(part);
+            let first = if i == 2 { 1 } else { 0 };
+            let closing = if i == n - 1 { 4 } else { 0 };
+            self.mesh.tri_edges.push(first | 2 | closing);
+        }
+        Ok(())
     }
 
     /// Give every vertex a uv and a colour once any part has them.
@@ -451,7 +498,7 @@ impl Builder {
         }
     }
 
-    fn finish(mut self) -> Result<Mesh, String> {
+    pub(crate) fn finish(mut self) -> Result<Mesh, String> {
         self.pad();
         self.mesh.finish(self.had_normals)
     }
@@ -465,14 +512,18 @@ const COMPRESSED: [&str; 3] = [
 ];
 
 fn compressed(ext: &str) -> String {
-    format!("the file is compressed ({ext}), which the viewer cannot read; export it without compression to see it here")
+    format!(
+        "the file is compressed ({ext}), which the viewer cannot read; export it without compression to see it here"
+    )
 }
 
 /// Whether an index in the file points past the list it is for (the reader would panic on it).
 fn has_bad_index(document: &gltf::Document) -> bool {
     use gltf::json::validation::{Error, Validate};
     let (root, mut bad) = (document.as_json(), false);
-    root.validate(root, gltf::json::Path::new, &mut |_, e| bad |= e == Error::IndexOutOfBounds);
+    root.validate(root, gltf::json::Path::new, &mut |_, e| {
+        bad |= e == Error::IndexOutOfBounds
+    });
     bad
 }
 
@@ -481,7 +532,10 @@ fn load_gltf(path: &Path) -> Result<Mesh, String> {
     let gltf::Gltf { document, blob } = gltf::Gltf::from_slice_without_validation(&bytes)
         .map_err(|_| "the file is damaged or not a glTF file")?;
     drop(bytes);
-    if let Some(ext) = document.extensions_required().find(|e| COMPRESSED.contains(e)) {
+    if let Some(ext) = document
+        .extensions_required()
+        .find(|e| COMPRESSED.contains(e))
+    {
         return Err(compressed(ext));
     }
     if has_bad_index(&document) {
@@ -620,7 +674,10 @@ fn add_gltf_mesh(
         let reader = prim.reader(|buffer| buffers.get(buffer.index()).map(|d| &d.0[..]));
         let Some(positions) = reader.read_positions() else {
             // Positions that are stored but cannot be read: the file states more than it holds.
-            if prim.get(&gltf::Semantic::Positions).is_some_and(|a| a.view().is_some()) {
+            if prim
+                .get(&gltf::Semantic::Positions)
+                .is_some_and(|a| a.view().is_some())
+            {
                 return Err(DAMAGED.into());
             }
             continue;
@@ -691,6 +748,19 @@ fn add_gltf_mesh(
         };
         b.check_size(tris.len())?;
         let m = material.index().map_or(fallback, |i| i as u32);
+        if mode == Mode::Triangles && prim.extension_value("FB_ngon_encoding").is_some() {
+            // Triangles in a row that start at one vertex are one polygon.
+            b.mesh.tri_edges.resize(b.mesh.triangles.len(), ALL_EDGES);
+            for fan in tris.chunk_by(|a, b| a[0] == b[0]) {
+                let mut face = vec![fan[0][0], fan[0][1]];
+                face.extend(fan.iter().map(|t| t[2]));
+                for i in &mut face {
+                    *i = corner(*i)?;
+                }
+                b.polygon(&face, m, part)?;
+            }
+            continue;
+        }
         for t in tris {
             b.mesh
                 .triangles
@@ -874,7 +944,6 @@ fn load_obj(path: &Path) -> Result<Mesh, String> {
                 if face.len() < 3 {
                     continue;
                 }
-                b.check_size(face.len() - 2)?;
                 let m = if material == u32::MAX || b.mesh.materials.is_empty() {
                     have_default = true;
                     u32::MAX
@@ -889,20 +958,7 @@ fn load_obj(path: &Path) -> Result<Mesh, String> {
                         p
                     }
                 };
-                if face.len() > 3 {
-                    b.mesh.polygons += 1;
-                }
-                // A fan: the first triangle has the polygon's first edge, the last its closing one,
-                // and each has the edge opposite the first corner.
-                let n = face.len();
-                for i in 2..n {
-                    b.mesh.triangles.push([face[0], face[i - 1], face[i]]);
-                    b.mesh.tri_material.push(m);
-                    b.mesh.tri_part.push(p);
-                    let first = if i == 2 { 1 } else { 0 };
-                    let closing = if i == n - 1 { 4 } else { 0 };
-                    b.mesh.tri_edges.push(first | 2 | closing);
-                }
+                b.polygon(&face, m, p)?;
             }
             _ => {}
         }
@@ -927,10 +983,12 @@ fn load_obj(path: &Path) -> Result<Mesh, String> {
     b.finish()
 }
 
-#[cfg(test)]
-pub(super) mod tests {
+#[cfg(any(test, feature = "test-support"))]
+pub mod tests {
     use super::{Mesh, load};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
+    #[cfg(test)]
+    use std::path::PathBuf;
 
     /// A 2 x 2 picture: red and green above, blue and white below.
     fn texture() -> Vec<u8> {
@@ -946,7 +1004,9 @@ pub(super) mod tests {
     /// A square facing +z with that picture on it, as glTF JSON (changed by `edit`) and its binary part.
     fn glb(edit: impl Fn(String) -> String) -> Vec<u8> {
         let mut bin = Vec::new();
-        for v in [-1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0] {
+        for v in [
+            -1.0f32, -1.0, 0.0, 1.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, 1.0, 0.0,
+        ] {
             bin.extend(v.to_le_bytes());
         }
         for v in [0.0f32, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0] {
@@ -973,7 +1033,12 @@ pub(super) mod tests {
         json.resize(json.len().next_multiple_of(4), b' ');
         bin.resize(bin.len().next_multiple_of(4), 0);
         let mut out = b"glTF".to_vec();
-        for n in [2, 12 + 8 + json.len() + 8 + bin.len(), json.len(), 0x4E4F_534A] {
+        for n in [
+            2,
+            12 + 8 + json.len() + 8 + bin.len(),
+            json.len(),
+            0x4E4F_534A,
+        ] {
             out.extend((n as u32).to_le_bytes());
         }
         out.extend(json);
@@ -984,6 +1049,7 @@ pub(super) mod tests {
         out
     }
 
+    #[cfg(test)]
     fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("graft-mesh-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -994,7 +1060,11 @@ pub(super) mod tests {
     pub fn squares(dir: &Path) -> [Mesh; 2] {
         std::fs::write(dir.join("square.glb"), glb(|json| json)).unwrap();
         std::fs::write(dir.join("square.png"), texture()).unwrap();
-        std::fs::write(dir.join("square.mtl"), "newmtl skin\nKd 1 1 1\nmap_Kd square.png\n").unwrap();
+        std::fs::write(
+            dir.join("square.mtl"),
+            "newmtl skin\nKd 1 1 1\nmap_Kd square.png\n",
+        )
+        .unwrap();
         let obj = "# caf\u{e9}\nmtllib square.mtl\nv -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl skin\nf 1/1 2/2 3/3 4/4\n";
         // The comment in Latin-1, which is not UTF-8.
         let obj: Vec<u8> = obj.chars().map(|c| c as u8).collect();
@@ -1012,7 +1082,11 @@ pub(super) mod tests {
 
     /// Two squares side by side, parts "left" (red) and "right" (blue), with uvs.
     pub fn two_parts(dir: &Path) -> Mesh {
-        std::fs::write(dir.join("parts.mtl"), "newmtl red\nKd 1 0 0\nnewmtl blue\nKd 0 0 1\n").unwrap();
+        std::fs::write(
+            dir.join("parts.mtl"),
+            "newmtl red\nKd 1 0 0\nnewmtl blue\nKd 0 0 1\n",
+        )
+        .unwrap();
         let obj = "mtllib parts.mtl\nv -2 -1 0\nv 0 -1 0\nv 0 1 0\nv -2 1 0\nv 0 -1 0\nv 2 -1 0\nv 2 1 0\nv 0 1 0\n\
                    vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\no left\nusemtl red\nf 1/1 2/2 3/3 4/4\no right\nusemtl blue\nf 5/1 6/2 7/3 8/4\n";
         std::fs::write(dir.join("parts.obj"), obj).unwrap();
@@ -1051,20 +1125,43 @@ pub(super) mod tests {
     #[test]
     fn parts_and_polygon_edges_are_kept() {
         let dir = folder("parts");
-        std::fs::write(dir.join("lid.glb"), glb(|j| j.replace(r#""nodes":[{"mesh":0}]"#, r#""nodes":[{"mesh":0,"name":"lid"}]"#))).unwrap();
+        std::fs::write(
+            dir.join("lid.glb"),
+            glb(|j| {
+                j.replace(
+                    r#""nodes":[{"mesh":0}]"#,
+                    r#""nodes":[{"mesh":0,"name":"lid"}]"#,
+                )
+            }),
+        )
+        .unwrap();
         let lid = load(&dir.join("lid.glb"), "").unwrap();
         assert_eq!(lid.parts, ["lid"]);
         let [glb_square, obj_square] = squares(&dir);
         assert_eq!(glb_square.parts, ["Part 1"]);
-        assert_eq!((glb_square.edges().len(), glb_square.polygons), (5, 0), "two triangles: the diagonal is an edge");
-        assert_eq!((obj_square.edges().len(), obj_square.polygons), (4, 1), "one quad: no diagonal");
+        assert_eq!(
+            (glb_square.edges().len(), glb_square.polygons),
+            (5, 0),
+            "two triangles: the diagonal is an edge"
+        );
+        assert_eq!(
+            (obj_square.edges().len(), obj_square.polygons),
+            (4, 1),
+            "one quad: no diagonal"
+        );
         let parts = two_parts(&dir);
         assert_eq!(parts.parts, ["left", "right"]);
         assert_eq!(parts.tri_part, [0, 0, 1, 1]);
         assert_eq!(parts.edges().len(), 7, "the shared side once");
         let cube = quad_cube(&dir);
-        assert_eq!((cube.triangles.len(), cube.polygons, cube.edges().len()), (12, 6, 12));
-        assert!(cube.edges().iter().all(|e| e.tris[1] != u32::MAX), "closed: every edge has two faces");
+        assert_eq!(
+            (cube.triangles.len(), cube.polygons, cube.edges().len()),
+            (12, 6, 12)
+        );
+        assert!(
+            cube.edges().iter().all(|e| e.tris[1] != u32::MAX),
+            "closed: every edge has two faces"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1082,7 +1179,12 @@ pub(super) mod tests {
             "4 vertices \u{b7} 2 triangles \u{b7} 1 polygon \u{b7} 1 part \u{b7} 1 material \u{b7} 1 texture \u{b7} 2.00 \u{d7} 2.00 \u{d7} 0.000 units"
         );
         let cube = quad_cube(&dir);
-        assert!(cube.stats().contains("6 polygons \u{b7} 1 part \u{b7} 0 materials \u{b7} 0 textures"), "{}", cube.stats());
+        assert!(
+            cube.stats()
+                .contains("6 polygons \u{b7} 1 part \u{b7} 0 materials \u{b7} 0 textures"),
+            "{}",
+            cube.stats()
+        );
         assert!(!cube.has_own_colours() && !cube.has_uvs());
         assert!(two_parts(&dir).has_own_colours() && glb_square.has_own_colours());
         std::fs::remove_dir_all(&dir).unwrap();
@@ -1095,7 +1197,11 @@ pub(super) mod tests {
         for mesh in squares(&dir) {
             assert_eq!((mesh.triangles.len(), mesh.textures.len()), (2, 1));
             let corner = |p: [f32; 2]| {
-                let at = mesh.positions.iter().position(|q| q[0] == p[0] && q[1] == p[1]).unwrap();
+                let at = mesh
+                    .positions
+                    .iter()
+                    .position(|q| q[0] == p[0] && q[1] == p[1])
+                    .unwrap();
                 let [u, v] = mesh.uvs[at];
                 mesh.textures[0].sample(u.clamp(0.1, 0.9), v.clamp(0.1, 0.9))
             };
@@ -1113,17 +1219,40 @@ pub(super) mod tests {
         let whole = glb(|json| json);
         let says = |name: &str, bytes: &[u8]| {
             std::fs::write(dir.join(name), bytes).unwrap();
-            load(&dir.join(name), "").err().unwrap_or_else(|| panic!("{name} loads"))
+            load(&dir.join(name), "")
+                .err()
+                .unwrap_or_else(|| panic!("{name} loads"))
         };
         assert!(says("cut.glb", &whole[..whole.len() / 2]).contains("damaged"));
         assert!(says("text.glb", b"not a mesh").contains("damaged"));
-        assert_eq!(says("material.glb", &glb(|j| j.replace(r#""material":0"#, r#""material":7"#))), "the file is damaged");
-        assert_eq!(says("count.glb", &glb(|j| j.replace(r#""count":4"#, r#""count":4000"#))), "the file is damaged");
+        assert_eq!(
+            says(
+                "material.glb",
+                &glb(|j| j.replace(r#""material":0"#, r#""material":7"#))
+            ),
+            "the file is damaged"
+        );
+        assert_eq!(
+            says(
+                "count.glb",
+                &glb(|j| j.replace(r#""count":4"#, r#""count":4000"#))
+            ),
+            "the file is damaged"
+        );
         for key in ["extensionsRequired", "extensionsUsed"] {
             let plain = r#""attributes":{"POSITION":0,"TEXCOORD_0":1}"#;
-            let draco = glb(|j| j.replace(plain, r#""attributes":{}"#).replacen('{', &format!(r#"{{"{key}":["KHR_draco_mesh_compression"],"#), 1));
+            let draco = glb(|j| {
+                j.replace(plain, r#""attributes":{}"#).replacen(
+                    '{',
+                    &format!(r#"{{"{key}":["KHR_draco_mesh_compression"],"#),
+                    1,
+                )
+            });
             let why = says("draco.glb", &draco);
-            assert!(why.contains("compressed (KHR_draco_mesh_compression)"), "{key}: {why}");
+            assert!(
+                why.contains("compressed (KHR_draco_mesh_compression)"),
+                "{key}: {why}"
+            );
         }
         assert_eq!(says("empty.obj", b"v 0 0 0\n"), "the file has no triangles");
         assert!(says("face.obj", b"v 0 0 0\nf 1 2 3\n").contains("vertex that does not exist"));

@@ -3857,6 +3857,7 @@ dependencies = [
  "futures",
  "graft-compile",
  "graft-graph",
+ "graft-mesh",
  "graft-protocol",
  "graft-registry",
  "graft-std",
@@ -3926,6 +3927,17 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "graft-mesh"
+version = "0.1.3"
+dependencies = [
+ "gltf",
+ "image",
+ "libm",
+ "rayon",
+ "serde_json",
 ]
 
 [[package]]
@@ -4032,13 +4044,13 @@ dependencies = [
  "cpal",
  "directories",
  "flate2",
- "gltf",
  "gpui-kit",
  "graft-assistant",
  "graft-compile",
  "graft-core",
  "graft-engine",
  "graft-graph",
+ "graft-mesh",
  "graft-publish",
  "graft-registry",
  "graft-std",

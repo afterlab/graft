@@ -19,6 +19,7 @@ graft-types = { path = "crates/graft-types" }
 graft-graph = { path = "crates/graft-graph" }
 graft-compile = { path = "crates/graft-compile" }
 graft-std = { path = "crates/graft-std" }
+graft-mesh = { path = "crates/graft-mesh" }
 graft-registry = { path = "crates/graft-registry" }
 graft-protocol = { path = "crates/graft-protocol" }
 graft-workers = { path = "crates/graft-workers" }
@@ -46,6 +47,8 @@ regex = "1"
 # SVG files (graft-std: the viewer and SVG to PNG); the versions gpui already builds.
 resvg = "0.49"
 imagesize = "0.15"
+# GLB and glTF files, their buffers and textures (graft-mesh); "extensions" for the polygons of a quad mesh.
+gltf = { version = "1.4", default-features = false, features = ["import", "utils", "names", "extensions"] }
 clap = { version = "4.6", features = ["derive"] }
 directories = "6"
 futures = "0.3"
@@ -81,3 +84,7 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Remeshing is all arithmetic: its tests take minutes without optimisation.
+[profile.dev.package.graft-mesh]
+opt-level = 3
