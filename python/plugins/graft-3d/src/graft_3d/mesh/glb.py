@@ -1,7 +1,8 @@
 """glTF 2.0 binary (GLB) writer for `Mesh`: one mesh, one primitive, PNG textures embedded, a PBR metallic-roughness material.
 
 The mesh is written y-up (glTF's convention). Accessors: POSITION (with min/max), NORMAL, TEXCOORD_0, COLOR_0 (float RGBA),
-`_NAME` for each attribute of 1 to 4 components, and uint16/uint32 indices.
+`_NAME` for each attribute of 1 to 4 components, and uint16/uint32 indices. A polygon mesh is marked with `FB_ngon_encoding`: triangles
+in a row that start at one vertex are one polygon, which Blender and Graft's viewer read.
 """
 
 from __future__ import annotations
@@ -77,6 +78,12 @@ def unit_normals(mesh: Mesh) -> torch.Tensor:
     return n.float()
 
 
+def marks_polygons(mesh: Mesh) -> bool:
+    """Whether every polygon starts at another vertex than the one before it, as the ngon encoding needs."""
+    first, new = mesh.faces[:, 0], mesh.polygons.diff() != 0
+    return bool((first[1:][new] != first[:-1][new]).all())
+
+
 def to_glb(mesh: Mesh) -> bytes:
     mesh = mesh.y_up()
     if mesh.num_vertices == 0 or mesh.num_faces == 0:
@@ -133,6 +140,9 @@ def to_glb(mesh: Mesh) -> bytes:
         "bufferViews": b.views,
         "buffers": [{"byteLength": 0}],
     }
+    if mesh.polygons is not None and marks_polygons(mesh):
+        doc["meshes"][0]["primitives"][0]["extensions"] = {"FB_ngon_encoding": {}}
+        doc["extensionsUsed"] = ["FB_ngon_encoding"]
     if images:
         doc.update(images=images, textures=textures, samplers=[{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}])
     while len(b.data) % 4:
