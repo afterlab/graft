@@ -293,6 +293,10 @@ fn report(source: &Source, out: &graft_mesh::Remeshed) -> String {
             "edges with more than two faces taken apart",
         ),
         (c.small_pieces, "small pieces dropped"),
+        (
+            out.kept,
+            "pieces too thin for faces of this size kept as they were",
+        ),
     ];
     let cleaned: Vec<String> = (cleaned.iter().filter(|(n, _)| *n > 0))
         .map(|(n, what)| format!("{n} {what}"))

@@ -178,6 +178,8 @@ pub struct Remeshed {
     /// The edge length aimed at.
     pub edge_length: f32,
     pub pieces: usize,
+    /// Pieces too thin for the lattice, whose faces were kept.
+    pub kept: usize,
     /// Where the direction field turns around (faces there meet in other numbers than four or six).
     pub singularities: usize,
     pub cleaned: Report,
@@ -224,7 +226,7 @@ pub fn remesh(
     let scale = if quads { edge * 2.0 } else { edge };
 
     let done = Mutex::new(0.0f64);
-    let run = |piece: &Piece| -> Result<instant::Out, Stop> {
+    let run = |piece: &Piece| -> Result<(instant::Out, bool), Stop> {
         let own = piece.area();
         let weight = own / area;
         let (mut told, closed) = (0.0f32, piece.closed());
@@ -238,9 +240,19 @@ pub fn remesh(
             *all += f64::from(share) * weight;
             (watch.progress)(*all as f32, what);
         };
-        let fits = (own / (LEAST_FACES * f64::from(face_area(1.0, lattice)))).sqrt() as f32;
+        // Lattice faces; one of a quad mesh becomes four.
+        let least = if quads {
+            LEAST_FACES / 4.0
+        } else {
+            LEAST_FACES
+        };
+        let fits = (own / (least * f64::from(face_area(1.0, lattice)))).sqrt() as f32;
         let mut scale = scale.min(fits);
-        let mut best = instant::Out::default();
+        let (mut best, mut most) = (instant::Out::default(), 0.0);
+        // Faces of the output at this scale.
+        let wanted =
+            |scale: f32| own / f64::from(face_area(scale, lattice)) * if quads { 4.0 } else { 1.0 };
+        let asked = wanted(scale);
         for _ in 0..4 {
             let out = instant::remesh(
                 piece.clone(),
@@ -251,25 +263,38 @@ pub fn remesh(
                 watch.cancelled,
                 &tell,
             )?;
-            let whole = !out.faces.is_empty() && (!closed || is_closed(&out.faces));
+            let share = out.faces.len() as f64 / wanted(scale);
+            // An open piece has lost at most a little of its rim.
+            let whole = if closed {
+                share > 0.6 && is_closed(&out.faces)
+            } else {
+                share > 0.1
+            };
             if whole {
-                return Ok(out);
+                return Ok((out, false));
             }
-            if best.faces.is_empty() {
-                best = out;
+            if share > most {
+                (best, most) = (out, share);
             }
-            // Only a piece near the size of the lattice gains by a finer one.
-            if own > 4.0 * LEAST_FACES * f64::from(face_area(scale, lattice)) {
+            // Only a small piece gains by a finer lattice, and one that is far too thin gains nothing.
+            if own > 16.0 * least * f64::from(face_area(scale, lattice)) || share < 0.1 {
                 break;
             }
             scale *= 0.5;
         }
-        Ok(best)
+        // Thinner than the lattice, parts of it are lost: a light piece stays as it is.
+        let light =
+            piece.faces.len() as f64 * if quads { 3.0 } else { 1.0 } < 500f64.max(2.0 * asked);
+        if best.faces.is_empty() || (most < 0.6 && light) {
+            return Ok((instant::as_it_is(piece, quads), true));
+        }
+        Ok((best, false))
     };
-    let outs: Vec<instant::Out> = pieces.par_iter().map(run).collect::<Result<_, _>>()?;
+    let outs: Vec<(instant::Out, bool)> = pieces.par_iter().map(run).collect::<Result<_, _>>()?;
     let mut mesh = PolyMesh::default();
-    let mut singularities = 0;
-    for out in outs {
+    let (mut singularities, mut kept) = (0, 0);
+    for (out, as_it_was) in outs {
+        kept += usize::from(as_it_was);
         let base = mesh.vertices.len() as u32;
         mesh.vertices.extend(out.vertices);
         for f in out.faces.iter() {
@@ -289,6 +314,7 @@ pub fn remesh(
         mesh,
         edge_length: edge,
         pieces: pieces.len(),
+        kept,
         singularities,
         cleaned,
     })

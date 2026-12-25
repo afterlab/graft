@@ -83,7 +83,7 @@ pub fn remesh(
     tell(0.0, "faces");
     let mut g = extract::graph(&h, lattice, scale, &creased, &check)?;
     drop(h);
-    let mut faces = extract::faces(&g, lattice, piece.closed());
+    let mut faces = extract::faces(&mut g, lattice, piece.closed());
     extract::part_fans(&mut g, &mut faces);
     if quads {
         faces = extract::to_quads(&mut g, &faces);
@@ -107,6 +107,28 @@ pub fn remesh(
         faces,
         singularities,
     })
+}
+
+/// The faces of a piece as they are, for one that is too thin for any lattice; `quads` splits each into three quads.
+pub fn as_it_is(piece: &Piece, quads: bool) -> Out {
+    let mut faces = Polys::default();
+    for f in &piece.faces {
+        faces.push(f);
+    }
+    let mut g = extract::Graph {
+        beside: Vec::new(),
+        normals: vec![V3::ZERO; piece.vertices.len()],
+        fixed: vec![false; piece.vertices.len()],
+        at: piece.vertices.clone(),
+    };
+    if quads {
+        faces = extract::to_quads(&mut g, &faces);
+    }
+    Out {
+        vertices: g.at,
+        faces,
+        singularities: 0,
+    }
 }
 
 /// The boundary line through every boundary vertex.

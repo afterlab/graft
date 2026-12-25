@@ -500,6 +500,53 @@ fn a_model_of_several_pieces_is_remeshed_whole() {
     assert!((top - V3(1.54, 1.0, 3.3)).norm() < 0.05, "{top:?}");
 }
 
+/// Rods far thinner than the faces asked for keep their shape instead of vanishing; a thicker one is remeshed. All stay
+/// closed.
+#[test]
+fn thin_parts_are_not_lost() {
+    let rod = |radius: f32, at: f32| -> Shape {
+        const N: usize = 12;
+        let ring = |z: f32| {
+            (0..N).map(move |i| {
+                let a = i as f32 / N as f32 * std::f32::consts::TAU;
+                V3(at + radius * libm::cosf(a), radius * libm::sinf(a), z)
+            })
+        };
+        let n = N as u32;
+        let mut faces: Vec<[u32; 3]> = (0..n)
+            .flat_map(|i| {
+                let j = (i + 1) % n;
+                [[i, j, j + n], [i, j + n, i + n]]
+            })
+            .collect();
+        faces.extend((1..n - 1).flat_map(|i| [[0, i + 1, i], [n, n + i, n + i + 1]]));
+        (ring(0.0).chain(ring(1.0)).collect(), faces)
+    };
+    let (mut points, mut faces) = (Vec::new(), Vec::new());
+    for (p, f) in [rod(0.0005, 0.0), rod(0.001, 0.5), rod(0.05, 1.0)] {
+        let base = points.len() as u32;
+        points.extend(p);
+        faces.extend(f.iter().map(|t| t.map(|i| i + base)));
+    }
+    let shape = (points, faces);
+    for output in [Output::Quads, Output::Triangles] {
+        let target = Target::EdgeLength(0.02);
+        let out = run(
+            &shape,
+            &Settings {
+                target,
+                ..asked(output, 1)
+            },
+        );
+        assert_eq!((out.pieces, out.kept), (3, 2), "{output:?}");
+        assert_eq!(open_edges(&out.mesh), [], "{output:?}");
+        assert!(apart(&shape, &out.mesh) < 0.03, "{output:?}");
+        if output == Output::Quads {
+            assert_eq!(out.mesh.with_corners(4), out.mesh.faces.len());
+        }
+    }
+}
+
 /// Progress only grows and ends at 1, and Cancel ends the run at the next step.
 #[test]
 fn it_tells_how_far_it_is_and_stops() {

@@ -19,7 +19,8 @@ Changes from upstream:
 - The input is cleaned first (`../clean.rs`): vertices are welded, degenerate and repeated faces dropped, edges with more
   than two faces taken apart instead of losing their faces, and each piece is remeshed on its own. A piece too small for the
   lattice is remeshed with a finer one.
-- A closed piece has its holes filled whatever their size; the release fills holes of fewer than seven sides.
+- A closed piece has its holes filled whatever their size, and comes out closed; the release fills holes of fewer than seven
+  sides. A piece thinner than the lattice, of which the release leaves little or nothing, keeps its own faces.
 - On the coarser levels a boundary's offset is taken from the vertex itself, not from its neighbour's position.
 - The sine, cosine, exponential and power come from the `libm` crate, so deterministic mode gives the same bits on every
   system and with any number of threads. Without it only the colouring depends on the threads.

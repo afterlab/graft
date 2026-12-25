@@ -344,7 +344,7 @@ fn distinct(ring: &[u32]) -> bool {
 
 /// The faces of the graph: its short loops, then the holes left between them. A surface without a boundary
 /// (`closed`) has every hole filled, another one only small holes.
-pub fn faces(g: &Graph, lattice: Lattice, closed: bool) -> Polys {
+pub fn faces(g: &mut Graph, lattice: Lattice, closed: bool) -> Polys {
     let mut used: Vec<Vec<bool>> = g.beside.iter().map(|b| vec![false; b.len()]).collect();
     let mut out = Polys::default();
     let place = |i: u32, j: u32| g.beside[i as usize].iter().position(|&x| x == j);
@@ -387,37 +387,47 @@ pub fn faces(g: &Graph, lattice: Lattice, closed: bool) -> Polys {
         }
     }
     let mut out = manifold(&out);
-    for _ in 0..4 {
-        // On an open surface a ring may be its own outline.
-        let small = 6.min(out.len());
-        let rings: Vec<Vec<u32>> = holes(&out)
-            .into_iter()
-            .filter(|r| r.len() > 2 && (closed || r.len() <= small))
-            .collect();
-        if rings.is_empty() {
-            break;
-        }
-        let before = out.len();
-        let mut edges: HashSet<(u32, u32)> = out.edges().collect();
-        for ring in rings {
-            let mut cap = Polys::default();
-            if !distinct(&ring) {
-                continue;
-            }
-            fill(ring, &g.at, lattice, &mut cap);
-            let new: Vec<(u32, u32)> = cap.edges().collect();
-            if new.iter().any(|e| edges.contains(e)) {
-                continue;
-            }
-            edges.extend(new);
-            for f in cap.iter() {
-                out.push(f);
+    // On an open surface a ring may be its own outline.
+    let small = 6.min(out.len());
+    let rings = holes(&out).into_iter().flat_map(simple);
+    let rings: Vec<Vec<u32>> = rings.filter(|r| closed || r.len() <= small).collect();
+    let mut edges: HashSet<(u32, u32)> = out.edges().collect();
+    for ring in rings {
+        let mut cap = Polys::default();
+        fill(ring.clone(), &g.at, lattice, &mut cap);
+        if cap.edges().any(|e| edges.contains(&e)) {
+            // A cut lies on an edge that is there: triangles around a new vertex need no cut.
+            let n = ring.len() as f32;
+            let centre = g.at.len() as u32;
+            g.at.push(list_sum(ring.iter().map(|&i| g.at[i as usize])) / n);
+            let normal = list_sum(ring.iter().map(|&i| g.normals[i as usize])).unit();
+            g.normals.push(normal);
+            g.fixed.push(false);
+            g.beside.push(Vec::new());
+            cap = Polys::default();
+            for (i, &v) in ring.iter().enumerate() {
+                cap.push(&[v, ring[(i + 1) % ring.len()], centre]);
             }
         }
-        if out.len() == before {
-            break;
+        edges.extend(cap.edges());
+        for f in cap.iter() {
+            out.push(f);
         }
     }
+    out
+}
+
+/// A ring that meets itself as the rings between the meetings.
+fn simple(ring: Vec<u32>) -> Vec<Vec<u32>> {
+    let (mut out, mut path) = (Vec::new(), Vec::<u32>::new());
+    for v in ring {
+        if let Some(at) = path.iter().position(|&x| x == v) {
+            out.push(path.split_off(at));
+        }
+        path.push(v);
+    }
+    out.push(path);
+    out.retain(|r| r.len() > 2);
     out
 }
 
@@ -696,6 +706,13 @@ mod tests {
         assert_eq!(quads.len(), 8);
         assert_eq!(g.at.len(), 8 + 2 + 7);
         assert_eq!(holes(&quads)[0].len(), 12);
+    }
+
+    #[test]
+    fn a_ring_that_meets_itself_is_taken_apart() {
+        assert_eq!(simple(vec![0, 1, 2, 3]), [[0, 1, 2, 3]]);
+        let rings = simple(vec![0, 1, 2, 3, 1, 4, 5, 4]);
+        assert_eq!(rings, [vec![1, 2, 3], vec![0, 1, 4]]);
     }
 
     #[test]

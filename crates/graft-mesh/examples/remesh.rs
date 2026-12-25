@@ -134,7 +134,7 @@ fn main() -> Result<(), String> {
         out.singularities,
         out.edge_length
     );
-    println!("{:?}", out.cleaned);
+    println!("{:?} kept {}", out.cleaned, out.kept);
     println!(
         "distance in shares of the diagonal: out to in mean {:.5} most {:.5}, in to out mean {:.5} most {:.5}; {took:.2?}",
         mean / radius,
