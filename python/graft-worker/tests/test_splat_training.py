@@ -329,6 +329,22 @@ class Training(unittest.TestCase):
         T.draw(params, low, 0, True, lambda rgb, a: ((rgb - imgs[0]) ** 2).mean() + a.mean(), 300)
         self.assertGreater(float(params["means"].grad.abs().sum()), 0)
 
+    def test_a_step_goes_back_through_the_projection_once(self):
+        """Every band went back through the projection of all Gaussians, so a step's time grew with bands x Gaussians."""
+        gt, cams, imgs, _ = scene(n=60, frames=2, size=24)
+        params = {k: torch.nn.Parameter(getattr(gt, k).clone()) for k in ("means", "scales", "quats", "opacities", "sh0")}
+        params["shN"] = torch.nn.Parameter(torch.zeros(60, 0, 3))
+        project, passes = T.project, []
+
+        def counted(*args, **kwargs):
+            p = project(*args, **kwargs)
+            p.means2d.register_hook(lambda grad: passes.append(1))
+            return p
+
+        with mock.patch.object(T, "project", counted):
+            T.draw(params, CM.camera(cams, 1), 0, True, lambda rgb, a: ((rgb - imgs[0]) ** 2).mean() + a.mean(), 300)
+        self.assertEqual(len(passes), 1)
+
     def test_boxes_cut_to_where_alpha_shows_give_the_same_picture(self):
         gen = torch.Generator().manual_seed(4)
         n = 300

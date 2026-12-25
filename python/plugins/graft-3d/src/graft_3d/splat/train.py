@@ -17,7 +17,7 @@ gradients for the loss, then each band again with them), so the run holds the Ga
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -175,11 +175,18 @@ def draw(params: dict[str, torch.Tensor], cam: Camera, sh_degree: int, antialias
     loss = image_loss(rgb_d, alpha_d)
     g_rgb, g_alpha = torch.autograd.grad(loss, [rgb_d, alpha_d])
     g_rgb, g_alpha = g_rgb.reshape(-1, 3), g_alpha.reshape(-1)
+    # The bands' gradients are gathered on the projection, which is differentiated once: going back through it for every band would
+    # cost bands x Gaussians, and both grow with the splat.
+    learned = ("means2d", "conics", "opacities", "colors")
+    held = replace(p, **{k: getattr(p, k).detach().requires_grad_(True) for k in learned})
     for rows in rows_list:
-        band_rgb, band_logt, _ = composite_band(p, rank, rows, w, h)
+        band_rgb, band_logt, _ = composite_band(held, rank, rows, w, h)
         s = slice(rows[0] * w, rows[1] * w)
         if band_rgb.requires_grad:  # else no Gaussian reaches these rows
-            torch.autograd.backward([band_rgb, (1 - torch.exp(band_logt)).to(band_rgb.dtype)], [g_rgb[s], g_alpha[s]], retain_graph=True)
+            torch.autograd.backward([band_rgb, (1 - torch.exp(band_logt)).to(band_rgb.dtype)], [g_rgb[s], g_alpha[s]])
+    reached = [k for k in learned if getattr(held, k).grad is not None and getattr(p, k).requires_grad]
+    if reached:
+        torch.autograd.backward([getattr(p, k) for k in reached], [getattr(held, k).grad for k in reached])
     return rgb, alpha, loss.detach()
 
 
