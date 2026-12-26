@@ -32,6 +32,9 @@ type Cx<'a> = Context<'a, AssistantPanel>;
 pub(super) struct History {
     /// Over the chat, in a narrow panel.
     pub open: bool,
+    /// Its place in the keyboard's order, so that Escape reaches it, and whether it is to have the keyboard next.
+    focus: Option<FocusHandle>,
+    take_focus: bool,
     /// Beside the chat, in a wide panel.
     pub side: Side,
     /// Where `side` is kept. None: nowhere.
@@ -146,6 +149,8 @@ impl AssistantPanel {
             self.history.open = !self.history.open;
             self.history.renaming = None;
             self.history.deleting = None;
+            self.history.take_focus = self.history.open;
+            self.cards.refocus = !self.history.open;
         }
         if !was && self.list_shown() {
             self.history.heads = None;
@@ -165,6 +170,8 @@ impl AssistantPanel {
 
     /// The list over the chat closes; the one beside it stays.
     fn close_history(&mut self, cx: &mut Cx) {
+        // The message box has the keyboard again.
+        self.cards.refocus |= self.list_shown() && !self.wide();
         self.history.open = false;
         self.history.renaming = None;
         self.history.deleting = None;
@@ -304,6 +311,7 @@ impl AssistantPanel {
     pub(super) fn leave_rename(&mut self, cx: &mut Cx) {
         self.history.renaming = None;
         self.history._enter = None;
+        self.history.take_focus = true;
         cx.notify();
     }
 
@@ -449,9 +457,16 @@ impl AssistantPanel {
     }
 
     /// The list over the chat (a narrow panel).
-    pub(super) fn history_view(&mut self, cx: &mut Cx) -> Option<AnyElement> {
+    pub(super) fn history_view(&mut self, window: &mut Window, cx: &mut Cx) -> Option<AnyElement> {
+        let take_focus = std::mem::take(&mut self.history.take_focus);
         if !self.history.open || self.wide() {
             return None;
+        }
+        let focus = self.history.focus.get_or_insert_with(|| cx.focus_handle());
+        let focus = focus.clone();
+        if take_focus && self.asking().is_none() {
+            let list = focus.clone();
+            cx.defer_in(window, move |_, window, cx| window.focus(&list, cx));
         }
         let body = self.list_body(cx);
         let me = cx.entity();
@@ -460,6 +475,7 @@ impl AssistantPanel {
                 .id("assistant-history")
                 .role(Role::Dialog)
                 .aria_label("Chats")
+                .track_focus(&focus)
                 .absolute()
                 .inset_0()
                 .flex()

@@ -874,7 +874,7 @@ impl Render for AssistantPanel {
             true => self.read_only_note(cx),
             false => self.composer(window, cx),
         };
-        let history = self.history_view(cx);
+        let history = self.history_view(window, cx);
         let side = self.side_view(cx);
         let (width, view) = (self.width.clone(), cx.entity_id());
         // The list of chats follows the panel's own width: when it changed, draw once more with the new one.

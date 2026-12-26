@@ -203,6 +203,34 @@ fn the_list_stands_beside_a_wide_panel_and_opens_over_a_narrow_one(cx: &mut Test
 }
 
 #[gpui_kit::test]
+fn escape_closes_the_list_of_a_narrow_panel_and_nothing_else(cx: &mut TestAppContext) {
+    let mut w = Window::open("escape", vec![script("", vec![slow(Step::say(LONG))])], cx);
+    w.panel_width(400.0);
+    w.ask("count");
+    w.until("text", |p| last(p).is_some_and(|t| !text(t).is_empty()));
+    w.open_list();
+    assert!(w.read(|p| p.list_shown() && !p.wide()));
+    w.keys("escape");
+    assert!(w.read(|p| !p.history.open), "Escape closes it");
+    assert!(w.read(|p| p.running()), "and the answer goes on");
+    assert!(w.in_box(), "the box has the keyboard again");
+    // A second Escape is the box's own.
+    w.keys("escape");
+    w.until("stopped", |p| !p.running());
+    // After a name was left, the list still closes.
+    w.open_list();
+    let head = w.read(|p| {
+        let assistant = p.assistant.clone().expect("an assistant");
+        assistant.chats("").remove(0)
+    });
+    w.act(|p, window, cx| p.start_rename(&head, window, cx));
+    w.keys("escape");
+    assert!(w.read(|p| p.renaming().is_none() && p.history.open));
+    w.keys("escape");
+    assert!(w.read(|p| !p.history.open));
+}
+
+#[gpui_kit::test]
 fn a_chat_is_renamed_in_place_and_escape_leaves_its_name(cx: &mut TestAppContext) {
     let mut w = Window::open("rename", vec![script("", vec![Step::say("Yes.")])], cx);
     w.ask("old name");
