@@ -2682,7 +2682,8 @@
           "bytes": {"type": "integer", "required": true, "min": 0},
           "disk_bytes": {"type": "integer", "required": true, "min": 0},
           "folder": {"type": "string", "required": true},
-          "free_bytes": {"type": "integer | null", "required": true, "min": 0}
+          "free_bytes": {"type": "integer | null", "required": true, "min": 0},
+          "notices": {"type": "list<string>"}
         }
       },
       "PrepareState": {"values": ["downloading", "paused", "finishing", "done", "failed", "cancelled"]},

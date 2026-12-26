@@ -3,7 +3,7 @@
     "tool.graft": {
       "keys": ["archs", "category_labels", "environment", "license", "model_rules", "models", "modules", "name", "opaque_types", "requires", "sdk", "subgraph_nodes", "title", "unprefixed"]
     },
-    "environment": {"keys": ["group", "python", "torch_indexes"]},
+    "environment": {"keys": ["group", "python", "torch_indexes", "on_demand"]},
     "latent": {"keys": ["audio_rate", "channels", "downscale", "frames_rule", "kind", "max_pixels", "parts", "sample_rate", "size_step", "temporal"]},
     "archs": {"keys": ["id", "latent", "parent", "title", "sampling", "text_encoder", "vae"], "required": ["id", "title"]},
     "opaque_types": {"keys": ["description", "handle", "kind", "title"], "required": ["kind", "title"]},

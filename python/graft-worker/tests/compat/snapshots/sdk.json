@@ -474,6 +474,7 @@
     "trim": {"def": {"x": "torch.Tensor", "rate": "int", "start": "float", "end": "float = 0.0"}, "returns": "torch.Tensor"},
     "true_peak_db": {"def": {"x": "torch.Tensor", "rate": "int = 48000"}, "returns": "float"}
   },
+  "graft_core.toolkit.cameras": {},
   "graft_core.toolkit.descriptors": {
     "component": {
       "def": {
@@ -720,6 +721,7 @@
     },
     "safe_prefix": {"def": {"prefix": "str", "fallback": "str"}, "returns": "tuple[str, str]"}
   },
+  "graft_core.toolkit.svg": {},
   "graft_core.toolkit.text": {
     "EncoderKind": {
       "class": [],

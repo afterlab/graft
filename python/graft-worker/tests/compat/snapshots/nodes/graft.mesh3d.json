@@ -41,6 +41,28 @@
       "faces": {"type": "Int"}
     }
   },
+  "FinetuneSplat@1": {
+    "version": "1.0",
+    "inputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "frames": {"type": "Image"},
+      "mattes": {"type": "Mask", "optional": true},
+      "steps": {"type": "Int", "default": 30000, "min": 10.0, "max": 200000.0},
+      "sh_degree": {"type": "Int", "default": 1, "min": 0.0, "max": 3.0},
+      "cap_max": {"type": "Int", "default": 650000, "min": 1000.0, "max": 5000000.0},
+      "alpha_weight": {"type": "Float", "default": 0.2, "min": 0.0, "max": 1.0},
+      "pose_refine": {"type": "Bool", "default": false},
+      "seed": {"type": "Int", "default": 0, "min": 0.0, "max": 2147483647.0}
+    },
+    "outputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "views": {"type": "Image"},
+      "held_psnr": {"type": "Float"},
+      "info": {"type": "String"}
+    }
+  },
   "Hunyuan3DBakeTexture@1": {
     "version": "1.0",
     "inputs": {
@@ -130,6 +152,62 @@
       "latent": {"type": "Opaque<graft.mesh3d.hunyuan3d_latent>"}
     }
   },
+  "ImageToMeshFLiTo@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<flito>"},
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "fill_ratio": {"type": "Float", "default": 0.8, "min": 0.05, "max": 1.0},
+      "occupancy_threshold": {"type": "Float", "default": 0.5, "min": 0.01, "max": 0.99}
+    },
+    "outputs": {
+      "mesh": {"type": "Opaque<graft.mesh3d.mesh>"},
+      "faces": {"type": "Int"}
+    }
+  },
+  "ImageToSplatFLiTo@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<flito>"},
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "seed": {"type": "Seed", "default": {"mode": "fixed", "value": 42}},
+      "fill_ratio": {"type": "Float", "default": 0.8, "min": 0.05, "max": 1.0},
+      "occupancy_threshold": {"type": "Float", "default": 0.5, "min": 0.01, "max": 0.99}
+    },
+    "outputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "count": {"type": "Int"}
+    }
+  },
+  "ImageToSplatSharp@1": {
+    "version": "1.0",
+    "inputs": {
+      "model": {"type": "Model<sharp>"},
+      "image": {"type": "Image"},
+      "focal_mm": {"type": "Float", "default": 30.0, "min": 1.0, "max": 2000.0},
+      "fov": {"type": "Float", "default": 0.0, "min": 0.0, "max": 170.0}
+    },
+    "outputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "fov": {"type": "Float"},
+      "width": {"type": "Int"},
+      "height": {"type": "Int"},
+      "count": {"type": "Int"}
+    }
+  },
+  "LoadCameras@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<application/vnd.graft.cameras+safetensors>", "extensions": ["safetensors"]}
+    },
+    "outputs": {
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "count": {"type": "Int"}
+    }
+  },
   "LoadDINOv3@1": {
     "version": "1.1",
     "inputs": {
@@ -153,6 +231,17 @@
     },
     "outputs": {
       "model": {"type": "Model<direct3d_v3>"}
+    }
+  },
+  "LoadFLiTo@1": {
+    "version": "1.0",
+    "inputs": {
+      "folder": {"type": "ModelDir<mesh_model>"},
+      "dtype": {"type": "String", "default": "auto", "choices": ["auto", "bf16", "fp32"]},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<flito>"}
     }
   },
   "LoadHunyuan3D@1": {
@@ -182,6 +271,18 @@
       "encoder": {"type": "Model<dinov2>"}
     }
   },
+  "LoadPhotoFocalLength@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<image/*>"}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "focal_mm": {"type": "Float"},
+      "fov": {"type": "Float"},
+      "from_exif": {"type": "Bool"}
+    }
+  },
   "LoadPixal3DEncoder@1": {
     "version": "1.1",
     "inputs": {
@@ -204,6 +305,26 @@
     "outputs": {
       "model": {"type": "Model<pixal3d>"},
       "stage": {"type": "String"}
+    }
+  },
+  "LoadSharp@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "ModelFile<mesh_model>"},
+      "residency": {"type": "String", "default": "auto", "choices": ["auto", "keep_loaded", "unload_after_use"]}
+    },
+    "outputs": {
+      "model": {"type": "Model<sharp>"}
+    }
+  },
+  "LoadSplat@1": {
+    "version": "1.0",
+    "inputs": {
+      "file": {"type": "File<model/x-gaussian-splat>", "extensions": ["ply", "spz"]}
+    },
+    "outputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "count": {"type": "Int"}
     }
   },
   "LoadTrellis2Model@1": {
@@ -313,6 +434,16 @@
       "latent": {"type": "Opaque<graft.mesh3d.trellis2_latent>"}
     }
   },
+  "PreviewSplat@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"}
+    },
+    "outputs": {
+      "file": {"type": "File<model/x-gaussian-splat>"}
+    }
+  },
   "RenderMesh@1": {
     "version": "1.0",
     "inputs": {
@@ -330,6 +461,102 @@
       "mask": {"type": "Mask"}
     }
   },
+  "RenderSplat@1": {
+    "version": "1.0",
+    "inputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "frames": {"type": "Int", "default": 1, "min": 1.0, "max": 720.0},
+      "width": {"type": "Int", "default": 512, "min": 16.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 512, "min": 16.0, "max": 4096.0},
+      "yaw": {"type": "Float", "default": 0.0, "min": -360.0, "max": 360.0},
+      "pitch": {"type": "Float", "default": 0.0, "min": -89.0, "max": 89.0},
+      "turn": {"type": "Float", "default": 360.0, "min": -1080.0, "max": 1080.0},
+      "fov": {"type": "Float", "default": 40.0, "min": 5.0, "max": 150.0},
+      "zoom": {"type": "Float", "default": 1.0, "min": 0.05, "max": 50.0},
+      "background": {"type": "String", "default": "#212124"},
+      "fps": {"type": "Float", "default": 24.0, "min": 1.0, "max": 120.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "video": {"type": "Video"}
+    }
+  },
+  "RenderSplatCameraMove@1": {
+    "version": "1.0",
+    "inputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "move": {"type": "String", "default": "rotate forward", "choices": ["rotate forward", "rotate", "swipe", "shake"]},
+      "frames": {"type": "Int", "default": 60, "min": 2.0, "max": 720.0},
+      "width": {"type": "Int", "default": 768, "min": 16.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 512, "min": 16.0, "max": 4096.0},
+      "fov": {"type": "Float", "default": 60.0, "min": 5.0, "max": 170.0},
+      "disparity": {"type": "Float", "default": 0.08, "min": 0.0, "max": 1.0},
+      "zoom": {"type": "Float", "default": 0.15, "min": 0.0, "max": 1.0},
+      "background": {"type": "String", "default": "#000000"},
+      "fps": {"type": "Float", "default": 30.0, "min": 1.0, "max": 120.0}
+    },
+    "outputs": {
+      "image": {"type": "Image"},
+      "mask": {"type": "Mask"},
+      "video": {"type": "Video"}
+    }
+  },
+  "RenderSplatGuides@1": {
+    "version": "1.0",
+    "inputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "length": {"type": "Int", "default": 124, "min": 2.0, "max": 720.0},
+      "mode": {"type": "String", "default": "depth_clay", "choices": ["depth_clay", "rgb"]},
+      "high_elevation": {"type": "Float", "default": 45.0, "min": 15.0, "max": 70.0},
+      "overhead_peak": {"type": "Float", "default": 84.0, "min": 65.0, "max": 88.0},
+      "low_elevation": {"type": "Float", "default": -42.0, "min": -65.0, "max": -10.0},
+      "fps": {"type": "Float", "default": 24.0, "min": 1.0, "max": 120.0}
+    },
+    "outputs": {
+      "high_guide": {"type": "Video"},
+      "high_f0": {"type": "Image"},
+      "overhead_guide": {"type": "Video"},
+      "overhead_f0": {"type": "Image"},
+      "low_guide": {"type": "Video"},
+      "low_f0": {"type": "Image"},
+      "cameras": {"type": "Opaque<graft.core.cameras>"}
+    }
+  },
+  "RenderSplatRings@1": {
+    "version": "1.0",
+    "inputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "width": {"type": "Int", "default": 768, "min": 64.0, "max": 4096.0},
+      "height": {"type": "Int", "default": 1152, "min": 64.0, "max": 4096.0},
+      "ring_length": {"type": "Int", "default": 124, "min": 2.0, "max": 720.0},
+      "head_ring": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "ring_1": {"type": "Image"},
+      "ring_2": {"type": "Image"},
+      "ring_3": {"type": "Image"},
+      "ring_4": {"type": "Image"},
+      "ring_5": {"type": "Image"},
+      "ring_6": {"type": "Image"},
+      "frames": {"type": "Image"},
+      "cameras": {"type": "Opaque<graft.core.cameras>"}
+    }
+  },
+  "SaveCameras@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<application/vnd.graft.cameras+safetensors>"}
+    }
+  },
   "SaveMesh@1": {
     "version": "1.0",
     "output_node": true,
@@ -342,6 +569,64 @@
     },
     "outputs": {
       "file": {"type": "File<model/*>"}
+    }
+  },
+  "SaveSplat@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "filename_prefix": {"type": "String", "default": "graft"},
+      "folder": {"type": "String", "default": ""},
+      "format": {"type": "String", "default": "ply", "choices": ["ply", "spz"]},
+      "poster": {"type": "Bool", "default": true}
+    },
+    "outputs": {
+      "file": {"type": "File<model/x-gaussian-splat>"}
+    }
+  },
+  "SplatReferenceViews@1": {
+    "version": "1.0",
+    "inputs": {
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "frames": {"type": "Image"},
+      "mattes": {"type": "Mask"},
+      "picture": {"type": "Image"},
+      "head_size": {"type": "Float", "default": 0.34, "min": 0.15, "max": 0.6}
+    },
+    "outputs": {
+      "front": {"type": "Image"},
+      "right": {"type": "Image"},
+      "back": {"type": "Image"},
+      "left": {"type": "Image"},
+      "face_front": {"type": "Image"},
+      "face_grid": {"type": "Image"},
+      "body_sheet": {"type": "Image"}
+    }
+  },
+  "TrainSplat@1": {
+    "version": "1.0",
+    "inputs": {
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "frames": {"type": "Image"},
+      "mattes": {"type": "Mask", "optional": true},
+      "steps": {"type": "Int", "default": 30000, "min": 10.0, "max": 200000.0},
+      "sh_degree": {"type": "Int", "default": 1, "min": 0.0, "max": 3.0},
+      "cap_max": {"type": "Int", "default": 450000, "min": 1000.0, "max": 5000000.0},
+      "alpha_weight": {"type": "Float", "default": 0.15, "min": 0.0, "max": 1.0},
+      "pose_refine": {"type": "Bool", "default": true},
+      "antialiased": {"type": "Bool", "default": true},
+      "all_frames": {"type": "Bool", "default": false},
+      "seed": {"type": "Int", "default": 0, "min": 0.0, "max": 2147483647.0},
+      "opacity_reg": {"type": "Float", "default": 0.01, "min": 0.0, "max": 1.0},
+      "scale_reg": {"type": "Float", "default": 0.01, "min": 0.0, "max": 1.0}
+    },
+    "outputs": {
+      "splat": {"type": "Opaque<graft.mesh3d.splat>"},
+      "cameras": {"type": "Opaque<graft.core.cameras>"},
+      "views": {"type": "Image"},
+      "held_psnr": {"type": "Float"},
+      "info": {"type": "String"}
     }
   },
   "Trellis2DecodeShape@1": {

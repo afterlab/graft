@@ -1,0 +1,45 @@
+{
+  "CheckSand3DProgram@1": {
+    "version": "1.0",
+    "inputs": {
+      "program": {"type": "String"},
+      "form": {"type": "String", "default": "auto", "choices": ["auto", "parts", "flat"]},
+      "timeout_s": {"type": "Int", "default": 240, "min": 5.0, "max": 3600.0},
+      "memory_mb": {"type": "Int", "default": 6144, "min": 1024.0, "max": 65536.0}
+    },
+    "outputs": {
+      "runs": {"type": "Bool"},
+      "message": {"type": "String"}
+    }
+  },
+  "RunSand3DProgram@1": {
+    "version": "1.0",
+    "inputs": {
+      "program": {"type": "String"},
+      "form": {"type": "String", "default": "auto", "choices": ["auto", "parts", "flat"]},
+      "timeout_s": {"type": "Int", "default": 240, "min": 5.0, "max": 3600.0},
+      "memory_mb": {"type": "Int", "default": 6144, "min": 1024.0, "max": 65536.0}
+    },
+    "outputs": {
+      "glb": {"type": "File<model/gltf-binary>"},
+      "usd": {"type": "File<model/vnd.usda>"},
+      "parts": {"type": "List<String>"},
+      "joints": {"type": "List<String>"},
+      "log": {"type": "String"}
+    }
+  },
+  "SaveSand3DModel@1": {
+    "version": "1.0",
+    "output_node": true,
+    "inputs": {
+      "glb": {"type": "File<model/gltf-binary>"},
+      "usd": {"type": "File<model/vnd.usda>", "optional": true},
+      "program": {"type": "String", "optional": true},
+      "filename_prefix": {"type": "String", "default": "sand3d"},
+      "folder": {"type": "String", "default": ""}
+    },
+    "outputs": {
+      "file": {"type": "File<model/gltf-binary>"}
+    }
+  }
+}
