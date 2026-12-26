@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "graft.sand3d",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "title": "Graft Sand3D",
   "license": "Apache-2.0",
   "sdk": ">=0.1, <0.2",

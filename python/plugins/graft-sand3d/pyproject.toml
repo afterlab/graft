@@ -1,6 +1,6 @@
 [project]
 name = "graft-sand3d-nodes"
-version = "0.1.3"
+version = "0.1.4"
 description = "Graft Sand3D nodes: run a Sand3D program (3D modelling in Python over Blender's bpy) confined, to a GLB and an OpenUSD file."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"

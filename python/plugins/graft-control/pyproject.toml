@@ -1,6 +1,6 @@
 [project]
 name = "graft-control-nodes"
-version = "0.1.3"
+version = "0.1.4"
 description = "Graft control nodes: ControlNet loaders, preprocessors and the residual computation that applies controls while sampling."
 license = "Apache-2.0"
 requires-python = ">=3.13,<3.14"
