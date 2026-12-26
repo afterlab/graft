@@ -491,6 +491,53 @@ async fn the_first_run_setup_never_lists_bpy_and_the_sand3d_environment_asks_fir
     let _ = std::fs::remove_dir_all(&data);
 }
 
+/// The question before a run is one text of the plan and the question: when the environment already holds bpy, neither
+/// names a download.
+#[tokio::test]
+async fn the_question_never_names_a_download_the_plan_does_not_count() {
+    let data = std::env::temp_dir().join(format!("graft-on-demand-held-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let manager = crate::env::EnvManager::new(crate::env::UvLocator::default(), data.clone());
+    let envs = manager.plan(&checkout_plugins());
+    let has = |e: &&EnvInfo| e.plugins.iter().any(|p| p.name == "graft.sand3d");
+    let env = envs.iter().find(has).expect("planned").clone();
+    let only = std::slice::from_ref(&env.id);
+    let before = manager.setup_plan(false, Some(only)).await;
+    assert!(
+        before.download_label().contains("to download"),
+        "{}",
+        before.download_label()
+    );
+    // A working `.venv` that holds every locked package, while the environment is to be built anew.
+    let site = if cfg!(windows) {
+        env.dir.join(".venv/Lib/site-packages")
+    } else {
+        let lib = format!(".venv/lib/python{}/site-packages", env.python_version);
+        env.dir.join(lib)
+    };
+    let locked = crate::env::sizes::lock_packages(&env.plugins[0].lock, &env.python_version);
+    for p in &locked {
+        let info = format!("{}-{}.dist-info", p.name.replace('-', "_"), p.version);
+        std::fs::create_dir_all(site.join(info)).unwrap();
+    }
+    std::fs::create_dir_all(env.python.parent().unwrap()).unwrap();
+    std::fs::write(&env.python, "").unwrap();
+    let home = data.join("py/cpython/bin");
+    std::fs::create_dir_all(&home).unwrap();
+    let cfg = format!("home = {}\n", home.display());
+    std::fs::write(env.dir.join(".venv/pyvenv.cfg"), cfg).unwrap();
+    let bpy = locked.iter().find(|p| p.name == "bpy").unwrap();
+    let after = manager.setup_plan(false, Some(only)).await;
+    assert!(after.download_bytes + bpy.bytes.unwrap() <= before.download_bytes);
+    let question = manager.on_demand_question(&env.id).unwrap();
+    assert!(question.contains("already downloaded"), "{question}");
+    assert!(!question.contains("to download"), "{question}");
+    // Sizes that are not known are not nothing.
+    let unknown = crate::env::SetupPlan::default();
+    assert!(unknown.download_label().contains("not known"));
+    let _ = std::fs::remove_dir_all(&data);
+}
+
 /// The plan names what will really be fetched: everything with an empty cache; less by exactly what uv's cache holds
 /// unpacked for this system and Python, or the environment's own working `.venv` holds. Nothing else counts.
 #[tokio::test]

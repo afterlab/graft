@@ -84,6 +84,21 @@ impl SetupPlan {
         self.envs.is_empty() && !self.steps.iter().any(|s| s.needed)
     }
 
+    /// How much it downloads, in words: "about 1.2 GB of Python packages to download".
+    pub fn download_label(&self) -> String {
+        let needed = || self.steps.iter().filter(|s| s.needed);
+        let exact = !self.steps.is_empty() && needed().all(|s| s.exact);
+        match (self.download_bytes, exact) {
+            (0, true) => "everything it needs is already downloaded".into(),
+            (0, false) => "it downloads Python packages; how much is not known".into(),
+            (n, _) => format!(
+                "{}{} of Python packages to download",
+                if exact { "" } else { "about " },
+                size_label(n)
+            ),
+        }
+    }
+
     pub fn disk_ok(&self) -> bool {
         self.disk_free.is_none_or(|free| free >= self.disk_needed)
     }
@@ -569,12 +584,15 @@ impl EnvManager {
             .find(|p| p.name == wanted.package);
         let version = found.as_ref().map(|p| format!(" {}", p.version));
         let size = found.and_then(|p| {
-            let held = sizes::cached(&self.cache_dir, &info.python_version).contains(&(
+            // The same two places the plan looks in, so that both say the same.
+            let (py_dir, python) = (self.data_dir.join("py"), &info.python_version);
+            let held = sizes::cached(&self.cache_dir, python).contains(&(
                 p.name.clone(),
                 p.version.clone(),
                 p.torch_index,
             ));
-            if held {
+            let installed = sizes::installed(&info.dir, python, &py_dir);
+            if held || installed.contains(&(p.name.clone(), p.version.clone())) {
                 return Some(", already downloaded".into());
             }
             p.bytes.map(|b| format!(", {} to download", size_label(b)))
