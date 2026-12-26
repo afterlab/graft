@@ -1,7 +1,12 @@
 //! SVG files made safe to open and drawn with resvg: the SVG viewer and the SVG to PNG node share this.
 //! Nothing is run and nothing outside the file is read: `resvg` runs no script, and the image resolver
 //! takes only raster data inside the file. A file is refused when it is too large, too deep or has too
-//! many elements.
+//! many elements, counted through what it refers to ([`links`]), and it is drawn only when that takes a bounded
+//! time and memory ([`work`]). Both the parser and the renderer call themselves for every element inside another, so
+//! they run on a stack of their own, whatever thread asks.
+
+mod links;
+mod work;
 
 use resvg::{tiny_skia, usvg};
 use std::{
@@ -19,6 +24,13 @@ pub const MAX_DEPTH: usize = 128;
 pub const MAX_SIDE: u32 = 16_384;
 /// Most pixels of a PNG written from a file, and of a picture embedded in one.
 pub const MAX_PIXELS: u64 = 64 * 1024 * 1024;
+/// Most seconds of work a thumbnail, a picture for the viewer and a PNG may take. The work is added up before anything
+/// is drawn ([`work`]), for an ordinary desktop core: a blur over a whole picture of 8 megapixels counts 0.4 s.
+pub const THUMB_SECONDS: f64 = 2.0;
+pub const VIEW_SECONDS: f64 = 20.0;
+pub const PNG_SECONDS: f64 = 120.0;
+/// The stack files are read and drawn on: twenty times what the deepest drawing allowed takes (1.5 MB in a dev build).
+const STACK: usize = 32 * 1024 * 1024;
 
 /// The system's fonts, read once, for the text in a drawing.
 static FONTS: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
@@ -115,6 +127,10 @@ impl Svg {
     }
 
     pub fn parse(data: Vec<u8>) -> Result<Self, String> {
+        on_own_stack(|| Self::read(data))
+    }
+
+    fn read(data: Vec<u8>) -> Result<Self, String> {
         let bytes = data.len() as u64;
         if bytes > MAX_BYTES {
             return Err(too_large());
@@ -157,9 +173,13 @@ impl Svg {
         if doc.root_element().tag_name().name() != "svg" {
             return Err("the file is not an SVG: its first element is not <svg>".to_owned());
         }
+        links::check(&doc)?;
         let tree = usvg::Tree::from_xmltree(&doc, &parse_options()).map_err(|e| match e {
             usvg::Error::InvalidSize => "the drawing has no size".to_owned(),
-            usvg::Error::ElementsLimitReached => "the drawing has too many elements".to_owned(),
+            usvg::Error::ElementsLimitReached
+            | usvg::Error::ParsingFailed(usvg::roxmltree::Error::NodesLimitReached) => {
+                "the drawing has too many elements".to_owned()
+            }
             e => format!("the file cannot be read as SVG: {e}"),
         })?;
         let size = tree.size();
@@ -195,17 +215,27 @@ impl Svg {
     }
 
     /// Draw onto a transparent picture of `size`: a point (x, y) of the drawing lands at
-    /// `(x * scale + offset.0, y * scale + offset.1)`.
+    /// `(x * scale + offset.0, y * scale + offset.1)`. Refused when it would take more than `seconds`.
     pub fn render(
         &self,
         size: (u32, u32),
         scale: f32,
         offset: (f32, f32),
-    ) -> Option<tiny_skia::Pixmap> {
-        let mut pixmap = tiny_skia::Pixmap::new(size.0, size.1)?;
+        seconds: f64,
+    ) -> Result<tiny_skia::Pixmap, String> {
         let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, offset.0, offset.1);
-        resvg::render(&self.tree, transform, &mut pixmap.as_mut());
-        Some(pixmap)
+        on_own_stack(|| {
+            work::fits(self.tree.root(), transform, size, seconds).map_err(|_| {
+                format!(
+                    "drawing it at {} \u{d7} {} takes too much work (blurs, filters, masks or patterns over one another)",
+                    size.0, size.1
+                )
+            })?;
+            let mut pixmap =
+                tiny_skia::Pixmap::new(size.0, size.1).ok_or("the picture is too large")?;
+            resvg::render(&self.tree, transform, &mut pixmap.as_mut());
+            Ok(pixmap)
+        })
     }
 
     /// The pixel size of a picture of the drawing: `width` and `height` as asked, a zero one following
@@ -240,9 +270,7 @@ impl Svg {
             (w as f32 - self.width * scale) / 2.0,
             (h as f32 - self.height * scale) / 2.0,
         );
-        let mut drawn = self
-            .render((w, h), scale, offset)
-            .ok_or("the picture is too large")?;
+        let mut drawn = self.render((w, h), scale, offset, PNG_SECONDS)?;
         if let Some([r, g, b, a]) = background {
             let mut under = tiny_skia::Pixmap::new(w, h).ok_or("the picture is too large")?;
             under.fill(tiny_skia::Color::from_rgba8(r, g, b, a));
@@ -259,6 +287,19 @@ impl Svg {
         let png = drawn.encode_png().map_err(|e| e.to_string())?;
         Ok((png, w, h))
     }
+}
+
+/// Run `job` on a thread with [`STACK`] and wait for it.
+fn on_own_stack<T: Send>(job: impl FnOnce() -> Result<T, String> + Send) -> Result<T, String> {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .name("graft-svg".to_owned())
+            .stack_size(STACK)
+            .spawn_scoped(scope, job)
+            .map_err(|e| format!("no thread to draw on: {e}"))?
+            .join()
+            .unwrap_or_else(|_| Err("the drawing is damaged".to_owned()))
+    })
 }
 
 fn too_large() -> String {
@@ -334,7 +375,7 @@ mod tests {
 
     fn pixel(s: &Svg, x: u32, y: u32) -> [u8; 4] {
         let p = s
-            .render((40, 20), 1.0, (0.0, 0.0))
+            .render((40, 20), 1.0, (0.0, 0.0), super::THUMB_SECONDS)
             .unwrap()
             .pixel(x, y)
             .unwrap()
@@ -419,6 +460,222 @@ mod tests {
         }
     }
 
+    /// `n` elements of `kind`, each drawn with the next, and what is drawn with the first.
+    fn chain(kind: &str, n: usize) -> Vec<u8> {
+        let shape = |with: &str| format!(r#"<path d="M0 0H20V20z" {with}/>"#);
+        let link = |i: usize| {
+            let to = |with: &str| match i + 1 < n {
+                true => with.replace('@', &(i + 1).to_string()),
+                false => String::new(),
+            };
+            match kind {
+                "pattern" => format!(
+                    r#"<pattern id="n{i}" width="1" height="1">{}</pattern>"#,
+                    shape(&to(r##"fill="url(#n@)""##))
+                ),
+                "stroke" => format!(
+                    r#"<pattern id="n{i}" width="1" height="1">{}</pattern>"#,
+                    shape(&to(r##"style="stroke:url(#n@)""##))
+                ),
+                "clip" => format!(
+                    r#"<clipPath id="n{i}">{}</clipPath>"#,
+                    shape(&to(r##"clip-path="url(#n@)""##))
+                ),
+                "mask" => format!(
+                    r#"<mask id="n{i}">{}</mask>"#,
+                    shape(&(to(r##"mask="url(#n@)""##) + r##" fill="#fff""##))
+                ),
+                "marker" => format!(
+                    r#"<marker id="n{i}">{}</marker>"#,
+                    shape(&to(r##"marker-end="url(#n@)""##))
+                ),
+                "use" => format!(
+                    r#"<g id="n{i}">{}</g>"#,
+                    to(r##"<use xlink:href="#n@"/>"##) + &shape("")
+                ),
+                "filter" => format!(
+                    r##"<filter id="n{i}"><feImage href="#r{i}"/></filter><g id="r{i}">{}</g>"##,
+                    shape(&to(r##"filter="url(#n@)""##))
+                ),
+                "gradient" => format!(r#"<linearGradient id="n{i}" {}/>"#, to(r##"href="#n@""##)),
+                _ => unreachable!(),
+            }
+        };
+        let links: String = (0..n).map(link).collect();
+        let first = match kind {
+            "use" => r##"<use xlink:href="#n0"/>"##.to_owned(),
+            "pattern" | "gradient" => shape(r##"fill="url(#n0)""##),
+            "stroke" => shape(r##"stroke="url(#n0)""##),
+            "clip" => shape(r##"clip-path="url(#n0)""##),
+            "marker" => shape(r##"marker-end="url(#n0)""##),
+            kind => shape(&format!(r##"{kind}="url(#n0)""##)),
+        };
+        svg(&format!("<defs>{links}</defs>{first}"))
+    }
+
+    const KINDS: [&str; 8] = [
+        "pattern", "stroke", "clip", "mask", "marker", "use", "filter", "gradient",
+    ];
+
+    /// Patterns in patterns, masks in masks and the rest are drawn from a thread with little stack as deep as they may
+    /// go, and refused past that. Before, some hundred of them ended the program.
+    #[test]
+    fn a_long_chain_of_references_never_overflows_the_stack() {
+        let small = std::thread::Builder::new().stack_size(256 * 1024);
+        let job = || {
+            for kind in KINDS {
+                let most = if kind == "gradient" { 100 } else { 160 };
+                let deep = Svg::parse(chain(kind, most)).unwrap_or_else(|e| panic!("{kind}: {e}"));
+                let drawn = deep.render((40, 20), 1.0, (0.0, 0.0), super::THUMB_SECONDS);
+                drawn.unwrap_or_else(|e| panic!("{kind}: {e}"));
+                for n in [600, 20_000] {
+                    let why = Svg::parse(chain(kind, n)).err();
+                    let why = why.unwrap_or_else(|| panic!("{n} of {kind} were accepted"));
+                    assert!(why.contains("deep"), "{kind}: {why}");
+                }
+            }
+        };
+        small.spawn(job).unwrap().join().unwrap();
+    }
+
+    /// Loops are refused, or cut where usvg cuts them; what is drawn over and over is refused before it is drawn out.
+    #[test]
+    fn loops_and_references_that_multiply_are_refused() {
+        let pattern = |id: &str, inside: &str| {
+            format!(r#"<pattern id="{id}" width="1" height="1">{inside}</pattern>"#)
+        };
+        let rect = |with: &str| format!(r#"<rect width="9" height="9" {with}/>"#);
+        let a = rect(r##"fill="url(#a)""##);
+        let three = pattern("a", &rect(r##"fill="url(#b)""##))
+            + &pattern("b", &rect(r##"fill="url(#c)""##))
+            + &pattern("c", &a)
+            + &a;
+        let through_a_mask = pattern("a", &rect(r##"mask="url(#m)""##))
+            + &format!(r#"<mask id="m">{a}</mask>"#)
+            + &a;
+        let inherited = format!(
+            r##"<g fill="url(#a)">{}{}</g>"##,
+            pattern("a", &rect("")),
+            rect("")
+        );
+        let by_style = format!(
+            r##"<style>rect {{ fill: url(#a) }} .m {{ mask: url(#m) }}</style>{}<mask id="m">{}</mask>{}"##,
+            pattern("a", r#"<circle class="m" r="9"/>"#),
+            rect(""),
+            rect("")
+        );
+        let gradients = r##"<linearGradient id="a" href="#b"/><linearGradient id="b" href="#c"/><linearGradient id="c" href="#b"/>"##
+            .to_owned()
+            + &a;
+        for loops in [three, through_a_mask, inherited, by_style, gradients] {
+            let why = Svg::parse(svg(&loops))
+                .err()
+                .unwrap_or_else(|| panic!("{loops}: accepted"));
+            assert!(why.contains("loop"), "{why}");
+        }
+        // An arrow head that a style sheet gives itself, and a group that uses itself, are drawn without.
+        let arrow = r##"<style>path { marker-end: url(#a) }</style><marker id="a"><path d="M0 0H9V9z"/></marker><path d="M0 0H20V20z"/>"##;
+        let own = format!(r##"<g id="g"><use href="#g"/>{}</g>"##, rect(""));
+        for fine in [arrow, &own, &(pattern("a", &a) + &rect(""))] {
+            let s = Svg::parse(svg(fine)).unwrap_or_else(|e| panic!("{fine}: {e}"));
+            assert_eq!(pixel(&s, 3, 1)[3], 255);
+        }
+        let twice = |link: &dyn Fn(usize) -> String| -> String { (0..40).map(link).collect() };
+        for (many, first) in [
+            (
+                twice(&|i| {
+                    pattern(
+                        &format!("n{i}"),
+                        &rect(&format!(r##"fill="url(#n{})""##, i + 1)).repeat(2),
+                    )
+                }),
+                rect(r##"fill="url(#n0)""##),
+            ),
+            (
+                twice(&|i| {
+                    format!(
+                        r##"<mask id="n{i}">{}</mask>"##,
+                        rect(&format!(r##"mask="url(#n{})""##, i + 1)).repeat(2)
+                    )
+                }),
+                rect(r##"mask="url(#n0)""##),
+            ),
+            (
+                twice(&|i| {
+                    format!(
+                        r##"<g id="n{i}">{}</g>"##,
+                        format!(r##"<use href="#n{}"/>"##, i + 1).repeat(2)
+                    )
+                }),
+                r##"<use href="#n0"/>"##.to_owned(),
+            ),
+            (
+                twice(&|i| {
+                    format!(
+                        r##"<marker id="n{i}"><path d="M0 0L9 9L9 1L3 3" marker-mid="url(#n{})"/></marker>"##,
+                        i + 1
+                    )
+                }),
+                r##"<path d="M0 0L9 9L9 1L3 3" marker-mid="url(#n0)"/>"##.to_owned(),
+            ),
+        ] {
+            let why = Svg::parse(svg(&(many + &first))).err().expect("accepted");
+            assert!(why.contains("so often"), "{why}");
+        }
+    }
+
+    /// The work is known before anything is drawn: far too much is refused at once, what files have is drawn.
+    #[test]
+    fn a_drawing_that_takes_too_much_work_is_refused_at_once() {
+        let filter = |steps: &str| {
+            format!(r#"<filter id="f" x="-1" y="-1" width="3" height="3">{steps}</filter>"#)
+        };
+        let red = r##"<rect width="30" height="15" fill="#f00" filter="url(#f)"/>"##;
+        let blur = r#"<feGaussianBlur stdDeviation="2"/>"#;
+        let heavy = [
+            filter(&blur.repeat(900)) + &red.repeat(50),
+            filter(blur) + &r##"<g filter="url(#f)">"##.repeat(100) + &red.repeat(500) + &"</g>".repeat(100),
+            filter(r#"<feTurbulence baseFrequency="1" numOctaves="2000000000"/>"#) + red,
+            filter(&r#"<feMorphology operator="dilate" radius="1000"/>"#.repeat(20)) + red,
+            r##"<pattern id="p" width="1e5" height="1e5" patternUnits="userSpaceOnUse"><rect width="9" height="9"/></pattern><rect width="40" height="20" fill="url(#p)"/>"##.to_owned(),
+            r##"<path d="M0 0H1e6" stroke="#f00" stroke-dasharray="0.0001"/>"##.repeat(3000),
+        ];
+        let start = std::time::Instant::now();
+        for body in heavy {
+            let s = Svg::parse(svg(&body)).unwrap();
+            let why = s.render((256, 128), 6.4, (0.0, 0.0), super::THUMB_SECONDS);
+            let why = why.err().unwrap_or_else(|| panic!("drawn: {:.200}", body));
+            assert!(why.contains("too much work"), "{why}");
+            assert!(s.to_png(8000, 0, None).is_err());
+        }
+        let steps = Svg::parse(svg(&(filter(&blur.repeat(5000)) + red))).err();
+        assert!(steps.is_some_and(|e| e.contains("steps")));
+        let text = format!("<text>{}</text>", "Ag ".repeat(700_000));
+        assert!(
+            Svg::parse(svg(&text))
+                .err()
+                .is_some_and(|e| e.contains("text"))
+        );
+        let rules = format!("<style>{}</style>", ".a b{fill:red}".repeat(60_000));
+        assert!(
+            Svg::parse(svg(&rules))
+                .err()
+                .is_some_and(|e| e.contains("rules"))
+        );
+        assert!(
+            start.elapsed().as_secs() < 20,
+            "refusing took {:?}",
+            start.elapsed()
+        );
+        // A card with shadows, as a design tool writes it, stays far under the limit of the smallest picture.
+        let shadows = filter(r#"<feDropShadow dx="1" dy="1" stdDeviation="2"/>"#) + &red.repeat(20);
+        let s = Svg::parse(svg(&shadows)).unwrap();
+        assert!(
+            s.render((256, 128), 6.4, (0.0, 0.0), super::THUMB_SECONDS / 4.0)
+                .is_ok()
+        );
+    }
+
     #[test]
     fn the_picture_size_follows_the_drawing() {
         let s = Svg::parse(svg("")).unwrap();
@@ -448,7 +705,7 @@ mod tests {
                 format!(r#"<text x="2" y="16" font-family="{family}" font-size="16">Ag</text>"#);
             let drawn = Svg::parse(svg(&body))
                 .unwrap()
-                .render((40, 20), 1.0, (0.0, 0.0))
+                .render((40, 20), 1.0, (0.0, 0.0), super::THUMB_SECONDS)
                 .unwrap();
             assert!(
                 drawn.pixels().iter().any(|p| p.alpha() > 0),

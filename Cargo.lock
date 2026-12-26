@@ -4011,6 +4011,7 @@ dependencies = [
  "semver",
  "serde_json",
  "sha2 0.10.9",
+ "simplecss",
  "thiserror 2.0.21",
 ]
 

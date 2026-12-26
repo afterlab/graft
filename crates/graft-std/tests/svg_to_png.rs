@@ -61,6 +61,24 @@ fn it_draws_a_png_and_refuses_what_is_not_an_svg() {
             .unwrap_err()
             .contains("not an SVG")
     );
+    // A file made to overflow the stack or to draw for hours ends in an error that names it.
+    let blurs = r#"<feGaussianBlur stdDeviation="9"/>"#.repeat(900);
+    let shapes = r##"<rect width="10" height="5" filter="url(#f)"/>"##.repeat(900);
+    let heavy = format!(r#"<filter id="f">{blurs}</filter>{shapes}"#);
+    let masks: String = (0..20_000)
+        .map(|i| {
+            let next = i + 1;
+            format!(r##"<mask id="m{i}"><rect width="9" height="9" mask="url(#m{next})"/></mask>"##)
+        })
+        .collect();
+    let deep = masks + r##"<rect width="9" height="9" mask="url(#m0)"/>"##;
+    for (body, says) in [(heavy, "too much work"), (deep, "deep")] {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="5">{body}</svg>"#
+        );
+        let why = run(&dir, &svg, 4000, "").unwrap_err();
+        assert!(why.contains("mark.svg: ") && why.contains(says), "{why}");
+    }
     assert!(
         run(&dir, svg, 0, "purple")
             .unwrap_err()
