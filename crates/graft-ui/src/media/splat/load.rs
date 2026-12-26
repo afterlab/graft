@@ -19,6 +19,11 @@ const SPZ_MAGIC: u32 = 0x5053_474e;
 const SPZ_WRITE_VERSION: u32 = 3;
 const SPZ_COLOR_SCALE: f32 = 0.15;
 const SPZ_ANTIALIASED: u8 = 0x1;
+/// An SPZ that holds more than this is refused: 50 million Gaussians without higher bands, 16 million with all of them.
+const SPZ_MAX_BYTES: usize = 1 << 30;
+/// Past `SPZ_SMALL_BYTES` an SPZ may hold this many times its own size. Real scans hold 2 to 5 times it.
+const SPZ_MAX_RATIO: usize = 200;
+const SPZ_SMALL_BYTES: usize = 64 << 20;
 /// How far from 1 a quaternion's length may be and still count as a unit one.
 const UNIT_TOLERANCE: f32 = 1e-6;
 /// The share of the Gaussians at either end of each axis that framing leaves out.
@@ -359,13 +364,14 @@ fn ply_header(raw: &[u8], _name: &str) -> Result<PlyHeader, String> {
             missing[..missing.len().min(4)].join(", ")
         ));
     }
-    let mut skip = 0usize;
+    let mut start = end + 11;
     for e in &elements[..vi] {
         let mut row = 0;
         for (_, t) in &e.props {
             row += t.ok_or_else(|| format!("the element \u{201c}{}\u{201d} before the Gaussians has list properties; Graft cannot skip it", e.name))?.size();
         }
-        skip = skip.saturating_add(e.count.saturating_mul(row));
+        let bytes = e.count.checked_mul(row).and_then(|b| start.checked_add(b));
+        start = bytes.ok_or_else(|| format!("its header promises {} of \u{201c}{}\u{201d}, more than a file can hold", e.count, e.name))?;
     }
     let mut columns = std::collections::HashMap::new();
     let mut stride = 0;
@@ -382,7 +388,7 @@ fn ply_header(raw: &[u8], _name: &str) -> Result<PlyHeader, String> {
     if rest != all_rest || rest % 3 != 0 || ![0, 3, 8, 15].contains(&(rest / 3)) {
         return Err(format!("it has {all_rest} f_rest properties; a 3DGS splat has 0, 9, 24 or 45 (SH degree 0 to 3)"));
     }
-    Ok(PlyHeader { count: vertex.count, stride, columns, rest_k: rest / 3, start: end + 11 + skip, comment })
+    Ok(PlyHeader { count: vertex.count, stride, columns, rest_k: rest / 3, start, comment })
 }
 
 fn read_ply(raw: &[u8]) -> Result<Splats, String> {
@@ -519,6 +525,9 @@ fn read_spz(raw: &[u8]) -> Result<Splats, String> {
     let rot_bytes = if version >= 3 { 4 } else { 3 };
     let sizes = [n * pos_bytes, n, n * 3, n * 3, n * rot_bytes, n * k * 3];
     let total: usize = sizes.iter().sum();
+    if total > SPZ_MAX_BYTES || total > SPZ_SMALL_BYTES.max(raw.len().saturating_mul(SPZ_MAX_RATIO)) {
+        return Err(format!("its header promises {n} Gaussians, {} MB, more than Graft reads from a file of this size", total >> 20));
+    }
     let mut body = Vec::with_capacity(total);
     gz.take(total as u64).read_to_end(&mut body).map_err(|e| format!("the SPZ stream is damaged ({e})"))?;
     if body.len() < total {
@@ -742,6 +751,20 @@ pub(crate) mod tests {
         std::fs::remove_file(&path).unwrap();
     }
 
+    /// A small SPZ that unpacks to gigabytes is refused by its header, before anything is unpacked.
+    #[test]
+    fn an_spz_that_promises_too_much_is_refused() {
+        for (count, degree) in [(50_000_000u32, 3u8), (50_000_000, 0), (4_000_000, 0)] {
+            let mut head = [SPZ_MAGIC, 3, count].map(u32::to_le_bytes).concat();
+            head.extend([degree, 12, 0, 0]);
+            let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+            gz.write_all(&head).unwrap();
+            gz.write_all(&vec![0; 1 << 20]).unwrap();
+            let e = read_spz(&gz.finish().unwrap()).unwrap_err();
+            assert!(e.contains("more than Graft reads"), "{e}");
+        }
+    }
+
     /// A mesh PLY, an ASCII one, a cut one and SuperSplat's compressed one are refused with a sentence; none is taken for a splat.
     #[test]
     fn other_plys_are_refused() {
@@ -754,6 +777,17 @@ pub(crate) mod tests {
             assert_eq!(sniff(&path), None, "{text}");
             let e = load(&path).unwrap_err();
             assert!(e.contains(says), "{e}");
+        }
+        // Counts whose bytes no number holds: before, adding them up ended the program.
+        let body = std::str::from_utf8(&SCENE[..SCENE.windows(11).position(|w| w == b"end_header\n").unwrap() + 11]).unwrap();
+        for count in ["18446744073709551615", "9223372036854775807", "1000000000000"] {
+            let text = body.replacen("element vertex", &format!("element extra {count}\nproperty double a\nelement vertex"), 1);
+            let path = temp("huge.ply");
+            std::fs::write(&path, text).unwrap();
+            sniff(&path);
+            let e = load(&path).unwrap_err();
+            assert!(e.contains("more than a file can hold") || e.contains("cut short"), "{e}");
+            std::fs::remove_file(&path).unwrap();
         }
         let path = temp("cut.ply");
         std::fs::write(&path, &SCENE[..SCENE.len() - 100]).unwrap();

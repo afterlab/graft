@@ -165,6 +165,8 @@ class Files(unittest.TestCase):
             "other.spz": (gzip.compress(b"\0" * 32), "not an SPZ splat"),
             "v9.spz": (gzip.compress(good[:4] + struct.pack("<I", 9) + good[8:]), "SPZ version 9"),
             "cut.spz": (gzip.compress(good[:-7]), "cut short"),
+            "bomb.spz": (gzip.compress(good[:8] + struct.pack("<IB", 50_000_000, 3) + good[13:16] + bytes(1 << 20)), "more than Graft reads"),
+            "small.spz": (gzip.compress(good[:8] + struct.pack("<IB", 4_000_000, 0) + good[13:16] + bytes(1 << 20)), "more than Graft reads"),
             "broken.spz": (spz.encode(random_splat(5))[:-12], "damaged"),
         }
         for name, (raw, says) in cases.items():

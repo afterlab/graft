@@ -8,7 +8,7 @@ largest; versions 1 and 2: x, y, z with w >= 0, as `(q + 1) * 127.5`), then the 
 SPZ stores OpenGL axes (x right, y up, z back): a splat in OpenCV axes is turned before it is written, and every SPZ reads as OpenGL
 with +y up. Graft reads versions 1 to 3 and writes version 3 with Niantic's quantisation (12 fractional bits where the scene fits,
 5 bits for the first SH band and 4 for the others), so a round trip is equal within it. Files are untrusted: the stream is read
-only up to the length its header promises, with a bounded count.
+only up to the length its header promises, and that length is bounded (`MAX_BYTES`, `MAX_RATIO`).
 """
 
 from __future__ import annotations
@@ -27,6 +27,11 @@ MAGIC = 0x5053474E
 VERSIONS = (1, 2, 3)
 WRITE_VERSION = 3
 MAX_COUNT = 50_000_000
+# An SPZ that holds more than this is refused: 50 million Gaussians without higher bands, 16 million with all of them.
+MAX_BYTES = 1 << 30
+# Past SMALL_BYTES an SPZ may hold this many times its own size. Real scans hold 2 to 5 times it.
+MAX_RATIO = 200
+SMALL_BYTES = 64 << 20
 COLOR_SCALE = 0.15
 FLAG_ANTIALIASED = 0x1
 SH1_BITS, SH_REST_BITS = 5, 4
@@ -149,7 +154,10 @@ def decode(raw: bytes, name: str) -> Splat:
             pos_bytes = 6 if version == 1 else 9
             rot_bytes = 4 if version >= 3 else 3
             sizes = [n * pos_bytes, n, n * 3, n * 3, n * rot_bytes, n * k * 3]
-            body = f.read(sum(sizes))
+            total = sum(sizes)
+            if total > MAX_BYTES or total > max(SMALL_BYTES, len(raw) * MAX_RATIO):
+                raise SpzError(f"{name} promises {n:,} Gaussians, {total >> 20:,} MB, more than Graft reads from a file of this size")
+            body = f.read(total)
     except (OSError, EOFError, zlib.error) as e:
         raise SpzError(f"{name}: the SPZ stream is damaged ({e})") from None
     if len(body) < sum(sizes):
