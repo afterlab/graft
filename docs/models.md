@@ -272,9 +272,10 @@ Speech, music, sound for video, video upscaling, Pixal3D and the other Wan model
 - The prompt upsampler of FLUX 3 needs the `system_prompts.json` of its release beside its file; Graft may not ship it.
 - The words "film grain" make FLUX.1 draw dark film edges at the sides of the picture.
 - v-prediction anime checkpoints made for tags stay very saturated on short prompts in plain language.
-- H3 Image to Splat takes about 14 to 16 hours as shipped (an estimate). It solves 124 frames where the authors solve 170, is softer
-  than the authors' result at the steps we ran, and has never run from start to end in one go at full size
-  ([family page](families/h3-image-to-splat.md)).
+- H3 Image to Splat takes about 3.5 hours as shipped (an estimate). Its two trainings are set to 3,000 steps where the authors use
+  30,000, which anyone can raise: 3,000 and 10,000 looked almost the same in our test of the final training, the first training was only
+  run with 3,000, and 30,000 was never run. It solves 124 frames where the authors solve 170, is softer than the authors' result, and has
+  never run from start to end in one go at full size ([family page](families/h3-image-to-splat.md)).
 - Tatami draws the corrugation of corrugated metal flatter than the authors' maps show ([family page](families/tatami.md)).
 - Remesh leaves open edges on meshes that are open inside, as those of TRELLIS.2 are.
 - Sand3D programs are not sandboxed on macOS (there is no macOS release).

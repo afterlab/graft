@@ -70,9 +70,10 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ### Known limits
 
-- **H3 Image to Splat** takes about 14 to 16 hours as shipped, an estimate. It solves 124 frames where the authors solve 170. At the steps we
-  ran (3,000 and 10,000, not the shipped 30,000) its splat is softer than the authors'. It has never run from start to end in one go at
-  full size.
+- **H3 Image to Splat** takes about 3.5 hours as shipped, an estimate. Its two trainings are set to 3,000 steps where the authors use 30,000;
+  anyone can raise them. In our test of the final training 3,000 and 10,000 steps looked almost the same; the first training was only run
+  with 3,000, and 30,000 was never run. It solves 124 frames where the authors solve 170, and its splat is softer than theirs. It has never
+  run from start to end in one go at full size.
 - **Tatami** draws the corrugation of corrugated metal flatter than the authors' maps show.
 - **Remesh** leaves open edges on meshes that are open inside, as those of TRELLIS.2 are.
 - **Dust:** of the three templates only the text one was run whole with the model, its Retry node included, and its first program ran. The photo

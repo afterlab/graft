@@ -43,13 +43,13 @@ The authors' beta57 schedule (beta, a = 0.5, b = 0.7, 20 steps) is given to the 
   overhead +65 to +84, under -42) and the four reference views; for each guide an anchor (H3-Image edit of the front, right and back
   views with the guide's first frame), a guided orbit at 0.5 MP (Ref2VA, the four views as Pictures 1 to 4, the guide as Video 1, the
   anchor as keyframes at the first and the last frame, beta57) and RelayVSR x2 (detail 0.5); then Solve cameras on the four orbits and
-  Train splat at the authors' settings (MCMC, SH 1, 30,000 steps, at most 450,000 Gaussians). It saves the base splat, its cameras,
-  the clean picture, the face crop, head grid and body sheet, the orbits and a turn.
+  Train splat at the authors' settings (MCMC, SH 1, at most 450,000 Gaussians) but for the steps, 3,000 for their 30,000. It saves the
+  base splat, its cameras, the clean picture, the face crop, head grid and body sheet, the orbits and a turn.
 - Template **H3 Image to Splat polish on redrawn rings** (`assets/templates/h3-splat-polish.graft`): the splat rendered along its four
   orbits and a close, waving ring of the head (124 frames each at 0.9 MP of the clean picture); each ring redrawn at 2 MP by Relay hires
   (Ref2VA with the DMAD LoRA at 0.8, the face crop, head grid and body sheet as references, 3 steps from 0.82, 0.85 for the head),
-  scaled back to the ring size, re-matted, and Fine-tune splat on them (30,000 steps, at most 650,000 Gaussians). Its example inputs
-  are a small splat of the example turntable figure (`examples/input/h3-splat-*`); give it stage 1's saved files.
+  scaled back to the ring size, re-matted, and Fine-tune splat on them (3,000 steps for the authors' 30,000, at most 650,000 Gaussians). Its
+  example inputs are a small splat of the example turntable figure (`examples/input/h3-splat-*`); give it stage 1's saved files.
 - Template **H3 Image to Splat in one click, base and polish** (`assets/templates/h3-image-to-splat-one-click.graft`): both stages in
   one run, as the authors' 1-click workflow.
 
@@ -81,26 +81,33 @@ transformer through in pieces, and took 17.8 GB at its peak with half of the blo
 
 ## Time
 
-The templates ask for the authors' 30,000 steps in both trainings, and Graft's rasteriser is pure PyTorch where the authors' has CUDA
-kernels: as shipped, the one-click template takes about 14 to 16 hours on a 24 GB card. Most of it is training:
+The templates train 3,000 steps in both trainings; the authors use 30,000. As shipped, the one-click template takes about 3.5 hours,
+an estimate put together from these parts:
 
 | Part | Time | How it is known |
 |---|---|---|
 | Pictures, orbits, RelayVSR, rings and mattes | 2.1 hours | measured |
 | Coarse splat, 6,000 steps | about half an hour | estimated from a run before training was made faster |
-| Train splat, 30,000 steps | 4 to 6 hours | estimated from a 3,000-step run before training was made faster |
-| Fine-tune splat, 30,000 steps | about 7 hours | estimated from a run of 10,000 steps, which took 2.0 hours |
+| Train splat, 3,000 steps | about 20 minutes | estimated: 70 minutes before training was made faster, and the fine-tune became about four times faster |
+| Fine-tune splat, 3,000 steps | about 27 minutes | estimated from the first 3,000 steps of a longer run, which took 26 minutes |
 
 A step's time follows the (pixel, Gaussian) pairs in its picture, about 1.6 seconds for a billion. The fine-tune starts at 123,000
-Gaussians and about 0.4 seconds a step, reaches its 650,000 after some 3,700 steps, and then takes about 0.87 seconds a step.
+Gaussians and about 0.4 seconds a step and is at about 0.7 seconds after 3,000 steps. In a longer run it reaches its 650,000 Gaussians
+after some 3,700 steps, and then takes about 0.87 seconds a step.
 
-**Training steps** and **Fine-tune steps** are inputs of the templates. With 10,000 steps in both, the one-click template takes about 6
-hours by the same estimate, with 3,000 about 3.5.
+**Training steps** and **Fine-tune steps** are inputs of the templates, and anyone can raise them, to the authors' 30,000 or beyond. Fine-tuning
+with 10,000 steps took 2.0 hours, and with 10,000 in both the one-click template takes about 6 hours by the same estimate. With 30,000 the
+fine-tune alone would take about 7. What more steps gave in our test is under [Proof](#proof).
+
+What depends on the number of steps follows it. The centres' learning rate falls to 1% over the run, and Gaussians are moved and added until
+80% of it (step 2,400 of 3,000). The rest starts at a fixed step, for which 3,000 steps leave room: growth at step 500 (200 in the
+fine-tune) and, in the base training only, the cameras' refinement at 500 and the first degree of spherical harmonics at 1,000. The runs
+under [Proof](#proof) had the same schedule.
 
 ## Proof
 
-The authors' example picture (`frieren`) through the one-click workflow on a 24 GB card, with both trainings cut to 3,000 of their
-30,000 steps; the orbits were filmed in one run, and the rest was run from its saved orbits.
+The authors' example picture (`frieren`) through the one-click workflow on a 24 GB card, with both trainings at the templates'
+3,000 steps; the orbits were filmed in one run, and the rest was run from its saved orbits.
 
 - The clean picture and the four orbits show the same character from every side, from below and from straight above. H3-Image left out
   the staff and the halo of the input picture, which the authors' result keeps.
@@ -113,13 +120,14 @@ The authors' example picture (`frieren`) through the one-click workflow on a 24 
 - The fine-tune run again from the same base splat and rings with 10,000 steps gave 26.2 dB on the same 52 frames, 0.4 dB more, and
   257,000 Gaussians. Side by side the two are nearly the same: the eyes and ears are a little crisper, and it is still softer than the
   authors' turn.
-- A run with all 30,000 steps was not made, nor one with a longer base training.
+- The base training was only run with 3,000 steps, and neither training was ever run with the authors' 30,000.
 
 ## Limits
 
 - One subject, drawn in a style H3 keeps from every side; the views it invents for the back and the top are guesses, guided by the
   coarse splat's depth.
-- Long: see [Time](#time). Fewer steps or a lower cap shorten the trainings.
+- Long: see [Time](#time). A lower cap shortens the trainings.
+- 3,000 training steps, where the authors use 30,000: what a run at theirs looks like is not known.
 - The one-click template has run from start to end in one go only at a small size (22 frames, small pictures, 200 steps); it has
   never run in one go at full size.
 - The authors' tiny assist VAE and TAE latent decoder are not used: Relay hires encodes with the H3 video VAE.
@@ -129,6 +137,7 @@ The authors' example picture (`frieren`) through the one-click workflow on a 24 
 `python -m unittest test_h3_image_to_splat` in `python/graft-worker/tests`: the keyframe rows of a Ref2VA run (where they sit and on
 which clock), the guides' checks, the window plan against the authors' (and windowed attention equal to a masked full attention), the
 relay hires steps (frames upscaled in batches of eight and sized, keyframes of another size dropped, the sound kept), RelayVSR's detail,
-the cameras file, and the templates against the packs (nodes, versions, inputs, limits, the authors' settings).
+the cameras file, and the templates against the packs (nodes, versions, inputs, limits, the authors' settings, the 3,000 steps
+and the schedule they give).
 `python -m graft_core_dev.check_family h3` runs Ref2VA with guides and relay hires (windowed and full) on tiny weights, and
 `check_family h3_image` the four-picture edit.
