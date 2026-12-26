@@ -355,18 +355,27 @@ fn material_thumb(item: &mut OutputItem) {
     item.thumb = Some(render_image(&crate::media::material::still(&material, THUMB_SIDE)));
 }
 
-/// A drawing's size and thumbnail, drawn small. A file that cannot be read keeps neither; the viewer says why.
+/// A drawing's size and thumbnail, drawn small. A file that cannot be read keeps neither and says why; one that takes
+/// too much work even this small keeps its size, and the viewer, which may take longer, says the rest.
 fn svg_thumb(item: &mut OutputItem) {
-    let Ok(svg) = graft_std::svg::Svg::load(&item.path) else {
-        return;
+    let svg = match graft_std::svg::Svg::load(&item.path) {
+        Ok(svg) => svg,
+        Err(e) => {
+            item.problem = Some(e);
+            return;
+        }
     };
     item.width = Some(svg.width.round() as u32);
     item.height = Some(svg.height.round() as u32);
     let side = SVG_THUMB as f32;
     let scale = side / svg.width.max(svg.height);
     let size = ((svg.width * scale).round().max(1.0) as u32, (svg.height * scale).round().max(1.0) as u32);
-    let Some(drawn) = svg.render(size, scale, (0.0, 0.0)) else {
-        return;
+    let drawn = match svg.render(size, scale, (0.0, 0.0), graft_std::svg::THUMB_SECONDS) {
+        Ok(drawn) => drawn,
+        Err(e) => {
+            tracing::info!(target: "graft_ui::media", "{} has no thumbnail: {e}", item.name);
+            return;
+        }
     };
     let pixels = drawn.pixels().iter().flat_map(|p| {
         let c = p.demultiply();
@@ -469,7 +478,37 @@ mod tests {
         assert_eq!(Group::of(item.media()), Group::Images);
         assert_eq!((item.width, item.height), (Some(40), Some(20)));
         assert!(item.thumb.is_some() && item.problem.is_none() && !item.viewable());
-        assert!(load_item(2, dir.join("broken.svg"), None).thumb.is_none());
+        let broken = load_item(2, dir.join("broken.svg"), None);
+        assert!(broken.thumb.is_none() && broken.problem.is_some());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A drawing made to overflow the stack is listed as one that cannot be drawn: before, one in Outputs ended Graft at
+    /// every start. One that would be drawn for hours is listed at once without a thumbnail; its viewer says why.
+    #[test]
+    fn a_hostile_drawing_is_listed_at_once() {
+        let dir = std::env::temp_dir().join(format!("graft-outputs-hostile-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let svg = |body: &str| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">{body}</svg>"#);
+        let chain: String = (0..20_000)
+            .map(|i| format!(r##"<pattern id="p{i}" width="1" height="1"><rect width="9" height="9" fill="url(#p{})"/></pattern>"##, i + 1))
+            .collect();
+        let blurs = r#"<feGaussianBlur stdDeviation="9"/>"#.repeat(900);
+        let blurred = r##"<rect width="40" height="20" filter="url(#f)"/>"##.repeat(900);
+        for (name, body, says) in [
+            ("chain.svg", chain + r##"<rect width="9" height="9" fill="url(#p0)"/>"##, Some("deep")),
+            ("blurs.svg", format!(r#"<filter id="f">{blurs}</filter>{blurred}"#), None),
+        ] {
+            fs::write(dir.join(name), svg(&body)).unwrap();
+            let began = std::time::Instant::now();
+            let item = load_item(1, dir.join(name), None);
+            assert!(began.elapsed().as_secs() < 10, "{name}");
+            assert!(item.thumb.is_none(), "{name}");
+            match says {
+                Some(says) => assert!(item.problem.is_some_and(|e| e.contains(says)), "{name}"),
+                None => assert_eq!((item.problem, item.width), (None, Some(40))),
+            }
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

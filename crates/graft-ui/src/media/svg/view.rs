@@ -158,10 +158,14 @@ impl Background {
 
 /// The picture of the drawing in an area of `size` device pixels: `placed` in device pixels, the
 /// background under the drawing's own rectangle and `around` outside it. BGRA, opaque.
-pub(crate) fn compose(svg: &Svg, placed: Placed, size: (u32, u32), background: Background, around: [u8; 3]) -> Vec<u8> {
-    let Some(drawn) = svg.render(size, placed.scale, placed.offset) else {
-        return Vec::new();
-    };
+pub(crate) fn compose(
+    svg: &Svg,
+    placed: Placed,
+    size: (u32, u32),
+    background: Background,
+    around: [u8; 3],
+) -> Result<Vec<u8>, String> {
+    let drawn = svg.render(size, placed.scale, placed.offset, graft_std::svg::VIEW_SECONDS)?;
     let grey = |role| {
         let c = tk::color(role);
         [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8)
@@ -192,7 +196,7 @@ pub(crate) fn compose(svg: &Svg, placed: Placed, size: (u32, u32), background: B
         p[3] = 255;
         p.swap(0, 2);
     }
-    out
+    Ok(out)
 }
 
 /// What to save: the file itself, or a PNG of this width (0: the drawing's own size).
@@ -228,7 +232,7 @@ struct Key {
 
 enum Event {
     Loaded { generation: u64, result: Result<Svg, String> },
-    Frame { generation: u64, key: Key, bgra: Vec<u8> },
+    Frame { generation: u64, key: Key, drawn: Result<Vec<u8>, String> },
     Saved { generation: u64, message: String },
 }
 
@@ -249,6 +253,8 @@ pub struct SvgViewer {
     /// What the last save did, shown until the file changes.
     saved: Option<String>,
     picture: Option<Arc<RenderImage>>,
+    /// Why the drawing could not be drawn as it is placed now.
+    refused: Option<String>,
     shown: Option<Key>,
     rendering: bool,
     extra: Option<RowExtra>,
@@ -282,6 +288,7 @@ impl SvgViewer {
             show_source: false,
             saved: None,
             picture: None,
+            refused: None,
             shown: None,
             rendering: false,
             extra: None,
@@ -383,6 +390,7 @@ impl SvgViewer {
         if let Some(image) = self.picture.take() {
             self.retired.push(image);
         }
+        self.refused = None;
         self.shown = None;
     }
 
@@ -420,14 +428,21 @@ impl SvgViewer {
                     }
                 };
             }
-            Event::Frame { generation, key, bgra } => {
+            Event::Frame { generation, key, drawn } => {
                 self.rendering = false;
-                if generation == self.generation && self.visible && self.lod != Lod::Silhouette
-                    && let Some(image) = image::RgbaImage::from_raw(key.size.0, key.size.1, bgra)
-                {
-                    if let Some(old) = self.picture.replace(Arc::new(RenderImage::new(vec![image::Frame::new(image)]))) {
-                        self.retired.push(old);
+                if generation == self.generation && self.visible && self.lod != Lod::Silhouette {
+                    self.retire();
+                    match drawn {
+                        Ok(bgra) => {
+                            let image = image::RgbaImage::from_raw(key.size.0, key.size.1, bgra);
+                            self.picture = image.map(|i| Arc::new(RenderImage::new(vec![image::Frame::new(i)])));
+                        }
+                        Err(e) => {
+                            tracing::warn!(target: "graft_ui::media", "svg viewer: {e}");
+                            self.refused = Some(e);
+                        }
                     }
+                    // A refused one is not tried again until it is placed otherwise.
                     self.shown = Some(key);
                 }
             }
@@ -479,8 +494,8 @@ impl SvgViewer {
         let around = [around.r, around.g, around.b].map(|v| (v * 255.0).round() as u8);
         let (svg, tx, generation) = (svg.clone(), self.events.clone(), self.generation);
         let job = pool::run(move || {
-            let bgra = compose(&svg, key.placed, key.size, key.background, around);
-            let _ = tx.send_blocking(Event::Frame { generation, key, bgra });
+            let drawn = compose(&svg, key.placed, key.size, key.background, around);
+            let _ = tx.send_blocking(Event::Frame { generation, key, drawn });
         });
         self.rendering = job.is_ok();
     }
@@ -623,6 +638,9 @@ impl SvgViewer {
             State::Empty => Some(("Nothing to show".into(), tk::ColorRole::Muted)),
             State::Loading => Some(("Loading".into(), tk::ColorRole::Muted)),
             State::Failed(e) => Some((format!("Cannot show this SVG: {e}"), tk::ColorRole::Error)),
+            State::Ready(_) if self.refused.is_some() && !self.show_source => {
+                self.refused.as_ref().map(|e| (format!("Cannot show this SVG: {e}"), tk::ColorRole::Error))
+            }
             State::Ready(svg) => self
                 .saved
                 .clone()
@@ -872,7 +890,7 @@ impl Render for SvgViewer {
 #[cfg(test)]
 mod tests {
     // By name: gpui's own `test` attribute comes with a glob import.
-    use super::{Background, Placed, SaveAs, SvgLayout, SvgViewer, View, compose, save};
+    use super::{Background, Placed, SaveAs, SvgLayout, SvgViewer, View, compose, save, Event, Key, State};
     use crate::media::MediaSource;
     use gpui_kit::{AppContext as _, Entity, IntoElement as _, TestAppContext, VisualTestContext, point, px, size};
     use graft_std::svg::Svg;
@@ -911,15 +929,15 @@ mod tests {
     fn the_picture_is_sharp_at_any_zoom_over_the_background() {
         let svg = drawing();
         let placed = Placed { scale: 40.0, offset: (-3990.0, -1900.0) };
-        let bgra = compose(&svg, placed, (20, 10), Background::White, [1, 2, 3]);
+        let bgra = compose(&svg, placed, (20, 10), Background::White, [1, 2, 3]).unwrap();
         let px = |x: usize| <[u8; 4]>::try_from(&bgra[x * 4..x * 4 + 4]).unwrap();
         assert_eq!(px(9), [0, 0, 255, 255], "red up to the edge");
         assert_eq!(px(10), [255, 255, 255, 255], "white past it");
-        let outside = compose(&svg, Placed { scale: 0.1, offset: (5.0, 5.0) }, (40, 30), Background::Black, [1, 2, 3]);
+        let outside = compose(&svg, Placed { scale: 0.1, offset: (5.0, 5.0) }, (40, 30), Background::Black, [1, 2, 3]).unwrap();
         assert_eq!(&outside[..4], [3, 2, 1, 255], "around the drawing");
         let at = |x: usize, y: usize| (y * 40 + x) * 4;
         assert_eq!(&outside[at(20, 8)..at(20, 8) + 4], [0, 0, 0, 255], "under it");
-        let checker = compose(&svg, Placed { scale: 1.0, offset: (0.0, 0.0) }, (200, 100), Background::Checker, [0; 3]);
+        let checker = compose(&svg, Placed { scale: 1.0, offset: (0.0, 0.0) }, (200, 100), Background::Checker, [0; 3]).unwrap();
         assert_ne!(checker[150 * 4], checker[158 * 4], "squares alternate");
     }
 
@@ -971,6 +989,57 @@ mod tests {
             let (text, role) = dock.read(cx).status().unwrap();
             assert!(text.contains("Cannot show this SVG: the file has no drawing"), "{text}");
             assert_eq!(role, tk::ColorRole::Error);
+        });
+    }
+
+    /// A drawing that takes too much work where it is placed says so, once: the viewer goes on and does not ask again
+    /// until it is placed otherwise.
+    #[gpui_kit::test]
+    fn a_drawing_that_is_too_heavy_says_so_and_is_not_asked_for_again(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+        });
+        let cx = cx.add_empty_window();
+        let view = cx.update(|_, cx| cx.new(|cx| SvgViewer::new(SvgLayout::dock(), cx)));
+        let blurs = r#"<feGaussianBlur stdDeviation="9"/>"#.repeat(900);
+        let shapes = r##"<rect width="200" height="100" fill="#f00" filter="url(#f)"/>"##.repeat(400);
+        let heavy = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><filter id="f">{blurs}</filter>{shapes}</svg>"#);
+        let draw = |cx: &mut VisualTestContext| {
+            let shown = view.clone();
+            cx.draw(point(px(0.0), px(0.0)), size(px(500.0), px(600.0)), move |_, _| shown.into_any_element());
+            cx.run_until_parked();
+        };
+        cx.update(|_, cx| {
+            view.update(cx, |v, cx| {
+                v.set_source(Some(MediaSource::from_path(std::env::temp_dir().join("graft-heavy/mark.svg"))), cx);
+                v.loaded(Svg::parse(heavy.into_bytes()), cx);
+            })
+        });
+        draw(cx);
+        // No media thread runs in a test: what one would answer comes from here.
+        cx.update(|_, cx| {
+            view.update(cx, |v, cx| {
+                let area = v.area().expect("painted").0;
+                let State::Ready(svg) = &v.state else {
+                    panic!("not read");
+                };
+                let placed = v.view.placed(area, (svg.width, svg.height));
+                let key = Key { placed, size: (area.0.round() as u32, area.1.round() as u32), background: v.background };
+                let began = std::time::Instant::now();
+                let drawn = compose(svg, placed, key.size, key.background, [0; 3]);
+                assert!(began.elapsed().as_secs() < 5, "refused at once");
+                v.rendering = true;
+                v.on_event(Event::Frame { generation: v.generation, key, drawn }, cx);
+                assert!(v.shown == Some(key) && !v.rendering, "not asked for again");
+            })
+        });
+        draw(cx);
+        cx.update(|_, cx| {
+            let v = view.read(cx);
+            let (text, role) = v.status().unwrap();
+            assert!(text.contains("too much work") && role == tk::ColorRole::Error, "{text}");
+            assert!(v.picture.is_none());
         });
     }
 
