@@ -39,7 +39,7 @@ and versions follow [Semantic Versioning](https://semver.org/).
   that use it, after a question. Template "Sand3D program to 3D model"; three examples from Sandflow's datasets (CC BY 4.0).
 - **Dust:** Sandflow's Dust writes an editable Sand3D program from one photo, four views or a text: Dust prompt lays out the model card's
   prompt, Write Sand3D program writes it (greedy first, then temperature 0.2 to 0.6), and the templates retry until Check Sand3D program says
-  it runs. The Dust weights are **CC BY-NC 4.0: non-commercial use**.
+  it runs. See the limits for what was run. The Dust weights are **CC BY-NC 4.0: non-commercial use**.
 - **Remesh (Instant Meshes):** a light mesh of even quads or triangles from any mesh, by vertex count, face count or edge length, with sharp
   creases, aligned boundaries and the old colours on the new vertices. It runs in Graft itself: no Python, no graphics card, no model file.
   It saves a GLB and an OBJ with real quads. 3D meshes of the packs keep polygon faces, and Save mesh writes them.
@@ -75,6 +75,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
   full size.
 - **Tatami** draws the corrugation of corrugated metal flatter than the authors' maps show.
 - **Remesh** leaves open edges on meshes that are open inside, as those of TRELLIS.2 are.
+- **Dust:** of the three templates only the text one was run whole with the model, its Retry node included, and its first program ran. The photo
+  and four-view templates were not run whole; their nodes were run one after another. That a later attempt mends a program that does not run
+  has not been seen: with answers cut short on purpose all three attempts were rejected and the run ended with the reason.
+- **SVG:** a drawing whose patterns, masks, clip paths, filters, markers or uses refer to one another more than 512 deep, in a loop or without
+  end, or that would take too much work to draw (about 2 s for a thumbnail, 20 s in the viewer, 2 min for SVG to PNG), is refused with the reason.
 - **Sand3D** programs are not sandboxed on macOS (there is no macOS release).
 - **Licences:** Apple Sharp and FLiTo are for research only, Dust is for non-commercial use, and the MiniMax licences behind H3 Image to Splat
   leave out the EU, the UK, South Korea and the US.

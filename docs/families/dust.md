@@ -86,6 +86,15 @@ gold hardware, pickups and knobs, like the card's result for that photo. The gat
 limited to 12 GB (torch and Graft's model manager held to that much) the whole model stayed on the card. A card with 8 GB needs the
 4B int8 file: declared, not run.
 
+Those runs were the nodes one after another, without the Retry node. As whole workflows:
+
+- **Dust text to 3D program** ran whole with the model, its Retry node included: the first attempt was accepted (19 parts) and saved.
+- The same workflow with `max_tokens` at 120, so that every answer is cut short, and 3 attempts: Retry ran all three, Check Sand3D program
+  rejected each, and Run Sand3D program ended the run with the reason.
+- **Dust photo to 3D program** and **Dust four views to 3D program** have not been run whole with the model, nor has the example
+  `dust-laptop-joints`.
+- No run has yet shown a later attempt mending a program that did not run.
+
 ## Limits
 
 - Pictures or a text, not both, and at most four pictures.
