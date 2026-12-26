@@ -51,6 +51,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `open_graph` | File > Open… (Ctrl+O), File > Open Recent, the start screen. |
 | `get_graph` | The canvas itself. |
 | `edit_graph` | Editing on the canvas: add, connect (a model wired into a Sampler gives it the steps, CFG, sampler and scheduler that fit the model, where they are unset or still hold the previous model's; a Sampler's menu has "Use the Model's Settings"), set values, add and remove list parts (the "Add" row, Alt+A), change a subgraph's sockets (its Inputs and Outputs cards) and make a String input a dropdown ("Text or Dropdown…" in the socket's menu), move, group, delete (an agent's edits appear live and share the undo history). |
+| `tidy_workflow` | The Assistant does it when asked ([Tidy a workflow](assistant.md#tidy-a-workflow)). By hand: drag nodes, put them in frames, and Rename on the tab; there is no menu entry that lays a graph out. |
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
 | `validate_graph` | Graph > Validate. |
 | `save_graph` | File > Save (Ctrl+S) and Save As… (Ctrl+Shift+S). |

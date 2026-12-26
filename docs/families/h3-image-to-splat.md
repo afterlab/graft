@@ -120,6 +120,8 @@ The authors' example picture (`frieren`) through the one-click workflow on a 24 
 - One subject, drawn in a style H3 keeps from every side; the views it invents for the back and the top are guesses, guided by the
   coarse splat's depth.
 - Long: see [Time](#time). Fewer steps or a lower cap shorten the trainings.
+- The one-click template has run from start to end in one go only at a small size (22 frames, small pictures, 200 steps); it has
+  never run in one go at full size.
 - The authors' tiny assist VAE and TAE latent decoder are not used: Relay hires encodes with the H3 video VAE.
 
 ## Checked

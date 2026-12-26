@@ -59,13 +59,15 @@ A single click shows a workflow in a preview tab that the next click reuses. A d
 
 ## Outputs
 
-Outputs shows the selected picture, clip, sound or 3D model in a box with its controls and its name, size, date (in your local time) and seed. Under it are
+Outputs shows the selected picture, clip, sound, 3D model, splat, SVG drawing or material in a box with its controls and its name, size, date (in your local time) and seed. Under it are
 all results as thumbnails, with a search. A clip or a sound is centred in the box and its controls sit on the bottom edge, in the same place
 for both: play, time and loop, with the three-dot menu at the right end of the same row.
 
 - A sound shows its waveform. Drag on the ruler to select a region, drag its edges to change it, Ctrl+wheel to zoom and Shift+wheel to
   move while zoomed; the tools row has the spectrogram and the region's peak, RMS and loudness. A sound that is still being made plays
   as it arrives.
+- A [Gaussian splat](gaussian-splats.md) (PLY or SPZ) turns, pans and zooms in the splat viewer, with its count, an up-axis choice and
+  Save as PLY or SPZ.
 - An SVG drawing is drawn sharp at every zoom: drag to move, the wheel to zoom (double click or the fit button fits it, 1:1 shows
   its own size). The background button changes what lies under it (checkerboard, white, black), **Source** shows its text,
   and **Save…** writes it as SVG or as PNG at a chosen size. Nothing outside the file is loaded.

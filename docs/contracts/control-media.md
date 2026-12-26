@@ -9,9 +9,9 @@ preview nodes for every media kind, image and video compare nodes, and the video
 | Plugin | Runs in | Contents | Requires |
 |---|---|---|---|
 | `graft.control` | Python worker, environment group `torch` | preprocessors, ApplyControlNet, ApplyIPAdapter, the sampling extensions that run them | `graft.core ^0.1` |
-| `graft.media` | Python worker, group `torch` | video/audio/text load and save, media previews, compare nodes, ffmpeg layer | `graft.core ^0.1` (preview matrices, image helpers) |
+| `graft.media` | Python worker, group `torch` | video/audio/text load and save, SVG and material nodes, media previews, compare nodes, ffmpeg layer | `graft.core ^0.1` (preview matrices, image helpers) |
 | `graft.std` | Rust, in-process | `PreviewText`, `PreviewAny` (§4.4) | — |
-| app (`graft-ui::media`) | UI process | viewers by mime (video player, audio waveform + playback, text/JSON/value), compare elements, node-body media slot API | — |
+| app (`graft-ui::media`) | UI process | viewers by mime (video player, audio waveform + playback, mesh, splat, SVG, material, text/JSON/value), compare elements, node-body media slot API | — |
 
 Both Python plugins share the core pack's environment group so `Image`, `Latent` and `Conditioning`
 values never cross environments. Removing `graft.control` or `graft.media` removes only their own
