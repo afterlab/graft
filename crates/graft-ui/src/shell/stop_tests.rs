@@ -74,7 +74,13 @@ fn stop_ends_a_run_that_waits_for_the_setup_question(cx: &mut TestAppContext) {
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
-            panic!("{what}");
+            panic!(
+                "{what}: live {} stoppable {} open {} pending {}",
+                shell.read_with(cx, |s, cx| s.live_jobs(cx)),
+                shell.read_with(cx, |s, cx| s.stoppable(cx)),
+                setup.read_with(cx, |s, _| s.is_open()),
+                engine.pending_approvals().len()
+            );
         };
     shell.update(cx, |s, cx| s.run_graph(cx));
     wait(cx, "the setup question opens the screen", &|cx| {

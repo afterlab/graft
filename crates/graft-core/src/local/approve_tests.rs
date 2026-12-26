@@ -1,7 +1,7 @@
 //! The questions about an outside program in the assistant's chat: nothing but the user's own answer counts.
 
 use super::*;
-use crate::{ApprovalKind, ApprovalMode, ApprovalRow, Config};
+use crate::{ApprovalKind, ApprovalMode, ApprovalRow, Config, EngineEvent};
 use graft_graph::Origin;
 use std::{path::Path, sync::Arc};
 
@@ -132,5 +132,31 @@ async fn an_environment_built_on_demand_is_always_asked_and_not_set_up_first() {
             .0
     );
     assert!(!decide(&app, kind(other.id.0.clone())).await.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Stop can answer a question and give up the call that asked it before that call runs again: listeners still hear
+/// that the question is over.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_answered_and_then_given_up_is_still_told_to_be_over() {
+    let dir = std::env::temp_dir().join(format!("graft-withdraw-{}", std::process::id()));
+    let app = engine(&dir.join("app"), false);
+    let events = app.stream();
+    let kind = tool();
+    let req = ask(kind);
+    let id = req.id.clone();
+    let mut asking = Box::pin(app.request_approval_with(req, None));
+    tokio::select! {
+        biased;
+        _ = &mut asking => panic!("nobody answered"),
+        () = tokio::task::yield_now() => {}
+    }
+    assert!(app.resolve_approval(&id, ApprovalDecision::Denied { reason: None }));
+    drop(asking);
+    let mut over = false;
+    while let Ok(e) = events.try_recv() {
+        over |= matches!(&e, EngineEvent::ApprovalResolved { id: told, .. } if *told == id);
+    }
+    assert!(over && app.pending_approvals().is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }

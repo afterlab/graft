@@ -19,7 +19,14 @@ impl LocalEngine {
     ) -> Result<ApprovalDecision> {
         self.hub
             .publish(EngineEvent::ApprovalRequested { req: req.clone() });
+        // A caller that stops waiting (Stop, Ctrl-C, a cancelled request) drops this future: its question goes too,
+        // and everyone hears that it is over, whether it was answered just before or not.
+        let asked_for = Withdraw {
+            engine: self,
+            id: Some(req.id.clone()),
+        };
         let decision = self.decide_inner(&req, consent).await;
+        asked_for.answered();
         self.hub.publish(EngineEvent::ApprovalResolved {
             id: req.id.clone(),
             decision: decision.clone(),
@@ -76,14 +83,7 @@ impl LocalEngine {
                 answer,
             },
         );
-        // A caller that stops waiting (Stop, Ctrl-C, a cancelled request) drops this future: its question goes too.
-        let asked_for = Withdraw {
-            engine: self,
-            id: Some(req.id.clone()),
-        };
-        let answered = wait.await;
-        asked_for.answered();
-        answered.unwrap_or(ApprovalDecision::Denied {
+        wait.await.unwrap_or(ApprovalDecision::Denied {
             reason: Some("the approval was withdrawn before it was answered".into()),
         })
     }
@@ -170,14 +170,13 @@ impl Withdraw<'_> {
 impl Drop for Withdraw<'_> {
     fn drop(&mut self) {
         let Some(id) = self.id.take() else { return };
-        if lock(&self.engine.pending).remove(&id).is_some() {
-            self.engine.hub.publish(EngineEvent::ApprovalResolved {
-                id,
-                decision: ApprovalDecision::Denied {
-                    reason: Some("stopped before it was answered".into()),
-                },
-            });
-        }
+        lock(&self.engine.pending).remove(&id);
+        self.engine.hub.publish(EngineEvent::ApprovalResolved {
+            id,
+            decision: ApprovalDecision::Denied {
+                reason: Some("stopped before it was answered".into()),
+            },
+        });
     }
 }
 
