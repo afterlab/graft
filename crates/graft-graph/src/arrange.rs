@@ -269,7 +269,7 @@ pub fn estimate_size(
 }
 
 /// The lines a text takes, broken at spaces (and inside a word longer than a line) and at its own line breaks.
-fn wrapped_lines(text: &str, per_line: usize) -> usize {
+pub(crate) fn wrapped_lines(text: &str, per_line: usize) -> usize {
     text.split('\n')
         .map(|para| {
             let (mut lines, mut used) = (1, 0);
@@ -278,8 +278,9 @@ fn wrapped_lines(text: &str, per_line: usize) -> usize {
                 let need = if used == 0 { len } else { used + 1 + len };
                 if need <= per_line {
                     used = need;
-                } else {
-                    lines += usize::from(used > 0) + (len.max(1) - 1) / per_line;
+                } else if len > 0 {
+                    // A space past the line's end takes no line.
+                    lines += usize::from(used > 0) + (len - 1) / per_line;
                     used = (len - 1) % per_line + 1;
                 }
             }
