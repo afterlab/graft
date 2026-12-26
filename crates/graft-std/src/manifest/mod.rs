@@ -5,6 +5,7 @@ mod flow;
 pub(crate) mod memory;
 pub(crate) mod pick;
 pub(crate) mod publish;
+pub(crate) mod remesh;
 mod std_nodes;
 mod taxonomy;
 
@@ -18,6 +19,7 @@ static STD: LazyLock<PluginManifest> = LazyLock::new(|| {
         .chain(memory::nodes())
         .chain(pick::nodes())
         .chain(publish::nodes())
+        .chain(remesh::nodes())
         .collect();
     let mut m = manifest(
         "graft.std",

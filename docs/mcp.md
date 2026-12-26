@@ -40,7 +40,7 @@ hands over to it. `--headless` never attaches; `--attach-only` fails when no app
 | Area | Tools |
 |---|---|
 | Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints) |
-| Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `list_templates` and `open_template` (the workflows Graft ships with), `get_graph`, `edit_graph`, `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
+| Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `list_templates` and `open_template` (the workflows Graft ships with), `get_graph`, `edit_graph`, `tidy_workflow` (move nodes, lay out by stage with a frame per named stage, name the tab), `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
 | Running | `run` (`count`: 1 to 9999 runs; random seeds change per run, increment seeds go up by one), `job_status`, `cancel_job`, `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests) |
 | Models | `list_models`, `list_declared_models`, `download_models`, `prepare_workflow` (everything a workflow is missing: first the list with sizes, sources and licences, then one question in the app, the downloads, and the inputs filled in) |
 | Variables | `list_variables`: the names of Preferences > Variables, whether each is a secret and is set; never a value ([Variables and secrets](variables.md)) |
@@ -54,7 +54,16 @@ a ready `add_node` op for the type with its default inputs and lists the inputs 
 in what every tool takes and returns. A size input on an interface takes any `"WxH"` the node
 supports (`run` with `inputs: {"size": "1920x1080"}`), and the picture has exactly that size: one the model cannot sample is
 sampled at the next larger size it can and cropped ([exact sizes](workflows.md#exact-sizes), with the four models that cannot). Errors come back as tool results the agent can read and
-fix, not protocol errors. The full list of tools, inputs and results is in
+fix, not protocol errors.
+
+`tidy_workflow` changes only the arrangement, as one undoable step: it moves nodes (to a place or by a step), lays out the
+graph, a selection or the stages the agent names (each stage a band whose nodes read left to right in columns by their links, the
+stages side by side left to right or, with `stages_as: "rows"`, top to bottom; a frame titled with each stage's name) and names the tab.
+Links, inputs, modes, node titles, the interface and subgraphs are never touched; locked nodes and frames stay and the answer names
+them. For a saved workflow the name renames its file in its folder, as the tab's Rename does, after the approval in the app (the
+"Agent actions" row decides it like any agent request; headless it is denied unless that row allows it). A shipped example keeps its file.
+
+The full list of tools, inputs and results is in
 [contracts/mcp-cli.md](contracts/mcp-cli.md#2-mcp-server-graft-mcp-rmcp-313-over-stdio).
 
 ## Approvals

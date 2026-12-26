@@ -95,7 +95,7 @@ fn toggle(shell: &Entity<Shell>, region: DockPlacement, cx: &mut VisualTestConte
 }
 
 /// A job that saved one file (of a kind no viewer thread decodes).
-fn output() -> EngineEvent {
+pub(super) fn output() -> EngineEvent {
     let job = JobId("job".into());
     let file = OutputRecord {
         job: job.clone(),

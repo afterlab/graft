@@ -6,7 +6,7 @@
 use super::plan::{locked_pins, normalize};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
+    path::{Path, PathBuf},
 };
 use toml::{Table, Value};
 
@@ -150,9 +150,14 @@ pub(crate) fn fill_sizes(packages: &mut [Package], probe: bool, cuda: bool) -> b
     exact
 }
 
-/// `(name, version)` of every distribution installed in the environment's `.venv`.
-pub(crate) fn installed(env_dir: &Path, python: &str) -> BTreeSet<(String, String)> {
+/// `(name, version)` of every distribution in the environment's `.venv` that uv will keep. `uv sync` removes a `.venv`
+/// whose Python is not one of Graft's own (`py_dir`): the folder was copied or moved, or its Python is gone. Everything
+/// in it is then installed anew.
+pub(crate) fn installed(env_dir: &Path, python: &str, py_dir: &Path) -> BTreeSet<(String, String)> {
     let venv = env_dir.join(".venv");
+    if !venv_is_kept(env_dir, py_dir) {
+        return BTreeSet::new();
+    }
     let site = if cfg!(windows) {
         venv.join("Lib").join("site-packages")
     } else {
@@ -173,9 +178,11 @@ pub(crate) fn installed(env_dir: &Path, python: &str) -> BTreeSet<(String, Strin
         .collect()
 }
 
-/// `(name, version)` of every wheel uv's cache already holds unpacked (`wheels-v*/pypi/<name>/` and
-/// `wheels-v*/index/<hash>/<name>/`, one `<version>-<tags>` entry per wheel): uv will not download them.
-pub(crate) fn cached(cache_dir: &Path) -> BTreeSet<(String, String)> {
+/// `(name, version, from the PyTorch index)` of every wheel uv's cache holds unpacked for this system and `python`: uv
+/// will not download those. Only the newest `wheels-v*` folder counts (an older uv's files are not read again), and only a
+/// wheel whose `WHEEL` tags install here (the cache may hold another Python's; metadata alone, or an emptied archive,
+/// counts for nothing). Entries are `pypi/<name>/…` and `index/<hash>/<name>/…`.
+pub(crate) fn cached(cache_dir: &Path, python: &str) -> BTreeSet<(String, String, bool)> {
     let mut out = BTreeSet::new();
     let list = |dir: &Path| {
         std::fs::read_dir(dir)
@@ -185,7 +192,18 @@ pub(crate) fn cached(cache_dir: &Path) -> BTreeSet<(String, String)> {
             .map(|e| e.path())
             .collect::<Vec<_>>()
     };
-    let mut add = |pkg_dir: &Path| {
+    let newest = list(cache_dir)
+        .into_iter()
+        .filter_map(|p| {
+            let n = p.file_name()?.to_str()?.strip_prefix("wheels-v")?;
+            Some((n.parse::<u32>().ok()?, p))
+        })
+        .max();
+    let Some((_, wheels)) = newest else {
+        return out;
+    };
+    let py = python_tuple(python);
+    let mut add = |pkg_dir: &Path, torch_index: bool| {
         let Some(name) = pkg_dir.file_name().map(|n| normalize(&n.to_string_lossy())) else {
             return;
         };
@@ -199,26 +217,50 @@ pub(crate) fn cached(cache_dir: &Path) -> BTreeSet<(String, String)> {
                 .iter()
                 .any(|ext| file.ends_with(ext))
                 && let Some(version) = file.split('-').next().filter(|v| !v.is_empty())
-                && entry.exists()
+                && installs_here(&entry, py)
             {
-                out.insert((name.clone(), version.to_string()));
+                out.insert((name.clone(), version.to_string(), torch_index));
             }
         }
     };
-    for wheels in list(cache_dir).into_iter().filter(|p| {
-        p.file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("wheels-v"))
-    }) {
-        for pkg in list(&wheels.join("pypi")) {
-            add(&pkg);
-        }
-        for index in list(&wheels.join("index")) {
-            for pkg in list(&index) {
-                add(&pkg);
-            }
+    for pkg in list(&wheels.join("pypi")) {
+        add(&pkg, false);
+    }
+    for index in list(&wheels.join("index")) {
+        for pkg in list(&index) {
+            add(&pkg, true);
         }
     }
     out
+}
+
+/// Whether the unpacked wheel at `dir` has a tag that installs on this system with Python `py`.
+fn installs_here(dir: &Path, py: (u32, u32)) -> bool {
+    let Ok(files) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    files
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".dist-info"))
+        .filter_map(|e| std::fs::read_to_string(e.path().join("WHEEL")).ok())
+        .any(|wheel| {
+            wheel
+                .lines()
+                .filter_map(|l| l.strip_prefix("Tag:"))
+                .any(|tag| wheel_score(&format!("x-0-{}.whl", tag.trim()), py).is_some())
+        })
+}
+
+/// The `.venv`'s interpreter is there and is one of `py_dir` (`home` of its `pyvenv.cfg`).
+fn venv_is_kept(env_dir: &Path, py_dir: &Path) -> bool {
+    let cfg = std::fs::read_to_string(env_dir.join(".venv").join("pyvenv.cfg")).unwrap_or_default();
+    let home = cfg.lines().find_map(|l| {
+        let (key, value) = l.split_once('=')?;
+        (key.trim() == "home").then(|| PathBuf::from(value.trim()))
+    });
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    crate::platform::venv_python(env_dir).is_file()
+        && (home.and_then(|h| real(&h)).zip(real(py_dir))).is_some_and(|(h, p)| h.starts_with(p))
 }
 
 /// Whether `<data>/py` holds a uv-managed CPython of `version` (`3.13`).

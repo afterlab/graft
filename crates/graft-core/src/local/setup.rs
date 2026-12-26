@@ -9,10 +9,12 @@ use tokio::sync::mpsc::UnboundedReceiver;
 const CORE_PACK: &str = "graft.core";
 
 impl LocalEngine {
-    /// Some Python environment is missing, outdated or failed: the setup screen has work to show.
+    /// Some Python environment is missing, outdated or failed: the setup screen has work to show. One built on demand
+    /// waits for a workflow that needs it.
     pub fn needs_env_setup(&self) -> bool {
         self.environments().iter().any(|e| {
             e.kind == graft_types::WorkerKind::Python
+                && e.on_demand.is_none()
                 && matches!(
                     e.state,
                     EnvState::Missing | EnvState::Outdated | EnvState::Failed { .. }
@@ -23,6 +25,12 @@ impl LocalEngine {
     /// What the setup would download, sizes measured where the locks have none (estimated while
     /// Graft works offline). Runs on the engine's runtime, so any executor may await it.
     pub async fn env_setup_plan(&self) -> SetupPlan {
+        self.env_setup_plan_with(Vec::new()).await
+    }
+
+    /// [`Self::env_setup_plan`], and also the environments built on demand in `extra` (those runs are waiting for), each
+    /// with its question among the warnings.
+    pub async fn env_setup_plan_with(&self, extra: Vec<EnvId>) -> SetupPlan {
         let probe = !self.network().offline;
         let envs = self.runtime.workers.envs.clone();
         let configured = self
@@ -33,7 +41,7 @@ impl LocalEngine {
             .is_some_and(|p| p.is_file());
         match self
             .handle
-            .spawn(async move { envs.setup_plan(probe, None).await })
+            .spawn(async move { envs.setup_plan_with(probe, &extra).await })
             .await
         {
             Ok(mut plan) => {
@@ -62,8 +70,27 @@ impl LocalEngine {
     /// Start building every environment that is not ready. Pressing the setup screen's button is
     /// the user's consent for the downloads it listed.
     pub fn start_env_setup(&self) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
+        self.start_env_setup_with(Vec::new())
+    }
+
+    /// [`Self::start_env_setup`], and also the environments built on demand in `extra`: the button that asked showed their
+    /// questions ([`Self::env_setup_plan_with`]).
+    pub fn start_env_setup_with(
+        &self,
+        extra: Vec<EnvId>,
+    ) -> tokio::task::JoinHandle<Result<Vec<EnvInfo>, SetupFailure>> {
         let envs = self.runtime.workers.envs.clone();
-        self.handle.spawn(async move { envs.setup(None).await })
+        self.handle
+            .spawn(async move { envs.setup_with(&extra).await })
+    }
+
+    /// The environments built on demand among those an approval request names (`ApprovalKind::SyncEnvironment`'s `env`,
+    /// one id or several joined by ", ").
+    pub fn on_demand_envs(&self, named: &str) -> Vec<EnvId> {
+        let envs = &self.runtime.workers.envs;
+        (named.split(", ").map(|id| EnvId(id.trim().to_owned())))
+            .filter(|id| envs.is_on_demand(id))
+            .collect()
     }
 
     /// The environment Graft's own core pack runs in, which the assistant's model needs: `None` before the plugins are planned.

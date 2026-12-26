@@ -1,0 +1,3 @@
+pebbles.jpg (the texture of the template "Comfy Tatami picture to material") is the input picture shown in
+examples/showcase/pebbles_showcase.png of https://huggingface.co/Comfy-Org/Comfy-Tatami (Comfy Org), cut out and scaled to 1024x1024.
+Licence: Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0

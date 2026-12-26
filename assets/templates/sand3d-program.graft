@@ -1,0 +1,125 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a3d3-5a3d-7b07-8c41-2e6f1d9b7a10",
+  "meta": {
+    "title": "Sand3D program to 3D model",
+    "description": "Runs a Sand3D program (3D modelling in Python over Blender's bpy) and shows its object in the mesh viewer: a garden gate of two posts and two leaves on revolute hinges, from Sand3D's own docs (docs/examples/gate.py, Sandflow, Apache-2.0). The program runs confined: no network, a time and a memory limit, only sand3d and computing modules. Save Sand3D model writes the GLB, the OpenUSD layer with the part tree and the joints, and the program. Edit the program on the Program node and run again; the first run sets up the Sand3D environment after a question (it downloads bpy, Blender as a Python module, GPL-3.0).",
+    "tags": [
+      "sand3d",
+      "3d",
+      "program",
+      "usd",
+      "joints"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.sand3d": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_program": {
+      "type": "graft.std@1.0/String",
+      "title": "Program",
+      "inputs": {
+        "value": {
+          "value": "import sand3d as s3d\n\n\ndef gate(w=750, h=1200, post=100):\n    l_post = s3d.at(s3d.box(\"post\", post, post, h + 300), x=-w - post / 2)\n    r_post = s3d.transform(s3d.copy(l_post), mirror=\"x\")\n    board = s3d.at(s3d.box(\"board\", w, 40, h), x=-w / 2, z=150)                    # from the post to x = 0\n    handle = s3d.at(s3d.cylinder(\"handle\", 20, 60), on=s3d.bbox(board, \"+Y\").move(x=60 - w / 2))  # near x = 0\n    leaf = s3d.group(\"leaf\", board, handle)                                        # the handle moves with it\n    s3d.joint(\"hinge\", leaf, s3d.bbox(l_post, \"+X+Y\"), axis=\"+Z\", range=(0, 90))   # the post's edge it opens toward: +X turns toward +Y\n    twin = s3d.transform(s3d.copy(leaf), mirror=\"x\")                               # its image, hinged at x = +w: opens toward +Y too\n    gate = s3d.assembly(\"gate\", l_post, r_post, leaf, twin)\n    s3d.pose(leaf, 60)   # shows the swing; a program returns at rest\n    return gate\n"
+        }
+      }
+    },
+    "n_run": {
+      "type": "graft.sand3d@1.0/RunSand3DProgram",
+      "title": "Run Sand3D program",
+      "inputs": {
+        "program": {
+          "from": "n_program:value"
+        },
+        "form": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.sand3d@1.0/SaveSand3DModel",
+      "title": "Save Sand3D model",
+      "inputs": {
+        "glb": {
+          "from": "n_run:glb"
+        },
+        "usd": {
+          "from": "n_run:usd"
+        },
+        "program": {
+          "from": "n_program:value"
+        },
+        "filename_prefix": {
+          "value": "sand3d/gate"
+        }
+      }
+    },
+    "n_log": {
+      "type": "graft.std@1.0/PreviewText",
+      "title": "Log",
+      "inputs": {
+        "text": {
+          "from": "n_run:log"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "program",
+        "type": "String",
+        "label": "Program",
+        "group": "Input",
+        "bind": [
+          "n_program:value"
+        ],
+        "widget": {
+          "text": {}
+        },
+        "constraints": {
+          "multiline": true
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_program": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 460
+        },
+        "n_run": {
+          "pos": [
+            535,
+            0
+          ],
+          "width": 340
+        },
+        "n_save": {
+          "pos": [
+            950,
+            0
+          ],
+          "width": 300
+        },
+        "n_log": {
+          "pos": [
+            950,
+            330
+          ],
+          "width": 340
+        }
+      }
+    }
+  }
+}

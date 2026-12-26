@@ -752,9 +752,17 @@ impl AssistantPanel {
         if cut {
             answer.push_str("\n…");
         }
-        let raw = serde_json::json!({
+        let mut raw = serde_json::json!({
             "tool": tool.name, "arguments": tool.arguments, "result": tool.result,
         });
+        let own = !tool.title.is_empty();
+        if own {
+            raw["title"] = tool.title.as_str().into();
+        }
+        let label = match own && tool.state == ToolState::Failed {
+            true => "Error",
+            false => "Answer",
+        };
         let raw = serde_json::to_string_pretty(&raw).unwrap_or_default();
         let rows = div()
             .w_full()
@@ -764,7 +772,7 @@ impl AssistantPanel {
             .type_role(tk::TypeRole::Ui)
             .text_color(theme::color(tk::ColorRole::Foreground))
             .children(sent.iter().map(|(label, text)| pair(label, text)))
-            .when(!answer.is_empty(), |d| d.child(pair("Answer", &answer)))
+            .when(!answer.is_empty(), |d| d.child(pair(label, &answer)))
             .child(
                 div().flex().child(
                     self.copy(

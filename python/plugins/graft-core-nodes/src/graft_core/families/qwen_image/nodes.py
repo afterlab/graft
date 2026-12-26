@@ -14,6 +14,7 @@ from graft import In, Out
 from graft_core.families.qwen_image import config as C
 from graft_core.families.qwen_image import layered as L
 from graft_core.families.qwen_image import loaders  # noqa: F401  (registers the model loader)
+from graft_core.families.qwen_image import tatami  # noqa: F401  (registers Image to material (Tatami))
 from graft_core.families.qwen_image import text as _text  # noqa: F401  (registers the recipe)
 from graft_core.families.qwen_image.family import ARCH, LAYERED, TITLE
 from graft_core.families.qwen_image.inspect import NotQwenImage, inspect

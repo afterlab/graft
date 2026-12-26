@@ -16,6 +16,7 @@ Code: `crates/graft-types` (`types.rs`, `value.rs`).
 | `List<T>` | a sequence of separate values (sizes may differ) |
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
 | `Opaque<graft.secret>` | a Secret: a variable's name, whose value the app reads from the system keychain only when a request is sent (`docs/variables.md`); fits Secret inputs only (§3). Reserved for Graft's own nodes: a plugin's node would get the name, and `python -m graft check` refuses it |
+| `Opaque<graft.media.material>` | a PBR material: base colour (sRGB), normal (OpenGL or DirectX green, recorded), height, roughness, AO, optional metallic, tiling; saved as a folder of maps with `material.json`, `File<application/vnd.graft.material+json>` ([control-media.md §10](control-media.md)) |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
 | `ModelDir<kind>` | a model folder reference (a Hugging Face or diffusers-style repo: `config.json`, sharded safetensors, tokenizer files, sub-models) by its content hash + friendly name (`ModelRef` with `folder: true`); nodes receive the folder path |

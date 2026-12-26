@@ -76,6 +76,13 @@ pub enum ApprovalKind {
         /// Where the messages go, as a sentence.
         notice: String,
     },
+    /// An agent renames the file of a saved workflow (`tidy_workflow`): its tab shows the file's name, and a rename is
+    /// no edit that Undo takes back.
+    RenameFile {
+        /// The file as it is now, and the one it becomes.
+        from: String,
+        to: String,
+    },
 }
 
 /// The kind of an approval without its subject: the CLI flag value and half of the remembered key.
@@ -100,6 +107,7 @@ pub enum ApprovalKindTag {
     SideEffect,
     AgentTool,
     AgentAccount,
+    RenameFile,
 }
 
 impl ApprovalKindTag {
@@ -117,6 +125,7 @@ impl ApprovalKindTag {
             Self::SideEffect => "side_effect",
             Self::AgentTool => "agent_tool",
             Self::AgentAccount => "agent_account",
+            Self::RenameFile => "rename_file",
         }
     }
 }
@@ -135,6 +144,7 @@ impl FromStr for ApprovalKindTag {
             "install_plugin" => Self::InstallPlugin,
             "sync_environment" => Self::SyncEnvironment,
             "side_effect" => Self::SideEffect,
+            "rename_file" => Self::RenameFile,
             _ => return Err(format!("unknown approval kind {s:?}")),
         })
     }
@@ -149,6 +159,7 @@ impl ApprovalKind {
             Self::SideEffect { .. } => ApprovalKindTag::SideEffect,
             Self::AgentTool { .. } => ApprovalKindTag::AgentTool,
             Self::AgentAccount { .. } => ApprovalKindTag::AgentAccount,
+            Self::RenameFile { .. } => ApprovalKindTag::RenameFile,
         }
     }
 
@@ -171,6 +182,7 @@ impl ApprovalKind {
             Self::SideEffect { node, effect } => format!("{node}:{effect}"),
             Self::AgentTool { agent, detail, .. } => format!("{agent}:{detail}"),
             Self::AgentAccount { agent, .. } => agent.clone(),
+            Self::RenameFile { from, to } => format!("{from}:{to}"),
         }
     }
 }

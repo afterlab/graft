@@ -7,6 +7,9 @@ Geometry is float32 `vertices [V, 3]` and `faces [F, 3]` (vertex indices). Optio
 `[V, k]` tensor (written to GLB as `_NAME` attributes). `up` names the axis that points up in the mesh's own frame
 (`y`, as glTF, or `z`, as TRELLIS); writers and the renderer turn a `z`-up mesh to `y`-up.
 
+A mesh of quads or other polygons (from `graft.std` Remesh) has `polygons [F]`: the polygon each triangle is of, counted from
+0. A polygon's triangles follow each other and fan out from its first corner, so the writers can put it together again.
+
 It crosses processes as named tensors plus JSON (no pickle).
 """
 
@@ -51,7 +54,7 @@ def _float(t: torch.Tensor | None, cols: tuple[int, ...], what: str, rows: int |
 class Mesh:
     def __init__(self, vertices: torch.Tensor, faces: torch.Tensor, *, normals: torch.Tensor | None = None, uvs: torch.Tensor | None = None,
                  colors: torch.Tensor | None = None, textures: dict[str, torch.Tensor] | None = None, material: dict[str, Any] | None = None,
-                 attributes: dict[str, torch.Tensor] | None = None, up: str = "y", name: str = "mesh"):
+                 attributes: dict[str, torch.Tensor] | None = None, polygons: torch.Tensor | None = None, up: str = "y", name: str = "mesh"):
         self.vertices = _float(vertices, (3,), "vertices", None)
         n = self.vertices.shape[0]
         faces = torch.as_tensor(faces).detach().to("cpu", torch.int64)
@@ -60,6 +63,15 @@ class Mesh:
         if faces.numel() and (int(faces.min()) < 0 or int(faces.max()) >= n):
             raise ValueError(f"mesh: a face names a vertex outside 0..{n - 1}")
         self.faces = faces.contiguous()
+        self.polygons: torch.Tensor | None = None
+        if polygons is not None:
+            self.polygons = torch.as_tensor(polygons).detach().to("cpu", torch.int64).contiguous()
+            if self.polygons.shape != (len(faces),):
+                raise ValueError(f"mesh: polygons must be [{len(faces)}], got {tuple(self.polygons.shape)}")
+            step, before = self.polygons.diff(), faces[:-1]
+            fans = (faces[1:, 0] == before[:, 0]) & (faces[1:, 1] == before[:, 2])
+            if len(faces) and (int(self.polygons[0]) != 0 or not bool(((step == 1) | ((step == 0) & fans)).all())):
+                raise ValueError("mesh: polygons must count from 0, each a fan of triangles from its first corner")
         self.normals = _float(normals, (3,), "normals", n)
         self.uvs = _float(uvs, (2,), "uvs", n)
         if colors is not None and torch.as_tensor(colors).shape[-1] == 3:
@@ -90,6 +102,18 @@ class Mesh:
     def num_faces(self) -> int:
         return int(self.faces.shape[0])
 
+    def polygon_faces(self) -> list[list[int]]:
+        """The corners of every face: polygons put together again, else the triangles."""
+        if self.polygons is None:
+            return self.faces.tolist()
+        out: list[list[int]] = []
+        for (a, b, c), p in zip(self.faces.tolist(), self.polygons.tolist()):
+            if p == len(out):
+                out.append([a, b, c])
+            else:
+                out[p].append(c)
+        return out
+
     def y_up(self) -> "Mesh":
         """The same mesh in a y-up frame (a z-up mesh is turned -90 degrees about x: (x, y, z) -> (x, z, -y))."""
         if self.up == "y":
@@ -97,7 +121,7 @@ class Mesh:
         def turn(t: torch.Tensor | None) -> torch.Tensor | None:
             return None if t is None else torch.stack([t[:, 0], t[:, 2], -t[:, 1]], dim=1)
         return Mesh(turn(self.vertices), self.faces, normals=turn(self.normals), uvs=self.uvs, colors=self.colors, textures=self.textures,
-                    material=self.material, attributes=self.attributes, up="y", name=self.name)
+                    material=self.material, attributes=self.attributes, polygons=self.polygons, up="y", name=self.name)
 
     def face_normals(self) -> torch.Tensor:
         v = self.vertices[self.faces]
@@ -122,6 +146,8 @@ class Mesh:
 
     def summary(self) -> str:
         parts = [f"{self.num_vertices} vertices, {self.num_faces} faces"]
+        if self.polygons is not None:
+            parts = [f"{self.num_vertices} vertices, {len(self.polygons.unique())} faces ({self.num_faces} triangles)"]
         parts += [p for p, t in (("normals", self.normals), ("uvs", self.uvs), ("vertex colours", self.colors)) if t is not None]
         parts += [f"{k} {t.shape[1]}x{t.shape[0]}" for k, t in self.textures.items()]
         return ", ".join(parts)
@@ -134,6 +160,8 @@ class Mesh:
         for k in ("normals", "uvs", "colors"):
             if getattr(self, k) is not None:
                 tensors[k] = getattr(self, k)
+        if self.polygons is not None:
+            tensors["polygons"] = self.polygons.to(torch.int32)
         tensors.update({f"texture.{k}": v for k, v in self.textures.items()})
         tensors.update({f"attr.{k}": v for k, v in self.attributes.items()})
         return tensors, {"material": self.material, "up": self.up, "name": self.name}
@@ -143,4 +171,4 @@ class Mesh:
         return cls(tensors["vertices"], tensors["faces"], normals=tensors.get("normals"), uvs=tensors.get("uvs"), colors=tensors.get("colors"),
                    textures={k[8:]: v for k, v in tensors.items() if k.startswith("texture.")},
                    attributes={k[5:]: v for k, v in tensors.items() if k.startswith("attr.")},
-                   material=meta.get("material"), up=str(meta.get("up", "y")), name=str(meta.get("name", "mesh")))
+                   polygons=tensors.get("polygons"), material=meta.get("material"), up=str(meta.get("up", "y")), name=str(meta.get("name", "mesh")))

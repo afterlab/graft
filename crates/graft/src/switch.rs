@@ -277,6 +277,9 @@ impl EngineApi for SwitchEngine {
             .export_workflow_with(self.doc(doc), target, opts)
             .await
     }
+    async fn rename_document(&self, doc: DocId, name: String) -> Result<PathBuf> {
+        self.engine().rename_document(self.doc(doc), name).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx): (Sender<EngineEvent>, Receiver<EngineEvent>) = async_channel::unbounded();
         self.subscribers.lock().expect("subscribers lock").push(tx);

@@ -183,6 +183,7 @@ fn whole_name(id: &str) -> Option<&'static str> {
         "arcface" => "ArcFace",
         "yunet" => "YuNet",
         "florence2" => "Florence-2",
+        "unlimited_svg" => "Unlimited-SVG",
         "wd_tagger" => "WD tagger",
         _ => return None,
     })

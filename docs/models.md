@@ -118,7 +118,31 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 | [TRELLIS.2](https://huggingface.co/microsoft/TRELLIS.2-4B) | [photo to 3D](../assets/templates/trellis2-image-to-3d.graft), [finer, at 1024](../python/plugins/graft-3d/examples/trellis2-image-to-glb-1024.graft) | MIT; its image encoder DINOv3 has Meta's [DINOv3 License](https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md) |
 | [Pixal3D](https://huggingface.co/TencentARC/Pixal3D) | [photo to 3D](../assets/templates/pixal3d-image-to-3d.graft), [from four views](../python/plugins/graft-3d/examples/pixal3d-multiview-1024.graft) | MIT; DINOv3 as above |
 | [Direct3D-V3](https://huggingface.co/Comfy-Org/Direct3D-v3) (refines a coarse mesh with a picture) | [photo to detailed 3D](../assets/templates/direct3d-v3-image-to-3d.graft), [from a clay render](../python/plugins/graft-3d/examples/direct3d-v3-clay-render.graft) | MIT; DINOv3 as above; the clay-render example uses Qwen-Image 2.1 Turbo (Qwen Research License<sup>NC</sup>) |
+| [Sand3D](https://github.com/Sandflow-ai/sand3d) (3D models and jointed objects from programs; no weights) | [program to 3D model](../assets/templates/sand3d-program.graft), [from Sandflow's datasets](../python/plugins/graft-sand3d/examples/sand3d-articraft-yaw-module.graft) | Sand3D Apache-2.0; it runs on bpy (Blender as a Python module), **GPL-3.0**, downloaded only for Sand3D after a question; the dataset programs CC BY 4.0, credit Sandflow |
+| [Dust](https://huggingface.co/Sandflow/dust-research-v1-9b) (Sandflow: a photo, four views or a text to an editable Sand3D program, run in Sand3D) | [photo to 3D program](../assets/templates/dust-image-to-3d.graft), [four views](../assets/templates/dust-views-to-3d.graft), [text](../assets/templates/dust-text-to-3d.graft) | CC BY-NC 4.0<sup>NC</sup>, not gated; its programs run on bpy (GPL-3.0) in Sand3D's environment, downloaded after a question |
 | [Hunyuan3D 2.1](https://huggingface.co/tencent/Hunyuan3D-2.1) (shape and textures) | [photo to 3D](../assets/templates/hunyuan3d-image-to-3d.graft), [the shape alone](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Tencent Hunyuan 3D 2.1 Community License<sup>R</sup>: not for the EU, the UK or South Korea; permission needed above 1 million monthly users; its output may not be used to improve other AI models |
+
+#### Even quads or triangles (remeshing)
+
+The meshes of these models are hundreds of thousands of uneven triangles. **Remesh (Instant Meshes)** makes a new, light mesh of
+the same shape from quads or triangles of one size that follow its features: better to edit, sculpt or animate. It needs no model
+file, no graphics card and no Python.
+
+1. Wire the `mesh` of any 3D node into it, or pick a GLB, glTF, OBJ or PLY file. Doubled vertices, broken faces, edges
+   with too many faces and loose specks are taken care of; each piece is remeshed on its own.
+2. Choose **Faces**: `quads` (nothing else), `quad-dominant` (a few triangles and pentagons, closer to even squares) or `triangles`.
+3. Set the size: **Count** in vertices or faces, or an **Edge length**. With 0 it makes a sixteenth of the vertices.
+4. For machines, furniture and other hard surfaces set **Crease angle** to about 30, so edges stay sharp. For an open sheet turn on
+   **Align to boundaries**.
+
+It saves a GLB and an OBJ (turn **Save** off when the mesh only goes on to another node). You see the result on the node and in Outputs, where the
+wireframe draws the quads. The OBJ keeps quads as quads for modelling programs; so
+does Save mesh with the format `obj`. The GLB holds triangles, as every GLB does, with a mark that Blender's glTF add-on and Graft read to
+put the quads together again.
+
+The new mesh has no UVs, so it cannot keep a texture. **Carry colours** puts the texture's base colour on the vertices instead: the more vertices,
+the finer the picture. Very thin parts can lose detail or get small holes at a low count; ask for more faces then. Turn on
+**Deterministic** (under Advanced) when the same input must give the very same mesh again, on any computer.
 
 ### Restoration
 
@@ -151,6 +175,8 @@ such as the ACE-Step 1.5 XL models, the Stable Audio 3 base models and the other
 | Merge and bake | two checkpoints of one family, LoRAs | [merge two and bake a LoRA](../examples/model-merge.graft) |
 | Smoother video | RIFE, FILM | [interpolate](../python/plugins/graft-media/examples/video-interpolate.graft) |
 | Captions and prompts | Florence-2, WD tagger, Qwen language and vision models | [describe and tag](../examples/image-captions.graft) |
+| Picture or text to PBR material | [Comfy Tatami](https://huggingface.co/Comfy-Org/Comfy-Tatami) (Apache 2.0, not gated): base colour, normal, height, roughness and AO from one picture of a surface; the text template draws the texture with MiniMax H3-Image<sup>R</sup> (licence as above) | [picture to material](../assets/templates/tatami-image-to-material.graft), [text to material](../assets/templates/tatami-text-to-material.graft) |
+| Picture to editable SVG | [Unlimited-SVG](https://huggingface.co/baidu/Unlimited-SVG) (MIT, not gated): drawings, diagrams, charts and photos redrawn as SVG code | [picture to SVG](../assets/templates/unlimited-svg-image-to-svg.graft) |
 
 ## Times and memory
 
@@ -269,8 +295,10 @@ This table says which files the loaders read. It names more variants than the li
 | Z-Image (Turbo, Base) | diffusion models as bf16, fp8, int8, NVFP4 or GGUF, the Qwen3-4B text encoder and the FLUX autoencoder; [family page](families/zimage.md) |
 | Qwen-Image 2.1 (and Turbo) | transformers in the quantised formats or GGUF, the Qwen3-VL-8B text encoder, the RGBA VAE; edit and multi-reference input; [family page](families/qwen-image-21.md) |
 | SenseNova U1.6 | the 8B-MoT as the ComfyUI int8 ConvRot or bf16 single file, the release's bf16 folder or its GGUF files (the bf16 and GGUF files are checked by their headers; the runs used int8), its tokenizer, the 8-step and 4-step LoRAs; text to image, editing with one or more pictures and self-correction in its own nodes; [family page](families/sensenova-u1.6.md) |
+| Unlimited-SVG | the release's folder (its bf16 file with the index, config and tokenizer), read by its header; GGUF, MLX and fp8 copies are refused; a picture to an SVG in its own nodes; [family page](families/unlimited-svg.md) |
 | Ideogram 4.6 dev | the int8 ConvRot or bf16 transformer, the Qwen3-VL-8B text encoder, the FLUX.2 VAE, the step, outpaint and restore LoRAs and the magic prompt LoRA; edits with references; [family page](families/ideogram-4.6.md) |
 | Krea 2 (Turbo, Raw) | transformers and the Qwen3-VL-4B text encoder, with reference editing; [family page](families/krea-2.md) |
+| Comfy Tatami | five map LoRAs, three Marigold v2 VAEs and three stored prompts on Qwen-Image-Edit 2509 (int8 ConvRot or Q4_K_M GGUF); one picture to base colour, normal, height, roughness and AO in its own node; [family page](families/tatami.md) |
 | Qwen-Image (20B, 2512) | transformers in the quantised formats or GGUF, the Qwen2.5-VL-7B text encoder and the Wan 2.1 / Qwen-Image VAE; Edit 2509 and 2511 (pictures as references) and Layered (RGBA layers, with PSD export and import); [family page](families/qwen-image.md) |
 | Anima | the Cosmos-Predict2 2B anime model (its LLM adapter is inside the file), the Qwen3 0.6B text encoder and the Qwen-Image VAE; [family page](families/anima.md) |
 | MOSS-Image | the 5B DiT (Base, SFT and fine-tunes), the Qwen3.5-9B text encoder and the FLUX.2 VAE, with edit LoRAs; [family page](families/moss.md) |
@@ -299,6 +327,8 @@ This table says which files the loaders read. It names more variants than the li
 | Hunyuan3D 2.1 | the shape DiT (ShapeVAE and DINOv2 inside the file) and the paint model for PBR textures; image to a textured 3D mesh; pack `graft-3d`; [family page](families/hunyuan3d.md) |
 | TRELLIS.2 | the sparse-structure, shape and texture flows (512 and 1024 cascade), the SC-VAE decoders and the DINOv3 image encoder; image to a game-ready GLB; pack `graft-3d`; [family page](families/trellis2.md) |
 | Pixal3D | pixel-aligned image to 3D from one picture or several views, through the 1024 cascade, with the TRELLIS.2 decoders; pack `graft-3d`; [family page](families/pixal3d.md) |
+| Sand3D | no model files: Sand3D programs (Python text) to GLB and OpenUSD (`.usda`) with parts and joints, run confined in an environment of their own with bpy (GPL-3.0); pack `graft-sand3d`; [family page](families/sand3d.md) |
+| Dust | the 9B, 4B and 2B ComfyUI single files (int8 ConvRot, w4a8 and bf16; the language model, the vision tower and lm_head in one file), read by Load LLM as Qwen3.5 (the header checked for all six; the runs used the 9B int8); a photo, four views or a text to a Sand3D program; [family page](families/dust.md) |
 | Direct3D-V3 | the 512, 1024 and 1536 stages (1.1 and 1.0; bf16, fp16 or float32) and the DINOv3 ViT-H+/16 image encoder; a coarse mesh and a picture to a detailed mesh; pack `graft-3d`; [family page](families/direct3d-v3.md) |
 | SeedVR2 | the 3B and 7B one-step restoration transformers (fp8 or fp16) and the video VAE, for image and video upscaling; pack `graft-restore`; [family page](families/seedvr2.md) |
 | RelayVSR | the reference model and the streaming decoder for 4x and 2x video super-resolution; pack `graft-restore`; [family page](families/relayvsr.md) |
@@ -316,6 +346,7 @@ This table says which files the loaders read. It names more variants than the li
 | Upscalers | ESRGAN, SwinIR and the other architectures [spandrel](https://github.com/chaiNNer-org/spandrel) reads |
 | Detection | ultralytics box and segmentation detectors, Segment Anything, SAM 3 (text prompts, exemplars, video tracking) and BiRefNet background removal |
 | Language and caption models | GGUF or safetensors LLM and vision-language models for prompt enhancing, Describe, Florence-2 captions and the WD tagger; see [Captions and prompt enhancers](captioning.md) |
+| Remeshing | no model files: Instant Meshes (field-aligned quads and triangles), adapted to Rust from [wjakob/instant-meshes](https://github.com/wjakob/instant-meshes) under its BSD-style licence ([notice](../crates/graft-mesh/src/instant/SOURCE.md)); [how to use it](#even-quads-or-triangles-remeshing) |
 | Colour | `.cube` LUTs |
 
 Other families (for example other diffusion transformers saved as checkpoints) are indexed and listed as

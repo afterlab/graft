@@ -308,6 +308,9 @@ impl LocalEngine {
         Ok(ids)
     }
 
+    /// A caller stops a run waiting here by dropping the future of [`EngineApi::run`](crate::EngineApi::run): nothing
+    /// was queued yet, and the question is taken back.
+    ///
     /// Asks for what the plan needs. Side-effect nodes run on your own runs (the app, your command
     /// line); a run an agent asked for over MCP (or any other origin) asks first, which the agents row
     /// of Preferences > Agents and Approvals answers. Environment builds ask on every origin; an approved build
@@ -359,9 +362,24 @@ impl LocalEngine {
             match info.state {
                 EnvState::Ready | EnvState::Syncing | EnvState::Disabled => {}
                 _ => {
-                    let summary = format!(
-                        "Environment {env} must be built or updated (Python packages are downloaded)"
-                    );
+                    // What it will really fetch: what uv's cache or the environment holds is not downloaded again.
+                    let plan = (self.runtime.workers.envs)
+                        .setup_plan(false, Some(std::slice::from_ref(&id)))
+                        .await;
+                    let exact = plan.steps.iter().filter(|s| s.needed).all(|s| s.exact);
+                    let about = if exact { "" } else { "about " };
+                    let download = match plan.download_bytes {
+                        0 => "everything it needs is already downloaded".into(),
+                        n => format!(
+                            "{about}{} of Python packages to download",
+                            graft_types::fs_util::size_label(n)
+                        ),
+                    };
+                    let mut summary =
+                        format!("Environment {env} must be built or updated ({download})");
+                    if let Some(question) = self.runtime.workers.envs.on_demand_question(&id) {
+                        summary = format!("{summary}. {question}");
+                    }
                     self.ask(
                         req,
                         consent,
@@ -387,7 +405,7 @@ impl LocalEngine {
             id: short_id('a'),
             kind,
             summary,
-            details: serde_json::json!({}),
+            details: serde_json::json!({ super::approve::WAITING_RUN: true }),
             origin: run.origin.clone(),
         };
         match self

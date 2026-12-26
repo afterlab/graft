@@ -213,14 +213,29 @@ impl Shell {
             cache: Default::default(),
             origin: Origin::Ui,
         };
+        // Stop drops a request still waiting (for the Python setup): the engine queues nothing and takes its
+        // question back. A request that has queued its jobs is past waiting, and Stop cancels those as they arrive.
+        let mut stop = self.stop_requests.subscribe();
         rt::call(
             cx,
-            async move { engine.run(req).await },
+            async move {
+                tokio::select! {
+                    result = engine.run(req) => Some(result),
+                    _ = stop.changed() => None,
+                }
+            },
             move |this, result, cx| {
                 this.pending_runs = this.pending_runs.saturating_sub(1);
                 match result {
-                    Ok(jobs) => this.accepted(jobs, &title, tag, epoch, cx),
-                    Err(e) => this.refused(e, count, tag, cx),
+                    Some(Ok(jobs)) => this.accepted(jobs, &title, tag, epoch, cx),
+                    Some(Err(e)) if epoch == this.run_epoch => this.refused(e, count, tag, cx),
+                    // Stopped by the user: nothing went wrong.
+                    _ => {
+                        this.panels
+                            .graph()
+                            .update(cx, |canvas, _| canvas.run_refused(count));
+                        cx.notify();
+                    }
                 }
             },
         );
@@ -267,6 +282,10 @@ impl Shell {
     pub(crate) fn cancel_run(&mut self, cx: &mut Context<Self>) {
         self.until = None;
         self.run_epoch += 1;
+        self.stop_requests.send_replace(());
+        if let Some(engine) = self.bridge.read(cx).engine() {
+            engine.stop_waiting_runs();
+        }
         let board = self.bridge.read(cx).board();
         let mut stop: Vec<JobId> = std::mem::take(&mut self.jobs)
             .into_iter()
@@ -288,6 +307,7 @@ impl Shell {
     pub(crate) fn stoppable(&self, cx: &App) -> bool {
         self.live_jobs(cx) > 0
             || self.until.is_some()
+            || (self.bridge.read(cx).engine()).is_some_and(|e| e.has_waiting_runs())
             || self
                 .bridge
                 .read(cx)

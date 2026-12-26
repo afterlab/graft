@@ -19,7 +19,14 @@ impl LocalEngine {
     ) -> Result<ApprovalDecision> {
         self.hub
             .publish(EngineEvent::ApprovalRequested { req: req.clone() });
+        // A caller that stops waiting (Stop, Ctrl-C, a cancelled request) drops this future: its question goes too,
+        // and everyone hears that it is over, whether it was answered just before or not.
+        let asked_for = Withdraw {
+            engine: self,
+            id: Some(req.id.clone()),
+        };
         let decision = self.decide_inner(&req, consent).await;
+        asked_for.answered();
         self.hub.publish(EngineEvent::ApprovalResolved {
             id: req.id.clone(),
             decision: decision.clone(),
@@ -29,7 +36,15 @@ impl LocalEngine {
 
     /// Whether a remembered answer or a rule of Preferences > Agents and Approvals allows it without a question.
     pub(super) fn settled(&self, kind: &crate::ApprovalKind, origin: &graft_graph::Origin) -> bool {
-        self.remembered.is_remembered(kind) || lock(&self.policy).allows(kind.tag(), origin)
+        !self.always_asked(kind)
+            && (self.remembered.is_remembered(kind)
+                || lock(&self.policy).allows(kind.tag(), origin))
+    }
+
+    /// Building an environment that is built on demand is always a question, whatever was remembered or allowed: the
+    /// question names what it downloads and its licence.
+    fn always_asked(&self, kind: &crate::ApprovalKind) -> bool {
+        matches!(kind, crate::ApprovalKind::SyncEnvironment { env } if !self.on_demand_envs(env).is_empty())
     }
 
     async fn decide_inner(
@@ -37,11 +52,12 @@ impl LocalEngine {
         req: &ApprovalRequest,
         consent: Option<RunConsent>,
     ) -> ApprovalDecision {
-        if self.remembers(&req.kind) {
+        let asked = self.always_asked(&req.kind);
+        if !asked && self.remembers(&req.kind) {
             tracing::info!("approval {}: remembered ({})", req.kind.tag(), req.summary);
             return ApprovalDecision::Approved { remember: false };
         }
-        if lock(&self.policy).allows(req.kind.tag(), &req.origin) {
+        if !asked && lock(&self.policy).allows(req.kind.tag(), &req.origin) {
             tracing::info!(
                 "approval {}: allowed in Preferences > Agents and Approvals ({})",
                 req.kind.tag(),
@@ -70,6 +86,25 @@ impl LocalEngine {
         wait.await.unwrap_or(ApprovalDecision::Denied {
             reason: Some("the approval was withdrawn before it was answered".into()),
         })
+    }
+
+    /// Stop in the app: every run still waiting at an approval ends now, whoever asked for it.
+    pub fn stop_waiting_runs(&self) {
+        for req in self.pending_approvals() {
+            if is_waiting_run(&req) {
+                self.resolve_approval(
+                    &req.id,
+                    ApprovalDecision::Denied {
+                        reason: Some("stopped in the app before it started".into()),
+                    },
+                );
+            }
+        }
+    }
+
+    /// Whether a run is waiting at an approval ([`Self::stop_waiting_runs`] would end it).
+    pub fn has_waiting_runs(&self) -> bool {
+        lock(&self.pending).values().any(|p| is_waiting_run(&p.req))
     }
 
     /// The app's answer to a queued request (`true` when it was still waiting). "Remember" is written
@@ -110,6 +145,38 @@ impl LocalEngine {
         self.remembered
             .forget(kind, subject_hash)
             .map_err(|e| crate::util::io_err("approvals.json", e))
+    }
+}
+
+/// The key of an approval's details that marks it as raised by a run that has no job yet.
+pub(super) const WAITING_RUN: &str = "waiting_run";
+
+fn is_waiting_run(req: &ApprovalRequest) -> bool {
+    req.details.get(WAITING_RUN).is_some()
+}
+
+/// Takes a question back when nobody waits for its answer any more.
+struct Withdraw<'a> {
+    engine: &'a LocalEngine,
+    id: Option<String>,
+}
+
+impl Withdraw<'_> {
+    fn answered(mut self) {
+        self.id = None;
+    }
+}
+
+impl Drop for Withdraw<'_> {
+    fn drop(&mut self) {
+        let Some(id) = self.id.take() else { return };
+        lock(&self.engine.pending).remove(&id);
+        self.engine.hub.publish(EngineEvent::ApprovalResolved {
+            id,
+            decision: ApprovalDecision::Denied {
+                reason: Some("stopped before it was answered".into()),
+            },
+        });
     }
 }
 

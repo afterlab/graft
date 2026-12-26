@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod cards;
+mod chats;
 
 use super::panel::AssistantPanel;
 use super::rows::Kind;
@@ -270,6 +271,49 @@ fn ctrl_i_opens_and_closes(cx: &mut TestAppContext) {
     w.keys("ctrl-i");
     assert!(w.in_box());
     assert_eq!(w.in_the_box(), "half a thought");
+}
+
+/// Moved to the bottom panel, Ctrl+I shows it there and closes the bottom panel from its box.
+#[gpui_kit::test]
+fn ctrl_i_follows_the_assistant_to_its_region(cx: &mut TestAppContext) {
+    use crate::arrangement::PanelMove;
+    use gpui_kit::component::dock::DockPlacement::{Bottom, Right};
+    let mut w = Window::open("follow", vec![script("", vec![Step::say("Yes.")])], cx);
+    let shell = w.shell.clone();
+    shell.update_in(w.cx, |s, window, cx| {
+        s.move_panel(
+            crate::panels::PanelKind::Assistant,
+            PanelMove::To(Bottom, None),
+            window,
+            cx,
+        )
+    });
+    w.cx.run_until_parked();
+    let shown = |w: &mut Window, region| {
+        let shell = w.shell.clone();
+        shell.read_with(w.cx, |s, cx| s.shown_panel(region, cx))
+    };
+    assert_eq!(
+        shown(&mut w, Bottom),
+        Some(crate::panels::PanelKind::Assistant)
+    );
+    assert_ne!(
+        shown(&mut w, Right),
+        Some(crate::panels::PanelKind::Assistant)
+    );
+    assert!(w.in_box(), "the box kept the keyboard through the move");
+    w.keys("ctrl-i");
+    assert_eq!(
+        shown(&mut w, Bottom),
+        None,
+        "pressed in the box it closes the bottom panel"
+    );
+    w.keys("ctrl-i");
+    assert_eq!(
+        shown(&mut w, Bottom),
+        Some(crate::panels::PanelKind::Assistant)
+    );
+    assert!(w.in_box());
 }
 
 #[gpui_kit::test]
@@ -675,16 +719,6 @@ fn each_workflow_has_its_chat_and_its_draft(cx: &mut TestAppContext) {
     w.cx.run_until_parked();
     assert_eq!(w.last().draft.text, "about the first");
     assert_eq!(w.in_the_box(), "not sent");
-}
-
-#[gpui_kit::test]
-fn new_chat_during_an_answer_stops_it(cx: &mut TestAppContext) {
-    let mut w = Window::open("new", vec![script("", vec![slow(Step::say(LONG))])], cx);
-    w.ask("count");
-    w.until("text", |p| last(p).is_some_and(|t| !text(t).is_empty()));
-    w.act(|p, window, cx| p.new_chat(window, cx));
-    w.until("an empty chat", |p| p.rows.is_empty() && !p.running());
-    assert!(w.in_box());
 }
 
 #[gpui_kit::test]

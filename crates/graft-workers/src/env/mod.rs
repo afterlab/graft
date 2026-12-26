@@ -85,6 +85,9 @@ pub struct EnvInfo {
     pub lock_hash: String,
     /// Planning notes for the UI (a plugin split off by a dependency clash, an unreadable lock).
     pub notes: Vec<String>,
+    /// Built only on demand: never by the first-run setup, always after a question ([`EnvManager::on_demand_question`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_demand: Option<graft_types::OnDemand>,
     pub state: EnvState,
 }
 
@@ -760,6 +763,7 @@ mod retry_tests {
             torch_index: None,
             lock_hash: String::new(),
             notes: Vec::new(),
+            on_demand: None,
             state: EnvState::Missing,
         }
     }

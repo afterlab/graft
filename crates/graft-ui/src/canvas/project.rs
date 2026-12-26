@@ -202,7 +202,7 @@ fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
         return Some(MediaSpec::Output);
     }
     inputs.iter().enumerate().find_map(|(i, r)| match &r.widget {
-        Some(WidgetKind::File { kind: kind @ (FileKind::Video | FileKind::Audio | FileKind::Text | FileKind::Image), extensions }) if !r.linked => {
+        Some(WidgetKind::File { kind: kind @ (FileKind::Video | FileKind::Audio | FileKind::Text | FileKind::Image | FileKind::Svg | FileKind::Material), extensions }) if !r.linked => {
             // A `time_range` hint naming this audio input ties its start and end inputs to the waveform.
             let range = spec.inputs.iter().find_map(|p| match &p.widget {
                 Some(WidgetHint::TimeRange { audio_port, start, end }) if audio_port.as_str() == r.port.name.as_ref() => {

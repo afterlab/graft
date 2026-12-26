@@ -21,8 +21,9 @@ import torch
 from graft_core import patches
 from graft_core.conditioning import references
 from graft_core.families.h3_image import config as C
-from graft_core.families.minimax_dit.network import IMAGE_TAG, TEXT_TAG
+from graft_core.families.minimax_dit.network import IMAGE_TAG, TEXT_TAG, Seamless
 from graft_core.sampling.models import compute_dtype
+from graft_core.seamless import wrap
 
 TAGS_KEY = "token_tags"  # an entry's per-token modality tags (LongTensor [L]); absent: every token is text
 
@@ -67,6 +68,17 @@ def positions(text_len: int, grids: list[tuple[int, int]]) -> torch.Tensor:
     return torch.cat(rows)
 
 
+def seamless(text_len: int, grids: list[tuple[int, int]], tile: tuple[bool, bool]) -> Seamless:
+    """The generated picture (the last of the latent `grids`) tiles along x and y."""
+    out, at = [], text_len
+    for h, w in grids:
+        out.append((at, h // C.PATCH, w // C.PATCH))
+        at += out[-1][1] * out[-1][2]
+    h, w = grids[-1]
+    return Seamless(wrap.Grids(total=at, text=(0, text_len), grids=tuple(out), made=len(out) - 1, tile=tile),
+                    C.PATCH * C.ROPE_SPATIAL_SCALE / float(np.sqrt(h * w)))
+
+
 def even(latent: torch.Tensor) -> torch.Tensor:
     """A reference latent cropped (top left) to whole patches."""
     h, w = latent.shape[-2] // C.PATCH * C.PATCH, latent.shape[-1] // C.PATCH * C.PATCH
@@ -86,6 +98,7 @@ class H3ImageAdapter:
         self.module, self.device = module, device
         self.dtype = compute_dtype("flow", module, descriptor)
         module.compute_dtype = self.dtype
+        self.tile = wrap.tiled_axes(descriptor)
         self._refs: dict[tuple, torch.Tensor] = {}
 
     def _reference_rows(self, refs: list[references.Reference], b: int) -> tuple[torch.Tensor | None, list[tuple[int, int]]]:
@@ -137,7 +150,8 @@ class H3ImageAdapter:
             tags_all = torch.cat([text_tags, torch.full((n_ref + n_out,), IMAGE_TAG, dtype=torch.long)])
             pos = positions(length, [*grids, (h, w)])
             pctx = patches.PatchContext(t=t, entries=[entry], extras={"latent_shape": (b, c, h, w), "output_head": head})
+            more = {} if self.tile is None else {"seamless": seamless(length, [*grids, (h, w)], self.tile)}
             v = self.module(rows.to(dev), text, uniq.to(dev), index.to(dev), tags_all.to(dev), pos.to(dev), out_rows=n_out, head=head,
-                            patch_ctx=pctx)
+                            patch_ctx=pctx, **more)
             outs.append(-unpatchify(v.float(), h, w))
         return torch.cat(outs)

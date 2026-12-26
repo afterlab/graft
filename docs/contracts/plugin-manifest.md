@@ -80,14 +80,14 @@ another label for a path in it. `diagnostics` is in development builds only, `ex
 
 | Path and label | Below it |
 |---|---|
-| `3d` 3D | `direct3d` Direct3D-V3, `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `trellis2` TRELLIS.2 |
+| `3d` 3D | `direct3d` Direct3D-V3, `dust` Dust, `hunyuan3d` Hunyuan3D, `mesh` Mesh, `pixal3d` Pixal3D, `sand3d` Sand3D, `trellis2` TRELLIS.2 |
 | `audio` Audio | `edit` Edit, `latent` Latent time, `speech` Speech, `stems` Stems, `video` Sound for video |
 | `conditioning` Conditioning | `combine` Combine and Concat, `controlnet` ControlNet, `guidance` Guidance, `identity` Identity, `image` Image, `ip-adapter` IP-Adapter, `style` Style, `text-encode` Text Encode, `video` Video |
 | `control` Control | `pose` Pose, `preprocessors` Preprocessors |
 | `detail` Detail and Restore | `crop-stitch` Crop and Stitch, `detect` Detect and Segment |
 | `diagnostics` Diagnostics | `faults` Faults and Timing, `models` Fake Models, `probes` Probes |
 | `examples` Examples | `image` Image, `toy` Toy denoiser, `video` Video |
-| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `sensenova` SenseNova U1.6, `size` Size, `transform` Transform, `upscale` Upscale |
+| `image` Image | `adjust` Adjust, `batch` Batch and List, `blend` Blend and Composite, `effects` Effects, `info` Info, `io` Load and Save, `sensenova` SenseNova U1.6, `size` Size, `transform` Transform, `unlimited-svg` Unlimited-SVG, `upscale` Upscale |
 | `latent` Latent | `av` Audio and Video, `batch` Batch, `empty` Empty Latent, `info` Info, `inpaint` Inpaint, `upscale` Upscale, `vae` VAE Encode and Decode, `video` Video |
 | `loaders` Loaders | `3d` 3D models, `checkpoint` Checkpoint, `clip-vision` CLIP Vision, `diffusion-model` Diffusion Model, `llm` Language Model, `lora` LoRA, `patches` Patches, `restore` Restoration models, `style-model` Style Model, `text-encoders` Text Encoders, `upscale-model` Upscale Model, `vae` VAE |
 | `mask` Mask | `info` Info |

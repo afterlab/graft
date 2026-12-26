@@ -119,6 +119,7 @@ pub fn plan() -> PreparePlan {
         disk_bytes: 8 * GB,
         folder: "/graft/envs".into(),
         free_bytes: Some(412 * GB),
+        notices: Vec::new(),
     };
     PreparePlan {
         title: "Text to video".into(),

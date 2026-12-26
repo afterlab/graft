@@ -4,7 +4,9 @@
 use super::{
     Backend, Heard, Kind, Message, Own, OwnState, Session, Start, Trouble,
     bridge::NAME,
+    given,
     process::{self, Program},
+    served,
 };
 use crate::agent::TOOLS;
 use agent_client_protocol::{
@@ -24,7 +26,11 @@ use agent_client_protocol::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use std::{collections::HashSet, path::Path, sync::Mutex};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+    sync::Mutex,
+};
 use tokio::{
     process::{ChildStdin, ChildStdout, Command},
     sync::{mpsc, oneshot},
@@ -325,6 +331,8 @@ struct Updates {
     orders: mpsc::UnboundedSender<Order>,
     /// Calls of Graft's tools: the bridge shows them.
     ours: Mutex<HashSet<String>>,
+    /// The other calls, by id: an update names neither the kind nor the tool again.
+    calls: Mutex<HashMap<String, Called>>,
     /// The message the last text belonged to.
     message: Mutex<Option<String>>,
 }
@@ -335,6 +343,7 @@ impl Updates {
             tell,
             orders,
             ours: Mutex::default(),
+            calls: Mutex::default(),
             message: Mutex::default(),
         }
     }
@@ -353,23 +362,35 @@ impl Updates {
                     super::lock(&self.ours).insert(id);
                     Some(Heard::Calls(name))
                 } else {
-                    Some(Heard::Own(own(
-                        id,
-                        Some(call.kind),
+                    let called = Called {
+                        kind: Some(call.kind),
+                        mcp: mcp(call.meta.as_ref(), Some(&call.title)),
+                    };
+                    let heard = own(
+                        id.clone(),
+                        &called,
                         Some(call.title),
                         call.raw_input.as_ref(),
                         Some(call.status),
                         Some(&call.content),
                         Some(&call.locations),
-                    )))
+                    );
+                    super::lock(&self.calls).insert(id, called);
+                    Some(Heard::Own(heard))
                 }
             }
             SessionUpdate::ToolCallUpdate(u) => {
                 let (id, f) = (u.tool_call_id.0.to_string(), u.fields);
                 (!super::lock(&self.ours).contains(&id)).then(|| {
+                    let mut calls = super::lock(&self.calls);
+                    let called = calls.entry(id.clone()).or_default();
+                    called.kind = f.kind.or(called.kind);
+                    if let Some(name) = mcp(u.meta.as_ref(), f.title.as_deref()) {
+                        called.mcp = Some(name);
+                    }
                     Heard::Own(own(
                         id,
-                        f.kind,
+                        called,
                         f.title,
                         f.raw_input.as_ref(),
                         f.status,
@@ -418,17 +439,35 @@ fn ours(meta: Option<&Meta>) -> Option<String> {
     TOOLS.contains(&name).then(|| name.to_owned())
 }
 
+/// What a call of the program's own tools is.
+#[derive(Default)]
+struct Called {
+    kind: Option<ToolKind>,
+    /// "server · tool", of a tool of an MCP server.
+    mcp: Option<String>,
+}
+
+/// The tool of an MCP server a call is, by the name Claude gives it: `mcp__server__tool`.
+fn mcp(meta: Option<&Meta>, title: Option<&str>) -> Option<String> {
+    let named = || meta?.get("claudeCode")?.get("toolName")?.as_str();
+    let split = |name: &str| {
+        let (server, tool) = name.strip_prefix("mcp__")?.split_once("__")?;
+        Some(served(server, tool))
+    };
+    named().and_then(split).or_else(|| split(title?))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn own(
     id: String,
-    kind: Option<ToolKind>,
+    called: &Called,
     title: Option<String>,
     input: Option<&Value>,
     status: Option<ToolCallStatus>,
     content: Option<&[ToolCallContent]>,
     places: Option<&[ToolCallLocation]>,
 ) -> Own {
-    let given = |name: &str| Some(input?.get(name)?.as_str()?.to_owned());
+    let value = |name: &str| Some(input?.get(name)?.as_str()?.to_owned());
     let place = || Some(places?.first()?.path.to_string_lossy().into_owned());
     let whole = ["command", "file_path", "path", "url", "query", "pattern"];
     let result = content.map(|all| {
@@ -442,9 +481,16 @@ fn own(
         });
         text.collect::<Vec<_>>().join("\n")
     });
+    let other = match called.kind {
+        Some(kind) => matches!(
+            kind,
+            ToolKind::Think | ToolKind::SwitchMode | ToolKind::Other
+        ),
+        None => called.mcp.is_some(),
+    };
     Own {
         id,
-        kind: kind.map(|k| match k {
+        kind: called.kind.map(|k| match k {
             ToolKind::Execute => Kind::Command,
             ToolKind::Read => Kind::Read,
             ToolKind::Edit | ToolKind::Delete | ToolKind::Move => Kind::Change,
@@ -452,7 +498,13 @@ fn own(
             ToolKind::Search => Kind::Search,
             _ => Kind::Other,
         }),
-        title: whole.into_iter().find_map(given).or_else(place).or(title),
+        // What it works on says more than "Terminal"; a tool of no kind has its own name, and its arguments whole.
+        title: match (other, &called.mcp) {
+            (true, Some(name)) => Some(name.clone()),
+            (true, None) => title,
+            (false, _) => whole.into_iter().find_map(value).or_else(place).or(title),
+        },
+        arguments: input.filter(|_| other).and_then(given),
         result: result.filter(|r| !r.is_empty()),
         state: status.map(|s| match s {
             ToolCallStatus::Completed => OwnState::Done,
@@ -475,9 +527,13 @@ fn permission(
         return;
     }
     let f = r.tool_call.fields;
+    let called = Called {
+        kind: f.kind,
+        mcp: mcp(r.tool_call.meta.as_ref(), f.title.as_deref()),
+    };
     let mut what = own(
         r.tool_call.tool_call_id.0.to_string(),
-        f.kind,
+        &called,
         f.title,
         f.raw_input.as_ref(),
         None,
@@ -488,6 +544,7 @@ fn permission(
     let answer = Answer(Some((options, responder)));
     let _ = tell.send(Heard::Asks {
         what,
+        why: None,
         answer: Box::new(move |yes| answer.give(yes)),
     });
 }

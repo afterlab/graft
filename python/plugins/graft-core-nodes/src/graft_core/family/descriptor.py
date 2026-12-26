@@ -17,10 +17,11 @@ import torch
 
 # loader, key, arch, family, variant, name, bytes, path | components{name: {path, sha256}}, sha256, dtype, storage, compute_dtype,
 # quant{format, ...}, memory_mode, residency, sampling{...}, latent{...}, patches, patched_key, lora_role, attention, compile,
-# sampler_hooks[{id, ...}] (sampling/extensions.py), settings{name: {title, value}} (sampling/settings.py)
+# sampler_hooks[{id, ...}] (sampling/extensions.py), settings{name: {title, value}} (sampling/settings.py),
+# seamless{x, y} (seamless/wrap.py)
 DESCRIPTOR_KEYS = ("loader", "key", "arch", "family", "variant", "name", "bytes", "path", "components", "sha256", "dtype", "storage",
                    "compute_dtype", "quant", "memory_mode", "residency", "sampling", "latent", "patches", "patched_key", "lora_role",
-                   "attention", "compile", "sampler_hooks", "settings")
+                   "attention", "compile", "sampler_hooks", "settings", "seamless")
 
 _DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}
 

@@ -54,6 +54,10 @@
           "agent_account": {
             "agent": {"type": "string", "required": true},
             "notice": {"type": "string", "required": true}
+          },
+          "rename_file": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
           }
         }
       },
@@ -1377,6 +1381,7 @@
       "set_active_document": "Activated",
       "set_selection": "Selected",
       "sync_plugins": "SyncReport",
+      "tidy_workflow": "Tidied",
       "validate_graph": "Validated"
     },
     "types": {
@@ -1412,6 +1417,10 @@
           "agent_account": {
             "agent": {"type": "string", "required": true},
             "notice": {"type": "string", "required": true}
+          },
+          "rename_file": {
+            "from": {"type": "string", "required": true},
+            "to": {"type": "string", "required": true}
           }
         }
       },
@@ -2108,6 +2117,13 @@
         }
       },
       "JobStatus": {"values": ["queued", "compiling", "running", "succeeded", "failed", "cancelled"]},
+      "Laid": {
+        "fields": {
+          "name": {"type": "string", "required": true},
+          "nodes": {"type": "list<string>", "required": true},
+          "frame": {"type": "string | null"}
+        }
+      },
       "Layout": {"type": "map<ScopeLayout>"},
       "LicenseInfo": {
         "fields": {
@@ -2854,6 +2870,19 @@
           "description": {"type": "string", "required": true},
           "tags": {"type": "list<string>", "required": true},
           "models": {"type": "list<string>", "required": true}
+        }
+      },
+      "Tidied": {
+        "fields": {
+          "doc": {"type": "string", "required": true},
+          "revision": {"type": "integer", "required": true, "min": 0},
+          "moved": {"type": "integer", "required": true, "min": 0},
+          "stages": {"type": "list<Laid>"},
+          "locked": {"type": "list<string>"},
+          "locked_frames": {"type": "list<string>"},
+          "title": {"type": "string | null"},
+          "renamed": {"type": "string | null"},
+          "not_renamed": {"type": "string | null"}
         }
       },
       "Transaction": {

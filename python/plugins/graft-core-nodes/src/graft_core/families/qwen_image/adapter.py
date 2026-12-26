@@ -30,6 +30,7 @@ from graft_core import patches
 from graft_core.conditioning import references
 from graft_core.families.qwen_image.network import pack, unpack
 from graft_core.sampling.models import compute_dtype, context_of, taken
+from graft_core.seamless.wrap import tiled_axes
 
 
 def _even(x: torch.Tensor) -> torch.Tensor:
@@ -67,6 +68,7 @@ class QwenImageAdapter:
     def __init__(self, module: torch.nn.Module, device: torch.device, descriptor: dict[str, Any]):
         self.module, self.device = module, device
         self.dtype = compute_dtype("flow", module, descriptor)
+        self.tile = tiled_axes(descriptor)
         self.layered = bool(getattr(getattr(module, "net_config", None), "use_additional_t_cond", False))
 
     def __call__(self, x_in: torch.Tensor, t: torch.Tensor, entries: list[Any], extra: dict[str, Any] | None = None) -> torch.Tensor:
@@ -102,5 +104,7 @@ class QwenImageAdapter:
         tokens = torch.cat([target, *(pack(r) for r in refs)], dim=1)
         one = [(1, hh // 2, ww // 2)] * frames + [(1, r.shape[-2] // 2, r.shape[-1] // 2) for r in refs]
         pctx = patches.PatchContext(t=t, entries=entries, extras={"latent_shape": (nb, x.shape[1], hh, ww)})
+        if self.tile is not None:
+            extra["tile"] = self.tile
         out = self.module(tokens, context, mask, timestep, [one] * rows, patch_ctx=pctx, **extra)[0][:, :frames * n].float()
         return unpack(out.reshape(nb, n, out.shape[-1]), hh, ww)[..., :h, :w]

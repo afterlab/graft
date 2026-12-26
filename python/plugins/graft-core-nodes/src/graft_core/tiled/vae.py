@@ -25,7 +25,7 @@ class TileCodec:
         self.entry = ctx.models.materialize(vae)
         # A registered VAE other than the KL autoencoder (FLUX.2's patchified one) encodes and decodes through its own functions.
         named = vae.descriptor.get("vae")
-        self.custom = vae_for(vae.descriptor) if named and named != DEFAULT else None
+        self.custom = vae_for(vae.descriptor) if (named and named != DEFAULT) or vae.descriptor.get("seamless") else None
 
     @contextmanager
     def active(self) -> Iterator["TileCodec"]:

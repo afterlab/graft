@@ -313,6 +313,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `sdxl-vpred-ztsnr` | v-prediction with zero-terminal SNR |
 | `sdxl-vpred-full` | LoRAs, wildcards, hires fix, face detailer, tiled upscale and a LUT |
 | `retry-single-face` | Retry: accept an attempt only when the detector finds exactly one face |
+| `dust-laptop-joints` | Dust 9B (non-commercial licence) writes a Sand3D program with a hinge for a laptop sized by its bounding box; Retry keeps the first program that runs, and the hinge is in the GLB and the `.usda` |
 | `flux-schnell-fp8-offload` | FLUX.1 schnell in fp8, sequential offload, T5 on the CPU, 4 steps |
 | `flux-dev-gguf-q4ks` | FLUX.1 dev from a Q4_K_S GGUF transformer |
 | `flux-dev-gguf-sdxl-detail` | a FLUX base pass, an SDXL face detail pass and a model upscale |
@@ -444,7 +445,7 @@ bring `ace-step-text2music-repaint-extract`, `ace-flash-streamed-song`, `yue2-so
 
 ### 3D and restoration
 
-The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
+The 3D packs (`graft-3d`, `graft-sand3d`) and the restoration pack (`graft-restore`) bring these:
 
 | File | Shows |
 |---|---|
@@ -457,6 +458,9 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`direct3d-v3-clay-render`](../python/plugins/graft-3d/examples/direct3d-v3-clay-render.graft) | Direct3D-V3: Qwen-Image 2.1 Turbo redraws a picture as a clay render (non-commercial licence), and Direct3D-V3 refines TRELLIS.2's mesh of the object guided by it |
 | [`hunyuan3d-shape`](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Hunyuan3D 2.1: picture to an untextured GLB |
 | [`hunyuan3d-paint`](../python/plugins/graft-3d/examples/hunyuan3d-paint.graft) | Hunyuan3D 2.1: picture to shape, then painted from six views and baked to a textured GLB |
+| [`sand3d-nature-jelly-ear`](../python/plugins/graft-sand3d/examples/sand3d-nature-jelly-ear.graft) | Sand3D: a program from Sandflow/sand3d-nature (CC BY 4.0, credit Sandflow) to a GLB and a `.usda`: a jelly ear fungus |
+| [`sand3d-cad-boss-plate`](../python/plugins/graft-sand3d/examples/sand3d-cad-boss-plate.graft) | the same from Sandflow/sand3d-cad (CC BY 4.0, from Zero-To-CAD): a plate with bosses |
+| [`sand3d-articraft-yaw-module`](../python/plugins/graft-sand3d/examples/sand3d-articraft-yaw-module.graft) | the same from Sandflow/sand3d-articraft (CC BY 4.0, from Articraft Data): a rotary module with one revolute joint, kept in the USD |
 | [`seedvr2-upscale-image`](../python/plugins/graft-restore/examples/seedvr2-upscale-image.graft) | SeedVR2 3B: a picture 2x, beside a plain bicubic 2x |
 | [`seedvr2-upscale-video`](../python/plugins/graft-restore/examples/seedvr2-upscale-video.graft) | SeedVR2 3B: 16 frames of a clip 2x, with its sound |
 | [`relayvsr-upscale-video-x4`](../python/plugins/graft-restore/examples/relayvsr-upscale-video-x4.graft) | RelayVSR: 16 frames at 320x240 to 1280x960 |
@@ -469,7 +473,7 @@ The 3D pack (`graft-3d`) and the restoration pack (`graft-restore`) bring these:
 | [`video-cleanup`](../python/plugins/graft-restore/examples/video-cleanup.graft) | a clip with black bars, interlacing, grain, flicker and shake, cleaned in the order that works best; no model needed |
 | [`perspective-correct`](../python/plugins/graft-restore/examples/perspective-correct.graft) | a page photographed at an angle made flat, and a leaning building straightened; no model needed |
 
-Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-image-to-3d`, `hunyuan3d-image-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`,
+Their templates are `trellis2-image-to-3d`, `pixal3d-image-to-3d`, `direct3d-v3-image-to-3d`, `hunyuan3d-image-to-3d`, `sand3d-program`, `dust-image-to-3d`, `dust-views-to-3d`, `dust-text-to-3d`, `seedvr2-upscale`, `relayvsr-video-upscale`,
 `kandinsky-imagesr-upscale`, `kandinsky-vsr-video-upscale`, `taomate-refvsr-upscale`, `obssplat-upscale-video`, `overtone-restore-audio` and `face-restore`. The 3D ones start from an ordinary photo and cut the object out first; the examples want a picture whose
 background is already transparent.
 

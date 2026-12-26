@@ -1,0 +1,755 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a6b1-2f40-7c11-8d25-3e7a9b5c0d72",
+  "meta": {
+    "title": "Comfy Tatami text to material",
+    "description": "A text becomes a texture that tiles, and the texture a PBR material. MiniMax H3-Image draws it in 6 steps without guidance, with seamless tiling on the model and its VAE; the seam check shows it moved by half its size, so the edges meet in the middle. Comfy Tatami’s five LoRAs on Qwen-Image-Edit 2509 then make base colour, normal, height, roughness and ambient occlusion. Keep the frame of the prompt: “Seamless tileable texture, flat top-down orthographic view of …, even soft lighting, no vignette, no perspective”.",
+    "tags": [
+      "tatami",
+      "pbr",
+      "material",
+      "texture",
+      "text to material"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.1/LoadMiniMaxH3ImageModel",
+      "title": "MiniMax H3-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "h3_image"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.1/LoadTextEncoder",
+      "title": "Qwen3-VL-32B text encoder (MiniMax H3)",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        },
+        "family": {
+          "value": "h3_image"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "unload_after_use"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "H3-Image VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "h3_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_tile": {
+      "type": "graft.core@1.0/SeamlessTiling",
+      "title": "Seamless tiling",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "tile_x": {
+          "value": true
+        },
+        "tile_y": {
+          "value": true
+        }
+      }
+    },
+    "n_tile_vae": {
+      "type": "graft.core@1.0/SeamlessTilingVAE",
+      "title": "Seamless tiling (VAE)",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "tile_x": {
+          "value": true
+        },
+        "tile_y": {
+          "value": true
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMiniMaxH3Image",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "Seamless tileable texture, flat top-down orthographic view of a dense bed of rounded river pebbles in muted grey, blue-grey, olive and terracotta, packed tightly with small gravel in the dark gaps, dry matte surfaces, even soft lighting, no vignette, no perspective, photorealistic, highly detailed."
+        }
+      }
+    },
+    "n_empty": {
+      "type": "graft.core@1.1/EmptyLatent",
+      "title": "Texture size",
+      "inputs": {
+        "arch": {
+          "value": "h3_image"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 2048
+        },
+        "height": {
+          "value": 2048
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler (6 fixed steps, no guidance)",
+      "inputs": {
+        "model": {
+          "from": "n_tile:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_empty:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 6
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.1/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_tile_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_offset": {
+      "type": "graft.core@1.0/ImageOffset",
+      "title": "Move by half",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "x": {
+          "value": 50
+        },
+        "y": {
+          "value": 50
+        }
+      }
+    },
+    "n_check": {
+      "type": "graft.core@1.0/PreviewImage",
+      "title": "Seam check: the edges meet in the middle",
+      "inputs": {
+        "images": {
+          "from": "n_offset:image"
+        }
+      }
+    },
+    "n_edit": {
+      "type": "graft.core@1.1/LoadQwenImageModel",
+      "title": "Qwen-Image-Edit 2509",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*edit*2509*",
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        },
+        "variant": {
+          "value": "edit_2509"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        },
+        "budget_gb": {
+          "value": 0
+        }
+      }
+    },
+    "n_vae_albedo": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "Albedo VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*marigold_v2_albedo_vae*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae_depth": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "Depth VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*marigold_v2_depth_log_stage2_vae*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae_normals": {
+      "type": "graft.core@1.1/LoadVAE",
+      "title": "Normals VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*marigold_v2_normals_vae*",
+            "kind": "vae",
+            "arch": "qwen_image"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_cond_albedo": {
+      "type": "graft.core@1.0/LoadConditioning",
+      "title": "Albedo conditioning",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*marigold_v2_albedo_conditioning*",
+            "kind": "embedding",
+            "arch": "qwen_image"
+          }
+        }
+      }
+    },
+    "n_cond_depth": {
+      "type": "graft.core@1.0/LoadConditioning",
+      "title": "Depth conditioning",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*marigold_v2_depth_conditioning*",
+            "kind": "embedding",
+            "arch": "qwen_image"
+          }
+        }
+      }
+    },
+    "n_cond_normals": {
+      "type": "graft.core@1.0/LoadConditioning",
+      "title": "Normals conditioning",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*marigold_v2_normals_conditioning*",
+            "kind": "embedding",
+            "arch": "qwen_image"
+          }
+        }
+      }
+    },
+    "n_maps": {
+      "type": "graft.core@1.0/ImageToMaterialTatami",
+      "title": "Image to material (Tatami)",
+      "inputs": {
+        "image": {
+          "from": "n_decode:image"
+        },
+        "model": {
+          "from": "n_edit:model"
+        },
+        "base_color_lora": {
+          "value": {
+            "name": "*comfy_tatami_basecolor*",
+            "kind": "lora",
+            "arch": "qwen_image"
+          }
+        },
+        "normal_lora": {
+          "value": {
+            "name": "*comfy_tatami_normal*",
+            "kind": "lora",
+            "arch": "qwen_image"
+          }
+        },
+        "height_lora": {
+          "value": {
+            "name": "*comfy_tatami_height*",
+            "kind": "lora",
+            "arch": "qwen_image"
+          }
+        },
+        "roughness_lora": {
+          "value": {
+            "name": "*comfy_tatami_roughness*",
+            "kind": "lora",
+            "arch": "qwen_image"
+          }
+        },
+        "ao_lora": {
+          "value": {
+            "name": "*comfy_tatami_ao*",
+            "kind": "lora",
+            "arch": "qwen_image"
+          }
+        },
+        "albedo": {
+          "from": "n_cond_albedo:conditioning"
+        },
+        "depth": {
+          "from": "n_cond_depth:conditioning"
+        },
+        "normals": {
+          "from": "n_cond_normals:conditioning"
+        },
+        "albedo_vae": {
+          "from": "n_vae_albedo:vae"
+        },
+        "depth_vae": {
+          "from": "n_vae_depth:vae"
+        },
+        "normals_vae": {
+          "from": "n_vae_normals:vae"
+        },
+        "tile_x": {
+          "value": true
+        },
+        "tile_y": {
+          "value": true
+        }
+      }
+    },
+    "n_make": {
+      "type": "graft.media@1.0/MakeMaterial",
+      "title": "Make material",
+      "inputs": {
+        "base_color": {
+          "from": "n_maps:base_color"
+        },
+        "normal": {
+          "from": "n_maps:normal"
+        },
+        "height": {
+          "from": "n_maps:height"
+        },
+        "roughness": {
+          "from": "n_maps:roughness"
+        },
+        "ao": {
+          "from": "n_maps:ao"
+        },
+        "normal_convention": {
+          "value": "opengl"
+        },
+        "tiling": {
+          "value": 2
+        }
+      }
+    },
+    "n_preview": {
+      "type": "graft.media@1.0/PreviewMaterial",
+      "title": "Preview material",
+      "inputs": {
+        "material": {
+          "from": "n_make:material"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveMaterial",
+      "title": "Save material",
+      "inputs": {
+        "material": {
+          "from": "n_make:material"
+        },
+        "filename_prefix": {
+          "value": "tatami/material"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "Seamless tileable texture, flat top-down orthographic view of a dense bed of rounded river pebbles in muted grey, blue-grey, olive and terracotta, packed tightly with small gravel in the dark gaps, dry matte surfaces, even soft lighting, no vignette, no perspective, photorealistic, highly detailed.",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Texture",
+        "bind": [
+          "n_empty:width"
+        ],
+        "default": 2048,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 512,
+          "max": 2048,
+          "step": 32
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Texture",
+        "bind": [
+          "n_empty:height"
+        ],
+        "default": 2048,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 512,
+          "max": 2048,
+          "step": 32
+        }
+      },
+      {
+        "name": "texture_model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MiniMax H3-Image model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "h3_image"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Text encoder (MiniMax H3 Qwen3-VL-32B)",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder",
+            "arch": "qwen3vl_32b_h3"
+          }
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "Qwen-Image-Edit 2509 model",
+        "group": "Models",
+        "bind": [
+          "n_edit:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "qwen_image"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_decode:image",
+        "label": "Texture"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_te": {
+          "pos": [
+            0,
+            300
+          ],
+          "width": 300
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            650
+          ],
+          "width": 300
+        },
+        "n_tile": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            250
+          ],
+          "width": 300
+        },
+        "n_empty": {
+          "pos": [
+            375,
+            600
+          ],
+          "width": 300
+        },
+        "n_tile_vae": {
+          "pos": [
+            375,
+            900
+          ],
+          "width": 300
+        },
+        "n_seed": {
+          "pos": [
+            375,
+            1150
+          ],
+          "width": 300
+        },
+        "n_sample": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_decode": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        },
+        "n_offset": {
+          "pos": [
+            1500,
+            0
+          ],
+          "width": 300
+        },
+        "n_check": {
+          "pos": [
+            1875,
+            1000
+          ],
+          "width": 340
+        },
+        "n_edit": {
+          "pos": [
+            1500,
+            250
+          ],
+          "width": 300
+        },
+        "n_vae_albedo": {
+          "pos": [
+            1500,
+            580
+          ],
+          "width": 300
+        },
+        "n_vae_depth": {
+          "pos": [
+            1500,
+            780
+          ],
+          "width": 300
+        },
+        "n_vae_normals": {
+          "pos": [
+            1500,
+            980
+          ],
+          "width": 300
+        },
+        "n_cond_albedo": {
+          "pos": [
+            1500,
+            1180
+          ],
+          "width": 300
+        },
+        "n_cond_depth": {
+          "pos": [
+            1500,
+            1330
+          ],
+          "width": 300
+        },
+        "n_cond_normals": {
+          "pos": [
+            1500,
+            1480
+          ],
+          "width": 300
+        },
+        "n_maps": {
+          "pos": [
+            1875,
+            0
+          ],
+          "width": 360
+        },
+        "n_make": {
+          "pos": [
+            2310,
+            0
+          ],
+          "width": 300
+        },
+        "n_preview": {
+          "pos": [
+            2685,
+            0
+          ],
+          "width": 380
+        },
+        "n_save": {
+          "pos": [
+            2685,
+            560
+          ],
+          "width": 380
+        }
+      }
+    }
+  }
+}

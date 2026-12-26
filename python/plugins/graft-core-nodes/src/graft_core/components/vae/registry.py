@@ -102,13 +102,17 @@ def vaes() -> list[VaeEntry]:
 
 
 def vae_for(descriptor: dict[str, Any]) -> VaeEntry:
-    """The VAE entry a descriptor names (`"vae"`, default `"kl"`)."""
+    """The VAE entry a descriptor names (`"vae"`, default `"kl"`); with `"seamless"` in it, one that takes the picture as a tile."""
     _load_builtins()
     name = str(descriptor.get("vae") or DEFAULT)
     with _lock:
         entry = _vaes.get(name)
     if entry is None:
         raise LookupError(f"no VAE {name!r} is registered")
+    if descriptor.get("seamless"):
+        from graft_core.seamless.vae import wrapping
+
+        return wrapping(entry, descriptor)
     return entry
 
 

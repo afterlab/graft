@@ -371,9 +371,8 @@ fn a_plugin_on_two_others_brings_them_together_or_is_turned_off() {
     );
 }
 
-/// The packs of this checkout and both sample plugins share one environment, whose name is made of theirs as before.
-#[test]
-fn the_packs_and_the_samples_share_one_environment() {
+/// The packs of this checkout and both sample plugins.
+fn checkout_plugins() -> Vec<(PluginManifest, PathBuf)> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut plugins = Vec::new();
     for dir in ["python/plugins", "examples/plugins"] {
@@ -385,16 +384,194 @@ fn the_packs_and_the_samples_share_one_environment() {
         }
     }
     assert!(plugins.len() > 10);
-    let plan = group(&plugins, Path::new("data"), &Fits::new());
+    plugins
+}
+
+/// The packs of this checkout and both sample plugins share one environment, whose name is made of theirs as before; only
+/// graft.sand3d has one of its own (bpy and no torch), built on demand.
+#[test]
+fn the_packs_and_the_samples_share_one_environment() {
+    let plan = group(&checkout_plugins(), Path::new("data"), &Fits::new());
     assert_eq!(plan.off, []);
-    assert_eq!(plan.envs.len(), 1, "{:?}", shared(&plan));
-    let env = &plan.envs[0];
+    assert_eq!(plan.envs.len(), 2, "{:?}", shared(&plan));
+    let (sand3d, torch): (Vec<&EnvInfo>, Vec<&EnvInfo>) =
+        plan.envs.iter().partition(|e| e.group == "sand3d");
+    let names: Vec<&str> = sand3d[0].plugins.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["graft.sand3d"]);
+    assert_eq!(
+        sand3d[0].on_demand.as_ref().map(|d| d.package.as_str()),
+        Some("bpy")
+    );
+    assert!(sand3d[0].pins.list.iter().any(|p| p.name == "bpy"));
+    assert!(!sand3d[0].pins.list.iter().any(|p| p.name == "torch"));
+    let env = torch[0];
+    assert!(env.on_demand.is_none());
+    assert!(
+        !env.pins
+            .list
+            .iter()
+            .any(|p| p.name == "bpy" || p.name == "sand3d")
+    );
     let names: Vec<&str> = env.plugins.iter().map(|p| p.name.as_str()).collect();
     let mut sorted = names.clone();
     sorted.sort_by_key(|n| (!n.starts_with("graft."), n.to_string()));
     assert_eq!(names, sorted);
     let key = format!("Python|torch|3.13|{}", names.join(","));
     assert_eq!(env.id.0, blake3::hash(key.as_bytes()).to_hex()[..8]);
+}
+
+/// bpy is downloaded only for a user who wants Sand3D: the first-run setup (and `graft env sync` without a name) never lists
+/// graft.sand3d's environment, and building that one names bpy, its size and its licence first.
+#[tokio::test]
+async fn the_first_run_setup_never_lists_bpy_and_the_sand3d_environment_asks_first() {
+    let data = std::env::temp_dir().join(format!("graft-on-demand-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let manager = crate::env::EnvManager::new(crate::env::UvLocator::default(), data.clone());
+    let envs = manager.plan(&checkout_plugins());
+    let has = |e: &&EnvInfo| e.plugins.iter().any(|p| p.name == "graft.sand3d");
+    let sand3d = envs.iter().find(has).expect("planned").id.clone();
+    assert!(manager.is_on_demand(&sand3d));
+    for env in envs.iter().filter(|e| e.id != sand3d) {
+        assert!(!manager.is_on_demand(&env.id));
+        assert!(
+            !env.pins
+                .list
+                .iter()
+                .any(|p| p.name == "bpy" || p.name == "sand3d")
+        );
+    }
+    let first = manager.setup_plan(false, None).await;
+    assert!(!first.envs.contains(&sand3d), "{:?}", first.envs);
+    assert!(!first.envs.is_empty());
+    assert!(
+        !first.warnings.iter().any(|w| w.contains("bpy")),
+        "{:?}",
+        first.warnings
+    );
+    let packages = first
+        .steps
+        .iter()
+        .find(|s| s.key == crate::env::StepKey::Packages)
+        .unwrap();
+    assert!(
+        !packages.detail.contains("graft.sand3d"),
+        "{}",
+        packages.detail
+    );
+    assert!(first.notes.iter().any(|n| n
+        == "graft.sand3d is set up when a workflow uses it, or by `graft env sync graft.sand3d`"));
+    let question = manager.on_demand_question(&sand3d).unwrap();
+    // The bpy wheel of this platform, as the pack's lock lists it.
+    let bytes: u64 = if cfg!(windows) {
+        339_474_748
+    } else if cfg!(target_os = "macos") {
+        245_209_962
+    } else {
+        402_861_846
+    };
+    let size = graft_types::fs_util::size_label(bytes);
+    assert_eq!(
+        question,
+        format!(
+            "graft.sand3d needs bpy 5.2.5 (Blender as a Python module, which Sand3D programs run on, {size} to download, \
+             licence GPL-3.0). It is downloaded only for the workflows that use graft.sand3d, into an environment of its own."
+        )
+    );
+    let asked = manager
+        .setup_plan(false, Some(std::slice::from_ref(&sand3d)))
+        .await;
+    assert_eq!(asked.envs, [sand3d.clone()]);
+    assert_eq!(asked.warnings, [question.clone()]);
+    // A run that waits for it: the first-run environments and it, with its question.
+    let with = manager
+        .setup_plan_with(false, std::slice::from_ref(&sand3d))
+        .await;
+    assert_eq!(with.envs.len(), first.envs.len() + 1);
+    assert!(with.warnings.contains(&question));
+    let _ = std::fs::remove_dir_all(&data);
+}
+
+/// The plan names what will really be fetched: everything with an empty cache; less by exactly what uv's cache holds
+/// unpacked for this system and Python, or the environment's own working `.venv` holds. Nothing else counts.
+#[tokio::test]
+async fn the_plan_counts_what_will_really_be_downloaded() {
+    let data = std::env::temp_dir().join(format!("graft-plan-sizes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let manager = crate::env::EnvManager::new(crate::env::UvLocator::default(), data.clone());
+    let envs = manager.plan(&checkout_plugins());
+    let torch = envs
+        .iter()
+        .find(|e| e.plugins.iter().any(|p| p.name == "graft.core"))
+        .expect("planned")
+        .clone();
+    let only = std::slice::from_ref(&torch.id);
+    let download = || async { manager.setup_plan(false, Some(only)).await.download_bytes };
+    let empty = download().await;
+
+    let core = (torch.plugins.iter())
+        .find(|p| p.name == "graft.core")
+        .unwrap();
+    let locked = crate::env::sizes::lock_packages(&core.lock, &torch.python_version);
+    let named = |n: &str| locked.iter().find(|p| p.name == n).unwrap().clone();
+    let (st, np) = (named("safetensors"), named("numpy"));
+    let (st_bytes, np_bytes) = (st.bytes.unwrap(), np.bytes.unwrap());
+    // An unpacked wheel as uv keeps it: `wheels-vN/pypi/<name>/<version>-<hash>/<name>.dist-info/WHEEL`.
+    let unpacked = |bucket: &str, name: &str, version: &str, tag: &str| {
+        let dir = data
+            .join("uvc")
+            .join(bucket)
+            .join("pypi")
+            .join(name)
+            .join(format!("{version}-0123456789abcdef"));
+        let info = dir.join(format!("{name}-{version}.dist-info"));
+        std::fs::create_dir_all(&info).unwrap();
+        std::fs::write(
+            info.join("WHEEL"),
+            format!("Wheel-Version: 1.0\nTag: {tag}\n"),
+        )
+        .unwrap();
+    };
+    // What uv will not use: an older uv's folder, another Python's wheel, metadata alone, an emptied archive.
+    unpacked("wheels-v1", "numpy", &np.version, "py3-none-any");
+    unpacked("wheels-v8", "numpy", &np.version, "cp310-cp310-any");
+    let pkg = data.join("uvc/wheels-v8/pypi/numpy");
+    std::fs::write(pkg.join(format!("{}-x.msgpack", np.version)), "m").unwrap();
+    std::fs::create_dir_all(pkg.join(format!("{}-emptied", np.version))).unwrap();
+    assert_eq!(download().await, empty);
+    // Partly filled: one wheel is there.
+    unpacked("wheels-v8", "safetensors", &st.version, "py3-none-any");
+    assert_eq!(download().await, empty - st_bytes);
+    unpacked("wheels-v8", "numpy", &np.version, "py3-none-any");
+    assert_eq!(download().await, empty - st_bytes - np_bytes);
+
+    // Installed in the environment: counts only while uv keeps the `.venv`, which needs one of Graft's own Pythons.
+    std::fs::remove_dir_all(data.join("uvc")).unwrap();
+    let site = if cfg!(windows) {
+        torch.dir.join(".venv/Lib/site-packages")
+    } else {
+        torch.dir.join(format!(
+            ".venv/lib/python{}/site-packages",
+            torch.python_version
+        ))
+    };
+    std::fs::create_dir_all(site.join(format!("numpy-{}.dist-info", np.version))).unwrap();
+    assert_eq!(download().await, empty);
+    std::fs::create_dir_all(torch.python.parent().unwrap()).unwrap();
+    std::fs::write(&torch.python, "").unwrap();
+    // As `graft-env` writes it, with `home` the folder of the interpreter the `.venv` was made from.
+    let home = |dir: std::path::PathBuf| {
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = format!("home = {}\nimplementation = CPython\n", dir.display());
+        std::fs::write(torch.dir.join(".venv/pyvenv.cfg"), cfg).unwrap();
+    };
+    // A copied or moved data folder: the interpreter is another folder's, and uv makes the `.venv` anew.
+    std::fs::create_dir_all(data.join("py")).unwrap();
+    home(data.with_extension("elsewhere").join("py/cpython/bin"));
+    assert_eq!(download().await, empty);
+    home(data.join("py/cpython/bin"));
+    assert_eq!(download().await, empty - np_bytes);
+    let _ = std::fs::remove_dir_all(data.with_extension("elsewhere"));
+    let _ = std::fs::remove_dir_all(&data);
 }
 
 #[test]

@@ -25,6 +25,7 @@ graft-tokens.workspace = true
 graft-core.workspace = true
 graft-assistant.workspace = true
 graft-engine.workspace = true
+graft-mesh.workspace = true
 async-channel.workspace = true
 tokio.workspace = true
 uuid.workspace = true
@@ -54,8 +55,6 @@ cpal = "0.15"
 raw-window-handle = "0.6"
 # Help > Check for Updates and the update notice: the Velopack update manager on GitHub Releases.
 velopack.workspace = true
-# The mesh viewer (src/media/mesh): GLB and glTF files, their buffers and textures.
-gltf = { version = "1.4", default-features = false, features = ["import", "utils"] }
 
 # The desktop portal's file chooser and the Windows shell file dialog; both are the versions GPUI uses.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -69,6 +68,7 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com"
 gpui-kit = { workspace = true, features = ["test-support"] }
 graft-compile.workspace = true
 graft-publish.workspace = true
+graft-mesh = { workspace = true, features = ["test-support"] }
 sha2.workspace = true
 
 [[example]]

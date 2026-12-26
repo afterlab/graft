@@ -235,6 +235,13 @@ pub enum Size {
     ChatListMax,
     /// The Right Sidebar's least width when it is first opened for the Assistant.
     ChatPanelWidth,
+    /// From this width on the Assistant's list of chats stands beside the chat; a narrower panel opens it from the
+    /// header, over the chat.
+    ChatThreadsWide,
+    /// The list of chats beside the chat, until its divider is moved; the least and the most it gets.
+    ChatThreadsWidth,
+    ChatThreadsMin,
+    ChatThreadsMax,
     /// The model picker over the box: its width, and the tallest it gets before its list scrolls.
     ChatPicker,
     ChatPickerMax,
@@ -348,6 +355,10 @@ pub fn size(s: Size) -> f32 {
         ChatDetailLabel => 84.0,
         ChatListMax => 240.0,
         ChatPanelWidth => 360.0,
+        ChatThreadsWide => 600.0,
+        ChatThreadsWidth => 240.0,
+        ChatThreadsMin => 180.0,
+        ChatThreadsMax => 400.0,
         ChatPicker => 340.0,
         ChatPickerMax => 420.0,
     }
@@ -572,6 +583,8 @@ pub mod dock {
     pub const SWITCHER_TOP: f32 = 112.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
+    /// While a panel tab is dragged, a closed region shows a drop place this deep at its edge of the window.
+    pub const DROP_PLACE: f32 = 120.0;
 }
 
 /// Main window geometry (logical px).

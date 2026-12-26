@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
-pub(crate) const IPC_VERSION: (u16, u16) = (1, 0);
+pub(crate) const IPC_VERSION: (u16, u16) = (1, 1);
 
 /// Largest frame either side accepts after the handshake.
 pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;
@@ -32,6 +32,10 @@ pub(crate) enum ClientMsg {
         call: Box<ApiCall>,
     },
     Subscribe,
+    /// The caller of `Request { id }` stopped waiting for it (since 1.1): a run not yet queued is dropped.
+    Cancel {
+        id: u64,
+    },
     /// Sent by a starting GUI to a headless engine holding the lock.
     Handover,
     /// `graft mcp` names the MCP client it serves once that client initialized (the app shows it).
@@ -205,6 +209,10 @@ pub(crate) enum ApiCall {
         target: PathBuf,
         opts: ExportOptions,
     },
+    RenameDocument {
+        doc: DocId,
+        name: String,
+    },
 }
 
 impl ApiCall {
@@ -254,6 +262,7 @@ impl ApiCall {
             Self::CheckPlugins { .. } => "check_plugins",
             Self::SyncPlugins { .. } => "sync_plugins",
             Self::ExportWorkflowWith { .. } => "export_workflow_with",
+            Self::RenameDocument { .. } => "rename_document",
         }
     }
 }
@@ -333,5 +342,6 @@ pub(crate) async fn call_engine(
         ApiCall::ExportWorkflowWith { doc, target, opts } => {
             value(engine.export_workflow_with(doc, target, opts).await?)
         }
+        ApiCall::RenameDocument { doc, name } => value(engine.rename_document(doc, name).await?),
     }
 }

@@ -101,6 +101,14 @@ class Table(unittest.TestCase):
         self.assertIn("'titel', which Graft does not know: did you mean 'title'?", self.problems(titel="x")[0])
         self.assertIn("did you mean 'group'?", self.problems(environment={"grup": "x"})[0])
 
+    def test_an_environment_built_on_demand(self):
+        good = {"package": "bpy", "license": "GPL-3.0", "why": "Blender as a Python module"}
+        self.assertEqual(self.problems(environment={"group": "sand3d", "python": "3.13", "on_demand": good}), [])
+        self.assertIn("is a table", self.problems(environment={"on_demand": "bpy"})[0])
+        self.assertEqual(self.problems(environment={"on_demand": {**good, "license": " "}}),
+                         ["[tool.graft].environment.on_demand has no license, which its question names"])
+        self.assertIn("did you mean 'license'?", self.problems(environment={"on_demand": {**good, "licence": "GPL-3.0"}})[0])
+
     def test_versions(self):
         self.assertIn("is not major.minor.patch", self.problems(version="0.1")[0])
         self.assertIn("requires['graft.core'] 'latest' is no version range", self.problems(requires={"graft.core": "latest"})[0])

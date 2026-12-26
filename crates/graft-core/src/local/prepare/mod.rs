@@ -52,6 +52,9 @@ pub(crate) struct Given {
 #[derive(Default)]
 pub(crate) struct Preparing {
     jobs: Mutex<Vec<job::Job>>,
+    /// Held from a change to the telling of it, so that listeners (and the file) hear the changes in the order they
+    /// were made. Taken before `jobs`, never under it.
+    told: Mutex<()>,
     /// What the user changed in the list, by the question's id, until [`LocalEngine::prepare_workflow`] takes it.
     answers: Mutex<HashMap<String, Changes>>,
     room: tokio::sync::OnceCell<()>,
@@ -231,6 +234,11 @@ fn changes(req: &PrepareRequest) -> Changes {
 
 /// "Download 4 files (33.1 GB) for H3 text to video, and set up Graft's Python parts".
 fn summary(plan: &PreparePlan) -> String {
+    let notices = (plan.python.iter()).flat_map(|p| p.notices.iter().map(|n| format!(" {n}")));
+    format!("{}{}", first_line(plan), notices.collect::<String>())
+}
+
+fn first_line(plan: &PreparePlan) -> String {
     let files = plan.downloads.iter().filter(|d| d.chosen).count();
     let size = graft_types::fs_util::size_label(plan.download_bytes);
     let title = &plan.title;

@@ -424,6 +424,10 @@
       }
     },
     {
+      "id": "unlimited_svg",
+      "title": "Unlimited-SVG"
+    },
+    {
       "id": "wan21.animate",
       "title": "Wan 2.2 Animate 14B",
       "parent": "wan21",
@@ -626,6 +630,11 @@
     {
       "kind": "graft.core.llm",
       "title": "Language model",
+      "handle": true
+    },
+    {
+      "kind": "graft.core.unlimited_svg",
+      "title": "Unlimited-SVG model",
       "handle": true
     }
   ],
@@ -3678,6 +3687,189 @@
       }
     },
     {
+      "id": "DustPrompt",
+      "version": "1.0",
+      "title": "Dust prompt",
+      "category": "3d/dust",
+      "description": "Lay out a prompt for Sandflow's Dust as its model card does: a one-line header (form, joints, and the size as a bounding box or the largest dimension, in millimetres, z up), then up to four pictures of one object or a text. Pictures are flattened on white (their alpha, when connected) and fitted to at most 512 x 512 pixels, sides multiples of 32. One photo: the whole object on a plain light background, seen from three-quarters above. Four views of a mesh: views A to D at azimuth 45, 225, 135 and 315 degrees, elevation +35.26, +35.26, -35.26 and -35.26. Text: what the object is, then what it looks like. Pictures or a text, not both.",
+      "inputs": [
+        {
+          "name": "image_a",
+          "ty": "Image",
+          "label": "view A",
+          "description": "The picture (a photo, a reference sheet or view A).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_b",
+          "ty": "Image",
+          "label": "view B",
+          "description": "View B of the object.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_c",
+          "ty": "Image",
+          "label": "view C",
+          "description": "View C of the object.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_d",
+          "ty": "Image",
+          "label": "view D",
+          "description": "View D of the object.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha_a",
+          "ty": "Mask",
+          "label": "alpha A",
+          "description": "Transparency of view A (Load image's mask, 1 = opaque): transparent pixels become white.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha_b",
+          "ty": "Mask",
+          "label": "alpha B",
+          "description": "Transparency of view B (Load image's mask, 1 = opaque): transparent pixels become white.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha_c",
+          "ty": "Mask",
+          "label": "alpha C",
+          "description": "Transparency of view C (Load image's mask, 1 = opaque): transparent pixels become white.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha_d",
+          "ty": "Mask",
+          "label": "alpha D",
+          "description": "Transparency of view D (Load image's mask, 1 = opaque): transparent pixels become white.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "With no picture: what the object is, then what it looks like, in English.",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "form",
+          "ty": "String",
+          "description": "parts: one function per part of the object; flat: one solid built like a CAD feature tree.",
+          "constraints": {
+            "choices": [
+              "parts",
+              "flat"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "parts"
+        },
+        {
+          "name": "joints",
+          "ty": "Bool",
+          "description": "Ask for the joints between parts (hinges, sliders).",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "largest_dimension",
+          "ty": "Float",
+          "label": "largest dimension (mm)",
+          "description": "Length of the longest side in millimetres; 0 lets Dust choose. Not with bbox.",
+          "constraints": {
+            "min": 0.0,
+            "max": 10000000.0,
+            "step": 1.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "bbox",
+          "ty": "String",
+          "label": "bounding box (mm)",
+          "description": "Target box in millimetres, z up: min x y z then max x y z (six numbers). Empty: none. Not with the largest dimension.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "prompt",
+          "ty": "String",
+          "description": "The whole prompt as Dust reads it."
+        },
+        {
+          "name": "views",
+          "ty": "List<Image>",
+          "description": "The pictures as Dust sees them (on white, fitted)."
+        },
+        {
+          "name": "header",
+          "ty": "String",
+          "description": "The one-line header."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.dust.nodes:dust_prompt",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3d program",
+        "cad",
+        "dust",
+        "image to 3d",
+        "sand3d",
+        "sandflow",
+        "text to 3d",
+        "views to 3d"
+      ],
+      "category_labels": {
+        "3d/dust": "Dust"
+      }
+    },
+    {
       "id": "DyPE",
       "version": "1.0",
       "title": "DyPE (beyond-native resolution)",
@@ -5793,6 +5985,83 @@
       }
     },
     {
+      "id": "ImageOffset",
+      "version": "1.0",
+      "title": "Offset image",
+      "category": "image/transform",
+      "description": "Move a picture sideways and down; what leaves at one edge comes back at the other. At 50 % the edges meet in the middle, where a seam of a texture that should tile is easy to see.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Float",
+          "label": "Right (%)",
+          "description": "Per cent of the width; below 0 moves left.",
+          "constraints": {
+            "min": -100.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        },
+        {
+          "name": "y",
+          "ty": "Float",
+          "label": "Down (%)",
+          "description": "Per cent of the height; below 0 moves up.",
+          "constraints": {
+            "min": -100.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "default": 50.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.image.offset:image_offset",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "ImageOffset",
+        "make tileable check",
+        "offset",
+        "roll",
+        "seam",
+        "seamless",
+        "shift",
+        "tileable",
+        "wrap"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
       "id": "ImageScale",
       "version": "1.0",
       "title": "Scale image",
@@ -6057,6 +6326,258 @@
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "ImageToMaterialTatami",
+      "version": "1.0",
+      "title": "Image to material (Tatami)",
+      "category": "image/io",
+      "description": "Make the five maps of a PBR material from one picture of a surface, seen straight from above: base colour (without light and shadow), normal, height, roughness and ambient occlusion. Comfy Tatami's five LoRAs run on Qwen-Image-Edit 2509, one step each, at the picture's own size (made for 1024 to 2048 pixels). Tile keeps the maps seamless when the picture is; turn it off for a picture whose edges do not join. Put the maps together with Make material: the normal map is OpenGL (green points up).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One picture of a surface.",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "description": "Qwen-Image-Edit 2509.",
+          "constraints": {}
+        },
+        {
+          "name": "base_color_lora",
+          "ty": "ModelFile<lora>",
+          "label": "Base colour LoRA",
+          "description": "comfy_tatami_basecolor.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "normal_lora",
+          "ty": "ModelFile<lora>",
+          "label": "Normal LoRA",
+          "description": "comfy_tatami_normal.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "height_lora",
+          "ty": "ModelFile<lora>",
+          "label": "Height LoRA",
+          "description": "comfy_tatami_height.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "roughness_lora",
+          "ty": "ModelFile<lora>",
+          "label": "Roughness LoRA",
+          "description": "comfy_tatami_roughness.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "ao_lora",
+          "ty": "ModelFile<lora>",
+          "label": "AO LoRA",
+          "description": "comfy_tatami_ao.safetensors",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "albedo",
+          "ty": "Conditioning<A>",
+          "label": "Albedo conditioning",
+          "description": "marigold_v2_albedo_conditioning.safetensors",
+          "constraints": {}
+        },
+        {
+          "name": "depth",
+          "ty": "Conditioning<A>",
+          "label": "Depth conditioning",
+          "description": "marigold_v2_depth_conditioning.safetensors",
+          "constraints": {}
+        },
+        {
+          "name": "normals",
+          "ty": "Conditioning<A>",
+          "label": "Normals conditioning",
+          "description": "marigold_v2_normals_conditioning.safetensors",
+          "constraints": {}
+        },
+        {
+          "name": "albedo_vae",
+          "ty": "Vae<A>",
+          "label": "Albedo VAE",
+          "description": "marigold_v2_albedo_vae.safetensors",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "depth_vae",
+          "ty": "Vae<A>",
+          "label": "Depth VAE",
+          "description": "marigold_v2_depth_log_stage2_vae.safetensors",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "normals_vae",
+          "ty": "Vae<A>",
+          "label": "Normals VAE",
+          "description": "marigold_v2_normals_vae.safetensors",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "tile_x",
+          "ty": "Bool",
+          "label": "Tile left to right",
+          "description": "The picture's left and right edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "tile_y",
+          "ty": "Bool",
+          "label": "Tile top to bottom",
+          "description": "The picture's top and bottom edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "base_color",
+          "ty": "Image",
+          "label": "Base colour",
+          "description": "sRGB."
+        },
+        {
+          "name": "normal",
+          "ty": "Image",
+          "description": "Unit vectors, OpenGL (green points up)."
+        },
+        {
+          "name": "height",
+          "ty": "Image",
+          "description": "White is the highest point, black the lowest."
+        },
+        {
+          "name": "roughness",
+          "ty": "Image"
+        },
+        {
+          "name": "ao",
+          "ty": "Image",
+          "label": "AO"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.tatami:image_to_material",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "albedo_vae",
+          "depth_vae",
+          "normals_vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "albedo",
+        "comfy tatami",
+        "delight",
+        "height map",
+        "maps",
+        "marigold",
+        "normal map",
+        "pbr",
+        "roughness",
+        "svbrdf",
+        "texture"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
       }
     },
     {
@@ -7155,6 +7676,76 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/checkpoint": "Checkpoint"
+      }
+    },
+    {
+      "id": "LoadConditioning",
+      "version": "1.0",
+      "title": "Load conditioning",
+      "category": "conditioning",
+      "description": "Load an encoded prompt from a safetensors file that holds one tensor named `conditioning` (1 x tokens x width), such as the Marigold v2 prompts for Qwen-Image-Edit 2509. The width says which model family it is for.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<embedding>",
+          "widget": {
+            "model": {
+              "kind": "embedding",
+              "arch": null,
+              "archs": [
+                "qwen_image"
+              ]
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.conditioning.load:load_conditioning",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "conditioning file",
+        "embedding",
+        "marigold",
+        "prompt embedding",
+        "stored prompt",
+        "text embeds"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
       }
     },
     {
@@ -9640,6 +10231,85 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/text-encoders": "Text Encoders"
+      }
+    },
+    {
+      "id": "LoadUnlimitedSVG",
+      "version": "1.0",
+      "title": "Load Unlimited-SVG",
+      "category": "image/unlimited-svg",
+      "description": "Load Baidu's Unlimited-SVG (MIT): the release's folder, its bf16 file with the index, config.json and tokenizer. The GGUF, MLX and fp8 copies made for other programs are refused. On a GPU it runs in bf16 (about 7 GB of card memory), on the processor in float32.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "ModelDir<captioner>",
+          "description": "The Unlimited-SVG folder.",
+          "widget": {
+            "model": {
+              "kind": "captioner",
+              "arch": "unlimited_svg"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Opaque<graft.core.unlimited_svg>",
+          "label": "Unlimited-SVG"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.unlimited_svg.nodes:load_unlimited_svg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "baidu",
+        "deepseek-ocr",
+        "image to svg",
+        "svg model",
+        "trace",
+        "unlimited svg",
+        "unlimited-svg",
+        "vectorise",
+        "vectorize"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/unlimited-svg": "Unlimited-SVG"
       }
     },
     {
@@ -14831,6 +15501,182 @@
       }
     },
     {
+      "id": "SeamlessTiling",
+      "version": "1.0",
+      "title": "Seamless tiling",
+      "category": "sampling/advanced",
+      "description": "Make a model's pictures tile: the left and right edges, the top and bottom edges, or both join without a seam. For Qwen-Image (also Edit and Layered) and MiniMax H3-Image. Use Seamless tiling (VAE) on the VAE too. A picture given as a reference wraps when it has the size of the result. A ControlNet patch beside the model does not wrap.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "tile_x",
+          "ty": "Bool",
+          "label": "Tile left to right",
+          "description": "The left and right edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "tile_y",
+          "ty": "Bool",
+          "label": "Tile top to bottom",
+          "description": "The top and bottom edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.seamless.nodes:seamless_tiling",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "circular",
+        "pattern",
+        "repeat",
+        "seamless",
+        "texture",
+        "tileable",
+        "torus",
+        "wrap"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
+    },
+    {
+      "id": "SeamlessTilingVAE",
+      "version": "1.0",
+      "title": "Seamless tiling (VAE)",
+      "category": "latent/vae",
+      "description": "Make a VAE treat pictures as tiles: at each edge it sees what lies on the other side, so a picture encoded or decoded with it joins without a seam. For the picture and video VAEs. The picture's sides should be multiples of the model's step: what is cropped off is missing at the join.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "tile_x",
+          "ty": "Bool",
+          "label": "Tile left to right",
+          "description": "The left and right edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "tile_y",
+          "ty": "Bool",
+          "label": "Tile top to bottom",
+          "description": "The top and bottom edges join.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "caps_from": "vae"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.seamless.nodes:seamless_tiling_vae",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "circular",
+        "pattern",
+        "repeat",
+        "seamless",
+        "texture",
+        "tileable",
+        "wrap"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
       "id": "SelfAttentionGuidance",
       "version": "1.0",
       "title": "SAG (self-attention guidance, SD 1.x and SDXL)",
@@ -18466,6 +19312,116 @@
       "category_labels": {
         "image": "Image",
         "image/upscale": "Upscale"
+      }
+    },
+    {
+      "id": "UnlimitedSVGImageToSVG",
+      "version": "1.0",
+      "title": "Image to SVG (Unlimited-SVG)",
+      "category": "image/unlimited-svg",
+      "description": "Redraw a picture as an editable SVG with Unlimited-SVG. The picture is padded to a 2048 x 2048 square on grey (transparent parts, from the mask, become white) and the model writes the SVG, shown on the node as it grows; the first <svg>…</svg> comes out as text and as a file. Temperature 0 (the default) always writes the same SVG; the authors advise 0 to 0.3 for diagrams, charts and drawings that need exact detail, 0.5 to 0.8 for photos (it avoids repeating loops). An answer without a complete SVG (max_new_tokens reached) is an error; its text is saved in the outputs folder.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Opaque<graft.core.unlimited_svg>",
+          "label": "Unlimited-SVG",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Alpha of the picture (1 = opaque): what is transparent becomes white, as the release does.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "description": "0: the most likely token every time (greedy, the release's default). Higher: sampled, from the 50 most likely.",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "default": 0.0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Used when temperature is above 0.",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "max_new_tokens",
+          "ty": "Int",
+          "description": "The longest answer, in tokens (the release allows 30,000).",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 30000
+          },
+          "default": 30000
+        }
+      ],
+      "outputs": [
+        {
+          "name": "svg",
+          "ty": "String",
+          "label": "SVG text"
+        },
+        {
+          "name": "file",
+          "ty": "File<image/svg+xml>",
+          "label": "SVG"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.unlimited_svg.nodes:image_to_svg",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diagram to svg",
+        "editable svg",
+        "image to svg",
+        "raster to vector",
+        "svg",
+        "trace",
+        "unlimited-svg",
+        "vectorise",
+        "vectorize"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/unlimited-svg": "Unlimited-SVG"
       }
     },
     {
@@ -22358,6 +23314,115 @@
         "latent/video": "Video",
         "video": "Video"
       }
+    },
+    {
+      "id": "WriteSand3DProgram",
+      "version": "1.0",
+      "title": "Write Sand3D program",
+      "category": "3d/dust",
+      "description": "Let Sandflow's Dust (loaded with Load LLM) write the Sand3D program for a Dust prompt; it shows on the node while it is written. The first attempt is greedy (the same program every run); attempt 1, 2 and 3 sample at temperature 0.2, 0.4 and 0.6 with the seed, as the card advises when a program does not run, and later ones stay at 0.6. In the templates a Retry node passes the attempt and keeps the first program that runs (Check Sand3D program); each attempt is in the run's log. Run the program with Run Sand3D program (graft.sand3d, confined).",
+      "inputs": [
+        {
+          "name": "llm",
+          "ty": "Opaque<graft.core.llm>",
+          "label": "Dust",
+          "constraints": {}
+        },
+        {
+          "name": "prompt",
+          "ty": "String",
+          "description": "The prompt from Dust prompt.",
+          "constraints": {
+            "multiline": true
+          }
+        },
+        {
+          "name": "views",
+          "ty": "List<Image>",
+          "description": "The pictures from Dust prompt, one per placeholder of the prompt.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "attempt",
+          "ty": "Int",
+          "description": "0: greedy; 1, 2, 3: temperature 0.2, 0.4, 0.6 (a Retry node's attempt).",
+          "constraints": {
+            "min": 0,
+            "max": 1000
+          },
+          "default": 0
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "description": "Used when the attempt samples.",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        },
+        {
+          "name": "max_tokens",
+          "ty": "Int",
+          "description": "The longest program, in tokens (the card's 15,000).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 32768
+          },
+          "default": 15000
+        }
+      ],
+      "outputs": [
+        {
+          "name": "program",
+          "ty": "String",
+          "description": "The Sand3D program Dust wrote."
+        },
+        {
+          "name": "log",
+          "ty": "String",
+          "description": "The attempt: temperature, seed, tokens, time."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.dust.nodes:write_sand3d_program",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "llm"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3d program",
+        "dust",
+        "generate program",
+        "image to 3d",
+        "sand3d",
+        "sandflow",
+        "text to 3d"
+      ],
+      "category_labels": {
+        "3d/dust": "Dust"
+      }
     }
   ],
   "subgraph_nodes": [
@@ -22368,6 +23433,7 @@
     }
   ],
   "category_labels": {
+    "3d/dust": "Dust",
     "conditioning": "Conditioning",
     "conditioning/combine": "Combine and Concat",
     "conditioning/guidance": "Guidance",
@@ -22383,6 +23449,7 @@
     "image/io": "Load and Save",
     "image/sensenova": "SenseNova U1.6",
     "image/transform": "Transform",
+    "image/unlimited-svg": "Unlimited-SVG",
     "image/upscale": "Upscale",
     "latent": "Latent",
     "latent/av": "Audio and Video",
@@ -22805,6 +23872,21 @@
         }
       ],
       "description": "Wan 2.2 VAE (decoder only)"
+    },
+    {
+      "kind": "embedding",
+      "arch": "qwen_image",
+      "tensors": [
+        {
+          "name": "conditioning",
+          "shape": [
+            1,
+            null,
+            3584
+          ]
+        }
+      ],
+      "description": "Stored conditioning (one encoded prompt)"
     },
     {
       "kind": "diffusion_model",
@@ -24852,6 +25934,45 @@
       "description": "Z-Image LoRA (kohya, fused qkv)"
     },
     {
+      "kind": "captioner",
+      "arch": "unlimited_svg",
+      "tensors": [
+        {
+          "name": "model.sam_model.blocks.0.attn.rel_pos_h"
+        },
+        {
+          "name": "model.sam_model.net_3.weight"
+        },
+        {
+          "name": "model.vision_model.embeddings.class_embedding"
+        },
+        {
+          "name": "model.projector.layers.weight"
+        },
+        {
+          "name": "model.image_newline"
+        },
+        {
+          "name": "model.view_seperator"
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.weight"
+        },
+        {
+          "name": "lm_head.weight"
+        }
+      ],
+      "description": "Unlimited-SVG folder (bf16 safetensors with its index, config.json, tokenizer and processor files)",
+      "folder": true,
+      "config": {
+        "architectures": "UnlimitedSVGForCausalLM"
+      },
+      "files": [
+        "config.json",
+        "tokenizer.json"
+      ]
+    },
+    {
       "kind": "audio_encoder",
       "subtype": "wav2vec2_large",
       "prefixes": [
@@ -26768,6 +27889,162 @@
   ],
   "models": [
     {
+      "id": "dust-9b-int8",
+      "title": "Dust 9B (int8)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Sandflow/dust-research-v1-comfyui",
+        "revision": "661eb1441408f8989e78e9b1c923aac6bd4bf538",
+        "patterns": [
+          "text_encoders/dust-research-v1-9b_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/dust-research-v1-9b_int8_convrot.safetensors",
+          "size": 9471072260,
+          "sha256": "19e74e3a53727f9990b9862d5996d6324ab6c84fcbd64ba7fa56a681ac5ba9cd"
+        }
+      ],
+      "description": "Sandflow's Dust: pictures or a text to a Sand3D program, for Load LLM and Write Sand3D program (the default; 12 GB of card memory or more).",
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "dust-9b-w4a8",
+      "title": "Dust 9B (4-bit weights, 8-bit activations)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Sandflow/dust-research-v1-comfyui",
+        "revision": "661eb1441408f8989e78e9b1c923aac6bd4bf538",
+        "patterns": [
+          "text_encoders/dust-research-v1-9b_w4a8_gptq.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/dust-research-v1-9b_w4a8_gptq.safetensors",
+          "size": 6857000592,
+          "sha256": "ac27ad22588f8ac0c5f278846fae57725a1b13de193c90e9be31a701e9cc09b5"
+        }
+      ],
+      "description": "Sandflow's Dust: pictures or a text to a Sand3D program, for Load LLM and Write Sand3D program (10 to 11 GB of card memory).",
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "dust-9b-bf16",
+      "title": "Dust 9B (bf16)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Sandflow/dust-research-v1-comfyui",
+        "revision": "661eb1441408f8989e78e9b1c923aac6bd4bf538",
+        "patterns": [
+          "text_encoders/dust-research-v1-9b_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/dust-research-v1-9b_bf16.safetensors",
+          "size": 18819722392,
+          "sha256": "8591128b301204c074fb8a63647aa168ecb0edcedaec343244e97699fdfd2891"
+        }
+      ],
+      "description": "Sandflow's Dust: pictures or a text to a Sand3D program, for Load LLM and Write Sand3D program (full precision, 24 GB of card memory or more).",
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "dust-4b-int8",
+      "title": "Dust 4B (int8)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Sandflow/dust-research-v1-comfyui",
+        "revision": "661eb1441408f8989e78e9b1c923aac6bd4bf538",
+        "patterns": [
+          "text_encoders/dust-research-v1-4b_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/dust-research-v1-4b_int8_convrot.safetensors",
+          "size": 4582265960,
+          "sha256": "7901dae8bac3ae318db3e60877b5c973b6d9e349e3ee4b1c644548a6590a38a3"
+        }
+      ],
+      "description": "Sandflow's Dust: pictures or a text to a Sand3D program, for Load LLM and Write Sand3D program (8 to 9 GB of card memory).",
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "dust-4b-bf16",
+      "title": "Dust 4B (bf16)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Sandflow/dust-research-v1-comfyui",
+        "revision": "661eb1441408f8989e78e9b1c923aac6bd4bf538",
+        "patterns": [
+          "text_encoders/dust-research-v1-4b_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/dust-research-v1-4b_bf16.safetensors",
+          "size": 9078620536,
+          "sha256": "d7e0833086ccae0dc48ff0768c0192b246ad6c8958229df7a5bce3b22ad73c00"
+        }
+      ],
+      "description": "Sandflow's Dust: pictures or a text to a Sand3D program, for Load LLM and Write Sand3D program (full precision, 12 GB of card memory or more).",
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
+        "note": "non-commercial use only"
+      }
+    },
+    {
+      "id": "dust-2b-bf16",
+      "title": "Dust 2B (bf16)",
+      "kind": "text_encoder",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Sandflow/dust-research-v1-comfyui",
+        "revision": "661eb1441408f8989e78e9b1c923aac6bd4bf538",
+        "patterns": [
+          "text_encoders/dust-research-v1-2b_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "text_encoders/dust-research-v1-2b_bf16.safetensors",
+          "size": 4426558864,
+          "sha256": "663b42703890a79636e50410a831940be39427d850ee6afee15b43d9da9df647"
+        }
+      ],
+      "description": "Sandflow's Dust: pictures or a text to a Sand3D program, for Load LLM and Write Sand3D program (under 8 GB of card memory, or the processor).",
+      "license": {
+        "name": "cc-by-nc-4.0",
+        "url": "https://huggingface.co/Sandflow/dust-research-v1-9b",
+        "note": "non-commercial use only"
+      }
+    },
+    {
       "id": "sd15",
       "title": "Stable Diffusion 1.5 (fp16)",
       "kind": "checkpoint",
@@ -27417,6 +28694,331 @@
           "path": "qwen-image-edit-2511-Q3_K_M.gguf",
           "size": 9920805472,
           "sha256": "5631fd3a407880e1fb541dc47696628633c898565136c128d5a2741d4b84e9e9"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-edit-2509-int8",
+      "title": "Qwen-Image-Edit 2509 (int8)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "diffusion_models/qwen_image_edit_2509_int8_convrot.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "diffusion_models/qwen_image_edit_2509_int8_convrot.safetensors",
+          "size": 20499083752,
+          "sha256": "638402843782296122f42f2ff557a63a9535c4fbc3f6978308042c8d0f4012b4"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-basecolor-lora",
+      "title": "Comfy Tatami base colour LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_basecolor.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_basecolor.safetensors",
+          "size": 1703764632,
+          "sha256": "fb97e312b490a2e073da00caaa06e5d188870d07ca9525c8b793ffd75b84696b"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-normal-lora",
+      "title": "Comfy Tatami normal LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_normal.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_normal.safetensors",
+          "size": 1703764632,
+          "sha256": "abf70eb210157341aa0fb68da64f84e589fa51c8a7b2e23bab519998f5e60a67"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-height-lora",
+      "title": "Comfy Tatami height LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_height.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_height.safetensors",
+          "size": 1703764632,
+          "sha256": "f609663cd0172cd1a3afdaa8298edde8880d8eaad81603a9cf468bc917a3005d"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-roughness-lora",
+      "title": "Comfy Tatami roughness LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_roughness.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_roughness.safetensors",
+          "size": 1703764632,
+          "sha256": "f77284ce4e47e8c75f8514667d76ff1974cde3435673188e3930834587c0beaa"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "tatami-ao-lora",
+      "title": "Comfy Tatami AO LoRA",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "loras/comfy_tatami_ao.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/comfy_tatami_ao.safetensors",
+          "size": 1703764632,
+          "sha256": "42da1fdc5b1a8532a60c9558a0e2276f78362e2576257588ea64e30f27b98b5c"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-albedo-vae",
+      "title": "Marigold v2 albedo VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "vae/marigold_v2_albedo_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/marigold_v2_albedo_vae.safetensors",
+          "size": 253806278,
+          "sha256": "91524d3ecafcbb25ceea3d7a76b09581eb27664fb1ba09996db3da2b1f91563f"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-depth-vae",
+      "title": "Marigold v2 depth VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "vae/marigold_v2_depth_log_stage2_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/marigold_v2_depth_log_stage2_vae.safetensors",
+          "size": 253806278,
+          "sha256": "0c1a95f7410678a93b59ba42b3a069f50b54ff9f6e35525699eb8fcd63ce332c"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-normals-vae",
+      "title": "Marigold v2 normals VAE",
+      "kind": "vae",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "vae/marigold_v2_normals_vae.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "vae/marigold_v2_normals_vae.safetensors",
+          "size": 253806278,
+          "sha256": "66db6213a47b53e8835df48c9977f06cd74c9a973c6f0ac4d65a725de03add71"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-albedo-conditioning",
+      "title": "Marigold v2 albedo conditioning",
+      "kind": "embedding",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "embeddings/marigold_v2_albedo_conditioning.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "embeddings/marigold_v2_albedo_conditioning.safetensors",
+          "size": 2573432,
+          "sha256": "f3d70cc7d4d37743e3f4da197b97a2d2847a8a172a50f86112642ecfa99834fd"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-depth-conditioning",
+      "title": "Marigold v2 depth conditioning",
+      "kind": "embedding",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "embeddings/marigold_v2_depth_conditioning.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "embeddings/marigold_v2_depth_conditioning.safetensors",
+          "size": 2422904,
+          "sha256": "9f5c00a2df993136c541cdbc37bcfb81ab1ba81adaec25bfb9cbfff81edd7c9c"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "marigold-v2-normals-conditioning",
+      "title": "Marigold v2 normals conditioning",
+      "kind": "embedding",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Comfy-Org/Comfy-Tatami",
+        "revision": "d80a590524a01086eb7b2dd6af3bdcbc0a3dd085",
+        "patterns": [
+          "embeddings/marigold_v2_normals_conditioning.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "embeddings/marigold_v2_normals_conditioning.safetensors",
+          "size": 2537592,
+          "sha256": "a0f82526b471482dfb2c2403aa63582f7732241d706f1f5b0daeda88762eeb5f"
+        }
+      ],
+      "arch": "qwen_image",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
+    },
+    {
+      "id": "qwen-image-edit-2509-q4",
+      "title": "Qwen-Image-Edit 2509 (Q4)",
+      "kind": "diffusion_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "QuantStack/Qwen-Image-Edit-2509-GGUF",
+        "revision": "84a3006979126011422eeeefe0c9485ddf431ef5",
+        "patterns": [
+          "Qwen-Image-Edit-2509-Q4_K_M.gguf"
+        ]
+      },
+      "files": [
+        {
+          "path": "Qwen-Image-Edit-2509-Q4_K_M.gguf",
+          "size": 13065746976,
+          "sha256": "08f27cdf3e760edef5136ab0afdb9d3ed7a2799bd730b8d5cd9ecb291d808425"
         }
       ],
       "arch": "qwen_image",
@@ -29567,6 +31169,70 @@
       }
     },
     {
+      "id": "unlimited-svg",
+      "title": "Unlimited-SVG (bf16)",
+      "kind": "captioner",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "model-00001-of-000001.safetensors",
+          "size": 6672547088,
+          "sha256": "d37b9687838eebfd01cb672ef35257e4aa8cddb3b43418545e4f3499b82f8282",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/model-00001-of-000001.safetensors"
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "size": 257611,
+          "sha256": "7176cc8c588a0f1e0bd4736f6dc0f507520adf197f0380d13a2aea3e4fcd2695",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/model.safetensors.index.json"
+        },
+        {
+          "path": "config.json",
+          "size": 2898,
+          "sha256": "3e2add1fd92fdb163f02be3af1ae9b765f3e1bf3cd018ea0b6fbce9207ca3f7f",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/config.json"
+        },
+        {
+          "path": "tokenizer.json",
+          "size": 10350376,
+          "sha256": "1c48b414abc79b697aeda45882188988393557ac349850e684fa1cd5c47304ad",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/tokenizer.json"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "size": 760325,
+          "sha256": "6c0effa3f079bc97fb363e3813c0d272adde38d6c8645a06e0e1d554fef87f94",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/tokenizer_config.json"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "size": 801,
+          "sha256": "ab4bd57ce17d62e39e0a39e739de1e407484f090f0b2c7e391312bca7a5b061a",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/special_tokens_map.json"
+        },
+        {
+          "path": "processor_config.json",
+          "size": 460,
+          "sha256": "0fe7ba9aa6b967a90e4af40d43c8030cbdd3dbcfbb387b8907625d5e54f0dbbe",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/processor_config.json"
+        },
+        {
+          "path": "LICENSE",
+          "size": 1060,
+          "sha256": "574897fbc28338fab9e68c92e2ee17b5a011e0e7dca3dab94974a1db80863c56",
+          "url": "https://huggingface.co/baidu/Unlimited-SVG/resolve/63a509cb38ff64917dbc76662bf2fdf4856e47b2/LICENSE"
+        }
+      ],
+      "arch": "unlimited_svg",
+      "folder": true,
+      "license": {
+        "name": "mit",
+        "url": "https://huggingface.co/baidu/Unlimited-SVG"
+      }
+    },
+    {
       "id": "qwen3vl-8b-int8",
       "title": "Qwen3-VL-8B text encoder (int8)",
       "kind": "text_encoder",
@@ -29647,6 +31313,6 @@
       }
     }
   ],
-  "manifest_hash": "54287f003574ef570a183ac18bd5d9af7a64bcb9888ba3ff1b9199738be77f5d",
-  "code_hash": "31cb73377975bc6fdaa6a311f94240aceb10429aa0b766ac5af123a0e16e9f60"
+  "manifest_hash": "73eef0f88f4a148ece3ed3b0275fae090083bfb330a80baab255df450e718fe7",
+  "code_hash": "ad41aa4945d7daeeae177fe50c8cdaa092bc85cb1fa0fc61d369d56d63387960"
 }

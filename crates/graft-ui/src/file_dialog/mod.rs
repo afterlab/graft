@@ -29,6 +29,12 @@ pub(crate) enum Purpose {
     SaveWorkflow,
     /// File > Export Workflow: a bundle, `<name>.zip`.
     SaveBundle,
+    /// The SVG viewer's Save as SVG.
+    SaveSvg,
+    /// The SVG viewer's Save as PNG.
+    SavePng,
+    /// The material viewer's Save all maps: `<name>.json`, the maps beside it.
+    SaveMaterial,
     /// A loader node's file (Load image, Load video, ...): that kind's file types first.
     OpenMedia(crate::media::MediaKind),
     /// The Assistant's "Choose a file…": a language model the user has already.
@@ -82,6 +88,8 @@ fn media_filter(kind: crate::media::MediaKind) -> Option<Filter> {
             "Text (*.txt, *.md, *.csv, *.json)",
             &["*.txt", "*.log", "*.md", "*.csv", "*.json"],
         ),
+        Svg => filter("SVG (*.svg)", &["*.svg"]),
+        Material => filter("Material (*.json)", &["*.json"]),
         _ => return None,
     })
 }
@@ -101,6 +109,9 @@ impl Purpose {
             )],
             Self::OpenPng => vec![png(), all],
             Self::SaveBundle => vec![bundle(), all],
+            Self::SaveSvg => vec![filter("SVG (*.svg)", &["*.svg"]), all],
+            Self::SavePng => vec![filter("PNG (*.png)", &["*.png"]), all],
+            Self::SaveMaterial => vec![filter("Material (*.json)", &["*.json"]), all],
             Self::OpenMedia(kind) => media_filter(kind).into_iter().chain([all]).collect(),
             Self::OpenLanguageModel => vec![
                 filter(
@@ -118,9 +129,14 @@ impl Purpose {
             Self::OpenPng => "Import Workflow from PNG",
             Self::SaveWorkflow => "Save Workflow As",
             Self::SaveBundle => "Export Workflow",
+            Self::SaveSvg => "Save as SVG",
+            Self::SavePng => "Save as PNG",
+            Self::SaveMaterial => "Save Material",
             Self::OpenMedia(crate::media::MediaKind::Image) => "Choose an Image",
             Self::OpenMedia(crate::media::MediaKind::Video) => "Choose a Video",
             Self::OpenMedia(crate::media::MediaKind::Audio) => "Choose an Audio File",
+            Self::OpenMedia(crate::media::MediaKind::Svg) => "Choose an SVG File",
+            Self::OpenMedia(crate::media::MediaKind::Material) => "Choose a Material",
             Self::OpenMedia(_) => "Choose a File",
             Self::OpenLanguageModel => "Choose a Model",
         }
@@ -130,7 +146,9 @@ impl Purpose {
     pub(crate) fn extension(self) -> &'static str {
         match self {
             Self::SaveBundle => "zip",
-            Self::OpenPng => "png",
+            Self::OpenPng | Self::SavePng => "png",
+            Self::SaveSvg => "svg",
+            Self::SaveMaterial => "json",
             Self::OpenMedia(_) | Self::OpenLanguageModel => "",
             Self::OpenWorkflow | Self::SaveWorkflow => docfile::EXT,
         }

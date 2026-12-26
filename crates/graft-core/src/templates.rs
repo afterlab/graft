@@ -135,6 +135,17 @@ fn anchor_inputs(graph: &mut GraphDoc, examples: &Path) {
 
 /// The folder of shipped example workflows: beside the Python root `GRAFT_PYTHON_ROOT` names, beside the
 /// program (`examples`, `../share/graft/examples`, a few levels up in a checkout), else the source tree's.
+/// Why a shipped example is not renamed (the tab's Rename and `tidy_workflow` say it alike).
+pub const SHIPPED_KEEPS_ITS_FILE: &str =
+    "A shipped example keeps its file. Duplicate it, then save the copy under your own name.";
+
+/// Whether `path` is one of the shipped examples (a file directly in the examples folder).
+pub fn is_shipped(path: &Path) -> bool {
+    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    let dir = DIR.get_or_init(examples_dir);
+    dir.as_deref().is_some_and(|dir| path.parent() == Some(dir))
+}
+
 pub fn examples_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let here = exe.parent()?;

@@ -4,11 +4,12 @@
 use serde_json::{Value, json};
 
 /// The names, in the order the model reads them. Nothing else can be called.
-pub const TOOLS: [&str; 11] = [
+pub const TOOLS: [&str; 12] = [
     "search_nodes",
     "describe_node",
     "get_graph",
     "edit_graph",
+    "tidy_workflow",
     "validate_graph",
     "set_selection",
     "list_models",
@@ -122,6 +123,23 @@ A wide picture, a size no preset has:
 {"ops":[{"op":"set_input","to":"n_latent:preset","value":"custom"},{"op":"set_input","to":"n_latent:width","value":1400},{"op":"set_input","to":"n_latent:height","value":600}]}
 A model file input: {"value": {"name": "checkpoints/sdxl-base.safetensors", "kind": "checkpoint"}}, with the file name list_models gives, without its quotes, and its kind."#;
 
+const TIDY: &str = "Arrange the workflow neatly, one undo step: each stage a band read left to right, the stages as columns side by side (default) or rows, a frame round each named stage, and the name its tab shows. Only places change, never links or settings.";
+
+fn tidy() -> Value {
+    let point = json!({"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2});
+    object(
+        json!({
+            "stages": {"type": "array", "description": "In order, each node once.", "items": object(json!({"name": text(), "nodes": texts()}), &["name", "nodes"])},
+            "stages_as": {"type": "string", "enum": ["rows", "columns"]},
+            "nodes": {"type": "array", "items": {"type": "string"}, "description": "Only these, where they are."},
+            "moves": {"type": "array", "items": object(json!({"ids": texts(), "to": point, "by": point}), &["ids"])},
+            "name": {"type": "string", "description": "The tab's name."},
+            "scope": text(),
+        }),
+        &[],
+    )
+}
+
 /// The definitions, as a step takes them: name, description, parameters.
 pub fn definitions() -> Vec<Value> {
     let tool = |name: &str, description: &str, parameters: Value| json!({"name": name, "description": description, "parameters": parameters});
@@ -151,6 +169,7 @@ pub fn definitions() -> Vec<Value> {
             ),
         ),
         tool("edit_graph", EDIT_GRAPH, edit_graph()),
+        tool("tidy_workflow", TIDY, tidy()),
         tool(
             "validate_graph",
             "Every problem of the workflow. Edits are checked by themselves.",

@@ -1,0 +1,331 @@
+{
+  "manifest_version": 1,
+  "name": "graft.sand3d",
+  "version": "0.1.3",
+  "title": "Graft Sand3D",
+  "license": "Apache-2.0",
+  "sdk": ">=0.1, <0.2",
+  "requires": {},
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "sand3d",
+    "lock": "uv.lock",
+    "torch": null,
+    "on_demand": {
+      "package": "bpy",
+      "license": "GPL-3.0",
+      "why": "Blender as a Python module, which Sand3D programs run on"
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "CheckSand3DProgram",
+      "version": "1.0",
+      "title": "Check Sand3D program",
+      "category": "3d/sand3d",
+      "description": "Run a Sand3D program as Run Sand3D program does (the same confined process and limits) and say whether it builds its object, without failing the run when it does not: 'runs' is true for a program that builds and exports, false otherwise, and 'message' says what it built or why it failed (its line first). Wire 'runs' into a Retry node's accept to try another program until one runs, as the Dust templates do.",
+      "inputs": [
+        {
+          "name": "program",
+          "ty": "String",
+          "description": "The Sand3D program (Python). A Markdown code fence around it is left out.",
+          "constraints": {
+            "multiline": true
+          }
+        },
+        {
+          "name": "form",
+          "ty": "String",
+          "description": "parts: the first function builds the object and is called; flat: the program builds at the top; auto: told from the program.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "parts",
+              "flat"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "timeout_s",
+          "ty": "Int",
+          "label": "time limit (s)",
+          "description": "Wall-clock seconds the program may run; CPU time is limited to 4 times that plus 10 s.",
+          "advanced": true,
+          "constraints": {
+            "min": 5,
+            "max": 3600
+          },
+          "default": 240
+        },
+        {
+          "name": "memory_mb",
+          "ty": "Int",
+          "label": "memory limit (MB)",
+          "description": "Memory the program's process may reserve.",
+          "advanced": true,
+          "constraints": {
+            "min": 1024,
+            "max": 65536
+          },
+          "default": 6144
+        }
+      ],
+      "outputs": [
+        {
+          "name": "runs",
+          "ty": "Bool",
+          "description": "True when the program builds its object and exports it."
+        },
+        {
+          "name": "message",
+          "ty": "String",
+          "description": "What it built, or why it did not (its line first), with the end of its log."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_sand3d.nodes:check_sand3d_program",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "accept",
+        "check program",
+        "does it run",
+        "dust",
+        "retry",
+        "sand3d"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/sand3d": "Sand3D"
+      }
+    },
+    {
+      "id": "RunSand3DProgram",
+      "version": "1.0",
+      "title": "Run Sand3D program",
+      "category": "3d/sand3d",
+      "description": "Run a Sand3D program (Sandflow's 3D modelling in Python over Blender's bpy) and get its object as a GLB, for the mesh viewer, with its named parts, colours, materials and joints, and as the OpenUSD layer (.usda) Sand3D writes, with the same part tree and joints, for other 3D tools. A 'parts' program defines its object in a function: the first function is called (Dust's programs end without the call). A 'flat' program builds at the top. The program runs in a throwaway process of its own: no network, a time and a memory limit, only sand3d, math, random, numpy and a few other computing modules may be imported, files and processes are refused, and it writes only into its job folder. A refusal or a failure names the line of the program.",
+      "inputs": [
+        {
+          "name": "program",
+          "ty": "String",
+          "description": "The Sand3D program (Python). A Markdown code fence around it is left out.",
+          "constraints": {
+            "multiline": true
+          }
+        },
+        {
+          "name": "form",
+          "ty": "String",
+          "description": "parts: the first function builds the object and is called; flat: the program builds at the top; auto: told from the program.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "parts",
+              "flat"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "timeout_s",
+          "ty": "Int",
+          "label": "time limit (s)",
+          "description": "Wall-clock seconds the program may run; CPU time is limited to 4 times that plus 10 s.",
+          "advanced": true,
+          "constraints": {
+            "min": 5,
+            "max": 3600
+          },
+          "default": 240
+        },
+        {
+          "name": "memory_mb",
+          "ty": "Int",
+          "label": "memory limit (MB)",
+          "description": "Memory the program's process may reserve.",
+          "advanced": true,
+          "constraints": {
+            "min": 1024,
+            "max": 65536
+          },
+          "default": 6144
+        }
+      ],
+      "outputs": [
+        {
+          "name": "glb",
+          "ty": "File<model/gltf-binary>",
+          "description": "The object as a glTF binary: parts as named nodes, joints in their nodes' extras."
+        },
+        {
+          "name": "usd",
+          "ty": "File<model/vnd.usda>",
+          "description": "The object as Sand3D's OpenUSD layer (text, metres, Z up, UsdGeom and UsdPhysics joints)."
+        },
+        {
+          "name": "parts",
+          "ty": "List<String>",
+          "description": "The names of the parts, as the GLB holds them."
+        },
+        {
+          "name": "joints",
+          "ty": "List<String>",
+          "description": "The names of the joints."
+        },
+        {
+          "name": "log",
+          "ty": "String",
+          "description": "What the program printed, and what it built."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_sand3d.nodes:run_sand3d_program",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3d program",
+        "blender",
+        "bpy",
+        "dust",
+        "editable 3d",
+        "joints",
+        "procedural 3d",
+        "python 3d",
+        "sand3d",
+        "usd"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/sand3d": "Sand3D"
+      }
+    },
+    {
+      "id": "SaveSand3DModel",
+      "version": "1.0",
+      "title": "Save Sand3D model",
+      "category": "3d/sand3d",
+      "description": "Write what Run Sand3D program made to the output folder under one name: `<prefix>_NNNNN.glb`, the OpenUSD layer beside it as `.usda` and, when it is connected, the program as `.py`, so the model can be edited and run again.",
+      "inputs": [
+        {
+          "name": "glb",
+          "ty": "File<model/gltf-binary>",
+          "constraints": {}
+        },
+        {
+          "name": "usd",
+          "ty": "File<model/vnd.usda>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "program",
+          "ty": "String",
+          "description": "The program the files come from, saved beside them.",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          }
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "sand3d"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder. A relative folder is inside it, and a missing one is made.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<model/gltf-binary>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_sand3d.nodes:save_sand3d_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3d model",
+        "export glb",
+        "save program",
+        "save sand3d",
+        "save usd",
+        "usda"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/sand3d": "Sand3D"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "3d": "3D",
+    "3d/sand3d": "Sand3D"
+  },
+  "manifest_hash": "02396952baba96867599ffa8879ae46c8eedcbd86d0522d51e8cb872aaed8900",
+  "code_hash": "cfaf51d7770ffccd7fbf6b820a53d4224e780973d8542676b10e760be6bf3f29"
+}

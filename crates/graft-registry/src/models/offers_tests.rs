@@ -149,6 +149,51 @@ fn minimax_h3_takes_the_files_that_fit_the_card() {
     );
 }
 
+/// Comfy Tatami names its base and its files; the edit workflow, which takes any edit model, is still offered the later release.
+#[test]
+fn comfy_tatami_takes_its_own_files_and_leaves_the_edit_workflow_its_model() {
+    let models = empty("offers-tatami");
+    let ids = |name: &str, gib: u64| -> Vec<String> {
+        models.set_room(card(gib));
+        let mut ids: Vec<String> = offers(&models, &template(name))
+            .into_iter()
+            .filter_map(|o| o.1)
+            .collect();
+        ids.sort();
+        ids
+    };
+    let mut wanted = vec![
+        "marigold-v2-albedo-conditioning",
+        "marigold-v2-albedo-vae",
+        "marigold-v2-depth-conditioning",
+        "marigold-v2-depth-vae",
+        "marigold-v2-normals-conditioning",
+        "marigold-v2-normals-vae",
+        "qwen-image-edit-2509-q4",
+        "tatami-ao-lora",
+        "tatami-basecolor-lora",
+        "tatami-height-lora",
+        "tatami-normal-lora",
+        "tatami-roughness-lora",
+    ];
+    assert_eq!(ids("tatami-image-to-material", 24), wanted);
+    wanted[6] = "qwen-image-edit-2509-int8";
+    assert_eq!(ids("tatami-image-to-material", 32), wanted);
+    for gib in [8, 24, 32] {
+        let edit = ids("qwen-image-edit", gib);
+        assert!(
+            edit.iter().any(|i| i.starts_with("qwen-image-edit-2511")),
+            "{edit:?}"
+        );
+        assert!(
+            !edit
+                .iter()
+                .any(|i| i.contains("2509") || i.contains("marigold")),
+            "{edit:?}"
+        );
+    }
+}
+
 #[test]
 fn the_two_experts_of_a_wan_pair_are_two_files() {
     let models = empty("offers-pair");

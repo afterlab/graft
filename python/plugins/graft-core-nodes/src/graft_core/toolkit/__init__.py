@@ -19,5 +19,6 @@ A plugin names `graft.core` as a dependency and imports the module it needs; imp
 - `video`: frame guides, a latent made from another, tiled and chunked VAE runs, the ffmpeg program
 - `references`: reference images and videos a conditioning carries
 - `onnx`: ONNX graphs as models of the model manager
+- `svg`: SVG text as a model writes it: found, checked as XML, made a file of its own
 
 `docs/contracts/README.md` has the promise."""

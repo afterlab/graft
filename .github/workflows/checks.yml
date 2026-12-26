@@ -1,7 +1,7 @@
 # Checks: what nobody ran by hand before, on every push and pull request.
 #
 # - Python: the tests of the SDK, the worker and the packs (tools/run_python_tests.py) on Linux and Windows, with the CPU build
-#   of PyTorch (no GPU, no model weights, no network for the tests), then `graft check` on all 14 packs and the two sample plugins
+#   of PyTorch (no GPU, no model weights, no network for the tests), then `graft check` on every pack and the two sample plugins
 #   (it fails on a stale manifest, a duplicate id, a bad entry, an undeclared architecture), then the sample plugins copied out
 #   of the repository must still lock. The uv cache (the wheels, CPU PyTorch included) is kept between runs.
 # - The freeze of 0.1.x (tools/freeze.py): the SDK and the toolkit in the Python jobs, everything else in Generated files. A change that
@@ -113,6 +113,50 @@ jobs:
             cp -r "$dir" "$copy"
             (cd "$copy" && uv lock --check)
           done
+
+  # graft.sand3d runs in an environment of its own (Python 3.13, Blender's bpy and sand3d, no torch), which a user gets only for
+  # Sand3D: here it is built from the pack's lock, as Graft builds it, and the pack's tests run Sand3D programs in it, confined
+  # (bubblewrap on Linux, a Job Object on Windows).
+  sand3d:
+    name: Python (Sand3D environment, ${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: python/plugins/graft-sand3d
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.13"
+          enable-cache: true
+          cache-suffix: sand3d-${{ matrix.os }}
+          cache-dependency-glob: python/plugins/graft-sand3d/uv.lock
+          prune-cache: true
+
+      - name: Bubblewrap
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bubblewrap
+
+      - name: The environment from the pack's lock
+        run: |
+          uv sync --frozen --python 3.13
+          uv run --frozen --no-sync python -c "import importlib.util, sys, bpy, sand3d; print(sys.version.split()[0], 'bpy', bpy.app.version_string, 'sand3d', sand3d.__version__); assert importlib.util.find_spec('torch') is None, 'torch in the Sand3D environment'"
+
+      - name: Tests
+        env:
+          PYTHONFAULTHANDLER: "1"
+        run: uv run --frozen --no-sync python -m unittest discover -s tests -v
 
   # Every family with every block streamed (test_streamed_families.py): a good half hour of work, shared among four jobs (the table of what takes
   # how long is in graft_core_dev/streamed.py), under ten minutes each on the slowest runner. A job writes the loaders it ran a model with; the

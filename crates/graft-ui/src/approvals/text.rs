@@ -115,6 +115,15 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
                 "Agree",
             )
         }
+        ApprovalKind::RenameFile { from, to } => {
+            lines.push(("File", from.clone()));
+            lines.push(("New name", to.clone()));
+            (
+                "Rename a workflow file",
+                "The file gets another name in its folder; Undo does not take that back.",
+                "Rename",
+            )
+        }
     };
     lines.push(("Summary", req.summary.clone()));
     ApprovalText {

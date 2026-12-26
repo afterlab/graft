@@ -25,7 +25,7 @@ from graft_3d.hunyuan3d.paint.pipeline import gltf_metallic_roughness
 from graft_3d.hunyuan3d.paint.unet import Block, PaintState, _Holder, rope_3d, rope_dims
 from graft_3d.hunyuan3d.paint.views import DEFAULT_VIEWS, parse_views, render, voxel_indices
 from graft_3d.mesh import clean
-from graft_3d.mesh.glb import unit_normals
+from graft_3d.mesh.glb import to_glb, unit_normals
 from graft_3d.mesh.mesh import Mesh
 from graft_3d.mesh.obj import write_obj
 from graft_3d.mesh.simplify import simplify
@@ -136,6 +136,47 @@ class Obj(unittest.TestCase):
                 self.assertIn(f"{'map_Pm' if key == 'metallic' else 'map_Pr'} m_{key}.png", lines)
                 with Image.open(Path(folder) / f"m_{key}.png") as picture:
                     self.assertEqual(picture.convert("RGB").getpixel((1, 1)), (level,) * 3)
+
+
+class Polygons(unittest.TestCase):
+    """Quads of Remesh: the value keeps them through a transfer, OBJ writes them, GLB marks them."""
+
+    def mesh(self) -> Mesh:
+        v = torch.tensor([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [2, 0, 0], [2, 1, 0], [3, 0, 0]]).float()
+        quads = [[0, 1, 2, 3], [1, 4, 5, 2]]
+        faces = [t for q in quads for t in ([q[0], q[1], q[2]], [q[0], q[2], q[3]])] + [[4, 6, 5]]
+        return Mesh(v, torch.tensor(faces), polygons=torch.tensor([0, 0, 1, 1, 2]), up="z", name="strip")
+
+    def test_transfer_and_files(self):
+        import json
+        import struct
+
+        from graft_worker.transfer.bundles import from_bundle, to_bundle
+
+        tensors, meta = to_bundle(self.mesh())
+        self.assertEqual((tensors["polygons"].dtype, meta["kind"]), (torch.int32, "graft.mesh3d.mesh"))
+        mesh = from_bundle(tensors, json.loads(json.dumps(meta)))
+        self.assertEqual(mesh.polygon_faces(), [[0, 1, 2, 3], [1, 4, 5, 2], [4, 6, 5]])
+        self.assertIn("3 faces (5 triangles)", mesh.summary())
+        with tempfile.TemporaryDirectory() as d:
+            text = write_obj(mesh, Path(d) / "strip.obj")[0].read_text(encoding="utf-8")
+        self.assertEqual([line for line in text.splitlines() if line.startswith("f ")], ["f 1 2 3 4", "f 2 5 6 3", "f 5 7 6"])
+        glb = to_glb(mesh)
+        doc = json.loads(glb[20 : 20 + struct.unpack("<I", glb[12:16])[0]])
+        self.assertEqual(doc["extensionsUsed"], ["FB_ngon_encoding"])
+        self.assertIn("FB_ngon_encoding", doc["meshes"][0]["primitives"][0]["extensions"])
+
+    def test_what_the_encoding_cannot_say_is_left_out(self):
+        v = self.mesh().vertices
+        mesh = Mesh(v, torch.tensor([[1, 2, 3], [1, 3, 0], [1, 4, 5], [1, 5, 2]]), polygons=torch.tensor([0, 0, 1, 1]))
+        self.assertNotIn(b"FB_ngon_encoding", to_glb(mesh))  # both quads start at vertex 1
+        self.assertNotIn(b"FB_ngon_encoding", to_glb(Mesh(v, mesh.faces)))
+
+    def test_only_fans_are_polygons(self):
+        v, f = self.mesh().vertices, self.mesh().faces
+        for polygons in ([0, 0, 0, 1, 2], [1, 1, 2, 2, 3], [0, 0, 2, 2, 3], [0, 0, 1]):
+            with self.assertRaises(ValueError):
+                Mesh(v, f, polygons=torch.tensor(polygons))
 
 
 class Simplify(unittest.TestCase):

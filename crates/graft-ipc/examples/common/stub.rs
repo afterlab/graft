@@ -626,6 +626,9 @@ impl EngineApi for StubEngine {
     ) -> Result<BundleReport> {
         Err(unsupported("export_workflow_with"))
     }
+    async fn rename_document(&self, _doc: DocId, _name: String) -> Result<PathBuf> {
+        Err(unsupported("rename_document"))
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();
         self.state.lock().expect("state").subscribers.push(tx);

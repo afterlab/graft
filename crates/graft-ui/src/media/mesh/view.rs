@@ -1,6 +1,7 @@
-//! The mesh viewer entity: loads on a media worker, renders on a media worker whenever the camera or
-//! the picture's size changes (one render at a time; the latest camera wins), and shows the result
-//! as a texture released with `drop_image` when replaced, hidden or dropped.
+//! The mesh viewer entity: loads on a media worker, renders on a media worker whenever the camera,
+//! the picture's size or the display look changes (one render at a time; the latest wins), and shows
+//! the result as a texture released with `drop_image` when replaced, hidden or dropped. In the dock its
+//! toolbar (and its keys, while it has the keyboard) picks the display mode and the toggles.
 
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
@@ -9,6 +10,7 @@ use graft_tokens as tk;
 
 use super::{
     load::{self, Mesh},
+    look::{self, BackFaces, Background, Lights, Look, Mode},
     raster::{self, Camera, Frame},
 };
 use crate::canvas::viewport::Lod;
@@ -22,7 +24,7 @@ use crate::media::{
     pool,
     widgets::{button, label, same_extra},
 };
-use crate::popup;
+use crate::popup::{self, Item};
 use crate::theme::{self, StyledExt};
 
 /// Longest side of a rendered picture, in device pixels.
@@ -36,6 +38,77 @@ const DRAG_PIXELS: u32 = 1_500_000;
 const MIN_PICTURE: f32 = 48.0;
 /// A node-body picture is this much as tall as it is wide.
 const NODE_ASPECT: f32 = 0.75;
+
+/// The key context of a dock viewer that has the keyboard.
+pub const KEYS: &str = "MeshView";
+
+actions!(
+    graft_mesh,
+    [
+        ShowTextured,
+        ShowSolid,
+        ShowWireframe,
+        ShowSolidWire,
+        ShowColours,
+        ShowNormals,
+        ShowParts,
+        ShowUvChecker,
+        NextMode,
+        ToggleFlat,
+        CycleBackFaces,
+        ToggleGrid,
+        ToggleAxes,
+        ToggleBounds,
+        CycleLights,
+        CycleBackground,
+        ResetDisplay,
+        ResetView
+    ]
+);
+
+/// The keys of each mode, in `Mode::ALL`'s order.
+const MODE_KEYS: [&str; 8] = ["1", "2", "3", "4", "5", "6", "7", "8"];
+
+/// Bind the dock viewer's keys (with the panels' own keys). They act while the viewer has the
+/// keyboard (a click on the model gives it), before the Outputs panel's keys of the same name.
+pub fn install_keys(cx: &mut App) {
+    let at = Some(KEYS);
+    cx.bind_keys([
+        KeyBinding::new(MODE_KEYS[0], ShowTextured, at),
+        KeyBinding::new(MODE_KEYS[1], ShowSolid, at),
+        KeyBinding::new(MODE_KEYS[2], ShowWireframe, at),
+        KeyBinding::new(MODE_KEYS[3], ShowSolidWire, at),
+        KeyBinding::new(MODE_KEYS[4], ShowColours, at),
+        KeyBinding::new(MODE_KEYS[5], ShowNormals, at),
+        KeyBinding::new(MODE_KEYS[6], ShowParts, at),
+        KeyBinding::new(MODE_KEYS[7], ShowUvChecker, at),
+        KeyBinding::new("z", NextMode, at),
+        KeyBinding::new("s", ToggleFlat, at),
+        KeyBinding::new("c", CycleBackFaces, at),
+        KeyBinding::new("g", ToggleGrid, at),
+        KeyBinding::new("x", ToggleAxes, at),
+        KeyBinding::new("b", ToggleBounds, at),
+        KeyBinding::new("l", CycleLights, at),
+        KeyBinding::new("k", CycleBackground, at),
+        KeyBinding::new("shift-r", ResetDisplay, at),
+        KeyBinding::new("f", ResetView, at),
+    ]);
+}
+
+/// What node-body stills draw with, whatever the dock shows: textured, as before display modes.
+const STILL: Look = Look {
+    mode: Some(Mode::Textured),
+    flat: false,
+    back_faces: BackFaces::Show,
+    grid: false,
+    axes: false,
+    bounds: false,
+    lights: Lights::Studio,
+    background: Background::Dark,
+};
+
+/// What a picture was drawn from: camera, device size, look and whether it was the lighter drag drawing.
+type Key = (Camera, (u32, u32), Look, bool);
 
 /// Where the viewer sits: its width and tallest picture in design px, whether it is the dock size
 /// (interactive, with a control row), and the whole height when its node was sized by hand.
@@ -92,7 +165,7 @@ enum Event {
     },
     Frame {
         generation: u64,
-        camera: Camera,
+        key: Key,
         frame: Frame,
     },
 }
@@ -113,8 +186,15 @@ pub struct MeshViewer {
     generation: u64,
     camera: Camera,
     picture: Option<Arc<RenderImage>>,
-    /// The camera and device size of the picture shown.
-    shown: Option<(Camera, (u32, u32))>,
+    /// What the picture shown was drawn from.
+    shown: Option<Key>,
+    /// The parts mode's triangle at each pixel of the picture shown, with its size.
+    ids: Option<(Arc<Vec<u32>>, u32, u32)>,
+    /// The picture's sentence (a dense wireframe shows only some edges).
+    note: Option<String>,
+    /// The part under the pointer and where the pointer is in the picture.
+    hover: Option<(String, Point<Pixels>)>,
+    focus: FocusHandle,
     rendering: bool,
     /// How long the last full-size picture took to draw (ms).
     full_ms: f32,
@@ -149,6 +229,10 @@ impl MeshViewer {
             camera: Camera::default(),
             picture: None,
             shown: None,
+            ids: None,
+            note: None,
+            hover: None,
+            focus: cx.focus_handle(),
             rendering: false,
             full_ms: 0.0,
             extra: None,
@@ -251,15 +335,68 @@ impl MeshViewer {
             self.retired.push(image);
         }
         self.shown = None;
+        self.ids = None;
+        self.note = None;
+        self.hover = None;
     }
 
-    /// Height of the control row under the picture (dock only).
+    /// Height of the two rows under the picture, the toolbar and the stats line (dock only).
     pub fn overhead(&self) -> f32 {
         if self.layout.dock {
-            tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0
+            (tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs)) * 2.0
         } else {
             0.0
         }
+    }
+
+    /// The look pictures are drawn with: the dock's chosen one, the textured still in a node body.
+    fn look(&self) -> Look {
+        if self.layout.dock { look::current() } else { STILL }
+    }
+
+    /// The mode the model is drawn in now.
+    fn mode(&self) -> Option<Mode> {
+        match &self.state {
+            State::Ready(mesh) => Some(self.look().mode_for(mesh)),
+            _ => None,
+        }
+    }
+
+    /// Change the dock's look (every dock viewer's, saved for the next model and the next start).
+    fn change_look(&mut self, f: impl FnOnce(&mut Look), cx: &mut Context<Self>) {
+        look::change(f);
+        cx.notify();
+    }
+
+    /// Draw in `mode`, unless the model cannot be (no texture coordinates for the UV checker).
+    pub(crate) fn show_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        if let State::Ready(mesh) = &self.state
+            && mode.unavailable(mesh).is_some()
+        {
+            return;
+        }
+        self.change_look(|l| l.mode = Some(mode), cx);
+    }
+
+    /// The next mode the model can be drawn in.
+    fn next_mode(&mut self, cx: &mut Context<Self>) {
+        let State::Ready(mesh) = &self.state else {
+            return;
+        };
+        let mut mode = self.look().mode_for(mesh);
+        for _ in 0..Mode::ALL.len() {
+            mode = Look::next(&Mode::ALL, mode);
+            if mode.unavailable(mesh).is_none() {
+                break;
+            }
+        }
+        self.show_mode(mode, cx);
+    }
+
+    /// The display's defaults back: the model's own mode, smooth, back faces shown, no grid, axes or
+    /// box, studio lights, dark.
+    pub(crate) fn reset_display(&mut self, cx: &mut Context<Self>) {
+        self.change_look(|l| *l = Look::default(), cx);
     }
 
     fn picture_height(&self, width: f32) -> f32 {
@@ -289,15 +426,18 @@ impl MeshViewer {
             }
             Event::Frame {
                 generation,
-                camera,
-                frame,
+                key,
+                mut frame,
             } => {
                 self.rendering = false;
                 if generation == self.generation && self.visible && self.lod != Lod::Silhouette {
                     let size = (frame.width, frame.height);
-                    if Some(size) == self.target_size() {
+                    if Some(size) == self.target_size() && !key.3 {
                         self.full_ms = frame.millis;
                     }
+                    self.note = frame.note.take();
+                    self.ids = (!frame.ids.is_empty())
+                        .then(|| (Arc::new(std::mem::take(&mut frame.ids)), frame.width, frame.height));
                     tracing::debug!(target: "graft_ui::media", "mesh picture {} x {} in {:.1} ms", size.0, size.1, frame.millis);
                     if let Some(image) =
                         image::RgbaImage::from_raw(frame.width, frame.height, frame.bgra)
@@ -308,7 +448,7 @@ impl MeshViewer {
                         {
                             self.retired.push(old);
                         }
-                        self.shown = Some((camera, size));
+                        self.shown = Some(key);
                     }
                 }
             }
@@ -343,10 +483,13 @@ impl MeshViewer {
             return;
         };
         // The full size follows when the pointer lets go.
-        if self.drag.is_some() {
+        let dragging = self.drag.is_some();
+        if dragging {
             size = drag_size(size, self.full_ms);
         }
-        if self.shown == Some((self.camera, size)) {
+        let (dock, look) = (self.layout.dock, self.look());
+        let key = (self.camera, size, look, dock && dragging);
+        if self.shown == Some(key) {
             return;
         }
         let bg = tk::color(tk::ColorRole::SurfaceSunken);
@@ -357,10 +500,16 @@ impl MeshViewer {
             self.generation,
         );
         let job = pool::run(move || {
-            let frame = raster::render(&mesh, &camera, size.0, size.1, [bg.r, bg.g, bg.b]);
+            let bg = [bg.r, bg.g, bg.b];
+            // A node body's still is the textured picture as it always was.
+            let frame = if dock {
+                raster::draw(&mesh, &camera, size.0, size.1, &look, bg, key.3)
+            } else {
+                raster::render(&mesh, &camera, size.0, size.1, bg)
+            };
             let _ = tx.send_blocking(Event::Frame {
                 generation,
-                camera,
+                key,
                 frame,
             });
         });
@@ -380,7 +529,38 @@ impl MeshViewer {
         }
         let drag = if e.modifiers.shift { Drag::Pan } else { drag };
         self.drag = Some((drag, e.position));
+        self.hover = None;
         cx.notify();
+    }
+
+    /// The part under the pointer (parts mode): its name is shown beside the pointer.
+    fn hover_at(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let hover = self.part_at(at);
+        if hover.as_ref().map(|h| (&h.0, h.1)) != self.hover.as_ref().map(|h| (&h.0, h.1)) {
+            self.hover = hover;
+            cx.notify();
+        }
+    }
+
+    fn part_at(&self, at: Point<Pixels>) -> Option<(String, Point<Pixels>)> {
+        if self.drag.is_some() || self.mode() != Some(Mode::Parts) {
+            return None;
+        }
+        let (State::Ready(mesh), Some((ids, w, h)), Some((bounds, _))) = (&self.state, &self.ids, self.stage.get()) else {
+            return None;
+        };
+        let local = at - bounds.origin;
+        let (fx, fy) = (
+            f32::from(local.x) / f32::from(bounds.size.width).max(1.0),
+            f32::from(local.y) / f32::from(bounds.size.height).max(1.0),
+        );
+        if !(0.0..1.0).contains(&fx) || !(0.0..1.0).contains(&fy) {
+            return None;
+        }
+        let (x, y) = ((fx * *w as f32) as usize, (fy * *h as f32) as usize);
+        let triangle = *ids.get(y * *w as usize + x)?;
+        let part = *mesh.tri_part.get(triangle as usize)?;
+        Some((mesh.parts.get(part as usize)?.clone(), local))
     }
 
     fn pointer_up(&mut self, cx: &mut Context<Self>) {
@@ -432,8 +612,96 @@ impl MeshViewer {
             State::Ready(_) if self.picture.is_none() => {
                 Some(("Rendering".into(), tk::ColorRole::Muted))
             }
-            State::Ready(_) => None,
+            State::Ready(_) => self.note.clone().map(|n| (n, tk::ColorRole::Muted)),
         }
+    }
+
+    /// The mode menu: every mode with its key; one the model cannot be drawn in is greyed with the reason.
+    pub(crate) fn mode_menu(&self, cx: &mut Context<Self>) -> Vec<Item> {
+        let State::Ready(mesh) = &self.state else {
+            return Vec::new();
+        };
+        let now = self.look().mode_for(mesh);
+        let me = cx.entity();
+        Mode::ALL
+            .iter()
+            .zip(MODE_KEYS)
+            .map(|(&mode, keys)| {
+                let me = me.clone();
+                let why = mode.unavailable(mesh);
+                let text = match why {
+                    Some(why) => format!("{} ({why})", mode.label()),
+                    None => mode.label().to_owned(),
+                };
+                Item::new(text, move |_, cx| me.update(cx, |v, cx| v.show_mode(mode, cx)))
+                    .checked(mode == now)
+                    .enabled(why.is_none())
+                    .keys(keys)
+            })
+            .collect()
+    }
+
+    /// The display menu: shading, back faces, grid, axes, box, lights, background and Reset. Its rows
+    /// stay open, so a few can be changed in one go.
+    pub(crate) fn display_menu(&self, cx: &mut Context<Self>) -> Vec<Item> {
+        let me = cx.entity();
+        let flip = |label: String, keys: &str, on: fn(&Look) -> bool, change: fn(&mut Look)| {
+            let me = me.clone();
+            Item::toggle(label, move || on(&look::current()), move |_, cx| {
+                me.update(cx, |v, cx| v.change_look(change, cx))
+            })
+            .keys(keys)
+        };
+        let mut rows = vec![
+            flip("Flat shading".into(), "S", |l| l.flat, |l| l.flat = !l.flat),
+            Item::separator(),
+        ];
+        for back in BackFaces::ALL {
+            let me = me.clone();
+            rows.push(
+                Item::toggle(
+                    format!("Back faces: {}", back.label()),
+                    move || look::current().back_faces == back,
+                    move |_, cx| me.update(cx, |v, cx| v.change_look(|l| l.back_faces = back, cx)),
+                )
+                .keys("C"),
+            );
+        }
+        rows.extend([
+            Item::separator(),
+            flip("Ground grid".into(), "G", |l| l.grid, |l| l.grid = !l.grid),
+            flip("Axes".into(), "X", |l| l.axes, |l| l.axes = !l.axes),
+            flip("Bounding box".into(), "B", |l| l.bounds, |l| l.bounds = !l.bounds),
+            Item::separator(),
+        ]);
+        for lights in Lights::ALL {
+            let me = me.clone();
+            rows.push(
+                Item::toggle(
+                    format!("Lights: {}", lights.label()),
+                    move || look::current().lights == lights,
+                    move |_, cx| me.update(cx, |v, cx| v.change_look(|l| l.lights = lights, cx)),
+                )
+                .keys("L"),
+            );
+        }
+        for background in Background::ALL {
+            let me = me.clone();
+            rows.push(
+                Item::toggle(
+                    format!("Background: {}", background.label()),
+                    move || look::current().background == background,
+                    move |_, cx| me.update(cx, |v, cx| v.change_look(|l| l.background = background, cx)),
+                )
+                .keys("K"),
+            );
+        }
+        let me = me.clone();
+        rows.extend([
+            Item::separator(),
+            Item::new("Reset display", move |_, cx| me.update(cx, |v, cx| v.reset_display(cx))).keys("Shift+R"),
+        ]);
+        rows
     }
 
     fn picture(&self, width: f32, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -489,6 +757,37 @@ impl MeshViewer {
                     .object_fit(ObjectFit::Fill),
             );
         }
+        let tag = |text: String| {
+            div()
+                .px(theme::rem_space(tk::Space::Xs))
+                .rounded(theme::rem_radius(tk::Radius::Small))
+                .bg(theme::color(tk::ColorRole::SurfaceRaised))
+                .type_role_rem(tk::TypeRole::UiSmall)
+                .text_color(theme::color(tk::ColorRole::Foreground))
+                .whitespace_nowrap()
+                .child(text)
+        };
+        if let (true, State::Ready(mesh)) = (self.layout.dock && self.look().bounds, &self.state) {
+            picture = picture.child(
+                div()
+                    .debug_selector(|| "mesh-box-size".into())
+                    .absolute()
+                    .bottom(theme::rem_space(tk::Space::Xs))
+                    .right(theme::rem_space(tk::Space::Xs))
+                    .child(tag(format!("Box {}", mesh.size_label()))),
+            );
+        }
+        if let Some((name, at)) = &self.hover {
+            let gap = theme::px_space(tk::Space::M);
+            picture = picture.child(
+                div()
+                    .debug_selector(|| "mesh-part-name".into())
+                    .absolute()
+                    .left(at.x + gap)
+                    .top(at.y + gap)
+                    .child(tag(name.clone())),
+            );
+        }
         if let Some((text, role)) = self.status() {
             picture = picture.child(
                 div()
@@ -523,6 +822,16 @@ impl MeshViewer {
                     this.pointer_down(Drag::Orbit, e, cx)
                 }),
             )
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                if this.drag.is_none() {
+                    this.hover_at(e.position, cx)
+                }
+            }))
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if !hovered && this.hover.take().is_some() {
+                    cx.notify();
+                }
+            }))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, e: &MouseDownEvent, _, cx| this.pointer_down(Drag::Pan, e, cx)),
@@ -534,11 +843,11 @@ impl MeshViewer {
             .on_scroll(cx.listener(|this, e: &ScrollEvent, window, cx| this.wheel(e, window, cx)))
     }
 
-    /// The row under the dock picture: reset, what the mesh holds, the pointer's uses where there is room, and
-    /// the panel's own button.
+    /// The two rows under the dock picture: reset, the mode and display menus, the pointer's uses where
+    /// there is room and the panel's own button; then the stats line.
     fn controls(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let facts = match &self.state {
-            State::Ready(mesh) => mesh.facts(),
+        let stats = match &self.state {
+            State::Ready(mesh) => mesh.stats(),
             _ => String::new(),
         };
         let roomy = self.layout.width >= tk::size(tk::Size::PanelMinWidth) * 3.0;
@@ -550,31 +859,67 @@ impl MeshViewer {
             .flex_none()
         });
         let extra = self.extra.clone().map(|f| f(window, cx));
+        let menu = |id: &'static str, text: String, tip: &'static str| {
+            button(id, false)
+                .debug_selector(move || id.to_string())
+                .child(label(format!("{text} \u{25be}"), tk::ColorRole::Foreground))
+                .tooltip(move |window, cx| popup::tooltip(tip, window, cx))
+        };
+        let mode = self.mode().map_or("Mode", Mode::label).to_owned();
+        let row = || {
+            div()
+                .flex_none()
+                .w_full()
+                .h(theme::rem_of(tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs)))
+                .px(theme::rem_space(tk::Space::Xs))
+                .flex()
+                .items_center()
+                .gap(theme::rem_space(tk::Space::Xs))
+        };
+        let tools = row()
+            .child(
+                button("mesh-reset", false)
+                    .child(icon_rem(Icon::Fit, tk::Size::IconSmall, tk::ColorRole::Foreground))
+                    .aria_label("Reset view")
+                    .tooltip(|window, cx| popup::tooltip("Reset view (F)", window, cx))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reset(cx))),
+            )
+            .child(menu("mesh-mode", mode, "Display mode (1-8, Z: next)").on_click(cx.listener(
+                |this, e: &ClickEvent, window, cx| {
+                    let rows = this.mode_menu(cx);
+                    if !rows.is_empty() {
+                        popup::open(rows, e.position(), window, cx);
+                    }
+                },
+            )))
+            .child(menu("mesh-display", "Display".into(), "Shading, back faces, grid, axes, box, lights, background").on_click(
+                cx.listener(|this, e: &ClickEvent, window, cx| {
+                    let rows = this.display_menu(cx);
+                    popup::open(rows, e.position(), window, cx);
+                }),
+            ))
+            .child(div().flex_1())
+            .children(hint)
+            .children(extra);
         div()
             .debug_selector(|| "mesh-controls".into())
             .flex_none()
             .w_full()
             .h(theme::rem_of(self.overhead()))
-            .px(theme::rem_space(tk::Space::Xs))
             .flex()
-            .items_center()
-            .gap(theme::rem_space(tk::Space::Xs))
+            .flex_col()
+            .child(tools)
             .child(
-                button("mesh-reset", false)
-                    .child(icon_rem(Icon::Fit, tk::Size::IconSmall, tk::ColorRole::Foreground))
-                    .aria_label("Reset view")
-                    .tooltip(|window, cx| popup::tooltip("Reset view", window, cx))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reset(cx))),
+                row()
+                    .debug_selector(|| "mesh-stats".into())
+                    .child(div().flex_1().min_w_0().child(label(stats, tk::ColorRole::Muted).truncate())),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(label(facts, tk::ColorRole::Muted).truncate()),
-            )
-            .children(hint)
-            .children(extra)
     }
+}
+
+/// What a mode's key does: show the model in that mode.
+fn mode_key<A: 'static>(mode: Mode, cx: &mut Context<MeshViewer>) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+    cx.listener(move |this, _: &A, _, cx| this.show_mode(mode, cx))
 }
 
 impl Render for MeshViewer {
@@ -596,17 +941,49 @@ impl Render for MeshViewer {
             return root;
         }
         let root = root.child(self.picture(width, cx));
-        if self.layout.dock {
-            root.child(self.controls(window, cx))
-        } else {
-            root
+        if !self.layout.dock {
+            return root;
         }
+        root.track_focus(&self.focus)
+            .key_context(KEYS)
+            .on_action(mode_key::<ShowTextured>(Mode::Textured, cx))
+            .on_action(mode_key::<ShowSolid>(Mode::Solid, cx))
+            .on_action(mode_key::<ShowWireframe>(Mode::Wireframe, cx))
+            .on_action(mode_key::<ShowSolidWire>(Mode::SolidWire, cx))
+            .on_action(mode_key::<ShowColours>(Mode::Colours, cx))
+            .on_action(mode_key::<ShowNormals>(Mode::Normals, cx))
+            .on_action(mode_key::<ShowParts>(Mode::Parts, cx))
+            .on_action(mode_key::<ShowUvChecker>(Mode::UvChecker, cx))
+            .on_action(cx.listener(|this, _: &NextMode, _, cx| this.next_mode(cx)))
+            .on_action(cx.listener(|this, _: &ToggleFlat, _, cx| this.change_look(|l| l.flat = !l.flat, cx)))
+            .on_action(cx.listener(|this, _: &CycleBackFaces, _, cx| {
+                this.change_look(|l| l.back_faces = Look::next(&BackFaces::ALL, l.back_faces), cx)
+            }))
+            .on_action(cx.listener(|this, _: &ToggleGrid, _, cx| this.change_look(|l| l.grid = !l.grid, cx)))
+            .on_action(cx.listener(|this, _: &ToggleAxes, _, cx| this.change_look(|l| l.axes = !l.axes, cx)))
+            .on_action(cx.listener(|this, _: &ToggleBounds, _, cx| this.change_look(|l| l.bounds = !l.bounds, cx)))
+            .on_action(cx.listener(|this, _: &CycleLights, _, cx| {
+                this.change_look(|l| l.lights = Look::next(&Lights::ALL, l.lights), cx)
+            }))
+            .on_action(cx.listener(|this, _: &CycleBackground, _, cx| {
+                this.change_look(|l| l.background = Look::next(&Background::ALL, l.background), cx)
+            }))
+            .on_action(cx.listener(|this, _: &ResetDisplay, _, cx| this.reset_display(cx)))
+            .on_action(cx.listener(|this, _: &ResetView, _, cx| this.reset(cx)))
+            .child(self.controls(window, cx))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::drag_size;
+    // By name: gpui's own `test` attribute comes with a glob import.
+    use super::{Event, MeshLayout, MeshViewer, STILL, drag_size};
+    use crate::media::MediaSource;
+    use crate::media::mesh::load::{self, tests::two_parts};
+    use crate::media::mesh::look::{self, BackFaces, Background, Lights, Look, Mode};
+    use crate::media::mesh::raster::{Camera, draw};
+    use gpui_kit::{AppContext, Bounds, TestAppContext, VisualTestContext, point, px, size};
+    use std::sync::Arc;
 
     /// A mesh that draws slowly turns with fewer pixels, and so does a very large picture; others keep them all.
     #[test]
@@ -614,5 +991,96 @@ mod tests {
         assert_eq!(drag_size((1281, 900), 8.0), (1281, 900));
         assert_eq!(drag_size((1281, 900), 40.0), (641, 450));
         assert_eq!(drag_size((2048, 1172), 8.0), (1024, 586));
+    }
+
+    /// The dock viewer's toolbar has the mode and display menus and the stats line; its keys pick the
+    /// mode and the toggles; the choice holds for the next model (a mode it cannot draw is greyed with
+    /// the reason) and Reset gives the defaults back. A node body's still stays textured.
+    #[gpui_kit::test]
+    fn the_toolbar_and_keys_pick_the_display_and_it_is_kept(cx: &mut TestAppContext) {
+        let dir = std::env::temp_dir().join(format!("graft-mesh-view-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::media::mesh::load::tests::squares(&dir);
+        crate::media::mesh::load::tests::quad_cube(&dir);
+        look::set(Look::default());
+        cx.update(|cx| {
+            gpui_kit::init(cx);
+            crate::theme::apply(cx);
+            super::install_keys(cx);
+        });
+        let window = cx.open_window(size(px(600.0), px(900.0)), |_, cx| MeshViewer::new(MeshLayout::dock(), cx));
+        let view = window.root(cx).unwrap();
+        let cx = &mut VisualTestContext::from_window(window.into(), cx);
+        let open = |name: &str, cx: &mut VisualTestContext| {
+            let path = dir.join(name);
+            view.update(cx, |v, cx| {
+                v.set_source(Some(MediaSource::from_path(path.clone())), cx);
+                let generation = v.generation;
+                v.on_event(Event::Loaded { generation, result: load::load(&path, "") }, cx);
+            });
+            cx.run_until_parked();
+        };
+        open("square.obj", cx);
+        for selector in ["mesh-picture", "mesh-controls", "mesh-mode", "mesh-display", "mesh-stats"] {
+            assert!(cx.debug_bounds(selector).is_some(), "{selector}");
+        }
+        view.update(cx, |v, cx| {
+            assert_eq!(v.mode(), Some(Mode::Textured), "a textured model starts textured");
+            let modes = v.mode_menu(cx);
+            assert_eq!(modes.iter().map(|i| i.label()).collect::<Vec<_>>(), Mode::ALL.map(Mode::label));
+            assert!(modes.iter().all(|i| i.is_enabled()) && modes[0].is_checked());
+            let rows: Vec<String> = v.display_menu(cx).iter().map(|i| i.label().to_owned()).filter(|l| !l.is_empty()).collect();
+            for row in ["Flat shading", "Back faces: Cull", "Ground grid", "Axes", "Bounding box", "Lights: Flat", "Background: Checker", "Reset display"] {
+                assert!(rows.iter().any(|r| r == row), "{row}: {rows:?}");
+            }
+        });
+        view.update_in(cx, |v, window, cx| window.focus(&v.focus, cx));
+        cx.simulate_keystrokes("2");
+        assert_eq!(look::current().mode, Some(Mode::Solid));
+        cx.simulate_keystrokes("g x b c l k s");
+        let changed = Look {
+            mode: Some(Mode::Solid),
+            flat: true,
+            back_faces: BackFaces::Cull,
+            grid: true,
+            axes: true,
+            bounds: true,
+            lights: Lights::Flat,
+            background: Background::Light,
+        };
+        assert_eq!(look::current(), changed);
+        assert!(cx.debug_bounds("mesh-box-size").is_some(), "the box's size is shown with the box");
+        cx.simulate_keystrokes("z");
+        assert_eq!(look::current().mode, Some(Mode::Wireframe));
+        // The next model keeps the choice; one without uvs greys the UV checker and its key does nothing.
+        open("cube.obj", cx);
+        view.update(cx, |v, cx| {
+            assert_eq!(v.mode(), Some(Mode::Wireframe));
+            let checker = v.mode_menu(cx).pop().unwrap();
+            assert_eq!(checker.label(), "UV checker (this model has no texture coordinates)");
+            assert!(!checker.is_enabled());
+        });
+        cx.simulate_keystrokes("8");
+        assert_eq!(look::current().mode, Some(Mode::Wireframe));
+        cx.simulate_keystrokes("7");
+        // The part under the pointer, from the picture's triangle at that pixel.
+        let parts = Arc::new(two_parts(&dir));
+        view.update(cx, |v, _| {
+            let frame = draw(&parts, &Camera { yaw: 0.0, pitch: 0.0, ..Camera::default() }, 100, 100, &look::current(), [0.0; 3], false);
+            v.state = super::State::Ready(parts.clone());
+            v.ids = Some((Arc::new(frame.ids), 100, 100));
+            v.stage.set(Some((Bounds::new(point(px(10.0), px(20.0)), size(px(100.0), px(100.0))), 1.0)));
+            assert_eq!(v.part_at(point(px(40.0), px(70.0))).map(|p| p.0), Some("left".to_owned()));
+            assert_eq!(v.part_at(point(px(80.0), px(70.0))).map(|p| p.0), Some("right".to_owned()));
+            assert_eq!(v.part_at(point(px(12.0), px(22.0))), None);
+        });
+        cx.simulate_keystrokes("shift-r");
+        assert_eq!(look::current(), Look::default());
+        // A node body's still is textured whatever the dock shows.
+        look::set(changed);
+        let still = cx.new(|cx| MeshViewer::new(MeshLayout::node_body(), cx));
+        still.read_with(cx, |v, _| assert_eq!(v.look(), STILL));
+        look::set(Look::default());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

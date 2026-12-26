@@ -913,18 +913,36 @@ fn remove_output(path: &std::path::Path) -> std::io::Result<Option<std::io::Erro
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         r => r,
     };
-    // What Graft wrote beside a mesh goes with it; a mesh from elsewhere keeps its material and textures.
-    let beside = if item::sidecar_of(path).exists() { item::mesh_files(path) } else { Vec::new() };
+    // What Graft wrote beside a mesh or a material goes with it; one from elsewhere keeps its textures.
+    let beside = if item::sidecar_of(path).exists() { item::output_files(path) } else { Vec::new() };
     gone(std::fs::remove_file(path))?;
     for file in beside {
         let _ = std::fs::remove_file(file);
     }
-    Ok(gone(std::fs::remove_file(item::sidecar_of(path))).err())
+    let sidecar = gone(std::fs::remove_file(item::sidecar_of(path))).err();
+    // A material's own folder goes once it is empty.
+    if path.file_name().is_some_and(|n| n == "material.json")
+        && let Some(folder) = path.parent()
+    {
+        let _ = std::fs::remove_dir(folder);
+    }
+    Ok(sidecar)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{item, remove_output};
+
+    /// Deleting a saved material takes its maps and its folder with it.
+    #[test]
+    fn deleting_a_material_takes_its_folder() {
+        let dir = std::env::temp_dir().join(format!("graft-delete-material-{}", std::process::id()));
+        let json = crate::media::material::load::tests::material(&dir.join("brick_00001"), "opengl", &[("ao", [200; 3])]);
+        std::fs::write(item::sidecar_of(&json), b"{}").unwrap();
+        remove_output(&json).unwrap();
+        assert!(!dir.join("brick_00001").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn the_outputs_of_every_project_are_listed_too() {
