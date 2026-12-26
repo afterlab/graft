@@ -293,9 +293,9 @@ class Templates(unittest.TestCase):
     def test_the_authors_settings(self):
         one = json.loads((REPO / "assets" / "templates" / "h3-image-to-splat-one-click.graft").read_text(encoding="utf-8"))["nodes"]
         val = lambda nid, port: one[nid]["inputs"][port]["value"]  # noqa: E731
-        self.assertEqual([val("n_train", k) for k in ("steps", "sh_degree", "cap_max", "pose_refine", "antialiased")], [30000, 1, 450000, True, True])
+        self.assertEqual([val("n_train", k) for k in ("steps", "sh_degree", "cap_max", "pose_refine", "antialiased")], [3000, 1, 450000, True, True])
         self.assertEqual([val("n_proxy", k) for k in ("steps", "cap_max")], [6000, 200000])
-        self.assertEqual([val("n_finetune", k) for k in ("steps", "cap_max")], [30000, 650000])
+        self.assertEqual([val("n_finetune", k) for k in ("steps", "cap_max")], [3000, 650000])
         self.assertEqual([val("n_guides", k) for k in ("mode", "high_elevation", "overhead_peak", "low_elevation")], ["depth_clay", 45, 84, -42])
         relays = [n for n in one if n.endswith("_relay")]
         self.assertEqual(len(relays), 5)
@@ -305,6 +305,66 @@ class Templates(unittest.TestCase):
             guides = one[f"n_{r}_cond"]["inputs"]["guides"]["from"]
             self.assertEqual(guides, f"n_{r}_last:guides")
             self.assertEqual((val(f"n_{r}_first", "frame_index"), val(f"n_{r}_last", "frame_index")), (0, -1))
+
+    def test_both_trainings_take_3000_steps_and_their_schedule(self):
+        """3,000 steps in the node, its title and the template's input; and what the trainer makes of the node's values is the schedule of
+        3,000 steps, as in the runs of the family page: nothing is cut off in the middle of a longer one."""
+        from graft_3d.splat import nodes as N
+
+        # When growth starts and ends, the centres' last learning rate against the first, the cameras' first refined step and last rate.
+        base, polish = (500, 2400, 0.01, 500, 0.1), (200, 2400, 0.01, None, None)
+        trainings = {"h3-image-to-splat": {"n_train": base}, "h3-splat-polish": {"n_finetune": polish},
+                     "h3-image-to-splat-one-click": {"n_train": base, "n_finetune": polish}}
+        self.assertEqual(set(trainings), set(TEMPLATES))
+        for name, nodes in trainings.items():
+            doc = json.loads((REPO / "assets" / "templates" / f"{name}.graft").read_text(encoding="utf-8"))
+            defaults = {bind: i["default"] for i in doc["interface"]["inputs"] for bind in i["bind"] if "default" in i}
+            for nid, want in nodes.items():
+                with self.subTest(name, node=nid):
+                    node = doc["nodes"][nid]
+                    self.assertEqual((node["inputs"]["steps"]["value"], defaults[f"{nid}:steps"]), (3000, 3000))
+                    self.assertIn("3,000 steps", node["title"])
+                    run = N.train_splat if nid == "n_train" else N.finetune_splat
+                    links = {"cameras": None, "frames": None, **({} if nid == "n_train" else {"splat": mock.Mock(count=1)})}
+                    with mock.patch.object(N, "_training", side_effect=lambda ctx, cams, frames, mattes, s, init: s):
+                        settings = run(None, **links, **{k: v["value"] for k, v in node["inputs"].items() if "value" in v})
+                    self.assertEqual((settings.steps, settings.sh_degree), (3000, 1))
+                    got = self.schedule(settings, fine_tune=nid == "n_finetune")
+                    self.assertEqual(got[:2] + got[3:4], want[:2] + want[3:4])
+                    self.assertAlmostEqual(got[2], want[2], places=6)
+                    self.assertEqual(got[4] is None, want[4] is None)
+                    if want[4] is not None:
+                        self.assertAlmostEqual(got[4], want[4], places=6)
+
+    def schedule(self, settings, fine_tune):
+        """What a run with these settings sets up before its first step."""
+        from graft_3d.splat import train as T
+        from graft_3d.splat.value import Splat
+        from graft_core.toolkit.cameras import Cameras
+
+        class Ready(Exception):
+            pass
+
+        def log(message):
+            if message.startswith("training "):
+                raise Ready
+
+        gen = torch.Generator().manual_seed(0)
+        points = torch.randn(60, 3, generator=gen)
+        view = torch.eye(4).repeat(13, 1, 1)
+        view[:, 2, 3] = 3 + torch.arange(13) * 0.1
+        cams = Cameras(view, torch.eye(3).repeat(13, 1, 1), 8, 8, points=points, colors=torch.full((60, 3), 0.5))
+        quats = torch.tensor([[1.0, 0, 0, 0]]).repeat(60, 1)
+        splat = Splat(points, torch.full((60, 3), -3.0), quats, torch.zeros(60), torch.zeros(60, 3), None, axes="opencv")
+        decays = mock.Mock(wraps=torch.optim.lr_scheduler.ExponentialLR)
+        with mock.patch.object(torch.optim.lr_scheduler, "ExponentialLR", decays), mock.patch.object(T, "MCMC", wraps=T.MCMC) as growth:
+            with self.assertRaises(Ready):
+                T.train(range(13), cams, settings, device=torch.device("cpu"), init=splat if fine_tune else None, log=log)
+        gammas = [c.kwargs["gamma"] for c in decays.call_args_list]
+        grow = growth.call_args.kwargs
+        pose = (settings.pose_start, gammas[1] ** (settings.steps - settings.pose_start)) if settings.pose_refine else (None, None)
+        self.assertEqual(len(gammas), 2 if settings.pose_refine else 1)
+        return grow["refine_start_iter"], grow["refine_stop_iter"], gammas[0] ** settings.steps, *pose
 
 
 if __name__ == "__main__":

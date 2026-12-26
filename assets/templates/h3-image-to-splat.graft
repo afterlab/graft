@@ -4,7 +4,7 @@
   "id": "0194a5e1-6c2f-7d31-9b47-3a1f5c8e2d01",
   "meta": {
     "title": "H3 Image to Splat full-sphere base from one picture",
-    "description": "Stage 1 of the H3 Image to Splat workflow (tazmannner, MIT): one picture to a full-sphere 3D Gaussian splat, from 45 degrees under the subject to straight above it. MiniMax H3-Image redraws the subject on a floorless, shadowless grey void; MiniMax H3 FL2VA films an eye-level 360 orbit that starts and ends on that picture; BiRefNet mattes it; a 6,000-step coarse splat of it gives depth-clay camera guides (high +45, overhead +65 to +84, under -42) and four reference views; H3-Image redraws each guide orbit's first frame as an anchor; MiniMax H3 Ref2VA films the three guided orbits (the four views as Pictures 1-4, the guide as Video 1, the anchor held at the first and last frame); RelayVSR doubles them; Solve cameras finds all four orbits' cameras (124 of their frames; the authors solve 170, which a 24 GB card does not hold here; lower its max_frames to 72 on 12 GB or 36 on 8 GB) and Train splat fits MCMC Gaussians at the authors' settings (SH 1, 30,000 steps, up to 450,000). It saves the base splat, its cameras, the clean picture and the face crop, head grid and body sheet for stage 2. Long: on a 24 GB card the H3 runs take over an hour together, the coarse splat about half an hour, and the 30,000 training steps an estimated 4 to 6 hours on the pure PyTorch rasteriser; lower Training steps for a softer splat sooner.",
+    "description": "Stage 1 of the H3 Image to Splat workflow (tazmannner, MIT): one picture to a full-sphere 3D Gaussian splat, from 45 degrees under the subject to straight above it. MiniMax H3-Image redraws the subject on a floorless, shadowless grey void; MiniMax H3 FL2VA films an eye-level 360 orbit that starts and ends on that picture; BiRefNet mattes it; a 6,000-step coarse splat of it gives depth-clay camera guides (high +45, overhead +65 to +84, under -42) and four reference views; H3-Image redraws each guide orbit's first frame as an anchor; MiniMax H3 Ref2VA films the three guided orbits (the four views as Pictures 1-4, the guide as Video 1, the anchor held at the first and last frame); RelayVSR doubles them; Solve cameras finds all four orbits' cameras (124 of their frames; the authors solve 170, which a 24 GB card does not hold here; lower its max_frames to 72 on 12 GB or 36 on 8 GB) and Train splat fits MCMC Gaussians (SH 1, up to 450,000) in 3,000 steps, where the authors use 30,000. It saves the base splat, its cameras, the clean picture and the face crop, head grid and body sheet for stage 2. Long: an estimated 2.2 hours, of which the H3 runs take over an hour, the coarse splat about half an hour and the 3,000 training steps about 20 minutes. Raise Training steps for a longer training; this one was only run with 3,000.",
     "tags": [
       "h3_image_to_splat",
       "3d",
@@ -2129,7 +2129,7 @@
     },
     "n_train": {
       "type": "graft.mesh3d@1.0/TrainSplat",
-      "title": "Full-sphere splat (MCMC, 30,000 steps)",
+      "title": "Full-sphere splat (MCMC, 3,000 steps)",
       "inputs": {
         "cameras": {
           "from": "n_solve:cameras"
@@ -2141,7 +2141,7 @@
           "from": "n_solve:mattes"
         },
         "steps": {
-          "value": 30000
+          "value": 3000
         },
         "sh_degree": {
           "value": 1
@@ -2333,7 +2333,7 @@
         "bind": [
           "n_train:steps"
         ],
-        "default": 30000,
+        "default": 3000,
         "widget": {
           "slider": {
             "log": false
