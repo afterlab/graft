@@ -232,12 +232,11 @@ mod tests {
     }
 
 
-    /// The owner's case on the canvas, with the cards' real sizes: the 23 nodes of h3-regenerate-2k in the three stages
-    /// the owner's Assistant named, as rows and as columns. Every link inside a stage runs from its source's right edge
+    /// A template on the canvas, with the cards' real sizes: the 23 nodes of h3-regenerate-2k in three named stages, as rows and as columns. Every link inside a stage runs from its source's right edge
     /// to a node further right, no card is on another, each frame wraps exactly its stage, and as rows each stage is a
     /// band wider than tall, the bands one below the other.
     #[test]
-    fn the_owners_workflow_reads_left_to_right_on_the_canvas() {
+    fn a_template_reads_left_to_right_on_the_canvas() {
         use graft_graph::arrange::{self, Arrange, Stage, StagesAs, Tidy};
         let (_, packs) = shipped();
         let (catalog, problem) = Catalog::open(Vec::new(), &packs, None);

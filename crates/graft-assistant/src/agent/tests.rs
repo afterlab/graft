@@ -1010,10 +1010,10 @@ async fn many_calls_at_once_stay_within_the_limit() {
     );
 }
 
-/// The owner's case: a template of 23 nodes laid out in three named stages and its tab named, in one turn that one
+/// A template of 23 nodes laid out in three named stages and its tab named, in one turn that one
 /// Undo takes back. Nothing but the arrangement and the title changes.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_turn_tidies_the_owners_workflow_into_three_named_stages() {
+async fn a_turn_tidies_a_template_into_three_named_stages() {
     let stage = |name: &str, ids: &[&str]| json!({"name": name, "nodes": ids});
     let stages = json!([
         stage(

@@ -156,7 +156,7 @@ impl Shell {
 /// `start_window_move` panics. A press that drifts over a menu name (the way a hand clicks) must open the menu and
 /// never reach it; one that drifts beside the names must reach it. Both come from the same hit test (an
 /// `.occlude()` element hides the bar under it), so they show the names are cut out of the drag area. They do not
-/// show that Windows then delivers the press: that is the owner's check on a real Windows machine.
+/// show that Windows then delivers the press: that takes a real Windows machine.
 #[cfg(test)]
 mod tests {
     use super::window_title_bar;

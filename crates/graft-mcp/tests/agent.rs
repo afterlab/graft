@@ -615,11 +615,11 @@ async fn old_names_still_work() {
     }
 }
 
-/// The owner's case: a template of 23 nodes laid out in three named stages and its tab renamed, by an agent with
+/// A template of 23 nodes laid out in three named stages and its tab renamed, by an agent with
 /// nothing but the tool list to go by. Only the arrangement changes; a saved workflow's file is renamed only after the
 /// user's yes (headless and not allowed: refused, the file stays).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_client_tidies_the_owners_workflow_into_three_named_stages() {
+async fn a_client_tidies_a_template_into_three_named_stages() {
     let mut agent = Agent::connect_set(
         "tidy",
         || {},

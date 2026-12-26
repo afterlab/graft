@@ -673,8 +673,19 @@ fn a_column_is_ordered_to_keep_its_inputs_near_and_wires_uncrossed() {
     assert_eq!(t.stages[0].nodes, [id("a1"), id("a2"), id("b1"), id("b2")]);
 }
 
-/// The owner's workflow: the 23 nodes of the template h3-regenerate-2k in the three stages the owner's Assistant named.
-fn owners_case() -> (GraphDoc, Vec<Stage>) {
+/// Spaces past the end of a line take no line and no more: they once made the length of an empty word less than nothing.
+#[test]
+fn spaces_at_the_end_of_a_line_take_no_line() {
+    use crate::arrange::wrapped_lines;
+    assert_eq!(wrapped_lines("abcde   ", 5), 1);
+    assert_eq!(wrapped_lines("abcde    fgh", 5), 2);
+    assert_eq!(wrapped_lines("abcdefghijk ", 5), 3);
+    assert_eq!(wrapped_lines("    ", 1), 1);
+    assert_eq!(wrapped_lines("ab cd\n\nabcde f", 5), 4);
+}
+
+/// The 23 nodes of the template h3-regenerate-2k in three named stages.
+fn template_in_stages() -> (GraphDoc, Vec<Stage>) {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../assets/templates/h3-regenerate-2k.graft"
@@ -722,8 +733,8 @@ fn estimated(d: &GraphDoc, scope: &Scope) -> impl Fn(&NodeId) -> [f32; 2] {
 }
 
 #[test]
-fn the_owners_workflow_reads_left_to_right_in_rows_and_in_columns() {
-    let (d, stages) = owners_case();
+fn a_template_reads_left_to_right_in_rows_and_in_columns() {
+    let (d, stages) = template_in_stages();
     let est = estimated(&d, &Scope::Root);
     for how in [StagesAs::Rows, StagesAs::Columns] {
         let t = tidy(&d, &Scope::Root, &arranged(stages.clone(), how), &est).unwrap();
