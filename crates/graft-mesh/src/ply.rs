@@ -30,6 +30,15 @@ impl Kind {
         })
     }
 
+    fn size(self) -> usize {
+        match self {
+            Self::I8 | Self::U8 => 1,
+            Self::I16 | Self::U16 => 2,
+            Self::I32 | Self::U32 | Self::F32 => 4,
+            Self::F64 => 8,
+        }
+    }
+
     /// What stands for full in a colour of this type.
     fn full(self) -> f64 {
         match self {
@@ -156,6 +165,22 @@ pub(crate) fn load(path: &Path) -> Result<Builder, String> {
     let mut b = Builder::new();
     let mut count = 0usize;
     for element in &elements {
+        // The least a row takes: a list may be empty, and a value in a text is one character and a space.
+        let row: usize = (element.properties.iter())
+            .map(|p| match format.as_str() {
+                "ascii" => 2,
+                _ => p.length.unwrap_or(p.kind).size(),
+            })
+            .sum();
+        if row == 0 && element.name != "vertex" {
+            continue;
+        }
+        if element.count > (body.len() + 1).checked_div(row).unwrap_or(0) {
+            return Err(DAMAGED.into());
+        }
+        if element.name == "vertex" {
+            b.check_vertices(element.count)?;
+        }
         for _ in 0..element.count {
             let mut position = [0.0f32; 3];
             let mut colour: [Option<f32>; 4] = [None; 4];

@@ -686,3 +686,38 @@ fn files_keep_the_polygons() {
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A PLY that states more rows than it can hold is refused at once, also when a row holds nothing at all.
+#[test]
+fn a_ply_with_impossible_counts_is_refused_at_once() {
+    let dir = std::env::temp_dir().join(format!("graft-ply-counts-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let start = std::time::Instant::now();
+    let xyz = "property float x\nproperty float y\nproperty float z\n";
+    let list = "property list uchar int vertex_indices\n";
+    for format in ["ascii", "binary_little_endian"] {
+        for (elements, says) in [
+            ("element vertex 900000000000\n".to_owned(), "damaged"),
+            (format!("element vertex 900000000000\n{xyz}"), "damaged"),
+            (
+                format!("element vertex 0\n{xyz}element face 900000000000\n{list}"),
+                "damaged",
+            ),
+            // Rows of nothing before and after what counts are passed over.
+            (
+                format!(
+                    "element other 900000000000\nelement vertex 0\n{xyz}element face 900000000000\n"
+                ),
+                "no triangles",
+            ),
+        ] {
+            let path = dir.join("count.ply");
+            let text = format!("ply\nformat {format} 1.0\n{elements}end_header\n1 2 3\n");
+            std::fs::write(&path, text).unwrap();
+            let why = load::load(&path, "").err().unwrap();
+            assert!(why.contains(says), "{format}, {elements}: {why}");
+        }
+    }
+    assert!(start.elapsed().as_secs() < 5);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

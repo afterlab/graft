@@ -442,6 +442,17 @@ impl Builder {
         Ok(())
     }
 
+    /// A list of vertices or indices is no longer than the most triangles there may be can use.
+    pub(crate) fn check_vertices(&self, more: usize) -> Result<(), String> {
+        if more > 3 * MAX_TRIANGLES - self.mesh.positions.len().min(3 * MAX_TRIANGLES) {
+            return Err(format!(
+                "the mesh has more than {} vertices, more than the viewer draws",
+                group(3 * MAX_TRIANGLES)
+            ));
+        }
+        Ok(())
+    }
+
     /// Start a part named `name` (or "Part N" when it has none) and return its index.
     pub(crate) fn part(&mut self, name: Option<&str>) -> u32 {
         let n = self.mesh.parts.len();
@@ -670,6 +681,15 @@ fn add_gltf_mesh(
             Mode::Triangles | Mode::TriangleStrip | Mode::TriangleFan
         ) {
             continue;
+        }
+        // A sparse list may state any length without holding it.
+        let positions = prim.get(&gltf::Semantic::Positions);
+        b.check_vertices(positions.map_or(0, |a| a.count()))?;
+        if prim
+            .indices()
+            .is_some_and(|a| a.count() > 3 * MAX_TRIANGLES)
+        {
+            b.check_size(MAX_TRIANGLES + 1)?;
         }
         let reader = prim.reader(|buffer| buffers.get(buffer.index()).map(|d| &d.0[..]));
         let Some(positions) = reader.read_positions() else {
@@ -1239,6 +1259,16 @@ pub mod tests {
             ),
             "the file is damaged"
         );
+        // A sparse list with nothing under it is as long as it says it is.
+        let sparse = r#""count":4000000000,"sparse":{"count":1,"indices":{"bufferView":0,"componentType":5125},"values":{"bufferView":0}}"#;
+        let why = says(
+            "sparse.glb",
+            &glb(|j| {
+                j.replacen(r#""bufferView":0,"#, "", 1)
+                    .replacen(r#""count":4"#, sparse, 1)
+            }),
+        );
+        assert!(why.contains("vertices"), "{why}");
         for key in ["extensionsRequired", "extensionsUsed"] {
             let plain = r#""attributes":{"POSITION":0,"TEXCOORD_0":1}"#;
             let draco = glb(|j| {
