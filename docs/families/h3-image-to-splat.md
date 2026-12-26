@@ -76,25 +76,26 @@ the smaller size; the H3 and RelayVSR steps and the trainings were not run on le
 sharp splat. Solve cameras also needs up to 22 GB of system memory, for it holds the four orbits' frames twice.
 
 Relay hires at 1056 x 1888 with 124 frames is some 77,000 rows with the DMAD LoRA beside the layers. It sends the wide layers of the
-transformer through in pieces, and took 17.8 GB at its peak with half of the blocks streamed. The second training took 12.2 GB.
+transformer through in pieces, and took 17.8 GB at its peak with half of the blocks streamed. The second training took 3.2 GB at its
+650,000 Gaussians.
 
 ## Time
 
 The templates ask for the authors' 30,000 steps in both trainings, and Graft's rasteriser is pure PyTorch where the authors' has CUDA
-kernels: as shipped, the one-click template takes about a day and a half on a 24 GB card. Nearly all of it is training:
+kernels: as shipped, the one-click template takes about 14 to 16 hours on a 24 GB card. Most of it is training:
 
 | Part | Time | How it is known |
 |---|---|---|
 | Pictures, orbits, RelayVSR, rings and mattes | 2.1 hours | measured |
-| Coarse splat, 6,000 steps | about 1.3 hours | estimated from a run of all 6,000 steps before training was made faster |
-| Train splat, 30,000 steps | 11 to 16 hours | estimated from a 3,000-step run |
-| Fine-tune splat, 30,000 steps | about 17 hours | estimated from steps timed up to step 4,500 of the 30,000 |
+| Coarse splat, 6,000 steps | about half an hour | estimated from a run before training was made faster |
+| Train splat, 30,000 steps | 4 to 6 hours | estimated from a 3,000-step run before training was made faster |
+| Fine-tune splat, 30,000 steps | about 7 hours | estimated from a run of 10,000 steps, which took 2.0 hours |
 
-A step's time follows the (pixel, Gaussian) pairs in its picture, about 4 seconds for a billion. The fine-tune starts at 123,000
-Gaussians and 0.8 to 1.1 seconds a step, reaches its 650,000 at step 3,700, and then takes about 2.1 seconds a step.
+A step's time follows the (pixel, Gaussian) pairs in its picture, about 1.6 seconds for a billion. The fine-tune starts at 123,000
+Gaussians and about 0.4 seconds a step, reaches its 650,000 after some 3,700 steps, and then takes about 0.87 seconds a step.
 
-**Training steps** and **Fine-tune steps** are inputs of the templates. With 10,000 steps in both, the one-click template takes about 13
-hours by the same estimate, with 3,000 (the proof below) about 5.
+**Training steps** and **Fine-tune steps** are inputs of the templates. With 10,000 steps in both, the one-click template takes about 6
+hours by the same estimate, with 3,000 about 3.5.
 
 ## Proof
 
@@ -109,7 +110,10 @@ The authors' example picture (`frieren`) through the one-click workflow on a 24 
   the 52 frames held out from the redrawn rings, where the base splat has 21.5 dB, and 177,000 Gaussians.
 - Beside the authors' published turn it is softer, in the hair, the hands and the hems most, at a tenth of their steps. Seen from
   straight below, outside the filmed orbits, it is murky.
-- A run with all 30,000 steps was not made.
+- The fine-tune run again from the same base splat and rings with 10,000 steps gave 26.2 dB on the same 52 frames, 0.4 dB more, and
+  257,000 Gaussians. Side by side the two are nearly the same: the eyes and ears are a little crisper, and it is still softer than the
+  authors' turn.
+- A run with all 30,000 steps was not made, nor one with a longer base training.
 
 ## Limits
 

@@ -39,8 +39,9 @@ first camera in front (-z), the spherical harmonics turned with it.
 
 The rasteriser is Graft's pure PyTorch one ([Gaussian splats](../gaussian-splats.md)); no CUDA code is compiled. The frames are written
 once to the job's folder and read one at a time, and a picture is composited and differentiated in bands of rows, so a run holds
-the Gaussians and one band. A pixel's box per Gaussian is cut to where its alpha reaches 1/255. Training takes much longer than with
-gsplat's CUDA kernels: 6,000 steps give a coarse proxy (the guides' input), 30,000 the full run. On the CPU the same seed gives the
+the Gaussians, one band, and up to 1.2 GB of sorted (pixel, Gaussian) pairs, which are sorted once a step. A pixel's box per Gaussian is
+cut to where its alpha reaches 1/255. Training takes longer than with gsplat's CUDA kernels: at 704 x 1280 on a 24 GB card a step takes
+about 0.4 seconds with 123,000 Gaussians and 0.87 with 650,000. 6,000 steps give a coarse proxy (the guides' input), 30,000 the full run. On the CPU the same seed gives the
 same splat; on a graphics card the gradient sums come in another order each run.
 
 ## Workflows
@@ -62,7 +63,8 @@ On a 24 GB card the first template (72 frames at 512 x 768, 3,000 steps) held at
 at 504 px (DA3-LARGE-1.1, bf16) is the largest step, 9.8 GB at its peak in the worker: every solved frame goes through the network at
 once, so the peak grows with `max_frames`. Train splat at 512 x 768 with 450,000 Gaussians needed at most 4.8 GB in the proof's runs and
 6.5 GB in the worker beside the two models it keeps loaded; the renders of the rings and guides less. The worker's memory stayed under
-10.5 GB, and frames and mattes are read from disk one at a time.
+10.5 GB, and frames and mattes are read from disk one at a time. These training figures are from before the pairs were sorted once a
+step; training needs less now (3.2 GB at 704 x 1280 with 650,000 Gaussians).
 
 With PyTorch limited to 12 GB the whole chain ran (solve, 1,000 training steps, renders, fine-tune; solve 9.4 GB at its peak). Limited
 to 8 GB, Solve cameras on 72 frames ran out of memory; with `max_frames` 36 it took 7.3 GB and the rest ran (training at most 1.8 GB in
@@ -84,7 +86,7 @@ and upright from every side, the face in front.
   plain background with repeated patterns its cameras can be off by several degrees, which training's pose refinement only partly
   mends, and the result can change with small changes of the frames: the proof's turntable on a checkered floor, encoded as an mp4,
   had a third of its cameras off by more than 20 degrees (none from the raw frames). The reference rule `first` solved it. Frames with a still background behind a turning subject (a turntable shot) are not an orbit: the background must turn with it.
-- No CUDA kernels: a full run is slow. Fewer steps or a lower cap shorten it.
+- No CUDA kernels: a full run takes hours. Fewer steps or a lower cap shorten it.
 - The cameras are pinhole cameras with the principal point in the middle, one focal length for all frames. Depth Anything 3
   overestimates it on a narrow view (1,860 px for a true 1,220 on the proof's turntable); the scene is solved in its own scale anyway.
 
@@ -94,7 +96,7 @@ and upright from every side, the face in front.
 release (`oracle_da3.py`, generated from it) on tiny random weights: depth, confidence and cameras from 1, 2, 3 and 5 views with
 every reference rule, the cameras from the rays, and one picture; also the position table and norms of the single-picture path. It holds
 Graft's MCMC moves equal to gsplat 1.5.3's (`oracle_mcmc.py`) over 30 steps on a fixed seed, trains a tiny scene of our own to a set
-PSNR, and checks the banded gradients, the SH rotation, the upright frame, cancelling and the render nodes.
+PSNR, and checks the picture and gradients against the compositing rules written out pixel by pixel, the banded gradients, the SH rotation, the upright frame, cancelling and the render nodes.
 `python -m graft_core_dev.check_family splat_training` runs the nodes as a chain on a tiny checkpoint laid out as the release's.
 On the real DA3-LARGE-1.1 weights Graft and the release gave the same depth and cameras bit for bit.
 

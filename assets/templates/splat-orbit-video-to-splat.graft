@@ -4,7 +4,7 @@
   "id": "0194b2c7-3f1a-7a52-8c6e-2d9b4e7f1a30",
   "meta": {
     "title": "Splat training from an orbit video",
-    "description": "Trains a 3D Gaussian splat from a video that circles one subject: BiRefNet makes a matte of every frame, Depth Anything 3 (DA3-LARGE-1.1) solves the cameras of the frames in one frame of reference with seed points from their depth, and Train splat fits MCMC Gaussians to the frames (a silhouette loss against the mattes, refined cameras, every 12th frame held out for the PSNR). Preview splat shows the result, Save splat writes a PLY, Check views shows it from six sides at five heights and Render splat films a turn around it. The example video is a turntable of a toy figure of our own; use an orbit of your subject (a generated orbit video works). 30,000 steps take long on the pure PyTorch rasteriser: 6,000 give a coarse proxy.",
+    "description": "Trains a 3D Gaussian splat from a video that circles one subject: BiRefNet makes a matte of every frame, Depth Anything 3 (DA3-LARGE-1.1) solves the cameras of the frames in one frame of reference with seed points from their depth, and Train splat fits MCMC Gaussians to the frames (a silhouette loss against the mattes, refined cameras, every 12th frame held out for the PSNR). Preview splat shows the result, Save splat writes a PLY, Check views shows it from six sides at five heights and Render splat films a turn around it. The example video is a turntable of a toy figure of our own; use an orbit of your subject (a generated orbit video works). 30,000 steps take hours on the pure PyTorch rasteriser: 6,000 give a coarse proxy.",
     "tags": [
       "splat_training",
       "3d",
