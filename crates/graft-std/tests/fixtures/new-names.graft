@@ -22,7 +22,7 @@
     "n_13": {"type": "graft.core@1.1/SkipLayerGuidance", "inputs": {"start_percent": {"value": 0.25}, "end_percent": {"value": 0.25}}},
     "n_14": {"type": "graft.core@1.1/TextEncodeKrea2Edit", "inputs": {"image_2": {"from": "n_image:image"}}},
     "n_15": {
-      "type": "graft.core@1.1/TextEncodeMiniMaxH3ImageEdit",
+      "type": "graft.core@1.2/TextEncodeMiniMaxH3ImageEdit",
       "inputs": {"image_1": {"from": "n_image:image"}, "image_2": {"from": "n_image:image"}, "image_3": {"from": "n_image:image"}}
     },
     "n_16": {
@@ -77,7 +77,7 @@
     "n_40": {"type": "graft.media@1.1/TrimAudio", "inputs": {}},
     "n_41": {"type": "graft.mmaudio@1.1/MMAudio", "inputs": {"dtype": {"value": "fp32"}}},
     "n_42": {"type": "graft.music@1.1/AceStepGenerate", "inputs": {"cfg": {"value": 4.0}}},
-    "n_43": {"type": "graft.restore@1.1/RelayVSRUpscaleVideo", "inputs": {"blend_frames": {"value": 5}}},
+    "n_43": {"type": "graft.restore@1.2/RelayVSRUpscaleVideo", "inputs": {"blend_frames": {"value": 5}}},
     "n_44": {"type": "graft.stems@1.1/SeparateStems", "inputs": {"dtype": {"value": "bf16"}}},
     "n_45": {"type": "graft.utils@1.1/BakeLoRA", "inputs": {"filename_prefix": {"value": "old-names"}}},
     "n_46": {"type": "graft.utils@1.1/Blend", "inputs": {"blend": {"value": "darken"}}},
@@ -175,7 +175,7 @@
         "n_13": {"type": "graft.core@1.1/SkipLayerGuidance", "inputs": {"start_percent": {"value": 0.25}, "end_percent": {"value": 0.25}}},
         "n_14": {"type": "graft.core@1.1/TextEncodeKrea2Edit", "inputs": {"image_2": {"from": "n_image:image"}}},
         "n_15": {
-          "type": "graft.core@1.1/TextEncodeMiniMaxH3ImageEdit",
+          "type": "graft.core@1.2/TextEncodeMiniMaxH3ImageEdit",
           "inputs": {"image_1": {"from": "n_image:image"}, "image_2": {"from": "n_image:image"}, "image_3": {"from": "n_image:image"}}
         },
         "n_16": {
@@ -230,7 +230,7 @@
         "n_40": {"type": "graft.media@1.1/TrimAudio", "inputs": {}},
         "n_41": {"type": "graft.mmaudio@1.1/MMAudio", "inputs": {"dtype": {"value": "fp32"}}},
         "n_42": {"type": "graft.music@1.1/AceStepGenerate", "inputs": {"cfg": {"value": 4.0}}},
-        "n_43": {"type": "graft.restore@1.1/RelayVSRUpscaleVideo", "inputs": {"blend_frames": {"value": 5}}},
+        "n_43": {"type": "graft.restore@1.2/RelayVSRUpscaleVideo", "inputs": {"blend_frames": {"value": 5}}},
         "n_44": {"type": "graft.stems@1.1/SeparateStems", "inputs": {"dtype": {"value": "bf16"}}},
         "n_45": {"type": "graft.utils@1.1/BakeLoRA", "inputs": {"filename_prefix": {"value": "old-names"}}},
         "n_46": {"type": "graft.utils@1.1/Blend", "inputs": {"blend": {"value": "darken"}}},

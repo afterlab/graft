@@ -298,13 +298,13 @@ impl OutputsPanel {
     fn controls(&self, cx: &mut Context<Self>) -> Option<Div> {
         let item = self.selected(self.a)?;
         let id = item.id;
-        let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio | MediaKind::Mesh | MediaKind::Svg | MediaKind::Material) && !item.viewable();
+        let player = matches!(item.media(), MediaKind::Video | MediaKind::Audio | MediaKind::Mesh | MediaKind::Svg | MediaKind::Material | MediaKind::Splat) && !item.viewable();
         // A player (or a pair of players) carries the menu button at the end of its own control row.
         let same_b = self.selected(self.b).is_some_and(|b| b.media() == item.media() && !b.viewable());
         let shown = match self.b {
             None => self.mode == ViewMode::Single,
-            // Two meshes, drawings or materials have no view of their own to compare in.
-            Some(_) => same_b && self.mode.needs_b() && !matches!(item.media(), MediaKind::Mesh | MediaKind::Svg | MediaKind::Material),
+            // Two meshes, splats, drawings or materials have no view of their own to compare in.
+            Some(_) => same_b && self.mode.needs_b() && !matches!(item.media(), MediaKind::Mesh | MediaKind::Svg | MediaKind::Material | MediaKind::Splat),
         };
         if player && shown && item.problem.is_none() {
             return None;
@@ -400,7 +400,7 @@ impl OutputsPanel {
         let item = self.item(id)?;
         let what = match item.manifest() {
             // Its poster, and an OBJ's material and textures, go too.
-            Some(_) if matches!(item.media(), MediaKind::Mesh | MediaKind::Material) => format!("Delete {} and the files saved with it?", item.name),
+            Some(_) if matches!(item.media(), MediaKind::Mesh | MediaKind::Material | MediaKind::Splat) => format!("Delete {} and the files saved with it?", item.name),
             Some(_) => format!("Delete {} and its manifest?", item.name),
             None => format!("Delete {}?", item.name),
         };

@@ -39,6 +39,8 @@ pub(crate) enum Purpose {
     OpenMedia(crate::media::MediaKind),
     /// The Assistant's "Choose a file…": a language model the user has already.
     OpenLanguageModel,
+    /// The splat viewer's Save as PLY or SPZ.
+    SaveSplat { spz: bool },
 }
 
 /// One entry of a dialog's file-type list.
@@ -113,6 +115,10 @@ impl Purpose {
             Self::SavePng => vec![filter("PNG (*.png)", &["*.png"]), all],
             Self::SaveMaterial => vec![filter("Material (*.json)", &["*.json"]), all],
             Self::OpenMedia(kind) => media_filter(kind).into_iter().chain([all]).collect(),
+            Self::SaveSplat { spz: false } => {
+                vec![filter("Gaussian splat PLY (*.ply)", &["*.ply"])]
+            }
+            Self::SaveSplat { spz: true } => vec![filter("Gaussian splat SPZ (*.spz)", &["*.spz"])],
             Self::OpenLanguageModel => vec![
                 filter(
                     "Language models (*.gguf, *.safetensors)",
@@ -139,6 +145,7 @@ impl Purpose {
             Self::OpenMedia(crate::media::MediaKind::Material) => "Choose a Material",
             Self::OpenMedia(_) => "Choose a File",
             Self::OpenLanguageModel => "Choose a Model",
+            Self::SaveSplat { .. } => "Save Splat As",
         }
     }
 
@@ -150,6 +157,13 @@ impl Purpose {
             Self::SaveSvg => "svg",
             Self::SaveMaterial => "json",
             Self::OpenMedia(_) | Self::OpenLanguageModel => "",
+            Self::SaveSplat { spz } => {
+                if spz {
+                    "spz"
+                } else {
+                    "ply"
+                }
+            }
             Self::OpenWorkflow | Self::SaveWorkflow => docfile::EXT,
         }
     }

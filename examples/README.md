@@ -11,7 +11,8 @@ not exist: the last four were generated with Graft (Z-Image Turbo, and Wan 2.2 I
 made small, and made soft and blocky, for the restoration templates.
 `fox-walk.mp4`, a fox in the snow, and `dog-bark.mp4`, a small dog barking (5 s, no sound), come from Wan 2.2 TI2V 5B (Apache-2.0), and `depth.mp4` is the depth map of the dance
 (Depth Anything 3 Small, Apache-2.0). The speech (`speech.wav`, 6 s) is a generated voice: Kokoro-82M (Apache-2.0); the
-drum beat (`drums.flac`, 5 s) is computed from sine waves and noise.
+drum beat (`drums.flac`, 5 s) is computed from sine waves and noise. `turntable.mp4` (3 s, 72 frames at 512 x 768) is a
+turntable of a toy figure made of coloured shapes on a floor of random colours, drawn with Graft's mesh renderer, for the splat training templates.
 `dance-drums.mp4` in graft-media is the dance with that beat, and `song.flac` in graft-stems is the Kokoro voice over computed music.
 
 | file | shows |

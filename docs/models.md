@@ -109,8 +109,10 @@ LoRAs come with licences of their own.
 
 ### 3D
 
-Each template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
-opens in [Outputs](window.md#outputs), where you can turn it. On a 24 GB card the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
+Each mesh template starts from an ordinary photo of one object: BiRefNet cuts the object out first. The result is a GLB file that
+opens in [Outputs](window.md#outputs), where you can turn it. Apple Sharp's template turns a whole photo, background included, into
+a [Gaussian splat](gaussian-splats.md) that opens in the splat viewer; Apple FLiTo makes a splat or a GLB of the cut-out object;
+[splat training](families/splat-training.md) fits a splat to the frames of a video that circles a subject. On a 24 GB card the TRELLIS.2 template took 14 seconds, the Pixal3D one 23
 and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([times and memory](#times-and-memory)).
 
 | Model | Workflows to start with | Licence |
@@ -120,6 +122,10 @@ and the Hunyuan3D one 68; TRELLIS.2 also ran with the card limited to 8 GB ([tim
 | [Direct3D-V3](https://huggingface.co/Comfy-Org/Direct3D-v3) (refines a coarse mesh with a picture) | [photo to detailed 3D](../assets/templates/direct3d-v3-image-to-3d.graft), [from a clay render](../python/plugins/graft-3d/examples/direct3d-v3-clay-render.graft) | MIT; DINOv3 as above; the clay-render example uses Qwen-Image 2.1 Turbo (Qwen Research License<sup>NC</sup>) |
 | [Sand3D](https://github.com/Sandflow-ai/sand3d) (3D models and jointed objects from programs; no weights) | [program to 3D model](../assets/templates/sand3d-program.graft), [from Sandflow's datasets](../python/plugins/graft-sand3d/examples/sand3d-articraft-yaw-module.graft) | Sand3D Apache-2.0; it runs on bpy (Blender as a Python module), **GPL-3.0**, downloaded only for Sand3D after a question; the dataset programs CC BY 4.0, credit Sandflow |
 | [Dust](https://huggingface.co/Sandflow/dust-research-v1-9b) (Sandflow: a photo, four views or a text to an editable Sand3D program, run in Sand3D) | [photo to 3D program](../assets/templates/dust-image-to-3d.graft), [four views](../assets/templates/dust-views-to-3d.graft), [text](../assets/templates/dust-text-to-3d.graft) | CC BY-NC 4.0<sup>NC</sup>, not gated; its programs run on bpy (GPL-3.0) in Sand3D's environment, downloaded after a question |
+| [Apple Sharp](https://huggingface.co/apple/Sharp) (a photo to a 3D Gaussian splat in metres) | [photo to 3D splat](../assets/templates/sharp-image-to-splat.graft), [the release's camera move](../python/plugins/graft-3d/examples/sharp-camera-move.graft) | Apple Machine Learning Research Model License<sup>NC</sup>: research only, outputs included |
+| [Apple FLiTo](https://huggingface.co/OzzyGT/flito_1step_diffusers) (a photo to a 3D Gaussian splat or a coloured 3D model in one step) | [photo to 3D splat](../assets/templates/flito-image-to-splat.graft), [photo to 3D model](../assets/templates/flito-image-to-mesh.graft), [a cut-out PNG to both](../python/plugins/graft-3d/examples/flito-cut-out-png.graft) | Apple Machine Learning Research Model License<sup>NC</sup>: research only, outputs included; DINOv2 Apache-2.0 |
+| Splat training with [Depth Anything 3](https://huggingface.co/depth-anything/DA3-LARGE-1.1) cameras (an orbit video to a 3D Gaussian splat) | [an orbit video to a splat](../assets/templates/splat-orbit-video-to-splat.graft), [camera guides and reference views](../assets/templates/splat-camera-guides.graft), [polish on camera rings](../python/plugins/graft-3d/examples/splat-polish-from-rings.graft) | Apache-2.0 (DA3-LARGE-1.1); the training itself needs no weights |
+| [H3 Image to Splat](https://github.com/tazmannner/H3-Image-to-Splat) (one picture to a full-sphere 3D Gaussian splat, on MiniMax H3-Image, MiniMax H3, RelayVSR x2, BiRefNet and Depth Anything 3) | [a base splat from one picture](../assets/templates/h3-image-to-splat.graft), [polish on redrawn rings](../assets/templates/h3-splat-polish.graft), [both in one click](../assets/templates/h3-image-to-splat-one-click.graft) | MiniMax H3 and H3-Image Community Licenses<sup>R</sup>: not for the EU, the UK, South Korea or the US; permission needed above 1 million USD yearly revenue (H3-Image) or 20 million (H3); the DMAD 4-step LoRA states no licence and is made from MiniMax H3; Real-ESRGAN x2plus BSD-3-Clause; the workflows MIT |
 | [Hunyuan3D 2.1](https://huggingface.co/tencent/Hunyuan3D-2.1) (shape and textures) | [photo to 3D](../assets/templates/hunyuan3d-image-to-3d.graft), [the shape alone](../python/plugins/graft-3d/examples/hunyuan3d-shape.graft) | Tencent Hunyuan 3D 2.1 Community License<sup>R</sup>: not for the EU, the UK or South Korea; permission needed above 1 million monthly users; its output may not be used to improve other AI models |
 
 #### Even quads or triangles (remeshing)
@@ -213,6 +219,10 @@ model is listed here; the [family pages](families/) have the others and say whic
 | [TRELLIS.2 photo to textured 3D model](../assets/templates/trellis2-image-to-3d.graft) | GLB | 13 s (4.6 s) | 12.4 GB | 13 s, 9.9 GB | 19 s, 5.9 GB |
 | [Hunyuan3D 2.1 photo to textured 3D model](../assets/templates/hunyuan3d-image-to-3d.graft) | GLB | 62 s (26 s) | 16.3 GB | 62 s, 8.0 GB | – |
 | [Pixal3D photo to textured 3D model](../assets/templates/pixal3d-image-to-3d.graft) | GLB | 24 s (7.5 s) | 17.9 GB | 24 s, 8.7 GB | – |
+| [Splat training from an orbit video](../assets/templates/splat-orbit-video-to-splat.graft) | 177,000 Gaussians after 3,000 steps | – | 14.6 GB | – | – |
+| [Apple Sharp photo to 3D splat](../assets/templates/sharp-image-to-splat.graft) | 1.2 million Gaussians | – | 6.9 GB | 6.9 GB | 6.9 GB |
+| [Apple FLiTo photo to 3D splat](../assets/templates/flito-image-to-splat.graft) | 850,000 Gaussians | – | 5.6 GB | 5.6 GB | 5.6 GB |
+| [Apple FLiTo photo to 3D model](../assets/templates/flito-image-to-mesh.graft) | GLB, 940,000 faces | – | 8.2 GB | 8.2 GB | 6.8 GB |
 | [SeedVR2 restore and upscale a picture](../assets/templates/seedvr2-upscale.graft) | 1280x720 | 2.1 s | – | 2.1 s | 2.1 s |
 | [RelayVSR video upscale](../assets/templates/relayvsr-video-upscale.graft) | 2560x1536, 81 frames | 40 s | 13.9 GB | 42 s, 12.0 GB | 54 s, 7.8 GB, 36 dB |
 
@@ -329,6 +339,10 @@ This table says which files the loaders read. It names more variants than the li
 | Pixal3D | pixel-aligned image to 3D from one picture or several views, through the 1024 cascade, with the TRELLIS.2 decoders; pack `graft-3d`; [family page](families/pixal3d.md) |
 | Sand3D | no model files: Sand3D programs (Python text) to GLB and OpenUSD (`.usda`) with parts and joints, run confined in an environment of their own with bpy (GPL-3.0); pack `graft-sand3d`; [family page](families/sand3d.md) |
 | Dust | the 9B, 4B and 2B ComfyUI single files (int8 ConvRot, w4a8 and bf16; the language model, the vision tower and lm_head in one file), read by Load LLM as Qwen3.5 (the header checked for all six; the runs used the 9B int8); a photo, four views or a text to a Sand3D program; [family page](families/dust.md) |
+| Apple Sharp | the release's checkpoint (a weights-only PyTorch pickle); a photo to a 3D Gaussian splat in metres, and the release's camera moves; pack `graft-3d`; [family page](families/sharp.md) |
+| Apple FLiTo | the 1-step diffusers folder (bf16 or fp32 as stored; Apple's Lightning checkpoints are refused); a cut-out photo to a 3D Gaussian splat or a coloured mesh in one step; pack `graft-3d`; [family page](families/flito.md) |
+| Splat training | the multi-view Depth Anything 3 checkpoints (DA3-LARGE-1.1, DA3-BASE, DA3-SMALL) for the cameras of an orbit video; MCMC 3DGS training to a 3D Gaussian splat, camera rings, camera guides, reference views and fine-tuning, on a pure PyTorch rasteriser; packs `graft-control` and `graft-3d`; [family page](families/splat-training.md) |
+| H3 Image to Splat | one picture to a full-sphere splat: a floorless redraw, an eye-level orbit, guided orbits from a coarse splat's depth-clay guides, RelayVSR, training, and a second stage of 2 MP relay-hires rings with the DMAD 4-step LoRA and Real-ESRGAN x2plus before a fine-tune; packs `graft-core-nodes`, `graft-restore` and `graft-3d`; [family page](families/h3-image-to-splat.md) |
 | Direct3D-V3 | the 512, 1024 and 1536 stages (1.1 and 1.0; bf16, fp16 or float32) and the DINOv3 ViT-H+/16 image encoder; a coarse mesh and a picture to a detailed mesh; pack `graft-3d`; [family page](families/direct3d-v3.md) |
 | SeedVR2 | the 3B and 7B one-step restoration transformers (fp8 or fp16) and the video VAE, for image and video upscaling; pack `graft-restore`; [family page](families/seedvr2.md) |
 | RelayVSR | the reference model and the streaming decoder for 4x and 2x video super-resolution; pack `graft-restore`; [family page](families/relayvsr.md) |

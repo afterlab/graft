@@ -729,6 +729,10 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     scan("z/loras/minimax_h3_fl2v_turbo_8step.safetensors", h3);
     scan("z/loras/minimax_h3_ref2v_turbo_4step.safetensors", h3);
     scan("z/loras/minimax_h3_regenerate_2k.safetensors", h3);
+    scan(
+        "z/loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+        h3,
+    );
     let speech = |width: u64| {
         [
             (
@@ -769,6 +773,7 @@ fn video_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
             "text_encoder - gemma4u_12b z/text_encoders/gemma4-12b-ltx-2.5.safetensors",
             "diffusion_model h3 - z/minimax_h3_t2va.safetensors",
             "diffusion_model h3 - z/minimax_h3_ref2va.safetensors",
+            "diffusion_model h3 - z/minimax_h3_fl2va_pruned-Q4_K.gguf",
             "diffusion_model h3_image - z/minimax_h3_image.safetensors",
             "vae h3_image - z/vae/minimax_h3_image_vae.safetensors",
             "vae h3 - z/vae/minimax_h3_video_vae.safetensors",
@@ -1011,7 +1016,7 @@ fn restoration_files(rules: &[PluginModelRule]) -> Vec<ModelEntry> {
     files
 }
 
-/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1) and the face restoration pickles, as the registry names them
+/// The 3D files of alpha.7 (TRELLIS.2, Pixal3D, Hunyuan3D 2.1, later Apple Sharp and Apple FLiTo) and the face restoration pickles, as the registry names them
 /// once downloaded or placed by hand: the kinds and architectures the open slots of the templates ask for.
 fn mesh_and_face_files() -> Vec<ModelEntry> {
     let files = [
@@ -1031,12 +1036,14 @@ fn mesh_and_face_files() -> Vec<ModelEntry> {
         "image_encoder dinov3 - z/image_encoders/dino_v3_vit_h_bf16.safetensors",
         "image_encoder dinov3 - z/image_encoders/dino_v3_L_naf_fp32.safetensors",
         "mesh_model hunyuan3d - z/mesh_models/hunyuan_3d_v2.1.safetensors",
+        "mesh_model sharp - z/mesh_models/sharp_2572gikvuh.pt",
         "diffusion_model seedvr2 3b z/diffusion_models/seedvr2_3b_fp8_e4m3fn.safetensors",
         "vae seedvr2 - z/vae/ema_vae_fp16.safetensors",
         "face_restore - - z/facerestore_models/GFPGANv1.4.pth",
         "face_restore - - z/facerestore_models/RestoreFormer++.ckpt",
         "annotator - - z/annotators/face_detection_yunet_2023mar.onnx",
         "upscale - - z/upscale_models/RealESRGAN_x4plus.pth",
+        "upscale - - z/upscale_models/RealESRGAN_x2plus.pth",
         "matting birefnet - z/matting/BiRefNet.safetensors",
     ];
     let folders = [
@@ -1045,6 +1052,7 @@ fn mesh_and_face_files() -> Vec<ModelEntry> {
         "mesh_model hunyuan3d_paint - z/mesh_models/hunyuan3d-paintpbr-v2-1",
         // where the download Unlimited-SVG (bf16) puts the release's folder
         "captioner unlimited_svg - z/captioner/graft.core/unlimited-svg",
+        "mesh_model flito - z/mesh_models/flito_1step_diffusers",
     ];
     let mut all: Vec<ModelEntry> = files.into_iter().map(given).collect();
     for line in folders {

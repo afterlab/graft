@@ -9,13 +9,13 @@
 mod actions;
 mod grid;
 mod guides;
-mod item;
+pub(crate) mod item;
 mod keys;
 mod manifest_diff;
 mod mask;
 mod options;
 pub(crate) mod overlay;
-mod route;
+pub(crate) mod route;
 mod panel;
 mod scopes;
 mod split;

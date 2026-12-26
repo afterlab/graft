@@ -758,6 +758,91 @@ mod tests {
         let _ = std::fs::remove_file(&index);
     }
 
+    /// The 3D pack's FLiTo rule (from its manifest) on the diffusers folder FLiTo comes in, which has no config.json of its own:
+    /// the folder is one FLiTo model; its parts, each with a config.json and weights, are not models of their own.
+    #[test]
+    fn the_flito_folder_is_one_model_and_its_parts_are_not() {
+        let root =
+            std::env::temp_dir().join(format!("graft-registry-flito-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |f: &str| {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            if f.ends_with(".safetensors") {
+                let mut bytes = 2u64.to_le_bytes().to_vec();
+                bytes.extend_from_slice(b"{}");
+                std::fs::write(&p, bytes).unwrap();
+            } else {
+                std::fs::write(&p, "{}").unwrap();
+            }
+        };
+        put("mesh_models/flito_1step_diffusers/modular_model_index.json");
+        put("mesh_models/flito_1step_diffusers/LICENSE");
+        for part in [
+            "transformer",
+            "image_adapter",
+            "voxel_decoder",
+            "occupancy_decoder",
+            "gaussian_decoder",
+            "mesh_voxel_decoder",
+            "mesh_decoder",
+        ] {
+            put(&format!(
+                "mesh_models/flito_1step_diffusers/{part}/config.json"
+            ));
+            put(&format!(
+                "mesh_models/flito_1step_diffusers/{part}/diffusion_pytorch_model.safetensors"
+            ));
+        }
+        put("mesh_models/flito_1step_diffusers/image_encoder/config.json");
+        put("mesh_models/flito_1step_diffusers/image_encoder/model.safetensors");
+        let manifest: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../python/plugins/graft-3d/graft-plugin.json"),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let rules: Vec<PluginModelRule> = manifest["model_rules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["arch"] == "flito")
+            .map(|r| PluginModelRule {
+                plugin: serde_json::from_value(serde_json::json!("graft.mesh3d")).unwrap(),
+                spec: serde_json::from_value(r.clone()).unwrap(),
+            })
+            .collect();
+        assert_eq!(rules.len(), 1, "the 3D pack declares one FLiTo folder rule");
+        let index = root.with_extension("index.json");
+        let reg = ModelRegistry::open(
+            vec![ModelRoot {
+                path: root.clone(),
+                layout: RootLayout::Comfy,
+                read_only: true,
+            }],
+            index.clone(),
+        )
+        .unwrap();
+        reg.set_plugin_rules(rules);
+        reg.scan().unwrap();
+        let folders = reg.list(&ModelQuery {
+            folder: Some(true),
+            ..ModelQuery::default()
+        });
+        assert_eq!(
+            folders.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+            ["mesh_models/flito_1step_diffusers"]
+        );
+        let d = &folders[0].detected;
+        assert_eq!(d.kind.as_str(), "mesh_model");
+        assert_eq!(d.arch.as_ref().map(|a| a.as_str()), Some("flito"));
+        assert!(d.unsupported.is_none(), "{:?}", d.unsupported);
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_file(&index);
+    }
+
     /// The speech pack's own rules on the folders its models come in: spaCy, Chatterbox and Perth have no
     /// config.json; Florence-2 has Whisper's four files but its config says florence2, so it is no Whisper;
     /// a Cohere Transcribe folder is an stt model of its own arch; a VoxCPM2 folder (its config says architecture, no model_type) is a tts one; so is an OmniVoice folder (model_type omnivoice, its audio tokenizer inside).

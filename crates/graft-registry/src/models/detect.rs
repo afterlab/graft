@@ -158,6 +158,26 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     )
                     .arch("hunyuan3d");
                 }
+                // Apple Sharp is released as a pickle only (`sharp_2572gikvuh.pt`), read weights-only by the 3D pack.
+                ("mesh_model", Some("sharp")) => {
+                    return Detected::new(
+                        "mesh_model",
+                        "pickle in mesh_models named as the Apple Sharp release (sharp_*.pt; never parsed here; read weights-only)",
+                    )
+                    .arch("sharp");
+                }
+                // Apple's own FLiTo release is Lightning checkpoints (`flito_1step.ckpt`, `lito_new_ft_voxel.ckpt`, ...): listed as
+                // FLiTo, with the reason Graft does not open them and the folder it reads instead.
+                ("mesh_model", Some("flito")) => {
+                    return Detected::new(
+                        "mesh_model",
+                        "pickle in mesh_models named as Apple's FLiTo release (flito_*.ckpt, lito_*.ckpt; never parsed)",
+                    )
+                    .arch("flito")
+                    .unsupported(
+                        "Apple's Lightning checkpoint of FLiTo (a pickle of the training state), which Graft does not open: Graft reads FLiTo from the diffusers folder flito_1step_diffusers (OzzyGT/flito_1step_diffusers on Hugging Face)",
+                    );
+                }
                 // InstantID's adapter is released as a pickle only (`ip-adapter.bin`), read weights-only by the control plugin.
                 ("identity_adapter", _) if hint.name.as_deref().is_some_and(is_instantid) => {
                     let mut d = Detected::new(
@@ -169,7 +189,7 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
                     return d;
                 }
                 _ => d.unsupported(
-                    "pickle file outside the detector, SAM, upscale, annotator, face_restore and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision, an InstantID adapter in identity, a Hunyuan3D 2.1 checkpoint in mesh_models, a Demucs v4 release in stems, an MMAudio flow transformer in mmaudio nor MOSS-SoundEffect's DAC decoder in vae (never parsed)",
+                    "pickle file outside the detector, SAM, upscale, annotator, face_restore and t2i_adapter folders, and neither an EVA02-CLIP-L file in clip_vision, an InstantID adapter in identity, a Hunyuan3D 2.1 checkpoint, the Apple Sharp release or Apple's FLiTo release in mesh_models, a Demucs v4 release in stems, an MMAudio flow transformer in mmaudio nor MOSS-SoundEffect's DAC decoder in vae (never parsed)",
                 ),
             }
         }
@@ -742,6 +762,61 @@ mod pickle_tests {
             "checkpoints/hunyuan3d-dit-v2-1/model.fp16.ckpt",
         ] {
             assert!(entry(path).detected.unsupported.is_some(), "{path}");
+        }
+    }
+
+    /// The Apple Sharp release as Apple names it and renamed copies whose name says Sharp; another pickle there, a Sharp file
+    /// of another format, and the release in another folder stay unsupported.
+    #[test]
+    fn the_sharp_release_in_mesh_models_is_a_sharp_model() {
+        for path in [
+            "mesh_models/sharp_2572gikvuh.pt",
+            "3d/mesh_models/Apple-Sharp.pt",
+            "mesh_models/sharp/sharp_2572gikvuh.pt",
+        ] {
+            let d = entry(path).detected;
+            assert_eq!(d.kind.as_str(), "mesh_model", "{path}");
+            assert_eq!(d.arch.as_ref().map(|a| a.as_str()), Some("sharp"), "{path}");
+            assert!(d.unsupported.is_none(), "{path}");
+        }
+        for path in [
+            "mesh_models/sharpness.pt",
+            "mesh_models/sharp_2572gikvuh.ckpt",
+            "checkpoints/sharp_2572gikvuh.pt",
+            "mesh_models/model.pt",
+        ] {
+            let d = entry(path).detected;
+            assert!(
+                d.unsupported.is_some() || d.arch.as_ref().map(|a| a.as_str()) != Some("sharp"),
+                "{path}"
+            );
+        }
+    }
+
+    /// Apple's FLiTo release files in mesh_models are FLiTo, refused with the folder Graft reads; the same names elsewhere, or
+    /// other pickles there, are not FLiTo.
+    #[test]
+    fn apples_flito_checkpoints_in_mesh_models_name_the_folder_graft_reads() {
+        for path in [
+            "mesh_models/flito_1step.ckpt",
+            "mesh_models/apple/flito_4step_dmdinit.ckpt",
+            "mesh_models/lito_new_ft_voxel.ckpt",
+            "3d/mesh_models/lito_ovoxel_head.ckpt",
+        ] {
+            let d = entry(path).detected;
+            assert_eq!(d.kind.as_str(), "mesh_model", "{path}");
+            assert_eq!(d.arch.as_ref().map(|a| a.as_str()), Some("flito"), "{path}");
+            let why = d.unsupported.as_deref().unwrap_or_default();
+            assert!(why.contains("flito_1step_diffusers"), "{path}: {why}");
+        }
+        for path in [
+            "checkpoints/flito_1step.ckpt",
+            "mesh_models/flito_1step.pt",
+            "mesh_models/model.ckpt",
+            "mesh_models/myflito.ckpt",
+        ] {
+            let d = entry(path).detected;
+            assert_ne!(d.arch.as_ref().map(|a| a.as_str()), Some("flito"), "{path}");
         }
     }
 

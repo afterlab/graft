@@ -68,6 +68,10 @@
       "title": "Direct3D-V3"
     },
     {
+      "id": "flito",
+      "title": "Apple FLiTo"
+    },
+    {
       "id": "hunyuan3d_paint",
       "title": "Hunyuan3D 2.1 paint",
       "latent": {
@@ -98,6 +102,10 @@
         "channels": 1024,
         "downscale": 16
       }
+    },
+    {
+      "id": "sharp",
+      "title": "Apple Sharp"
     }
   ],
   "opaque_types": [
@@ -145,6 +153,11 @@
       "kind": "graft.mesh3d.pixal3d_prompt",
       "title": "Pixal3D prompt",
       "description": "Prepared object views and the cameras Pixal3D projects through."
+    },
+    {
+      "kind": "graft.mesh3d.splat",
+      "title": "Splat",
+      "description": "3D Gaussians: centres, log scales, unit rotations, logit opacities and spherical harmonics up to degree 3, with their axis convention (OpenCV or OpenGL) and up vector."
     }
   ],
   "nodes": [
@@ -490,6 +503,147 @@
       "category_labels": {
         "3d": "3D",
         "3d/direct3d": "Direct3D-V3"
+      }
+    },
+    {
+      "id": "FinetuneSplat",
+      "version": "1.0",
+      "title": "Fine-tune splat",
+      "category": "3d/splat",
+      "description": "Go on training a splat on new frames with their cameras, such as camera rings redrawn sharper and re-matted (the second stage of the H3 splat workflow): every frame is used, MCMC grows the Gaussians up to the cap, the centres start at 0.35 of the first run's rate, and the cameras stay as given unless pose_refine is on.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The frames' cameras (Solve cameras, or a render's cameras).",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "description": "The frames the cameras belong to, in their order (Solve cameras' frames output).",
+          "constraints": {}
+        },
+        {
+          "name": "mattes",
+          "ty": "Mask",
+          "description": "The subject's matte per frame (BiRefNet); trained against, and the PSNR is measured in it.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 10,
+            "max": 200000,
+            "step": 100
+          },
+          "default": 30000
+        },
+        {
+          "name": "sh_degree",
+          "ty": "Int",
+          "label": "SH degree",
+          "constraints": {
+            "min": 0,
+            "max": 3
+          },
+          "default": 1
+        },
+        {
+          "name": "cap_max",
+          "ty": "Int",
+          "constraints": {
+            "min": 1000,
+            "max": 5000000,
+            "step": 1000
+          },
+          "default": 650000
+        },
+        {
+          "name": "alpha_weight",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.2
+        },
+        {
+          "name": "pose_refine",
+          "ty": "Bool",
+          "description": "Gently refine the cameras (rate 5e-5 from step 1,000), for a newly generated ring.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 2147483647
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>"
+        },
+        {
+          "name": "views",
+          "ty": "Image"
+        },
+        {
+          "name": "held_psnr",
+          "ty": "Float",
+          "label": "held-out PSNR"
+        },
+        {
+          "name": "info",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:finetune_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "gaussian splat fine-tune",
+        "h3 splat",
+        "polish splat",
+        "refine splat",
+        "stage 2"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
       }
     },
     {
@@ -1108,6 +1262,386 @@
       }
     },
     {
+      "id": "ImageToMeshFLiTo",
+      "version": "1.0",
+      "title": "Image to mesh (FLiTo)",
+      "category": "3d/mesh",
+      "description": "Turn a picture of one object into a triangle mesh with Apple FLiTo in one step: as Image to splat (FLiTo), then LiTo's mesh decoder gives an SDF on a 256^3 grid around the occupied cells and FlexiCubes makes its surface; each vertex takes the colour of its nearest Gaussians. The mesh is dense (about a million faces for an object; Clean up mesh can simplify it), y up with the picture's camera in front, the object inside [-1, 1]^3, so it stands upright in a GLB. Needs a folder with the mesh decoders.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<flito>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One picture of one object.",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha (1 = object): Remove background gives it, or Load image reads it from a PNG's transparency. FLiTo sees the object on black.",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "fill_ratio",
+          "ty": "Float",
+          "description": "How much of the square the object fills; the square is centred on the picture's centre, so keep the object near it.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.8
+        },
+        {
+          "name": "occupancy_threshold",
+          "ty": "Float",
+          "description": "How sure the model must be that a cell of the 64^3 grid belongs to the object; lower keeps more cells.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 0.99,
+            "step": 0.01
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "ty": "Opaque<graft.mesh3d.mesh>"
+        },
+        {
+          "name": "faces",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.flito.nodes:image_to_mesh_flito",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "apple flito",
+        "flexicubes",
+        "flito",
+        "glb",
+        "image to 3d",
+        "image to mesh",
+        "object",
+        "one step",
+        "sdf"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/mesh": "Mesh"
+      }
+    },
+    {
+      "id": "ImageToSplatFLiTo",
+      "version": "1.0",
+      "title": "Image to splat (FLiTo)",
+      "category": "3d/splat",
+      "description": "Turn a picture of one object into 3D Gaussians with Apple FLiTo in one step: the object (cut out by the mask) is centred in a 518 x 518 square, FLiTo generates LiTo's latent tokens from noise of the seed, and LiTo's decoders place 64 Gaussians with view-dependent colour (spherical harmonics of degree 3) in every occupied cell of a 64^3 grid, about 870,000 for an object. The splat is in OpenGL axes: y up, the picture's camera in front (+z), the object inside [-1, 1]^3. The back is guessed.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<flito>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One picture of one object.",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "The object's alpha (1 = object): Remove background gives it, or Load image reads it from a PNG's transparency. FLiTo sees the object on black.",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        {
+          "name": "fill_ratio",
+          "ty": "Float",
+          "description": "How much of the square the object fills; the square is centred on the picture's centre, so keep the object near it.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.05,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.8
+        },
+        {
+          "name": "occupancy_threshold",
+          "ty": "Float",
+          "description": "How sure the model must be that a cell of the 64^3 grid belongs to the object; lower keeps more cells.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.01,
+            "max": 0.99,
+            "step": 0.01
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.flito.nodes:image_to_splat_flito",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "apple flito",
+        "flito",
+        "gaussian splat",
+        "image to 3d",
+        "image to splat",
+        "object",
+        "one step"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "ImageToSplatSharp",
+      "version": "1.0",
+      "title": "Image to splat (Sharp)",
+      "category": "3d/splat",
+      "description": "Turn one photo into about 1.2 million 3D Gaussians in one pass of Apple Sharp: the photo is stretched to 1536 x 1536 as the release does, Sharp predicts a two-layer metric depth and two layers of Gaussians on a 768 x 768 grid, and they are placed in metres through the photo's own camera. The splat is in OpenCV axes (x right, y down, z forward) with the photo's camera at the origin looking along +z, so a camera can move from there by real distances (Render splat camera move; fov, width and height are the photo's camera for it). The camera comes from focal_mm (35 mm equivalent, as Load photo and focal length reads it from the photo) or, when above 0, fov. Views near the photo's look best: what the photo does not show is guessed.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<sharp>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "focal_mm",
+          "ty": "Float",
+          "label": "Focal length (mm)",
+          "description": "35 mm equivalent focal length of the photo's camera; 30 when unknown, as the release assumes.",
+          "constraints": {
+            "min": 1.0,
+            "max": 2000.0,
+            "step": 0.5
+          },
+          "default": 30.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "FOV",
+          "description": "Field of view across the photo's width, degrees; 0 = from the focal length.",
+          "constraints": {
+            "min": 0.0,
+            "max": 170.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "fov",
+          "ty": "Float"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.sharp.nodes:image_to_splat_sharp",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "apple sharp",
+        "depth",
+        "gaussian splat",
+        "metric",
+        "novel view",
+        "photo to splat",
+        "sharp",
+        "view synthesis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "LoadCameras",
+      "version": "1.0",
+      "title": "Load cameras",
+      "category": "3d/splat",
+      "description": "Read cameras written by Save cameras (a .cameras.safetensors file).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<application/vnd.graft.cameras+safetensors>",
+          "constraints": {
+            "extensions": [
+              "safetensors"
+            ]
+          },
+          "widget": {
+            "file": {
+              "extensions": [
+                "safetensors"
+              ]
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:load_cameras",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera poses",
+        "h3 splat",
+        "import cameras",
+        "load cameras",
+        "poses file"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "LoadDINOv3",
       "version": "1.1",
       "title": "Load DINOv3 encoder",
@@ -1335,6 +1869,100 @@
       }
     },
     {
+      "id": "LoadFLiTo",
+      "version": "1.0",
+      "title": "Load Apple FLiTo",
+      "category": "loaders/3d",
+      "description": "Read Apple FLiTo from its diffusers folder (flito_1step_diffusers, 5.5 GB of safetensors: the DINOv2 encoder, the image adapter, the transformer and LiTo's decoders); every part is checked against its config. Apple's own release is Lightning checkpoints (.ckpt pickles) and is refused with the reason. auto computes in bf16 on a GPU, as the published examples were made, and in fp32 on the CPU. The weights are under Apple's Machine Learning Research Model licence: research only, not for commercial use.",
+      "inputs": [
+        {
+          "name": "folder",
+          "ty": "ModelDir<mesh_model>",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "flito"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "auto: bf16 on a GPU, fp32 on the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<flito>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.flito.nodes:load_flito",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "apple flito",
+        "flito",
+        "gaussian splat",
+        "image to 3d",
+        "lito",
+        "load diffusion model",
+        "mesh",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
       "id": "LoadHunyuan3D",
       "version": "1.0",
       "title": "Load Hunyuan3D 2.1",
@@ -1551,6 +2179,72 @@
       }
     },
     {
+      "id": "LoadPhotoFocalLength",
+      "version": "1.0",
+      "title": "Load photo and focal length",
+      "category": "3d/splat",
+      "description": "Read a photo and the focal length its camera wrote in it (EXIF), for nodes that need the camera, such as Image to splat (Sharp). The focal length is the 35 mm equivalent: FocalLengthIn35mmFilm, else FocalLength (a value below 10 mm is a phone's real focal length and is multiplied by 8.4), else 30 mm, as Apple's Sharp reads it; from_exif says whether the photo had one. fov is the matching angle across the photo's width. The picture is read as Load image reads it (turned upright by its EXIF orientation).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/*>",
+          "widget": {
+            "image": {}
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "focal_mm",
+          "ty": "Float"
+        },
+        {
+          "name": "fov",
+          "ty": "Float"
+        },
+        {
+          "name": "from_exif",
+          "ty": "Bool"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.sharp.nodes:load_photo_focal_length",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera",
+        "exif",
+        "field of view",
+        "focal length",
+        "load image",
+        "photo",
+        "sharp"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "LoadPixal3DEncoder",
       "version": "1.1",
       "title": "Load Pixal3D encoder",
@@ -1754,6 +2448,151 @@
       "category_labels": {
         "3d": "3D",
         "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadSharp",
+      "version": "1.0",
+      "title": "Load Apple Sharp",
+      "category": "loaders/3d",
+      "description": "Read Apple Sharp from the release's checkpoint (sharp_2572gikvuh.pt, 2.8 GB). The file is a PyTorch pickle and is opened only with the weights-only reader: tensors alone, no code runs; anything else, or another model's file, is refused with the reason. Sharp computes in fp32, as the release does. The weights are under Apple's Machine Learning Research Model licence: research only, not for commercial use.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<mesh_model>",
+          "widget": {
+            "model": {
+              "kind": "mesh_model",
+              "arch": "sharp"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<sharp>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.sharp.nodes:load_sharp",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "apple sharp",
+        "gaussian splat",
+        "load diffusion model",
+        "ml-sharp",
+        "monocular",
+        "photo to 3d",
+        "sharp",
+        "UNETLoader",
+        "view synthesis"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "loaders/3d": "3D models"
+      }
+    },
+    {
+      "id": "LoadSplat",
+      "version": "1.0",
+      "title": "Load splat",
+      "category": "3d/splat",
+      "description": "Read 3D Gaussians from a standard 3DGS binary PLY (the INRIA layout) or an SPZ file. A PLY is read in OpenCV axes (as 3DGS training writes them) unless Graft's own comment in it says otherwise; an SPZ is read in OpenGL axes, as the format stores them. A mesh or point-cloud PLY, or a damaged file, is refused with the reason.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<model/x-gaussian-splat>",
+          "constraints": {
+            "extensions": [
+              "ply",
+              "spz"
+            ]
+          },
+          "widget": {
+            "file": {
+              "extensions": [
+                "ply",
+                "spz"
+              ]
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:load_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "gaussian splat",
+        "import splat",
+        "open splat",
+        "ply",
+        "spz"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
       }
     },
     {
@@ -2671,6 +3510,50 @@
       }
     },
     {
+      "id": "PreviewSplat",
+      "version": "1.0",
+      "title": "Preview splat",
+      "category": "preview",
+      "description": "Show the Gaussians in the splat viewer (the node's picture and the Outputs panel, where it orbits, pans and zooms) without saving them: a temporary PLY.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<model/x-gaussian-splat>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:preview_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "gaussian splat",
+        "show splat",
+        "view splat"
+      ]
+    },
+    {
       "id": "RenderMesh",
       "version": "1.0",
       "title": "Render mesh preview",
@@ -2799,6 +3682,672 @@
       }
     },
     {
+      "id": "RenderSplat",
+      "version": "1.0",
+      "title": "Render splat",
+      "category": "3d/splat",
+      "description": "Pictures of the Gaussians from orbit cameras around their centre: one (`frames` 1) or an orbit of `frames` views turning `turn` degrees about the up axis, as an image batch, the coverage mask and a video. A pure PyTorch rasteriser (CPU or CUDA) that draws by the splat viewer's rules.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "1 = a single picture; more = evenly spaced orbit views.",
+          "constraints": {
+            "min": 1,
+            "max": 720
+          },
+          "default": 1
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 16,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 16,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "yaw",
+          "ty": "Float",
+          "description": "Start angle about the up axis, degrees; 0 looks along the scene's forward axis (where a photo's camera was).",
+          "constraints": {
+            "min": -360.0,
+            "max": 360.0,
+            "step": 1.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "pitch",
+          "ty": "Float",
+          "description": "Camera elevation, degrees.",
+          "constraints": {
+            "min": -89.0,
+            "max": 89.0,
+            "step": 1.0
+          },
+          "default": 0.0
+        },
+        {
+          "name": "turn",
+          "ty": "Float",
+          "description": "Degrees the orbit turns over its frames.",
+          "constraints": {
+            "min": -1080.0,
+            "max": 1080.0,
+            "step": 5.0
+          },
+          "default": 360.0
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "FOV",
+          "description": "Across the shorter side, degrees.",
+          "constraints": {
+            "min": 5.0,
+            "max": 150.0,
+            "step": 1.0
+          },
+          "default": 40.0
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "1 frames the whole scene; more comes closer.",
+          "constraints": {
+            "min": 0.05,
+            "max": 50.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "widget": {
+            "color": {
+              "alpha": false
+            }
+          },
+          "constraints": {},
+          "default": "#212124"
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Frame rate of the video output.",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 24.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:render_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs render",
+        "gaussian splat render",
+        "novel view",
+        "splat orbit",
+        "splat video",
+        "turntable"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "RenderSplatCameraMove",
+      "version": "1.0",
+      "title": "Render splat camera move",
+      "category": "3d/splat",
+      "description": "Move a camera by real distances from where a photo was taken and film the Gaussians, as Apple Sharp's release renders its videos: rotate forward (side to side while moving in and out), rotate (a circle facing the scene), swipe (left to right) or shake (side to side, then up and down). The camera starts at the origin looking along +z (OpenCV axes, as Image to splat (Sharp) gives the splat) and keeps looking at a point at the scene's near depth (its 10th percentile, at least 2 m). How far it moves follows the nearest part of the scene: sideways disparity times the view's diagonal times that depth, forward zoom times that depth. Pictures, coverage mask and video; CPU or CUDA.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "move",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "rotate forward",
+              "rotate",
+              "swipe",
+              "shake"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "rotate forward"
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "constraints": {
+            "min": 2,
+            "max": 720
+          },
+          "default": 60
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 16,
+            "max": 4096
+          },
+          "default": 768
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 16,
+            "max": 4096
+          },
+          "default": 512
+        },
+        {
+          "name": "fov",
+          "ty": "Float",
+          "label": "FOV",
+          "description": "Across the width, degrees: the photo's own (Image to splat (Sharp) gives it) keeps the first frame as the photo.",
+          "constraints": {
+            "min": 5.0,
+            "max": 170.0,
+            "step": 0.5
+          },
+          "default": 60.0
+        },
+        {
+          "name": "disparity",
+          "ty": "Float",
+          "description": "Sideways reach, as the release's max_disparity.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.08
+        },
+        {
+          "name": "zoom",
+          "ty": "Float",
+          "description": "Forward reach, as the release's max_zoom.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.15
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "widget": {
+            "color": {
+              "alpha": false
+            }
+          },
+          "constraints": {},
+          "default": "#000000"
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 30.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.sharp.nodes:render_splat_camera_move",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera move",
+        "dolly",
+        "gaussian splat render",
+        "novel view",
+        "parallax",
+        "shake",
+        "sharp",
+        "splat video",
+        "swipe"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "RenderSplatGuides",
+      "version": "1.0",
+      "title": "Render splat camera guides",
+      "category": "3d/splat",
+      "description": "Guide videos of a (coarse) splat for orbits a video model cannot find by itself: high (45 degrees), overhead (65 up to 84 and back) and low (-42, under a floorless subject), in depth clay (shape without colour, so unseen sides do not bleed) or colour, 480 px high, and each orbit's first frame as a colour still 1152 px high to anchor it.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The splat's cameras (their first video sets the up, the front and the distance).",
+          "constraints": {}
+        },
+        {
+          "name": "length",
+          "ty": "Int",
+          "description": "Frames per orbit.",
+          "constraints": {
+            "min": 2,
+            "max": 720
+          },
+          "default": 124
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "depth_clay",
+              "rgb"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "depth_clay"
+        },
+        {
+          "name": "high_elevation",
+          "ty": "Float",
+          "constraints": {
+            "min": 15.0,
+            "max": 70.0,
+            "step": 1.0
+          },
+          "default": 45.0
+        },
+        {
+          "name": "overhead_peak",
+          "ty": "Float",
+          "constraints": {
+            "min": 65.0,
+            "max": 88.0,
+            "step": 1.0
+          },
+          "default": 84.0
+        },
+        {
+          "name": "low_elevation",
+          "ty": "Float",
+          "description": "-42 under a floorless subject, -22 over a floor.",
+          "constraints": {
+            "min": -65.0,
+            "max": -10.0,
+            "step": 1.0
+          },
+          "default": -42.0
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 1.0,
+            "max": 120.0,
+            "step": 1.0
+          },
+          "default": 24.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "high_guide",
+          "ty": "Video"
+        },
+        {
+          "name": "high_f0",
+          "ty": "Image"
+        },
+        {
+          "name": "overhead_guide",
+          "ty": "Video"
+        },
+        {
+          "name": "overhead_f0",
+          "ty": "Image"
+        },
+        {
+          "name": "low_guide",
+          "ty": "Video"
+        },
+        {
+          "name": "low_f0",
+          "ty": "Image"
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The three orbits' cameras."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:render_splat_guides",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera control",
+        "camera guide",
+        "depth clay",
+        "guide video",
+        "h3 splat",
+        "overhead orbit",
+        "under orbit"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "RenderSplatRings",
+      "version": "1.0",
+      "title": "Render splat camera rings",
+      "category": "3d/splat",
+      "description": "Pictures of a trained splat along its cameras: one ring per video the cameras came from (resampled to ring_length frames), and a close orbit of the head and upper body that waves from -15 to +25 degrees, for redrawing sharper and fine-tuning on. Rings past the last are its first frame. The rings' cameras come out for Fine-tune splat.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The trained splat's cameras (Train splat's cameras output).",
+          "constraints": {}
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 768
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 1152
+        },
+        {
+          "name": "ring_length",
+          "ty": "Int",
+          "description": "Frames per ring.",
+          "constraints": {
+            "min": 2,
+            "max": 720
+          },
+          "default": 124
+        },
+        {
+          "name": "head_ring",
+          "ty": "Bool",
+          "description": "Add the close, waving orbit of the head and upper body.",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "ring_1",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_2",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_3",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_4",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_5",
+          "ty": "Image"
+        },
+        {
+          "name": "ring_6",
+          "ty": "Image"
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "description": "Every ring, in order."
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The rings' cameras, one group per ring."
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:render_splat_rings",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera rings",
+        "consistency polish",
+        "h3 splat",
+        "polish rings",
+        "redraw rings",
+        "splat orbit"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "SaveCameras",
+      "version": "1.0",
+      "title": "Save cameras",
+      "category": "3d/splat",
+      "description": "Write cameras (Solve cameras, Train splat's refined cameras) to `<prefix>_NNNNN.cameras.safetensors` in the output folder: every frame's pose and intrinsics, the frame size, the videos they came from and the solved frames, so that a later workflow can render and fine-tune the splat they belong to (Load cameras). A solve's depth and seed points are not kept.",
+      "inputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<application/vnd.graft.cameras+safetensors>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:save_cameras",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera poses",
+        "export cameras",
+        "h3 splat",
+        "poses file",
+        "save cameras"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
       "id": "SaveMesh",
       "version": "1.0",
       "title": "Save mesh",
@@ -2884,6 +4433,375 @@
       "category_labels": {
         "3d": "3D",
         "3d/mesh": "Mesh"
+      }
+    },
+    {
+      "id": "SaveSplat",
+      "version": "1.0",
+      "title": "Save splat",
+      "category": "3d/splat",
+      "description": "Write the Gaussians to `<prefix>_NNNNN.ply` (the standard 3DGS binary PLY that splat viewers and editors read) or `.spz` (Niantic's compressed format, about a tenth of the size, in OpenGL axes) in the output folder. With `poster`, a PNG preview is written beside it.",
+      "inputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "folder",
+          "ty": "String",
+          "description": "Where to save. Empty: the outputs folder (the project's, else the one in Preferences). A relative folder is inside it, and a missing one is made. In a folder set here, files Graft did not write are never replaced.",
+          "widget": {
+            "folder": {}
+          },
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "ply",
+              "spz"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "ply"
+        },
+        {
+          "name": "poster",
+          "ty": "Bool",
+          "description": "Also write `<file>.png`, a 512 px preview from the front.",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<model/x-gaussian-splat>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:save_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "export splat",
+        "gaussian splat",
+        "ply",
+        "save 3d",
+        "spz"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "SplatReferenceViews",
+      "version": "1.0",
+      "title": "Splat reference views",
+      "category": "3d/splat",
+      "description": "From the first video of solved or trained cameras: the frames nearest the front, right, back and left, the face of a clean picture cut where the front frame's head is, a grid of six head crops (front, front-right, right, back, left, front-left) and a sheet of the picture with the right, back and left frames, on neutral grey.",
+      "inputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mattes",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "picture",
+          "ty": "Image",
+          "description": "The clean opening picture (background removed): the sharpest front and face.",
+          "constraints": {}
+        },
+        {
+          "name": "head_size",
+          "ty": "Float",
+          "description": "The head's share of the matte's height.",
+          "constraints": {
+            "min": 0.15,
+            "max": 0.6,
+            "step": 0.01
+          },
+          "default": 0.34
+        }
+      ],
+      "outputs": [
+        {
+          "name": "front",
+          "ty": "Image"
+        },
+        {
+          "name": "right",
+          "ty": "Image"
+        },
+        {
+          "name": "back",
+          "ty": "Image"
+        },
+        {
+          "name": "left",
+          "ty": "Image"
+        },
+        {
+          "name": "face_front",
+          "ty": "Image"
+        },
+        {
+          "name": "face_grid",
+          "ty": "Image"
+        },
+        {
+          "name": "body_sheet",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:splat_reference_views",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "character sheet",
+        "face crop",
+        "h3 splat",
+        "head grid",
+        "reference views",
+        "turnaround"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
+      }
+    },
+    {
+      "id": "TrainSplat",
+      "version": "1.0",
+      "title": "Train splat",
+      "category": "3d/splat",
+      "description": "3D Gaussians fitted to frames with known cameras: MCMC 3DGS (Gaussians relocated and added up to a cap, positions nudged by noise) with antialiasing, a silhouette loss against the mattes, opacity and scale regularisation and pose refinement, started from Solve cameras' seed points; every 12th frame is held out for a PSNR. The result stands upright with the first camera in front, and the refined cameras come out in the same frame. A pure-PyTorch rasteriser; the frames are read from disk one at a time.",
+      "inputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The frames' cameras (Solve cameras, or a render's cameras).",
+          "constraints": {}
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "description": "The frames the cameras belong to, in their order (Solve cameras' frames output).",
+          "constraints": {}
+        },
+        {
+          "name": "mattes",
+          "ty": "Mask",
+          "description": "The subject's matte per frame (BiRefNet); trained against, and the PSNR is measured in it.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "description": "6,000 for a coarse proxy, 30,000 for a full run.",
+          "constraints": {
+            "min": 10,
+            "max": 200000,
+            "step": 100
+          },
+          "default": 30000
+        },
+        {
+          "name": "sh_degree",
+          "ty": "Int",
+          "label": "SH degree",
+          "description": "Spherical-harmonic degree; 1 keeps generated videos' small view inconsistencies from turning into blotches.",
+          "constraints": {
+            "min": 0,
+            "max": 3
+          },
+          "default": 1
+        },
+        {
+          "name": "cap_max",
+          "ty": "Int",
+          "description": "Gaussians at most.",
+          "constraints": {
+            "min": 1000,
+            "max": 5000000,
+            "step": 1000
+          },
+          "default": 450000
+        },
+        {
+          "name": "alpha_weight",
+          "ty": "Float",
+          "description": "Weight of the silhouette loss.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.15
+        },
+        {
+          "name": "pose_refine",
+          "ty": "Bool",
+          "description": "Refine the cameras while training (from step 500).",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "antialiased",
+          "ty": "Bool",
+          "description": "Mip-Splatting's 2D filter with its opacity compensation.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "all_frames",
+          "ty": "Bool",
+          "description": "Also train on the frames between the solved ones (their cameras placed between).",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 2147483647
+          },
+          "default": 0
+        },
+        {
+          "name": "opacity_reg",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.001
+          },
+          "default": 0.01
+        },
+        {
+          "name": "scale_reg",
+          "ty": "Float",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.001
+          },
+          "default": 0.01
+        }
+      ],
+      "outputs": [
+        {
+          "name": "splat",
+          "ty": "Opaque<graft.mesh3d.splat>"
+        },
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>",
+          "description": "The refined cameras in the splat's upright frame."
+        },
+        {
+          "name": "views",
+          "ty": "Image",
+          "description": "Six azimuths by five elevations."
+        },
+        {
+          "name": "held_psnr",
+          "ty": "Float",
+          "label": "held-out PSNR"
+        },
+        {
+          "name": "info",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_3d.splat.nodes:train_splat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "3dgs",
+        "gaussian splat training",
+        "h3 splat",
+        "mcmc",
+        "orbit to splat",
+        "train gaussians",
+        "video to splat"
+      ],
+      "category_labels": {
+        "3d": "3D",
+        "3d/splat": "Splats"
       }
     },
     {
@@ -3897,6 +5815,7 @@
     "3d/hunyuan3d": "Hunyuan3D",
     "3d/mesh": "Mesh",
     "3d/pixal3d": "Pixal3D",
+    "3d/splat": "Splats",
     "3d/trellis2": "TRELLIS.2",
     "loaders/3d": "3D models"
   },
@@ -4182,6 +6101,22 @@
         }
       ],
       "description": "Direct3D-V3 sparse SDF transformer (one stage of the 512 / 1024 / 1536 cascade)"
+    },
+    {
+      "kind": "mesh_model",
+      "arch": "flito",
+      "description": "Apple FLiTo (diffusers folder: DINOv2 encoder, image adapter, transformer, LiTo voxel, occupancy, Gaussian and mesh decoders)",
+      "folder": true,
+      "files": [
+        "modular_model_index.json",
+        "transformer/config.json",
+        "transformer/*.safetensors",
+        "image_encoder/*.safetensors",
+        "image_adapter/*.safetensors",
+        "voxel_decoder/*.safetensors",
+        "occupancy_decoder/*.safetensors",
+        "gaussian_decoder/*.safetensors"
+      ]
     },
     {
       "kind": "mesh_model",
@@ -4681,6 +6616,193 @@
       }
     },
     {
+      "id": "minimax-h3-dmad-4step-lora",
+      "title": "MiniMax H3 DMAD 4-step LoRA (Kijai, relay hires)",
+      "kind": "lora",
+      "source": {
+        "type": "hugging_face",
+        "repo": "Kijai/MiniMax-H3-experimental",
+        "revision": "43680538b2fc75274b1852b41b1e9cc7956b5dfb",
+        "patterns": [
+          "loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "loras/minimax_h3_DMAD_4step_full_lora_avg_rank_39_bf16.safetensors",
+          "size": 366647000,
+          "sha256": "ddfdd94f4c9a0f32bf3649bb8e98ca20db572e4db6bcd9cca546a5b33ea32d11"
+        }
+      ],
+      "arch": "h3",
+      "license": {
+        "name": "minimax-h3-community-license",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3",
+        "note": "the repository states no licence; made from MiniMax H3, whose licence applies: not for the EU, the UK, South Korea or the US; permission needed above 20 million USD yearly revenue"
+      }
+    },
+    {
+      "id": "realesrgan-x2plus",
+      "title": "Real-ESRGAN x2plus (upscaler for the relay-hires rings)",
+      "kind": "upscale",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "RealESRGAN_x2plus.pth",
+          "size": 67061725,
+          "sha256": "c830d067d54fc767b9543a8432f36d91bc2de313584e8bbfe4ac26a47339e899",
+          "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth"
+        }
+      ],
+      "license": {
+        "name": "bsd-3-clause",
+        "url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE"
+      }
+    },
+    {
+      "id": "flito_1step_diffusers",
+      "title": "Apple FLiTo 1-step (picture to 3D Gaussians and mesh)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "OzzyGT/flito_1step_diffusers",
+        "revision": "8c8ad1a573a4ffe0ce035eaeb544d8cb9e66a09b",
+        "patterns": [
+          "modular_model_index.json",
+          "LICENSE",
+          "LICENSE_DINOv2",
+          "LICENSE_TRELLIS",
+          "image_encoder/config.json",
+          "image_encoder/model.safetensors",
+          "image_adapter/config.json",
+          "image_adapter/diffusion_pytorch_model.safetensors",
+          "transformer/config.json",
+          "transformer/diffusion_pytorch_model.safetensors",
+          "voxel_decoder/config.json",
+          "voxel_decoder/diffusion_pytorch_model.safetensors",
+          "occupancy_decoder/config.json",
+          "occupancy_decoder/diffusion_pytorch_model.safetensors",
+          "gaussian_decoder/config.json",
+          "gaussian_decoder/diffusion_pytorch_model.safetensors",
+          "mesh_voxel_decoder/config.json",
+          "mesh_voxel_decoder/diffusion_pytorch_model.safetensors",
+          "mesh_decoder/config.json",
+          "mesh_decoder/diffusion_pytorch_model.safetensors"
+        ]
+      },
+      "files": [
+        {
+          "path": "modular_model_index.json",
+          "size": 1678,
+          "sha256": "5dadea0234d0726296ba01a9a50907fbf16a4c6fd2e10e47004a7b4ed0da8b34"
+        },
+        {
+          "path": "LICENSE",
+          "size": 5815,
+          "sha256": "343c50837f76e2536440b8fd0faf5038cf75e883b49334b79a2f826f55510c5b"
+        },
+        {
+          "path": "LICENSE_DINOv2",
+          "size": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "path": "LICENSE_TRELLIS",
+          "size": 1141,
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        },
+        {
+          "path": "image_encoder/config.json",
+          "size": 1003,
+          "sha256": "03eee42f646659a9480f8911a81fdd81efeedd7ff39083c8e36398068daf72f5"
+        },
+        {
+          "path": "image_encoder/model.safetensors",
+          "size": 1217539376,
+          "sha256": "edccedab2c4e164e80833096de89a32a6e8d7365870499a066a61dbc8894b42b"
+        },
+        {
+          "path": "image_adapter/config.json",
+          "size": 221,
+          "sha256": "43ca3b33228d6da7f99b2c44f09322dff50de54a186bbd1ac550e45aea39e8ec"
+        },
+        {
+          "path": "image_adapter/diffusion_pytorch_model.safetensors",
+          "size": 3236128,
+          "sha256": "25b6b088508a3d8b36de94ba8ca09afcf6a14e9f16d3e702a23ba0bb49bc8537"
+        },
+        {
+          "path": "transformer/config.json",
+          "size": 302,
+          "sha256": "ccb69d874ce294dffc50cf128feac4968f7002026ddc894447372bd8d0b993f1"
+        },
+        {
+          "path": "transformer/diffusion_pytorch_model.safetensors",
+          "size": 2908216168,
+          "sha256": "2f0b6316d88c492529ac11729372cdb39d673ddb9e3e77e8106304fc227c51e0"
+        },
+        {
+          "path": "voxel_decoder/config.json",
+          "size": 280,
+          "sha256": "6f349cf1ffe3a79be76409ee16b4c63827670c172221d3eedcb466346c63ba5e"
+        },
+        {
+          "path": "voxel_decoder/diffusion_pytorch_model.safetensors",
+          "size": 211915224,
+          "sha256": "6b42ff36dcf27a32391f7bfc43ffa1542f91dea98ec7196e48e02d4706999a24"
+        },
+        {
+          "path": "occupancy_decoder/config.json",
+          "size": 233,
+          "sha256": "66ba5b68f82469dfb32652b93c7350733c77558a55897e5a5d3745c7c24aa82e"
+        },
+        {
+          "path": "occupancy_decoder/diffusion_pytorch_model.safetensors",
+          "size": 294691668,
+          "sha256": "7aa122e0ea083a199a441669657ae187225cb801bcd6c3db79fec896db1948bf"
+        },
+        {
+          "path": "gaussian_decoder/config.json",
+          "size": 433,
+          "sha256": "ac4b5b131963b08cf9b60a58796ea2ae5fcaf0ae00c648a8952d8d0713935a26"
+        },
+        {
+          "path": "gaussian_decoder/diffusion_pytorch_model.safetensors",
+          "size": 309283352,
+          "sha256": "ae962fd94ed28bf532c98f068d55ba0eaca28368459f13a7ed0b3a829cc69e86"
+        },
+        {
+          "path": "mesh_voxel_decoder/config.json",
+          "size": 280,
+          "sha256": "6f349cf1ffe3a79be76409ee16b4c63827670c172221d3eedcb466346c63ba5e"
+        },
+        {
+          "path": "mesh_voxel_decoder/diffusion_pytorch_model.safetensors",
+          "size": 211915224,
+          "sha256": "eef9d013cae4d68516337050253da52f148e7a263bb2735a0b2ebed3a749a137"
+        },
+        {
+          "path": "mesh_decoder/config.json",
+          "size": 362,
+          "sha256": "21a518eda5ae0962d7a02e67dcca7dbd5ae72d2f524591cbd06ee87ca5029025"
+        },
+        {
+          "path": "mesh_decoder/diffusion_pytorch_model.safetensors",
+          "size": 306073900,
+          "sha256": "acf4f3a5e10ac4459c6d90d3b1ac79e2881948f066c7f234f9488f558b1b4f17"
+        }
+      ],
+      "arch": "flito",
+      "folder": true,
+      "license": {
+        "name": "Apple Machine Learning Research Model License",
+        "url": "https://huggingface.co/OzzyGT/flito_1step_diffusers/blob/8c8ad1a573a4ffe0ce035eaeb544d8cb9e66a09b/LICENSE",
+        "note": "research only, non-commercial use; the DINOv2 encoder is Apache-2.0, the occupancy decoder (from TRELLIS) MIT"
+      }
+    },
+    {
       "id": "dinov2-giant",
       "title": "DINOv2 ViT-g/14 image encoder (Hunyuan3D paint)",
       "kind": "image_encoder",
@@ -4867,8 +6989,34 @@
         "name": "DINOv3 License (NAF: Apache-2.0)",
         "url": "https://huggingface.co/Comfy-Org/Pixal3D"
       }
+    },
+    {
+      "id": "apple-sharp",
+      "title": "Apple Sharp (photo to 3D Gaussians)",
+      "kind": "mesh_model",
+      "source": {
+        "type": "hugging_face",
+        "repo": "apple/Sharp",
+        "revision": "50753d96c1f7ad0bae4184ddfb6aa98bca975f29",
+        "patterns": [
+          "sharp_2572gikvuh.pt"
+        ]
+      },
+      "files": [
+        {
+          "path": "sharp_2572gikvuh.pt",
+          "size": 2809738232,
+          "sha256": "94211a75198c47f61fca7d739ba08a215418d8d398d48fddf023baccc24f073d"
+        }
+      ],
+      "arch": "sharp",
+      "license": {
+        "name": "Apple Machine Learning Research Model License",
+        "url": "https://huggingface.co/apple/Sharp/blob/main/LICENSE",
+        "note": "research only, non-commercial use"
+      }
     }
   ],
-  "manifest_hash": "7531be606572f0ddb7ed9d96a646b7f1ac08577a59d76882c4cf2c62db90af89",
-  "code_hash": "6150969c96c51ac72539c15ab80c745962ab8ec9243717d23bd30c32025ab9c4"
+  "manifest_hash": "d07682bc469b7bb308436a70f8730d22352e179dc962361a67512cc0d9a5c9c1",
+  "code_hash": "c23645949f27ab2639ecc070287b80e0b91fd984348e5e0acbe85aafc4b363a4"
 }

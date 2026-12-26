@@ -13,9 +13,10 @@ A frame that needs more memory than the card has free runs in overlapping parts,
 - **Window blend** (`Int`, default 4, advanced): Frames after each reference over which the old detail fades into the new one, so that texture does not jump there (0 = off, as the release).
 - **seed** (`Seed`, default {"mode": "fixed", "value": 42})
 - **scale** (`Float`, default 0.0, advanced): Output size as a multiple of the input, at most the model's native factor (0 = native: 4 or 2).
+- **detail** (`Float`, default 1.0, advanced): How much of the detail the decoder adds to the bicubic upscale of each frame is kept (1 = all, as the release).
 
 ## Outputs
 
 - **video** (`Video`)
 
-Node type `graft.restore@1.1/RelayVSRUpscaleVideo`, category `restore/relayvsr`.
+Node type `graft.restore@1.2/RelayVSRUpscaleVideo`, category `restore/relayvsr`.

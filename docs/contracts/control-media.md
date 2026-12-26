@@ -471,7 +471,7 @@ def register_hook(hook_id: str, factory: Callable[[SampleInfo, dict[str, Any]], 
 ## 9. UI media module (`crates/graft-ui/src/media/`)
 
 ```rust
-pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Mesh, Svg, Text, Json, Value, Unknown }
+pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Mesh, Svg, Material, Splat, Text, Json, Value, Unknown }
 pub fn kind_for(mime: &str, meta: &serde_json::Value) -> MediaKind;
 pub struct MediaSource { pub path: PathBuf, pub mime: String, pub meta: serde_json::Value }
 pub enum CompareMedia { Image, Video }
@@ -521,6 +521,30 @@ material on the sphere as a still. Outputs lists a material's folder once, under
 `normal_convention: "opengl" | "directx"`, `tiling` (how often it repeats across a surface), `color_space: {"basecolor": "srgb"}`
 and `maps`: `basecolor`, `normal`, `height` (16-bit grey), `roughness`, `ao` and, optionally, `metallic`, each a PNG file name
 beside it (`<name>_<map>.png`); the grey maps and the normal map are linear.
+
+## 10. Which viewer a file gets
+
+`media::kind::kind_for` (node bodies, the Outputs dock's media slot) and `viewer::route::MediaKind::for_mime` (the Outputs list) read
+the concrete mime of a record, parameters and case ignored; a dropped or opened file gets its mime from its extension
+(`MediaSource::from_path`, `viewer::item::mime_for`), except that a `.ply` or `.spz` is read for its header first, and a `.json` for a material's format line.
+
+| mime | viewer | notes |
+|---|---|---|
+| `image/*` | picture viewer (PNG drawn by the Outputs viewer itself) | `meta.role` `mask` or `latent_preview` picks the mask or latent look |
+| `video/*`, `audio/*` | video player, audio player | |
+| `model/gltf-binary`, `model/gltf+json`, `model/obj` | mesh viewer (`media/mesh`) | |
+| `model/x-gaussian-splat` | splat viewer (`media/splat`) | 3DGS binary PLY or SPZ; also a dropped or opened `.ply`/`.spz` whose header is a splat's. A mesh or point-cloud PLY stays a plain file |
+| `image/svg+xml` | SVG viewer (`media/svg`) | |
+| `application/vnd.graft.material+json` | material viewer (`media/material`) | also a `.json` file that says `graft.material` |
+| `application/vnd.graft.value+json` | value summary | §5.3 |
+| `application/json`, `*+json`, `text/*` | text view | first lines |
+| anything else | the file's name and "Open with system app" | |
+
+The splat viewer draws on the CPU by the rules of `graft_3d.splat.rasterize` (gsplat's projection and compositing; a pixel takes a
+Gaussian only inside its 3-sigma box), off the UI thread; while the pointer drags it draws a smaller picture, and from a splat of more
+than 1,000,000 Gaussians every n-th of them (the row says "1 in n while moving"); at rest the whole picture. Its row shows the count,
+the SH degree and the file size, the up axis (+Y, −Y, +Z, −Z; the file's own at the start), and Save as PLY / SPZ. Meshes and splats
+saved by Save Mesh and Save splat have a poster beside them (`<file>.png`), the Outputs list's thumbnail.
 
 ## 11. Security
 

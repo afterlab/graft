@@ -1,0 +1,194 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a3e1-7c2b-7f40-9d15-6b8e2f4a1c38",
+  "meta": {
+    "title": "Apple FLiTo photo to 3D model",
+    "description": "Turns a photo of one object into a coloured 3D model (GLB) with Apple FLiTo in one step: BiRefNet cuts the object out, FLiTo generates its 3D shape and look from the cut-out (the seed picks one of the shapes it could be), LiTo's mesh decoder gives the surface (FlexiCubes, about a million triangles) and each corner takes the colour of the 3D Gaussians around it. Save mesh writes the GLB, standing upright and facing as the photo does; it opens in Outputs, where you can turn it. The back of the object is guessed. The FLiTo weights are for research only, not for commercial use. Pick another photo on the Photo node; the model folder is found by name, and Graft offers it when it is missing.",
+    "tags": [
+      "3d",
+      "flito",
+      "mesh",
+      "image to 3d"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Photo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/boot.jpg"
+          }
+        }
+      }
+    },
+    "n_cut": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "title": "Cut out",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.mesh3d@1.0/LoadFLiTo",
+      "title": "Apple FLiTo",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*flito*",
+            "kind": "mesh_model",
+            "arch": "flito",
+            "folder": true
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_flito": {
+      "type": "graft.mesh3d@1.0/ImageToMeshFLiTo",
+      "title": "Photo to 3D model",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_cut:mask"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "fill_ratio": {
+          "value": 0.8
+        },
+        "occupancy_threshold": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "title": "Save model",
+      "inputs": {
+        "mesh": {
+          "from": "n_flito:mesh"
+        },
+        "filename_prefix": {
+          "value": "flito/model"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Photo",
+        "group": "Input",
+        "bind": [
+          "n_image:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Settings",
+        "bind": [
+          "n_flito:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_cut": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_model": {
+          "pos": [
+            375,
+            450
+          ],
+          "width": 300
+        },
+        "n_flito": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_save": {
+          "pos": [
+            1125,
+            0
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}

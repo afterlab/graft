@@ -3270,6 +3270,281 @@
       }
     },
     {
+      "id": "SolveCamerasDA3",
+      "version": "1.0",
+      "title": "Solve cameras (Depth Anything 3)",
+      "category": "3d/splat",
+      "description": "The cameras and depth of every frame of one or more videos of one scene (an orbit around an object, takes at other heights), in one frame of reference, with the multi-view Depth Anything 3 checkpoints (DA3-LARGE-1.1 recommended). Gives the cameras Train splat needs, the frames and mattes joined in order, a seed point cloud from the depth inside the mattes, and a depth picture per frame. Frames that are not solved get cameras between the solved ones.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "description": "The first video's frames (for a splat: the eye-level orbit).",
+          "constraints": {}
+        },
+        {
+          "name": "matte",
+          "ty": "Mask",
+          "description": "Foreground of the first video (BiRefNet); none = the whole frame.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "frames_2",
+          "ty": "Image",
+          "description": "Video 2's frames (resized to the first video's size).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "matte_2",
+          "ty": "Mask",
+          "description": "Foreground of video 2.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "frames_3",
+          "ty": "Image",
+          "description": "Video 3's frames (resized to the first video's size).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "matte_3",
+          "ty": "Mask",
+          "description": "Foreground of video 3.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "frames_4",
+          "ty": "Image",
+          "description": "Video 4's frames (resized to the first video's size).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "matte_4",
+          "ty": "Mask",
+          "description": "Foreground of video 4.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "frames_5",
+          "ty": "Image",
+          "description": "Video 5's frames (resized to the first video's size).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "matte_5",
+          "ty": "Mask",
+          "description": "Foreground of video 5.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "frames_6",
+          "ty": "Image",
+          "description": "Video 6's frames (resized to the first video's size).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "matte_6",
+          "ty": "Mask",
+          "description": "Foreground of video 6.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "A multi-view Depth Anything 3 checkpoint (model.safetensors of DA3-LARGE-1.1, DA3-BASE or DA3-SMALL).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": "depth_anything_3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "max_frames",
+          "ty": "Int",
+          "description": "Frames solved at most (every n-th of each video); all views go through the network at once.",
+          "constraints": {
+            "min": 2,
+            "max": 1000
+          },
+          "default": 170
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Side of the square the network sees (the release's 504).",
+          "constraints": {
+            "min": 56,
+            "max": 1022,
+            "step": 14
+          },
+          "default": 504
+        },
+        {
+          "name": "pose",
+          "ty": "String",
+          "description": "rays solves the cameras from the ray maps (steadier all round a subject); camera reads the camera head (the release's default, faster, but it can take the back of a subject for its front).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "camera",
+              "rays"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "rays"
+        },
+        {
+          "name": "reference",
+          "ty": "String",
+          "description": "How the view the world frame is taken from is chosen (from three views on), by the release's rules.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "saddle_balanced",
+              "first",
+              "middle",
+              "saddle_sim_range"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "saddle_balanced"
+        },
+        {
+          "name": "confidence",
+          "ty": "Float",
+          "description": "Seed points: only depth above this percentile of the confidence.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 99.0,
+            "step": 1.0
+          },
+          "default": 55.0
+        },
+        {
+          "name": "max_points",
+          "ty": "Int",
+          "description": "Seed points at most.",
+          "advanced": true,
+          "constraints": {
+            "min": 1000,
+            "max": 5000000
+          },
+          "default": 150000
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "cameras",
+          "ty": "Opaque<graft.core.cameras>"
+        },
+        {
+          "name": "frames",
+          "ty": "Image",
+          "description": "Every video's frames, joined in order."
+        },
+        {
+          "name": "mattes",
+          "ty": "Mask",
+          "description": "Their mattes, joined in order (1 where none was given)."
+        },
+        {
+          "name": "depth",
+          "ty": "Image",
+          "description": "The solved frames' depth (near = white)."
+        },
+        {
+          "name": "info",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.preprocess.solve_cameras:solve_cameras_da3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "camera poses",
+        "camera solve",
+        "colmap",
+        "DA3",
+        "Depth Anything 3",
+        "gaussian splat training",
+        "multi-view depth",
+        "orbit video",
+        "sfm",
+        "structure from motion"
+      ]
+    },
+    {
       "id": "TileResample",
       "version": "1.0",
       "title": "Tile resample",
@@ -3748,8 +4023,29 @@
         "name": "apache-2.0",
         "url": "https://www.apache.org/licenses/LICENSE-2.0"
       }
+    },
+    {
+      "id": "depth-anything-3-large-1.1",
+      "title": "Depth Anything 3 Large 1.1",
+      "kind": "annotator",
+      "source": {
+        "type": "url"
+      },
+      "files": [
+        {
+          "path": "da3_large_1.1.safetensors",
+          "size": 1643843860,
+          "sha256": "739905c423cf0d6ccaf9e61a8401d82ba1ac32d7f4d3ee6dca8f92b377633f64",
+          "url": "https://huggingface.co/depth-anything/DA3-LARGE-1.1/resolve/0e109ae307c5982f319a67cf6f9f99ccdc0ec97c/model.safetensors"
+        }
+      ],
+      "arch": "depth_anything_3",
+      "license": {
+        "name": "apache-2.0",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      }
     }
   ],
-  "manifest_hash": "3eab8f46ddeebd159445daa8e15ae92cb906e47e57bb94b07bc84a2957bba8aa",
-  "code_hash": "97e97123a317a520c02d08797dbfae5ed3dc4f41826bdc3a913acd4ed2160208"
+  "manifest_hash": "8fdea79332597f13e0bbae4a56fef7d34718845acd51c36f15522fe20d6849a4",
+  "code_hash": "9dfd811bb21570a419166f428cf37ea18a3a0a506e89b802dbe30a0af9eedbe1"
 }

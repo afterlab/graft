@@ -9,3 +9,5 @@
 *.ttf binary
 *.otf binary
 *.safetensors binary
+*.ply binary
+*.spz binary

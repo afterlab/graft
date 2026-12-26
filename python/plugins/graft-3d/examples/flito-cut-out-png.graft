@@ -1,0 +1,193 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194a3e1-7c2b-7f40-9d15-6b8e2f4a1c39",
+  "meta": {
+    "title": "Apple FLiTo splat and 3D model from a cut-out PNG",
+    "description": "A picture that is already cut out (a PNG with transparency) goes to Apple FLiTo as it is: Load image gives its alpha as the mask, so no background remover runs. One FLiTo load serves both nodes: Photo to splat writes the 3D Gaussians as a PLY, and Photo to 3D model the coloured surface as a GLB, upright and facing as the picture does. The same seed gives the same object in both. The FLiTo weights are for research only, not for commercial use. The image path and the model folder are placeholders that resolve to installed files.",
+    "tags": [
+      "3d",
+      "flito",
+      "splat",
+      "mesh",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.mesh3d": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Cut-out picture",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/object.png"
+          }
+        },
+        "mask_from": {
+          "value": "alpha"
+        }
+      }
+    },
+    "n_model": {
+      "type": "graft.mesh3d@1.0/LoadFLiTo",
+      "title": "Apple FLiTo",
+      "inputs": {
+        "folder": {
+          "value": {
+            "name": "*flito*",
+            "kind": "mesh_model",
+            "arch": "flito",
+            "folder": true
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_splat": {
+      "type": "graft.mesh3d@1.0/ImageToSplatFLiTo",
+      "title": "Photo to splat",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_image:mask"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "fill_ratio": {
+          "value": 0.8
+        },
+        "occupancy_threshold": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_save_splat": {
+      "type": "graft.mesh3d@1.0/SaveSplat",
+      "title": "Save splat",
+      "inputs": {
+        "splat": {
+          "from": "n_splat:splat"
+        },
+        "filename_prefix": {
+          "value": "flito/splat"
+        },
+        "format": {
+          "value": "ply"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    },
+    "n_mesh": {
+      "type": "graft.mesh3d@1.0/ImageToMeshFLiTo",
+      "title": "Photo to 3D model",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "image": {
+          "from": "n_image:image"
+        },
+        "mask": {
+          "from": "n_image:mask"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "fill_ratio": {
+          "value": 0.8
+        },
+        "occupancy_threshold": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_save_mesh": {
+      "type": "graft.mesh3d@1.0/SaveMesh",
+      "title": "Save model",
+      "inputs": {
+        "mesh": {
+          "from": "n_mesh:mesh"
+        },
+        "filename_prefix": {
+          "value": "flito/model"
+        },
+        "format": {
+          "value": "glb"
+        },
+        "poster": {
+          "value": true
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_model": {
+          "pos": [
+            0,
+            450
+          ],
+          "width": 300
+        },
+        "n_splat": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 300
+        },
+        "n_save_splat": {
+          "pos": [
+            750,
+            0
+          ],
+          "width": 300
+        },
+        "n_mesh": {
+          "pos": [
+            375,
+            450
+          ],
+          "width": 300
+        },
+        "n_save_mesh": {
+          "pos": [
+            750,
+            450
+          ],
+          "width": 300
+        }
+      }
+    }
+  }
+}
